@@ -5,6 +5,10 @@
 
 Accepted.
 
+Amended in place on 2026-12-24 (PLAN-AR-31 deliverables 3 and 4): a module whose dependency report was not read completely
+is `reported: false` with its diagnostics, and the cache key covers the build logic the job reads. The Decision below
+states both, and the section _Amendment of 2026-12-24_ says what changed and why.
+
 == Date
 
 2026-12-13.
@@ -41,9 +45,13 @@ would reverse the package direction. The shape is stated once, in the specificat
 system itself uses — the Maven `groupId:artifactId` and the Gradle project path (`:` for the root project) — and both
 record a module's *direct* dependencies only: a transitive dependency is no edge of the module graph, and inventing one
 would state a dependency the module never declared. A Gradle dependency constraint (`(c)`) is no dependency and is
-skipped. A section the parse cannot read is a diagnostic of its module, never an empty dependency list posing as a
-parsed one; an output that ends inside a dependency tree, a tree whose module coordinate never arrived, and a module the
-output names without a dependency section all yield that diagnostic. The Maven template prints no list of the project's
+skipped. A module whose dependencies the parse did not read completely is `reported: false` and states no fact but the
+diagnostics that say why, so a part of a list never poses as the whole one: a missing dependency tree or report, one the
+end of the output cuts off, a tree whose root coordinate never arrived, and a branch line, at any depth, whose
+coordinate cannot be read. Between the banner of a Maven tree and its root the parser skips every line that is not the
+root coordinate of the module the banner names, because Maven prints its downloads and warnings there. A line inside a
+tree that is no branch costs no dependency: it is a diagnostic of a module that stays reported, and so is a Gradle file
+dependency, which Gradle prints as `unspecified`. The Maven template prints no list of the project's
 build plugins, so `plugins` stays empty for Maven and is filled from the Gradle `properties` report, which states the
 applied plugins as class names.
 
@@ -55,10 +63,11 @@ template.
 
 **The cache key is a pure value over its four inputs.** `DiscoveryJobKey` holds the four digests, computes the key as the
 SHA-256 over them in their declared order and decides `reuse` against the recorded key and `run` otherwise. The
-descriptor set is selected from the crawl's confined file listing by the build system's own rule: Maven every `pom.xml`,
-`.mvn/maven.config` and `.mvn/jvm.config`; Gradle `settings.gradle(.kts)`, every `build.gradle(.kts)` (the build files
-under `buildSrc/` carry those names), `gradle.properties`, `gradle/libs.versions.toml` and every version catalog a
-settings file names. A file outside the set leaves the key unchanged. The bytes and the two environment digests arrive
+descriptor set is selected from the crawl's confined file listing by the build system's own rule: Maven every `pom.xml` and
+every file directly in a `.mvn` directory, `extensions.xml` included; Gradle every `*.gradle` and `*.gradle.kts`,
+`gradle.properties`, `gradle/libs.versions.toml`, every version catalog a settings file names, every file below a
+`buildSrc/` directory and every file below a build a settings file names literally with `includeBuild`. A file outside
+the set, such as a `README.md` outside these directories, leaves the key unchanged. The bytes and the two environment digests arrive
 as input values; the class reads no file of the user's home and no path outside the project root, and the digest of an
 absent user settings file is the digest of no bytes.
 
@@ -67,11 +76,10 @@ fact under `job_facts[<build system>.<template>] = {job_id, value}` of every mod
 build system — so a Maven job and a Gradle job never overwrite a module's entry of the other, and a module of another
 build system keeps its entry untouched. The value carries `cache_key` and `outcome` and, for a job that ran, `reported`
 and the parsed facts and diagnostics. `reported` is `false` for a module of the job's build system that the job's output
-does not name at all — the reporting tasks of Gradle report the project they are invoked on, so an output can run cleanly
+does not name at all, or whose dependencies the parse did not read completely — the reporting tasks of Gradle report the project they are invoked on, so an output can run cleanly
 and still say nothing about a crawled module — and such a module carries no dependency key, so `unknown` is never read as
-an empty edge set; a module the output names without a dependency section carries a diagnostic of its own, and so does a
-Maven module whose tree never arrived (a diagnostic on a `reported: true` value is the resolver's signal that the list is
-incomplete). For a job that could not run the value carries the outcome and the statement why, and no dependency key at
+an empty edge set. Where the parse knows why, the value also carries the diagnostics, the one list an unreported output
+admits; a diagnostic on a `reported: true` value names a line that cost no dependency. For a job that could not run the value carries the outcome and the statement why, and no dependency key at
 all, so `NOT_RUN` is never read as an empty edge set either. A job that never started has no allocated id, so it is
 recorded under the reserved id `b-0000000000000000`: it matches the schema's pattern, the allocator does not exclude it and
 an allocation can therefore draw it with probability 2^-64, and no schema change is needed; the exclusion in the
@@ -105,9 +113,11 @@ or crawl derives the value again. The entry therefore refreshes on a changed job
 which is what the fact's `inputs` state.
 
 **A version catalog the settings build from an expression.** The Gradle descriptor set names the catalogs a settings file
-imports as literal paths (`from(files("catalog/deps.toml"))`). When the settings build the import from an expression the
+imports as literal paths (`from(files("catalog/deps.toml"))`, and Groovy's `from files("catalog/deps.toml")`). When the settings build the import from an expression the
 parser cannot resolve, every catalog file of the listing enters the set, so a catalog the parser cannot name still
-changes the key; the conservative direction is the only one that never reuses stale dependencies.
+changes the key; the conservative direction is the only one that never reuses stale dependencies. An `includeBuild` whose argument is an
+expression is read the same way: every file of the listing that ends with `.gradle`, `.kts`, `.kt`, `.java` or `.groovy`
+enters the set. A text in quotes that holds a `$` or a backslash is an expression as well.
 
 **What the compiled templates state, and what they do not.** The Maven template prints no list of the project's build
 plugins; the Gradle `properties` report of Gradle 9 renders `plugins: Plugin collection` and `sourceSets: SourceSet
@@ -155,6 +165,20 @@ concurrently into one store could lose one entry; the assembly writes them seria
 `job_facts` entry whose key no longer matches the job's key, which is retryable. Starting and confining the job,
 capturing the build environment and the user settings digest, and calling this write path are owed to
 `plan-marshall/plan-marshall-mcp` (R24).
+
+== Amendment of 2026-12-24
+
+Two rules let an unread or an old output pass as a current one:
+
+* Both parsers set `reported: true` without condition and said in a diagnostic that the tree was missing or cut off. No
+  resolver reads a diagnostic, so `BuildSystemEdgeResolvers.deriveFromJobOutput` answered `RAN` with missing edges and
+  `derive-verification` narrowed on them. Maven 3.9.16 with a cold local repository prints `Downloading from central: …`
+  between the banner of a tree and its root, which made the parser miss the root of a complete tree. Such a module is
+  now unreported, so its edges are `NOT_RUN`, and the lines before the root are skipped.
+* The Gradle set held the files named `build.gradle(.kts)` below `buildSrc/` and no other build logic, so a changed
+  convention plugin reused the recorded output, and so did a changed `.mvn/extensions.xml`.
+
+The stored form keeps its version: `diagnostics` beside `reported: false` is a member of the untyped `value`.
 
 == Source
 
