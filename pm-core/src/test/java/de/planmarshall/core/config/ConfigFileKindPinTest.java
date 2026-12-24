@@ -62,7 +62,10 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds {@code baseline_debt_only} to the closed
  * proof-source enumeration and makes the debt-only provenance one rule in place under {@code format_version: 1} per
  * standing rule R13 — decided by ADR {@code pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc}
- * (and ADR {@code core-build/022} for the proof sources), for PLAN-AR-19 and PLAN-AR-23.</li>
+ * (and ADR {@code core-build/022} for the proof sources), for PLAN-AR-19 and PLAN-AR-23. PLAN-AR-30 deliverable 3
+ * rewords the description of {@code proof_source} from "no baseline diagnostic" to "no error-severity baseline
+ * diagnostic", the rule that ADR has stated since its amendment of 2026-12-23; a description only, so no record
+ * changes and the version stays 1.</li>
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required
  * {@code gate_facts.diagnostic_paths_outside_root} in place under {@code format_version: 1} per standing rule R13 —
  * decided by ADR {@code pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc}
@@ -230,7 +233,7 @@ class ConfigFileKindPinTest {
                         "c0e94cc54d6019fe929a66f5dba8297d7fd3fad3a454aaba392fa308f00a0356"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
                 a("pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc",
-                        "ddd21da5967cfc4dae49031414ba2a0bec4ee0ac50750f11be044e9fc815c0c1"));
+                        "7fd6f2053f94efa0d73690a656ad12bff41cbf6fc5f3630c5e6c0a326074097d"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
                 p("9add9fcef723623c15481e01219eff2e082fa88bcc6be181fef3a1d3e3ac0d23"));
         pins.put("de/planmarshall/core/store/chat-turn.schema.json",

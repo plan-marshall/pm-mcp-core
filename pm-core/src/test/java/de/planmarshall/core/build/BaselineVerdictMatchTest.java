@@ -18,6 +18,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.build.BaselineVerdictEngine.BaselineInput;
@@ -166,5 +167,175 @@ class BaselineVerdictMatchTest {
                 () -> assertTrue(verdict.baselineDebt().isEmpty(), "no baseline debt is reported"),
                 () -> assertTrue(verdict.facts().getFirst().contains("coverage failures attributed to the plan: 2"),
                         "the coverage fact counts every attributed failure"));
+    }
+
+    /**
+     * The match of a test-count summary (Job Runtime § Gate Honesty Verification, item 4): by its failing count and
+     * not by its totals. The summary lines are the contract, the output formats of Maven and Gradle; the totals are
+     * generated.
+     */
+    @Nested
+    @DisplayName("a test-count summary")
+    class TestCountSummary {
+
+        private static Diagnostic summary(String message, Severity severity) {
+            return new Diagnostic(null, null, null, message, Category.TEST_FAILURE, severity, null);
+        }
+
+        private static Diagnostic maven(int run, int failures, int errors) {
+            return summary("Tests run: " + run + ", Failures: " + failures + ", Errors: " + errors + ", Skipped: 0",
+                    Severity.ERROR);
+        }
+
+        private static Diagnostic mavenOfClass(String testClass, String time, String marker) {
+            return summary("Tests run: 4, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: " + time + " s <<< "
+                    + marker + "! -- in " + testClass, Severity.ERROR);
+        }
+
+        private static BaselineVerdict verdict(List<Diagnostic> plan, List<Diagnostic> base) {
+            return BaselineVerdictEngine.evaluate(new BaselineInput(plan, base, List.of()));
+        }
+
+        @Test
+        @DisplayName("with the base's failing count and other totals is the base's")
+        void sameFailingCountWithOtherTotalsIsTheBase() {
+            var total = Generators.integers(10, 500).next();
+            var failing = Generators.integers(1, 5).next();
+            var base = maven(total, failing, 0);
+            var plan = maven(total + Generators.integers(1, 40).next(), failing, 0);
+
+            var verdict = verdict(List.of(plan), List.of(base));
+
+            assertAll("the summary of a second run",
+                    () -> assertEquals(List.of(plan), verdict.baseline(), "the same failing count is the base's"),
+                    () -> assertEquals(List.of(), verdict.planCaused(), "other totals make nothing plan-caused"));
+        }
+
+        @Test
+        @DisplayName("with fewer failing tests than the base's is the base's, errors and failures counted together")
+        void lowerFailingCountIsTheBase() {
+            var base = maven(20, 2, 2);
+            var plan = maven(20, 3, 0);
+            var gradleBase = summary("9 tests completed, 4 failed", Severity.ERROR);
+            var gradlePlan = summary("9 tests completed, 1 failed, 2 skipped", Severity.ERROR);
+
+            var verdict = verdict(List.of(plan, gradlePlan), List.of(base, gradleBase));
+
+            assertEquals(List.of(plan, gradlePlan), verdict.baseline(), "a lower failing count is the base's");
+        }
+
+        @Test
+        @DisplayName("with more failing tests than the base's is plan-caused")
+        void higherFailingCountIsPlanCaused() {
+            var failing = Generators.integers(1, 5).next();
+            var base = maven(20, failing, 0);
+            var plan = maven(20, failing, 1);
+            var gradleBase = summary("9 tests completed, " + failing + " failed", Severity.ERROR);
+            var gradlePlan = summary("9 tests completed, " + (failing + 1) + " failed", Severity.ERROR);
+
+            var verdict = verdict(List.of(plan, gradlePlan), List.of(base, gradleBase));
+
+            assertAll("the summary with one more failing test",
+                    () -> assertEquals(List.of(plan, gradlePlan), verdict.planCaused(),
+                            "a higher failing count is plan-caused"),
+                    () -> assertEquals(List.of(), verdict.baseline(), "no summary is the base's"));
+        }
+
+        @Test
+        @DisplayName("with no counterpart on the base is plan-caused, also beside a summary of another shape")
+        void summaryWithoutCounterpartIsPlanCaused() {
+            var plan = maven(8, 1, 0);
+            var ofClass = mavenOfClass("probe.b.BTest", "0.031", "FAILURE");
+            var gradle = summary("8 tests completed, 1 failed", Severity.ERROR);
+
+            assertAll("the summaries without a counterpart",
+                    () -> assertEquals(List.of(plan), verdict(List.of(plan), List.of()).planCaused(),
+                            "an empty base holds no counterpart"),
+                    () -> assertEquals(List.of(plan), verdict(List.of(plan), List.of(ofClass)).planCaused(),
+                            "the line of a class is no total"),
+                    () -> assertEquals(List.of(plan), verdict(List.of(plan), List.of(gradle)).planCaused(),
+                            "a Gradle summary is no Maven total"),
+                    () -> assertEquals(List.of(gradle), verdict(List.of(gradle), List.of(plan)).planCaused(),
+                            "a Maven total is no Gradle summary"));
+        }
+
+        @Test
+        @DisplayName("of a test class is the base's for that class and that result marker alone")
+        void classLineMatchesItsClassAndMarker() {
+            var base = mavenOfClass("probe.b.BTest", "0.031", "FAILURE");
+            var later = mavenOfClass("probe.b.BTest", "0." + Generators.integers(100, 999).next(), "FAILURE");
+            var otherClass = mavenOfClass("probe.b.CTest", "0.031", "FAILURE");
+            var otherMarker = mavenOfClass("probe.b.BTest", "0.031", "ERROR");
+
+            assertAll("the count line of a test class",
+                    () -> assertEquals(List.of(later), verdict(List.of(later), List.of(base)).baseline(),
+                            "another run time is the same class line"),
+                    () -> assertEquals(List.of(otherClass), verdict(List.of(otherClass), List.of(base)).planCaused(),
+                            "another class is plan-caused"),
+                    () -> assertEquals(List.of(otherMarker), verdict(List.of(otherMarker), List.of(base)).planCaused(),
+                            "another result marker is plan-caused"));
+        }
+
+        @Test
+        @DisplayName("of the base carries one plan summary: a repeated one is plan-caused")
+        void baseSummaryIsConsumedOnce() {
+            var base = maven(20, 2, 0);
+            var first = maven(21, 2, 0);
+            var second = maven(22, 1, 0);
+
+            var verdict = verdict(List.of(first, second), List.of(base));
+
+            assertAll("the repeated summary",
+                    () -> assertEquals(List.of(first), verdict.baseline(), "the highest failing count is matched"),
+                    () -> assertEquals(List.of(second), verdict.planCaused(), "the base summary is used once"));
+        }
+
+        @Test
+        @DisplayName("takes the base summary with the lowest sufficient failing count, the highest plan count first")
+        void lowestSufficientBaseSummaryIsTaken() {
+            var small = maven(10, 1, 0);
+            var large = maven(10, 3, 0);
+            var planSmall = maven(11, 1, 0);
+            var planLarge = maven(11, 3, 0);
+            var planMiddle = maven(11, 2, 0);
+
+            assertAll("two summaries on each side",
+                    () -> assertEquals(List.of(),
+                            verdict(List.of(planSmall, planLarge), List.of(large, small)).planCaused(),
+                            "each plan summary finds its base summary"),
+                    () -> assertEquals(List.of(planMiddle),
+                            verdict(List.of(planMiddle, planMiddle), List.of(large, small)).planCaused(),
+                            "one of two middle counts is not covered"));
+        }
+
+        @Test
+        @DisplayName("is carried by a base summary at least as severe as it is")
+        void severityIsAFloorForASummary() {
+            var baseWarning = summary("Tests run: 5, Failures: 0, Errors: 0, Skipped: 1", Severity.WARNING);
+            var planError = summary("Tests run: 5, Failures: 0, Errors: 0, Skipped: 1", Severity.ERROR);
+
+            assertAll("the severity floor of a summary",
+                    () -> assertEquals(List.of(planError),
+                            verdict(List.of(planError), List.of(baseWarning)).planCaused(),
+                            "a worse severity is plan-caused"),
+                    () -> assertEquals(List.of(baseWarning),
+                            verdict(List.of(baseWarning), List.of(planError)).baseline(),
+                            "a milder summary is the base's"));
+        }
+
+        @Test
+        @DisplayName("whose counts cannot be read is matched by its fingerprint")
+        void unreadableSummaryIsMatchedByFingerprint() {
+            // Contract: a line that starts as Maven's summary and holds no readable counts.
+            var unreadable = summary("Tests run: many", Severity.ERROR);
+            var other = summary("Tests run: some", Severity.ERROR);
+
+            assertAll("the summary without readable counts",
+                    () -> assertEquals(List.of(unreadable),
+                            verdict(List.of(unreadable), List.of(unreadable)).baseline(),
+                            "the same text is the base's"),
+                    () -> assertEquals(List.of(other), verdict(List.of(other), List.of(unreadable)).planCaused(),
+                            "another text is plan-caused"));
+        }
     }
 }

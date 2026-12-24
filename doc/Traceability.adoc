@@ -5075,6 +5075,55 @@ link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-a
 link:../pm-runtime/doc/adr/runtime-job/033-the-change-ledger-rows-are-read-inside-the-append-transaction.adoc[ADR runtime-job/033 (amended 2026-12-23)],
 link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035]
 
+Implementation (PLAN-AR-30: the fingerprint of a `build` failure without a file leaves out the run time of the lines a
+build tool prints itself — Maven's `Time elapsed: N s` of a failing test and of a test class, Gradle's
+`BUILD FAILED in …`, the closed list of `BuildToolLines` — so the same failing test of a second run is the base's,
+while the stored envelope message keeps its run time and every other class keeps its fingerprint; a test-count summary
+of Maven or Gradle is matched by its failing count, read by `TestCountSummaries.counts`, and is plan-caused only above
+the base's count or without a counterpart; a generic result line of the build tool (`BUILD FAILED`,
+`Failed to execute goal <goal> on project …`) explains no red in `BaselineRedRow.explainsRed`, so a red whose baseline holds such lines
+alone stays a failed `build` row whose report says so; the step counts the failing tests the baseline proves by test
+and not by line; the description of `proof_source` in the schema says "no error-severity baseline diagnostic"; the
+Javadoc of `PM_RUNTIME-207` states which steps run after a failed step):
+link:../pm-core/src/main/java/de/planmarshall/core/build/FailureFingerprint.java[FailureFingerprint],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BuildToolLines.java[BuildToolLines],
+link:../pm-core/src/main/java/de/planmarshall/core/build/MavenCountLine.java[MavenCountLine],
+link:../pm-core/src/main/java/de/planmarshall/core/build/TestCountSummaries.java[TestCountSummaries],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.java[BaselineVerdictEngine],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
+link:../pm-core/src/main/resources/de/planmarshall/core/store/change-ledger-record.schema.json[change-ledger-record.schema.json],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java[RuntimeLogMessages]
+
+Verified by (a recorded failing Maven log and a recorded failing Gradle log, each parsed twice, the second time with
+other run times and more passing tests, with no plan-caused diagnostic, and with a new failing test or a higher failing
+count still plan-caused; each closed form with its digest computed in the test, and the controls that keep their run
+time: an assertion message, every other number, a failure with a file and the five other failure classes; the envelope
+whose stored message keeps its run time; the summary match by failing count, shape and severity; the recorded outputs
+of the other parser families, which hold no run time and no count; the generic result lines, alone and beside a located
+error; the settlement of the same failing and the same erroring Maven test, of one Gradle task that fails on both sides
+over findings the parser does not know, with equal and with other run times, and of one old failing test with two
+lines, or with its place printed twice, beside a second failing test; the pin of the reworded schema; the catch table of ADR 035):
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictRecordedLogTest.java[BaselineVerdictRecordedLogTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BuildToolLinesTest.java[BuildToolLinesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/MavenCountLineTest.java[MavenCountLineTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/TestCountSummariesTest.java[TestCountSummariesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java[BaselineVerdictMatchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureEnvelopeFingerprintParityTest.java[FailureEnvelopeFingerprintParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/CatchAuditAdrTest.java[CatchAuditAdrTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_failure_fingerprint_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Failure Fingerprint and the Baseline Verdict],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[Job Runtime Developer Guide § Change Ledger Row Settlement],
+link:specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime Specification § Parsers and Gates (item 4, _Verdict_)],
+link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024],
+link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035]
+
 [#PM-SVC-1]
 === PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record
 
