@@ -48,8 +48,11 @@ final class AdrSource implements KnowledgeSource {
     public Listing list() {
         var inventory = files.get();
         var units = new ArrayList<Unit>();
-        for (var path : AdrFiles.adrPaths(inventory.tracked())) {
-            units.add(new Unit(path, FileStamps.of(checkout.resolve(path))));
+        var paths = AdrFiles.adrPaths(inventory.tracked());
+        // The successor of an ADR is resolved against the listed paths, so the listing is part of every stamp.
+        var listed = Integer.toHexString(paths.hashCode());
+        for (var path : paths) {
+            units.add(new Unit(path, FileStamps.of(checkout.resolve(path)) + '|' + listed));
         }
         var notSearched = inventory.complete() ? List.<NotSearched>of()
                 : List.of(NotSearched.builder().kind(KnowledgeKind.ADR).source("tracked files")

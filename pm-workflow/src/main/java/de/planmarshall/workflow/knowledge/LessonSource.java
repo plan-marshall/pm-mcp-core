@@ -65,7 +65,7 @@ final class LessonSource implements KnowledgeSource {
             }
         } catch (NoSuchFileException _) {
             return new Listing(List.of(), List.of());
-        } catch (IOException _) {
+        } catch (IOException | UncheckedIOException _) {
             return new Listing(List.of(), List.of(notSearched(LINK_DIRECTORY, UNREADABLE)));
         }
         units.sort(Comparator.comparing(Unit::key));

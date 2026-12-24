@@ -22,7 +22,8 @@ never read as a pattern.
 `KnowledgeRanking` of `de.planmarshall.workflow.knowledge` ranks with integer weights compiled into the class and uses
 no search library.
 
-* A word is a run of letters and digits, folded with NFKC and then to lower case with the root locale. The same
+* A word is a run of letters and digits, with the combining marks that follow a letter, folded with NFKC and then to
+  lower case with the root locale. The same
   folding is applied to the query and to the records, so a full-width or upper-case spelling finds the record.
 * A record matches when *every* word of the query is in its title or its text. A query without a word matches nothing.
 * The relevance is the sum over the query words of `TITLE_WEIGHT` (8) when the word is in the title, and of the
@@ -33,7 +34,9 @@ no search library.
   (8 > 2 × 3).
 * `TEXT_CAP` is 3 so that a long record that repeats a word does not win over a short one by its length alone; three
   occurrences are enough to tell a subject from a mention.
-* The identifier of a record is searched as part of its title, so a query for `D-0007` or `012` finds it.
+* The own id of a record, its identifier without the scope or directory ahead of the last `/`, is searched as part of
+  its title, so a query for `D-0007` or `012` finds it; the name of a scope (`workspace`, `plan`) is no word of the
+  record.
 * Ties are broken by the module match, then by the later instant of the record (a record without an instant last),
   then by the key of the record, which is unique: the order is total.
 

@@ -238,11 +238,14 @@ class AdrFilesTest {
             "007-top-level.adoc", "doc/adr/../007-escapes.adoc", "doc/adr//007-empty-segment.adoc",
             "doc/adr/07-two-digits.adoc", "doc/adr/007-Upper.adoc", "doc/adr/007-slug.md", "adr"})
     void otherPathsAreNoAdr(String path) {
+        var checkout = fixture.checkout();
+        Set<String> known = Set.of();
+
         assertAll("no ADR path",
                 () -> assertFalse(AdrFiles.isAdrPath(path), "the path names no ADR file"),
                 () -> assertEquals(List.of(), AdrFiles.adrPaths(List.of(path)), "the path is not listed"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> AdrFiles.readOne(fixture.checkout(), path, Set.of()), "reading it is refused"));
+                        () -> AdrFiles.readOne(checkout, path, known), "reading it is refused"));
     }
 
     @Test

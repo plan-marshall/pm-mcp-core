@@ -50,19 +50,21 @@ import de.planmarshall.workflow.finalize.AdrLandingNumbers;
  * @since 0.1
  */
 @UtilityClass
-@SuppressWarnings("java:S1075") // repository-relative paths use '/' as their fixed separator
 public class AdrFiles {
 
     /** The longest ADR file that is read, in bytes. */
     public static final int MAX_BYTES = 262_144;
 
     private static final String ADR_DIRECTORY = "adr";
+    /** The separator of a repository-relative path, on every platform. */
+    private static final String SEPARATOR = "/";
+    private static final char BYTE_ORDER_MARK = '\uFEFF';
     private static final String TITLE_PREFIX = "= ";
     private static final String SECTION_PREFIX = "==";
     private static final String SUPERSEDED_BY = "Superseded by";
     private static final Pattern NUMBERED_TITLE = Pattern.compile(
             "^(?:ADR\\s+)?(?:[a-z][a-z0-9-]*[ /])?\\d{1,3}\\s*[:\\u2014\\u2013-]\\s*(\\S.*)$");
-    private static final Pattern DATE = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})(?!\\d)");
+    private static final Pattern ISO_DATE = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})(?!\\d)");
     private static final Pattern NAMED_NUMBER = Pattern.compile(
             "^`?(?:([a-z][a-z0-9-]*)[ /])?(\\d{1,3})(?![A-Za-z0-9])");
     private static final Pattern LINK_TARGET = Pattern.compile("^(?:link|xref):([^\\s\\[\\]]+)\\[");
@@ -135,7 +137,7 @@ public class AdrFiles {
      */
     public static boolean isAdrPath(String path) {
         Objects.requireNonNull(path, "path");
-        var segments = path.split("/", -1);
+        var segments = path.split(SEPARATOR, -1);
         if (AdrLandingNumbers.fileNumber(segments[segments.length - 1]).isEmpty()) {
             return false;
         }
@@ -240,7 +242,8 @@ public class AdrFiles {
         var decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
         try {
-            return Optional.of(decoder.decode(ByteBuffer.wrap(content)).toString());
+            var text = decoder.decode(ByteBuffer.wrap(content)).toString();
+            return Optional.of(!text.isEmpty() && text.charAt(0) == BYTE_ORDER_MARK ? text.substring(1) : text);
         } catch (CharacterCodingException _) {
             return Optional.empty();
         }
@@ -252,7 +255,7 @@ public class AdrFiles {
         if (title.isEmpty()) {
             return Optional.empty();
         }
-        var fileName = path.substring(path.lastIndexOf('/') + 1);
+        var fileName = path.substring(path.lastIndexOf(SEPARATOR) + 1);
         var number = AdrLandingNumbers.fileNumber(fileName).orElseThrow(
                 () -> new IllegalArgumentException("no ADR file: " + path));
         var status = member(lines, "Status");
@@ -308,7 +311,7 @@ public class AdrFiles {
     }
 
     private static Optional<LocalDate> date(String text) {
-        var matcher = DATE.matcher(text);
+        var matcher = ISO_DATE.matcher(text);
         if (!matcher.find()) {
             return Optional.empty();
         }
@@ -320,7 +323,7 @@ public class AdrFiles {
     }
 
     private static String identifier(String path) {
-        var segments = path.split("/");
+        var segments = path.split(SEPARATOR);
         var fileName = segments[segments.length - 1];
         var below = new StringBuilder();
         var adr = -1;
@@ -330,7 +333,7 @@ public class AdrFiles {
             }
         }
         for (var index = adr + 1; index < segments.length - 1; index++) {
-            below.append(segments[index]).append('/');
+            below.append(segments[index]).append(SEPARATOR);
         }
         return below.append(fileName, 0, 3).toString();
     }
@@ -348,7 +351,7 @@ public class AdrFiles {
         if (named.startsWith("ADR") && named.length() > 3 && Character.isWhitespace(named.charAt(3))) {
             named = named.substring(3).strip();
         }
-        var directory = path.substring(0, path.lastIndexOf('/'));
+        var directory = path.substring(0, path.lastIndexOf(SEPARATOR));
         var link = LINK_TARGET.matcher(named);
         if (link.find()) {
             return resolve(directory, link.group(1)).filter(adrPaths::contains).filter(target -> !target.equals(path));
@@ -358,7 +361,7 @@ public class AdrFiles {
             return Optional.empty();
         }
         var qualifier = number.group(1);
-        if (qualifier != null && !qualifier.equals(directory.substring(directory.lastIndexOf('/') + 1))) {
+        if (qualifier != null && !qualifier.equals(directory.substring(directory.lastIndexOf(SEPARATOR) + 1))) {
             return Optional.empty();
         }
         return numbered(directory, Integer.parseInt(number.group(2)), adrPaths)
@@ -368,7 +371,7 @@ public class AdrFiles {
     private static Optional<String> numbered(String directory, int number, Set<String> adrPaths) {
         String found = null;
         for (var candidate : adrPaths) {
-            var slash = candidate.lastIndexOf('/');
+            var slash = candidate.lastIndexOf(SEPARATOR);
             if (candidate.substring(0, slash).equals(directory)
                     && AdrLandingNumbers.fileNumber(candidate.substring(slash + 1)).filter(n -> n == number)
                     .isPresent()) {
@@ -385,11 +388,11 @@ public class AdrFiles {
     private static Optional<String> resolve(String directory, String target) {
         var fragment = target.indexOf('#');
         var relative = fragment >= 0 ? target.substring(0, fragment) : target;
-        if (relative.isEmpty() || relative.contains("://") || relative.startsWith("/")) {
+        if (relative.isEmpty() || relative.contains("://") || relative.startsWith(SEPARATOR)) {
             return Optional.empty();
         }
-        var segments = new ArrayDeque<String>(List.of(directory.split("/")));
-        for (var segment : relative.split("/")) {
+        var segments = new ArrayDeque<String>(List.of(directory.split(SEPARATOR)));
+        for (var segment : relative.split(SEPARATOR)) {
             if ("..".equals(segment)) {
                 if (segments.isEmpty()) {
                     return Optional.empty();
@@ -399,6 +402,6 @@ public class AdrFiles {
                 segments.addLast(segment);
             }
         }
-        return Optional.of(String.join("/", segments));
+        return Optional.of(String.join(SEPARATOR, segments));
     }
 }

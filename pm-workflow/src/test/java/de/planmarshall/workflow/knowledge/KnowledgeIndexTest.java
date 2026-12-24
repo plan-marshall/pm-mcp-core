@@ -26,9 +26,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +47,9 @@ import de.planmarshall.workflow.knowledge.KnowledgeSource.Reading;
 import de.planmarshall.workflow.knowledge.KnowledgeSource.Unit;
 
 /**
+ * The plan, epic and decision ids, the choices and the ADR numbers of these tests are fixture names of the id
+ * grammars of the stores; the searched words are generated.
+ * <p>
  * The sources and the index of the knowledge search (PM-TOOL-3): the three sources are each found, a changed source
  * is read again and an unchanged one is not, a removed one leaves the index, and a source that cannot be read is
  * named in the answer while the rest is searched.
@@ -179,6 +182,7 @@ class KnowledgeIndexTest {
     void unchangedUnitIsNotReadAgain() {
         var firstWord = fixture.word();
         var secondWord = fixture.word();
+        // The unit key and its stamps are values of the mocked source alone.
         var unchanged = new Listing(List.of(new Unit("a", "stamp-1")), List.of());
         var changed = new Listing(List.of(new Unit("a", "stamp-2")), List.of());
         var removed = new Listing(List.of(), List.of());
@@ -211,6 +215,7 @@ class KnowledgeIndexTest {
     @DisplayName("a unit without a stamp is read on every query")
     void unitWithoutStampIsReadEveryTime() {
         var word = fixture.word();
+        // The unit key is a value of the mocked source alone.
         var listing = new Listing(List.of(new Unit("a", null)), List.of());
         KnowledgeSource source = createMock(KnowledgeSource.class);
         expect(source.kind()).andReturn(KnowledgeKind.DECISION).anyTimes();
@@ -228,28 +233,74 @@ class KnowledgeIndexTest {
     }
 
     @Test
-    @DisplayName("two queries at once read a unit once and see one consistent index each")
-    void concurrentQueriesShareOneRead() throws Exception {
+    @DisplayName("a reading that names something it could not search is read again, also at an unchanged stamp")
+    void failedReadingIsNotKept() {
         var word = fixture.word();
-        var listing = new Listing(List.of(new Unit("a", "stamp-1")), List.of());
+        // The unit key, its stamp and the reason are values of the mocked source alone.
+        var unit = new Unit("a", "stamp-1");
+        var listing = new Listing(List.of(unit), List.of());
+        var failed = new Reading(List.of(), List.of(new NotSearched(KnowledgeKind.LESSON, "a", "unreadable", false)),
+                0);
         KnowledgeSource source = createMock(KnowledgeSource.class);
         expect(source.kind()).andReturn(KnowledgeKind.LESSON).anyTimes();
-        expect(source.list()).andReturn(listing).times(2);
+        expect(source.list()).andReturn(listing).times(3);
+        expect(source.read(unit, listing)).andReturn(failed)
+                .andReturn(new Reading(List.of(entry("a", word)), List.of(), 1));
+        replay(source);
+        var mocked = new KnowledgeSearch(List.of(source), List::of, createNiceMock(FactsTrust.class));
+
+        var first = mocked.search(new KnowledgeQuery(word, null, null));
+        var second = mocked.search(new KnowledgeQuery(word, null, null));
+        var third = mocked.search(new KnowledgeQuery(word, null, null));
+
+        verify(source);
+        assertAll("a unit that could not be read once",
+                () -> assertEquals(failed.notSearched(), first.notSearched(), "the failed reading is named"),
+                () -> assertEquals(1, second.total(), "the next query reads the unit again"),
+                () -> assertEquals(second.hits(), third.hits(), "a whole reading is kept by its stamp"));
+    }
+
+    @Test
+    @DisplayName("a query that arrives while another brings the index up to date waits and reads nothing again")
+    void concurrentQueriesShareOneRead() throws Exception {
+        var word = fixture.word();
+        // The unit key and its stamp are values of the mocked source alone.
+        var listing = new Listing(List.of(new Unit("a", "stamp-1")), List.of());
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        KnowledgeSource source = createMock(KnowledgeSource.class);
+        expect(source.kind()).andReturn(KnowledgeKind.LESSON).anyTimes();
+        expect(source.list()).andAnswer(() -> {
+            entered.countDown();
+            release.await();
+            return listing;
+        }).andReturn(listing);
         expect(source.read(new Unit("a", "stamp-1"), listing))
                 .andReturn(new Reading(List.of(entry("a", word)), List.of(), 1)).once();
         replay(source);
         var mocked = new KnowledgeSearch(List.of(source), List::of, createNiceMock(FactsTrust.class));
-        Callable<KnowledgeAnswer> query = () -> mocked.search(new KnowledgeQuery(word, null, null));
+        var answers = new CopyOnWriteArrayList<KnowledgeAnswer>();
+        Runnable query = () -> answers.add(mocked.search(new KnowledgeQuery(word, null, null)));
 
-        List<Future<KnowledgeAnswer>> answers;
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            answers = executor.invokeAll(List.of(query, query));
+        var first = Thread.ofPlatform().start(query);
+        var inside = entered.await(30, TimeUnit.SECONDS);
+        var second = Thread.ofPlatform().start(query);
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (second.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
         }
+        var waited = second.getState() == Thread.State.BLOCKED;
+        release.countDown();
+        first.join();
+        second.join();
 
         verify(source);
         assertAll("two queries at once",
-                () -> assertEquals(1, answers.getFirst().get().total(), "the first query finds the record"),
-                () -> assertEquals(answers.getFirst().get(), answers.getLast().get(), "both queries give the same answer"));
+                () -> assertTrue(inside, "the first query is inside the update"),
+                () -> assertTrue(waited, "the second query waits for the first"),
+                () -> assertEquals(2, answers.size(), "both queries are answered"),
+                () -> assertEquals(1, answers.getFirst().total(), "the first answer finds the record"),
+                () -> assertEquals(answers.getFirst(), answers.getLast(), "both queries give the same answer"));
     }
 
     @Test

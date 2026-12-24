@@ -57,14 +57,16 @@ final class KnowledgeIndex {
      * One record of the index with the words the ranking compares.
      *
      * @param entry      the record
-     * @param titleWords the words of its identifier and its title
+     * @param titleWords the words of its title and of its own id, the identifier without its scope or directory
      * @param textCounts the occurrences of the words of its text
      * @since 0.1
      */
     record Indexed(KnowledgeEntry entry, Set<String> titleWords, Map<String, Integer> textCounts) {
 
         static Indexed of(KnowledgeEntry entry) {
-            return new Indexed(entry, Set.copyOf(KnowledgeRanking.words(entry.identifier() + " " + entry.title())),
+            var identifier = entry.identifier();
+            var ownId = identifier.substring(identifier.lastIndexOf('/') + 1);
+            return new Indexed(entry, Set.copyOf(KnowledgeRanking.words(ownId + " " + entry.title())),
                     Map.copyOf(KnowledgeRanking.counts(entry.text())));
         }
     }
@@ -103,7 +105,9 @@ final class KnowledgeIndex {
                 var unitKept = before.get(unit.key());
                 if (unitKept == null || unit.stamp() == null || !unit.stamp().equals(unitKept.stamp())) {
                     var reading = source.read(unit, listing);
-                    unitKept = new Kept(unit.stamp(), reading.entries().stream().map(Indexed::of).toList(), reading);
+                    // A reading that names something it could not search is not kept: the cause may lie outside the unit.
+                    var keptStamp = reading.notSearched().isEmpty() ? unit.stamp() : null;
+                    unitKept = new Kept(keptStamp, reading.entries().stream().map(Indexed::of).toList(), reading);
                 }
                 now.put(unit.key(), unitKept);
                 unitKept.entries().forEach(indexed -> entries.putIfAbsent(indexed.entry().key(), indexed));

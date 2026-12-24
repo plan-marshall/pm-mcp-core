@@ -49,6 +49,9 @@ import de.planmarshall.workflow.knowledge.KnowledgeAnswer.Hit;
 import de.planmarshall.workflow.knowledge.KnowledgeAnswer.Successor;
 
 /**
+ * The plan and decision ids, the choices and the ADR numbers of these tests are fixture names of the id grammars of
+ * the stores; the searched words are generated.
+ * <p>
  * The query of the knowledge search, its bounds, its order, the record in force ahead of the one it replaced, and
  * what an answer redacts and marks (PM-TOOL-3).
  */
@@ -163,6 +166,28 @@ class KnowledgeSearchTest {
 
             assertEquals(List.of(lessonId.value()), identifiers(ask(fullWidth.toString())),
                     "a full-width upper-case word finds the record");
+        }
+
+        @Test
+        @DisplayName("a letter written with a combining mark is found by its composed form")
+        void decomposedLettersAreFolded() {
+            var stem = fixture.word();
+            // U+0301 is the combining acute accent; NFKC composes "e" and it to U+00E9.
+            var lessonId = fixture.lesson(fixture.words(3), fixture.word(), stem + "e\u0301" + stem, false, START);
+
+            assertEquals(List.of(lessonId.value()), identifiers(ask(stem + "\u00E9" + stem)),
+                    "the composed word finds the decomposed one");
+        }
+
+        @Test
+        @DisplayName("a decision is found by its own id and not by the name of its scope")
+        void scopeNamesAreNoTitleWords() {
+            fixture.writeLog("workspace", List.of(decided("D-0042", "alpha", fixture.word(), START)));
+
+            // "workspace" is the scope of the identifier workspace/D-0042, and 0042 the number of its own id.
+            assertAll("the words of an identifier",
+                    () -> assertEquals(0, ask("workspace").total(), "the scope is no word of the record"),
+                    () -> assertEquals(1, ask("0042").total(), "the number of the id finds the record"));
         }
 
         @Test
@@ -408,6 +433,23 @@ class KnowledgeSearchTest {
         }
 
         @Test
+        @DisplayName("a successor that is tracked only later is named from the next query on")
+        void successorTrackedLaterIsNamed() {
+            var word = fixture.word();
+            var successor = fixture.adr(adrPath(904), fixture.words(3), "Accepted", fixture.words(3));
+            fixture.untrack(successor);
+            fixture.adr(adrPath(903), fixture.words(3), "Superseded by ADR 904", word);
+            var before = ask(word);
+
+            fixture.track(successor);
+
+            assertAll("a successor that appears between two queries",
+                    () -> assertEquals(List.of("903"), identifiers(before), "an untracked successor is not named"),
+                    () -> assertEquals(List.of("904", "903"), identifiers(ask(word)),
+                            "the tracked successor stands ahead"));
+        }
+
+        @Test
         @DisplayName("the successor counts inside the 20")
         void successorCountsInsideTheBound() {
             var word = fixture.word();
@@ -460,11 +502,13 @@ class KnowledgeSearchTest {
             var acrossWord = fixture.word();
             var secret = Generators.letterStrings(40, 40).next();
             // "password=" is the assignment shape the redactor masks: a literal as the contract.
-            var filler = "x".repeat(280 - acrossWord.length() - 1);
+            // The match stands so far behind the token that a cut made before the redaction would begin inside it
+            // and leave eight of its letters without the assignment that marks them.
+            var filler = "x".repeat(90);
             fixture.writeLog("workspace", List.of(
                     decided("D-0001", "alpha", word + " password=" + secret, START),
-                    decided("D-0002", "alpha", acrossWord + " " + filler + " password=" + secret,
-                            START.plusSeconds(1)),
+                    decided("D-0002", "alpha", "password=" + secret + " " + filler + " " + acrossWord + " "
+                            + fixture.words(60), START.plusSeconds(1)),
                     decided("D-0003", "password=" + secret, fixture.word(), START.plusSeconds(2))));
 
             var plain = ask(word).hits().getFirst();
@@ -474,10 +518,12 @@ class KnowledgeSearchTest {
 
             assertAll("redacted excerpts",
                     () -> assertEquals(word + " password=[redacted]", plain.excerpt(), "the token is masked in the excerpt"),
-                    () -> assertTrue(across.excerpt().endsWith("password=[redacted]"),
-                            "the token across the cut is masked whole"),
+                    () -> assertTrue(across.excerpt().contains(acrossWord) && across.excerpt().length() > 250,
+                            "the excerpt is cut around its match"),
+                    () -> assertFalse(across.excerpt().contains(secret.substring(32)),
+                            "no end of the token passes the cut"),
                     () -> assertFalse(across.excerpt().contains(secret.substring(0, 8)),
-                            "no half of the token passes the cut"),
+                            "no start of the token passes the cut"),
                     () -> assertFalse(inTitle.title().contains(secret), "a token in a choice is masked too"));
         }
 

@@ -183,13 +183,13 @@ public final class KnowledgeSearch {
                 continue;
             }
             var inForce = inForce(entry, entries);
-            var ahead = inForce.filter(record -> !listed.contains(record.key()));
+            var ahead = inForce.filter(successor -> !listed.contains(successor.key()));
             if (hits.size() + 1 + (ahead.isPresent() ? 1 : 0) > MAX_HITS) {
                 break;
             }
-            ahead.ifPresent(record -> {
-                hits.add(hit(record, null, queryWords, modules));
-                listed.add(record.key());
+            ahead.ifPresent(successor -> {
+                hits.add(hit(successor, null, queryWords, modules));
+                listed.add(successor.key());
             });
             hits.add(hit(entry, inForce.orElse(null), queryWords, modules));
             listed.add(entry.key());

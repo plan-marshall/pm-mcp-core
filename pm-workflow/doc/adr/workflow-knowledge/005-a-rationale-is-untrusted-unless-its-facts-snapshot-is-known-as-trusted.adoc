@@ -20,7 +20,7 @@ repository, and `pm-workflow` may not read the store layout of the facts on its 
 
 * The port `FactsTrust` answers, for a scope and a digest, `TRUSTED`, `UNTRUSTED` or `UNKNOWN`. The assembly
   implements it over the facts snapshots; the search is built with it.
-* A decision record whose decider is a role or a quorum and that carries a rationale is marked untrusted unless the
+* A decision record whose decider is a role or a quorum is marked untrusted, with or without a rationale, unless the
   port answers `TRUSTED`: `UNTRUSTED`, `UNKNOWN` (a missing or unreadable snapshot) and a record without a digest all
   mark it. A decision of the operator, of a server rule or of a fact is not marked.
 * A lesson is marked by its own `derived_from_untrusted`. An ADR is a tracked file of the checkout and is not marked.

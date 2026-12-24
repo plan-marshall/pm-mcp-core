@@ -111,10 +111,10 @@ final class DecisionSource implements KnowledgeSource {
                 .link(link(scope)).trust(trust(scope, line)).build();
     }
 
-    /** The rationale of a role or a quorum is model-authored: its mark is the one of the facts it was given. */
+    /** A decision of a role or a quorum is model-authored: its mark is the one of the facts it was given. */
     private static KnowledgeEntry.Trust trust(String scope, DecisionRecord line) {
         var kind = line.decider().kind();
-        if (line.rationale() == null || kind != DeciderKind.ROLE && kind != DeciderKind.QUORUM) {
+        if (kind != DeciderKind.ROLE && kind != DeciderKind.QUORUM) {
             return new KnowledgeEntry.Marked(false);
         }
         var evidence = line.evidence();

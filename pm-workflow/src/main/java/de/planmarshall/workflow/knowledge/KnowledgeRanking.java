@@ -153,13 +153,20 @@ class KnowledgeRanking {
                 continue;
             }
             var start = index;
-            while (index < text.length() && Character.isLetterOrDigit(text.codePointAt(index))) {
+            while (index < text.length() && isWordPart(text.codePointAt(index))) {
                 index += Character.charCount(text.codePointAt(index));
             }
             if (!visitor.test(fold(text.substring(start, index)), start)) {
                 return;
             }
         }
+    }
+
+    /** A combining mark belongs to the letter before it: a decomposed letter is one word with its neighbours. */
+    private static boolean isWordPart(int codePoint) {
+        var type = Character.getType(codePoint);
+        return Character.isLetterOrDigit(codePoint) || type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK || type == Character.ENCLOSING_MARK;
     }
 
     private static String fold(String word) {

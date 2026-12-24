@@ -913,7 +913,7 @@ written over untrusted facts, or a text that holds a token, reaches the role unm
 excerpt was cut before the redaction or a missing facts snapshot was read as trusted.
 Guard:: (1) Every unit of a source is kept with a stamp and read again when the stamp differs; a unit the listing no
 longer names leaves the index; the update runs under one lock and replaces the kept state only as a whole; every source
-that was not read is named in `notSearched` with its reason. Matched control: an unchanged unit is not read a second
+that was not read is named in `notSearched` with its reason and read again by the next query. Matched control: an unchanged unit is not read a second
 time. (2) A hit whose record was replaced names the last record of its chain and that record stands directly ahead of
 it, inside the bound of 20, once; a circle or a missing successor names none. (3) The texts of a decision are redacted
 whole before the index holds them, and a role's rationale is marked untrusted unless its facts snapshot is answered as

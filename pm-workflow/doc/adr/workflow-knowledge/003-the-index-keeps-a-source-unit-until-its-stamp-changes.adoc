@@ -30,8 +30,11 @@ project in one call and tells nothing about what changed.
 * `KnowledgeIndex.current()` is `synchronized` and returns an immutable `Snapshot`; a query ranks on its snapshot
   outside the lock. The kept state is replaced only after every source was listed and read, so a call that ends with
   an exception leaves the state of the query before it.
-* What could not be read is kept with the unit: a failed reading is answered again from the index, with its reason,
-  until the stamp of the unit changes.
+* A reading that names something it could not search is not kept: the unit is read again by the next query. The cause
+  of such a reading may lie outside the unit and its stamp — an open transaction of the lesson store, an unreadable
+  sidecar, an interrupted or refused read — so a kept failure could outlive its cause.
+* The stamp of an ADR file also holds a hash of the listed ADR paths, because the successor of an ADR is resolved
+  against that listing: a tracked, removed or renamed ADR file makes every ADR file be read once more.
 
 == Alternatives Considered
 
@@ -49,7 +52,8 @@ project in one call and tells nothing about what changed.
 * A change that keeps size, modification time and file key of a file is not seen; an atomic replace, which the stores
   use, changes the file key.
 * A lesson the sidecar still lists but whose file is gone is not a unit and is neither searched nor named.
-* A decision appended to one log makes the next query read all logs of the project once.
+* A decision appended to one log makes the next query read all logs of the project once; a log that stays incomplete,
+  or an ADR file that stays unreadable, is read by every query until it is repaired.
 * A `DecisionLogs` implementation that cannot tell its revision is correct and slow.
 
 == Source
