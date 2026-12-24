@@ -273,13 +273,14 @@ class ChangeMapRendererTest {
 
         var rendered = ChangeMapRenderer.render(new ChangeMap(State.COMPLETE,
                 ChangeMapDelta.of(new TwoTrees(base, head), notCompared), reach, List.of(), null, cause));
+        var notComparable = "Modules not comparable (below a submodule or a symbolic link one side does not read)";
 
         assertAll(
                 () -> assertFalse(rendered.contains("No module"), "Nothing is said to be unchanged"),
                 () -> assertTrue(rendered.contains("Third-party dependencies: not compared ("
                         + ThirdParty.NO_BASELINE_AT_BASE + ")\n"), "The uncompared part should be named"),
-                () -> assertTrue(rendered.contains("Modules not comparable (below a submodule or a symbolic link "
-                        + "one side does not read)\n  inner\n"), "The module should be listed as not comparable"),
+                () -> assertTrue(rendered.contains(String.join("\n", notComparable, "  inner", "")),
+                        "The module should be listed as not comparable"),
                 () -> assertTrue(rendered.endsWith("Hard to undo: not computed (" + cause + ")\n"),
                         "The decisions should be named as not computed"));
     }

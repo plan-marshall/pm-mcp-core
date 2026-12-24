@@ -88,6 +88,9 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
 @Nullable String thirdPartyNotCompared) {
 
     private static final String ROOT = ".";
+
+    /** The separator of the segments of a repository-relative name. */
+    private static final String SEPARATOR = "/";
     private static final String PLUGIN_DIRECTORY = ".claude-plugin";
     private static final String MARKETPLACE_MANIFEST = "marketplace.json";
 
@@ -250,21 +253,21 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
                 @Nullable String projectPath) {
             Objects.requireNonNull(git, "git");
             Objects.requireNonNull(baseRef, "baseRef");
-            var prefix = projectPath == null || projectPath.isEmpty() ? "" : projectPath + "/";
-            var path = prefix + SanityTeamFiles.RELATIVE_DIRECTORY + "/" + SanityTeamFiles.DEPENDENCIES_FILE;
+            var baseline = projectPath == null || projectPath.isEmpty() ? SanityTeamFiles.DEPENDENCIES_RELATIVE
+                    : String.join(SEPARATOR, projectPath, SanityTeamFiles.DEPENDENCIES_RELATIVE);
             var tree = git.treeAt(baseRef);
             if (tree.failed()) {
-                return unreadable(path, tree.failure());
+                return unreadable(baseline, tree.failure());
             }
             if (tree.value().entriesNotRead().stream()
-                    .anyMatch(entry -> path.equals(entry) || path.startsWith(entry + "/"))) {
-                return unreadable(path, "the baseline lies at or below a submodule or a symbolic link");
+                    .anyMatch(entry -> baseline.equals(entry) || baseline.startsWith(entry + SEPARATOR))) {
+                return unreadable(baseline, "the baseline lies at or below a submodule or a symbolic link");
             }
-            if (!tree.value().paths().contains(path)) {
+            if (!tree.value().paths().contains(baseline)) {
                 return new SanityTeamFiles.DependenciesReading.Absent();
             }
-            var content = tree.value().content(path, (int) SanityTeamFiles.MAX_BYTES + 1);
-            return content.failed() ? unreadable(path, content.failure())
+            var content = tree.value().content(baseline, (int) SanityTeamFiles.MAX_BYTES + 1);
+            return content.failed() ? unreadable(baseline, content.failure())
                     : SanityTeamFiles.parseDependencies(content.value());
         }
 

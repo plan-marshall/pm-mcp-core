@@ -70,6 +70,9 @@ public class SanityTeamFiles {
     /** The dependencies baseline file name. */
     public static final String DEPENDENCIES_FILE = "dependencies.json";
 
+    /** The dependencies baseline, relative to the project root. */
+    public static final String DEPENDENCIES_RELATIVE = RELATIVE_DIRECTORY + "/" + DEPENDENCIES_FILE;
+
     /** The accepted marker kinds file name. */
     public static final String MARKERS_FILE = "markers.json";
 
@@ -87,6 +90,9 @@ public class SanityTeamFiles {
 
     /** The largest team file the reader admits, in bytes. */
     public static final long MAX_BYTES = 1024L * 1024;
+
+    /** The detail of a document refused for its size. */
+    private static final String OVERSIZED_DETAIL = "the document exceeds " + MAX_BYTES + " bytes";
 
     /** The rule of a document that is not well-formed JSON. */
     public static final String MALFORMED_DOCUMENT = "malformed_document";
@@ -422,7 +428,7 @@ public class SanityTeamFiles {
      */
     public static DependenciesReading readDependencies(Path projectRoot) {
         Objects.requireNonNull(projectRoot, PARAM_PROJECT_ROOT);
-        var relative = RELATIVE_DIRECTORY + "/" + DEPENDENCIES_FILE;
+        var relative = DEPENDENCIES_RELATIVE;
         var loaded = load(projectRoot, relative);
         return switch (loaded) {
             case Loaded.Absent _ -> new DependenciesReading.Absent();
@@ -442,10 +448,10 @@ public class SanityTeamFiles {
      */
     public static DependenciesReading parseDependencies(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
-        var relative = RELATIVE_DIRECTORY + "/" + DEPENDENCIES_FILE;
+        var relative = DEPENDENCIES_RELATIVE;
         if (bytes.length > MAX_BYTES) {
             return new DependenciesReading.Refused(new Refusal(relative, OVERSIZED_DOCUMENT,
-                    "the document exceeds " + MAX_BYTES + " bytes"));
+                    OVERSIZED_DETAIL));
         }
         return parseDependencies(relative, bytes);
     }
@@ -688,12 +694,12 @@ public class SanityTeamFiles {
             }
             if (size > MAX_BYTES) {
                 return new Loaded.Refused(new Refusal(relative, OVERSIZED_DOCUMENT,
-                        "the document exceeds " + MAX_BYTES + " bytes"));
+                        OVERSIZED_DETAIL));
             }
             var bytes = Files.readAllBytes(canonical);
             if (bytes.length > MAX_BYTES) {
                 return new Loaded.Refused(new Refusal(relative, OVERSIZED_DOCUMENT,
-                        "the document exceeds " + MAX_BYTES + " bytes"));
+                        OVERSIZED_DETAIL));
             }
             if (new String(bytes, StandardCharsets.UTF_8).isBlank()) {
                 return new Loaded.Refused(new Refusal(relative, EMPTY_DOCUMENT, "the document is empty"));
