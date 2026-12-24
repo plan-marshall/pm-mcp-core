@@ -346,7 +346,7 @@ class EpicEndedPlanReactionTest {
                             "the return evaluation applied it"),
                     () -> assertFalse(result.waitsForReview(), "an applied proposal does not wait"),
                     () -> assertEquals(0, committed(planB).position(), "the rows are re-ordered"),
-                    () -> assertTrue(drafts.read().isEmpty(), "no draft is written"));
+                    () -> assertTrue(drafts.read().isEmpty(), "no decomposition draft is written"));
             verify(sink);
         }
 
@@ -369,7 +369,7 @@ class EpicEndedPlanReactionTest {
                     () -> assertTrue(result.waitsForReview(), "the proposal waits in the draft store"),
                     () -> assertEquals(drop, drafts.read().orElseThrow(), "the draft is the proposal"),
                     () -> assertTrue(again.waitsForReview(), "a repeat finds its own draft waiting"),
-                    () -> assertEquals(Status.STAGED, committed(planB).status(), "no row is changed"));
+                    () -> assertEquals(Status.STAGED, committed(planB).status(), "no queue row is changed"));
             verify(sink);
         }
 
@@ -491,7 +491,7 @@ class EpicEndedPlanReactionTest {
                     () -> assertEquals(3, queue.list().rows().size(), "the follow-up is one more row"),
                     () -> assertEquals(staged, committed(request.planId()), "the answered row is the stored row"),
                     () -> assertEquals(2, staged.position(), "the row takes the next position"),
-                    () -> assertEquals(Status.STAGED, staged.status(), "the row is staged"),
+                    () -> assertEquals(Status.STAGED, staged.status(), "the follow-up row is staged"),
                     () -> assertEquals(planA, staged.followUp().sourcePlanId(), "follow_up names the source plan"),
                     () -> assertEquals("FU-1", staged.followUp().followUpId(), "follow_up names the record"),
                     () -> assertEquals(kind.name(), staged.followUp().kind().name(), "follow_up keeps the kind"),
@@ -508,14 +508,14 @@ class EpicEndedPlanReactionTest {
         void repeatedStagingWritesNothing() {
             stage(planA, Status.RUNNING, List.of(), FILE_A);
             var request = staging(FollowUpRecord.Kind.DEFERRED, FILE_D).build();
-            var first = assertInstanceOf(Staged.class, reaction().stageFollowUp(request), "the row is staged");
+            var first = assertInstanceOf(Staged.class, reaction().stageFollowUp(request), "the follow-up row is staged");
 
             var second = assertInstanceOf(Staged.class, reaction().stageFollowUp(request), "the repeat is answered");
 
             assertAll("the repeated staging",
                     () -> assertFalse(first.alreadyStaged(), "the first call wrote the row"),
                     () -> assertTrue(second.alreadyStaged(), "the repeat found the row"),
-                    () -> assertEquals(first.row(), second.row(), "the row is the same"),
+                    () -> assertEquals(first.row(), second.row(), "the answered row is the same"),
                     () -> assertEquals(2, queue.list().rows().size(), "no second row is written"));
         }
 
@@ -531,7 +531,7 @@ class EpicEndedPlanReactionTest {
             assertAll("the refused follow-up",
                     () -> assertEquals(new Proposal(EpicStagingCheck.SURFACE_OVERLAP, List.of(planB),
                             Set.of(FILE_B)), result, "the refusal names the plan and the path"),
-                    () -> assertTrue(queue.read(request.planId()).isEmpty(), "no row is written"),
+                    () -> assertTrue(queue.read(request.planId()).isEmpty(), "no queue row is written"),
                     () -> assertNull(EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(request.planId()),
                             "no section is written"));
         }
@@ -566,7 +566,7 @@ class EpicEndedPlanReactionTest {
                     () -> assertEquals(EpicEndedPlanReaction.ORDINAL_TOO_LONG,
                             assertInstanceOf(Proposal.class, tooLong, "a long id is a proposal").refusal(),
                             "an over-long ordinal is named"),
-                    () -> assertEquals(2, queue.list().rows().size(), "no row is written"));
+                    () -> assertEquals(2, queue.list().rows().size(), "no queue row is written"));
         }
 
         @Test

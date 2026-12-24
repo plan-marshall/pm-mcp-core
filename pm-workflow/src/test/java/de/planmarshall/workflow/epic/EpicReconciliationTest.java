@@ -196,7 +196,7 @@ class EpicReconciliationTest {
     }
 
     private Lesson lesson(LessonId lessonId) {
-        return assertInstanceOf(LessonResolution.Found.class, lessons.get(lessonId), "the lesson resolves").lesson();
+        return assertInstanceOf(LessonResolution.Found.class, lessons.get(lessonId), "the lesson resolves in the store").lesson();
     }
 
     @Nested
@@ -403,7 +403,7 @@ class EpicReconciliationTest {
 
             assertAll("the pass with nothing to reconcile",
                     () -> assertEquals(List.of(), result.unlandedShipped(), "the count of zero is stated"),
-                    () -> assertTrue(derivedFor.isEmpty(), "nothing is derived"),
+                    () -> assertTrue(derivedFor.isEmpty(), "no landing facts are derived"),
                     () -> assertFalse(result.reconciled(), "a pass that wrote neither is not reconciled"));
         }
 
