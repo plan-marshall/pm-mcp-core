@@ -24,6 +24,26 @@
           "path": { "type": "string", "description": "Repository-relative module directory; '.' for the root." },
           "parent": { "type": ["string", "null"], "description": "module_id of the reactor parent, if any." },
           "facts": { "type": "object", "description": "Extracted module facts of the build system's descriptor parser (Domain Extensions, Server-Owned Module Discovery)." },
+          "ecosystems": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+            "description": "The kit ecosystems of the module's build systems (Kits, Labels). Absent in a record written before the detection rules ran with the discovery, which reads as none."
+          },
+          "technologies": {
+            "type": "array",
+            "description": "The kit technologies whose detection rule held on the module, each with its evidence: the first predicate of the rule that held, in the rule's order, and what it matched. Absent in a record written before the detection rules ran with the discovery, which reads as none.",
+            "items": {
+              "type": "object",
+              "required": ["technology", "predicate", "matched"],
+              "additionalProperties": false,
+              "properties": {
+                "technology": { "type": "string", "minLength": 1, "description": "The technology label of the kit vocabulary." },
+                "predicate": { "enum": ["build_system", "packaging", "dependency_coordinate", "module_path_glob", "file_existence"] },
+                "matched": { "type": "string", "description": "The build system, the packaging, the dependency coordinate, or the repository-relative path of the module or the file." }
+              }
+            }
+          },
           "job_facts": {
             "type": "object",
             "description": "Facts from lazy enrolled discovery jobs, keyed by the build system's wire name and the template name together, <build system>.<template>, for example maven.modules (enrolment build.discovery_templates).",

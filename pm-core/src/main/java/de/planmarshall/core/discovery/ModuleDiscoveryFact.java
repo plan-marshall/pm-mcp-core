@@ -18,10 +18,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.TechnologyEvidence;
+import de.planmarshall.core.kit.ModuleKit;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
@@ -40,7 +43,8 @@ import de.planmarshall.core.store.DerivedFactStore;
  * Snapshot as Cache): the mapping from the crawl's {@link ModuleDiscoverySnapshot} to the fact's value, the value schema
  * the kind registers in {@code DerivedFactKinds}, and the crawl's write path through {@link DerivedFactStore#refresh}.
  * <p>
- * The value carries the snapshot's three members and, per module, the coordinate of its build system, the module id of
+ * The value carries the snapshot's three members and, per module, its kit ecosystems and detected technologies with
+ * the evidence of each (PM-SKILL-6; {@link #moduleKits(JsonValue)} reads them back), the coordinate of its build system, the module id of
  * its Maven reactor parent, its outbound {@code component_refs} and the hash of the module's descriptor content (the
  * SHA-256 over its descriptor paths and descriptor hashes, not the hash of any one descriptor file). This class is the
  * crawl's write path: its entry's {@code input_digest} is the snapshot's descriptor tree hash, which stays cheap, so the
@@ -58,6 +62,12 @@ public final class ModuleDiscoveryFact {
     public static final String DERIVATION = "module_discovery";
 
     private static final String SCHEMA = "de/planmarshall/core/store/fact-module-discovery.schema.json";
+
+    private static final String ECOSYSTEMS = "ecosystems";
+    private static final String TECHNOLOGIES = "technologies";
+    private static final String TECHNOLOGY = "technology";
+    private static final String PREDICATE = "predicate";
+    private static final String MATCHED = "matched";
 
     /**
      * @return the registered specification of the {@code module_discovery} kind: the value schema of the store, the
@@ -135,7 +145,8 @@ public final class ModuleDiscoveryFact {
 
     /**
      * @param module the discovered module
-     * @return the module record of the fact's value: its id, build systems, path, parent and facts
+     * @return the module record of the fact's value: its id, build systems, path, parent, facts, kit ecosystems and
+     *         detected technologies with their evidence
      */
     static JsonValue moduleValue(DiscoveredModuleFacts module) {
         var members = new LinkedHashMap<String, JsonValue>();
@@ -147,7 +158,69 @@ public final class ModuleDiscoveryFact {
         members.put("path", new JsonString(module.path()));
         members.put("parent", module.parent() == null ? new JsonValue.JsonNull() : new JsonString(module.parent()));
         members.put("facts", facts(module));
+        members.put(ECOSYSTEMS, stringList(module.ecosystems().stream().sorted().toList()));
+        members.put(TECHNOLOGIES, new JsonList(new TreeMap<>(module.technologies()).entrySet().stream()
+                .map(entry -> technologyValue(entry.getKey(), entry.getValue()))
+                .toList()));
         return new JsonObject(members);
+    }
+
+    private static JsonValue technologyValue(String technology, TechnologyEvidence evidence) {
+        var members = new LinkedHashMap<String, JsonValue>();
+        members.put(TECHNOLOGY, new JsonString(technology));
+        members.put(PREDICATE, new JsonString(evidence.predicate().wire()));
+        members.put(MATCHED, new JsonString(evidence.matched()));
+        return new JsonObject(members);
+    }
+
+    /**
+     * Reads the kit facts of every module record of a stored value (PM-SKILL-6). A record written before the members
+     * {@code ecosystems} and {@code technologies} existed reads as a module with neither, and an entry of
+     * {@code technologies} that does not name a technology, a known predicate and its match is left out.
+     *
+     * @param value the value of the {@code module_discovery} fact
+     * @return the kit facts per module record, in the order of the value; empty where the value carries no modules
+     */
+    public static List<ModuleKit> moduleKits(JsonValue value) {
+        if (!(value instanceof JsonObject(var members)) || !(members.get("modules") instanceof JsonList(var modules))) {
+            return List.of();
+        }
+        var kits = new ArrayList<ModuleKit>();
+        for (var entry : modules) {
+            if (entry instanceof JsonObject(var module) && module.get("module_id") instanceof JsonString(var moduleId)) {
+                kits.add(new ModuleKit(moduleId, ecosystems(module.get(ECOSYSTEMS)),
+                        technologies(module.get(TECHNOLOGIES))));
+            }
+        }
+        return List.copyOf(kits);
+    }
+
+    private static Set<String> ecosystems(@Nullable JsonValue value) {
+        var ecosystems = new LinkedHashMap<String, Boolean>();
+        if (value instanceof JsonList(var elements)) {
+            for (var element : elements) {
+                if (element instanceof JsonString(var ecosystem)) {
+                    ecosystems.put(ecosystem, Boolean.TRUE);
+                }
+            }
+        }
+        return Set.copyOf(ecosystems.keySet());
+    }
+
+    private static Map<String, TechnologyEvidence> technologies(@Nullable JsonValue value) {
+        var technologies = new LinkedHashMap<String, TechnologyEvidence>();
+        if (value instanceof JsonList(var elements)) {
+            for (var element : elements) {
+                if (element instanceof JsonObject(var members)
+                        && members.get(TECHNOLOGY) instanceof JsonString(var technology)
+                        && members.get(PREDICATE) instanceof JsonString(var predicate)
+                        && members.get(MATCHED) instanceof JsonString(var matched)) {
+                    TechnologyEvidence.Kind.ofWire(predicate)
+                            .ifPresent(kind -> technologies.put(technology, new TechnologyEvidence(kind, matched)));
+                }
+            }
+        }
+        return Map.copyOf(technologies);
     }
 
     /**

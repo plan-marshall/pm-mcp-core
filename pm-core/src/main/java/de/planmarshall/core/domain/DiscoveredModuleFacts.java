@@ -35,6 +35,10 @@ import org.jspecify.annotations.Nullable;
  * plugin-bundle module, and the SHA-256 of the module's descriptor content. The coordinate lets the build-system
  * resolvers join a declared dependency to a module; the descriptor hash is the surface the drift report certifies (the
  * SHA-256 over the module's descriptor paths and content hashes, not the hash of any one descriptor file).
+ * <p>
+ * The last two members are the kit facts of the module (PM-SKILL-6): the ecosystems its build systems name and the
+ * technologies whose detection rule held, each with its {@link TechnologyEvidence}. The crawl reads a module without
+ * them and the detection rules add them, so a module built without them carries none.
  *
  * @param moduleId             the module id, as discovery named it
  * @param path                 the repository-relative module directory, {@code "."} for the root
@@ -47,17 +51,22 @@ import org.jspecify.annotations.Nullable;
  * @param parent               the module id of the Maven reactor parent; {@code null} where none is declared
  * @param componentRefs        the outbound component references of a documentation or plugin-bundle module
  * @param descriptorHash       the SHA-256 over the module's descriptor paths and content hashes, lowercase hexadecimal
+ * @param ecosystems           the kit ecosystems of the module's build systems; empty before the detection rules ran
+ * @param technologies         the detected kit technologies with the evidence of each, keyed by the technology label;
+ *                             empty before the detection rules ran
  * @since 0.1
  */
 @Builder
 public record DiscoveredModuleFacts(String moduleId, String path, @Nullable String packaging,
 List<String> declaredDependencies, Set<String> buildSystems, boolean testDirectoryPresent,
 Set<String> files, Map<String, String> coordinates, @Nullable String parent,
-List<String> componentRefs, String descriptorHash) {
+List<String> componentRefs, String descriptorHash, Set<String> ecosystems,
+Map<String, TechnologyEvidence> technologies) {
 
     /**
      * @throws NullPointerException     if the module id, the path, the dependencies, the build systems, the files, the
-     *                                  coordinates, the component references or the descriptor hash are {@code null}
+     *                                  coordinates, the component references, the descriptor hash, the ecosystems or
+     *                                  the technologies are {@code null}
      * @throws IllegalArgumentException if the module id or the path is blank
      */
     public DiscoveredModuleFacts {
@@ -69,6 +78,38 @@ List<String> componentRefs, String descriptorHash) {
         coordinates = Map.copyOf(Objects.requireNonNull(coordinates, "coordinates"));
         componentRefs = List.copyOf(Objects.requireNonNull(componentRefs, "componentRefs"));
         Objects.requireNonNull(descriptorHash, "descriptorHash");
+        ecosystems = Set.copyOf(Objects.requireNonNull(ecosystems, "ecosystems"));
+        technologies = Map.copyOf(Objects.requireNonNull(technologies, "technologies"));
+    }
+
+    /**
+     * The builder of the record. A module built without its kit facts carries none: the two members are what the
+     * detection rules add after the crawl read the module, so they start empty.
+     */
+    public static class DiscoveredModuleFactsBuilder {
+
+        private Set<String> ecosystems = Set.of();
+
+        private Map<String, TechnologyEvidence> technologies = Map.of();
+    }
+
+    /**
+     * @param ecosystems   the kit ecosystems of the module
+     * @param technologies the detected kit technologies with their evidence
+     * @return these facts with the kit facts replaced
+     */
+    public DiscoveredModuleFacts withKit(Set<String> ecosystems, Map<String, TechnologyEvidence> technologies) {
+        return new DiscoveredModuleFacts(moduleId, path, packaging, declaredDependencies, buildSystems,
+                testDirectoryPresent, files, coordinates, parent, componentRefs, descriptorHash, ecosystems,
+                technologies);
+    }
+
+    /**
+     * @param moduleRelativePath a path relative to the module directory
+     * @return the repository-relative spelling of that path
+     */
+    public String repositoryPath(String moduleRelativePath) {
+        return ".".equals(path) ? moduleRelativePath : path + "/" + moduleRelativePath;
     }
 
     /**

@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.domain;
 
+import java.util.Objects;
+import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -55,6 +57,44 @@ public record WhenPredicate(@Nullable String buildSystem, @Nullable String packa
     public boolean isEmpty() {
         return buildSystem == null && packagingEquals == null && packagingNotEquals == null
                 && dependencyContains == null && pathMatches == null && fileExists == null;
+    }
+
+    /**
+     * The evidence of a rule that holds for a module (PM-SKILL-6): the first predicate that is present, in the order of
+     * the components, and what it matched. A rule without a predicate gives no evidence, because nothing of the module
+     * was matched.
+     *
+     * @param facts the discovered facts of one module
+     * @return the first present predicate and its match; empty where the rule does not hold or names no predicate
+     */
+    public Optional<TechnologyEvidence> evidence(DiscoveredModuleFacts facts) {
+        if (isEmpty() || !matches(facts)) {
+            return Optional.empty();
+        }
+        return Optional.of(firstPresent(facts));
+    }
+
+    private TechnologyEvidence firstPresent(DiscoveredModuleFacts facts) {
+        if (buildSystem != null) {
+            return new TechnologyEvidence(TechnologyEvidence.Kind.BUILD_SYSTEM, buildSystem);
+        }
+        if (packagingEquals != null) {
+            return new TechnologyEvidence(TechnologyEvidence.Kind.PACKAGING, packagingEquals);
+        }
+        if (packagingNotEquals != null) {
+            return new TechnologyEvidence(TechnologyEvidence.Kind.PACKAGING, facts.packagingFact().orElse("none"));
+        }
+        if (dependencyContains != null) {
+            var fragment = dependencyContains;
+            return new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE,
+                    facts.declaredDependencies().stream().filter(coordinate -> coordinate.contains(fragment))
+                            .findFirst().orElse(fragment));
+        }
+        if (pathMatches != null) {
+            return new TechnologyEvidence(TechnologyEvidence.Kind.MODULE_PATH_GLOB, facts.path());
+        }
+        return new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE,
+                facts.repositoryPath(Objects.requireNonNull(fileExists, "fileExists")));
     }
 
     private boolean buildSystemHolds(DiscoveredModuleFacts facts) {

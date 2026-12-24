@@ -30,7 +30,7 @@ import lombok.experimental.UtilityClass;
  * @since 0.1
  */
 @UtilityClass
-final class GlobPattern {
+public final class GlobPattern {
 
     private static final String RECURSIVE = "**";
 
@@ -39,7 +39,7 @@ final class GlobPattern {
      * @param path the repository-relative path it is matched against
      * @return whether the path matches
      */
-    static boolean detection(String glob, String path) {
+    public static boolean detection(String glob, String path) {
         return matches(glob, path);
     }
 
