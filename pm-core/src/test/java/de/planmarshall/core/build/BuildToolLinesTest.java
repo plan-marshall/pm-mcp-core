@@ -299,6 +299,28 @@ class BuildToolLinesTest {
                             "the runs of one test are one test"));
         }
 
+        // Contract: the location surefire prints for a failure below the test method,
+        // "<Class>.<method>:<line>-><frame>", once per run of a repeated test, and a test name that holds another
+        // number after a colon.
+        @Test
+        @DisplayName("are one test for a chained location printed per run, and the line is read as a whole number")
+        void chainedLocationHoldsItsLine() {
+            var chained = List.of(
+                    located("BTest.java", 12, "Run 1: BTest.fails:12->helper:20 expected: <1> but was: <2>",
+                            Category.TEST_FAILURE),
+                    located("BTest.java", 12, "Run 2: BTest.fails:12->helper:20 expected: <1> but was: <3>",
+                            Category.TEST_FAILURE));
+            var otherNumber = List.of(
+                    located("src/__tests__/Port.test.tsx", 12, "Port › rejects host:120", Category.TEST_FAILURE),
+                    located("src/__tests__/Port.test.tsx", 12, "Port › rejects host:121", Category.TEST_FAILURE));
+
+            assertAll("the line a message holds",
+                    () -> assertEquals(1, BuildToolLines.failingTests(chained),
+                            "a chained location of one test is one test"),
+                    () -> assertEquals(2, BuildToolLines.failingTests(otherNumber),
+                            "a longer number is not the line"));
+        }
+
         // Contract: the Gradle lines of two failing tests (gradle-test-failure-real.log) beside one located failure.
         @Test
         @DisplayName("are the larger of the located and the named group")

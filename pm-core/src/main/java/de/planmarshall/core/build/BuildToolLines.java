@@ -202,9 +202,25 @@ public class BuildToolLines {
         String message = FailureFingerprint.normalize(diagnostic.message());
         Integer line = diagnostic.line();
         String at = line == null ? "" : ":" + line;
-        boolean holdsItsLine = line != null && (message + " ").contains(at + " ");
+        boolean holdsItsLine = line != null && holdsNumber(message, at);
         return holdsItsLine ? List.of(String.valueOf(diagnostic.file()), at)
                 : List.of(String.valueOf(diagnostic.file()), at, message);
+    }
+
+    /**
+     * Whether the message holds the line as a whole number: {@code :12} is held by {@code fails:12 expected} and by
+     * Maven's chained location {@code fails:12->helper:20}, and not by {@code :120}.
+     */
+    private static boolean holdsNumber(String message, String at) {
+        int start = message.indexOf(at);
+        while (start >= 0) {
+            int end = start + at.length();
+            if (end == message.length() || !Character.isDigit(message.charAt(end))) {
+                return true;
+            }
+            start = message.indexOf(at, end);
+        }
+        return false;
     }
 
     /** A normalised line has no space at its start, so the separator it holds always follows a class. */

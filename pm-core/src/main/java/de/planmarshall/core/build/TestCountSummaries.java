@@ -94,7 +94,9 @@ public class TestCountSummaries {
      * count: the log is cut, ambiguous or without a summary of the whole run, so the scope of a summary is not known
      * from its line. The classes of a run are independent of each other, and so are the runs of several modules or
      * tasks; a summary of a class beside a summary of a whole run may count the same tests or those of another
-     * execution, and the sum takes them for different ones, which asks the baseline for more proof and never for less.
+     * execution, and the sum takes them for different ones, which asks the baseline for more proof rather than for
+     * less. A summary the parser dropped as a duplicate of another, equal to it in the first 100 characters of its
+     * message, is not among the diagnostics and so not in the sum.
      *
      * @param diagnostics the diagnostics of the run
      * @return the sum of the failing counts its Maven and Gradle summaries state, {@code 0} where it holds none
