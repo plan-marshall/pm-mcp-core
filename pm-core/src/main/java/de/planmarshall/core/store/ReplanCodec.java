@@ -31,6 +31,8 @@ import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.ChatId;
+import de.planmarshall.core.id.TurnId;
 import de.planmarshall.core.store.FollowUpRecord.MovedDeliverable;
 import de.planmarshall.core.store.ReplanRecord.Chat;
 import de.planmarshall.core.store.ReplanRecord.DeliverableChange;
@@ -56,6 +58,8 @@ class ReplanCodec {
     private static final String QUEUE_TASK_ID = "queue_task_id";
     private static final String CHANNEL = "channel";
     private static final String DEVICE_ID = "device_id";
+    private static final String CHAT_ID = "chat_id";
+    private static final String TURN_ID = "turn_id";
     private static final String FALLBACK_REASON = "fallback_reason";
     private static final String ACTION = "action";
     private static final String REENTRY = "reentry";
@@ -178,6 +182,9 @@ class ReplanCodec {
         generator.writeEndObject();
     }
 
+    /** The members of {@code chat}, in the order of the schema; all are required. */
+    static final List<String> CHAT_MEMBERS = List.of(QUEUE_TASK_ID, CHANNEL, DEVICE_ID, CHAT_ID, TURN_ID);
+
     private static void writeChat(JsonGenerator generator, @Nullable Chat chat) throws IOException {
         if (chat == null) {
             generator.writeNullField(CHAT);
@@ -187,6 +194,8 @@ class ReplanCodec {
         generator.writeStringField(QUEUE_TASK_ID, chat.queueTaskId());
         generator.writeStringField(CHANNEL, chat.channel().wireName());
         writeNullable(generator, DEVICE_ID, chat.deviceId());
+        generator.writeStringField(CHAT_ID, chat.chatId().value());
+        generator.writeStringField(TURN_ID, chat.turnId().value());
         generator.writeEndObject();
     }
 
@@ -252,6 +261,8 @@ class ReplanCodec {
         @Nullable String queueTaskId = null;
         Chat.@Nullable Channel channel = null;
         @Nullable String deviceId = null;
+        @Nullable ChatId chatId = null;
+        @Nullable TurnId turnId = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -259,11 +270,23 @@ class ReplanCodec {
                 case QUEUE_TASK_ID -> queueTaskId = string(parser, field);
                 case CHANNEL -> channel = closed(Chat.Channel.values(), parser, field);
                 case DEVICE_ID -> deviceId = nullableString(parser, field).orElse(null);
+                case CHAT_ID -> chatId = chatId(string(parser, field));
+                case TURN_ID -> turnId = turnId(string(parser, field));
                 default -> throw undeclared(field);
             }
         }
-        requireFields(seen, CHAT, QUEUE_TASK_ID, CHANNEL, DEVICE_ID);
-        return new Chat(queueTaskId, channel, deviceId);
+        requireFields(seen, CHAT, CHAT_MEMBERS.toArray(String[]::new));
+        return new Chat(queueTaskId, channel, deviceId, chatId, turnId);
+    }
+
+    private static ChatId chatId(String value) {
+        return ChatId.parse(value)
+                .orElseThrow(() -> unreadable("'%s.%s' is not a chat id: %s".formatted(CHAT, CHAT_ID, value)));
+    }
+
+    private static TurnId turnId(String value) {
+        return TurnId.parse(value)
+                .orElseThrow(() -> unreadable("'%s.%s' is not a turn id: %s".formatted(CHAT, TURN_ID, value)));
     }
 
     private static DeliverableChange readDeliverableChange(JsonParser parser, String name) throws IOException {
