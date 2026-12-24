@@ -434,7 +434,7 @@ class EpicReconciliationTest {
             createRow(byHead, EpicQueueRow.Status.HANDED_BACK);
             var otherHead = WorkflowGenerators.commitShas().next();
             var mergedElsewhere = new HandedBack(PullRequestObservation.builder()
-                    .state(PullRequestObservation.State.MERGED).headSha(pushedHead).mergedHeadSha(otherHead).build(),
+                            .state(PullRequestObservation.State.MERGED).headSha(pushedHead).mergedHeadSha(otherHead).build(),
                     pushedHead, null);
             var mergedByHead = new HandedBack(PullRequestObservation.builder()
                     .state(PullRequestObservation.State.MERGED).headSha(pushedHead).build(), pushedHead, null);
