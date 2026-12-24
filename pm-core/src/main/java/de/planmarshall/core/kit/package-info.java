@@ -9,7 +9,8 @@
  */
 /**
  * The kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule,
- * the layer order, and the {@code provides} check over an enabled set.
+ * the layer order, the {@code provides} check over an enabled set, the technology detection with its evidence, the
+ * file attribution and the detected kit facts of a project.
  * <p>
  * The vocabulary ({@link de.planmarshall.core.kit.KitVocabulary}) is the compiled seed built from
  * {@link de.planmarshall.core.domain.KitDeclaration}s plus operator technologies and aliases; it refuses a label on two
@@ -25,6 +26,13 @@
  * refining item after the item it refines. {@link de.planmarshall.core.kit.ProvidesCheck} refuses a switch-on whose
  * {@code provides} an enabled item already holds with {@code provides_conflict}, admits a replacement for one level,
  * and re-checks a whole enabled set.
+ * <p>
+ * {@link de.planmarshall.core.kit.TechnologyDetector} runs the technologies' detection rules over a module's facts and
+ * returns the module's ecosystems and its detected technologies, each with the evidence of the first predicate of the
+ * rule that held. {@link de.planmarshall.core.kit.FileAttributor} attributes a changed file to at most one technology,
+ * the more literal claim winning and a tie naming its contenders. {@link de.planmarshall.core.kit.ModuleKit} is the
+ * kit facts of one module record and {@link de.planmarshall.core.kit.DetectedKit} their union for a project within the
+ * machine's ecosystems, with a module of another ecosystem named.
  * <p>
  * Specification: {@code doc/specification/kits/03-labels-and-match.adoc};
  * {@code doc/specification/kits/04-levels-and-selection.adoc}; developer guide:

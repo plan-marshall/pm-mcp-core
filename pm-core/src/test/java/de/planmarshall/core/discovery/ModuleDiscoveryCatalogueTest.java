@@ -57,7 +57,9 @@ class ModuleDiscoveryCatalogueTest {
         var module = ((DiscoveryOutcome.Discovered) outcome).snapshot().module("app").orElseThrow();
         assertAll(
                 () -> assertTrue(module.hasBuildSystem("mvnd"), "The module carries the record id"),
-                () -> assertFalse(module.hasBuildSystem("maven"), "The module carries no compiled parser id"));
+                () -> assertFalse(module.hasBuildSystem("maven"), "The module carries no compiled parser id"),
+                () -> assertEquals(Set.of("java"), module.ecosystems(),
+                        "The discovery family gives the ecosystem"));
     }
 
     @Test

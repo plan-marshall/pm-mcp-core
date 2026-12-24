@@ -1,0 +1,52 @@
+= 007: The more literal claim takes a file, and a tie takes none
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+Kits § The Label Vocabulary attributes a changed file to at most one technology by its globs; where two claim it, "the
+more specific claim wins, as the path claims of Axis D decide". Its examples are a `SKILL.md` under `skills/`, which is
+`marshall-plugin` and not `markdown`, and an SVG under a web module's `src/assets/`, which is the web module's and not a
+diagram of `docs`. A path claim of Axis D (`PathClaim`, `PathOwnershipClaim`) gives a subtree to a module, not to a
+technology, and the Axis-D merge resolves by the longest prefix and suppresses a prefix two modules claim. The seed has
+no technology of `marshall-plugin` with a glob, so in both examples the winning claim is a module's path claim.
+
+== Decision
+
+`FileAttributor` lets two kinds of claim meet on a file: the file globs of the vocabulary's technologies, in the
+detection glob dialect (`GlobPattern.detection`, made public for it), and the path claims of Axis D, which bind at a
+segment boundary. The file path and a claim's prefix are read in the spelling of
+`PathAttributionMerge.normalizeSpelling`; a claim of the root names no subtree and takes no file. One measure orders both: the number of literal characters the claim states, a glob without its `*`,
+a path claim by its prefix without a trailing `/`. The claim with the most takes the file: a technology's glob names
+the technology and its ecosystem, a path claim names the module and leaves the file without a technology. Where the
+most literal claims belong to different owners, a technology and a module of one name included, `FileAttribution` names neither and lists the contenders, as the merge
+suppresses a contested prefix. `FileAttributor.ecosystems` joins a module's ecosystems with those the files'
+technologies bring.
+
+== Alternatives considered
+
+* Building on `PathClaimSet` alone: it attributes to a module and knows no glob, so it cannot name a technology.
+* A path claim always beating a glob: a `.svelte` file under a claimed subtree of a web module would lose `svelte`.
+* Breaking a tie by name or by declaration order: a silent choice the operator could not see; the specification wants
+  nothing decided silently.
+
+== Consequences
+
+* An operator's technology with a narrower glob (`CHANGELOG.md`) takes its files from `*.md`.
+* A short path claim loses against a long glob; a claim that must take every file of a subtree has to be longer than
+  the globs that match there.
+* The attributor knows a claiming module by its id alone; the caller reads that module's ecosystems from its record.
+* The caller supplies the path claims; reading them from the descriptors and the attribution merge is the caller's.
+
+== Source
+
+PLAN-KIT-08 deliverable 3; link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-label-vocabulary[Kits §
+The Label Vocabulary, One technology per file].
