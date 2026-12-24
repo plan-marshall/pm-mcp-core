@@ -11,6 +11,8 @@ package de.planmarshall.core.queue;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -90,6 +92,53 @@ class DeliveredAnswerCodecTest {
         assertAll("The round trip",
                 () -> assertEquals(expected, read, "The record round-trips through the codec"),
                 () -> assertEquals(1, DeliveredAnswerRecord.FORMAT_VERSION, "The format version stays 1"));
+    }
+
+    @Test
+    @DisplayName("round-trips a record bound to the task its answer was handed to, in the member bound_to")
+    void roundTripsABoundRecord() {
+        // the second task id and the member name are the wire format
+        var expected = deliveredAnswer().withBoundTo("qt-0000000000000002");
+
+        var document = DeliveredAnswerCodec.write(expected);
+        var read = DeliveredAnswerCodec.read(FILE, document);
+
+        assertAll("The round trip of a bound record",
+                () -> assertEquals(expected, read, "The bound record round-trips"),
+                () -> assertEquals("qt-0000000000000002", read.boundTo(), "The binding names the task"),
+                () -> assertTrue(new String(document, StandardCharsets.UTF_8)
+                        .endsWith(",\"bound_to\":\"qt-0000000000000002\"}"), "The binding is the last member"));
+    }
+
+    @Test
+    @DisplayName("a record without bound_to, as written before the member existed, is read as unbound")
+    void readsARecordWithoutTheBindingAsUnbound() {
+        var unbound = deliveredAnswer();
+
+        var document = new String(DeliveredAnswerCodec.write(unbound), StandardCharsets.UTF_8);
+        var read = DeliveredAnswerCodec.read(FILE, document.getBytes(StandardCharsets.UTF_8));
+
+        assertAll("The record of the earlier shape",
+                () -> assertFalse(document.contains("bound_to"), "An unbound record writes no binding"),
+                () -> assertNull(read.boundTo(), "The record is read as bound to no task"));
+    }
+
+    @Test
+    @DisplayName("refuses a binding that is no queue task id, is null, or names the record's own task")
+    void refusesAMalformedBinding() {
+        var document = new String(DeliveredAnswerCodec.write(deliveredAnswer()), StandardCharsets.UTF_8);
+        var prefix = document.substring(0, document.length() - 1);
+        var noId = (prefix + ",\"bound_to\":\"task-2\"}").getBytes(StandardCharsets.UTF_8);
+        var nullBinding = (prefix + ",\"bound_to\":null}").getBytes(StandardCharsets.UTF_8);
+        var ownTask = (prefix + ",\"bound_to\":\"qt-0000000000000001\"}").getBytes(StandardCharsets.UTF_8);
+
+        assertAll("The refused bindings",
+                () -> assertThrows(StoreRefusal.class, () -> DeliveredAnswerCodec.read(FILE, noId),
+                        "A binding that is no task id is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> DeliveredAnswerCodec.read(FILE, nullBinding),
+                        "A null binding is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> DeliveredAnswerCodec.read(FILE, ownTask),
+                        "A binding to the own task is refused"));
     }
 
     @Test

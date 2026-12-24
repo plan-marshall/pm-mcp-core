@@ -33,7 +33,11 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ShortLandingGitPort {
 
-    /** The change set is empty, or the base branch already holds the change: there is nothing to land. */
+    /**
+     * The change set is empty, or the base branch already holds the change: there is nothing to land. That includes a
+     * unit that already is what the request wants there, the repeat of a landing that took effect, and a removal of
+     * which no document is on the base branch.
+     */
     String NOTHING_TO_LAND = "nothing_to_land";
 
     /** A change set path lies outside the kind's set. */
@@ -42,15 +46,20 @@ public interface ShortLandingGitPort {
     /** The base branch of the landing cannot be reached: the fetch failed or the remote has no such branch. */
     String BASE_UNREACHABLE = "base_unreachable";
 
-    /** The short-lived worktree could not be added, or one a crash left could not be cleared. */
+    /**
+     * The short-lived worktree could not be added, or one a crash left holds somebody's content or somebody's lock and
+     * is not cleared.
+     */
     String WORKTREE_FAILED = "worktree_failed";
 
     /** The commit of the change failed. */
     String COMMIT_FAILED = "commit_failed";
 
     /**
-     * The unit's file no longer is what the request expects it to be where the change takes effect: another version
-     * was written or landed after the decision, and nothing is written over it.
+     * The unit's file is neither what the request expects it to be nor what the request wants where the change takes
+     * effect: another version was written or landed after the decision, and nothing is written over it. A unit that
+     * already is what the request wants is no such conflict; it answers {@link Outcome#LEFT} in the primary checkout
+     * and {@link #NOTHING_TO_LAND} on the base branch.
      */
     String UNIT_CHANGED = "unit_changed";
 
@@ -172,13 +181,15 @@ public interface ShortLandingGitPort {
      *
      * @param outcome the outcome
      * @param refusal the refusal cause, {@code null} unless {@code outcome} is {@link Outcome#REFUSED}
-     * @param detail  the detail of a refusal, or of a worktree that could not be removed after the push;
-     *                {@code null} where none
+     * @param detail  the detail of a refusal, of a worktree that could not be removed after the push, or of a
+     *                directory an addition of the worktree left behind and the prepare walked around; {@code null}
+     *                where none
      * @param head    the head commit pushed, or the commit whose push was refused; {@code null} when nothing was
      *                committed
      * @param branch  the branch pushed, {@code null} when none
      * @param kept    for kind {@code removal}: the paths that were not removed because their file no longer holds the
-     *                stored content, in the request's order; empty where none, and a builder without it reads none
+     *                stored content, or because the base branch does not have the document while the primary checkout
+     *                still holds it, in the request's order; empty where none, and a builder without it reads none
      * @since 0.1
      */
     @Builder

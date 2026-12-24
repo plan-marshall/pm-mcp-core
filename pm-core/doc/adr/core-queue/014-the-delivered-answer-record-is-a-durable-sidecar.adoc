@@ -28,6 +28,11 @@ delivered. The operator decided on 2026-12-19 that a delivered answer is made du
   runs in the deciding transaction of the delivery. Reads take no lock through `StoreSnapshot`, as every queue read;
   atomic replacement gives a reader a whole file, never queue-lock synchronization. A record whose queue task no
   longer exists is refused and swept by the restart sweep (`QueueStore.sweepOrphanDeliveredAnswers`).
+* Amended 2026-12-24 (`PLAN-CL-105`, deliverable 3): the record has one optional member, `bound_to`, the queue task
+  the answer of a closed task was handed to with an offer. It is written only for a bound record, so an unbound record
+  is byte for byte what it was; a record without it, as every record written before, is read as unbound; a `null`, a
+  value that is no queue task id and the record's own task are refused. What a binding means is
+  `TaskProtocol`'s (ADR `workflow-task/010`); the store only keeps it.
 * `format_version` stays `1` (R13). An older reader that does not know the sidecar ignores the file and reads the
   queue task record unchanged; a reader of this version refuses an unreadable or foreign version record as every
   store codec does.
@@ -36,14 +41,19 @@ delivered. The operator decided on 2026-12-19 that a delivered answer is made du
 
 * A new member of the queue task record: refused; the queue task record's schema is closed and the answer is a
   delivery sidecar, not the delivery's state machine member.
+* A new format version for the member `bound_to`: refused. The member is optional and an absent one has one
+  meaning, so every record on disk stays readable; a version 2 would make each of them a refused record.
 * A process-local cache only: refused; it loses the answer at a runtime restart, the defect this decision closes.
 
 == Consequences
 
 A suspended task answered before a restart is offered for resume with the answer after it; the answer record is
-removed when the answer is acknowledged, carried to the next task or the scope ends, always after the task record it
-belongs to is written, and a leftover record is reconciled on the next wait or restart sweep.
+removed when the answer is acknowledged, when the next task it was handed to acknowledges its offer or when the
+scope ends, always after the task record it belongs to is written, and a leftover record is reconciled on the next
+wait or restart sweep. Before the amendment of 2026-12-24 the record of a closed task was removed already when its
+answer was carried to the next task.
 
 == Source
 
 Operator decision 2026-12-19 (handle-open, answer "2"); Plan `PLAN-CL-46` deliverable 6; Store Schemas § Task Queue.
+Amendment: plan `PLAN-CL-105-landing-answer-and-grant-leftovers` (pm-mcp-core-closure), deliverable 3.

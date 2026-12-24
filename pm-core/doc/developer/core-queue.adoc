@@ -61,7 +61,10 @@ task is swept by `sweepOrphanDeliveredAnswers`; the `deliveredAnswerTaskIds` lis
 
 `DeliveredAnswerRecord` and `DeliveredAnswerCodec`::
 The strict, closed record of a delivered answer beside its queue task record: `format_version` 1, the queue task id,
-the question id, the nullable receiving generation, the delivery instant and the answer items with their closed kind.
+the question id, the nullable receiving generation, the delivery instant and the answer items with their closed kind,
+and the optional `bound_to`: the queue task the answer of a closed task was handed to with an offer. `bound_to` is
+written only for a bound record, a record without it is read as unbound, and `withBoundTo` gives the record bound to a
+task; a binding that is no queue task id or names the record's own task is refused.
 The codec refuses an unknown member, a duplicated member, an absent required member and another format version; each
 answer item carries the same branch-key grammar and question-text, label and text bounds as `AnswerFact`, so an
 incompatible item is refused as a store refusal during decoding; an older reader that does not know the sidecar ignores

@@ -4621,6 +4621,10 @@ try (var transaction = locks.openTransaction()) {
   assembly's.
 * *A refused act writes nothing.* The refusals `own_project`, `project_not_enrolled`, `plan_ended` and
   `access_not_read` are decided before a transaction is opened.
+* *An ended plan is refused as ended wherever it lies.* `grantToPlan` answers `plan_ended` for a plan whose live
+  status is in a terminal phase and for a plan that has no live status and lies in the project's `archive/`, where
+  `PlanArchive` moved it under the lock of its scope; the archived directory is not read. A plan that is in neither
+  place does not exist, and the act throws `IllegalArgumentException` as before.
 * *The line and its audit record are one transaction.* The `operator` record `access_granted` is owed in the journal of
   the transaction that appends the line; it names the scope, the target, the access, the reason and the operator act
   (`channel`, `device_id` on the `web` channel, `os_principal`)

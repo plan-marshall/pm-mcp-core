@@ -1635,6 +1635,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`; the units of item 18)
 |none
 
+|The callers of a short landing: what a repeat answers
+|PLAN-CL-105 deliverable 2 (landing `PLAN-CL-66`, M2 and M3)
+|The callers of the row "The callers of a short landing" read the repeat of a landing that already took effect as no failure: `Left` under `landing.files`, `Refused` with `nothing_to_land` under `landing.main`, and under `landing.pull-request` `nothing_to_land` once the base branch holds the change and the pull request of the branch that carries it before that. `nothing_to_land` stays no receipt of an earlier push, so the confirmation from the base branch stays theirs. They show `kept` of a removal to the operator: it now also names a document the base branch does not have while the primary checkout still holds it. And they show a directory an addition that stopped left behind (`leftover_initializing: <path>`) wherever the result names it: in `leftover` of `Landed` and `PullRequestOpened`, and in `path` of `Refused`, where `leftover` is empty before a push. A person removes such a directory after looking into it: it may hold a checkout that stopped half way, or, where no worktree is registered at it, files nobody of the landing wrote; the landing itself removes only a clean worktree and a directory that holds nothing but the empty `.git` file of an addition.
+|`plan-marshall-mcp`
+|`start-from-clients`
+
 |The chat origin handed into the engine's writers
 |PLAN-CL-79 deliverable 5 (package `chat-context`)
 |The engine records the origin where it is handed one and nothing here hands it in: the accept of a chat's proposal sets `DecompositionDraft.Row.origin` and the review item's origin (`ReviewDraft.Item.withDisposition`, `accept`), builds `ReplanRecord.Chat` with `chat_id` and `turn_id` for a plan's revision, and passes the `ChatOrigin` to `StartSources.storeDescription` for a description a chat led to. The stage submit of the decomposition (`DecompositionSubmits`) rebuilds a draft row without an earlier origin; the caller sets it again.

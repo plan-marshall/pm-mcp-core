@@ -624,11 +624,21 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     private Optional<QueueCandidate> queueCandidate(String projectId, QueueStore queue, QueueTaskRecord task,
             Instant cutoff, List<String> skipped) {
-        if (task.closedAt() == null || !task.closedAt().isBefore(cutoff)
+        if (task.closedAt() == null || !task.closedAt().isBefore(cutoff) || holdsDeliveredAnswer(queue, task)
                 || stillListedByScope(projectId, task, skipped)) {
             return Optional.empty();
         }
         return Optional.of(new QueueCandidate(queue, task));
+    }
+
+    /**
+     * Whether a delivered-answer record of the task is still there. The answer of a closed task that fell back is
+     * kept in that record until the next task of its slot has acknowledged it, and the task protocol reads it only
+     * through the task's own record: the task is kept as long as the record is, whatever its age. The protocol deletes
+     * the record, so the task becomes a candidate with the pass after that.
+     */
+    private static boolean holdsDeliveredAnswer(QueueStore queue, QueueTaskRecord task) {
+        return Files.exists(queue.deliveredAnswerPath(task.queueTaskId()), LinkOption.NOFOLLOW_LINKS);
     }
 
     /**

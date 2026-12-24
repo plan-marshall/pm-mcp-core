@@ -34,11 +34,14 @@ import de.planmarshall.core.store.QuestionRecord;
  *                     task with no attempt)
  * @param deliveredAt  the instant of the delivery
  * @param answers      the answer items, one per answered part
+ * @param boundTo      the task the answer of a closed task was handed to with an offer, which alone receives it
+ *                     until it acknowledges the offer or ends; {@code null} while the answer is handed to no task,
+ *                     which is also how a record written before the member existed is read
  * @since 0.1
  */
 @Builder
 public record DeliveredAnswerRecord(String queueTaskId, String questionId, @Nullable String generationId,
-Instant deliveredAt, List<Item> answers) {
+Instant deliveredAt, List<Item> answers, @Nullable String boundTo) {
 
     /** The current format version of the delivered-answer record. */
     public static final int FORMAT_VERSION = 1;
@@ -122,9 +125,24 @@ Instant deliveredAt, List<Item> answers) {
         if (generationId != null && !GENERATION.matcher(generationId).matches()) {
             throw new IllegalArgumentException("Not a generation: " + generationId);
         }
+        if (boundTo != null && QueueTaskId.parse(boundTo).isEmpty()) {
+            throw new IllegalArgumentException("Not a queue task id: " + boundTo);
+        }
+        if (queueTaskId.equals(boundTo)) {
+            throw new IllegalArgumentException("An answer is not bound to the task it was delivered to: " + boundTo);
+        }
         answers = List.copyOf(answers);
         for (var item : answers) {
             Objects.requireNonNull(item, "answer item");
         }
+    }
+
+    /**
+     * @param task the task the answer is handed to, or {@code null} to hand it to none
+     * @return this record bound to that task
+     * @throws IllegalArgumentException if the task is no queue task id or is the task of this record
+     */
+    public DeliveredAnswerRecord withBoundTo(@Nullable String task) {
+        return new DeliveredAnswerRecord(queueTaskId, questionId, generationId, deliveredAt, answers, task);
     }
 }

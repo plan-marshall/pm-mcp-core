@@ -49,8 +49,18 @@ The verb and the web act are the clients' and the assembly's; this repository bu
   implementation. `pm-workflow` and the git provider, which have no ArchUnit, prove with a test that reads the
   constant pool of their compiled main classes through the class-file API of the JDK that no main class names
   either, the primitives and their helpers included.
+* Amended 2026-12-24 (`PLAN-CL-105`, deliverable 4; landing `PLAN-CL-69`, finding M4): a plan that has no live
+  status and lies in the project's `archive/` is an ended plan, and `grantToPlan` answers `plan_ended` for it and
+  writes nothing. `PlanArchive` moves an ended plan there under the lock of its scope, so before this amendment the
+  specified code was answered only between a plan's end and its archiving, and an `IllegalArgumentException` after
+  it. The archived directory is not read: that it is a directory of the plan's name below `archive/`, and no link,
+  says that the plan ended. A plan in neither place is still unknown.
 
 == Alternatives Considered
+
+* *Reading the archived plan's status to confirm that it ended.* Not taken: only an ended plan is moved into the
+  archive, the directory is outside every live scope and its digest sidecar is no longer kept current, and the answer
+  would be the same.
 
 * *Append the audit record first, then the line, in two steps.* Rejected: a stop between the two leaves a record of a
   grant that does not exist, or the reverse order a grant without its record.
@@ -69,4 +79,5 @@ The verb and the web act are the clients' and the assembly's; this repository bu
 == Source
 
 Plan `PLAN-CL-69-access-grants-record-and-check` deliverable 3; store-schemas/15-screening-and-grants.adoc § Access
-Grant Record; store-schemas/12-machine-stores.adoc § Audit Log; ADR 155.
+Grant Record; store-schemas/12-machine-stores.adoc § Audit Log; ADR 155. Amendment: plan
+`PLAN-CL-105-landing-answer-and-grant-leftovers` (pm-mcp-core-closure), deliverable 4; `GrantActTest`.
