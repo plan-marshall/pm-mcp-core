@@ -245,7 +245,7 @@ class EpicEndedPlanReactionTest {
                             recorded.facts().unplannedChanges().stream().map(UnplannedChange::path).toList(),
                             "the unplanned changes are carried"),
                     () -> assertEquals(List.of(new Overlap(planB, Set.of(FILE_B)),
-                            new Overlap(planC, Set.of(FILE_C))), recorded.facts().overlaps(),
+                                    new Overlap(planC, Set.of(FILE_C))), recorded.facts().overlaps(),
                             "each overlap names its plan and paths"),
                     () -> assertEquals(2, recorded.facts().overlaps().size(), "the overlap count is two"));
         }
@@ -264,10 +264,10 @@ class EpicEndedPlanReactionTest {
 
             assertAll("the landings without an unordered overlap",
                     () -> assertEquals(List.of(), assertInstanceOf(Recorded.class, ordered,
-                            "the ordered landing is recorded").facts().overlaps(),
+                                    "the ordered landing is recorded").facts().overlaps(),
                             "an ordered or terminal row is no overlap"),
                     () -> assertEquals(List.of(), assertInstanceOf(Recorded.class, withoutUnplanned,
-                            "the planned landing is recorded").facts().overlaps(),
+                                    "the planned landing is recorded").facts().overlaps(),
                             "no unplanned change is no overlap"));
         }
 

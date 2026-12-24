@@ -278,9 +278,9 @@ class PlanEndActsTest {
                 EasyMock.eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, PLAN)),
                 EasyMock.eq(EpicPlanFollow.inboxKindFor(outcome).orElseThrow()), EasyMock.eq(REASON),
                 EasyMock.anyString(), EasyMock.isNull())).andAnswer(() -> {
-                    endedWhenTold.add(!Files.exists(new WorkflowStatusStore(scope()).store()));
-                    return null;
-                });
+            endedWhenTold.add(!Files.exists(new WorkflowStatusStore(scope()).store()));
+            return null;
+        });
         expectReportOnce(outcome.wireName(), REASON);
         replay(port, reports);
         var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports,

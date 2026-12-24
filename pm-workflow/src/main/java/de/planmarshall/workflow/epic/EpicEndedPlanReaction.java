@@ -364,8 +364,8 @@ public final class EpicEndedPlanReaction {
             for (var row : rows) {
                 if (!dependants.contains(row.planId()) && !row.planId().equals(planId)
                         && row.prerequisites().stream()
-                                .anyMatch(prerequisite -> prerequisite.equals(planId)
-                                        || dependants.contains(prerequisite))) {
+                        .anyMatch(prerequisite -> prerequisite.equals(planId)
+                                || dependants.contains(prerequisite))) {
                     dependants.add(row.planId());
                     grew = true;
                 }

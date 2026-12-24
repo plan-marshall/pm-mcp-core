@@ -236,9 +236,9 @@ class PlanActivityActsTest {
         expect(port.linkage(PLAN)).andReturn(EpicLinkage.State.ORCHESTRATED);
         expect(port.appendMessage(eq(AT), eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, PLAN)),
                 eq(MessageEvent.Kind.PAUSED), anyString(), anyString(), isNull())).andAnswer(() -> {
-                    durableWhenTold.add(readStatus().pause() != null);
-                    return null;
-                });
+            durableWhenTold.add(readStatus().pause() != null);
+            return null;
+        });
         replay(port);
         var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
                 idlePort(), new EpicPlanFollow(rows, port));
@@ -264,9 +264,9 @@ class PlanActivityActsTest {
         expect(port.linkage(PLAN)).andReturn(EpicLinkage.State.ORCHESTRATED);
         expect(port.appendMessage(eq(AT), eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, PLAN)),
                 eq(MessageEvent.Kind.STARTED), anyString(), anyString(), isNull())).andAnswer(() -> {
-                    durableWhenTold.add(readStatus().pause() == null);
-                    return null;
-                });
+            durableWhenTold.add(readStatus().pause() == null);
+            return null;
+        });
         replay(port);
         var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
                 idlePort(), new EpicPlanFollow(rows, port));

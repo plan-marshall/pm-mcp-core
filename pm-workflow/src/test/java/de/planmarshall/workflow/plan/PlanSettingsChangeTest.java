@@ -385,9 +385,9 @@ class PlanSettingsChangeTest {
         expect(port.linkage(PLAN)).andReturn(EpicLinkage.State.ORCHESTRATED);
         expect(port.appendMessage(eq(AT), eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, PLAN)),
                 eq(MessageEvent.Kind.SETTINGS_CHANGED), anyString(), anyString(), isNull())).andAnswer(() -> {
-                    revisionWhenTold.add(store.read().revision());
-                    return null;
-                });
+            revisionWhenTold.add(store.read().revision());
+            return null;
+        });
         replay(port);
 
         try (var lock = locks.openTransaction()) {

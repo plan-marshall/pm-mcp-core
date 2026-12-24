@@ -423,7 +423,7 @@ class EpicReconciliationTest {
 
         @Test
         @DisplayName("is listed and not derived while the landing store holds an unreadable line")
-        void unreadableStoreDerivesNothing() throws IOException {
+        void unreadableStoreDerivesNothing() throws Exception {
             createRow(planId, EpicQueueRow.Status.MERGED);
             Files.writeString(landings.store(), "{\"format_version\":1,\"plan_id\":\n", StandardCharsets.UTF_8);
 
