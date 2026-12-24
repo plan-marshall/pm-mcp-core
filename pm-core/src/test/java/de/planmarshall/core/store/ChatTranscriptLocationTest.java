@@ -136,12 +136,12 @@ class ChatTranscriptLocationTest {
 
         assertAll(Stream.of("pending/" + ENTRY_ID + "/sources", "plans/" + PLAN_ID + "/sources",
                 "epics/" + EPIC_ID + "/sources").<Executable>map(sources -> () -> {
-                    var fromSources = Path.of(sources).relativize(transcript).toString();
-                    assertTrue(fromSources.startsWith(".."), "the transcript should lie outside the sources");
-                    assertThrows(IllegalArgumentException.class,
-                            () -> new SourceManifest.SourceFile(fromSources, 1, digest),
-                            "a source file naming the transcript should be refused");
-                }));
+            var fromSources = Path.of(sources).relativize(transcript).toString();
+            assertTrue(fromSources.startsWith(".."), "the transcript should lie outside the sources");
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SourceManifest.SourceFile(fromSources, 1, digest),
+                    "a source file naming the transcript should be refused");
+        }));
     }
 
     @ParameterizedTest(name = "{0}")

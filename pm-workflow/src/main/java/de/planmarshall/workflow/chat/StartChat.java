@@ -11,6 +11,7 @@ package de.planmarshall.workflow.chat;
 
 import java.util.Objects;
 
+
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.ChatOrigin;

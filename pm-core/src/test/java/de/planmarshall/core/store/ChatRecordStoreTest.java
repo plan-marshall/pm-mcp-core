@@ -325,10 +325,10 @@ class ChatRecordStoreTest {
                 () -> assertNotEquals(inEntry.chatId(), inWorkspace.chatId(),
                         "the two decisions should hold two chats"),
                 () -> assertEquals(root.resolve("pending").resolve(entryId).resolve("chat")
-                        .resolve("chat-decision-" + decisionId + ".json"), store.recordPath(subject, entryScope),
+                                .resolve("chat-decision-" + decisionId + ".json"), store.recordPath(subject, entryScope),
                         "the entry decision should lie in the entry"),
                 () -> assertTrue(Files.isRegularFile(root.resolve("workspace").resolve("chat")
-                        .resolve("chat-decision-" + decisionId + ".json")),
+                                .resolve("chat-decision-" + decisionId + ".json")),
                         "the workspace decision should lie in the workspace"),
                 () -> assertEquals(inEntry, store.current(subject, entryScope).orElseThrow(),
                         "the entry's record should be the entry's chat"));

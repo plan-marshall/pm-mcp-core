@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -253,7 +252,7 @@ class ChatRoutingTest {
 
     @Test
     @DisplayName("the disabled reasons are the closed values of chat_disabled_reason in the State Catalogue")
-    void disabledReasonsAreTheCataloguesClosedValues() throws IOException {
+    void disabledReasonsAreTheCataloguesClosedValues() throws Exception {
         // The sentence is the State Catalogue's list of the closed values, read from the specification itself.
         var catalogue = Files.readString(Path.of("../doc/specification/state-catalogue.adoc"));
         var marker = "the field `chat_disabled_reason`: ";

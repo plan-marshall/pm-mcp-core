@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,7 +66,7 @@ class ChatSubjectOneOpenChatTest {
 
     @Test
     @DisplayName("the decision D-0001 of two plans opens two chats, each with its own record")
-    void equalDecisionIdsOfTwoPlansOpenSeparately() throws IOException {
+    void equalDecisionIdsOfTwoPlansOpenSeparately() throws Exception {
         var first = decision("plan-" + CoreGenerators.lowerCaseWords(4, 10).next());
         var second = decision("plan-" + CoreGenerators.lowerCaseWords(11, 16).next());
 
@@ -83,7 +84,7 @@ class ChatSubjectOneOpenChatTest {
 
     @Test
     @DisplayName("one register item id of two epics opens two chats")
-    void equalItemIdsOfTwoEpicsOpenSeparately() throws IOException {
+    void equalItemIdsOfTwoEpicsOpenSeparately() throws Exception {
         var itemId = CoreGenerators.epicRegisterItems().next().itemId();
         var first = new ChatSubject.RegisterItem(CoreGenerators.epicHeaders().next().epicId(), itemId);
         var second = new ChatSubject.RegisterItem(CoreGenerators.epicHeaders().next().epicId() + "-b", itemId);
@@ -99,7 +100,7 @@ class ChatSubjectOneOpenChatTest {
 
     @Test
     @DisplayName("the findings and the watches of one epic keep separate records")
-    void findingsAndWatchesKeepSeparateRecords() throws IOException {
+    void findingsAndWatchesKeepSeparateRecords() throws Exception {
         var epicId = CoreGenerators.epicHeaders().next().epicId();
         var findings = new ChatSubject.Register(epicId, EpicRegisterItem.Register.FINDINGS);
         var watches = new ChatSubject.Register(epicId, EpicRegisterItem.Register.WATCHES);
@@ -119,7 +120,7 @@ class ChatSubjectOneOpenChatTest {
 
     @Test
     @DisplayName("a second open on one kind and id answers the open chat and mints none")
-    void secondOpenAnswersTheOpenChat() throws IOException {
+    void secondOpenAnswersTheOpenChat() throws Exception {
         var subject = decision("plan-" + CoreGenerators.lowerCaseWords(4, 10).next());
         var open = open(subject, REPLAN);
 

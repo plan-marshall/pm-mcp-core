@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,7 +101,7 @@ class EntryAbandonmentTest {
 
     @Test
     @DisplayName("keeps the entry whole with its transcript when the chat cannot be ended")
-    void keepsTheEntryWhenTheChatStaysOpen() throws IOException {
+    void keepsTheEntryWhenTheChatStaysOpen() throws Exception {
         var reason = Generators.letterStrings(5, 30).next();
         EntryChatEndPort port = createMock(EntryChatEndPort.class);
         expect(port.end(new EndRequest(entryId, Event.ABANDONMENT))).andReturn(new EndResult.Refused(reason)).once();

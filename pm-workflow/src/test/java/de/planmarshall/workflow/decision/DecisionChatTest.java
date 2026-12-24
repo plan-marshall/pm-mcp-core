@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -212,7 +214,7 @@ class DecisionChatTest {
                 () -> assertEquals(ChatRecord.State.ENDED, chats.current(decision.recordSubject(),
                         decision.recordScope()).orElseThrow().state(), "the re-opened chat should be ended"),
                 () -> assertTrue(followed.afterChat(), "the answer should say it followed a chat"),
-                () -> assertFalse(reopened.chatId().equals(open.chatId()), "the re-opened chat should be new"));
+                () -> assertNotEquals(reopened.chatId(), open.chatId(), "the re-opened chat should be new"));
     }
 
     private static QuestionRecord.Answer answer(QuestionRecord.ChatReference chat) {

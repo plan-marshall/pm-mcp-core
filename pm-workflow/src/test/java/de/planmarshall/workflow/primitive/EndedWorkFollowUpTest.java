@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
+
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -134,7 +135,7 @@ class EndedWorkFollowUpTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("endedWork")
     @DisplayName("opens a start whose entry carries the description and names the ended work; the archive is unchanged")
-    void opensAStartThatNamesTheEndedWork(String description, boolean epic, boolean withPlan) throws IOException {
+    void opensAStartThatNamesTheEndedWork(String description, boolean epic, boolean withPlan) throws Exception {
         ChatSubject subject = epic ? new ChatSubject.EndedEpic(epicId) : new ChatSubject.EndedPlan(planId);
         @Nullable String planOfEpic = withPlan ? "plan-" + CoreGenerators.lowerCaseWords(4, 12).next() : null;
         var text = EndedWorkChat.proposal(subject, planOfEpic, Generators.letterStrings(20, 200).next());
@@ -235,7 +236,7 @@ class EndedWorkFollowUpTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("refusals")
     @DisplayName("is refused with its finding and creates no entry")
-    void refusedCreatesNothing(String description, boolean ended, String text, String finding) throws IOException {
+    void refusedCreatesNothing(String description, boolean ended, String text, String finding) throws Exception {
         ChatSubject subject = ended ? new ChatSubject.EndedPlan(planId) : new ChatSubject.Plan(planId);
         var archiveBefore = archivedRecord("archive");
 
@@ -264,7 +265,7 @@ class EndedWorkFollowUpTest {
     void noLessonIsOffered() {
         assertAll(
                 // The proposal name is the contract of the apply paths' table.
-                () -> assertEquals(Set.of("follow_up"), EndedWorkChat.PROPOSALS, "a follow-up is the one proposal"),
+                () -> assertEquals(EndedWorkChat.PROPOSALS, Set.of("follow_up"), "a follow-up is the one proposal"),
                 () -> assertTrue(EndedWorkChat.isEndedWork(new ChatSubject.EndedEpic(epicId)),
                         "an ended epic should be ended work"),
                 () -> assertFalse(EndedWorkChat.isEndedWork(new ChatSubject.Epic(epicId)),

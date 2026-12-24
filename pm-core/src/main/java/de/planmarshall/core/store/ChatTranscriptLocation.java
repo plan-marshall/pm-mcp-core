@@ -12,7 +12,6 @@ package de.planmarshall.core.store;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.stream.StreamSupport;
-
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.id.ChatId;

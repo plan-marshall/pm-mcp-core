@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Optional;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -113,7 +114,7 @@ class CreateScopeChatEndTest {
 
     @Test
     @DisplayName("an open chat with a running turn is ended first: the transcript moves complete, the entry goes")
-    void openChatIsEndedAndItsTranscriptMovesComplete() throws IOException {
+    void openChatIsEndedAndItsTranscriptMovesComplete() throws Exception {
         var root = fixture.workspace.pathBase();
         var subject = new ChatSubject.StartPlan(entryId.value());
         var chats = new ChatRecordStore(root);
@@ -152,7 +153,7 @@ class CreateScopeChatEndTest {
 
     @Test
     @DisplayName("a chat that cannot be ended stops the creation before its first write")
-    void refusedEndWritesNothing() throws IOException {
+    void refusedEndWritesNothing() throws Exception {
         var reason = Generators.letterStrings(5, 30).next();
         EntryChatEndPort port = createMock(EntryChatEndPort.class);
         expect(port.end(new EndRequest(entryId, Event.CREATION))).andReturn(new EndResult.Refused(reason)).once();

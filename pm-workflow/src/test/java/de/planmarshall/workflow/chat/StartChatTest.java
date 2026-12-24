@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.Stream;
+
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -194,7 +194,7 @@ class StartChatTest {
 
     @Test
     @DisplayName("the one change is a description, stored as a new source description-<n>.md with the chat's origin")
-    void descriptionIsStoredAsANewSource() throws IOException {
+    void descriptionIsStoredAsANewSource() throws Exception {
         var workspace = JournalScope.workspace(base, "project-" + Generators.integers(1_000, 999_999).next());
         Files.createDirectories(workspace.journalFile().getParent());
         Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));

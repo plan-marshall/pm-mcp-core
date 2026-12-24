@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,7 +87,7 @@ class ReadOnlyToolsTest {
 
     @Test
     @DisplayName("the closed list is the reading and search rows of the placeholder table")
-    void listIsTheSpecificationsReadingRows() throws IOException {
+    void listIsTheSpecificationsReadingRows() throws Exception {
         var lines = Files.readAllLines(PLACEHOLDERS, StandardCharsets.UTF_8);
         var named = new ArrayList<String>();
         for (var index = 0; index < lines.size(); index++) {
