@@ -301,7 +301,7 @@ public class TaskDerivation {
         deliverable.verification().forEach(command -> allCommands.add(command.command()));
         var criteria = deliverable.verification().stream()
                 .map(OutlineRecord.Verification::criterion).toList();
-        if (criteria.isEmpty() && profile != OutlineRecord.Profile.VERIFICATION) {
+        if (criteria.stream().allMatch(String::isBlank) && profile != OutlineRecord.Profile.VERIFICATION) {
             return new TaskFailed(new Failed(
                     "%s: deliverable %d declares no criterion for its %s task"
                             .formatted(VERIFICATION_CRITERION_MISSING, deliverable.number(), profile.wireName())));
@@ -768,6 +768,7 @@ public class TaskDerivation {
                 .derivationDependsOn(List.copyOf(dependsOn))
                 .skills(planned.skills())
                 .targetFiles(planned.paths())
+                .declaredPaths(planned.paths())
                 .verification(PlanTaskRecord.Verification.builder()
                         .commands(planned.commands())
                         .criteria(planned.criteria())

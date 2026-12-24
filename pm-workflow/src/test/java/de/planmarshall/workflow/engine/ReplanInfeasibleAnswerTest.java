@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Set;
 
 
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -45,6 +46,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.spi.validation.TaskDerivation;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
@@ -71,6 +73,8 @@ import de.planmarshall.workflow.engine.ReplanApply.Revised;
 import de.planmarshall.workflow.engine.ReplanApply.SubmitInput;
 import de.planmarshall.workflow.envelope.EnvelopeReturn;
 import de.planmarshall.workflow.envelope.EnvelopeReturn.EnvelopeEnd;
+import de.planmarshall.workflow.execute.ExitBarrier;
+import de.planmarshall.workflow.execute.FreshnessVerdictSource;
 
 /**
  * What answers an infeasible plan task (PM-WF-17): a revision under the trigger {@code infeasible} is taken only when
@@ -335,6 +339,45 @@ class ReplanInfeasibleAnswerTest {
                     () -> assertEquals(ALONE, raised.trigger().orElseThrow().evidenceKey(),
                             "the trigger is raised for the task again"),
                     () -> assertTrue(waited.charged(), "the wait is charged to the budget"));
+        }
+
+        /** The exit barrier over a clean tree with fresh evidence, once every task that can run has run. */
+        private ExitBarrier.Result barrier() {
+            var tasks = new ArrayList<>(plan.storedTasks());
+            for (var runnable = PlanTaskRecord.runnableTasks(tasks); !runnable.isEmpty();
+                 runnable = PlanTaskRecord.runnableTasks(tasks)) {
+                var next = runnable.getFirst();
+                tasks.replaceAll(task -> task.taskId().equals(next.taskId()) ? task.start().complete() : task);
+            }
+            var sha = Generators.strings("0123456789abcdef", 64, 64).next();
+            WorktreeGitRead git = EasyMock.createMock(WorktreeGitRead.class);
+            EasyMock.expect(git.statusPorcelain()).andReturn(WorktreeGitRead.Result.of(""));
+            FreshnessVerdictSource freshness = EasyMock.createMock(FreshnessVerdictSource.class);
+            EasyMock.expect(freshness.verdict(sha)).andReturn(
+                    new FreshnessVerdictSource.Freshness(FreshnessVerdictSource.State.FRESH, List.of()));
+            EasyMock.replay(git, freshness);
+            return ExitBarrier.evaluate(ExitBarrier.Input.builder().tasks(tasks)
+                    .answeredInfeasible(plan.status().answeredInfeasibleTasks()).sweepWorktreeSha(sha)
+                    .worktreeSha(sha).build(), git, freshness);
+        }
+
+        @Test
+        @DisplayName("keeps the exit barrier from passing with no pending task left, until the task is answered")
+        void exitBarrierRefusesUntilAnswered() {
+            waitedAndLanded();
+            var refused = barrier();
+
+            answered(ALONE, answering(Answer.AMENDED));
+            var passed = barrier();
+
+            assertAll(
+                    () -> assertEquals(ExitBarrier.Route.NONE_RUNNABLE, refused.route(),
+                            "the unanswered task routes none_runnable"),
+                    () -> assertEquals(0, refused.counts().get(PlanTaskRecord.Status.PENDING),
+                            "no pending task is left at the barrier"),
+                    () -> assertEquals(List.of(ALONE), refused.tasks(), "the unanswered task is named"),
+                    () -> assertEquals(ExitBarrier.Route.PASS, passed.route(),
+                            "the barrier passes after the answer"));
         }
 
         @Test

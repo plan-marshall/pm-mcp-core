@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 
@@ -40,12 +41,20 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * The mechanical checks over the persisted task bundle are the verification coverage (every task that is not
  * {@code removed} or {@code infeasible} carries at least one verification command, and an implementing or testing task
  * among them at least one criterion, Store Schemas § Task Record), the
- * second {@code derive-verification} over the target files of each such task, read through the same
- * {@link VerificationDerivation} port the task derivation and the describe and revise submissions use, and the
- * dependency graph ({@link TaskGraphValidator}). A target file the derivation returns unverified is flagged, never
- * dropped: the finding blocks when none of the task's files derives a command and is non-blocking when the task is
- * verified in part. The verdict is {@value #BLOCKING} when a blocking finding of the findings store is still pending or
- * a mechanical check returned a blocking finding, else {@value #CLEAN}.
+ * second {@code derive-verification} over the declared paths plus the target files of each such task
+ * ({@link PlanTaskRecord#derivationPaths()}), read through the same {@link VerificationDerivation} port the task
+ * derivation and the describe and revise submissions use, and the dependency graph ({@link TaskGraphValidator}). A
+ * path the derivation returns unverified is flagged, never dropped: the finding blocks when none of the task's paths
+ * derives a command and is non-blocking when the task is verified in part. Because the declared paths are among the
+ * paths, a task whose description names documentation alone is judged by the commands its declared paths derive,
+ * which are the commands it carries. The verdict is {@value #BLOCKING} when a blocking finding of the findings store
+ * is still pending or a mechanical check returned a blocking finding, else {@value #CLEAN}.
+ * <p>
+ * A build map that refuses the second derivation ({@code build_map_unseeded}, {@code build_map_invalid}) is neither:
+ * no model can answer it and it is never routed to a remediation. The result is the outcome
+ * {@value #PRECONDITION_UNMET} with the refusal as its {@code reason}, the plan stops in that condition with the
+ * setup aspect {@value #SETUP_ASPECT_BUILD_MAP}, and the evaluation returns and files no finding, so nothing pending
+ * keeps the gate closed once the map is seeded.
  * <p>
  * A mechanical finding is a value. {@link #evaluate(List, List, VerificationDerivation, Filing, Supplier, FindingFiler)}
  * files each as a finding of source {@code qgate} with its phase through the findings write seam ({@link FindingFiler},
@@ -77,8 +86,11 @@ public final class PlanQGateVerdict {
     /** The rule id of a target file the second derivation returns unverified. */
     public static final String RULE_UNVERIFIED_PATHS = "qgate.unverified-paths";
 
-    /** The rule id of a build map that refuses the second derivation. */
-    public static final String RULE_BUILD_MAP = "qgate.build-map";
+    /** The outcome of a Q-Gate whose second derivation the build map refuses: the condition the plan stops in. */
+    public static final String PRECONDITION_UNMET = "precondition_unmet";
+
+    /** The project setup aspect that repairs a refusing build map, named in the facts of the condition. */
+    public static final String SETUP_ASPECT_BUILD_MAP = "build_map";
 
     /** The filing state of an evaluation that files nothing. */
     public static final String NOT_FILED = "not_filed";
@@ -145,15 +157,23 @@ public final class PlanQGateVerdict {
     /**
      * The Q-Gate result.
      *
-     * @param verdict            {@value #CLEAN} or {@value #BLOCKING}
-     * @param mechanicalFindings the findings of the mechanical checks, returned as values
+     * @param verdict            {@value #CLEAN}, {@value #BLOCKING} or {@value #PRECONDITION_UNMET}
+     * @param mechanicalFindings the findings of the mechanical checks, returned as values; none for
+     *                           {@value #PRECONDITION_UNMET}
      * @param filing             {@value #FILED} or {@value #NOT_FILED}
      * @param filed              the findings filed through the seam, one per mechanical finding and in their order
+     * @param reason             the refusal of the build map, {@code build_map_unseeded} or {@code build_map_invalid},
+     *                           for {@value #PRECONDITION_UNMET}; {@code null} for every other verdict
      * @since 0.1
      */
     @Builder
     public record Result(String verdict, List<MechanicalFinding> mechanicalFindings, String filing,
-    List<Finding> filed) {
+    List<Finding> filed, @Nullable String reason) {
+
+        /** @return whether the build map refused the second derivation, so the plan stops and nothing is remediated */
+        public boolean preconditionUnmet() {
+            return PRECONDITION_UNMET.equals(verdict);
+        }
 
         /**
          * @throws NullPointerException if a value is {@code null}
@@ -189,15 +209,20 @@ public final class PlanQGateVerdict {
      * @param tasks        the persisted plan tasks
      * @param findings     the persisted findings of the findings store
      * @param verification the port of the second {@code derive-verification}
-     * @return the verdict and the mechanical findings
+     * @return the verdict and the mechanical findings, or {@value #PRECONDITION_UNMET} with the build map's refusal
+     *         and no finding
      * @throws NullPointerException if an argument or an element is {@code null}
      */
     public static Result evaluate(List<PlanTaskRecord> tasks, List<Finding> findings,
             VerificationDerivation verification) {
         Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(findings, "findings");
         Objects.requireNonNull(verification, "verification");
         var mechanical = bundleFindings(tasks);
-        mechanical.addAll(secondDerivation(tasks, verification));
+        var refusal = secondDerivation(tasks, verification, mechanical);
+        if (refusal.isPresent()) {
+            return new Result(PRECONDITION_UNMET, List.of(), NOT_FILED, List.of(), refusal.get());
+        }
         return verdict(mechanical, tasks, findings);
     }
 
@@ -235,7 +260,7 @@ public final class PlanQGateVerdict {
         var blocking = mechanical.stream().anyMatch(MechanicalFinding::blocking) || findings.stream()
                 .map(finding -> Objects.requireNonNull(finding, "finding"))
                 .anyMatch(finding -> finding.blocking() && finding.resolution() == Resolution.PENDING);
-        return new Result(blocking ? BLOCKING : CLEAN, mechanical, NOT_FILED, List.of());
+        return new Result(blocking ? BLOCKING : CLEAN, mechanical, NOT_FILED, List.of(), null);
     }
 
     /**
@@ -249,7 +274,8 @@ public final class PlanQGateVerdict {
      * @param filing       the phase, the HEAD and the instant of the filing
      * @param findingIds   the allocator of the finding ids, the store's; asked once per mechanical finding
      * @param filer        the findings write seam
-     * @return the verdict, the mechanical findings and the findings filed
+     * @return the verdict, the mechanical findings and the findings filed; a {@value #PRECONDITION_UNMET} result as
+     *         it is, with nothing filed
      * @throws NullPointerException if an argument or an element is {@code null}
      */
     public static Result evaluate(List<PlanTaskRecord> tasks, List<Finding> findings,
@@ -258,36 +284,41 @@ public final class PlanQGateVerdict {
         Objects.requireNonNull(findingIds, "findingIds");
         Objects.requireNonNull(filer, "filer");
         var evaluated = evaluate(tasks, findings, verification);
+        if (evaluated.preconditionUnmet()) {
+            return evaluated;
+        }
         var filed = new ArrayList<Finding>();
         for (var mechanical : evaluated.mechanicalFindings()) {
             var finding = toFinding(mechanical, filing, findingIds.get());
             filer.file(finding);
             filed.add(finding);
         }
-        return new Result(evaluated.verdict(), evaluated.mechanicalFindings(), FILED, filed);
+        return new Result(evaluated.verdict(), evaluated.mechanicalFindings(), FILED, filed, null);
     }
 
-    private static List<MechanicalFinding> secondDerivation(List<PlanTaskRecord> tasks,
-            VerificationDerivation verification) {
-        var found = new ArrayList<MechanicalFinding>();
+    /**
+     * Adds the findings of the second derivation.
+     *
+     * @return the refusal of the build map; empty when the derivation answered for every task
+     */
+    private static Optional<String> secondDerivation(List<PlanTaskRecord> tasks,
+            VerificationDerivation verification, List<MechanicalFinding> found) {
         for (var task : tasks) {
             if (ended(task)) {
                 continue;
             }
-            var outcome = Objects.requireNonNull(verification.derive(task.targetFiles()), "derivation");
+            var outcome = Objects.requireNonNull(verification.derive(task.derivationPaths()), "derivation");
             if (outcome instanceof VerificationDerivation.Refused(var reason)) {
-                found.add(new MechanicalFinding(RULE_BUILD_MAP, null,
-                        "the build map refuses derive-verification: " + reason, true));
-                return found;
+                return Optional.of(reason);
             }
             var derived = (VerificationDerivation.Derived) outcome;
             if (!derived.unverified().isEmpty()) {
                 found.add(new MechanicalFinding(RULE_UNVERIFIED_PATHS, task.taskId(),
-                        "the target files %s derive no verification".formatted(derived.unverified()),
+                        "the paths %s derive no verification".formatted(derived.unverified()),
                         derived.commands().isEmpty()));
             }
         }
-        return found;
+        return Optional.empty();
     }
 
     private static Finding toFinding(MechanicalFinding mechanical, Filing filing, String findingId) {

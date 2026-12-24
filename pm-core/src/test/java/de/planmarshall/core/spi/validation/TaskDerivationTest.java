@@ -318,7 +318,27 @@ class TaskDerivationTest {
             assertAll("The flag",
                     () -> assertEquals(List.of(new TaskDerivation.UnverifiedPaths(1, List.of(unclaimed))),
                             applied.unverified(), "Only the partly claimed deliverable is flagged"),
-                    () -> assertEquals(2, applied.tasks().size(), "Both deliverables derive their task"));
+                    () -> assertEquals(2, applied.tasks().size(), "Both deliverables derive their task"),
+                    () -> assertEquals(List.of(claimed, unclaimed), applied.tasks().getFirst().declaredPaths(),
+                            "The derivation records the declared paths"),
+                    () -> assertEquals(applied.tasks().getFirst().targetFiles(),
+                            applied.tasks().getFirst().derivationPaths(),
+                            "A derived task derives over its declared paths"));
+        }
+
+        @Test
+        @DisplayName("refuses an implementing task whose only criterion is blank, as a missing one")
+        void refusesTaskWithBlankCriterion() {
+            var one = deliverableWith(1, "The gloss of the deliverable with a blank criterion", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"),
+                    List.of(new Verification(DECLARED_COMMAND, "     ")));
+
+            var outcome = TaskDerivation.derive(outline(one), MethodVariant.TEST_FIRST, skills,
+                    port(DERIVED_COMMAND));
+
+            var failed = assertInstanceOf(Failed.class, outcome, "A blank criterion should be refused");
+            assertTrue(failed.reason().startsWith(TaskDerivation.VERIFICATION_CRITERION_MISSING),
+                    "The failure names the missing criterion");
         }
 
         @ParameterizedTest
