@@ -15,6 +15,8 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -27,9 +29,14 @@ import org.jspecify.annotations.Nullable;
  * {@link FailureFingerprint}, so a failure that only changed around a volatile detail is still the base's, and by
  * occurrence: one fingerprint belongs to the base as often as the base holds it, so a repeat beyond the base's
  * occurrences is plan-caused. A plan diagnostic is baseline only on a base occurrence at least as severe as it is, so a
- * severity the base does not show is plan-caused while the line, which shifts, is no part of the match. A coverage
- * failure in a module whose main sources the plan did not change is baseline debt, one non-blocking finding per module;
- * every other one is plan-caused.
+ * severity the base does not show is plan-caused while the line, which shifts, is no part of the match. The fingerprint
+ * leaves out the run time of the lines a build tool prints itself ({@link BuildToolLines}), so the same failing test of
+ * a second run is the base's. A test-count summary whose counts can be read ({@link TestCountSummaries#counts}) is
+ * compared by its failing count and not by its fingerprint: it is baseline on an unused summary of the base that is the
+ * same line but for its counts and its run time and whose failing count is not below its own, so a run with more
+ * passing tests, or with fewer failing ones, makes no summary plan-caused, while one with more failing tests, or one
+ * the base has no counterpart for, stays plan-caused. A coverage failure in a module whose main sources the plan did
+ * not change is baseline debt, one non-blocking finding per module; every other one is plan-caused.
  * <p>
  * The engine is fail-closed: a base run or result that could not be obtained or parsed is no evidence of a passing base,
  * so every diagnostic and every coverage failure is attributed to the plan, no baseline debt is reported and the
@@ -131,13 +138,22 @@ public class BaselineVerdictEngine {
                 .planCausedCoverageFailures(planCausedCoverage)
                 .failClosed(false)
                 .facts(List.of(baseline.size() + " of " + input.planDiagnostics().size()
-                        + " plan diagnostics are present on the base by fingerprint; coverage failures attributed to the "
-                        + "plan: " + planCausedCoverage.size()))
+                        + " plan diagnostics are present on the base by fingerprint, a test-count summary by its "
+                        + "failing count; coverage failures attributed to the plan: " + planCausedCoverage.size()))
                 .build();
     }
 
     /**
-     * Decides, for every plan diagnostic, whether an unused base occurrence of its fingerprint can carry it.
+     * A test-count summary of the base that no plan summary has taken yet.
+     *
+     * @param severity the summary's severity
+     * @param failing  its failing count
+     */
+    private record BaseSummary(Severity severity, long failing) {
+    }
+
+    /**
+     * Decides, for every plan diagnostic, whether an unused base occurrence can carry it.
      * <p>
      * The comparison is by {@link FailureFingerprint} — so the line is no part of it, because lines shift — and by
      * occurrence: a fingerprint belongs to the base as often as the base holds it, so a repeated plan failure beyond the
@@ -145,10 +161,16 @@ public class BaselineVerdictEngine {
      * only on a base occurrence at least as severe as it is, so a failure the base showed as a warning and the plan
      * shows as an error is plan-caused, while a milder repeat is still the base's.
      * <p>
+     * A test-count summary whose counts can be read is no part of the fingerprint comparison on either side. It is
+     * carried by an unused base summary of its shape, under the same severity floor, whose failing count is not below
+     * its own; among those the one with the lowest failing count is taken, so a summary with many failing tests on the
+     * base is left for a plan summary that needs it.
+     * <p>
      * The plan's diagnostics are matched most severe first, each to the most severe unused occurrence of at least its
-     * severity, so a severe occurrence is never spent on a milder repeat while a severe one is left without. The severity
-     * order the floor reads is the enum's declaration order, most severe first ({@link Severity#ERROR} before
-     * {@link Severity#WARNING}), which {@code BaselineVerdictMatchTest} pins.
+     * severity, so a severe occurrence is never spent on a milder repeat while a severe one is left without; summaries
+     * of one severity are matched with the highest failing count first. The severity order the floor reads is the
+     * enum's declaration order, most severe first ({@link Severity#ERROR} before {@link Severity#WARNING}), which
+     * {@code BaselineVerdictMatchTest} pins.
      *
      * @param planDiagnostics the plan run's located diagnostics
      * @param baseDiagnostics the base run's diagnostics
@@ -157,21 +179,54 @@ public class BaselineVerdictEngine {
     private static boolean[] occurrencesOnTheBase(List<Diagnostic> planDiagnostics,
             List<Diagnostic> baseDiagnostics) {
         var remaining = new LinkedHashMap<String, EnumMap<Severity, Integer>>();
+        var summaries = new LinkedHashMap<String, List<BaseSummary>>();
         for (Diagnostic diagnostic : baseDiagnostics) {
-            remaining.computeIfAbsent(FailureFingerprint.of(diagnostic), _ -> new EnumMap<>(Severity.class))
-                    .merge(diagnostic.severity(), 1, Integer::sum);
+            TestCountSummaries.counts(diagnostic).ifPresentOrElse(
+                    counts -> summaries.computeIfAbsent(counts.shape(), _ -> new ArrayList<>())
+                            .add(new BaseSummary(diagnostic.severity(), counts.failing())),
+                    () -> remaining.computeIfAbsent(FailureFingerprint.of(diagnostic),
+                            _ -> new EnumMap<>(Severity.class)).merge(diagnostic.severity(), 1, Integer::sum));
         }
+        List<Optional<TestCountSummaries.Counts>> planCounts =
+                planDiagnostics.stream().map(TestCountSummaries::counts).toList();
         var order = new ArrayList<Integer>();
         for (int index = 0; index < planDiagnostics.size(); index++) {
             order.add(index);
         }
-        order.sort(Comparator.comparing(index -> planDiagnostics.get(index).severity()));
+        order.sort(Comparator.<Integer, Severity>comparing(index -> planDiagnostics.get(index).severity())
+                .thenComparing(index -> failingCount(planCounts.get(index)), Comparator.reverseOrder()));
         var matched = new boolean[planDiagnostics.size()];
         for (int index : order) {
             Diagnostic diagnostic = planDiagnostics.get(index);
-            matched[index] = consume(remaining.get(FailureFingerprint.of(diagnostic)), diagnostic.severity());
+            matched[index] = planCounts.get(index)
+                    .map(counts -> consumeSummary(summaries, counts, diagnostic.severity()))
+                    .orElseGet(() -> consume(remaining.get(FailureFingerprint.of(diagnostic)),
+                            diagnostic.severity()));
         }
         return matched;
+    }
+
+    private static long failingCount(Optional<TestCountSummaries.Counts> counts) {
+        return counts.map(TestCountSummaries.Counts::failing).orElse(0L);
+    }
+
+    /**
+     * Takes the unused base summary of the plan summary's shape that can carry it: one at least as severe whose failing
+     * count is not below the plan summary's, the one with the lowest such count.
+     *
+     * @param unused the base's unused summaries by shape
+     * @param counts the plan summary's shape and failing count
+     * @param floor  the plan summary's severity, the least severe base summary that can carry it
+     * @return whether a base summary carried it
+     */
+    private static boolean consumeSummary(Map<String, List<BaseSummary>> unused, TestCountSummaries.Counts counts,
+            Severity floor) {
+        List<BaseSummary> candidates = unused.getOrDefault(counts.shape(), List.of());
+        Optional<BaseSummary> carrier = candidates.stream()
+                .filter(summary -> summary.severity().compareTo(floor) <= 0 && summary.failing() >= counts.failing())
+                .min(Comparator.comparingLong(BaseSummary::failing));
+        carrier.ifPresent(candidates::remove);
+        return carrier.isPresent();
     }
 
     /**

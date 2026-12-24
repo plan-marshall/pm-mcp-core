@@ -110,6 +110,11 @@ class ChangeLedgerRowStepTest {
     /** Contract: the report text of a debt-only red whose input does not carry the only-failure fact. */
     private static final String ONLY_FAILURE_NOT_SHOWN = "coverage is not shown to be the gate's only failure";
 
+    /** Recorded: the run times of the failing class and test of {@code maven-failure-epilogue.log} of pm-core. */
+    private static final String RECORDED_CLASS_TIME = "0.031";
+
+    private static final String RECORDED_TEST_TIME = "0.012";
+
     @TempDir
     Path base;
 
@@ -1675,5 +1680,79 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(Kind.BUILD, mappedRows.getFirst().kind(), "the row is a fresh build row"),
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, unmappedOutcome, "unmapped gate completes done without a row"),
                 () -> assertEquals(1, rows().size(), "an unmapped footprint label stamps no fresh row"));
+    }
+
+    /**
+     * Contract: the lines Maven 3.9 and surefire 3.5.2 print for one failing test, as recorded for module {@code b} in
+     * {@code maven-failure-epilogue.log} of pm-core, under the module banner this fixture's footprint names.
+     */
+    private static ParsedBuild failingMavenRun(String classTime, String testTime, int testsRun) {
+        return MavenOutputParser.parse("""
+                [INFO] Building Core Engine 1.0-SNAPSHOT
+                [INFO] Running probe.b.BTest
+                [ERROR] Tests run: %3$d, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: %1$s s <<< FAILURE! \
+                -- in probe.b.BTest
+                [ERROR] probe.b.BTest.fails -- Time elapsed: %2$s s  <<< FAILURE!
+                org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
+                [INFO] Results:
+                [ERROR] Failures:
+                [ERROR]   BTest.fails:10 expected: <1> but was: <2>
+                [ERROR] Tests run: %3$d, Failures: 1, Errors: 0, Skipped: 0
+                [INFO] BUILD FAILURE
+                [ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test \
+                (default-test) on project b: There are test failures.
+                """.formatted(classTime, testTime, testsRun));
+    }
+
+    /** A run time the recorded Maven lines do not hold: theirs are below a tenth of a second. */
+    private static String otherMavenTime() {
+        return "0." + Generators.integers(100, 999).next();
+    }
+
+    private static String report(Outcome outcome) {
+        return assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done").report();
+    }
+
+    @Test
+    @DisplayName("the same failing Maven test with other run times and more passing tests gets its baseline_red row")
+    void sameMavenFailureInASecondRunIsBaselineRed() {
+        var base = failingMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
+        var plan = failingMavenRun(otherMavenTime(), otherMavenTime(), 1 + Generators.integers(1, 40).next());
+        var input = inputBuilder(plan).baseDiagnostics(base.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("the second run of one failing Maven test",
+                () -> assertEquals(1, assertInstanceOf(TestCounts.Measured.class, plan.testCounts(),
+                        "the second run measured its tests").failed(), "the second run measured one failing test"),
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(input.worktreeSha(), rows.getFirst().worktreeSha(),
+                        "the row carries the gate's worktree_sha"),
+                () -> assertTrue(report(outcome).contains("assurance_verdict: degraded"),
+                        "the report names the degraded assurance verdict"));
+    }
+
+    @Test
+    @DisplayName("a second failing Maven test beside the old one is plan-caused and records a failed build row")
+    void secondFailingMavenTestIsPlanCaused() {
+        var base = failingMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
+        var second = new Diagnostic(null, null, null, "probe.b.BTest.failsToo -- Time elapsed: 0.014 s  <<< FAILURE!",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var planDiagnostics = new ArrayList<>(base.diagnostics());
+        planDiagnostics.add(second);
+        var input = inputBuilder(failedWithMeasuredFailures(planDiagnostics, 2))
+                .baseDiagnostics(base.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("the second failing Maven test",
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains("plan-caused diagnostics: 1 [" + FailureFingerprint.of(second)),
+                        "the report names the new failing test"));
     }
 }

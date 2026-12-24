@@ -1,0 +1,172 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import java.util.List;
+import java.util.Optional;
+import lombok.experimental.UtilityClass;
+
+/**
+ * The closed list of the lines a build tool prints itself, which the baseline proof (Job Runtime § Gate Honesty
+ * Verification, item 4) reads apart from the text of a failure. The list is stated here and nowhere else, and every form
+ * names no file.
+ * <p>
+ * <strong>Lines with a run time.</strong> Two runs of one failing build print another run time, so the run time of these
+ * forms takes no part in the {@link FailureFingerprint}:
+ * <ul>
+ * <li>Maven's line of a failing test, {@code <test> -- Time elapsed: N s <<< FAILURE!} or {@code <<< ERROR!}, with or
+ * without the {@code --} before {@code Time elapsed:};</li>
+ * <li>Maven's count line of a test class,
+ * {@code Tests run: N, Failures: N, Errors: N, Skipped: N, Time elapsed: N s}, with {@code <<< FAILURE!} or
+ * {@code <<< ERROR!} and {@code -- in <class>} or {@code - in <class>} after it where surefire prints them;</li>
+ * <li>Gradle's banner {@code BUILD FAILED in <duration>}, where the duration is one or more of {@code Nh}, {@code Nm},
+ * {@code Ns} and {@code Nms}, each separated by one space.</li>
+ * </ul>
+ * The run time of a Maven line is a figure with the unit {@code s} or {@code sec}. A form is matched on the whole line: a
+ * line that only holds {@code Time elapsed: 5 s} somewhere, as an assertion message can, is none of them and keeps its
+ * run time, and so does every other number of every line.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class BuildToolLines {
+
+    private static final String TIME_ELAPSED = "Time elapsed: ";
+
+    /** What a Maven line holds in the place of its run time in the fingerprint. */
+    private static final String TIME_ELAPSED_WITHOUT_TIME = "Time elapsed:";
+
+    private static final String MAVEN_COUNT_PREFIX = "Tests run:";
+
+    /** The separator between the count part of a Maven count line and its run time. */
+    private static final String MAVEN_COUNT_SEPARATOR = ", ";
+
+    private static final List<String> MAVEN_TIME_UNITS = List.of(" s", " sec");
+
+    private static final List<String> MAVEN_RESULT_MARKERS = List.of(" <<< FAILURE!", " <<< ERROR!");
+
+    private static final List<String> MAVEN_CLASS_SEPARATORS = List.of(" -- in ", " - in ");
+
+    /** Gradle's banner with its run time, and what the banner holds in the place of the run time in the fingerprint. */
+    private static final String GRADLE_TIMED_BANNER = "BUILD FAILED in";
+
+    private static final List<String> GRADLE_TIME_UNITS = List.of("h", "m", "s", "ms");
+
+    /**
+     * A Maven line with a run time, cut at the run time.
+     *
+     * @param head the line before {@code Time elapsed:}
+     * @param tail the line after the run time and its unit
+     */
+    private record MavenTimedLine(String head, String tail) {
+
+        boolean countLine() {
+            return head.startsWith(MAVEN_COUNT_PREFIX);
+        }
+
+        String withoutRunTime() {
+            return head + TIME_ELAPSED_WITHOUT_TIME + tail;
+        }
+    }
+
+    /**
+     * Removes the run time of a line of the closed list.
+     *
+     * @param message the line in the form the fingerprint normalises it to, with single spaces and stripped ends
+     * @return the line without its run time where it is one of the forms with a run time, else the line unchanged
+     */
+    static String withoutRunTime(String message) {
+        if (isTimedGradleBanner(message)) {
+            return GRADLE_TIMED_BANNER;
+        }
+        return mavenTimedLine(message).map(MavenTimedLine::withoutRunTime).orElse(message);
+    }
+
+    private static boolean isTimedGradleBanner(String message) {
+        if (!message.startsWith(GRADLE_TIMED_BANNER + " ")) {
+            return false;
+        }
+        for (String part : message.substring(GRADLE_TIMED_BANNER.length() + 1).split(" ", -1)) {
+            int digits = endOfDigits(part, 0);
+            if (digits == 0 || !GRADLE_TIME_UNITS.contains(part.substring(digits))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Reads a Maven line with a run time. The last {@code Time elapsed:} of the line is the tool's, because the tool
+     * prints it after the name of the test or after the counts; what follows it has to be the figure, its unit and one
+     * of the closed ends, so a line that only quotes the words is not read.
+     *
+     * @param message the normalised line
+     * @return the line cut at its run time, or empty where it is none of the Maven forms
+     */
+    private static Optional<MavenTimedLine> mavenTimedLine(String message) {
+        int marker = message.lastIndexOf(TIME_ELAPSED);
+        if (marker < 0) {
+            return Optional.empty();
+        }
+        int figureEnd = endOfFigure(message, marker + TIME_ELAPSED.length());
+        Optional<String> unit = MAVEN_TIME_UNITS.stream()
+                .filter(candidate -> endsWord(message, figureEnd, candidate)).findFirst();
+        return unit.map(found -> new MavenTimedLine(message.substring(0, marker),
+                        message.substring(figureEnd + found.length())))
+                .filter(line -> line.countLine() ? isCountLine(line) : isFailingTestLine(line));
+    }
+
+    /** A line of a failing test: a name before the run time and exactly one result marker after it. */
+    private static boolean isFailingTestLine(MavenTimedLine line) {
+        return !line.head().isBlank() && MAVEN_RESULT_MARKERS.contains(line.tail());
+    }
+
+    /** A count line of a test class: the four counts before the run time; a marker and the class may follow it. */
+    private static boolean isCountLine(MavenTimedLine line) {
+        boolean counts = MavenCountLine.parse(line.head())
+                .filter(count -> line.head().substring(count.end()).equals(MAVEN_COUNT_SEPARATOR)).isPresent();
+        String afterMarker = MAVEN_RESULT_MARKERS.stream().filter(line.tail()::startsWith)
+                .map(marker -> line.tail().substring(marker.length())).findFirst().orElse(line.tail());
+        return counts && (afterMarker.isEmpty() || MAVEN_CLASS_SEPARATORS.stream()
+                .anyMatch(separator -> afterMarker.startsWith(separator)
+                        && afterMarker.length() > separator.length()));
+    }
+
+    /** Whether the word at an index is the given one: it stands there and the line or a space ends it. */
+    private static boolean endsWord(String message, int index, String word) {
+        int end = index + word.length();
+        return index >= 0 && message.startsWith(word, index) && (end == message.length() || message.charAt(end) == ' ');
+    }
+
+    /**
+     * The index after a run-time figure: digits, with groups of digits after a point or a comma.
+     *
+     * @return the index after the figure, or {@code -1} where no digit stands at the start
+     */
+    private static int endOfFigure(String message, int start) {
+        int end = endOfDigits(message, start);
+        if (end == start) {
+            return -1;
+        }
+        while (end < message.length() - 1 && (message.charAt(end) == '.' || message.charAt(end) == ',')
+                && endOfDigits(message, end + 1) > end + 1) {
+            end = endOfDigits(message, end + 1);
+        }
+        return end;
+    }
+
+    private static int endOfDigits(String text, int start) {
+        int end = start;
+        while (end < text.length() && text.charAt(end) >= '0' && text.charAt(end) <= '9') {
+            end++;
+        }
+        return end;
+    }
+}

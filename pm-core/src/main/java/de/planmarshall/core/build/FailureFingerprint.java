@@ -26,8 +26,9 @@ import de.planmarshall.core.queue.SecretRedactor;
  * item 4).
  * <p>
  * The fingerprint is the SHA-256 of the failure's class, its kind, its file and its normalised message — the definition
- * the failure envelope's {@code fingerprint} uses — so a repeated failure is recognised however the tool worded it
- * around a volatile detail. A build diagnostic's kind is the failure envelope's closed build kind, mapped from its
+ * the failure envelope's {@code fingerprint} uses — so a repeated failure is recognised although the tool wrapped its
+ * line another way or printed another run time on it; those two are the volatile details the value leaves out, and the
+ * last paragraph states them. A build diagnostic's kind is the failure envelope's closed build kind, mapped from its
  * category in {@link #of(Diagnostic)}, so the value a producer of an envelope computes for the same failure and this one
  * are computed by one function. The message is the envelope's, bounded at its {@code maxLength} before it is normalised.
  * The framing is one line each, {@code class}, {@code kind}, {@code file} and {@code normalised message}, joined by line
@@ -35,8 +36,13 @@ import de.planmarshall.core.queue.SecretRedactor;
  * empty line.
  * <p>
  * The normalisation is stated here once and in the ADR and the specification, because no source defined it before: the
- * message is put in Unicode NFC, every run of Unicode whitespace becomes one space, and the ends are stripped. Nothing
- * else is normalised, so a message that differs by one visible character is a different failure.
+ * message is put in Unicode NFC, every run of Unicode whitespace becomes one space, and the ends are stripped. One more
+ * thing takes no part in the value: the run time of a line the build tool prints itself, in the closed list of forms
+ * {@link BuildToolLines} states (Maven's {@code Time elapsed: N s} of a failing test and of a test class, Gradle's
+ * {@code BUILD FAILED in ...}), for a {@code build} failure that names no file. Every other number, a run time inside an
+ * assertion message and every other visible character are part of the value, so a message that differs by one of them
+ * is a different failure. The counts of a test-count summary are part of the value too; the baseline match compares
+ * two summaries by their failing count instead ({@link BaselineVerdictEngine}).
  *
  * @since 0.1
  */
@@ -128,8 +134,25 @@ public class FailureFingerprint {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(message, "message");
         String framed = failureClass + SEPARATOR + kind + SEPARATOR + (file == null ? "" : file) + SEPARATOR
-                + normalize(bounded(message));
+                + fingerprinted(failureClass, file, normalize(bounded(message)));
         return HexFormat.of().formatHex(sha256(framed));
+    }
+
+    /**
+     * The normalised message as the digest reads it: without the run time of a line the build tool prints itself.
+     * <p>
+     * Only a {@code build} failure that names no file is read for such a line, because the closed list of
+     * {@link BuildToolLines} holds lines of a build log that name none. A failure of another class and a failure with a
+     * file keep every character of their normalised message.
+     *
+     * @param failureClass the failure's class
+     * @param file         the failure's file, or {@code null} where it names none
+     * @param normalised   the bounded, normalised message
+     * @return the message the digest is computed over
+     */
+    private static String fingerprinted(String failureClass, @Nullable String file, String normalised) {
+        return BUILD_CLASS.equals(failureClass) && file == null ? BuildToolLines.withoutRunTime(normalised)
+                : normalised;
     }
 
     /**
@@ -144,7 +167,9 @@ public class FailureFingerprint {
     }
 
     /**
-     * Normalises a failure message as the fingerprint reads it.
+     * Normalises a failure message: the whitespace part of what the fingerprint reads. The run time of a line of the
+     * build tool is left in, because it is taken out for a {@code build} failure without a file alone
+     * ({@link #of(String, String, String, String)}).
      *
      * @param message the message
      * @return the message in Unicode NFC with every whitespace run collapsed to one space and the ends stripped

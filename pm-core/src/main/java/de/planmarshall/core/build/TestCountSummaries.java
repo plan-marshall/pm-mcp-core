@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
@@ -22,6 +23,11 @@ import lombok.experimental.UtilityClass;
  * {@code Tests: ... total} line and a pytest summary line. Both the baseline-attribution side ({@link BaselineRedRow})
  * and the parser registry ({@code BuildLogParsers} in {@code pm-runtime}) read this contract, so a summary is never
  * mistaken for a located failure and the classifier does not drift between layers.
+ * <p>
+ * {@link #counts(Diagnostic)} reads the failing count of a Maven and of a Gradle summary, the two the parsers file, so
+ * the baseline match compares two summaries by that count and not by their totals ({@link BaselineVerdictEngine}). The
+ * Jest and pytest parsers file no summary line, so their forms are classified here and their counts are not read: such a
+ * diagnostic is matched by its fingerprint.
  *
  * @since 0.1
  */
@@ -32,6 +38,70 @@ public class TestCountSummaries {
             "^\\s*\\d+\\s+tests?\\s+completed(?:,\\s*\\d+\\s+failed)?(?:,\\s*\\d+\\s+skipped)?\\s*$");
     private static final Set<String> PYTEST_STATUSES = Set.of("passed", "failed", "skipped", "error", "errors",
             "warning", "warnings", "deselected", "xfailed", "xpassed");
+
+    /** The shape of every Gradle summary: its line holds counts and nothing else. */
+    private static final String GRADLE_SHAPE = "gradle";
+
+    /** The start of the shape of a Maven summary, before what the line holds after its counts. */
+    private static final String MAVEN_SHAPE = "maven";
+
+    private static final String GRADLE_FAILED = "failed";
+
+    /** A count of more digits is no count a build prints, and it is not read. */
+    private static final int MAX_COUNT_DIGITS = 9;
+
+    /**
+     * What the baseline match reads of a test-count summary in place of its text.
+     *
+     * @param shape   the summary without its counts and its run time, behind the name of its build tool: two summaries
+     *                of one shape are the same line but for those figures, so one is the counterpart of the other. A
+     *                Gradle summary holds nothing but counts; a Maven one keeps what follows them, which for the line
+     *                of a test class is its result marker and the class
+     * @param failing the failing count of the summary: Maven's failures and errors, Gradle's failed tests
+     * @since 0.1
+     */
+    public record Counts(String shape, long failing) {
+
+        /**
+         * Refuses an absent shape.
+         *
+         * @throws NullPointerException if the shape is {@code null}
+         */
+        public Counts {
+            Objects.requireNonNull(shape, "shape");
+        }
+    }
+
+    /**
+     * Reads the shape and the failing count of a summary.
+     *
+     * @param diagnostic the diagnostic to read
+     * @return the counts of a Maven or a Gradle summary; empty for every other diagnostic, also for a summary of
+     *         another build tool and for one whose counts cannot be read
+     */
+    public static Optional<Counts> counts(Diagnostic diagnostic) {
+        Objects.requireNonNull(diagnostic, "diagnostic");
+        if (isMavenSummary(diagnostic)) {
+            String message = FailureFingerprint.normalize(diagnostic.message());
+            return MavenCountLine.parse(message).map(line -> new Counts(
+                    MAVEN_SHAPE + BuildToolLines.withoutRunTime(message).substring(line.end()), line.failing()));
+        }
+        return isGradleSummary(diagnostic) ? gradleCounts(diagnostic.message()) : Optional.empty();
+    }
+
+    /** The failing count of a Gradle summary: the figure before {@code failed}, or none where every test passed. */
+    private static Optional<Counts> gradleCounts(String message) {
+        var tokens = whitespaceTokens(message);
+        for (int index = 1; index < tokens.size(); index++) {
+            if (tokens.get(index).startsWith(GRADLE_FAILED)) {
+                String before = tokens.get(index - 1);
+                String figure = before.substring(before.lastIndexOf(',') + 1);
+                return figure.length() > MAX_COUNT_DIGITS ? Optional.empty()
+                        : Optional.of(new Counts(GRADLE_SHAPE, Long.parseLong(figure)));
+            }
+        }
+        return Optional.of(new Counts(GRADLE_SHAPE, 0));
+    }
 
     /**
      * @param diagnostic the diagnostic to classify

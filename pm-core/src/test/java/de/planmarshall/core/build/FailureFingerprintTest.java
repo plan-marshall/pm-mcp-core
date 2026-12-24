@@ -17,12 +17,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The fingerprint a build diagnostic shares with the failure envelope of the same failure (Job Runtime § Evidence
@@ -147,5 +154,146 @@ class FailureFingerprintTest {
 
         assertEquals(FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, MESSAGE),
                 FailureFingerprint.of(diagnostic), "An absent file is the empty line");
+    }
+
+    /**
+     * The run time of a line the build tool prints itself (Job Runtime § Gate Honesty Verification, item 4). The
+     * expected digests are computed here, over the framed text the rule states, and not through the class under test.
+     */
+    @Nested
+    @DisplayName("the run time of a line the build tool prints")
+    class RunTimeOfAToolLine {
+
+        /** Recorded: the line of the failing test of {@code maven-failure-epilogue.log}, as the parser files it. */
+        private static final String RECORDED_TEST_LINE = "probe.b.BTest.fails -- Time elapsed: 0.012 s  <<< FAILURE!";
+
+        private static String otherMavenTime() {
+            return "0." + Generators.integers(100, 999).next();
+        }
+
+        /** The digest of a framed failure: class, kind, file and message, each on a line of its own. */
+        private static String digestOf(String failureClass, String kind, String file, String message)
+                throws NoSuchAlgorithmException {
+            var framed = String.join("\n", failureClass, kind, file, message);
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(framed.getBytes(StandardCharsets.UTF_8)));
+        }
+
+        // Contract: a line of each closed form with its recorded or documented run time, the same line with another
+        // run time, and the text the digest reads for both.
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                p.BTest.fails -- Time elapsed: 0.012 s  <<< FAILURE! | p.BTest.fails -- Time elapsed: 4.7 s  <<< FAILURE! \
+                | p.BTest.fails -- Time elapsed: <<< FAILURE!
+                fails(p.BTest)  Time elapsed: 0.05 sec  <<< ERROR! | fails(p.BTest)  Time elapsed: 12 sec  <<< ERROR! \
+                | fails(p.BTest) Time elapsed: <<< ERROR!
+                Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.031 s <<< FAILURE! -- in p.BTest \
+                | Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.5 s <<< FAILURE! -- in p.BTest \
+                | Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: <<< FAILURE! -- in p.BTest
+                BUILD FAILED in 15s | BUILD FAILED in 1m 3s | BUILD FAILED in
+                BUILD FAILED in 504ms | BUILD FAILED in 2h 1m 3s | BUILD FAILED in
+                """)
+        @DisplayName("takes no part in the fingerprint of a build failure without a file")
+        void runTimeIsNoPartOfTheFingerprint(String line, String otherRunTime, String read) throws Exception {
+            var expected = digestOf(FailureFingerprint.BUILD_CLASS, "test", "", read);
+
+            assertAll("the two runs of one line",
+                    () -> assertEquals(expected, FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, line),
+                            "the digest reads the line without run time"),
+                    () -> assertEquals(expected,
+                            FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, otherRunTime),
+                            "another run time gives the same fingerprint"));
+        }
+
+        @Test
+        @DisplayName("takes no part in the fingerprint of the diagnostic the Maven parser files")
+        void diagnosticOfASecondRunHasTheSameFingerprint() {
+            var recorded = Diagnostic.builder().message(RECORDED_TEST_LINE).category(Category.TEST_FAILURE)
+                    .severity(Severity.ERROR).build();
+            var second = Diagnostic.builder().message(RECORDED_TEST_LINE.replace("0.012", otherMavenTime()))
+                    .category(Category.TEST_FAILURE).severity(Severity.ERROR).build();
+
+            assertAll("the diagnostic of a second run",
+                    () -> assertNotEquals(recorded.message(), second.message(), "the two runs printed another time"),
+                    () -> assertEquals(FailureFingerprint.of(recorded), FailureFingerprint.of(second),
+                            "one failing test has one fingerprint"));
+        }
+
+        // Contract: every failure class of the envelope but build.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"ci", "review", "analysis", "merge_conflict", "qgate"})
+        @DisplayName("stays part of the fingerprint of every other failure class")
+        void otherClassKeepsItsFingerprint(String failureClass) throws Exception {
+            var kind = Generators.letterStrings(3, 12).next();
+            var other = RECORDED_TEST_LINE.replace("0.012", otherMavenTime());
+
+            assertAll("the fingerprint of class " + failureClass,
+                    () -> assertEquals(
+                            digestOf(failureClass, kind, "", "probe.b.BTest.fails -- Time elapsed: 0.012 s <<< FAILURE!"),
+                            FailureFingerprint.of(failureClass, kind, null, RECORDED_TEST_LINE),
+                            "the digest reads the whole normalised message"),
+                    () -> assertNotEquals(FailureFingerprint.of(failureClass, kind, null, RECORDED_TEST_LINE),
+                            FailureFingerprint.of(failureClass, kind, null, other),
+                            "another run time is another fingerprint"),
+                    () -> assertNotEquals(FailureFingerprint.of(failureClass, kind, null, "BUILD FAILED in 15s"),
+                            FailureFingerprint.of(failureClass, kind, null, "BUILD FAILED in 16s"),
+                            "the banner keeps its run time there"));
+        }
+
+        @Test
+        @DisplayName("stays part of the fingerprint of a build failure that names a file")
+        void locatedFailureKeepsItsRunTime() throws Exception {
+            var other = RECORDED_TEST_LINE.replace("0.012", otherMavenTime());
+
+            assertAll("the located failure",
+                    () -> assertEquals(digestOf(FailureFingerprint.BUILD_CLASS, "test", FILE,
+                                    "probe.b.BTest.fails -- Time elapsed: 0.012 s <<< FAILURE!"),
+                            FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", FILE, RECORDED_TEST_LINE),
+                            "the digest reads the whole normalised message"),
+                    () -> assertNotEquals(
+                            FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", FILE, RECORDED_TEST_LINE),
+                            FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", FILE, other),
+                            "another run time is another fingerprint"));
+        }
+
+        @Test
+        @DisplayName("is left out of a count line of a test class, whose counts stay part of the fingerprint")
+        void countsOfATimedCountLineArePartOfTheFingerprint() {
+            // Contract: the count line of a test class as surefire prints it.
+            var line = "Tests run: 5, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 1 s -- in probe.b.BTest";
+            var oneMoreTest = line.replace("Tests run: 5", "Tests run: 6");
+            var otherRunTime = line.replace("1 s", otherMavenTime() + " s");
+
+            assertAll("the count line of a test class",
+                    () -> assertEquals(FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, line),
+                            FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, otherRunTime),
+                            "another run time gives the same fingerprint"),
+                    () -> assertNotEquals(FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, line),
+                            FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, oneMoreTest),
+                            "another count is another fingerprint"));
+        }
+
+        // Contract: two lines that differ in one number that is no run time of a closed form.
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                BTest.fails:10 expected: <Time elapsed: 5 s> but was: <Time elapsed: 6 s> \
+                | BTest.fails:10 expected: <Time elapsed: 5 s> but was: <Time elapsed: 7 s>
+                BTest.waits:21 the job took 5 s | BTest.waits:21 the job took 6 s
+                Tests run: 5, Failures: 1, Errors: 0, Skipped: 0 | Tests run: 6, Failures: 1, Errors: 0, Skipped: 0
+                5 tests completed, 2 failed | 6 tests completed, 2 failed
+                p.BTest.fails -- Time elapsed: 5 min <<< FAILURE! | p.BTest.fails -- Time elapsed: 6 min <<< FAILURE!
+                BUILD FAILED in 15 seconds | BUILD FAILED in 16 seconds
+                BTest.fails:10 expected: <1> but was: <2> | BTest.fails:10 expected: <1> but was: <3>
+                """)
+        @DisplayName("is the only figure left out: every other number is part of the fingerprint")
+        void everyOtherNumberIsPartOfTheFingerprint(String line, String otherNumber) throws Exception {
+            assertAll("the two lines",
+                    () -> assertEquals(digestOf(FailureFingerprint.BUILD_CLASS, "test", "", line),
+                            FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, line),
+                            "the digest reads the whole line"),
+                    () -> assertNotEquals(FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, line),
+                            FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, otherNumber),
+                            "another number is another fingerprint"));
+        }
     }
 }

@@ -10,12 +10,19 @@
 package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -23,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * the baseline verdict and the parser registry, while a located diagnostic or arbitrary error prose is never mistaken
  * for a summary. The literals are the build tools' contract output formats.
  */
+@EnableGeneratorController
 @DisplayName("Test-count summary contract")
 class TestCountSummariesTest {
 
@@ -122,5 +130,98 @@ class TestCountSummariesTest {
     void incompletePytestLinesAreNotSummaries(String line) {
         assertFalse(TestCountSummaries.isPyprojectSummary(unlocated(line)),
                 "the prose or incomplete line is rejected");
+    }
+
+    @Nested
+    @DisplayName("the failing count the baseline match reads")
+    class CountsOfASummary {
+
+        /** Recorded: the count part and the tail of the class line of {@code maven-failure-epilogue.log}. */
+        private static final String ONE_FAILURE = "Tests run: 1, Failures: 1, Errors: 0, Skipped: 0";
+
+        private static final String RECORDED_TAIL = ", Time elapsed: 0.031 s <<< FAILURE! -- in probe.b.BTest";
+
+        // Contract: the summary forms the Maven and Gradle parsers file, with the failing count each states.
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                Tests run: 5, Failures: 1, Errors: 0, Skipped: 0 | 1
+                Tests run: 12, Failures: 2, Errors: 3, Skipped: 1 | 5
+                Tests run: 5, Failures: 0, Errors: 0, Skipped: 2 | 0
+                Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.031 s <<< FAILURE! -- in p.BTest | 1
+                5 tests completed, 2 failed | 2
+                7 tests completed, 1 failed, 2 skipped | 1
+                5 tests completed, 2 skipped | 0
+                1 test completed | 0
+                9 tests completed,4 failed | 4
+                """)
+        @DisplayName("is read from a Maven and from a Gradle summary")
+        void failingCountIsRead(String message, long failing) {
+            assertEquals(failing, TestCountSummaries.counts(unlocated(message)).orElseThrow().failing(),
+                    "the summary states its failing count");
+        }
+
+        @Test
+        @DisplayName("two summaries that differ in counts and run time alone have one shape")
+        void countsAndRunTimeAreNoPartOfTheShape() {
+            var recorded = unlocated(ONE_FAILURE + RECORDED_TAIL);
+            var later = unlocated("Tests run: " + Generators.integers(2, 90).next()
+                    + ", Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0." + Generators.integers(100, 999).next()
+                    + " s <<< FAILURE! -- in probe.b.BTest");
+            var gradle = unlocated("5 tests completed, 2 failed");
+            var laterGradle = unlocated(Generators.integers(6, 90).next() + " tests completed, 1 failed, 3 skipped");
+
+            assertAll("the shape of a summary",
+                    () -> assertEquals(shape(recorded), shape(later), "the class line keeps its shape"),
+                    () -> assertEquals(shape(gradle), shape(laterGradle), "every Gradle summary has one shape"));
+        }
+
+        @Test
+        @DisplayName("what a Maven summary holds after its counts is part of the shape")
+        void theRestOfTheLineIsPartOfTheShape() {
+            var total = unlocated(ONE_FAILURE);
+            var ofClass = unlocated(ONE_FAILURE + RECORDED_TAIL);
+            var otherClass = unlocated(ONE_FAILURE + ", Time elapsed: 0.031 s <<< FAILURE! -- in probe.b.CTest");
+            var otherMarker = unlocated(ONE_FAILURE + ", Time elapsed: 0.031 s <<< ERROR! -- in probe.b.BTest");
+            var unknownTail = unlocated(ONE_FAILURE + ", Time elapsed: 5 minutes");
+
+            assertAll("the shape of a Maven summary",
+                    () -> assertNotEquals(shape(total), shape(ofClass), "the total is no line of a class"),
+                    () -> assertNotEquals(shape(ofClass), shape(otherClass), "another class is another shape"),
+                    () -> assertNotEquals(shape(ofClass), shape(otherMarker), "another marker is another shape"),
+                    () -> assertNotEquals(shape(total), shape(unknownTail), "an unknown tail keeps its text"),
+                    () -> assertNotEquals(shape(total), shape(unlocated("5 tests completed, 1 failed")),
+                            "a Gradle summary is no Maven summary"));
+        }
+
+        // Contract: diagnostics whose counts the match does not read.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Tests: 1 failed, 2 total",
+                "1 failed in 2.00s",
+                "Tests run: many",
+                "Tests run: 5, Failures: 1, Errors: 0",
+                "5 tests completed, 1234567890 failed",
+                "BTest.fails:10 expected: <1> but was: <2>"})
+        @DisplayName("is not read from another family's summary, an unreadable count or a failure line")
+        void otherDiagnosticsHaveNoCounts(String message) {
+            assertTrue(TestCountSummaries.counts(unlocated(message)).isEmpty(), "the match reads no count of it");
+        }
+
+        @Test
+        @DisplayName("is not read from a located line, and an absent diagnostic or shape is refused")
+        void locatedLineHasNoCounts() {
+            assertAll("the diagnostics outside the reading",
+                    () -> assertTrue(TestCountSummaries.counts(
+                                    located("Tests run: 5, Failures: 1, Errors: 0, Skipped: 0")).isEmpty(),
+                            "a located line is no summary"),
+                    () -> assertThrows(NullPointerException.class, () -> TestCountSummaries.counts(null),
+                            "an absent diagnostic is refused"),
+                    () -> assertThrows(NullPointerException.class, () -> new TestCountSummaries.Counts(null, 1),
+                            "an absent shape is refused"));
+        }
+
+        private static String shape(Diagnostic summary) {
+            return TestCountSummaries.counts(summary).orElseThrow().shape();
+        }
     }
 }
