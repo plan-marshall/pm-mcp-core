@@ -98,19 +98,19 @@ Six deliverables (four as staged, D5 and D6 leftover additions), one pull reques
 Read at `5e1cef34e` (2026-12-11).
 
 - OBSERVED: the specification fixes the five states (`state-catalogue/03-plan-phases-4-5-land.adoc:116-153`), the generic `<phase>.remediate-build` (`01-conventions-generic-conditions.adoc:169`), the closed set of `remediation_cause` and its write and clear rule (`store-schemas/02-workflow-state-store.adoc:29`; `status.schema.json:343`: `deliverable`, `sweep`, `finalize`, `exit_barrier`, `land_exit`, `null`) and the allocation's locked transaction (`workflow-dsl/07-loop-back-diagrams-verification.adoc:30`).
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: store-schemas/02 :30, schema :394
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: store-schemas/02 :30, schema :394
 - OBSERVED: no `pm-*/src/main` class implements any of the five states; `pm-workflow` has no `workflow.execute` package; `plan.allocate-remediation-tasks` occurs only in the specification and in lexer and parser tests (`WorkflowLexerTest.java:189`, `WorkflowParserTest.java:994`); `remediation_cause` is read only by `WorkflowStatusCodec` as a retained untyped member (`WorkflowStatusCodec.java:171`).
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no implementation, no workflow.execute package; RemediationCallSites:163 declares the site; codec :259
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no implementation, no workflow.execute package; RemediationCallSites:163 declares the site; codec :259
 - OBSERVED: the fixture `pm-workflow/src/test/resources/unit-fixtures/defaults/execute.pmwf` has `execute.remediate`, `execute.commit` and no router state; the tests say which state names they use.
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: execute.pmwf :43 commit, :60 remediate, no router
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: execute.pmwf :43 commit, :60 remediate, no router
 - OBSERVED: `PM-WATCH-STORE-48` (`implementation-watch/store-schemas.adoc:128`) states the guard per cause and the crash-once rule; `PM-WATCH-DSL-22` (`implementation-watch/workflow-dsl.adoc:268`) names `execute.route-commit-cause` and `execute.route-build-cause` among the routers.
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: DSL-22 :237, routers :245-246
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: STORE-48 :122, DSL-22 :237, routers :245-246
 - HYPOTHESIS: `PLAN-CL-83` D2 lands the commit decision as one function with the message mode as its input (E-11); verify first (Deliverable 4(a)), and if it lands as a chain-tail-only type, call it through a narrow port this plan declares and report the gap.
-  - verdict: unverifiable | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PLAN-CL-83 D2 not built
+  - verdict: unverifiable | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PLAN-CL-83 D2 not built
 - HYPOTHESIS: `PLAN-CL-46`'s writer offers a locked batch for new tasks and their envelope in one transaction; verify first (Deliverable 2(a)), and if it does not, build the batch over its codec here and say so.
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTaskWriter.writeBatch stages in the caller's ScopeTransaction; envelope membership is a task field (envelopeId)
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTaskWriter.writeBatch stages in the caller's ScopeTransaction; envelope membership is a task field (envelopeId)
 - HYPOTHESIS: the `finalize` and `exit_barrier` causes reach `execute.route-build-cause` by no path of the specification, so that router admits `deliverable` and `sweep` only; verify first (Deliverable 1(a)).
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: route-build-cause is entered from remediate-build only and routes deliverable and sweep only
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: route-build-cause is entered from remediate-build only and routes deliverable and sweep only
 
 ## Expected Surface
 

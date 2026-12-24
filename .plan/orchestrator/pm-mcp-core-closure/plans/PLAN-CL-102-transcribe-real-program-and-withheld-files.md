@@ -86,19 +86,19 @@ Five deliverables, one pull request, one commit per concern, tests first. Each r
 Read by the orchestrator at `89abdf9b2` (2026-12-22); the plan re-grounds each claim at its start.
 
 - OBSERVED: the speech wrapper runs `"$@" -f "$recording"` (`SubprocessJobRunner.java:1189-1198`), and both callers pass `List.of()` as arguments (`SpeechTranscription.java:154`, `SpeechModelCheck.java:365`).
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:1194 appends -f; SpeechTranscription:154 and SpeechModelCheck:365 pass List.of()
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:1194 appends -f; SpeechTranscription:154 and SpeechModelCheck:365 pass List.of()
 - OBSERVED: `SpeechModelCheck.PROGRAM` is `whisper.cpp` (`:62`) and a symbolic link is refused (`:236-238`); the sample is a 440 Hz tone of 10 s (`:65`, `:428-447`) and the check fails only on a blank text (`:377`).
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SpeechModelCheck :62, :65, :237, :377 (blank-only check), :447
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SpeechModelCheck :62, :65, :237, :377 (blank-only check), :447
 - OBSERVED: `SpeechTranscription.outcome` refuses an empty text with `transcription_failed` (`:181-185`); the provider form holds `model`, `response_format` and the file (`SpeechProviderClient.java:359-366`).
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SpeechTranscription:183-184; SpeechProviderClient:362-363, :379
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SpeechTranscription:183-184; SpeechProviderClient:362-363, :379
 - OBSERVED: a worker's read set holds the whole project root (`JobConfinementComposer.java:337`), and `JobConfinement` has no option for a withheld file (`:63-78`).
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: JobConfinementComposer:337; deniedPaths is refused with a listed read set, so no withheld-file option for a worker
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: JobConfinementComposer:337; deniedPaths is refused with a listed read set, so no withheld-file option for a worker
 - OBSERVED: `WorktreeStatusReader` (`:59-64`) lists the ignored entries and marks a directory with a trailing `/`; it walks a full status, whose cost at every worker start is to be measured.
-  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorktreeStatusReader.read(): full status, ignored entries with "/" suffix
+  - verdict: corroborated | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorktreeStatusReader.read(): full status, ignored entries with "/" suffix
 - HYPOTHESIS: a `core.spi` port of the worktree read can carry the ignored listing without a second git read path — confirm at outline (`WorktreeGitRead`).
-  - verdict: unverifiable | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorktreeGitRead statusPorcelain :54 and treeAt :80, no ignored listing; GitOperations.status has listIgnored
+  - verdict: unverifiable | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorktreeGitRead statusPorcelain :54 and treeAt :80, no ignored listing; GitOperations.status has listIgnored
 - HYPOTHESIS: the model file needs its own read grant in `forSpeech` — confirm at outline.
-  - verdict: unverifiable | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: forSpeech (JobConfinementComposer:834) reads jobPrivate and denies; need for a grant takes a run or design
+  - verdict: unverifiable | checked_at: e04964031d8275ef5d08d58de3e4ebe9244b6b09 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: forSpeech (JobConfinementComposer:834) reads jobPrivate and denies; need for a grant takes a run or design
 
 ## Expected Surface
 

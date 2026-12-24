@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-12",
+  "slug": "epic-reactions",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-12-epic-reactions",
+  "pr": "1222",
+  "landing": "landings/PLAN-CL-12.md",
+  "seq": 12
+}
