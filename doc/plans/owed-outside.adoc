@@ -898,8 +898,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`start-from-clients`
 
 |The Phase 5 execute remainder
-|staged `PLAN-CL-83` (phase-5-execute-remainder)
-|The unit text of the Phase 5 states, the registration of the primitives, the routes and job wiring, the execution of the builds a sweep and a bisection run, the mapping of the bisection's `StartRequest` into the verified job, the call of the commit-and-push operation, the wiring of this plan's ports to `PLAN-AR-09`'s freshness gate and `PLAN-AR-11`'s proof, and the adapters of the worktree create, adopt and detached-worktree ports; the one adapter over the provider's worktree read (J4); the rendering of the verdict and of the culprit in the clients.
+|`PLAN-CL-83` (phase-5-execute-remainder)
+|The unit text of the Phase 5 states, the registration of the primitives (`build.localise-sweep` among them), the routes and job wiring, the execution of the builds a sweep and a bisection run, the mapping of the arguments `worktree`, `revision` and `step` of the bisection's `StartRequest` into the verified job and the build row of each probe bound to its commit, the call of the commit-and-push operation and the route of `stepped_out` to `hand_back`, the adapters of this plan's ports `BaselineRedSource` (over `PLAN-AR-11`'s proof) and `FreshnessVerdictSource` (over `PLAN-AR-09`'s freshness gate, with the working-tree hash of the real tree), and the adapter of `core.spi.PlanWorktrees` over the git provider (create, restore, find, the detached worktree and its removal, never by force); the one adapter over the provider's worktree read (J4); the routers that read and clear `remediation_cause` and its write for the causes `sweep`, `finalize` and `land_exit`; the condition `guard_indeterminate` raised for the barrier's route of that name, with no build enqueued; the write of `sweep_culprit` into the facts of the remediation decision; the rendering of the verdict and of the culprit in the clients.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`phase-sub-workflows`
 

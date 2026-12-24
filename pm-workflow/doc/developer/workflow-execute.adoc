@@ -1,0 +1,251 @@
+= The Execute Phase Developer Guide
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/01-architecture.adoc#PM-ARCH-5[PM-ARCH-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-3[PM-WF-3], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-7[PM-WF-7], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-17[PM-WF-17]_
+:nofooter:
+
+Package `de.planmarshall.workflow.execute` holds the decisions of Phase 5 that are not the envelope's
+(link:workflow-envelope.adoc[Task Envelopes]) and not the build scope's
+(link:workflow-plan.adoc[The Plan Package], `DeliverableBuildScope`): the worktree initialisation, the commit at the end
+of a task chain, the fates of the per-deliverable build, the verdict of the verify sweep, the localising bisection and
+the exit barrier.
+
+Every class decides over values and narrow ports. None runs git or a build, and none is wired to a state: the unit
+text of the Phase 5 states, their routes, the registration of the primitives and the adapters of the ports are the
+assembly's (link:../../../doc/plans/owed-outside.adoc[owed-outside register]).
+
+[cols="1,2,2", options="header"]
+|===
+|State |Class |Ports
+
+|`execute.worktree-init`
+|`WorktreeInit`
+|`core.spi.PlanWorktrees`
+
+|`execute.chain-tail-commit`, `execute.remediation-commit`
+|`ChainTailCommit`
+|none; the result of `git.commit_and_push` is a value
+
+|`execute.deliverable-build`
+|`DeliverableBuildFate`
+|none; the end of the build job is a value
+
+|`execute.verify-sweep`
+|`VerifySweepVerdict`
+|`BaselineRedSource` (optional)
+
+|`execute.localise-sweep`
+|`LocaliseSweep`
+|`core.spi.PlanWorktrees`, `core.spi.JobStarter`
+
+|`execute.exit-barrier`
+|`ExitBarrier`
+|`core.spi.WorktreeGitRead` (the status read), `FreshnessVerdictSource`
+|===
+
+== The Worktree Initialisation
+
+`WorktreeInit.run(scope, transaction, input, worktrees)` makes the plan's worktree and the status member
+`worktree_path` agree. It reads the worktree through `PlanWorktrees.find(planId)` first and acts on what it finds:
+
+[cols="2,2,1", options="header"]
+|===
+|What git holds |What the status records |Action
+
+|a worktree of the plan's branch
+|its path
+|`KEPT`: nothing is written
+
+|a worktree of the plan's branch
+|nothing, or another path
+|`ADOPTED`: the path is recorded
+
+|no worktree, the plan's branch exists
+|anything
+|`RECREATED`: `restore` creates the worktree on that branch, the path is recorded
+
+|no worktree, no branch
+|nothing
+|`CREATED`: `create` makes the branch off the base and the worktree, the path is recorded
+
+|a worktree of another branch
+|anything
+|`Failed` with `worktree_branch_mismatch`
+
+|no worktree, no branch
+|a path
+|`Failed` with `plan_branch_missing`
+|===
+
+The record is written in the caller's scope transaction, which the caller commits under the plan lock. That gives the
+two crash windows their answers. A stop between the git operation and the commit leaves a worktree without a record;
+the next run adopts it. A stop behind the commit leaves both, and the next run keeps them, as the re-entry after a
+`loop_back_outline` does. A worktree that was deleted with `.marshall/local/` is created again from the plan's branch,
+and `WorkflowLogMessages.WARN.WORKTREE_RECREATED` names the path that was recorded. `create` is called only when
+neither a worktree nor the branch exists, so no run creates a second branch; a recorded worktree whose branch is gone
+as well is a failure and never a new branch, because the plan's commits were on the old one. A failure of the port is
+returned as `Failed` with its reason, and then nothing is recorded.
+
+The run adopts an unrecorded branch of the plan's name. Whether a branch a deleted plan of the same id left behind may
+be adopted is still open
+(link:../../../doc/implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-6[PM-WATCH-FS-6]).
+
+Tests: `WorktreeInitTest` (EasyMock double of the port, no repository).
+
+== The Worktree Port
+
+`core.spi.PlanWorktrees` is declared by this package and lives in `pm-core` beside the other engine ports
+(link:../../../pm-core/doc/developer/core-spi.adoc#_the_plan_worktree_port[Service Provider Interfaces § The Plan
+Worktree Port]). `find`, `branchExists`, `create` and `restore` serve the plan's own worktree; `detachedAt(name,
+revision)` and `removeDetached(name)` serve the job-private worktree of the bisection. Every operation answers an
+`Outcome`, a value or a failure with its reason. The adapter over the git provider's `worktreeAdd`, `worktreeList` and
+`worktreeRemove` is owed to the assembly; what only a real repository shows (the canonical path, a removal that never
+uses force, the working directory of the removal) is the adapter's to prove.
+
+== The Chain-Tail Commit
+
+`ChainTailCommit.decide(input)` is a pure decision over the end of the call of `git.commit_and_push`, which is handed
+in as a `CommitCall`: the result record `Done(commit, pushed, clean, landed)` or the control outcome
+`SteppedOut(cause, reason)`. The class holds no commit and no push port. `callArguments(mode, message)` gives the link
+arguments of the call for both call sites: `execute.chain-tail-commit` with `message_mode=auto_deliverable` and no
+message, `execute.remediation-commit` with `message_mode=interactive` and the message handed in from the
+`commit-message` task; `push_mode` is `never` for both. A message is required in the interactive mode and refused in
+the other.
+
+The `Decision` carries the result `{commit?, pushed, clean, landed}`, the exit and the rows the commit owes:
+
+* A commit owes two rows of the change ledger, written in this order: `kind=change` with the changed paths and the
+  origin `plan_change`, and `kind=commit`. Both carry the commit and the deliverable.
+* A chain that changed nothing has no commit and owes no row; `clean` is reported as the call gave it.
+* A server step-out of the call (a push that was refused, a push state that is unknown because the head moved, a
+  credential-shaped value) is the exit `stepped_out` with the cause and the reason of the call. It is a returned
+  value and never an exception; the caller routes it to the phase's exit `hand_back`.
+
+`ChainTailCommit.record(ledger, transaction, decision)` appends the rows in one call of `ChangeLedger.appendAll`,
+because a transaction takes the ledger as a target once. `Input` is a builder record: the origin of a remediation fix
+and its `{class, round}` member are additions of a later plan.
+
+Tests: `ChainTailCommitTest`.
+
+== The Fates of the Deliverable Build
+
+`DeliverableBuildFate.of(outcome)` maps the end of a build to one of four fates: `succeeded` is `green`, `failed` is
+`red`, `cancelled` is `cancelled`, and every end without a verdict (`failed_unparsed`, `refused`, `timed_out`,
+`killed`, `indeterminate`) is `indeterminate`. The end is the outcome of the build job and the end state the build
+scope decided on its own: a scope that builds nothing ends without a job, and a scope that leaves a changed path
+unclaimed ends `indeterminate` also when the build of the claimed modules is green
+(link:workflow-plan.adoc[The Plan Package], the build scope of a deliverable).
+
+`DeliverableBuildFate.settle(scope, transaction, input)` sees to the one `kind=build` row of the build. The job
+runtime writes the row of a build job (`ChangeLedgerRowStep` of `pm-runtime`); `settle` finds it by its job id and
+writes none. A build that ran no job, or whose job left no row, gets its row from `settle`. Every fate but green then
+writes `remediation_cause: deliverable` into the status, as the State Catalogue asks for every fate but `succeeded`;
+a green build leaves the member as it is.
+
+Tests: `DeliverableBuildFateTest`.
+
+== The Verdict of the Verify Sweep
+
+`VerifySweepVerdict.of(input, baseline)` reads the constituents of the sweep (its verification steps with the end of
+each) and gives the exit:
+
+[cols="1,3", options="header"]
+|===
+|Exit |When
+
+|`cancelled`
+|the sweep itself was cancelled by the server or the operator
+
+|`all_green`
+|no constituent is charged to the plan, at least one ran, and the tree is the one the sweep ran against
+
+|`red_interaction`
+|every constituent charged to the plan failed with a verdict although it passed in every per-deliverable build, the
+plan has at least two commits after the merge base, the relocation override was not applied and the tree is not stale
+
+|`red`
+|every other case: a constituent without a verdict, a red step no deliverable build ran, a sweep without a
+constituent, a sweep of a stale tree
+|===
+
+A constituent that ended without a verdict is red and charged to the plan; it is never green and never an
+interaction. A constituent that failed with a verdict is charged to nobody when its failures are the baseline's. The
+proof enters through the port `BaselineRedSource` (`BASELINE_ONLY`, `PLAN_CAUSED`, `NOT_PROVEN`); without a source, and
+for `NOT_PROVEN`, the recorded `baseline_red` row of the same gate and the same `worktree_sha` decides. A baseline-red
+constituent is listed in `baselineRed`, the assurance verdict is `degraded` and `triageRequired` is set. `red` and
+`cancelled` name the remediation cause `sweep`; `red_interaction` leaves it to the localisation, whose every fate
+writes it.
+
+Tests: `VerifySweepVerdictTest`.
+
+== The Localising Bisection
+
+`LocaliseSweep.next(input, worktrees, starter)` takes one step of the bisection and keeps no state. It reads the
+plan's commits after the merge base, oldest first, and the end of every probe build finished so far, and answers a
+`Build` it has started or the settled fact `sweep_culprit`. The caller hands the end of a finished build back in with
+the next call, so a stop between two builds loses nothing and the same input always gives the same step.
+
+The head is probed first. A head that is green is `not_reproduced`. A red head is bisected between the merge base,
+taken as green, and the head; that costs at most `ceil(log2 n)` further builds for `n` commits.
+`BUILD_CAP` (8) bounds every run. The run ends `indeterminate`, with its reason and the commit named in `skipped`,
+when the cap is spent (`cap_spent`), a probe ended without a verdict (`probe_unjudged`), the worktree could not be put
+at a commit (`revision_unreachable`), the runtime refused the build (`build_refused`), or the plan has fewer than two
+commits (`fewer_than_two_commits`). A probe without a verdict is never taken as a pass.
+
+Each probe builds in the job-private detached worktree `localise-<plan_id>`, which `PlanWorktrees.detachedAt` puts at
+the probed commit. The build is started through `JobStarter` with a `StartRequest` for the state
+`execute.localise-sweep` and the primitive `build.localise-sweep`, whose arguments are `worktree`, `revision` and
+`step`. The worktree is removed when the fact settles; a removal that fails is reported in the fact
+(`worktreeRemoved`). No operation of the plan's own worktree is called.
+
+Owed outside this repository: the mapping of the three arguments into the build job, the build row of each probe bound
+to its commit, and the write of the fact into the facts of the remediation decision.
+
+Tests: `LocaliseSweepTest` (EasyMock doubles of both ports; the fate of each probe is handed in).
+
+== The Exit Barrier
+
+`ExitBarrier.evaluate(input, git, freshness)` reads both gates before it routes, so one `Result` carries the dirty
+paths, the stale reasons, the tasks the route is about and the count of tasks of every status. The route is the first
+that applies:
+
+. `guard_indeterminate` (`tree_status_unreadable`) when `WorktreeGitRead.statusPorcelain()` fails.
+. `dirty` when the tree has an uncommitted path; the result names the paths and the remediation cause `exit_barrier`,
+  which `ExitBarrier.settle` writes.
+. `guard_indeterminate` when the freshness gate cannot be read: the working-tree hash is not measured, the verdict is
+  `undecidable` without a reason, or a stale reason is one no sweep clears (`unrecognized_build_notation`,
+  `ledger_unreadable`, `worktree_sha_unavailable`).
+. `runnable_open` when a task is open and a task is runnable (`PlanTaskRecord.runnableTasks`).
+. `none_runnable` when a task is open and none is runnable, and when no task is open but an infeasible task has not
+  been answered by a re-planning.
+. `guard_indeterminate` (`answered_infeasible_successors_waiting`) when tasks are open, none is runnable and every
+  infeasible task is answered; the result names the waiting tasks.
+. `stale` when the verdict is `stale` or `undecidable` for a reason a rebuild clears, or the working-tree hash moved
+  after the sweep (`tree_modified_since_build`, decided without asking the source).
+. `pass` otherwise.
+
+The answered infeasible tasks are `WorkflowStatus.answeredInfeasibleTasks()`, the same set `EnvelopeReturn.evaluate`
+and `ReplanTriggers` read. A wait for a prerequisite answers nothing, so a plan whose wait landed and whose infeasible
+task is still unanswered does not pass with the part undone: it routes `none_runnable` to `execute.replan`, where the
+trigger `infeasible` is raised once more. An answered task whose successors still wait raises no trigger, so that case
+is refused and never passed.
+
+The freshness verdict enters through `FreshnessVerdictSource`; this package compiles against no type of the freshness
+derivation in `core.build`. The design decision is
+link:../adr/workflow-execute/001-the-exit-is-the-agreement-of-two-gates.adoc[ADR workflow-execute/001].
+
+Tests: `ExitBarrierTest`; `ReplanInfeasibleAnswerTest` (`exitBarrierRefusesUntilAnswered`, over a real landed wait).
+
+== The Remediation Cause
+
+The status member `remediation_cause` is the typed `core.store.RemediationCause`
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_worktree_path_and_the_remediation_cause[Scope Stores
+Developer Guide § The Worktree Path and the Remediation Cause]). This package writes it in the transaction of the
+transition that enters a remediation: `deliverable` by `DeliverableBuildFate.settle`, `exit_barrier` by
+`ExitBarrier.settle`. The verdict of the sweep and the bisection name the cause `sweep` and leave its write to their
+caller's transition. The routers that read and clear the member are not built here.
+
+== What Is Not Proven Here
+
+The tests run over EasyMock doubles of the ports and over handed-in values. What only a real repository, a real build
+or an adapter shows is owed to the assembly: that a created worktree's path is canonical, that a detached worktree is
+really at the commit, that a probe build runs in it, that the working-tree hash handed to the barrier is the tree's,
+and that the freshness verdict and the baseline-red proof are those of `core.build` and of the job runtime.
