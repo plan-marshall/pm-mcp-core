@@ -70,7 +70,7 @@ record ChatCoreReading(List<Part> parts, List<Knows> knows) {
         var buffer = new char[ChatCore.TEXT_START_CHARS + 1];
         var length = 0;
         try (var reader = new InputStreamReader(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS),
-                StandardCharsets.UTF_8)) {
+                     StandardCharsets.UTF_8)) {
             var read = reader.read(buffer, 0, buffer.length);
             while (read > 0) {
                 length += read;

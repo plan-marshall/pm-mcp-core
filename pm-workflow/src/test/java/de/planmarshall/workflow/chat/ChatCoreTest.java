@@ -372,7 +372,7 @@ class ChatCoreTest {
                     () -> assertTrue(opened.knows().contains(ChatContextSummary.Knows.phase(ChatCoreFixtures.PHASE)),
                             "the summary should name the phase"),
                     () -> assertTrue(opened.knows().contains(
-                            ChatContextSummary.Knows.version(ChatCoreFixtures.VERSION)),
+                                    ChatContextSummary.Knows.version(ChatCoreFixtures.VERSION)),
                             "the summary should name the version"),
                     () -> assertTrue(opened.knows().contains(ChatContextSummary.Knows.description()),
                             "the summary should name the description"));
@@ -439,8 +439,8 @@ class ChatCoreTest {
                     () -> assertTrue(text.contains(decision.evidence().getFirst().ref()),
                             "the evidence should be given"),
                     () -> assertEquals(List.of(ChatContextSummary.Knows.decision(QUESTION_ID),
-                            ChatContextSummary.Knows.phase(ChatCoreFixtures.PHASE),
-                            ChatContextSummary.Knows.version(ChatCoreFixtures.VERSION)), primed.context().knows(),
+                                    ChatContextSummary.Knows.phase(ChatCoreFixtures.PHASE),
+                                    ChatContextSummary.Knows.version(ChatCoreFixtures.VERSION)), primed.context().knows(),
                             "the summary should name the decision"));
         }
 

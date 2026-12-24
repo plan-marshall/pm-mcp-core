@@ -310,7 +310,7 @@ public final class ChatCoreFixtures {
         // The bootstrap state is a state id of the start process and its facts and options are empty JSON objects.
         var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN).createdAt(at)
                 .updatedAt(at).bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.ready")
-                        .callStack(List.of()).facts(EMPTY_OBJECT).options(EMPTY_OBJECT).build())
+                .callStack(List.of()).facts(EMPTY_OBJECT).options(EMPTY_OBJECT).build())
                 .build();
         write(entries.store(entryId), PendingEntryCodec.write(entry));
         write(entries.sourcesStore(entryId), SourceManifestCodec.write(new SourceManifest(1, sources)));
@@ -338,7 +338,7 @@ public final class ChatCoreFixtures {
                 "linked/" + DESCRIPTION_FILE, description));
         var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN).createdAt(at)
                 .updatedAt(at).bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.ready")
-                        .callStack(List.of()).facts(EMPTY_OBJECT).options(EMPTY_OBJECT).build())
+                .callStack(List.of()).facts(EMPTY_OBJECT).options(EMPTY_OBJECT).build())
                 .build();
         write(entries.store(entryId), PendingEntryCodec.write(entry));
         write(entries.sourcesStore(entryId), SourceManifestCodec.write(new SourceManifest(1, sources)));

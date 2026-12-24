@@ -418,8 +418,8 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         }
         var lost = ending.requestedCause(entry.generationId()).filter(EndCause.LOST::equals).isPresent()
                 || supervisor.generation(entry.generationId())
-                        .map(generation -> generation.lifecycle() == WorkerLifecycle.LOST)
-                        .orElse(true);
+                .map(generation -> generation.lifecycle() == WorkerLifecycle.LOST)
+                .orElse(true);
         return lost ? Reprime.LOST : Reprime.RELEASED;
     }
 

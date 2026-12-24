@@ -35,8 +35,8 @@ import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileValidator;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
-import de.planmarshall.core.role.RoleValidation;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.role.RoleValidation;
 import de.planmarshall.runtime.security.JobTokens;
 
 /**

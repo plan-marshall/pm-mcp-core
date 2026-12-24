@@ -57,8 +57,8 @@ class ChatContextSummaryTest {
         var facts = summary.toFacts();
 
         assertEquals(Map.of("knows", List.of(
-                Map.of("key", "chat.knows.description", "args", Map.of()),
-                Map.of("key", "chat.knows.tasks", "args", Map.of("count", Integer.toString(count)))),
+                        Map.of("key", "chat.knows.description", "args", Map.of()),
+                        Map.of("key", "chat.knows.tasks", "args", Map.of("count", Integer.toString(count)))),
                 "as_of", asOf.toString()), facts, "the facts should be the specified map");
     }
 
