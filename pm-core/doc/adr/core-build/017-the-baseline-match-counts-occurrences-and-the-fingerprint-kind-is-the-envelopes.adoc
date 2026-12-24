@@ -8,6 +8,11 @@ fail-closed verdict reports no debt; unchanged-module debt needs base evidence).
 the part that names the diagnostic's kind and the message treatment, and in the part that states the engine's
 set-membership match; its framing and normalisation stand.
 
+Amended in place on 2026-12-24 (PLAN-AR-30 deliverable 3): a test-count summary is matched by its failing count and not
+by its fingerprint, a generic result line of the build tool explains no red, and the failing tests the baseline proves
+are counted by test and not by line. The Decision, the Alternatives and the Consequences below state the amended rule,
+and the section _Amendment of 2026-12-24_ says what changed and why.
+
 == Date
 
 2026-12-13
@@ -38,6 +43,25 @@ too permissive.
   diagnostic is `baseline` only while an unused base occurrence of its fingerprint can carry it. A repeat beyond the
   base's occurrences is `planCaused`, so `BaselineVerdictEngine.evaluate` reports one baseline and two plan-caused for a
   base with one diagnostic against a plan with the same fingerprint three times.
+* **A test-count summary is matched by its failing count.** The totals of a summary grow with every passing test, so
+  its fingerprint is no identity across two runs. A Maven or Gradle summary whose counts can be read
+  (`TestCountSummaries.counts`) takes no part in the fingerprint match on either side: it is `baseline` on an unused base
+  summary that is the same line but for its counts and its run time, under the same severity floor, and whose failing
+  count (Maven's failures and errors, Gradle's failed tests) is not below its own. A summary with more failing tests
+  than the base's, or one the base has no counterpart for, is `planCaused`. The plan's summaries of one severity are
+  matched with the highest failing count first, each to the base summary with the lowest sufficient count. A summary
+  whose counts cannot be read is matched by its fingerprint.
+* **A generic result line explains no red.** A line that says that the build failed and not what failed (Gradle's
+  `FAILURE: Build failed with an exception.`, `Execution failed for task '<task>'…` and `BUILD FAILED`, Maven's
+  `Failed to execute goal …`; the closed list of `BuildToolLines`) is matched like every other diagnostic, and a generic
+  line the base does not show is plan-caused. It is no explanation of a red: `BaselineRedRow.explainsRed` asks for an
+  error-severity baseline diagnostic that is neither a test-count summary nor such a line, so a red whose baseline
+  holds such lines alone stays a failed `build` row, and the step's report says so. A located baseline error beside
+  them still explains the red, and the row then accepts their fingerprints with the others.
+* **The failing tests the baseline proves are counted by test.** Of one failing test, the test failure with a file and
+  the line that names the test (Maven's line of a failing test, in any category, and Gradle's `<class> > <test> FAILED`)
+  are one test; the larger of the two groups is the count. A red with more failing tests than that is a failed `build`
+  row: the measured count, or the largest failing count a summary of the run states where the parser measured none.
 * **Severity is a floor; the line is no part of the match.** A plan diagnostic is baseline only on a base occurrence at
   least as severe as it is, so a failure the base showed as a warning and the plan reports as an error is plan-caused,
   while a milder repeat is still the base's. The line stays out of the fingerprint because lines shift. The floor reads
@@ -73,6 +97,15 @@ too permissive.
 * *Keep the category name as the kind and let the envelope producer convert.* Not taken: the conversion would then live
   on the producer's side of a boundary this module cannot see, and the two values could not be compared at all. The
   specification sentence that stated it (`03-parsers-and-gates.adoc`, item 4) is corrected in the same pull request.
+* *Leave the counts of a summary out of its fingerprint.* Not taken: two summaries would then match whatever their
+  failing counts were, and a run with one more failing test whose own lines were not filed would be the base's. The
+  failing count is compared, and it may only fall.
+* *Compare the failing count and require the same total.* Not taken: the total changes with every test the plan adds,
+  which is what made the summary of every plan run plan-caused.
+* *Drop the generic result lines from the verdict.* Not taken: a generic line the base does not show says that the plan
+  made a green build red, so it stays a diagnostic and stays matched; it only stops being an explanation.
+* *Count every matching test-failure line as one proven failing test.* Not taken: one failing test files up to three
+  lines, so one old failing test covered a second failing test whose own lines were not filed.
 * *Bound the message after normalising.* Not taken: a cut that lands in a whitespace run would leave a trailing space
   that the normalisation had already collapsed, and the two sides could differ by one invisible character.
 
@@ -93,6 +126,36 @@ too permissive.
 * ADR `core-build/016` no longer states the kind, the message treatment or the set-membership match; it is read for the
   framing and the normalisation only.
 * PLAN-AR-09, -10 and -11 build on the corrected engine and inherit the counted match.
+* A run with more passing tests, or with fewer failing ones, makes no summary plan-caused. A run whose summary states
+  more failing tests than the base's keeps a plan-caused summary, also where the lines of the new failing test were not
+  filed.
+* A Gradle task that fails on the plan and on the base over findings the parser has no pattern for gets no
+  `baseline_red` row: the three lines Gradle prints for every failed build are no evidence of what failed. The same
+  holds for a Maven goal whose findings are printed at a level the parser does not file. Because both tools print such
+  a line at error severity whenever they fail, it also withholds the row of a debt-only red (ADR `core-build/024`)
+  where the build tool itself enforced the coverage threshold on the base; whether the supplied only-failure fact should
+  outweigh a generic line there is not decided by this amendment.
+
+== Amendment of 2026-12-24
+
+Three things let the proof go wrong in both directions (the landing analysis of PLAN-AR-29, finding L3-1):
+
+* The summary lines `Tests run: N, …` and `N tests completed, M failed` were matched by their fingerprint, so one more
+  passing test in the plan run made the summary plan-caused and withheld the `baseline_red` row of a red that stood on
+  the base. The summary is now matched by its failing count.
+* `explainsRed` accepted every error-severity baseline diagnostic that was no summary. The Gradle parser files
+  `FAILURE: Build failed with an exception.`, `Execution failed for task '<task>'…` and `BUILD FAILED in <duration>` as
+  such diagnostics and files of a task's own output only the lines its patterns know. A task that failed on both sides
+  over findings of a tool it has no pattern for (recorded with Gradle 9.8.1) therefore left those three lines alone on
+  both sides, and a red the plan had caused with a new finding was stamped `baseline_red`. Maven's
+  `Failed to execute goal …` has the same hole for a goal that prints its findings at a level the parser does not file.
+  These lines now explain no red.
+* The step counted the baseline's matching test-failure lines against the measured failing tests. One failing Maven
+  test files its own line, a line with a file and the failed goal's line, so one old failing test covered a second
+  failing test whose own lines were not filed. The count is now by test.
+
+This ADR is amended in place, because the occurrence count, the severity floor and the kind mapping stand. No format
+version changes: the row and its `proof_source` values are unchanged.
 
 == Source
 
@@ -101,3 +164,6 @@ too permissive.
   and link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime § Evidence Gathering]
 * Schema: link:../../../src/main/resources/de/planmarshall/core/store/failure-envelope.schema.json[`failure-envelope.schema.json` § `kind`, `message`, `fingerprint`]
 * Developer guide: link:../../developer/core-build.adoc#_the_failure_fingerprint_and_the_baseline_verdict[`core.build` § The failure fingerprint and the baseline verdict]
+* Amendment of 2026-12-24: PLAN-AR-30 deliverables 1 to 3 (the landing analysis of PLAN-AR-29, finding L3-1); tests `BaselineVerdictMatchTest`,
+  `BaselineVerdictRecordedLogTest`, `TestCountSummariesTest`, `BuildToolLinesTest`, `BaselineRedRowTest`,
+  `ChangeLedgerRowStepTest`

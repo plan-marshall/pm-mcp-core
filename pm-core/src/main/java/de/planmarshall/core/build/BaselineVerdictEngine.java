@@ -26,8 +26,8 @@ import org.jspecify.annotations.Nullable;
  * The pure baseline-verdict engine of the gate (Job Runtime § Gate Honesty Verification, item 4).
  * <p>
  * A red gate is checked for failures already present on the base before any routing. Diagnostics are compared by their
- * {@link FailureFingerprint}, so a failure that only changed around a volatile detail is still the base's, and by
- * occurrence: one fingerprint belongs to the base as often as the base holds it, so a repeat beyond the base's
+ * {@link FailureFingerprint}, so a failure whose line was only wrapped another way or printed with another run time is
+ * still the base's, and by occurrence: one fingerprint belongs to the base as often as the base holds it, so a repeat beyond the base's
  * occurrences is plan-caused. A plan diagnostic is baseline only on a base occurrence at least as severe as it is, so a
  * severity the base does not show is plan-caused while the line, which shifts, is no part of the match. The fingerprint
  * leaves out the run time of the lines a build tool prints itself ({@link BuildToolLines}), so the same failing test of

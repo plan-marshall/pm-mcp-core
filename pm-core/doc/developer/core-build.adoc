@@ -781,14 +781,46 @@ whitespace run would leave a trailing space the normalisation has already collap
 beyond the bound share one fingerprint, which is the envelope's own resolution. The framing is one line each (`class`,
 `kind`, `file`, normalised message) joined by line feeds, so no component runs into another, and an absent file is the
 empty line. The normalisation, stated once here and in ADRs `core-build/016` and `core-build/017` and the specification,
-puts the message in Unicode NFC, turns every whitespace run into one space and strips the ends; nothing else is
-normalised, so a message that differs by one visible character is a different failure.
+puts the message in Unicode NFC, turns every whitespace run into one space and strips the ends.
+
+One more thing takes no part in the value: the run time of a line the build tool prints itself, for a `build` failure
+that names no file (ADR `core-build/016`, amended 2026-12-24). Two runs of one failing build print another run time on
+these lines, so with it in the value the base proof failed on the clock alone. `BuildToolLines` states the forms once, as
+a closed list:
+
+* Maven's line of a failing test, `<test> -- Time elapsed: N s <<< FAILURE!` or `<<< ERROR!`, with or without the `--`
+  (surefire 2 prints `<test>(<class>) Time elapsed: N sec <<< FAILURE!`).
+* Maven's count line of a test class, `Tests run: N, Failures: N, Errors: N, Skipped: N, Time elapsed: N s`, with
+  `<<< FAILURE!` or `<<< ERROR!` and `-- in <class>` after it where surefire prints them.
+* Gradle's banner `BUILD FAILED in <duration>`, the duration being one or more of `Nh`, `Nm`, `Ns` and `Nms`.
+
+`FailureFingerprint.of(class, kind, file, message)` applies the rule to the normalised message, so the envelope and the
+diagnostic still share one value, and the `message` an envelope stores keeps its run time. A form is matched on the
+whole line and is read by hand-written scanning, never by a pattern: a line that only holds `Time elapsed: 5 s`
+somewhere, as an assertion message can, is none of the forms and keeps its run time. Every other number and every other
+visible character are part of the value, so a message that differs by one of them is a different failure. A failure of
+another class and a failure with a file keep every character of their normalised message. No other parser family files a
+run time or a test count in a diagnostic: the recorded outputs of pytest, Jest, TAP, ESLint, TypeScript and npm below
+`ported/build` hold none, which `BuildToolLinesTest` pins.
 
 `BaselineVerdictEngine.evaluate` separates a plan's diagnostics into `baseline` and `planCaused`. The match is by
 fingerprint and by occurrence: the base's diagnostics are grouped by fingerprint and severity, and a plan diagnostic is
 baseline only while an unused base occurrence of its fingerprint can carry it, the plan's diagnostics being matched most
 severe first. A repeat beyond the base's occurrences is plan-caused, and so is a severity the base does not show, while a
-milder repeat is still the base's; the line takes no part, because lines shift. A base run or result that could not be
+milder repeat is still the base's; the line takes no part, because lines shift.
+
+A test-count summary of Maven or Gradle is the one diagnostic that is not matched by its fingerprint (ADR
+`core-build/017`, amended 2026-12-24). Its totals grow with every passing test, so two runs of one failing build never
+print the same summary. `TestCountSummaries.counts` reads its shape, which is the line without its counts and its run
+time, and its failing count: Maven's failures and errors, Gradle's failed tests. A plan summary is baseline on an
+unused base summary of its shape that is at least as severe and whose failing count is not below its own; among those
+the one with the lowest failing count is taken, and the plan's summaries of one severity are matched with the highest
+failing count first. A summary with more failing tests than the base's, or one the base has no counterpart for, is
+plan-caused. The line of a test class keeps its result marker and its class in the shape, so it is only compared with
+the line of the same class. A summary whose counts cannot be read, and the summaries of Jest and pytest, which their
+parsers do not file, are matched by their fingerprint like every other diagnostic.
+
+A base run or result that could not be
 obtained or parsed is no evidence: the verdict is `failClosed`, every diagnostic is plan-caused, every coverage failure
 is `planCausedCoverageFailures`, no `BaselineDebt` is reported, and its `facts` state the diagnostic and coverage counts.
 A coverage threshold failure in a module whose main sources the plan did not change is `BaselineDebt` only when the base
@@ -862,9 +894,14 @@ The table is deliberately narrow: an entry that would hide a worker-created file
 * *A skip is recorded, never a divergence.* A run-time skip blocks nothing and changes no `gate_coverage`; only an
   excluded test of a modified module is a divergence, and an unmapped footprint path falls back to the whole tree. A skip
   the log leaves unlabelled is dropped, never thrown, so no skip can cost the parse.
-* *The fingerprint normalises whitespace and nothing more.* A message that differs by one visible character is a
-  different failure, and a base occurrence carries one repetition of its fingerprint only, so an unobtainable base
-  attributes every diagnostic and every coverage failure to the plan.
+* *The fingerprint leaves out whitespace differences and the run time of a closed list of tool lines, and nothing
+  more.* A message that differs by one other visible character or by another number is a different failure, and a base
+  occurrence carries one repetition of its fingerprint only, so an unobtainable base attributes every diagnostic and
+  every coverage failure to the plan.
+* *A summary is matched by its failing count, never above the base's.* A run with more passing or fewer failing tests
+  makes no summary plan-caused; one more failing test does.
+* *A line that only says the build failed explains no red.* A generic result line matches like every other diagnostic
+  and withholds the `baseline_red` row where no other error-severity baseline diagnostic stands beside it.
 * *One failure has one fingerprint.* A diagnostic's kind is the envelope's closed build kind and its message is bounded at
   the envelope's bound, so the envelope's value and the diagnostic's value agree for one failure.
 
@@ -958,8 +995,20 @@ no `baseline_red` row is written (ADR `core-build/024`).
 plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
 degraded assurance verdict. A `baseline_red` row needs a baseline explanation for the red: `BaselineRedRow.explainsRed`
-requires an error-severity, non-summary baseline diagnostic, or an unchanged-module coverage debt beside the supplied
-fact that coverage is the gate's only failure (`coverageOnlyFailure`). Beside the fact, the debt explains the red when
+requires an error-severity baseline diagnostic that is neither a test-count summary nor a generic result line of the
+build tool, or an unchanged-module coverage debt beside the supplied fact that coverage is the gate's only failure
+(`coverageOnlyFailure`). A generic result line (`BuildToolLines.isGenericResult`: Gradle's
+`FAILURE: Build failed with an exception.`, `Execution failed for task '<task>'…` and `BUILD FAILED`, Maven's
+`Failed to execute goal …`) says that the build failed and not what failed. The Gradle parser files only the lines its
+patterns know, so a task that fails over findings of a tool it has no pattern for leaves those three lines alone, on the
+plan and on the base alike, whatever the findings were; a red whose baseline holds such lines alone is therefore not
+explained, the step records a failed `build` row and its report says that the lines say that the build failed and not
+what failed. Maven's line has the same hole where a goal prints its findings at a level the parser does not file. A
+located baseline error beside the generic lines still explains the red, and the row then accepts the generic lines'
+fingerprints with the others. The step also counts the failing tests the baseline proves by test and not by line
+(`ChangeLedgerRowStep.unattributedFailingTests`): of one failing test, the test failure with a file and the line that
+names the test (`BuildToolLines.isFailingTest`) are one test, so the larger of the two groups is the count, and a red
+with more failing tests than that, measured or stated by a summary where none was measured, is a failed `build` row. Beside the fact, the debt explains the red when
 the verdict holds no plan-caused diagnostic, no plan-caused coverage failure and no error-severity baseline diagnostic:
 a warning that is also on the base does not matter, because a warning is no failure of the gate, while an
 error-severity test-count summary on the baseline still withholds the row, because a failed test count contradicts the

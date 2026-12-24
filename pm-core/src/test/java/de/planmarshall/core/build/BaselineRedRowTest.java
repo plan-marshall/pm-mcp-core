@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -494,6 +495,32 @@ class BaselineRedRowTest {
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
                         verdict, false).isEmpty(), "a result line writes no baseline_red row"));
+    }
+
+    @Test
+    @DisplayName("a generic result line on the baseline beside debt withholds the debt-only row and is reported")
+    void genericResultLineBesideDebtWithholdsRow() {
+        // Contract: the banner Gradle prints for every failed build, as recorded in gradle-test-failure-real.log.
+        var banner = resultLine("BUILD FAILED in 15s");
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(banner)).baseDiagnostics(List.of(banner))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+        var spec = spec("coverage", digest(), List.of(), commit(), commit(), ProofSource.LOCAL_MERGE_BASE_BUILD,
+                instant());
+
+        assertAll("generic result line beside debt",
+                () -> assertFalse(verdict.baselineDebt().isEmpty(), "the unchanged module is baseline debt"),
+                () -> assertFalse(BaselineRedRow.explainsRed(verdict, true),
+                        "an error-severity line withholds the debt"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(spec, verdict, true).isEmpty(),
+                        "no row is written beside the result line"),
+                () -> assertTrue(BaselineRedRow.holdsGenericResultLine(verdict),
+                        "the verdict names the generic result line"),
+                () -> assertFalse(BaselineRedRow.holdsGenericResultLine(
+                        allOnTheBase(List.of(diagnostic("src/App.java", "cannot find symbol")))),
+                        "a located error is no generic result line"),
+                () -> assertThrows(NullPointerException.class, () -> BaselineRedRow.holdsGenericResultLine(null),
+                        "an absent verdict is refused"));
     }
 
     @Test
