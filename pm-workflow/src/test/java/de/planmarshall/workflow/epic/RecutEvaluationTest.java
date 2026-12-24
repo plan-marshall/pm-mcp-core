@@ -396,6 +396,46 @@ class RecutEvaluationTest {
     }
 
     @Test
+    @DisplayName("an already applied proposal evaluated again changes nothing and is reported once")
+    void appliedProposalIsReportedOnce() {
+        var reports = reportOnce();
+        var proposal = proposal(List.of(row(committed(planB)), row(committed(planA)), row(committed(planC))),
+                Map.of(), List.of());
+        var evaluation = evaluation(reports);
+        evaluation.evaluate(proposal, view);
+        var positions = List.of(committed(planA).position(), committed(planB).position(),
+                committed(planC).position());
+
+        var again = evaluation.evaluate(proposal, view);
+
+        assertAll("the second evaluation of the applied proposal",
+                () -> assertEquals(new Applied(0, 0), again, "the second evaluation applies nothing"),
+                () -> assertEquals(positions, List.of(committed(planA).position(), committed(planB).position(),
+                        committed(planC).position()), "the positions stay as applied"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a crash between the report and the return does not report the proposal a second time")
+    void crashAfterReportIsNotReportedAgain() {
+        ReportSink reports = createMock(ReportSink.class);
+        expect(reports.report(eq(ReportKind.EPIC_RECUT_APPLIED), eq(ReportFrom.epic(projectId, epicId)),
+                anyObject(Map.class), anyObject(Map.class), anyObject()))
+                .andThrow(new IllegalStateException("crash after the report was handed over")).once();
+        replay(reports);
+        var proposal = proposal(List.of(row(committed(planB)), row(committed(planA)), row(committed(planC))),
+                Map.of(), List.of());
+        var crashed = evaluation(reports);
+        assertThrows(IllegalStateException.class, () -> crashed.evaluate(proposal, view),
+                "the first evaluation crashes after its report");
+
+        var resumed = evaluation(reports).evaluate(proposal, view);
+
+        assertEquals(new Applied(0, 0), resumed, "the resumed evaluation applies nothing");
+        verify(reports);
+    }
+
+    @Test
     @DisplayName("decomposition pending holds for a draft awaiting review or a pending recut proposal only")
     void decompositionPending() {
         var draft = proposal(List.of(), Map.of(), List.of());

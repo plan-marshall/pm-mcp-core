@@ -49,7 +49,11 @@ import de.planmarshall.core.store.StoreRefusal;
  * A proposal that only re-orders staged rows or amends a staged row's declared surface or prerequisites is applied once
  * the staging check and the dependency cycle check pass (outcome {@link Applied}), the re-order rewriting each moved
  * row's {@code position} row by row through {@link EpicQueueStore#replace} so a crash resumes row by row; the report
- * {@code epic.recut_applied} is handed to {@link ReportSink} once after the writes, outside the transaction. A proposal
+ * {@code epic.recut_applied} is handed to {@link ReportSink} once after the writes, outside the transaction, and only
+ * by an evaluation that wrote a row. A proposal that is already applied changes nothing and reports nothing, so
+ * evaluating it again, also after a crash between the report and the return, reports it no second time. The ledger
+ * keeps no identity of a proposal: a crash between the last row write and the report loses that report, because the
+ * next evaluation finds nothing left to write. A proposal
  * that adds, drops or re-scopes a plan (a changed section) is routed to the review (outcome {@link Review}) with no
  * write and no report, whatever the epic's automatic mode.
  * <p>
@@ -108,7 +112,8 @@ public final class RecutEvaluation {
     }
 
     /**
-     * The proposal was applied without the review and reported once.
+     * The proposal was applied without the review; it was reported when this evaluation wrote a row, and not when
+     * both counts are zero.
      *
      * @param amendedRows   the rows whose surface or prerequisites were amended
      * @param reorderedRows the rows whose position was rewritten
@@ -271,6 +276,9 @@ public final class RecutEvaluation {
             var now = clock.instant();
             amended = amend(proposal, byId, now);
             reordered = reorder(proposal, committedRows, now);
+        }
+        if (amended == 0 && reordered == 0) {
+            return new Applied(0, 0);
         }
         reports.report(ReportKind.EPIC_RECUT_APPLIED, ReportFrom.epic(projectId, epicId),
                 Map.of("epic_id", epicId), Map.of("epic_id", epicId),
