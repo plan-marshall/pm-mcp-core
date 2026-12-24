@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -69,6 +70,7 @@ import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TestCounts;
+import de.planmarshall.core.build.TestScopeDivergence;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.discovery.BuildMapEntry;
@@ -241,7 +243,12 @@ class ChangeLedgerRowStepTest {
                 .ignoredPaths(List.of())
                 .coverageLineRecords(new CoverageLineRecords(Map.of(), Set.of())).changedLines(ChangedLineSet.empty())
                 .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
-                .coverageFailures(List.of()).derived(derived());
+                .coverageFailures(List.of()).derived(derived()).selection(wholeTree().build());
+    }
+
+    /** The selection of a run over the whole tree without a filter or a skip property. */
+    private static TestScopeDivergence.Selection.SelectionBuilder wholeTree() {
+        return TestScopeDivergence.Selection.builder().testFilters(List.of());
     }
 
     private static ParsedBuild passingBuild() {
@@ -1597,8 +1604,7 @@ class ChangeLedgerRowStepTest {
     @Test
     @DisplayName("a successful run with UNKNOWN gate coverage stamps no fresh row")
     void unknownGateCoverageStampsNoFreshRow() {
-        var facts = GateFacts.derive(List.of(), List.of(), List.of(), Set.of("quality-gate"),
-                Set.of("quality-gate"));
+        var facts = GateFacts.derive(List.of(), List.of(), List.of(), null, null);
         var input = inputBuilder(passingBuild()).baseFacts(facts).build();
 
         var outcome = settle(step(input), Fate.SUCCEEDED);
@@ -2283,5 +2289,168 @@ class ChangeLedgerRowStepTest {
         assertAll("the recorded compile failure on both sides",
                 () -> assertEquals(1, rows.size(), "one row is written for the red"),
                 () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    /** Contract: the module of the footprint, as the selection and the row name it. */
+    private static final String MODIFIED_MODULE = "mod/core";
+
+    private static BuildRowMembers.Derived derivedOf(String... modules) {
+        return BuildRowMembers.Derived.builder().head(commit()).dirtyPaths(List.of()).testFiles(List.of())
+                .failedTests(List.of()).modules(List.of(modules)).build();
+    }
+
+    // Contract: the notations of the gates that claim tests, each with a selection that leaves tests out and the word
+    // of the report that names it.
+    static Stream<Arguments> selectionsThatLeaveTestsOut() {
+        return Stream.of("test", "module-tests", "verify", "coverage", "integration-tests").flatMap(gate -> Stream.of(
+                Arguments.of(gate, "a test filter", wholeTree().testFilters(List.of("SomeTest")).build(), "SomeTest"),
+                Arguments.of(gate, "a skipped-test property", wholeTree().skipTests(true).build(),
+                        "skipped-test property"),
+                Arguments.of(gate, "a switched-off test compilation", wholeTree().skipTestCompilation(true).build(),
+                        "skipped-test property")));
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("selectionsThatLeaveTestsOut")
+    @DisplayName("a passing gate whose selection left tests of a modified module out stamps no row")
+    void passingRunWithoutItsTestsStampsNoRow(String gate, String name, TestScopeDivergence.Selection selection,
+            String reason) {
+        gateKind = gate;
+        var input = inputBuilder(passingBuild()).selection(selection).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll(name,
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertTrue(rows().isEmpty(), "no fresh row is stamped for tests that did not run"),
+                () -> assertTrue(report(outcome).contains(reason), "the report names what left the tests out"),
+                () -> assertTrue(report(outcome).contains(MODIFIED_MODULE), "the report names the modified module"));
+    }
+
+    // Contract: the ledger's closed gate_kind set holds no "test", so a red of that gate can have no row at all.
+    static Stream<Arguments> recordableSelectionsThatLeaveTestsOut() {
+        return selectionsThatLeaveTestsOut().filter(arguments -> !"test".equals(arguments.get()[0]));
+    }
+
+    @Test
+    @DisplayName("a failing gate the ledger has no kind for never gets a baseline_red row")
+    void failingTestGateWithoutItsTestsHasNoRow() {
+        gateKind = "test";
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure))
+                .selection(wholeTree().skipTests(true).build()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertTrue(rows().isEmpty(), "no proof is recorded for tests that did not run");
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("recordableSelectionsThatLeaveTestsOut")
+    @DisplayName("a failing gate whose selection left tests of a modified module out gets a failed row and no proof")
+    void failingRunWithoutItsTestsIsNoBaselineRed(String gate, String name, TestScopeDivergence.Selection selection,
+            String reason) {
+        gateKind = gate;
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).selection(selection)
+                .build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, reason);
+    }
+
+    @Test
+    @DisplayName("a gate that claims no tests is stamped whatever the selection of its run")
+    void gateWithoutTestsIgnoresTheSelection() {
+        var input = inputBuilder(passingBuild()).selection(wholeTree().skipTests(true).build()).build();
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        assertEquals(1, rows().size(), "the quality gate runs no tests to leave out");
+    }
+
+    @Test
+    @DisplayName("a run scoped to the module its row names is stamped, also beside another modified module")
+    void scopeTheRowStatesIsNoDivergence() {
+        gateKind = "verify";
+        // Contract: a run scoped with -pl and -am, whose log names the module it builds beside the one it is scoped to.
+        var parsed = MavenOutputParser.parse("""
+                [INFO] Building Other Module 1.0-SNAPSHOT
+                [INFO] Building Core Engine 1.0-SNAPSHOT
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] BUILD SUCCESS
+                """);
+        var input = inputBuilder(parsed).derived(derivedOf(MODIFIED_MODULE))
+                .footprintModules(List.of(ModuleInput.maven(MODIFIED_MODULE, "Core Engine"),
+                        ModuleInput.maven("mod/other", "Other Module")))
+                .selection(wholeTree().moduleScope(MODIFIED_MODULE).build()).build();
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        var rows = rows();
+        assertAll("the row of a scoped run",
+                () -> assertEquals(1, rows.size(), "the scoped run stamps its row"),
+                () -> assertEquals(List.of(MODIFIED_MODULE), rows.getFirst().modules(), "the row states the scope"));
+    }
+
+    @Test
+    @DisplayName("a run scoped to the module its row names is still not stamped when a filter left tests out")
+    void statedScopeDoesNotCoverAFilter() {
+        gateKind = "verify";
+        var input = inputBuilder(passingBuild()).derived(derivedOf(MODIFIED_MODULE))
+                .selection(wholeTree().moduleScope(MODIFIED_MODULE).testFilters(List.of("SomeTest")).build()).build();
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        assertTrue(rows().isEmpty(), "the stated scope does not state the filter");
+    }
+
+    // Contract: the modules a row names that do not state a run scoped to mod/core or to mod/other.
+    static Stream<Arguments> unstatedScopes() {
+        return Stream.of(
+                Arguments.of("a whole-tree row", derivedOf(), MODIFIED_MODULE),
+                Arguments.of("a row of two modules", derivedOf(MODIFIED_MODULE, "mod/other"), MODIFIED_MODULE),
+                Arguments.of("a row of another module", derivedOf(MODIFIED_MODULE), "mod/other"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unstatedScopes")
+    @DisplayName("a run scoped to one module is not stamped under a row that does not state that scope")
+    void scopeTheRowDoesNotStateIsADivergence(String name, BuildRowMembers.Derived derived, String moduleScope) {
+        gateKind = "verify";
+        var input = inputBuilder(passingBuild()).derived(derived)
+                .selection(wholeTree().moduleScope(moduleScope).build()).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll(name,
+                () -> assertTrue(rows().isEmpty(), "the row would claim more than the run covered"),
+                () -> assertTrue(report(outcome).contains(moduleScope), "the report names the scope of the run"));
+    }
+
+    @Test
+    @DisplayName("a whole-tree run without a filter keeps its fresh row and its baseline_red row")
+    void wholeTreeRunIsStampedAsBefore() {
+        gateKind = "verify";
+        var failure = diagnostic();
+        var passing = inputBuilder(passingBuild()).build();
+        var failing = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).build();
+
+        settle(step(passing), Fate.SUCCEEDED);
+        step(failing).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        assertEquals(List.of(Kind.BUILD, Kind.BASELINE_RED), rows().stream().map(ChangeLedgerRecord::kind).toList(),
+                "both rows of the whole-tree runs are written");
+    }
+
+    @Test
+    @DisplayName("an input without a selection is refused")
+    void inputWithoutASelectionIsRefused() {
+        var builder = inputBuilder(passingBuild()).selection(null);
+
+        var refusal = assertThrows(NullPointerException.class, builder::build, "an unknown selection is refused");
+
+        assertEquals("selection", refusal.getMessage(), "the refusal names the missing member");
     }
 }
