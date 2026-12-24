@@ -20,10 +20,14 @@ serves which chat is known to the runtime's `ChatWorkerBinding`; `pm-workflow` m
 == Decision
 
 * The protocol asks the port `core.spi.ChatOfferBinding`: `generationOf(queueTaskId)` for the live generation of a
-  `chat-reply` task's chat, and `isChatGeneration(generationId)` for whether the caller is a chat's generation. The
-  runtime's binding implements it; the builder's default `ChatOfferBinding.NONE` binds nothing.
+  `chat-reply` task's chat, `isChatGeneration(generationId)` for whether the caller is a chat's generation, and
+  `bindsChats()` for whether chats are bound at all. The runtime's binding implements it; the builder's default
+  `ChatOfferBinding.NONE` binds nothing.
 * In the offer of `wait`, a `chat-reply` task with a live generation goes to that generation alone. Without one it
-  goes to a worker of the role that is bound to no chat. A chat generation is offered nothing but a task bound to it.
+  is offered to no worker and waits for its chat's generation: a worker of the role would answer it with another
+  task's context and, for a `writer` role, with write tools, which the read-only contract of a chat forbids. Only
+  under `ChatOfferBinding.NONE` is it a task of its role. A chat generation is offered nothing but a task bound to
+  it.
 * A `chat-reply` task is told by its state id `chat.reply`. It is not held back by its plan's pause, and `pausePlan`
   leaves its lease and its attempt.
 * The submit of a `chat-reply` task is refused `skills_not_loaded`, naming `skill://pm/chat/SKILL.md`, unless the

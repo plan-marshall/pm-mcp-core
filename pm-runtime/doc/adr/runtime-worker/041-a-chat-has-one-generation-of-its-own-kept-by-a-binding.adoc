@@ -39,13 +39,18 @@ behind the plan's writer.
   cancelled by the next turn. Slot pressure is not the binding's: `WorkerRecycling.yieldIdleSlot` takes an idle chat
   generation before any other idle worker, also for a waiting task of the chat's own role, because a chat's generation
   takes no task but its chat's turns.
-* A chat about ended work and a chat whose routed role is in the fresh form are served by a fresh worker per turn: the
-  start request carries the turn's envelope, which makes the worker fresh whatever the role's form
+* A chat about ended work and a chat whose routed role qualifies in the fresh form alone are served by a fresh worker
+  per turn. The turn names the form its task was queued in (`Turn.form`), not the artifact's: the start request carries
+  the turn's envelope, which makes the worker fresh, and a chat's start without one is warm
   (`WorkerStartRequest.form()`). The serving of the second says `formDowngraded`, for the turn's task to record.
+* A generation that still serves an open turn is not replaced under that reply; the re-prime waits for the next turn.
+  The binding keeps an entry per chat and per open turn and drops them at `turnClosed`, at `chatEnded`, and for
+  generations that live no more.
 * The working directory is the binding's decision from the chat's scope: the plan worktree where the scope is a plan
   that has one, else the project checkout.
 * As `core.spi.ChatOfferBinding` the binding answers the task protocol which generation a `chat-reply` task belongs to
-  and which generations are chat generations. The caller serves a turn before its task is offered.
+  and which generations are chat generations. The caller serves a turn before its task is offered, a fresh worker's
+  turn included: a turn bound to no generation is offered to no worker.
 
 == Alternatives Considered
 
@@ -68,5 +73,5 @@ behind the plan's writer.
 * A generation the recycling ended (idle wake-ups, the token budget at a wait, a changed digest at a close, an idle
   yield) is found ended at the chat's next turn and replaced with the cause `released`; the binding tells these apart
   from a loss only.
-* The assembly wires the binding into the offer (`ChatOfferBinding`), calls `serve` and `turnClosed`, supplies the
+* The assembly wires the binding into the offer (`ChatOfferBinding`), calls `serve`, `turnClosed` and `chatEnded`, supplies the
   chat's slots and the port's implementation `ChatCore` of `pm-workflow`. Until then no chat generation exists.

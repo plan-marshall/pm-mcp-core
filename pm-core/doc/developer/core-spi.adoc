@@ -460,7 +460,9 @@ workflow-chat/007]).
 
 `ChatOfferBinding` runs the other way. `generationOf(queueTaskId)` answers the live generation bound to the chat of a
 `chat-reply` task, empty while none lives; `isChatGeneration(generationId)` answers whether a generation is bound to a
-chat. The constant `ChatOfferBinding.NONE` binds nothing and is the default of the task protocol's builder
+chat; `bindsChats()` answers whether chats are bound at all, and where they are a turn without a generation waits
+instead of going to a worker of its role. The constant `ChatOfferBinding.NONE` binds nothing and is the default of the
+task protocol's builder
 (link:../../../pm-workflow/doc/developer/workflow-task.adoc#_a_chats_turn[Task Protocol § A Chat's Turn];
 link:../../../pm-workflow/doc/adr/workflow-task/011-a-chats-turn-is-bound-to-its-chats-generation-by-a-port.adoc[ADR
 workflow-task/011]). Neither port has a test of its own in this package: `ChatCoreTest` and `TaskProtocolChatTest` of

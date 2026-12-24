@@ -156,10 +156,12 @@ Chat Skill; State Catalogue § What a Chat Knows):
   (link:../../../pm-core/doc/developer/core-spi.adoc#_the_chat_ports[`core.spi` § The Chat Ports];
   link:../adr/workflow-task/011-a-chats-turn-is-bound-to-its-chats-generation-by-a-port.adoc[ADR 011]). While
   `generationOf(queueTaskId)` answers a live generation, the task is offered to that generation and to no other worker
-  of the role. While it answers none, the task is offered as a task of its role, to a generation that is bound to no
-  chat.
+  of the role. While it answers none, the task is offered to no worker and waits for its chat's generation: a worker
+  of the role that is not the chat's would answer with another task's context and, for a `writer` role, with its write
+  tools. Only where no chat is bound at all (`bindsChats()` is `false`, the default `ChatOfferBinding.NONE`) is the
+  task a task of its role.
 * *A chat generation takes no other task.* A caller for which `isChatGeneration(generationId)` is `true` is offered a
-  `chat-reply` task bound to it and nothing else, also no other chat's turn that has no live generation.
+  `chat-reply` task bound to it and nothing else.
 * *The chat skill is required.* `submit(TaskCall, List<RoleSkill>, Instant)` refuses a `chat-reply` task whose
   required list does not hold `skill://pm/chat/SKILL.md` (`TaskProtocol.CHAT_SKILL`) with `skills_not_loaded`, naming
   that URI, before it asks what was delivered; the task stays executing. With the skill in the list the usual check
@@ -205,7 +207,7 @@ not own.
   (`StoredPlanPause` reads `paused`) takes no offer; a pausing plan still runs to its point and its tasks stay
   offerable.
 * A `chat-reply` task is the exception to the pause: it is offered on a paused plan and a pause leaves its lease. It is
-  offered to the generation bound to its chat alone while one lives, a chat generation takes no other task, and its
+  offered to the generation bound to it alone and waits while none is, a chat generation takes no other task, and its
   submit is refused `skills_not_loaded` without the chat skill in the required list.
 * A scope under an integrity hold (`StoredScopeIntegrityHold` reads `integrity_breach`) takes no offer and serves no
   call: every call of its tasks is refused `integrity_held` after the fence and before the lease and every link check,

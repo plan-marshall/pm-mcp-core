@@ -262,13 +262,16 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3], link:{req}/0
 link:{src}/ChatWorkerBinding.java[`ChatWorkerBinding`] keeps one warm generation per open chat
 (link:{spec}/state-catalogue.adoc#chat-context[State Catalogue § What a Chat Knows];
 link:../adr/runtime-worker/041-a-chat-has-one-generation-of-its-own-kept-by-a-binding.adoc[ADR 041]). The caller hands
-it each turn (`serve(Turn)`) before the turn's `chat-reply` task is offered and tells it when the task closed
-(`turnClosed`).
+it each turn (`serve(Turn)`) before the turn's `chat-reply` task is offered, tells it when the task closed
+(`turnClosed`) and when the chat ended (`chatEnded`). A turn names the form its task was queued in (`Turn.form`), which
+is the qualification's answer and not the form of the role's artifact.
 
 * *Serving.* A turn is served by the chat's generation while it lives (`Serving.Warm` with no re-prime cause). Otherwise
   the binding ends that generation through `WorkerEnding` and starts a new one for the same chat, primed with the
   subject's core that link:../../../pm-core/src/main/java/de/planmarshall/core/spi/ChatCorePort.java[`ChatCorePort`]
-  renders; `Serving.Warm.reprime` names the cause.
+  renders; `Serving.Warm.reprime` names the cause. The core is rendered before anything is ended. A generation that
+  still serves an open turn of the chat is not replaced under that reply: the turn is served by it and the re-prime
+  waits for the next turn. A re-prime whose start is declined keeps its cause for the turn that is then served.
 +
 [cols="1,3"]
 |===
@@ -281,9 +284,15 @@ it each turn (`serve(Turn)`) before the turn's `chat-reply` task is offered and 
 |`configuration_changed` |The generation's configuration digest is not the routed role's.
 |`changed_paths` |The turn's changed paths exceed `OFFER_BOUND_PATHS` (200).
 |===
-* *Fresh per turn.* A turn of a chat about ended work, and a turn whose routed role is in the fresh form, carries its
-  task's envelope and is started as a fresh worker (`Serving.Fresh`), which ends after the turn and holds no slot
-  between turns. `formDowngraded` is `true` for the role in the fresh form and `false` for ended work.
+* *Fresh per turn.* A turn of a chat about ended work, and a turn whose routed role qualifies in the fresh form alone
+  (`Turn.form` is `FRESH`), carries its task's envelope and is started as a fresh worker (`Serving.Fresh`), which is
+  bound to its turn, ends after it and holds no slot between turns. `formDowngraded` is `true` for the role served
+  fresh and `false` for ended work. A warm generation the chat had before is released. The worker's form is the
+  turn's: `WorkerStartRequest.form()` is fresh for a chat's start with an envelope and warm for one without, whatever
+  the artifact says.
+* *What is kept.* The binding keeps one entry per chat that has a warm generation and one per open turn. `turnClosed`
+  drops the turn, `chatEnded` ends the chat's generation and drops its entry, and every `serve` drops the turns of
+  generations that live no more, so a turn whose task never closed holds nothing back.
 * *Working directory.* The plan worktree where the chat's scope is a plan and the turn names its worktree, else the
   project checkout; an epic's chat and a chat about ended work always run in the checkout.
 * *Idle.* When the last open turn of the generation closes, a timer of `IDLE_RELEASE` (600 s) is armed on the
@@ -296,6 +305,8 @@ it each turn (`serve(Turn)`) before the turn's `chat-reply` task is offered and 
 * *The offer.* `generationOf(queueTaskId)` answers the live generation a served turn belongs to and
   `isChatGeneration(generationId)` whether a generation is a chat's; the task protocol of `pm-workflow` reads both
   through `core.spi.ChatOfferBinding`, offers the turn to that generation alone and a chat generation no other task.
+  A turn bound to no generation is offered to no worker. `generationOf` takes no lock of the binding, so a worker's
+  wait never stands behind a chat worker's start.
 
 A declined start (`Serving.Declined`) binds nothing; the caller serves the turn again. Nothing here is wired: the
 assembly constructs the binding, the chat's slots and the port's implementation
