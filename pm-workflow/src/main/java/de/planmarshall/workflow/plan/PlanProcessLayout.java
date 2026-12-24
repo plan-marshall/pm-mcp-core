@@ -146,7 +146,7 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
         for (var state : ordered) {
             nodeIds.add(PlanProcessTree.nodeId(prefix, state.id()));
         }
-        var leftCounts = leftCounts(history, selected.callPath(), unit);
+        var leftCounts = leftCounts(unitHistory(history, selected), unit);
         var drafts = new ArrayList<EdgeDraft>();
         for (var state : ordered) {
             var from = PlanProcessTree.nodeId(prefix, state.id());
@@ -235,17 +235,22 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
         return List.copyOf(ordered);
     }
 
-    private static Map<TransitionKey, Integer> leftCounts(List<PlanHistoryLine> history, List<String> callPath,
-            WorkflowDefinition unit) {
-        var ordered = history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq)).toList();
+    /** The lines written in the selected unit, in the order of the log: those of its call site alone. */
+    private static List<PlanHistoryLine> unitHistory(List<PlanHistoryLine> history, Resolved selected) {
+        return history.stream()
+                .filter(line -> line.writtenIn(selected.callPath(), selected.callSitePath()))
+                .sorted(Comparator.comparingLong(PlanHistoryLine::seq))
+                .toList();
+    }
+
+    private static Map<TransitionKey, Integer> leftCounts(List<PlanHistoryLine> ordered, WorkflowDefinition unit) {
         var counts = new LinkedHashMap<TransitionKey, Integer>();
         for (var index = 0; index < ordered.size(); index++) {
             var line = ordered.get(index);
-            if (line.event() != PlanHistoryLine.Event.LEFT || !line.callPath().equals(callPath)
-                    || line.outcome() == null) {
+            if (line.event() != PlanHistoryLine.Event.LEFT || line.outcome() == null) {
                 continue;
             }
-            var entered = nextEntered(ordered, index, callPath);
+            var entered = nextEntered(ordered, index);
             var candidates = outcomeTransitions(unit, line.node(), line.outcome());
             var target = entered;
             if (target == null || candidates.stream().noneMatch(
@@ -259,11 +264,10 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
         return counts;
     }
 
-    private static @Nullable String nextEntered(List<PlanHistoryLine> history, int leftIndex, List<String> callPath) {
+    private static @Nullable String nextEntered(List<PlanHistoryLine> history, int leftIndex) {
         for (var index = leftIndex + 1; index < history.size(); index++) {
             var candidate = history.get(index);
-            if (candidate.event() == PlanHistoryLine.Event.ENTERED
-                    && candidate.callPath().equals(callPath)) {
+            if (candidate.event() == PlanHistoryLine.Event.ENTERED) {
                 return candidate.node();
             }
         }

@@ -461,7 +461,7 @@ class PlanCompletionReportTest {
         write(directory.resolve("mcp/status.json"), WorkflowStatusCodec.write(status));
         if (outcome != null) {
             var line = new PlanHistoryLine(PlanHistoryLine.FORMAT_VERSION, 1, PlanHistoryLine.Event.LEFT, STATE,
-                    List.of("finalize"), phase, outcome, reason, 1, ENDED);
+                    List.of("finalize"), null, phase, outcome, reason, 1, ENDED);
             write(directory.resolve("mcp/history.jsonl"), withNewline(PlanHistoryCodec.write(line)));
         }
     }

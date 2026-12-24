@@ -534,6 +534,18 @@ than 16 slots — each with its line and column. The printer writes each `slot`,
 `slot_description` after the inputs, and the `fills` clause between the `facts` line and the state body, so a unit
 round-trips.
 
+[#_the_parameter_type_secret]
+== The Parameter Type `secret`
+
+`WorkflowParser.scalarType` reads `secret` and `secret[low..high]` into `ParamType.Secret`, with the range rule of
+`text` (both bounds or none). `typeSpec` refuses `list<secret>` with a refusal of the structure that names it, before
+the element type is read; `ParamType.ListOf` refuses the same for a tree built in code. `WorkflowPrinter.type` writes
+the type back as it was read. `secret` is not in the reserved-keyword list: a type name is read only in the place of a
+type. What the verifier and the engine do with the type is in the
+link:workflow-verify.adoc[Workflow Verification Developer Guide] (rules 1 and 12) and the
+link:workflow-engine.adoc#_a_secret_parameter[Workflow Engine Developer Guide]. `SecretParameterTest` covers the parse,
+the round trip and the refusal.
+
 == The Asking Axis of a Task State
 _Requirements: link:{docs}/requirements/02-workflow.adoc#PM-WF-12[PM-WF-12]_
 
@@ -685,3 +697,5 @@ _Requirements: link:{docs}/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL
   grammar; a typed input is bound from a slot only.
 * link:../adr/workflow-dsl/018-a-non-empty-enum-list-default-is-admitted.adoc[ADR 018]: a `list<enum[…]>` input takes a
   non-empty `input_default: [a, B]` beside the empty `[]`, its values distinct and of the enum.
+* link:../adr/workflow-dsl/019-a-secret-is-a-parameter-type.adoc[ADR 019]: a free parameter whose value nothing may
+  repeat has the scalar type `secret`, a text with an optional range; `list<secret>` is refused.

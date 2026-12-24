@@ -84,20 +84,23 @@ class WorkflowEngineRecordsTest {
         var event = Generators.enumValues(PlanHistoryLine.Event.class).next();
         var node = WorkflowGenerators.identifiers(1, 8).next();
         var callPath = List.of(WorkflowGenerators.identifiers(1, 8).next());
+        var callerPath = List.of(WorkflowGenerators.identifiers(1, 8).next());
         var phase = WorkflowGenerators.identifiers(1, 8).next();
         var outcome = WorkflowGenerators.identifiers(1, 8).next();
         var reason = WorkflowGenerators.identifiers(1, 8).next();
         var instanceVersion = Generators.integers(1, 9).next();
         var constructor = pendingClass.getDeclaredConstructor(PlanHistoryLine.Event.class, String.class, List.class,
-                String.class, String.class, String.class, int.class);
+                List.class, String.class, String.class, String.class, int.class);
         constructor.setAccessible(true);
-        var constructed = constructor.newInstance(event, node, callPath, phase, outcome, reason, instanceVersion);
+        var constructed = constructor.newInstance(event, node, callPath, callerPath, phase, outcome, reason,
+                instanceVersion);
         var builderFactory = pendingClass.getDeclaredMethod("builder");
         builderFactory.setAccessible(true);
         var builder = builderFactory.invoke(null);
         invokeSetter(builder, "event", event);
         invokeSetter(builder, "node", node);
         invokeSetter(builder, "callPath", callPath);
+        invokeSetter(builder, "callerPath", callerPath);
         invokeSetter(builder, "phase", phase);
         invokeSetter(builder, "outcome", outcome);
         invokeSetter(builder, "reason", reason);

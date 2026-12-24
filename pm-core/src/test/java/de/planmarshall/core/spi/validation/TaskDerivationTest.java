@@ -533,8 +533,8 @@ class TaskDerivationTest {
         }
 
         @Test
-        @DisplayName("refuses a new task whose completed history and revised prerequisite is infeasible")
-        void newTaskWithInfeasiblePrerequisiteIsRefused() {
+        @DisplayName("derives the successor of an infeasible prerequisite, and the new task waits for it")
+        void infeasiblePrerequisiteGetsItsSuccessor() {
             var one = deliverable(1, "The gloss of the infeasible prerequisite", List.of(),
                     List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
             var two = deliverable(2, "The gloss of the completed deliverable", List.of(),
@@ -548,20 +548,67 @@ class TaskDerivationTest {
             var revised = outline(one, deliverable(2, "The gloss of the completed deliverable", List.of(1),
                     List.of(Profile.IMPLEMENTATION, Profile.VERIFICATION),
                     List.of("pm-core/src/main/java/B.java"), List.of()));
+            List<PlanTaskRecord> applied;
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
                         skills, port(DERIVED_COMMAND), clock.instant());
-
-                var failed = assertInstanceOf(TaskDerivation.Failed.class, outcome,
-                        "The new task cannot depend on an infeasible prerequisite");
-                assertTrue(failed.reason().contains("task_dependency_unresolved")
-                        && failed.reason().contains("infeasible"),
-                        "The refusal names the unresolved infeasible prerequisite");
+                applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
+                        "The loop-back should be applied").tasks();
+                write.commit();
             }
-            assertFalse(Files.exists(scope.resolve(PlanTaskWriter.storePath("TASK-003"))),
-                    "A refused loop-back writes no new task");
+
+            var successor = task(applied, "TASK-003");
+            assertAll("The successor of the infeasible task",
+                    () -> assertEquals(infeasible, task(applied, "TASK-001"),
+                            "The infeasible task keeps status and evidence"),
+                    () -> assertEquals("D1", successor.deliverableId(), "The successor is of its deliverable"),
+                    () -> assertEquals(PlanTaskRecord.Profile.IMPLEMENTATION, successor.profile(),
+                            "The successor takes the profile it held"),
+                    () -> assertEquals(Status.PENDING, successor.status(), "The successor is pending"),
+                    () -> assertEquals(List.of(), successor.dependsOn(),
+                            "The successor does not wait for the old task"),
+                    () -> assertEquals(List.of("TASK-002", "TASK-003"), task(applied, "TASK-004").dependsOn(),
+                            "The new task waits for the successor"),
+                    () -> assertTrue(Files.exists(scope.resolve(PlanTaskWriter.storePath("TASK-003"))),
+                            "The successor is written to the store"));
+        }
+
+        @Test
+        @DisplayName("points a pending task that waited for an infeasible one at the successor")
+        void pendingDependentWaitsForTheSuccessor() {
+            var one = deliverable(1, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            var infeasible = task(initial, "TASK-001").start().infeasible(PlanTaskRecord.Disposition.builder()
+                    .by(PlanTaskRecord.DispositionBy.WORKER).reason(CoreGenerators.lowerCaseWords(5, 40).next())
+                    .evidence(CoreGenerators.lowerCaseWords(5, 40).next()).recordedAt(clock.instant()).build());
+            var existing = List.of(infeasible, task(initial, "TASK-002"));
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, outline(one, two),
+                        MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant());
+                applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
+                        "The loop-back should be applied").tasks();
+                write.commit();
+            }
+
+            assertAll("The dependent of the infeasible task",
+                    () -> assertEquals(List.of("TASK-001"), task(initial, "TASK-002").dependsOn(),
+                            "Matched control: it waited for the old task"),
+                    () -> assertEquals(List.of("TASK-003"), task(applied, "TASK-002").dependsOn(),
+                            "The dependent waits for the successor"),
+                    () -> assertEquals(List.of("TASK-003"), task(applied, "TASK-002").derivationDependsOn(),
+                            "The derivation edge names the successor"),
+                    () -> assertEquals(List.of("TASK-002"), PlanTaskRecord.runnableTasks(applied.stream()
+                                    .map(task -> "TASK-003".equals(task.taskId()) ? task.start().complete() : task)
+                                    .toList()).stream().map(PlanTaskRecord::taskId).toList(),
+                            "The dependent runs once the successor is done"));
         }
 
         @Test

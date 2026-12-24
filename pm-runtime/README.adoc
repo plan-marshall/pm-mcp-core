@@ -22,7 +22,8 @@ All packages lie below `de.planmarshall.runtime`. Each line is the first sentenc
 * `ingest`: the level-1 ingestion validator for external text.
 * `kit`: the machine's kit: the registry and the vocabulary with their closed files, the check report, the update diff and
   the import; and the kit's fetches on the closed outbound list: the bounded archive download, the lookup of a newer
-  release, the credential of the source's origin, and the intake's server-side absolute-address scan.
+  release, the credential of the source's origin, and the intake's server-side absolute-address scan; and the intake
+  driver that brings an item from outside the release into the registry, over ports for what the assembly gives.
 * `job`: the job runtime of a project's process jobs: the verification of a job, its launch through `pm-exec`, its job log, its termination, the derivation of its fate and its settlement, run by `SubprocessJobRunner`.
 * `launch`: the launch composition of a worker: the harness templates, the job token and generation, the launch prompt and the model slots.
 * `lock`: the lock manager of the runtime and the stale lease sweep: the implementation of the locking interface of `pm-core`.
@@ -138,7 +139,8 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
   ** link:doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR 001] the kit's fetchers are
      destination classes of the closed list and not a new exemption.
 * link:doc/adr/runtime-kit/[`doc/adr/runtime-kit/`]: the machine's kit: the registry file under the shipped items, the users and
-  the credential key of a removal, the vocabulary under the compiled labels, the check and update values, and the import.
+  the credential key of a removal, the vocabulary under the compiled labels, the check and update values, the import,
+  and the intake driver with its ports, its verdict cache and the commit of a confirmation.
 * link:doc/adr/runtime-launch/[`doc/adr/runtime-launch/`]: the worker launch from the profile's headless block, the
   harness verification before every spawn, the start through the job runner, the model-slot admission, the events stage
   and the usage report kept with an enrolment.

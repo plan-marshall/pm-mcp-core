@@ -350,7 +350,8 @@ public class ReplanApply {
     }
 
     /**
-     * Everything that may refuse a revision, asked without a write: the guards, the outline loop-back budget of a
+     * Everything that may refuse a revision, asked without a write: the guards, the answer a revision under the
+     * trigger {@code infeasible} owes every task the trigger names, the outline loop-back budget of a
      * re-entry at the outline, the acceptance of a revised intent by the intent record, and whether the declared
      * files can be re-derived from the revised outline. The submit of the re-planning task, the accept of a revision
      * in a chat and the apply all ask it, so a submit the apply would refuse is refused before its record is written
@@ -381,6 +382,10 @@ public class ReplanApply {
         var unanswerable = replacedOutsideTheTrigger(guards, status);
         if (unanswerable.isPresent()) {
             return unanswerable.get();
+        }
+        var unanswered = RevisionGuards.unanswered(guards, passed, namedInfeasible(guards, status));
+        if (unanswered.isPresent()) {
+            return Refused.of(unanswered.get());
         }
         var spent = outlineReentrySpent(submit, status);
         if (spent.isPresent()) {
@@ -461,14 +466,22 @@ public class ReplanApply {
      */
     private static Optional<Refused> replacedOutsideTheTrigger(RevisionGuards.Input guards, WorkflowStatus status) {
         var submit = guards.submit();
-        var pending = status.replanPending();
-        var named = !guards.operatorRevision() && pending != null && pending.kind() == ReplanTrigger.Kind.INFEASIBLE
-                ? Set.copyOf(List.of(pending.evidenceKey().split(","))) : Set.<String>of();
+        var named = namedInfeasible(guards, status);
         return submit.revised().stream().flatMap(revision -> revision.newTasks().stream())
                 .filter(task -> task.replaces() != null && !named.contains(task.replaces())).findFirst()
                 .map(task -> new Refused(RevisionGuards.INVALID_LINK_ARGS, RevisionGuards.REPLACED_TASK_INVALID,
                         "the new task '%s' replaces %s, which the pending trigger does not name as infeasible"
                                 .formatted(task.key(), task.replaces())));
+    }
+
+    /**
+     * The infeasible plan tasks the pending trigger names for a revision of the re-planning task; none for a chat's
+     * revision, whose record carries no trigger, and under every other trigger.
+     */
+    private static Set<String> namedInfeasible(RevisionGuards.Input guards, WorkflowStatus status) {
+        var pending = status.replanPending();
+        return !guards.operatorRevision() && pending != null && pending.kind() == ReplanTrigger.Kind.INFEASIBLE
+                ? Set.copyOf(List.of(pending.evidenceKey().split(","))) : Set.<String>of();
     }
 
     /**

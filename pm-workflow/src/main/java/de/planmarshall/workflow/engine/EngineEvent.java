@@ -165,6 +165,18 @@ public sealed interface EngineEvent
         }
 
         /**
+         * Names the parameters without their values: a submitted value may be a secret, and the text of an event
+         * reaches refusals and logs.
+         *
+         * @return the state, the link and the names of the submitted parameters
+         */
+        @Override
+        public String toString() {
+            return "OperatorAct[stateId=%s, linkId=%s, parameters=%s]".formatted(stateId, linkId,
+                    parameters.keySet());
+        }
+
+        /**
          * @param stateId the operator-wait state the act was made in
          * @param linkId  the identifier pattern of the link the operator followed
          */

@@ -523,6 +523,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
 |none
 
+|The parameter type `secret`
+|PLAN-CL-104 deliverable 4
+|`pm-mcp-clients`: both clients render a `secret` parameter as the specification orders (no echo, no input history, no log, no draft on disk; a client that does not know the type refuses the link), and the credential form and `pm-operator credentials set` follow the same rules (link:../specification/hypermedia-format/02-link-grammar.adoc#secret-parameters[Hypermedia Format § Secret Parameters]). `plan-marshall-mcp`: the route of an operator act checks a `secret` value as a text and repeats it in no answer, log or record; the binder passes it to the primitive only; whoever persists a settled command (`CommandSettlement`) writes no component a parameter record marks `@FreeParam(secret = true)`; a primitive that takes a secret marks the component so; a unit that gives an act its secret as a link parameter declares it `secret` and adds the link to the list of operator acts. Built here: the type in the grammar, parser, printer, verifier and renderer, the engine's range check and the value-free text of `OperatorAct`.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|the clients' epic (the grammar form and the list of operator acts are its answer)
+
 |The envelope units and the task routes
 |staged `PLAN-CL-46` (task-envelope-execution)
 |The unit text of `phase-5-execute.pmwf` and its entity unit, the routes for `submit`, `ask`, `infeasible` and `yield`, the `implement` worker's protocol text, and the clients' rendering of a task.
@@ -1623,6 +1629,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, the composition of the daemon's start)
 |none
 
+|The adapters of the kit intake's ports and its call states
+|PLAN-KIT-11 (ADR `runtime-kit/013`, `015`)
+|The composition of `KitIntakePorts` and the states that call `KitIntake.add`, `update`, `accept`, `reject`, `confirm` and `check`: the `Screener` over the model caller with the server-fixed prompt `kit-item` (a lost task and `role_unqualified` as `Answer.Lost`), the `Labeller` over the role `kit-labeller` with the submission schema built from `KitLabelSchema`, the `ServerConnector` over the upstream connection (`tools/list`), the `SkillRules` over the compiled skill rule checker, one `KitVerdictCache` for the runtime, the intake ids, the machine's `ecosystems` supplier and the holding of a `KitIntakeCase` between two acts. The driver, level 1, the flag, the verdict cache and the recorder are in `pm-runtime` package `runtime.kit`.
+|`plan-marshall-mcp` (`pm-mcp-server`; the units of item 18)
+|none
+
 |The chat origin handed into the engine's writers
 |PLAN-CL-79 deliverable 5 (package `chat-context`)
 |The engine records the origin where it is handed one and nothing here hands it in: the accept of a chat's proposal sets `DecompositionDraft.Row.origin` and the review item's origin (`ReviewDraft.Item.withDisposition`, `accept`), builds `ReplanRecord.Chat` with `chat_id` and `turn_id` for a plan's revision, and passes the `ChatOrigin` to `StartSources.storeDescription` for a description a chat led to. The stage submit of the decomposition (`DecompositionSubmits`) rebuilds a draft row without an earlier origin; the caller sets it again.
@@ -2097,6 +2109,12 @@ Items whose recipient repository has no package for them. The operator names the
 |`PlanInstanceComposer` takes a `CompositionRequest` without the task list, so the description submission of `plan.describe-tasks` composes no instance version of the event `plan`. Neither PLAN-CL-87 nor PLAN-CL-44 builds the change of the composer and its request; no staged plan names it.
 |this repository (`pm-workflow` `workflow.plan`), `unowned` until a plan carries it
 |`phase-sub-workflows`
+
+|The archive reader of the kit's intake and the bounds of a tool
+|PLAN-KIT-11 (ADR `runtime-kit/015`)
+|Two things the specification names and does not decide, so the driver takes them from its composition: the formats an archive source may have with the bounds of its unpacking (the port `KitIntakePorts.ArchiveUnpacker`; the product has no archive reader, and a library for one needs the operator's word), and the numbers behind "the bounds of a tool" for a tool's description and schema (the value `KitIntakePorts.ToolBounds`). The skill rule checker (MCP Tools § Skill Rule Checker) is specified as one compiled checker and is in no module of this repository; the driver reaches it through the port `KitIntakePorts.SkillRules`.
+|`unowned` until the operator decides the archive formats and the tool bounds and the orchestrator names the plan that carries the checker and the reader
+|none
 |===
 
 == Not in this register

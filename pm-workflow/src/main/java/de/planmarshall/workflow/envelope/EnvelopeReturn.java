@@ -37,7 +37,8 @@ import de.planmarshall.core.store.QuestionRecord;
  * and closes {@code lost} once the budget is spent; the exit {@code hand_back} follows when no task can run.
  * {@code infeasible_pending} carries the {@code infeasible} trigger as a value for {@code PLAN-CL-43}. An infeasible
  * task that a re-planning has answered is settled: it is handed in by its id, raises the outcome no more, and counts
- * as ended for {@code all_complete}, so a re-planned plan can finish.
+ * as ended for {@code all_complete}, so a re-planned plan can finish. A task whose re-planning only waited for a
+ * prerequisite is not among them: it answers {@code infeasible_pending} again once nothing else can run.
  *
  * @since 0.1
  */

@@ -95,6 +95,20 @@ int instanceVersion) {
     }
 
     /**
+     * The call-site prefix of the node ids of the unit a history line was written in. A line that names its calling
+     * states carries the prefix itself; a line written before the member existed is resolved by its call path, under
+     * the first call site of the unit.
+     *
+     * @param line     the history line
+     * @param prefixes the prefix of the first call site of every call path of the version
+     * @return the prefix, empty for the plan unit
+     */
+    static String callSitePrefix(PlanHistoryLine line, Map<List<String>, String> prefixes) {
+        return line.callerPath().isEmpty() ? prefixes.getOrDefault(line.callPath(), "")
+                : String.join("/", line.callerPath());
+    }
+
+    /**
      * @param callSitePrefix the call-site state ids joined with {@code /}
      * @return the identity function for the unit at that call site
      */
@@ -280,7 +294,7 @@ int instanceVersion) {
 
         private List<ProcessNode> expand(WorkflowDefinition unit, List<String> callSitePath,
                 List<String> unitCallPath, boolean root) {
-            var branchHistory = history.stream().filter(line -> line.callPath().equals(unitCallPath)).toList();
+            var branchHistory = history.stream().filter(line -> line.writtenIn(unitCallPath, callSitePath)).toList();
             var derived = new LinkedHashMap<String, PlanProcessStates.NodeState>();
             for (var state : PlanProcessStates.deriveUnit(unit, branchHistory, root)) {
                 derived.putIfAbsent(state.node(), state);

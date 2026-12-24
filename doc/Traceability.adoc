@@ -597,6 +597,33 @@ link:../pm-workflow/doc/adr/workflow-plan/041-the-workspace-setup-is-counted-onc
 link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002],
 link:../pm-runtime/doc/adr/runtime-web/003-a-reset-does-not-advance-the-published-sequence.adoc[ADR runtime-web/003]
 
+Implementation (PLAN-CL-104: a line of the plan's history names the calling step — the optional member `caller_path`
+of a line written inside a call, and the process structure, its events, the timeline and the run counts of a unit's
+edges placing a line under the step that made the call):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanHistoryLine.java[PlanHistoryLine],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanHistoryCodec.java[PlanHistoryCodec],
+link:../pm-core/src/main/resources/de/planmarshall/core/store/history-line.schema.json[history-line.schema.json],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessTree.java[PlanProcessTree],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessEvents.java[ProcessEvents],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTimeline.java[PlanTimeline],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessLayout.java[PlanProcessLayout]
+
+Verified by (PLAN-CL-104): link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessTreeTest.java[PlanProcessTreeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ProcessEventsTest.java[ProcessEventsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimelineTest.java[PlanTimelineTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessLayoutTest.java[PlanProcessLayoutTest]
+(two states that call `remediation.ci-failure`: the second call under the second step, a history without the member
+shown as before),
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanHistoryTest.java[PlanHistoryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanHistorySchemaParityTest.java[PlanHistorySchemaParityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/PlanHistoryEngineTest.java[PlanHistoryEngineTest]
+
+Documentation (PLAN-CL-104): link:specification/store-schemas/02-workflow-state-store.adoc#plan-history[Store Schemas § The Plan's History],
+link:../pm-workflow/doc/developer/workflow-plan.adoc[Workflow Plan Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc[Core Store Developer Guide],
+link:../pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc[ADR workflow-plan/036] (the amendment of 2026-12-23)
+
 [#PM-WF-1]
 === PM-WF-1: Hypermedia State Representation (HATEOAS)
 
@@ -2701,6 +2728,26 @@ link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-s
 link:../pm-workflow/doc/adr/workflow-engine/039-a-submit-asks-every-check-of-its-apply-before-its-record-is-written.adoc[ADR workflow-engine/039],
 link:../pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR core-store/153]
 
+Implementation (PLAN-CL-104: a re-planning settles an infeasible task only by doing something about it — the guard
+`infeasible_task_unanswered` of a revision under the trigger `infeasible`, the answer read from the action and the exit
+of the re-planning record, a landed wait for a prerequisite judged once more, and a re-entry at the outline settled by
+the successor the loop-back derivation writes):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionGuards.java[RevisionGuards],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanApply.java[ReplanApply],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanTriggers.java[ReplanTriggers],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation]
+
+Verified by (PLAN-CL-104): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanInfeasibleAnswerTest.java[ReplanInfeasibleAnswerTest]
+(the refusals naming the task left out, each answering revision with the plan ending `all_complete`, the landed wait
+judged again and charged, the re-authored plan ending),
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusReplanAnswerTest.java[WorkflowStatusReplanAnswerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest] (the
+successor of an infeasible task and its repointed dependent)
+
+Documentation (PLAN-CL-104): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
+link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038] (the amendment of 2026-12-23)
+
 [#PM-WF-18]
 === PM-WF-18: Question Recommendation Score & Decision Quorum
 
@@ -3975,6 +4022,50 @@ Verified by: link:../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValida
 Documentation: link:../pm-corpus/README.adoc#_the_kit_topics[Model Verification Corpus § The Kit Topics],
 link:../doc/adr/037-the-kit-corpus-items-live-in-pm-corpus.adoc[repository ADR 037]
 
+Implementation (PLAN-KIT-11's share: the intake driver on ports. `KitIntake` runs from one act of the operator to the
+next wait: it fetches the source at its pin (an archive and a release asset by `ArchiveFetcher`, a git source through
+the port `GitFetch` with the credential of its host, a directory and a checkout in place, a server's tool list through
+the port `ServerConnector`), computes the digest of every file, runs level 1 (`KitLevelOne`: the bounds of a skill, the
+ingestion validator in refusing mode, links that stay inside the skill, the rule checker's findings, and for a server
+the bounds of a tool and the collision of two upstream tool names), stores the files unscreened in
+`kit/intake/<intake_id>/`, runs level 2 (`KitScreenings`: the verdict per file or tool from `KitVerdictCache` or the
+port `Screener`, the server's flag from the cleaned text on every call, and `suspicious` for a lost task, an unqualified
+role and a verdict outside the closed list), asks the port `Labeller` with the `KitLabelSchema` of the machine's
+ecosystems and holds its proposal against the vocabulary and the registry (`KitLabelling`), and on the operator's
+confirmation writes the item `active`, a skill's files and a server's credential (`KitIntakeRecorder`). An update runs on
+the changed parts only and shows `KitUpdate`'s diff. `kit check` reads the recorded release URL, and `ReleaseLookup`
+calls a release newer only if it was published after the recorded pin. The adapters of the ports and the call states are
+owed outside to `plan-marshall-mcp`; the archive formats, the tool bounds and the rule checker are unowned):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntake.java[KitIntake],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakePorts.java[KitIntakePorts],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakeStep.java[KitIntakeStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakeCase.java[KitIntakeCase],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitLevelOne.java[KitLevelOne],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitScreenings.java[KitScreenings],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitVerdictCache.java[KitVerdictCache],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitLabelling.java[KitLabelling],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakeRecorder.java[KitIntakeRecorder],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[ReleaseLookup]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeSourcesTest.java[KitIntakeSourcesTest]
+(each kind of source, `source_unreachable`, the refusal of level 1 and `kit check <directory>`),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeScreeningTest.java[KitIntakeScreeningTest]
+(the address shapes of `PM-WATCH-TOOL-31`, also with a cached verdict, their twins and the fail-closed verdicts),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeConfirmationTest.java[KitIntakeConfirmationTest]
+(the schema, the proposal, each refusal of a confirmation, `recorded` and `rejected`),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeServerTest.java[KitIntakeServerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeUpdateTest.java[KitIntakeUpdateTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeCheckTest.java[KitIntakeCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc#_the_intake[The Kit's Stores and Fetches Developer Guide § The Intake],
+link:../pm-runtime/doc/adr/runtime-kit/011-a-release-is-newer-only-if-published-after-the-pin.adoc[ADR runtime-kit/011],
+link:../pm-runtime/doc/adr/runtime-kit/012-the-release-lookup-takes-the-time-bound-of-a-download.adoc[012],
+link:../pm-runtime/doc/adr/runtime-kit/013-the-intake-runs-from-one-operator-act-to-the-next-wait.adoc[013],
+link:../pm-runtime/doc/adr/runtime-kit/014-the-verdict-cache-keeps-only-a-verdict-the-screener-gave.adoc[014],
+link:../pm-runtime/doc/adr/runtime-kit/015-what-the-runtime-cannot-do-itself-is-a-port-of-the-intake.adoc[015],
+link:../pm-runtime/doc/adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[016]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]
@@ -4967,6 +5058,35 @@ Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/credential
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/credentials/CredentialStoreMoveTest.java[CredentialStoreMoveTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-credentials.adoc[Developer Guide § Credential Stores (`runtime.credentials`)]
+
+Implementation (PLAN-CL-104: a free parameter can be marked as a secret — the scalar type `secret` of the two grammars,
+read, printed and rendered, refused as the element of a list, on a link of a worker unit and as the source of a slot;
+the engine's check of the value against its range, whose refusal names the link, the parameter and the range and never
+the value; the text of an operator's act without the values of its parameters. Not implemented here: the clients'
+rendering, the route's value check and the persistence of a settled command, which `doc/plans/owed-outside.adoc`
+names):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/ParamType.java[ParamType] (`Secret`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowPrinter.java[WorkflowPrinter],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/AsciiDocTableRenderer.java[AsciiDocTableRenderer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java[WorkflowValidator]
+(`compareType`, `checkSecretParameters`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
+(`requireSecretFits`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/EngineEvent.java[EngineEvent] (`OperatorAct.toString`),
+link:../pm-core/src/main/java/de/planmarshall/core/spi/FreeParam.java[FreeParam] (`secret`)
+
+Verified by (PLAN-CL-104): link:../pm-workflow/src/test/java/de/planmarshall/workflow/dsl/SecretParameterTest.java[SecretParameterTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/SecretParameterRenderTest.java[SecretParameterRenderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/SecretParameterRulesTest.java[SecretParameterRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/SecretParameterEngineTest.java[SecretParameterEngineTest]
+
+Documentation (PLAN-CL-104): link:specification/hypermedia-format/02-link-grammar.adoc#secret-parameters[Hypermedia Format § Secret Parameters],
+link:specification/workflow-dsl/01-grammar.adoc#dsl-secret-parameter[Workflow DSL § Secret parameters],
+link:../pm-workflow/doc/developer/workflow-dsl.adoc#_the_parameter_type_secret[Workflow DSL Developer Guide § The Parameter Type `secret`],
+link:../pm-workflow/doc/developer/workflow-engine.adoc#_a_secret_parameter[Workflow Engine Developer Guide § A Secret Parameter],
+link:../pm-workflow/doc/adr/workflow-dsl/019-a-secret-is-a-parameter-type.adoc[ADR workflow-dsl/019]
 
 [#PM-CRED-5]
 === PM-CRED-5: Outbound Domain Scoping & Output Secret Redaction
@@ -6558,6 +6678,22 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenc
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/133-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/133],
 link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
+
+Implementation (PLAN-CL-104: the recurrence of an `arch-constraint` lesson matches by component and normalised rule,
+through the duplicate key the release's duplicate check compares):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchConstraintRecurrence.java[ArchConstraintRecurrence],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonMaintenance.java[LessonMaintenance],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java[UpstreamRelease]
+
+Verified by (PLAN-CL-104): link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenceTest.java[ArchConstraintRecurrenceTest]
+(the same rule for a second component creates a second lesson, `active` and `upstream_pending`; the same component and
+rule raise the count),
+link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java[UpstreamReleaseTest]
+
+Documentation (PLAN-CL-104): link:specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson Record],
+link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Developer Guide § The Lesson Store],
+link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134],
+link:../pm-core/doc/adr/core-store/136-upstream-pending-recurrence-and-duplicate-release.adoc[ADR core-store/136] (the amendments of 2026-12-23)
 
 [#PM-IMPL-3]
 === PM-IMPL-3: Deterministic Native TOON Encoder

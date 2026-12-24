@@ -33,6 +33,7 @@ import java.util.function.Consumer;
 
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -394,5 +395,59 @@ class PlanProcessTreeTest {
         writing.accept(transaction);
         transaction.commit();
         lock.close();
+    }
+
+
+    @Nested
+    @DisplayName("Two states that call the same unit")
+    class TwoCallSites {
+
+        private static PlanProcessTree tree(List<PlanHistoryLine> history) {
+            var records = PlanProcessTree.Records.builder()
+                    .status(status(CallSiteFixtures.DELIVER, List.of(), null))
+                    .jobs(List.of())
+                    .queueTasks(List.of())
+                    .metricsRows(List.of())
+                    .build();
+            return PlanProcessTree.build(CallSiteFixtures.instance(), history, records, project(), epic(),
+                    taskId -> ACTIVITY_URI_PREFIX + taskId + ACTIVITY_URI_SUFFIX, CallSiteFixtures.resolved());
+        }
+
+        @Test
+        @DisplayName("the lines of each call stand under the step that made the call")
+        void eachCallUnderItsStep() {
+            var tree = tree(CallSiteFixtures.history(true));
+
+            assertAll(
+                    () -> assertEquals(State.DONE,
+                            find(tree, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE, CallSiteFixtures.READY))
+                                    .state(), "the first call ended in its terminal"),
+                    () -> assertEquals(State.NOT_TAKEN,
+                            find(tree, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE, CallSiteFixtures.DELIVER))
+                                    .state(), "the first call never entered deliver"),
+                    () -> assertEquals(State.RUNNING,
+                            find(tree, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                                    CallSiteFixtures.DELIVER)).state(), "the second call rests in deliver"),
+                    () -> assertEquals(State.PLANNED,
+                            find(tree, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE, CallSiteFixtures.READY))
+                                    .state(), "the second call has not reached its terminal"),
+                    () -> assertEquals("deep",
+                            find(tree, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE, CallSiteFixtures.BEGIN))
+                                    .outcome(), "the second call's own outcome is shown"));
+        }
+
+        @Test
+        @DisplayName("a history without the member shows the lines under both steps, as before")
+        void historyWithoutTheMember() {
+            var tree = tree(CallSiteFixtures.history(false));
+
+            assertAll(
+                    () -> assertEquals(State.RUNNING,
+                            find(tree, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE, CallSiteFixtures.DELIVER))
+                                    .state(), "the old lines show under the first step"),
+                    () -> assertEquals(State.RUNNING,
+                            find(tree, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                                    CallSiteFixtures.DELIVER)).state(), "the old lines show under the second step"));
+        }
     }
 }
