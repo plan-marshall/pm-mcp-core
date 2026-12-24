@@ -150,7 +150,7 @@ class SimplifyShortcutsTest {
                 () -> assertFalse(SimplifyStep.reviewFacts(List.of(), none).containsKey("shortcuts"),
                         "The facts carry no shortcuts member"),
                 () -> assertEquals(List.of(new ProposalRecord("SP-2", proposals.getFirst(), Disposition.OPEN),
-                        new ProposalRecord("SP-3", proposals.getLast(), Disposition.OPEN)),
+                                new ProposalRecord("SP-3", proposals.getLast(), Disposition.OPEN)),
                         SimplifyStep.recordProposals(proposals, 2, none), "Every proposal is recorded open"));
     }
 }
