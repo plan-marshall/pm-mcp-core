@@ -223,7 +223,7 @@ class FailureFingerprintTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"ci", "review", "analysis", "merge_conflict", "qgate"})
         @DisplayName("stays part of the fingerprint of every other failure class")
-        void otherClassKeepsItsFingerprint(String failureClass) throws Exception {
+        void otherClassKeepsItsFingerprint(String failureClass) {
             var kind = Generators.letterStrings(3, 12).next();
             var other = RECORDED_TEST_LINE.replace("0.012", otherMavenTime());
 
@@ -242,7 +242,7 @@ class FailureFingerprintTest {
 
         @Test
         @DisplayName("stays part of the fingerprint of a build failure that names a file")
-        void locatedFailureKeepsItsRunTime() throws Exception {
+        void locatedFailureKeepsItsRunTime() {
             var other = RECORDED_TEST_LINE.replace("0.012", otherMavenTime());
 
             assertAll("the located failure",
@@ -286,7 +286,7 @@ class FailureFingerprintTest {
                 BTest.fails:10 expected: <1> but was: <2> | BTest.fails:10 expected: <1> but was: <3>
                 """)
         @DisplayName("is the only figure left out: every other number is part of the fingerprint")
-        void everyOtherNumberIsPartOfTheFingerprint(String line, String otherNumber) throws Exception {
+        void everyOtherNumberIsPartOfTheFingerprint(String line, String otherNumber) {
             assertAll("the two lines",
                     () -> assertEquals(digestOf(FailureFingerprint.BUILD_CLASS, "test", "", line),
                             FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", null, line),

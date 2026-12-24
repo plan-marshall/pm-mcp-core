@@ -5040,7 +5040,7 @@ build tool prints itself — Maven's `Time elapsed: N s` of a failing test and o
 while the stored envelope message keeps its run time and every other class keeps its fingerprint; a test-count summary
 of Maven or Gradle is matched by its failing count, read by `TestCountSummaries.counts`, and is plan-caused only above
 the base's count or without a counterpart; a generic result line of the build tool (`BUILD FAILED`,
-`Failed to execute goal …`) explains no red in `BaselineRedRow.explainsRed`, so a red whose baseline holds such lines
+`Failed to execute goal <goal> on project …`) explains no red in `BaselineRedRow.explainsRed`, so a red whose baseline holds such lines
 alone stays a failed `build` row whose report says so; the step counts the failing tests the baseline proves by test
 and not by line; the description of `proof_source` in the schema says "no error-severity baseline diagnostic"; the
 Javadoc of `PM_RUNTIME-207` states which steps run after a failed step):
@@ -5062,7 +5062,7 @@ whose stored message keeps its run time; the summary match by failing count, sha
 of the other parser families, which hold no run time and no count; the generic result lines, alone and beside a located
 error; the settlement of the same failing and the same erroring Maven test, of one Gradle task that fails on both sides
 over findings the parser does not know, with equal and with other run times, and of one old failing test with two
-lines beside a second failing test; the pin of the reworded schema; the catch table of ADR 035):
+lines, or with its place printed twice, beside a second failing test; the pin of the reworded schema; the catch table of ADR 035):
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictRecordedLogTest.java[BaselineVerdictRecordedLogTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BuildToolLinesTest.java[BuildToolLinesTest],

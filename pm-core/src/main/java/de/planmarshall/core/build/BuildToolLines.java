@@ -37,7 +37,9 @@ import lombok.experimental.UtilityClass;
  * <strong>Generic result lines.</strong> A line that says that the build failed and not what failed is no evidence of a
  * failure that stood on the base, so it explains no red ({@link BaselineRedRow}): Gradle's
  * {@code FAILURE: Build failed with an exception.}, {@code Execution failed for task '<task>'…} and {@code BUILD FAILED}
- * with or without its run time, and Maven's {@code Failed to execute goal …}.
+ * with or without its run time, and Maven's {@code Failed to execute goal <goal> on project …} of a plugin goal. The
+ * line Maven prints where no goal ran, {@code Failed to execute goal on project …}, names the artifact that could not
+ * be resolved and is none of them.
  * <p>
  * <strong>Lines of one failing test.</strong> A failing test prints several lines, of which one names it: Maven's line
  * of a failing test above and Gradle's {@code <class> > <test> FAILED}. The count of the failing tests the base proves
@@ -65,6 +67,8 @@ public class BuildToolLines {
     private static final List<String> MAVEN_CLASS_SEPARATORS = List.of(" -- in ", " - in ");
 
     private static final String MAVEN_FAILED_GOAL = "Failed to execute goal ";
+
+    private static final String MAVEN_FAILED_BEFORE_A_GOAL = "Failed to execute goal on project ";
 
     private static final String GRADLE_BANNER = "BUILD FAILED";
 
@@ -112,6 +116,16 @@ public class BuildToolLines {
     }
 
     /**
+     * Maven's line of a failed plugin goal, which names the goal and the project and says of the cause only that there
+     * is one. The line Maven prints where no goal ran, {@code Failed to execute goal on project <project>: Could not
+     * resolve dependencies ...}, is not one of them: it names the artifact that could not be resolved, which is the
+     * failure itself.
+     */
+    private static boolean isFailedMavenGoal(String message) {
+        return message.startsWith(MAVEN_FAILED_GOAL) && !message.startsWith(MAVEN_FAILED_BEFORE_A_GOAL);
+    }
+
+    /**
      * Whether a diagnostic is a generic result line of the build tool: evidence that the build failed, never of what
      * failed.
      *
@@ -125,7 +139,7 @@ public class BuildToolLines {
         }
         String message = FailureFingerprint.normalize(diagnostic.message());
         return GRADLE_FAILURE.equals(message) || GRADLE_BANNER.equals(message) || isTimedGradleBanner(message)
-                || message.startsWith(GRADLE_FAILED_TASK) || message.startsWith(MAVEN_FAILED_GOAL);
+                || message.startsWith(GRADLE_FAILED_TASK) || isFailedMavenGoal(message);
     }
 
     /**
@@ -145,6 +159,37 @@ public class BuildToolLines {
         String message = FailureFingerprint.normalize(diagnostic.message());
         return isFailingGradleTest(message)
                 || mavenTimedLine(message).filter(line -> !line.countLine()).isPresent();
+    }
+
+    /**
+     * The failing tests a list of diagnostics proves, counted by test and not by line. A failing test prints several
+     * lines, so the diagnostics are read as two groups, each counted by what it names: the test failures with a file,
+     * by their place (the file with its line, or with the message where the parser found no line), and the lines that
+     * name the test ({@link #isFailingTest(Diagnostic)}), by their text without the run time. Maven prints the place
+     * of one failing test under its class and again under {@code Failures:}, which is one place. One test has at most
+     * one entry in each group, so the larger group is the count. A count summary, a generic result line and a test
+     * failure without a file that names no test in a form of the closed list prove none: where the lines do not say
+     * which test they belong to, no test is proven.
+     *
+     * @param diagnostics the diagnostics to read, as a baseline verdict holds those of the base
+     * @return the number of failing tests the diagnostics prove
+     */
+    public static long failingTests(List<Diagnostic> diagnostics) {
+        Objects.requireNonNull(diagnostics, "diagnostics");
+        long located = diagnostics.stream()
+                .filter(diagnostic -> diagnostic.file() != null && diagnostic.category() == Category.TEST_FAILURE)
+                .map(BuildToolLines::placeOf).distinct().count();
+        long named = diagnostics.stream().filter(BuildToolLines::isFailingTest)
+                .map(diagnostic -> withoutRunTime(FailureFingerprint.normalize(diagnostic.message())))
+                .distinct().count();
+        return Math.max(located, named);
+    }
+
+    /** The place of a located test failure: its file with its line, or with its message where it has no line. */
+    private static List<String> placeOf(Diagnostic diagnostic) {
+        Integer line = diagnostic.line();
+        return List.of(String.valueOf(diagnostic.file()), line != null ? "line " + line
+                : "message " + FailureFingerprint.normalize(diagnostic.message()));
     }
 
     private static boolean isFailingGradleTest(String message) {

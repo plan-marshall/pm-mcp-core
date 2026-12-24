@@ -805,7 +805,7 @@ failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` 
 debt leaves the red a failed `build` row and reports that no error-severity baseline diagnostic explains it. A red
 whose error-severity baseline diagnostics are generic result lines alone (`BuildToolLines.isGenericResult`: Gradle's
 `FAILURE: Build failed with an exception.`, `Execution failed for task '<task>'…` and `BUILD FAILED`, Maven's
-`Failed to execute goal …`) is a failed `build` row as well, and its report says that these lines say that the build
+`Failed to execute goal <goal> on project …` of a plugin goal) is a failed `build` row as well, and its report says that these lines say that the build
 failed and not what failed: the plan and the base can fail in one task over different findings the parser did not file
 (ADR `core-build/017`, amended 2026-12-24). A located baseline error beside such lines still writes the `baseline_red`
 row. A warning
@@ -834,10 +834,13 @@ whole-tree row leaves a whole-tree requirement stale until the gate runs again, 
 baseline does not prove withhold baseline attribution and record the failed build row. The failing tests of the run are
 the measured count, or the largest failing count a test-count summary of the run states where the parser measured none;
 the report names which of the two it read. The baseline proves them by test and not by line
-(`unattributedFailingTests`): of one failing test, the test failure with a file and the line that names the test
-(`BuildToolLines.isFailingTest`, Maven's line of a failing or erroring test and Gradle's `<class> > <test> FAILED`) are
-one test, and the larger of the two groups is the count, so two matching lines of one old failing test never cover a
-second failing test whose own lines were not filed. A
+(`unattributedFailingTests`). The baseline's diagnostics are read as two groups, each counted by what it names: the
+test failures with a file by their place (the file with its line, or with the message where the parser found no line),
+and the lines that name the test (`BuildToolLines.isFailingTest`, Maven's line of a failing or erroring test and
+Gradle's `<class> > <test> FAILED`) by their text without the run time. One test has at most one entry in each group,
+so the larger group is the count: the lines of one old failing test, also its place printed under the class and again
+under `Failures:`, do not cover a second failing test whose own lines were not filed, and a test failure without a file
+that names no test in one of these forms proves none. A
 `module-tests` gate needs
 measured test evidence beside the population: a lint-only log with a measured population but no measured test count is
 not a pass. Only a normally completed `FAILED` gate reaches the baseline verdict; other non-succeeded fates

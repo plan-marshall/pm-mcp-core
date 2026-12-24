@@ -189,12 +189,14 @@ public class BaselineVerdictEngine {
         }
         List<Optional<TestCountSummaries.Counts>> planCounts =
                 planDiagnostics.stream().map(TestCountSummaries::counts).toList();
+        List<Long> planFailing = planCounts.stream()
+                .map(counts -> counts.map(TestCountSummaries.Counts::failing).orElse(0L)).toList();
         var order = new ArrayList<Integer>();
         for (int index = 0; index < planDiagnostics.size(); index++) {
             order.add(index);
         }
         order.sort(Comparator.<Integer, Severity>comparing(index -> planDiagnostics.get(index).severity())
-                .thenComparing(index -> failingCount(planCounts.get(index)), Comparator.reverseOrder()));
+                .thenComparing(planFailing::get, Comparator.reverseOrder()));
         var matched = new boolean[planDiagnostics.size()];
         for (int index : order) {
             Diagnostic diagnostic = planDiagnostics.get(index);
@@ -204,10 +206,6 @@ public class BaselineVerdictEngine {
                             diagnostic.severity()));
         }
         return matched;
-    }
-
-    private static long failingCount(Optional<TestCountSummaries.Counts> counts) {
-        return counts.map(TestCountSummaries.Counts::failing).orElse(0L);
     }
 
     /**

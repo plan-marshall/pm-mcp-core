@@ -1786,9 +1786,9 @@ class ChangeLedgerRowStepTest {
     @Test
     @DisplayName("the same failing Maven test with other run times and more passing tests gets its baseline_red row")
     void sameMavenFailureInASecondRunIsBaselineRed() {
-        var base = failingMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
+        var baseRun = failingMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
         var plan = failingMavenRun(otherMavenTime(), otherMavenTime(), 1 + Generators.integers(1, 40).next());
-        var input = inputBuilder(plan).baseDiagnostics(base.diagnostics()).build();
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
 
         var outcome = settle(step(input), Fate.FAILED);
 
@@ -1807,13 +1807,13 @@ class ChangeLedgerRowStepTest {
     @Test
     @DisplayName("a second failing Maven test beside the old one is plan-caused and records a failed build row")
     void secondFailingMavenTestIsPlanCaused() {
-        var base = failingMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
+        var baseRun = failingMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
         var second = new Diagnostic(null, null, null, "probe.b.BTest.failsToo -- Time elapsed: 0.014 s  <<< FAILURE!",
                 Category.TEST_FAILURE, Severity.ERROR, null);
-        var planDiagnostics = new ArrayList<>(base.diagnostics());
+        var planDiagnostics = new ArrayList<>(baseRun.diagnostics());
         planDiagnostics.add(second);
         var input = inputBuilder(failedWithMeasuredFailures(planDiagnostics, 2))
-                .baseDiagnostics(base.diagnostics()).build();
+                .baseDiagnostics(baseRun.diagnostics()).build();
 
         var outcome = settle(step(input), Fate.FAILED);
 
@@ -1831,10 +1831,10 @@ class ChangeLedgerRowStepTest {
     @ValueSource(strings = {RECORDED_GRADLE_TIME, "504ms", "1m 12s"})
     @DisplayName("a Gradle task that fails on both sides over findings the parser does not know gets no baseline_red row")
     void sameFailingGradleTaskWithUnknownFindingsIsNoBaselineRed(String planRunTime) {
-        var base = failingGradleCheck(RECORDED_FINDING, RECORDED_GRADLE_TIME);
+        var baseRun = failingGradleCheck(RECORDED_FINDING, RECORDED_GRADLE_TIME);
         var plan = failingGradleCheck("[ant:checkstyle] [ERROR] /home/dev/probe/src/main/java/probe/Bar.java:7: "
                 + "Line is longer than 120 characters (found 131). [LineLength]", planRunTime);
-        var input = gradleInputBuilder(plan).baseDiagnostics(base.diagnostics()).build();
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
 
         var outcome = settle(step(input), Fate.FAILED);
 
@@ -1857,10 +1857,10 @@ class ChangeLedgerRowStepTest {
     @Test
     @DisplayName("a located Gradle compile error beside the generic lines keeps the baseline_red row in a second run")
     void locatedGradleErrorBesideGenericLinesIsBaselineRed() {
-        var base = failingGradleCompile("5s");
+        var baseRun = failingGradleCompile("5s");
         var plan = failingGradleCompile(Generators.integers(1, 59).next() + "m " + Generators.integers(6, 59).next()
                 + "s");
-        var input = gradleInputBuilder(plan).baseDiagnostics(base.diagnostics()).build();
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
 
         var outcome = settle(step(input), Fate.FAILED);
 
@@ -1890,6 +1890,70 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
                 () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
                 () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains(FAILING_TESTS_NOT_COVERED),
+                        "the report names the uncovered failing test"));
+    }
+
+    // Contract: the two lines surefire prints for one failing test, under its class and again under "Failures:", as
+    // recorded in maven-failure-real.log.
+    @Test
+    @DisplayName("the place of one old failing test printed twice does not cover a second failing test")
+    void onePlacePrintedTwiceDoesNotCoverASecondFailingTest() {
+        var underTheClass = new Diagnostic("HttpSecurityValidatorTest.java", 34, null,
+                "de.cuioss.http.security.core.HttpSecurityValidatorTest.testValidation:34 expected: <true> but was: <false>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var underFailures = new Diagnostic("HttpSecurityValidatorTest.java", 34, null,
+                "HttpSecurityValidatorTest.testValidation:34 expected: <true> but was: <false>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failedWithMeasuredFailures(List.of(underTheClass, underFailures), 2))
+                .baseDiagnostics(List.of(underTheClass, underFailures)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("one place printed twice beside an unfiled second test",
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains(FAILING_TESTS_NOT_COVERED),
+                        "the report names the uncovered failing test"));
+    }
+
+    // Contract: the diagnostics pytest files for two failing tests of one file, without a line, as recorded in
+    // pyproject-pytest-failures.txt and pyproject-errors-and-failed.txt.
+    @Test
+    @DisplayName("two old failing tests of one file without a line are two tests by their messages")
+    void twoFailuresOfOneFileWithoutALineCoverTwoFailingTests() {
+        var first = new Diagnostic("test/test_main.py", null, null, "AssertionError: assert 1 == 2",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var second = new Diagnostic("test/test_main.py", null, null, "Test test_helper failed",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failedWithMeasuredFailures(List.of(first, second), 2))
+                .baseDiagnostics(List.of(first, second)).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("two tests of one file without a line",
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    // Contract: the diagnostic the TAP parser files for a "not ok" line without a location, as recorded in
+    // npm-tap-failure.txt; such a line can be a suite, so it names no test.
+    @Test
+    @DisplayName("a test failure without a file that names no test in a closed form proves no failing test")
+    void fileLessTestFailureOutsideTheClosedFormsProvesNoTest() {
+        var notOk = new Diagnostic(null, null, null, "validator", Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failedWithMeasuredFailures(List.of(notOk), 1))
+                .baseDiagnostics(List.of(notOk)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("a file-less failure that names no test",
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
                 () -> assertTrue(report(outcome).contains(FAILING_TESTS_NOT_COVERED),
                         "the report names the uncovered failing test"));
     }
@@ -1983,9 +2047,9 @@ class ChangeLedgerRowStepTest {
     @Test
     @DisplayName("the same erroring Maven test of a second run is proven by its own line and gets its baseline_red row")
     void sameErroringMavenTestInASecondRunIsBaselineRed() {
-        var base = erroringMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
+        var baseRun = erroringMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
         var plan = erroringMavenRun(otherMavenTime(), otherMavenTime(), 1 + Generators.integers(1, 40).next());
-        var input = inputBuilder(plan).baseDiagnostics(base.diagnostics()).build();
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
 
         settle(step(input), Fate.FAILED);
 

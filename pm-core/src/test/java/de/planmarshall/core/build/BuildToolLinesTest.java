@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -149,7 +150,9 @@ class BuildToolLinesTest {
                 "The task reported: Execution failed for task ':test'.",
                 "FAILURE: Build failed with an exception. See above.",
                 "5 tests completed, 2 failed",
-                "BTest.fails:10 expected: <1> but was: <2>"})
+                "BTest.fails:10 expected: <1> but was: <2>",
+                "Failed to execute goal on project b: Could not resolve dependencies for project probe:b:jar:1.0: "
+                        + "Could not find artifact probe:missing:jar:1.0 in central (https://repo.maven.apache.org/maven2)"})
         @DisplayName("is no line that says what failed")
         void otherLineIsNotGeneric(String message) {
             assertFalse(BuildToolLines.isGenericResult(testFailure(message)), "the line is no generic result line");
@@ -223,6 +226,80 @@ class BuildToolLinesTest {
     }
 
     @Nested
+    @DisplayName("the failing tests a list of diagnostics proves")
+    class FailingTests {
+
+        private static Diagnostic located(String file, Integer line, String message, Category category) {
+            return new Diagnostic(file, line, null, message, category, Severity.ERROR, null);
+        }
+
+        // Contract: the lines surefire prints for one failing test, as recorded in maven-failure-real.log and
+        // maven-failure-epilogue.log: its place under the class and again under "Failures:", and the line naming it.
+        @Test
+        @DisplayName("are one test for every line of one failing Maven test")
+        void everyLineOfOneTestIsOneTest() {
+            var diagnostics = List.of(
+                    located("BTest.java", 12, "probe.b.BTest.fails:12 expected: <1> but was: <2>",
+                            Category.TEST_FAILURE),
+                    located("BTest.java", 12, "BTest.fails:12 expected: <1> but was: <2>", Category.TEST_FAILURE),
+                    testFailure("probe.b.BTest.fails -- Time elapsed: 0.012 s  <<< FAILURE!"),
+                    testFailure("probe.b.BTest.fails -- Time elapsed: 0.340 s  <<< FAILURE!"));
+
+            assertEquals(1, BuildToolLines.failingTests(diagnostics), "the lines of one test are one test");
+        }
+
+        // Contract: two places of one file, and the two diagnostics pytest files for one file without a line
+        // (pyproject-pytest-failures.txt).
+        @Test
+        @DisplayName("are two tests for two places, and for two messages of one file without a line")
+        void twoPlacesAreTwoTests() {
+            var twoLines = List.of(
+                    located("BTest.java", 12, "BTest.fails:12 expected: <1> but was: <2>", Category.TEST_FAILURE),
+                    located("BTest.java", 21, "BTest.failsToo:21 expected: <3> but was: <4>", Category.TEST_FAILURE));
+            var twoMessages = List.of(
+                    located("test/test_main.py", null, "AssertionError: assert 1 == 2", Category.TEST_FAILURE),
+                    located("test/test_main.py", null, "Test test_helper failed", Category.TEST_FAILURE),
+                    located("test/test_main.py", null, "Test  test_helper  failed", Category.TEST_FAILURE));
+
+            assertAll("two tests",
+                    () -> assertEquals(2, BuildToolLines.failingTests(twoLines), "two lines of a file are two tests"),
+                    () -> assertEquals(2, BuildToolLines.failingTests(twoMessages),
+                            "two messages of a file are two tests"));
+        }
+
+        // Contract: the Gradle lines of two failing tests (gradle-test-failure-real.log) beside one located failure.
+        @Test
+        @DisplayName("are the larger of the located and the named group")
+        void largerGroupIsTheCount() {
+            var diagnostics = List.of(
+                    testFailure("GenshinServiceTest > testCalculateDamage() FAILED"),
+                    testFailure("GenshinServiceTest > testElementalReaction() FAILED"),
+                    located("GenshinServiceTest.java", 40, "expected: <1> but was: <2>", Category.TEST_FAILURE));
+
+            assertEquals(2, BuildToolLines.failingTests(diagnostics), "the named group is the larger one");
+        }
+
+        // Contract: a count summary, the generic result lines, an assertion text without a file, a TAP "not ok" without
+        // a location (npm-tap-failure.txt) and a located line that is no test failure.
+        @Test
+        @DisplayName("are none for lines that name no test, and for no diagnostic")
+        void linesThatNameNoTestProveNone() {
+            var diagnostics = List.of(
+                    testFailure("Tests run: 3, Failures: 1, Errors: 0, Skipped: 0"),
+                    testFailure("BUILD FAILED in 15s"),
+                    testFailure("expected: <1> but was: <2>"),
+                    testFailure("validator"),
+                    located("App.java", 7, "cannot find symbol", Category.COMPILATION_ERROR));
+
+            assertAll("no test",
+                    () -> assertEquals(0, BuildToolLines.failingTests(diagnostics), "no line names a failing test"),
+                    () -> assertEquals(0, BuildToolLines.failingTests(List.of()), "no diagnostic proves no test"),
+                    () -> assertThrows(NullPointerException.class, () -> BuildToolLines.failingTests(null),
+                            "an absent list is refused"));
+        }
+    }
+
+    @Nested
     @DisplayName("the recorded outputs of the other parser families")
     class OtherFamilies {
 
@@ -230,6 +307,14 @@ class BuildToolLinesTest {
         private static final List<String> DIRECTORIES = List.of("ported/build/pyproject", "ported/build/npm-jest",
                 "ported/build/npm-tap", "ported/build/npm-eslint", "ported/build/npm-typescript",
                 "ported/build/npm-errors");
+
+        /** A figure with a unit of time, as a runner prints a duration; independent of the closed list. */
+        private static final Pattern DURATION =
+                Pattern.compile("\\b\\d+(?:[.,]\\d+)?\\s?(?:ms|s|sec|secs|seconds|min|minutes)\\b");
+
+        /** A figure with a word of a test-count summary, as a runner prints its totals. */
+        private static final Pattern TEST_COUNT =
+                Pattern.compile("\\b\\d+ (?:tests?|failed|passed|skipped|total)\\b");
 
         private static List<String> filedMessages(String directory) {
             return BuildLogFixtures.load(directory).stream()
@@ -254,6 +339,18 @@ class BuildToolLinesTest {
                                     "the line is no summary whose count is read"),
                             () -> assertFalse(BuildToolLines.isGenericResult(diagnostic),
                                     "the line is no generic result line"));
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("hold no duration and no test count at all, read without the closed list")
+        void noOtherFamilyFilesADurationOrATestCount() {
+            for (String directory : DIRECTORIES) {
+                for (String message : filedMessages(directory)) {
+                    assertAll(directory + ": " + message,
+                            () -> assertFalse(DURATION.matcher(message).find(), "the line holds no duration"),
+                            () -> assertFalse(TEST_COUNT.matcher(message).find(), "the line holds no test count"));
                 }
             }
         }

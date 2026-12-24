@@ -27,7 +27,6 @@ import de.planmarshall.core.build.BaselineVerdictEngine;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
 import de.planmarshall.core.build.BuildToolLines;
-import de.planmarshall.core.build.Category;
 import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
@@ -102,7 +101,6 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static final String BUILD_ROW = "; build row ";
     private static final String FOR = " for ";
     private static final String WITHOUT_BASELINE_RED_ROW = " recorded without a baseline_red row; ";
-    private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
     private static final BuildSystemRecords BUILD_SYSTEMS = BuildSystemRecords.compiled();
 
     private final JobRecordStore records;
@@ -781,22 +779,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     /**
-     * The failing tests the baseline proves, counted by test and not by line. A failing test prints several lines; of
-     * the baseline's diagnostics, at most one test failure with a file and at most one line that names the test
-     * ({@link BuildToolLines#isFailingTest(Diagnostic)}) belong to one test, so the larger of the two groups is the
-     * count. A count summary, a generic result line and an assertion text without a file name no test and prove none,
-     * and two lines of one old failing test never cover a second failing test whose own lines were not filed.
+     * The failing tests the baseline proves, counted by test and not by line
+     * ({@link BuildToolLines#failingTests(List)}).
      */
     private static long provenBaselineTests(BaselineVerdict verdict) {
-        long located = verdict.baseline().stream()
-                .filter(diagnostic -> diagnostic.file() != null && diagnostic.category() == Category.TEST_FAILURE)
-                .count();
-        long named = verdict.baseline().stream().filter(BuildToolLines::isFailingTest).count();
-        return Math.max(located, named);
-    }
-
-    private static boolean isTestCountSummary(Diagnostic diagnostic) {
-        return PARSERS.isTestCountSummary(diagnostic);
+        return BuildToolLines.failingTests(verdict.baseline());
     }
 
     private static String baselineDebtReport(BaselineVerdict verdict) {

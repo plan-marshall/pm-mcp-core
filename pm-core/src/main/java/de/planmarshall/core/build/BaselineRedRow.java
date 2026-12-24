@@ -188,7 +188,6 @@ public class BaselineRedRow {
      * @return whether a baseline diagnostic is an error-severity generic result line
      */
     public static boolean holdsGenericResultLine(BaselineVerdict verdict) {
-        Objects.requireNonNull(verdict, "verdict");
         return verdict.baseline().stream().anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR
                 && BuildToolLines.isGenericResult(diagnostic));
     }

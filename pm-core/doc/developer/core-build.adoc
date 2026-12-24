@@ -999,15 +999,22 @@ requires an error-severity baseline diagnostic that is neither a test-count summ
 build tool, or an unchanged-module coverage debt beside the supplied fact that coverage is the gate's only failure
 (`coverageOnlyFailure`). A generic result line (`BuildToolLines.isGenericResult`: Gradle's
 `FAILURE: Build failed with an exception.`, `Execution failed for task '<task>'…` and `BUILD FAILED`, Maven's
-`Failed to execute goal …`) says that the build failed and not what failed. The Gradle parser files only the lines its
+`Failed to execute goal <goal> on project …` of a plugin goal) says that the build failed and not what failed; Maven's
+`Failed to execute goal on project …`, printed where no goal ran, names the artifact that could not be resolved and is
+no generic line. The Gradle parser files only the lines its
 patterns know, so a task that fails over findings of a tool it has no pattern for leaves those three lines alone, on the
 plan and on the base alike, whatever the findings were; a red whose baseline holds such lines alone is therefore not
 explained, the step records a failed `build` row and its report says that the lines say that the build failed and not
 what failed. Maven's line has the same hole where a goal prints its findings at a level the parser does not file. A
 located baseline error beside the generic lines still explains the red, and the row then accepts the generic lines'
 fingerprints with the others. The step also counts the failing tests the baseline proves by test and not by line
-(`ChangeLedgerRowStep.unattributedFailingTests`): of one failing test, the test failure with a file and the line that
-names the test (`BuildToolLines.isFailingTest`) are one test, so the larger of the two groups is the count, and a red
+(`ChangeLedgerRowStep.unattributedFailingTests`). `BuildToolLines.failingTests` reads the baseline's diagnostics as two groups and counts each by
+what it names: the test failures with a file by their place (the file with its line, or with the message where the
+parser found no line, as for pytest), and the lines that name the test (`BuildToolLines.isFailingTest`) by their text
+without the run time. Surefire prints the place of one failing test under its class and again under `Failures:`, which
+is one place. One test has at most one entry in each group, so the larger group is the count. A test failure without a
+file that names no test in a form of the closed list, such as a TAP `not ok` without a location, which can be a suite,
+proves none. A red
 with more failing tests than that, measured or stated by a summary where none was measured, is a failed `build` row. Beside the fact, the debt explains the red when
 the verdict holds no plan-caused diagnostic, no plan-caused coverage failure and no error-severity baseline diagnostic:
 a warning that is also on the base does not matter, because a warning is no failure of the gate, while an
