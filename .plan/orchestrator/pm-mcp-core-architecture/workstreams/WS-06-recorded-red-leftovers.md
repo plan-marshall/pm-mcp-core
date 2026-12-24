@@ -9,13 +9,14 @@ epic: pm-mcp-core-architecture
 
 ## Charter
 
-This workstream owns what the re-read of the open layer-3 minors on 2026-12-23 found worth building: how a red gate is recorded when a baseline warning stands beside coverage debt (PLAN-AR-23 L3-2), when a second red run of one tree shows other base failures (PLAN-AR-28 L3-1), and what is kept of the cause when a settlement step fails (PLAN-AR-23 L3-3). It opens no new scope; the other ten findings are accepted in `closing-register.md`. Since 2026-12-24 it also owns PLAN-AR-30, the major the landing of PLAN-AR-29 brought up: a failure that is already on the base is not recognised when the run time or the test counts differ; the same plan corrects three false sentences that reading found. It closes when both plans have landed, and it is meant to be the last of the epic.
+This workstream owns what the re-read of the open layer-3 minors on 2026-12-23 found worth building: how a red gate is recorded when a baseline warning stands beside coverage debt (PLAN-AR-23 L3-2), when a second red run of one tree shows other base failures (PLAN-AR-28 L3-1), and what is kept of the cause when a settlement step fails (PLAN-AR-23 L3-3). It opens no new scope; the other ten findings are accepted in `closing-register.md`. Since 2026-12-24 it also owns PLAN-AR-30, the major the landing of PLAN-AR-29 brought up: a failure that is already on the base is not recognised when the run time or the test counts differ; the same plan corrects three false sentences that reading found. Since the landing of PLAN-AR-30 it also owns PLAN-AR-31: what may explain a red as the base's (the two majors of that landing), and four points the re-read of all older minors of the epic raised on 2026-12-24: the test filter the settlement does not check, a dimension that is named nowhere, the Maven dependency tree that is lost over one line, and the Gradle job key. It closes when the three plans have landed.
 
 ## Surface
 
-`core.build` (`BaselineRedRow`, `FailureFingerprint`, `BaselineVerdictEngine`), `runtime.job` (`ChangeLedgerRowStep`, `SubprocessJobRunner`), one Javadoc of `runtime.log`, their tests, developer guides and ADRs, and the job-runtime specification of the gate honesty.
+`core.build` (`BaselineRedRow`, `FailureFingerprint`, `BaselineVerdictEngine`), `runtime.job` (`ChangeLedgerRowStep`, `SubprocessJobRunner`), one Javadoc of `runtime.log`, `core.discovery` (`MavenDiscoveryOutputParser`, `GradleDiscoveryOutputParser`, `DiscoveryJobKey`) and `core.domain` (`DiscoveryJobOutput`), their tests, developer guides and ADRs, and the job-runtime specification of the gate honesty.
 
 ## Plans
 
 - PLAN-AR-29-recorded-red-leftovers
 - PLAN-AR-30-baseline-match-of-timed-lines
+- PLAN-AR-31-evidence-of-a-baseline-red-and-honest-discovery
