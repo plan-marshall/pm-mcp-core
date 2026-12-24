@@ -17,7 +17,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-29, all 29; the pull request of each is in `history.md:634` and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-30.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-29, all 29; the pull request of each is in `history.md:634` and its record in `landings/`. **Running:** PLAN-AR-30. **Staged:** none.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -121,7 +121,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Open Defects
 
 - **PLAN-AR-29 landing, L3-1 (major, older than the plan), placed under R22 (2026-12-24)** (`landings/PLAN-AR-29.md`): a failure that is also on the base is called plan-caused, because the run time and the test counts are part of the fingerprint. Placed in PLAN-AR-30 deliverables 1 and 2. Close when that plan lands. (`history.md:849`)
-  [keep: open_item — PLAN-AR-30 is staged and has not landed]
+  [keep: open_item — PLAN-AR-30 is running and has not landed]
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
   - From PLAN-AR-07 L1-1: the phase caller keeps over-provisioned additions out of the recorded domains, because a recorded domain is immune to the narrowing (row of `PLAN-AR-07`, added by PLAN-AR-28 deliverable 5). (`history.md:744-749`)
   - From PLAN-AR-09: the changed-line set and the wiring of the excerpt validator (row of `PLAN-AR-09`). (`history.md:752-757`)
