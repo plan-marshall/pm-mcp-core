@@ -45,6 +45,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.OutcomeTransition;
@@ -64,6 +67,7 @@ import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.plan.CompositionResult.Refusal;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.plan.PrunedElement.Kind;
@@ -85,6 +89,36 @@ import de.planmarshall.workflow.verify.InvariantFixtures;
 class PlanInstanceComposerTest {
 
     private static final InstancePosition AT_START = InstancePosition.at("finalize.push-barrier");
+
+    /** The tasks of an accepted description submission ({@code plan.describe-tasks}), two tasks of one deliverable. */
+    private static List<PlanTaskRecord> describedTasks() {
+        var step = PlanTaskRecord.Step.builder().stepNumber(1).description(CoreGenerators.lowerCaseWords(1, 8).next())
+                .status(PlanTaskRecord.StepStatus.PENDING).build();
+        var first = PlanTaskRecord.builder().taskId("TASK-001").deliverableId("D1")
+                .title(CoreGenerators.lowerCaseWords(1, 8).next()).profile(PlanTaskRecord.Profile.MODULE_TESTING)
+                .status(PlanTaskRecord.Status.PENDING).dependsOn(List.of()).derivationDependsOn(List.of())
+                .skills(List.of()).targetFiles(List.of("pm-core/src/test/java/A.java"))
+                .verification(PlanTaskRecord.Verification.builder().commands(List.of("mvn test"))
+                        .criteria(List.of("the test is green")).manual(false).build())
+                .steps(List.of(step)).build();
+        var second = first.toBuilder().taskId("TASK-002").profile(PlanTaskRecord.Profile.IMPLEMENTATION)
+                .dependsOn(List.of("TASK-001")).derivationDependsOn(List.of("TASK-001")).build();
+        var derived = List.of(first, second);
+        VerificationDerivation port = EasyMock.createMock(VerificationDerivation.class);
+        EasyMock.expect(port.derive(EasyMock.anyObject()))
+                .andReturn(new VerificationDerivation.Derived(List.of("mvn test"), List.of())).anyTimes();
+        EasyMock.replay(port);
+        var submissions = derived.stream().map(task -> new TaskDescriptionSubmission.Submission(task.taskId(),
+                CoreGenerators.lowerCaseWords(1, 8).next(), List.of(step), task.targetFiles(), task.dependsOn()))
+                .toList();
+        var result = TaskDescriptionSubmission.describe(derived,
+                TaskDescriptionSubmission.orderTasks(derived, DeclarationBounds.METHOD_TEST_FIRST), submissions,
+                SizeTokenTable.COMPILED_DEFAULTS, port, TaskDescriptionSubmission.Packing.builder()
+                        .role("execute-implementer").tools(Set.of("pm.files.write"))
+                        .moduleByDeliverable(Map.of("D1", "pm-core")).build());
+        return assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
+                "the description of the tasks is accepted").tasks();
+    }
 
     private static PlanInstance composed(CompositionResult result) {
         return assertInstanceOf(CompositionResult.Composed.class, result, "the composition yields an instance")
@@ -338,6 +372,29 @@ class PlanInstanceComposerTest {
                     () -> assertEquals(2, instance.version(), "the next event composes version 2"),
                     () -> assertEquals(event, instance.header().event(), "the header records the composing event"),
                     () -> assertEquals(2, instance.unit().version(), "the composed unit advances to version 2"));
+        }
+
+        @Test
+        @DisplayName("the event plan composes over the described tasks a version that holds their ids")
+        void planEventHoldsTheDescribedTasks() {
+            var described = describedTasks();
+            var taskIds = described.stream().map(PlanTaskRecord::taskId).toList();
+            var facts = facts(CompositionEvent.PLAN).tasks(taskIds).build();
+
+            var instance = composed(composer().compose(request(CompositionEvent.PLAN, facts, version1(), List.of(),
+                    AT_START)));
+
+            assertAll(
+                    () -> assertEquals(2, instance.version(), "the described tasks compose version 2"),
+                    () -> assertEquals(CompositionEvent.PLAN, instance.header().event(),
+                            "the header records the event plan"),
+                    () -> assertEquals(List.of("TASK-001", "TASK-002"), facts.tasks(),
+                            "the facts carry the described task ids"),
+                    () -> assertEquals(facts.digest(), instance.header().inputs().planFactsDigest(),
+                            "the version is composed from the facts with the tasks"),
+                    () -> assertNotEquals(facts(CompositionEvent.PLAN).build().digest(),
+                            instance.header().inputs().planFactsDigest(),
+                            "the task list is counted in the version's inputs"));
         }
 
         @Test

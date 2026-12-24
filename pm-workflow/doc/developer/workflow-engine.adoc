@@ -696,7 +696,10 @@ refused.
 * A trigger of `infeasible` or `merge_conflict` is not raised when a re-planning record of the plan carries the same
   kind and key (`WorkflowStatus.replanJudged`). For `infeasible` one record does not count
   (`WorkflowStatus.infeasibleJudged`): a `wait_for_prerequisite` that ended `done` or `reentered`. Its prerequisite
-  has landed, it answered no task, and the trigger is raised and judged once more, charged like any other. `ceiling` is raised for every exhausted call, also for a judged key;
+  has landed, it answered no task, and the trigger is raised and judged once more, charged like any other. When
+  nothing is runnable after the wait, the unit routes to the verify sweep and the exit barrier raises the trigger: it
+  routes `none_runnable` for an unanswered infeasible task also with no task open
+  (link:workflow-execute.adoc#_the_exit_barrier[Execute Phase Developer Guide § The Exit Barrier]). `ceiling` is raised for every exhausted call, also for a judged key;
   the unit then takes the fallback (<<_re_planning_unit>>).
 * One checkpoint raises at most one trigger, in the order `infeasible`, `ceiling`, `merge_conflict`. A trial merge is
   not evaluated when one of the first two was raised.

@@ -122,6 +122,94 @@ class DeliverableBuildScopeTest {
     }
 
     @Test
+    @DisplayName("does not end succeeded for a deliverable whose only changed path no route claims")
+    void unclaimedPathNeverEndsSucceeded() {
+        var stray = Generators.letterStrings(4, 12).next() + "/" + Generators.letterStrings(4, 12).next() + ".bin";
+
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(stray))), List.of(),
+                routing(Map.of(stray, new BuildMapRouting.Unclaimed())));
+
+        assertAll("The change nobody can build",
+                () -> assertEquals("indeterminate", scope.endState(), "An unclaimed path ends indeterminate"),
+                () -> assertFalse(scope.buildsNothing(), "An unclaimed path is no empty scope"),
+                () -> assertEquals(List.of(stray), scope.decision().unclaimed(), "The unclaimed path is named"),
+                () -> assertTrue(scope.decision().reason().contains(stray), "The reason names the path as well"));
+    }
+
+    @Test
+    @DisplayName("builds the claimed module and still names the path no route claims")
+    void claimedAndUnclaimedPathBuildsAndNames() {
+        var claimed = file("pm-core");
+        var stray = Generators.letterStrings(4, 12).next() + "/" + Generators.letterStrings(4, 12).next() + ".bin";
+
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(claimed, stray))),
+                List.of(), routing(Map.of(claimed, new BuildMapRouting.Module("pm-core"),
+                stray, new BuildMapRouting.Unclaimed())));
+
+        assertAll("The mixed change",
+                () -> assertEquals(List.of("pm-core"), scope.decision().modules(), "The claimed module is built"),
+                () -> assertEquals(List.of(stray), scope.decision().unclaimed(), "The unclaimed path is named"),
+                () -> assertEquals("indeterminate", scope.endState(), "The state cannot end succeeded"));
+    }
+
+    @Test
+    @DisplayName("widens to the whole tree for a path a route claims and no module owns")
+    void claimedPathWithoutModuleWidens() {
+        var unowned = Generators.letterStrings(4, 12).next() + "/pom.xml";
+
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(unowned))), List.of(),
+                routing(Map.of(unowned, new BuildMapRouting.Unowned())));
+
+        assertAll("The claimed path without a module",
+                () -> assertEquals(VerificationScope.Kind.WHOLE_TREE, scope.decision().kind(),
+                        "A path no module owns widens the scope"),
+                () -> assertEquals(List.of(unowned), scope.decision().widenedBy(), "The widening path is named"),
+                () -> assertTrue(scope.runsBuild(), "The whole tree is built"),
+                () -> assertNull(scope.endState(), "The state ends with the build's fate"));
+    }
+
+    @Test
+    @DisplayName("refuses with the reason build_map_unseeded, the specification's code, for an unseeded build map")
+    void unseededBuildMapIsARefusal() {
+        var changed = file("pm-core");
+
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(changed))), List.of(),
+                routing(Map.of(changed, new BuildMapRouting.Refused("build_map_unseeded"))));
+
+        assertAll("The unseeded build map",
+                () -> assertEquals(VerificationScope.Kind.REFUSED, scope.decision().kind(),
+                        "An unseeded map is a refusal, no route"),
+                () -> assertEquals("build_map_unseeded", scope.decision().reason(), "The refusal names its reason"),
+                () -> assertEquals(DeliverableBuildScope.REFUSED, scope.endState(), "The state ends refused"),
+                () -> assertFalse(scope.buildsNothing(), "A refusal is no empty scope"),
+                () -> assertFalse(scope.runsBuild(), "A refused map scopes no build"));
+    }
+
+    @Test
+    @DisplayName("ends indeterminate when the deleted and renamed paths are unknown")
+    void unknownRelocationsAreIndeterminate() {
+        var changed = file("pm-core");
+
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(changed))), null,
+                routing(Map.of(changed, new BuildMapRouting.Module("pm-core"))));
+
+        assertAll("The unknown relocations",
+                () -> assertEquals(VerificationScope.Kind.INDETERMINATE, scope.decision().kind(),
+                        "Unknown deletions decide no scope"),
+                () -> assertEquals(DeliverableBuildScope.INDETERMINATE, scope.endState(),
+                        "The state ends indeterminate"),
+                () -> assertFalse(scope.runsBuild(), "No build is scoped without the deletions"));
+    }
+
+    @Test
+    @DisplayName("ends succeeded without a change entry, also when the relocations are unknown")
+    void noChangeEntryNeedsNoRelocations() {
+        var scope = DeliverableBuildScope.of("D1", List.of(), null, routing(Map.of()));
+
+        assertEquals(DeliverableBuildScope.SUCCEEDED, scope.endState(), "No changed path ends succeeded");
+    }
+
+    @Test
     @DisplayName("widens to the whole tree for a rename whose old side the change rows do not name")
     void relocationOfTheDeliverableWidens() {
         var renamedTo = file("pm-core");

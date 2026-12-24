@@ -23,11 +23,17 @@ glob and a role and names no module, so it cannot answer which module claims a p
 == Decision
 
 1. `VerificationScope` is a pure function over changed paths, relocated paths and the port `BuildMapRouting`. The port
-   answers one sealed route per path: `Module(moduleId)`, `NoModule` (build-neutral) or `Unclaimed`. The assembly wires
-   the build map's route precedence and the owning-module lookup behind it.
-2. The decision has three kinds. `modules` names the claiming modules; `whole_tree` is taken when a deleted or renamed
-   path that a module claims is among the change; `indeterminate` is the answer for a footprint the resolver did not
-   measure. A `no_module` path and an unclaimed path are listed in the decision and never dropped.
+   answers one sealed route per path: `Module(moduleId)`, `NoModule` (build-neutral), `Unowned` (a route claims the
+   path and no module owns it), `Unclaimed` or `Refused(reason)` (the build map is absent or invalid). The assembly
+   wires the build map's route precedence and the owning-module lookup behind it.
+2. The decision has four kinds. `modules` names the claiming modules; `whole_tree` is taken when a deleted or renamed
+   path that a module claims, or a path a route claims and no module owns, is among the change (the widening
+   `DeriveVerification` of `core.discovery` applies to such a path); `indeterminate` is the answer for a footprint the
+   resolver did not measure; `refused` is the answer of an absent or invalid build map, with the map's reason, because
+   a refusal is no route. A `no_module` path and an unclaimed path are listed in the decision and never dropped. An
+   unclaimed path is no empty scope (PLAN-CL-83, correcting the rule of PLAN-CL-44): `buildsNothing()` is false for
+   it, `leavesUnclaimed()` says so, the reason names the paths, and the modules of the claimed paths are still
+   scoped.
 3. The function takes no declared intent. A declared `delete` is therefore no input and widens nothing.
 4. The deleted paths are a value the caller hands in, read from the name-status of the same capture. A caller that
    cannot read them, as for a footprint answered from the persisted capture, hands in `null`, and the decision is
@@ -36,7 +42,10 @@ glob and a role and names no module, so it cannot answer which module claims a p
 5. `PlanInstanceComposer.composeRealized` composes the event `realized` over the resolver's answer: a measured
    footprint replaces the footprint of the request's facts, an unmeasured one is supplied as absent.
 6. `DeliverableBuildScope` applies the same rules to the `changed_paths` of a deliverable's `change` rows of the change
-   ledger; an empty scope carries the end `succeeded`.
+   ledger; an empty scope (no changed path, or build-neutral paths alone) carries the end `succeeded`. A scope that
+   leaves an unclaimed path, or whose deleted and renamed paths the caller could not read (`null`, as for the sweep),
+   carries the end `indeterminate`, also when a build of the claimed modules runs and passes, and a refused build map
+   carries the end `refused`: a change nobody can build never ends `succeeded`.
 
 == Alternatives Considered
 

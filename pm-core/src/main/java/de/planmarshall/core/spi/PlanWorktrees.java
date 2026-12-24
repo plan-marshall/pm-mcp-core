@@ -1,0 +1,155 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.spi;
+
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The engine port for the git worktrees of a plan (PM-ARCH-5): the plan's own worktree at
+ * {@code .marshall/local/worktrees/<plan_id>/}, which {@code execute.worktree-init} creates or adopts, and the
+ * job-private detached worktree the localising bisection of {@code execute.localise-sweep} builds in.
+ * <p>
+ * The port is declared by its consumer, the execute phase of {@code pm-workflow}; no class of {@code pm-core}
+ * implements it. Its adapter over the worktree operations of the git provider ({@code worktreeAdd},
+ * {@code worktreeList}, {@code worktreeRemove}) belongs to the assembly. Every operation answers a value: a git
+ * failure is an {@link Outcome.Failed} with its reason, never an exception, so the caller routes it like every other
+ * result. No operation removes a worktree by force, and none writes below the plan's own worktree except
+ * {@link #create} and {@link #restore}, which make it.
+ *
+ * @since 0.1
+ */
+public interface PlanWorktrees {
+
+    /**
+     * Reads the plan's worktree.
+     *
+     * @param planId the plan id
+     * @return the worktree at the plan's worktree directory with the branch it has checked out; empty when git
+     *         lists no worktree there
+     */
+    Outcome<Optional<PlanWorktree>> find(String planId);
+
+    /**
+     * @param branch a local branch name
+     * @return whether the repository holds the branch
+     */
+    Outcome<Boolean> branchExists(String branch);
+
+    /**
+     * Creates the plan's branch off its base and the plan's worktree on that branch. The caller has read that
+     * neither exists; an adapter that finds the branch refuses and creates no second one.
+     *
+     * @param planId the plan id
+     * @param branch the plan's feature branch, created by this call
+     * @param base   the revision the branch starts at
+     * @return the created worktree
+     */
+    Outcome<PlanWorktree> create(String planId, String branch, String base);
+
+    /**
+     * Creates the plan's worktree again on the plan's existing branch; no branch is created.
+     *
+     * @param planId the plan id
+     * @param branch the plan's existing feature branch
+     * @return the created worktree
+     */
+    Outcome<PlanWorktree> restore(String planId, String branch);
+
+    /**
+     * Puts a job-private detached worktree at a revision: it is created when it does not exist and moved to the
+     * revision when it does. It has no branch and is never a plan's worktree.
+     *
+     * @param name     the name of the job-private worktree below the worktree directory
+     * @param revision the commit the worktree is detached at
+     * @return the canonical absolute path of the worktree root
+     */
+    Outcome<String> detachedAt(String name, String revision);
+
+    /**
+     * Removes a job-private detached worktree, never by force.
+     *
+     * @param name the name of the job-private worktree
+     * @return {@code true} when a worktree was removed, {@code false} when none existed
+     */
+    Outcome<Boolean> removeDetached(String name);
+
+    /**
+     * A plan's worktree as git lists it.
+     *
+     * @param path   the canonical absolute path of the worktree root ({@code Path.toRealPath()}), as the status
+     *               member {@code worktree_path} records it
+     * @param branch the branch the worktree has checked out
+     * @since 0.1
+     */
+    record PlanWorktree(String path, String branch) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if a component is blank
+         */
+        public PlanWorktree {
+            requireNonBlank(path, "path");
+            requireNonBlank(branch, "branch");
+        }
+    }
+
+    /**
+     * The answer of a worktree operation.
+     *
+     * @param <T> the type of the value of an operation that was carried out
+     * @since 0.1
+     */
+    sealed interface Outcome<T> permits Outcome.Done, Outcome.Failed {
+
+        /** @return the value of an operation that was carried out; empty for a failed one */
+        default Optional<T> done() {
+            return this instanceof Done<T>(var value) ? Optional.of(value) : Optional.empty();
+        }
+
+        /**
+         * The operation was carried out.
+         *
+         * @param value what it answers
+         * @param <T>   the type of the value
+         */
+        record Done<T>(T value) implements Outcome<T> {
+
+            /** @throws NullPointerException if the value is {@code null} */
+            public Done {
+                Objects.requireNonNull(value, "value");
+            }
+        }
+
+        /**
+         * The operation failed and changed nothing the caller may rely on.
+         *
+         * @param reason why, for the operator
+         * @param <T>    the type of the value the operation would have answered
+         */
+        record Failed<T>(String reason) implements Outcome<T> {
+
+            /**
+             * @throws NullPointerException     if the reason is {@code null}
+             * @throws IllegalArgumentException if the reason is blank
+             */
+            public Failed {
+                requireNonBlank(reason, "reason");
+            }
+        }
+    }
+
+    private static void requireNonBlank(String value, String name) {
+        Objects.requireNonNull(value, name);
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(name + " must not be blank");
+        }
+    }
+}

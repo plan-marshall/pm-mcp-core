@@ -565,6 +565,20 @@ reuses the status read; the port's one adapter is owed to `plan-marshall-mcp`, a
 implements it. The capture in `pm-workflow` `finalize` consumes the port
 (link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_realized_footprint_capture_resolver_and_reconciliation[Finalize Pipeline § The Realized Footprint Capture, Resolver and Reconciliation]).
 
+[#_the_plan_worktree_port]
+== The Plan Worktree Port
+
+`core.spi.PlanWorktrees` is the port for the git worktrees of a plan, declared by its consumer, the execute phase of
+`pm-workflow` (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_worktree_port[Execute Phase Developer
+Guide § The Worktree Port]). `find(planId)` reads the plan's worktree at `.marshall/local/worktrees/<plan_id>/` with
+the branch it has checked out, `branchExists(branch)` says whether the branch exists, `create(planId, branch, base)`
+makes the branch off its base with the worktree, and `restore(planId, branch)` makes the worktree again on the
+existing branch. `detachedAt(name, revision)` puts a job-private detached worktree at a commit and answers its path;
+`removeDetached(name)` removes it, never by force. Every operation answers an `Outcome`: `Done` with its value or
+`Failed` with a reason, never an exception. `PlanWorktree` carries the canonical absolute path of the worktree root and
+the branch. No class of this repository implements the port; its adapter over the git provider's worktree operations
+is owed to `plan-marshall-mcp`.
+
 [#_the_task_derivation_and_the_outline_dry_run]
 == The Task Derivation and the Outline Dry-Run
 
