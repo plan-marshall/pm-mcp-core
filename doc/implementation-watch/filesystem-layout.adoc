@@ -76,6 +76,13 @@ Fixture:: five sightings, including archived PLAN-TRUTH-126 and PLAN-TRUTH-093, 
 #305: the removal deleted the branch, the prune errored, and a stale `origin/{branch}` was left (ref pruning is
 idempotent per ref: an absent local branch reports `skipped / already_absent`, the remote-tracking ref is still
 pruned).
+Remaining:: The whole guard is open: the removal and the post-merge scenario are the finalize pipeline's and the
+assembly's. What exists is the typed member: `worktree_path` is read and written by `WorkflowStatusCodec`
+(`WorkflowStatusCodecTest.worktreePathAndRemediationCauseAreTyped`), and `WorktreeInit` never follows a recorded path
+whose worktree is gone: it creates the worktree again from the plan's branch and records it
+(`WorktreeInitTest.deletedWorktreeIsRecreatedFromTheBranch`). One case keeps a stale claim: when the worktree and the
+plan's branch are both gone, `WorktreeInit` fails with `plan_branch_missing` and leaves the recorded path, because
+clearing it would let the next run create a second branch (`WorktreeInitTest.recordWithoutBranchIsRefused`).
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-164 D0 and D2.
 
 [#PM-WATCH-FS-6]
@@ -91,6 +98,10 @@ plan's own (a creation marker), otherwise refuse into the step's failure route; 
 as the consequence of deleting a project store. Recommendation: 1, foreign commits never enter a plan unseen.
 Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records
 the result in the specification and the requirement it touches, and deletes this item.
+Remaining:: The point is still undecided. `WorktreeInit` (PLAN-CL-83) adopts an unrecorded worktree or branch of the
+plan's name, because a stop between the creation and the record leaves exactly that; it refuses a worktree at the
+plan's directory that has another branch checked out (`WorktreeInitTest.worktreeOfAnotherBranchIsRefused`). It has no
+creation marker, so it cannot tell the plan's own branch from one a deleted plan of the same id left behind.
 Source:: link:../specification/filesystem-layout/01-repository-workspace.adoc#worktree-lifecycle[Filesystem Layout § Worktree Lifecycle],
 link:../specification/credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#enrolment-lifecycle-release[Credentials & Enrolment § Enrolment, Lifecycle Gate & Release]
 (unenrolment and re-enrolment of the same `project_id`),

@@ -113,6 +113,11 @@ import de.planmarshall.core.id.RoleName;
  *                           ({@link #reachedBehindOutlineGate()}), and it is never taken back, so a plan that a
  *                           {@code revise} of the outline review returned to its authoring state still says so.
  *                           The codec writes the member only for such a returned plan, where no other member says it
+ * @param worktreePath       the canonical absolute path of the plan's worktree root, set in the transaction that
+ *                           records the worktree's creation and {@code null} again in the one that records its
+ *                           removal; plan scopes only, {@code null} otherwise and while the plan has no worktree
+ * @param remediationCause   the cause of the remediation in flight, which the routers of Phase 5 read; plan scopes
+ *                           only, {@code null} otherwise and while no remediation is in flight
  * @since 0.1
  */
 @With
@@ -154,7 +159,9 @@ long watchRestarts,
 List<ReplanRecord> replans,
 List<FollowUpRecord> followUps,
 @Nullable QueuedRevision queuedRevision,
-boolean outlineGatePassed) {
+boolean outlineGatePassed,
+@Nullable String worktreePath,
+@Nullable RemediationCause remediationCause) {
 
     /** The phases of a plan whose outline gate has not passed yet, unless another member says otherwise. */
     private static final Set<String> PHASES_UP_TO_THE_OUTLINE_GATE = Set.of("phase-1-init", "phase-2-refine",
@@ -309,8 +316,24 @@ boolean outlineGatePassed) {
         followUps = followUps == null ? List.of() : List.copyOf(followUps);
         requireReplanning(scopeType, replanPending, replans, followUps);
         requirePlanOnlyQueue(scopeType, queuedRevision);
+        requirePlanOnlyWorktree(scopeType, worktreePath, remediationCause);
         outlineGatePassed = latchedOutlineGate(scopeType, outlineGatePassed,
                 behindOutlineGate(phase, state, callStack, outlineLoopBacks, outlineReviewRevisions));
+    }
+
+    private static void requirePlanOnlyWorktree(JournalScopeType scopeType, @Nullable String worktreePath,
+            @Nullable RemediationCause remediationCause) {
+        if (worktreePath != null) {
+            requireNonBlank(worktreePath, "worktree_path");
+        }
+        if (scopeType != JournalScopeType.PLAN && worktreePath != null) {
+            throw new IllegalArgumentException(
+                    "'worktree_path' is kept for the plan scope only: " + scopeType.wireName());
+        }
+        if (scopeType != JournalScopeType.PLAN && remediationCause != null) {
+            throw new IllegalArgumentException(
+                    "'remediation_cause' is kept for the plan scope only: " + scopeType.wireName());
+        }
     }
 
     private static void requirePlanOnlyQueue(JournalScopeType scopeType, @Nullable QueuedRevision queuedRevision) {

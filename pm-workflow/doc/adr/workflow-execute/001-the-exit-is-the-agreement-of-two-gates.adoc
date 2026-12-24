@@ -1,0 +1,62 @@
+= ADR workflow-execute 001: The Exit of Phase 5 Is the Agreement of Two Gates
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The execute phase ends at `execute.exit-barrier`. The specification names two gates there: every task is terminal and
+the tree is clean, and the evidence of the verify sweep covers the tree that has the working-tree hash now. The
+freshness derivation lives in `core.build` and belongs to another work package, the status of the tree is read
+through a port whose adapter is the assembly's, and either read can fail. A barrier that treats a failed read as "no
+objection" ends the phase without evidence. A plan whose infeasible task no re-planning answered ended complete with
+the part undone, because the barrier counted `infeasible` as terminal (landing of PLAN-CL-104, M1).
+
+== Decision
+
+`ExitBarrier.evaluate` reads both gates before it acts on either and returns one `Result` with every reason. `pass` is
+returned only when both gates were read and both agree; it is the last route of a fixed order, never a default.
+
+. A gate that cannot be read is `guard_indeterminate`, whichever gate it is: a failed status read of the tree, a
+  working-tree hash that is not measured, a verdict `undecidable` without a reason, and a stale reason no sweep clears.
+  The order is fixed: an unreadable status of the tree comes first, then a dirty tree, then an unreadable freshness
+  gate. A dirty tree is no pass either, and its commit changes the tree the freshness is asked for.
+. The freshness verdict enters through the port `FreshnessVerdictSource`, declared in `workflow.execute`. The package
+  compiles against no type of `core.build`.
+. A working-tree hash that moved after the sweep is `stale`, also when the source has fresh evidence for the new tree:
+  the sweep did not build that tree. The source is asked all the same and keeps its own reason where its evidence does
+  not cover the tree: a gate that cannot be read stays `guard_indeterminate`, and a failed latest build stays
+  `last_build_failed` and is never reported as `tree_modified_since_build`.
+. An infeasible task is terminal for the count and not for the pass: one that no re-planning has answered
+  (`WorkflowStatus.answeredInfeasibleTasks()`) routes `none_runnable`, also when no task is open.
+. Open tasks that wait behind an answered infeasible task are refused as `guard_indeterminate` with the tasks named,
+  because that case raises no trigger at `execute.replan` and must not loop there.
+
+== Alternatives Considered
+
+* *Route by the first failing gate and skip the other read.* Not taken: the specification asks for one diagnostics
+  payload with every reason, and a dirty tree hid a stale verdict from the operator.
+* *Read `core.build`'s `FreshnessGate` directly.* Not taken: the specification of this work package forbids a compile
+  edge to that derivation, and the adapter has to hand in the working-tree hash of the real tree anyway.
+* *Route the answered-task case `none_runnable` as well.* Not taken: `ReplanTriggers` raises no trigger for an
+  answered task, so the plan would enter `execute.replan` without a trigger.
+
+== Consequences
+
+A new reason a gate can fail with needs its place in the order, and a reason no sweep clears is added to
+`ExitBarrier.UNCLEARABLE`, or it loops through the verify sweep. The caller raises the condition `guard_indeterminate`
+on the state for that route and enqueues no build. The route of the answered-task case is a decision of this record
+that the State Catalogue does not name; it uses the existing condition and adds no exit.
+
+== Source
+
+Work package PLAN-CL-83 (deliverable 5). Specification:
+link:../../../../doc/specification/state-catalogue/03-plan-phases-4-5-land.adoc#state-execute.exit-barrier[State Catalogue § `execute.exit-barrier`],
+link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_phase_5_exit_barrier_dual_freshness_pending_tasks_gates[Phase Workflows § Phase 5 Exit Barrier].
+Developer documentation: link:../../developer/workflow-execute.adoc#_the_exit_barrier[Execute Phase Developer Guide § The Exit Barrier].

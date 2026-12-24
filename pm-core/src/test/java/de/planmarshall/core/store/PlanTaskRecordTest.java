@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -101,6 +102,7 @@ class PlanTaskRecordTest {
                 .predictedCostTokens(60_000L)
                 .predictedCostBasis(PredictedCostBasis.UNCALIBRATED)
                 .envelopeId("envelope-1")
+                .declaredPaths(List.of(path(), path()))
                 .verification(Verification.builder()
                         .commands(List.of(title()))
                         .criteria(List.of(title()))
@@ -131,7 +133,7 @@ class PlanTaskRecordTest {
             assertAll("The full record",
                     () -> assertTrue(violations.isEmpty(), "The written record passes its schema"),
                     () -> assertEquals(planTask, readBack, "The record round-trips through the codec"),
-                    () -> assertEquals(17, SchemaParity.members(document).size(),
+                    () -> assertEquals(18, SchemaParity.members(document).size(),
                             "The full record writes every schema member"),
                     () -> assertEquals(
                             SchemaParity.properties(schemaObject).stream()
@@ -153,6 +155,53 @@ class PlanTaskRecordTest {
                     () -> assertTrue(violations.isEmpty(), "The minimal record passes its schema"),
                     () -> assertEquals(planTask, PlanTaskCodec.read(FILE, document),
                             "The minimal record round-trips"));
+        }
+
+        @Test
+        @DisplayName("a record written before declared_paths existed decodes and reads as its target_files")
+        void recordWithoutDeclaredPathsReadsAsItsTargetFiles() {
+            var written = base("TASK-007", "D2", Status.PENDING).build();
+            var document = PlanTaskCodec.write(written);
+
+            var readBack = PlanTaskCodec.read(FILE, document);
+
+            assertAll("The record without the member",
+                    () -> assertFalse(new String(document, StandardCharsets.UTF_8).contains("declared_paths"),
+                            "An absent member is not written"),
+                    () -> assertNull(readBack.declaredPaths(), "The decoded record carries no member"),
+                    () -> assertEquals(written.targetFiles(), readBack.declaredOrTargetFiles(),
+                            "The record reads as its target files"),
+                    () -> assertEquals(written.targetFiles(), readBack.derivationPaths(),
+                            "The derivation paths are the target files"));
+        }
+
+        @Test
+        @DisplayName("the round trip keeps declared_paths, and a description's target files are added after them")
+        void roundTripKeepsDeclaredPaths() {
+            var declared = List.of(path(), path());
+            var submitted = path();
+            var described = base("TASK-007", "D2", Status.PENDING).declaredPaths(declared)
+                    .targetFiles(List.of(declared.getFirst(), submitted)).build();
+
+            var readBack = PlanTaskCodec.read(FILE, PlanTaskCodec.write(described));
+
+            assertAll("The declared paths",
+                    () -> assertEquals(declared, readBack.declaredPaths(), "The round trip keeps the member"),
+                    () -> assertEquals(List.of(declared.getFirst(), declared.getLast(), submitted),
+                            readBack.derivationPaths(), "Declared paths lead, each path once"));
+        }
+
+        @Test
+        @DisplayName("a criterion of blanks counts as a missing criterion")
+        void blankCriterionCountsAsMissing() {
+            var blank = base("TASK-007", "D2", Status.PENDING).verification(Verification.builder()
+                    .commands(List.of(title())).criteria(List.of("  ", "\t")).manual(false).build()).build();
+            var stated = base("TASK-007", "D2", Status.PENDING).verification(Verification.builder()
+                    .commands(List.of(title())).criteria(List.of(" ", title())).manual(false).build()).build();
+
+            assertAll("The criterion of blanks",
+                    () -> assertTrue(blank.lacksRequiredCriterion(), "Blank criteria state no criterion"),
+                    () -> assertFalse(stated.lacksRequiredCriterion(), "One stated criterion is enough"));
         }
 
         @Test

@@ -30,8 +30,11 @@ import de.planmarshall.core.store.ChangeLedgerRecord;
  * chain-tail commit and the remediation commits made for it, over the build map, by the rules of the end-of-phase
  * sweep ({@link VerificationScope}). The declared {@code deliverables[].module} plays no part: the function does not
  * take it. A deliverable whose entries changed no path, which a read-only deliverable ending {@code clean} is, and a
- * deliverable none of whose paths a module claims, builds nothing: the state ends {@value #SUCCEEDED} with the empty
- * scope recorded.
+ * deliverable whose paths are all build-neutral, builds nothing: the state ends {@value #SUCCEEDED} with the empty
+ * scope recorded. A changed path that no route claims never ends so: the modules of the claimed paths are still built,
+ * the path is named in the decision, and the state ends {@value #INDETERMINATE} whatever the build answers, because a
+ * change nobody can build is not built. Deleted and renamed paths the caller cannot read end the same way, and a build
+ * map that is absent or invalid ends {@value #REFUSED} with the map's reason.
  *
  * @since 0.1
  */
@@ -42,13 +45,25 @@ public class DeliverableBuildScope {
     public static final String SUCCEEDED = "succeeded";
 
     /**
+     * The end of the state when a changed path is left that no route claims, or the deleted and renamed paths are not
+     * known.
+     */
+    public static final String INDETERMINATE = "indeterminate";
+
+    /** The end of the state when the build map is absent or invalid. */
+    public static final String REFUSED = "refused";
+
+    /**
      * The build scope of a deliverable.
      *
      * @param deliverableId the deliverable, {@code D<n>}
      * @param changedPaths  the paths of its change entries, sorted
      * @param decision      the scope decision over those paths
-     * @param endState      {@value DeliverableBuildScope#SUCCEEDED} when no build runs; {@code null} when the state
-     *                      runs the build and ends with its fate
+     * @param endState      {@value DeliverableBuildScope#SUCCEEDED} when no build runs and nothing is left unbuilt;
+     *                      {@value DeliverableBuildScope#INDETERMINATE} or {@value DeliverableBuildScope#REFUSED}
+     *                      when the scope cannot say that the change is built, which no fate of a build of the claimed
+     *                      modules turns into {@code succeeded}; {@code null} when the state runs the build and ends
+     *                      with its fate
      * @since 0.1
      */
     @Builder
@@ -64,9 +79,15 @@ public class DeliverableBuildScope {
             Objects.requireNonNull(decision, "decision");
         }
 
-        /** @return whether the deliverable runs no build */
+        /** @return whether the deliverable runs no build and leaves nothing unbuilt */
         public boolean buildsNothing() {
             return decision.buildsNothing();
+        }
+
+        /** @return whether a build of the scoped modules, or of the whole tree, runs */
+        public boolean runsBuild() {
+            return decision.kind() == VerificationScope.Kind.WHOLE_TREE
+                    || decision.kind() == VerificationScope.Kind.MODULES && !decision.modules().isEmpty();
         }
     }
 
@@ -77,17 +98,16 @@ public class DeliverableBuildScope {
      * @param ledger         the rows of the plan's change ledger; only the {@code change} rows of the deliverable
      *                       are read
      * @param relocatedPaths the paths the commits of this deliverable deleted or renamed, both sides of a rename; a
-     *                       side its change rows do not name counts too. Not read for a deliverable without a
-     *                       change entry
+     *                       side its change rows do not name counts too. {@code null} when the caller cannot read
+     *                       them: they are then unknown, not none. Not read for a deliverable without a change entry
      * @param routing        the routes of the build map
      * @return the scope, with the end {@value #SUCCEEDED} when it is empty
-     * @throws NullPointerException if an argument or an element is {@code null}
+     * @throws NullPointerException if the deliverable, the ledger, the routing or an element is {@code null}
      */
-    public static Scope of(String deliverableId, List<ChangeLedgerRecord> ledger, Collection<String> relocatedPaths,
-            BuildMapRouting routing) {
+    public static Scope of(String deliverableId, List<ChangeLedgerRecord> ledger,
+            @Nullable Collection<String> relocatedPaths, BuildMapRouting routing) {
         Objects.requireNonNull(deliverableId, "deliverableId");
         Objects.requireNonNull(ledger, "ledger");
-        Objects.requireNonNull(relocatedPaths, "relocatedPaths");
         var changed = new TreeSet<String>();
         for (var row : ledger) {
             Objects.requireNonNull(row, "row");
@@ -95,12 +115,38 @@ public class DeliverableBuildScope {
                 changed.addAll(row.changedPaths());
             }
         }
-        var decision = VerificationScope.of(changed, changed.isEmpty() ? List.of() : relocatedPaths, routing);
+        var decision = decide(changed, relocatedPaths, routing);
         return Scope.builder()
                 .deliverableId(deliverableId)
                 .changedPaths(new ArrayList<>(changed))
                 .decision(decision)
-                .endState(decision.buildsNothing() ? SUCCEEDED : null)
+                .endState(endOf(decision))
                 .build();
+    }
+
+    private static VerificationScope.Decision decide(TreeSet<String> changed,
+            @Nullable Collection<String> relocatedPaths, BuildMapRouting routing) {
+        if (changed.isEmpty()) {
+            return VerificationScope.of(changed, List.of(), routing);
+        }
+        if (relocatedPaths == null) {
+            return VerificationScope.Decision.builder().kind(VerificationScope.Kind.INDETERMINATE).modules(List.of())
+                    .noModule(List.of()).unclaimed(List.of()).widenedBy(List.of())
+                    .reason("the deleted and renamed paths of the deliverable's commits are not known").build();
+        }
+        return VerificationScope.of(changed, relocatedPaths, routing);
+    }
+
+    private static @Nullable String endOf(VerificationScope.Decision decision) {
+        return switch (decision.kind()) {
+            case REFUSED -> REFUSED;
+            case INDETERMINATE -> INDETERMINATE;
+            case MODULES, WHOLE_TREE -> {
+                if (decision.leavesUnclaimed()) {
+                    yield INDETERMINATE;
+                }
+                yield decision.buildsNothing() ? SUCCEEDED : null;
+            }
+        };
     }
 }

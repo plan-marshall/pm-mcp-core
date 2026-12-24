@@ -199,6 +199,47 @@ class WorkflowStatusCodecTest {
     }
 
     @Test
+    @DisplayName("worktree_path and remediation_cause are typed members, not retained, and are written back")
+    void worktreePathAndRemediationCauseAreTyped() {
+        var path = "/" + Generators.letterStrings(4, 12).next() + "/.marshall/local/worktrees/workflow-engine";
+        // deliverable is one of the schema's closed remediation causes
+        var document = DOCUMENT.replaceFirst("\\{", "{\"worktree_path\":\"" + path
+                + "\",\"remediation_cause\":\"deliverable\",");
+
+        var status = read(document);
+        var text = written(status);
+
+        assertAll("The typed members",
+                () -> assertFalse(status.retained().containsKey("worktree_path"),
+                        "worktree_path is no retained member"),
+                () -> assertFalse(status.retained().containsKey("remediation_cause"),
+                        "remediation_cause is no retained member"),
+                () -> assertTrue(text.contains("\"worktree_path\":\"" + path + "\""),
+                        "the worktree path is written back"),
+                () -> assertTrue(text.contains("\"remediation_cause\":\"deliverable\""),
+                        "the remediation cause is written back"));
+    }
+
+    @Test
+    @DisplayName("a remediation_cause outside the closed set, a worktree_path that is no string and either off a plan are refused")
+    void worktreePathAndRemediationCauseAreReadStrictly() {
+        var unknownCause = DOCUMENT.replaceFirst("\\{", "{\"remediation_cause\":\"elsewhere\",");
+        var numericPath = DOCUMENT.replaceFirst("\\{", "{\"worktree_path\":7,");
+        var workspacePath = WORKSPACE.replaceFirst("\\{", "{\"worktree_path\":\"/tmp/tree\",");
+        var workspaceCause = WORKSPACE.replaceFirst("\\{", "{\"remediation_cause\":\"sweep\",");
+
+        assertAll("The strict read",
+                () -> assertThrows(StoreRefusal.class, () -> read(unknownCause),
+                        "a cause outside the closed set is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> read(numericPath),
+                        "a worktree path that is no string is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> read(workspacePath),
+                        "a workspace carrying worktree_path is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> read(workspaceCause),
+                        "a workspace carrying remediation_cause is refused"));
+    }
+
+    @Test
     @DisplayName("a malformed steps document is refused strictly")
     void malformedStepsRefused() {
         var unknownMember = DOCUMENT.replace(

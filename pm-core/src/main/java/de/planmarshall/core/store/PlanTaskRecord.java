@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +57,11 @@ import org.jspecify.annotations.Nullable;
  * {@link VerificationState}, {@code passed} when the re-run passed and {@code unverified} when its profile needs no
  * verification command and it declares none, and in {@code own_calls} the own calls its accepting transaction recorded,
  * each with the identifier of its decision-log record.
+ * <p>
+ * The member {@code declared_paths} holds the paths the task derivation declared for the task (PM-PHASE-4). The
+ * derivation writes it and no description or revision changes it, while {@code target_files} is replaced by each of
+ * them; the derivations that follow read both ({@link #derivationPaths()}). A record written before the member
+ * existed carries none and reads as its {@code target_files}.
  *
  * @since 0.1
  */
@@ -65,7 +71,8 @@ List<String> dependsOn, List<String> derivationDependsOn, @Nullable Disposition 
 @Nullable CostSize costSize, @Nullable Long predictedCostTokens, @Nullable PredictedCostBasis predictedCostBasis,
 @Nullable String envelopeId, List<String> skills, List<String> targetFiles, @Nullable Verification verification,
 List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
-@Nullable VerificationState verificationState, @Nullable List<OwnCall.Recorded> ownCalls) {
+@Nullable VerificationState verificationState, @Nullable List<OwnCall.Recorded> ownCalls,
+@Nullable List<String> declaredPaths) {
 
     /** The refusal detail of an implementing or testing task that carries no criterion. */
     public static final String VERIFICATION_CRITERION_MISSING = "verification_criterion_missing";
@@ -459,6 +466,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         requireEnvelopeAndCost(envelopeId, predictedCostTokens);
         skills = List.copyOf(skills);
         targetFiles = List.copyOf(targetFiles);
+        declaredPaths = declaredPaths == null ? null : List.copyOf(declaredPaths);
         steps = List.copyOf(steps);
         if (steps.isEmpty()) {
             throw new IllegalArgumentException("A plan task carries at least one step");
@@ -771,6 +779,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
     /**
      * Whether the record lacks the criterion its profile requires (Store Schemas § Task Record: a task of profile
      * {@code implementation}, {@code module_testing} or {@code integration_testing} requires at least one criterion).
+     * A criterion of blanks states nothing and counts as missing.
      * The record itself stays constructible without one, because a stored record is read back as it was written; the
      * derivation, the amendment of a task and the Q-Gate of the plan ask this and refuse or flag the task. A task that
      * ended {@code removed} or {@code infeasible} lacks nothing: it is never worked, and a stored task without a
@@ -783,7 +792,30 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         var requires = status != Status.REMOVED && status != Status.INFEASIBLE
                 && (profile == Profile.IMPLEMENTATION || profile == Profile.MODULE_TESTING
                 || profile == Profile.INTEGRATION_TESTING);
-        return requires && (verification == null || verification.criteria().isEmpty());
+        return requires && (verification == null || verification.criteria().stream().allMatch(String::isBlank));
+    }
+
+    /**
+     * The paths the task derivation declared for the task. A record without the member reads as its
+     * {@code target_files}, which were the declared paths until a description replaced them.
+     *
+     * @return the declared paths, never {@code null}
+     */
+    public List<String> declaredOrTargetFiles() {
+        List<String> declared = declaredPaths;
+        return declared == null ? targetFiles : declared;
+    }
+
+    /**
+     * The paths a derivation after the task derivation reads: the declared paths followed by the target files a
+     * description or revision added, each path once.
+     *
+     * @return the declared paths plus the target files, in that order
+     */
+    public List<String> derivationPaths() {
+        var paths = new LinkedHashSet<>(declaredOrTargetFiles());
+        paths.addAll(targetFiles);
+        return List.copyOf(paths);
     }
 
     /** @return the snapshot taken when the task ended; empty while it has not ended */

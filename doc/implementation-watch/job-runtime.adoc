@@ -80,6 +80,10 @@ asserts it, and a relay or harness started inside the worktree does not affect i
 working directory).
 Fixture:: forked finalize agent with its working directory inside `.plan/local/worktrees/<plan_id>/` (lesson
 `2026-09-20-08-010`).
+Remaining:: The whole guard is open and owed to `plan-marshall-mcp`: the working directory of a removal is the
+adapter's and the job spec's. The port `core.spi.PlanWorktrees` removes only the job-private worktree of the
+bisection, by its name; that the removal never uses force is the port's contract, which only its adapter can show. The
+port has no operation that removes a plan's worktree.
 Source:: plan-marshall process-compliance PLAN-13 D3.
 
 [#PM-WATCH-JOB-5]

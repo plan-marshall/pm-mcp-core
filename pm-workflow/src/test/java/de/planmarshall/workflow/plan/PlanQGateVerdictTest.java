@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -291,9 +293,35 @@ class PlanQGateVerdictTest {
                         "The flag is a non-blocking finding"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {VerificationDerivation.Refused.BUILD_MAP_UNSEEDED,
+            VerificationDerivation.Refused.BUILD_MAP_INVALID})
+    @DisplayName("answers precondition_unmet with the refusal as its reason and returns no finding")
+    void buildMapRefusalStopsThePlan(String refusal) {
+        VerificationDerivation refusing = createMock(VerificationDerivation.class);
+        expect(refusing.derive(EasyMock.anyObject())).andReturn(new VerificationDerivation.Refused(refusal))
+                .anyTimes();
+        replay(refusing);
+        var uncovered = Verification.builder().commands(List.of()).criteria(List.of()).manual(false).build();
+        var bundle = List.of(task("TASK-001", List.of(), uncovered),
+                task("TASK-002", List.of("TASK-001"), covered()));
+
+        var result = PlanQGateVerdict.evaluate(bundle, List.of(finding(true, Resolution.PENDING)), refusing);
+
+        assertAll("The build map refusal",
+                () -> assertEquals(PlanQGateVerdict.PRECONDITION_UNMET, result.verdict(),
+                        "A refusing build map is its own outcome"),
+                () -> assertTrue(result.preconditionUnmet(), "The result says the plan stops"),
+                () -> assertEquals(refusal, result.reason(), "The reason is the build map's refusal"),
+                () -> assertTrue(result.mechanicalFindings().isEmpty(),
+                        "No finding is returned for a remediation to answer"),
+                () -> assertEquals("build_map", PlanQGateVerdict.SETUP_ASPECT_BUILD_MAP,
+                        "The repairing setup aspect is build_map"));
+    }
+
     @Test
-    @DisplayName("blocks once when the build map refuses the second derivation")
-    void blocksOnBuildMapRefusal() {
+    @DisplayName("answers precondition_unmet with build_map_unseeded, files nothing, and is clean once the map is seeded")
+    void buildMapRefusalIsItsOwnOutcome() {
         VerificationDerivation refusing = createMock(VerificationDerivation.class);
         expect(refusing.derive(EasyMock.anyObject()))
                 .andReturn(new VerificationDerivation.Refused(VerificationDerivation.Refused.BUILD_MAP_UNSEEDED))
@@ -301,17 +329,22 @@ class PlanQGateVerdictTest {
         replay(refusing);
         var bundle = List.of(task("TASK-001", List.of(), covered()),
                 task("TASK-002", List.of("TASK-001"), covered()));
+        var appended = new ArrayList<Finding>();
+        var filing = new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, commit(), Instant.EPOCH);
 
-        var result = PlanQGateVerdict.evaluate(bundle, List.of(), refusing);
+        var refused = PlanQGateVerdict.evaluate(bundle, List.of(), refusing, filing, () -> "F-1", appended::add);
+        var seeded = PlanQGateVerdict.evaluate(bundle, List.copyOf(appended), derivation(), filing, () -> "F-2",
+                appended::add);
 
-        assertAll("The build map refusal",
-                () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(), "A refusing build map blocks"),
-                () -> assertEquals(List.of(PlanQGateVerdict.RULE_BUILD_MAP),
-                        result.mechanicalFindings().stream().map(PlanQGateVerdict.MechanicalFinding::ruleId)
-                                .toList(), "The refusal is reported once"),
-                () -> assertTrue(result.mechanicalFindings().getFirst().detail()
-                                .contains(VerificationDerivation.Refused.BUILD_MAP_UNSEEDED),
-                        "The finding names the refusal reason"));
+        // precondition_unmet and build_map_unseeded are the specification's condition and reason
+        assertAll("The refusal of the build map",
+                () -> assertEquals("precondition_unmet", refused.verdict(), "The refusal is its own outcome"),
+                () -> assertEquals("build_map_unseeded", refused.reason(), "The reason is build_map_unseeded"),
+                () -> assertEquals(PlanQGateVerdict.NOT_FILED, refused.filing(), "The filing is not_filed"),
+                () -> assertTrue(appended.isEmpty(), "No finding is filed for a refusal"),
+                () -> assertTrue(refused.filed().isEmpty(), "The result names no filed finding"),
+                () -> assertEquals(PlanQGateVerdict.CLEAN, seeded.verdict(),
+                        "The same tasks are clean once seeded"));
     }
 
     @Test
@@ -364,23 +397,21 @@ class PlanQGateVerdictTest {
     }
 
     @Test
-    @DisplayName("files a finding without a task, the build map refusal, with its detail as the summary")
+    @DisplayName("files a finding without a task, the graph refusal, with its detail as the summary")
     void filesFindingWithoutTask() {
-        VerificationDerivation refusing = createMock(VerificationDerivation.class);
-        expect(refusing.derive(EasyMock.anyObject()))
-                .andReturn(new VerificationDerivation.Refused(VerificationDerivation.Refused.BUILD_MAP_INVALID))
-                .anyTimes();
-        replay(refusing);
+        var cyclic = List.of(task("TASK-001", List.of("TASK-002"), covered()),
+                task("TASK-002", List.of("TASK-001"), covered()));
         var appended = new ArrayList<Finding>();
 
-        PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of(), refusing,
+        var result = PlanQGateVerdict.evaluate(cyclic, List.of(), derivation(),
                 new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, commit(), Instant.EPOCH), () -> "F-1",
                 appended::add);
 
         assertAll("The finding without a task",
-                () -> assertEquals(1, appended.size(), "The refusal is filed once"),
-                () -> assertTrue(appended.getFirst().summary().startsWith("the build map refuses"),
+                () -> assertEquals(1, appended.size(), "The graph refusal is filed once"),
+                () -> assertEquals(result.mechanicalFindings().getFirst().detail(), appended.getFirst().summary(),
                         "The summary is the detail alone"),
+                () -> assertNull(result.reason(), "A blocking verdict carries no reason"),
                 () -> assertEquals("F-1", appended.getFirst().findingId(), "The id is the allocator's id"));
     }
 

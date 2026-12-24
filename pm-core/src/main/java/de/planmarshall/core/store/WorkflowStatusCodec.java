@@ -203,6 +203,8 @@ public class WorkflowStatusCodec {
     private static final String AT = "at";
     private static final String COUNTERS = "counters";
     private static final String AMENDMENTS = "amendments";
+    private static final String WORKTREE_PATH = "worktree_path";
+    private static final String REMEDIATION_CAUSE = "remediation_cause";
     private static final String AMENDMENT_ID_FIELD = "amendment_id";
     private static final String QUESTION_ID = "question_id";
     private static final String TEXT = "text";
@@ -252,11 +254,11 @@ public class WorkflowStatusCodec {
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
             PHASE_ENTERED_AT, PAUSE, "main_sha", "origin", PHASE, OUTCOME, TERMINAL_REASON, INSTANCE_VERSION, "setup_run",
             SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
-            "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
+            WORKTREE_PATH, "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS,
             OUTLINE_REVIEW_REVISIONS, OUTLINE_GATE_PASSED, POLICY_COUNTERS, WAIVER_REQUESTS,
             "gaps", REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION, "settle_trigger", WATCH_RESTARTS, "loop_backs",
-            "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
+            REMEDIATION_CAUSE, "refine_relaunch_count", "outline_relaunch_count", "metadata",
             AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
 
@@ -272,7 +274,7 @@ public class WorkflowStatusCodec {
             OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS,
             WAIVER_REQUESTS, AMENDMENTS, STEPS, WATCH_RESTARTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS,
             PENDING_CONDITION, UPDATED_AT, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION,
-            OUTLINE_GATE_PASSED);
+            OUTLINE_GATE_PASSED, WORKTREE_PATH, REMEDIATION_CAUSE);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -361,6 +363,8 @@ public class WorkflowStatusCodec {
             case OUTCOME -> writeNullableString(generator, member,
                     status.outcome() == null ? null : status.outcome().wireName());
             case SETUP_ASPECT -> writeNullableString(generator, member, status.setupAspect());
+            case WORKTREE_PATH -> writePresentString(generator, member, status.worktreePath());
+            case REMEDIATION_CAUSE -> writeRemediationCause(generator, member, status.remediationCause());
             case PHASE -> generator.writeStringField(member, status.phase());
             case STATE -> generator.writeStringField(member, status.state());
             case CALL_STACK -> writeCallStack(generator, status.callStack());
@@ -1037,6 +1041,32 @@ public class WorkflowStatusCodec {
         }
     }
 
+    /** Writes a member whose absence and whose {@code null} read alike only when it holds a value. */
+    private static void writePresentString(JsonGenerator generator, String field, @Nullable String value)
+            throws IOException {
+        if (value != null) {
+            generator.writeStringField(field, value);
+        }
+    }
+
+    private static void writeRemediationCause(JsonGenerator generator, String field,
+            @Nullable RemediationCause cause) throws IOException {
+        if (cause != null) {
+            generator.writeStringField(field, cause.wireName());
+        }
+    }
+
+    private static Optional<RemediationCause> readRemediationCause(JsonParser parser, String field)
+            throws IOException {
+        var named = nullableString(parser, field).orElse(null);
+        if (named == null) {
+            return Optional.empty();
+        }
+        return Optional.of(RemediationCause.fromWireName(named).orElseThrow(() -> unreadable(
+                "'remediation_cause' is one of %s: %s".formatted(Arrays.stream(RemediationCause.values())
+                        .map(RemediationCause::wireName).toList(), named))));
+    }
+
     // one case per schema member, in schema order, by design (the pattern of the sibling codecs)
     @SuppressWarnings({"java:S3776", "java:S1479"})
     private static WorkflowStatus readDocument(JsonParser parser, byte[] document) throws IOException {
@@ -1063,6 +1093,8 @@ public class WorkflowStatusCodec {
                     case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
                     case OUTCOME -> status.outcome(readOutcome(parser, field).orElse(null));
                     case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
+                    case WORKTREE_PATH -> status.worktreePath(nullableString(parser, field).orElse(null));
+                    case REMEDIATION_CAUSE -> status.remediationCause(readRemediationCause(parser, field).orElse(null));
                     case PHASE -> status.phase(string(parser, field));
                     case STATE -> status.state(string(parser, field));
                     case CALL_STACK -> status.callStack(

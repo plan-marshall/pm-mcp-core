@@ -174,6 +174,26 @@ link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_resolver_and_the_
 link:../pm-core/doc/adr/core-store/128-the-epic-ledger-resolver-confines-every-path-and-creates-the-ledger-directory.adoc[ADR core-store/128],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/015-the-shared-epic-worktree-is-ensured-and-never-removed-by-an-operation.adoc[ADR provider-git-primitive/015]
 
+Implementation (PLAN-CL-83 deliverable 1: the worktree initialisation of a plan as a decision over the port
+`PlanWorktrees` — the worktree and the typed status member `worktree_path` reconciled by the next run after a stop at
+either point,
+an unrecorded worktree adopted, a deleted one created again from the plan's branch, never a second branch — and the
+typed members `worktree_path` and `remediation_cause` of the status. Not implemented here: the adapter of the port
+over the git provider and the state's unit and routes, which are the assembly's (`doc/plans/owed-outside.adoc`)):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/WorktreeInit.java[WorktreeInit],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/PlanWorktrees.java[PlanWorktrees],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/RemediationCause.java[RemediationCause]
+
+Verified by (PLAN-CL-83): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/WorktreeInitTest.java[WorktreeInitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/PlanWorktreesTest.java[PlanWorktreesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest]
+
+Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_worktree_initialisation[Execute Phase Developer Guide § The Worktree Initialisation],
+link:../pm-core/doc/developer/core-spi.adoc#_the_plan_worktree_port[Service Provider Interfaces § The Plan Worktree Port],
+link:../pm-core/doc/developer/core-store.adoc#_the_worktree_path_and_the_remediation_cause[Scope Stores Developer Guide § The Worktree Path and the Remediation Cause]
+
 [#PM-ARCH-6]
 === PM-ARCH-6: Filesystem State Persistence & Cache-Only Process Memory
 
@@ -892,6 +912,28 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanCountersTest
 
 Documentation (PLAN-CL-43): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_budget[Workflow Engine Developer Guide § The Budget, Its Renewal and the Conservative Fallback],
 link:../pm-workflow/doc/adr/workflow-engine/035-a-trigger-is-raised-once-per-evidence-by-its-key.adoc[ADR workflow-engine/035]
+
+Implementation (PLAN-CL-83 deliverables 2 to 4: the decisions that lead into a build remediation, over handed-in
+values and ports — the four fates of the per-deliverable build, the build row of a job that did not succeed handed in
+where the ledger lacks it, a failed build under a baseline-red proof of its tree passed, and the cause `deliverable`; the
+verdict of the verify sweep with its four exits, a constituent without a verdict charged as red, the baseline-red
+proof through a port with the recorded row as fallback; and the localising bisection in a job-private detached
+worktree within its build cap, a probe red only by a failure fingerprint of the sweep, settling the fact
+`sweep_culprit`. Not implemented here: the builds themselves, the
+mapping of the bisection's arguments into the build job, the adapters and the routes, which are the assembly's
+(`doc/plans/owed-outside.adoc`)):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/DeliverableBuildFate.java[DeliverableBuildFate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/VerifySweepVerdict.java[VerifySweepVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/BaselineRedSource.java[BaselineRedSource],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/LocaliseSweep.java[LocaliseSweep]
+
+Verified by (PLAN-CL-83): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/DeliverableBuildFateTest.java[DeliverableBuildFateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/VerifySweepVerdictTest.java[VerifySweepVerdictTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/LocaliseSweepTest.java[LocaliseSweepTest]
+
+Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_fates_of_the_deliverable_build[Execute Phase Developer Guide § The Fates of the Deliverable Build],
+link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_verdict_of_the_verify_sweep[Execute Phase Developer Guide § The Verdict of the Verify Sweep],
+link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_localising_bisection[Execute Phase Developer Guide § The Localising Bisection]
 
 [#PM-WF-8]
 === PM-WF-8: Asynchronous Job Links & Wait Transitions
@@ -2674,6 +2716,19 @@ Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_realize
 Plan Developer Guide § The Realized Composition and the Verification Scope],
 link:../pm-workflow/doc/adr/workflow-plan/042-the-scope-of-a-verification-follows-the-realized-footprint.adoc[ADR workflow-plan/042]
 
+Implementation (PLAN-CL-83 deliverable 2: the chain-tail commit as a pure decision over the handed-in end of the
+call of `git.commit_and_push` — the link arguments of both call sites, the result `{commit?, pushed, clean, landed}`,
+the two ledger rows of a commit, both with its paths, its origin and the hash of the tree it was made on, written in
+one append, and a server step-out returned as `stepped_out` with its
+cause. Not implemented here: the call of the operation and the route to `hand_back`, which are the assembly's):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/ChainTailCommit.java[ChainTailCommit],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedger.java[ChangeLedger]
+
+Verified by (PLAN-CL-83): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/ChainTailCommitTest.java[ChainTailCommitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerTest.java[ChangeLedgerTest]
+
+Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_chain_tail_commit[Execute Phase Developer Guide § The Chain-Tail Commit]
+
 [#PM-WF-17]
 === PM-WF-17: Dynamic Re-Planning of a Running Plan
 
@@ -2813,6 +2868,20 @@ successor of an infeasible task and its repointed dependent)
 
 Documentation (PLAN-CL-104): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
 link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038] (the amendment of 2026-12-23)
+
+Implementation (PLAN-CL-83 deliverable 5: the exit barrier of the execute phase as the agreement of two gates read
+together — an infeasible task no re-planning has answered routes `none_runnable` also when no task is open, so the
+trigger is raised once more after a landed wait; open tasks behind an answered one are refused with the tasks named;
+a gate that cannot be read is never a pass. Not implemented here: the state's unit, the routes and the adapters of
+the two ports, which are the assembly's):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/ExitBarrier.java[ExitBarrier],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/FreshnessVerdictSource.java[FreshnessVerdictSource]
+
+Verified by (PLAN-CL-83): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/ExitBarrierTest.java[ExitBarrierTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanInfeasibleAnswerTest.java[ReplanInfeasibleAnswerTest]
+
+Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_exit_barrier[Execute Phase Developer Guide § The Exit Barrier],
+link:../pm-workflow/doc/adr/workflow-execute/001-the-exit-is-the-agreement-of-two-gates.adoc[ADR workflow-execute/001]
 
 Implementation (PLAN-CL-12: the staging of a re-plan's follow-up in the plan's epic, as one queue row with `follow_up`
 set and the next `position`, under the epic lock and the staging check; a follow-up that fails a check stays the

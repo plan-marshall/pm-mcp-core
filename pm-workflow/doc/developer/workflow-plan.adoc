@@ -976,7 +976,7 @@ The same submission then runs `verifyAndPack`
 (link:../adr/workflow-plan/045-describe-tasks-derives-again-and-packs-from-handed-in-values.adoc[ADR 045]):
 
 * *The second `derive-verification`.* For every task the `VerificationDerivation` port is asked again, over the task's
-  declared paths (the `target_files` the derivation gave it) plus the submitted `target_files`. The task's commands
+  declared paths (the record's `declared_paths`, which the derivation wrote) plus the submitted `target_files`. The task's commands
   become the newly derived ones followed by its own commands the derivation does not repeat, so the deliverable's
   declared command stays and a command for an added path is added. A path the port returns `unverified` is carried in
   `Described.unverified()` per task and never dropped. A build map that refuses the derivation refuses the submission
@@ -992,9 +992,12 @@ The same submission then runs `verifyAndPack`
   `pm-workflow` reads no `local-config.json`, no role artifact and no harness profile
   (link:workflow-envelope.adoc[Task Envelopes Developer Guide]).
 
-Not built here: the composition of the instance version of the event `plan`. The existing composer takes a
-`CompositionRequest` without the task list, and no plan owns the change of `PlanInstanceComposer` that would take it
-(named in link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).
+Not called here: the composition of the instance version of the event `plan`. The composer has it:
+`PlanFacts.tasks` carries the task ids and `PlanInstanceComposer.compose` takes a request of
+`CompositionEvent.PLAN`, whose version names the facts with those ids by digest
+(`PlanInstanceComposerTest.planEventHoldsTheDescribedTasks`). The caller of the description submission, the
+assembly, composes the event with the ids of the tasks `Described` returns
+(link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).
 
 `TaskRevision.revise(tasks, revision, taskFindings, table, verification)` offers `revise:TASK-NNN` only for a task
 carrying a blocking finding whose resolution is `pending`, applies the description validation of `describe`
@@ -1007,7 +1010,8 @@ planning re-derives its verification scope; `Done.unverified()` carries the unve
 budget.
 
 `PlanQGateVerdict` runs the mechanical checks of `plan.qgate` and decides `clean` or `blocking` from the persisted
-blocking pending findings and the blocking mechanical findings
+blocking pending findings and the blocking mechanical findings, or answers `precondition_unmet` when the build map
+refuses the second derivation
 (link:../adr/workflow-plan/044-the-q-gate-files-its-mechanical-findings-through-a-filer.adoc[ADR 044]):
 
 [cols="2,3,1"]
@@ -1023,17 +1027,20 @@ blocking pending findings and the blocking mechanical findings
 |yes
 
 |`qgate.unverified-paths`
-|Target files of a task that the second derivation returns `unverified`.
-|only when none of the task's files derives a command
-
-|`qgate.build-map`
-|A build map that refuses the second derivation; reported once.
-|yes
+|Declared paths or target files of a task that the second derivation returns `unverified`.
+|only when none of the task's paths derives a command
 
 |`qgate.dependency-graph`
 |A refusal of `TaskGraphValidator`.
 |yes
 |===
+
+A build map that refuses the second derivation (`build_map_unseeded`, `build_map_invalid`) is no finding. No model
+can answer it, so it is never routed to a remediation: the `Result` carries the verdict `precondition_unmet` with the
+refusal as its `reason` and no mechanical finding, and the filing overload files nothing for it. The caller stops the
+plan in the condition `precondition_unmet` with that reason and the setup aspect `build_map`
+(`SETUP_ASPECT_BUILD_MAP`) in its facts. Because nothing is filed, no pending finding keeps the gate closed: the same
+tasks are `clean` at the next evaluation over a seeded map.
 
 `evaluate(tasks, findings)` runs the checks that read the bundle alone (coverage, criterion, graph); the guards of a
 re-planning revision use it for the tasks they create, because they hold no build map.
@@ -1046,11 +1053,15 @@ propagates. One evaluation files each of its findings once, and a blocking filed
 from the persisted list until the remediation of the round resolves it. A task that is `removed` or `infeasible` is
 read by no per-task check (command, criterion, second derivation); the graph check still reads it.
 
-The declared paths of a deliverable reach the second derivation once, at `describe`: the task record keeps the
-submitted `target_files` alone, so a revision and the Q-Gate derive over those. An unverified declared path the
-submission dropped is in `Described.unverified()` and is not flagged again later; the caller persists that list with
-the result. Keeping the declaration for later derivations needs a member of the task record, which this change does not
-add.
+The declared paths of a deliverable reach every later derivation: the task record keeps them in its own member
+`declared_paths`, which the task derivation writes and neither a description nor a revision changes, beside the
+`target_files` each of them replaces. `describe`, `revise` and the Q-Gate derive over
+`PlanTaskRecord.derivationPaths()`, the declared paths followed by the target files. So a declared path no route
+claims is flagged by a later `revise` and by the gate also when the description left it out, and a task with declared
+Java paths whose description names documentation alone passes the gate's check, because its declared paths derive
+the commands it carries. A record written before the member existed carries none and reads as its `target_files`.
+
+Tests: `DeclaredPathsTest`.
 
 Tests: `TaskDescriptionSubmissionTest`, `TaskRevisionTest` and `PlanQGateVerdictTest`.
 
@@ -1074,7 +1085,7 @@ over the footprint resolved then yields the next version.
 
 `VerificationScope` decides what the sweep builds and verifies
 (link:../adr/workflow-plan/042-the-scope-of-a-verification-follows-the-realized-footprint.adoc[ADR 042]). It reads
-the build map only through the port `BuildMapRouting`, which answers one of three routes for a path:
+the build map only through the port `BuildMapRouting`, which answers one of five routes for a path:
 
 [cols="1,3"]
 |===
@@ -1087,13 +1098,23 @@ the build map only through the port `BuildMapRouting`, which answers one of thre
 |No module claims the path and the build map routes it as build-neutral (`.github/**`): it is listed as `no_module`
 and neither blocks nor widens.
 
+|`Unowned`
+|A route claims the path and no module owns it: the scope widens to the whole tree, as `DeriveVerification` widens
+such a path.
+
 |`Unclaimed`
-|No route claims the path: it is listed and never dropped.
+|No route claims the path: it is listed, never dropped, and the change does not pass as built
+(`Decision.leavesUnclaimed()`); the modules of the claimed paths are still scoped.
+
+|`Refused(reason)`
+|The build map is absent (`build_map_unseeded`) or invalid (`build_map_invalid`): no path is routed and the decision
+is `refused` with that reason.
 |===
 
-`ofRealized(footprint, deletedPaths, routing)` answers a `Decision` of one of three kinds. `modules` names the
+`ofRealized(footprint, deletedPaths, routing)` answers a `Decision` of one of four kinds. `modules` names the
 claiming modules. `whole_tree` is the widening: a deleted or renamed path (both sides of a rename) that a module
-claims, because a relocation can break a reference from another module. `indeterminate` is the answer for a footprint
+claims, because a relocation can break a reference from another module, or an `Unowned` path. `refused` is the answer
+of an absent or invalid build map. `indeterminate` is the answer for a footprint
 that is not measured, with the resolver's reason; it is neither a whole-tree build nor an empty scope that could
 pass. The function takes the realized change only: no declared intent is a parameter, so a declared `delete` widens
 nothing. The resolver's answer carries the rename pairs and no deletion status, so the deleted paths are a value the
@@ -1105,8 +1126,12 @@ deliverable's commits on, also a side of a rename its change rows do not name.
 `execute.deliverable-build`: the union of the `changed_paths` of the deliverable's `change` rows in the change ledger
 (its chain-tail commit and its remediation commits), scoped by the same rules. The declared module of the deliverable
 is no parameter. A deliverable without a change entry, which a read-only deliverable ending `clean` is, and one whose
-paths no module claims build nothing: the `Scope` carries the end `succeeded` and the empty scope for the caller to
-record.
+paths are all build-neutral build nothing: the `Scope` carries the end `succeeded` and the empty scope for the caller
+to record. A changed path no route claims never ends so: `runsBuild()` says whether the claimed modules are built, and
+the `Scope` carries the end `indeterminate` whatever that build answers, which the state routes to
+`execute.remediate-build`. Relocated paths handed in as `null` are unknown, not none, and end `indeterminate` too; a
+refused build map ends `refused`. `execute.DeliverableBuildFate` reads the end
+(link:workflow-execute.adoc[Execute Developer Guide]).
 
 Tests: `RealizedCompositionTest`, `VerificationScopeTest` and `DeliverableBuildScopeTest`. The footprint in them is
 the answer of the real `FootprintResolver` over an EasyMock double of its git port `WorktreeGitRead`, since the

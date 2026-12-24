@@ -14,7 +14,8 @@ import java.util.Objects;
 /**
  * The routes of the project's build map as the scope functions read them (Phase Workflows § Footprint-Driven Scope
  * &amp; Relocation Override): for one repository-relative path, the module that claims it, the build-neutral
- * classification {@code no_module}, or no claim at all.
+ * classification {@code no_module}, a claim no module owns, no claim at all, or the refusal of a build map that is
+ * absent or invalid.
  * <p>
  * The port names paths and module ids only. The build map's route types carry a glob and a role and no module, and
  * the owning module is attributed apart from them, so the routing enters as this function and the scope functions
@@ -33,7 +34,7 @@ public interface BuildMapRouting {
     Route route(String path);
 
     /** How the build map routes one path. */
-    sealed interface Route permits Module, NoModule, Unclaimed {
+    sealed interface Route permits Module, NoModule, Unowned, Unclaimed, Refused {
     }
 
     /**
@@ -69,5 +70,35 @@ public interface BuildMapRouting {
      * @since 0.1
      */
     record Unclaimed() implements Route {
+    }
+
+    /**
+     * A route of the build map claims the path, and no module owns it. The scope widens to the whole tree, as the
+     * verification derivation does for such a path: a module-scoped build cannot name a module.
+     *
+     * @since 0.1
+     */
+    record Unowned() implements Route {
+    }
+
+    /**
+     * The build map routes nothing: it is absent or invalid. A refusal is no route, so a missing or broken map cannot
+     * pass for a map that claims nothing.
+     *
+     * @param reason the refusal as the specification spells it, {@code build_map_unseeded} or
+     *               {@code build_map_invalid}
+     * @since 0.1
+     */
+    record Refused(String reason) implements Route {
+
+        /**
+         * @throws NullPointerException     if the reason is {@code null}
+         * @throws IllegalArgumentException if the reason is blank
+         */
+        public Refused {
+            if (Objects.requireNonNull(reason, "reason").isBlank()) {
+                throw new IllegalArgumentException("A refusal names its reason");
+            }
+        }
     }
 }
