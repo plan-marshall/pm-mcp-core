@@ -104,7 +104,7 @@ final class EpicCoreReader {
         var draft = shared(header.get(), rows, items).knows(Knows.rows(rows.size()));
         var item = items.stream().filter(candidate -> candidate.itemId().equals(itemId)).findFirst();
         if (item.isPresent()) {
-            draft.line(whole(item.get(), reviewOf(epicId, itemId))).knows(Knows.items(1));
+            draft.line(whole(item.get(), reviewOf(epicId, itemId).orElse(null))).knows(Knows.items(1));
         } else {
             draft.line("The register item %s is not in the register.".formatted(itemId));
         }
@@ -137,7 +137,7 @@ final class EpicCoreReader {
         }
         return draft.list("Decisions", uri, new DecisionLog(stores.epicScope(epicId)).read().records().stream()
                 .map(DecisionRecord::decisionId).distinct().toList())
-                .line("Read by URI: the archived record " + uri).knows(Knows.record(outcome)).build();
+                .line("Read by URI: the archived record " + uri).knows(Knows.archived(outcome)).build();
     }
 
     private ChatCoreReading.Draft shared(EpicHeader header, List<EpicQueueRow> rows, List<EpicRegisterItem> items) {
@@ -197,7 +197,7 @@ final class EpicCoreReader {
         return proposal == null ? "" : " (review: proposed %s)".formatted(proposal.kind().wireName());
     }
 
-    private static String whole(EpicRegisterItem item, Optional<ReviewDraft.Item> review) {
+    private static String whole(EpicRegisterItem item, ReviewDraft.@Nullable Item review) {
         var out = new StringBuilder("Register item %s [%s, %s]".formatted(item.itemId(),
                 item.register().wireName(), item.state().wireName()));
         out.append("\nStatement: ").append(item.statement());
@@ -213,10 +213,15 @@ final class EpicCoreReader {
             out.append(trigger.paths().isEmpty() ? "" : " on " + trigger.paths());
         }
         out.append("\nOpened: ").append(item.openedAt()).append("; updated: ").append(item.updatedAt());
-        review.map(ReviewDraft.Item::proposal).ifPresent(proposal -> out.append("\nReview proposes: ")
-                .append(proposal.kind().wireName()).append(" — ").append(proposal.rationale()));
-        review.map(ReviewDraft.Item::disposition).ifPresent(disposition -> out.append("\nReview decided: ")
-                .append(disposition.kind().wireName()));
+        var proposal = review == null ? null : review.proposal();
+        if (proposal != null) {
+            out.append("\nReview proposes: ").append(proposal.kind().wireName()).append(" — ")
+                    .append(proposal.rationale());
+        }
+        var disposition = review == null ? null : review.disposition();
+        if (disposition != null) {
+            out.append("\nReview decided: ").append(disposition.kind().wireName());
+        }
         return out.toString();
     }
 

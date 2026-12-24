@@ -243,8 +243,9 @@ public final class ChatCore implements ChatCorePort {
     private static String rendered(ChatTurn turn) {
         var speaker = turn.kind() == ChatTurn.Kind.MESSAGE ? "operator" : "role";
         var mark = turn.untrusted() ? ", untrusted" : "";
+        // a turn's text is data: its further lines are indented, so none of them reads as a turn or a heading
         return "[%s] %s (%s%s): %s".formatted(turn.turnId().value(), speaker, turn.status().wireName(), mark,
-                turn.text());
+                turn.text().replace("\n", "\n    "));
     }
 
     /**

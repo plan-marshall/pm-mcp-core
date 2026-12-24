@@ -178,7 +178,7 @@ public record ChatContextSummary(List<Knows> knows, Instant asOf) {
          * @param outcome the outcome of the ended work
          * @return the entry of the archived record
          */
-        public static Knows record(String outcome) {
+        public static Knows archived(String outcome) {
             return new Knows(KEY_RECORD, Map.of("outcome", outcome));
         }
 

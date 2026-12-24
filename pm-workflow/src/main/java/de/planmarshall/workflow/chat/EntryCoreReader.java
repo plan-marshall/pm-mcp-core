@@ -9,7 +9,9 @@
  */
 package de.planmarshall.workflow.chat;
 
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.PendingEntryStore;
@@ -69,7 +71,10 @@ final class EntryCoreReader {
 
     /** The descriptions as written, in the manifest's order, read no further than a long text is given. */
     private static String description(Path sourcesDirectory, SourceManifest manifest) {
-        var directory = sourcesDirectory.normalize();
+        var directory = real(sourcesDirectory).orElse(null);
+        if (directory == null) {
+            return "";
+        }
         var out = new StringBuilder();
         for (var source : manifest.sources()) {
             if (source.kind() != SourceManifest.Kind.DESCRIPTION) {
@@ -77,13 +82,30 @@ final class EntryCoreReader {
             }
             for (var stored : source.files()) {
                 var file = directory.resolve(stored.path()).normalize();
-                if (out.length() <= ChatCore.TEXT_START_CHARS && file.startsWith(directory)) {
+                if (out.length() <= ChatCore.TEXT_START_CHARS && inside(directory, file)) {
                     ChatCoreReading.start(file).ifPresent(text -> out.append(out.isEmpty() ? "" : PARAGRAPH)
                             .append(text));
                 }
             }
         }
         return out.toString();
+    }
+
+    /**
+     * @return whether the file lies in the sources directory with every link on its way resolved: a path of the
+     *         manifest that leaves the directory, by its segments or through a linked directory, is not read
+     */
+    private static boolean inside(Path directory, Path file) {
+        var parent = file.getParent();
+        return parent != null && real(parent).filter(resolved -> resolved.startsWith(directory)).isPresent();
+    }
+
+    private static Optional<Path> real(Path path) {
+        try {
+            return Optional.of(path.toRealPath());
+        } catch (IOException _) {
+            return Optional.empty();
+        }
     }
 
     private static String line(SourceManifest.Source source) {

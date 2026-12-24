@@ -88,6 +88,6 @@ class ChatContextSummaryTest {
                 Arguments.of("chat.knows.items", counted, ChatContextSummary.Knows.items(count)),
                 Arguments.of("chat.knows.decision", Map.of("id", text), ChatContextSummary.Knows.decision(text)),
                 Arguments.of("chat.knows.record", Map.of("outcome", text),
-                        ChatContextSummary.Knows.record(text)));
+                        ChatContextSummary.Knows.archived(text)));
     }
 }

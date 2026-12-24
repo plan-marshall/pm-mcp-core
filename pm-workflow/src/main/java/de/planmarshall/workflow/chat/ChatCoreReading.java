@@ -91,11 +91,16 @@ record ChatCoreReading(List<Part> parts, List<Knows> knows) {
      * Brings a text of the store onto one line of a list.
      *
      * @param text the text
-     * @return the text with every run of white space as one blank, cut to {@link #LINE_CHARS} characters
+     * @return the text with every run of white space as one blank, cut to {@link #LINE_CHARS} characters and never
+     *         between the two halves of a surrogate pair
      */
     static String oneLine(String text) {
         var flat = text.strip().replaceAll("\\s+", " ");
-        return flat.length() <= LINE_CHARS ? flat : flat.substring(0, LINE_CHARS - ELLIPSIS.length()) + ELLIPSIS;
+        if (flat.length() <= LINE_CHARS) {
+            return flat;
+        }
+        var cut = LINE_CHARS - ELLIPSIS.length();
+        return flat.substring(0, Character.isHighSurrogate(flat.charAt(cut - 1)) ? cut - 1 : cut) + ELLIPSIS;
     }
 
     /**

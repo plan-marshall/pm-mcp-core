@@ -142,7 +142,7 @@ final class PlanCoreReader {
                 .list("Decisions", uri, new DecisionLog(scope).read().records().stream()
                         .map(DecisionRecord::decisionId).distinct().toList())
                 .list("Re-planning records", uri, status.replans().stream().map(ReplanRecord::replanId).toList())
-                .line("Read by URI: the archived record " + uri).knows(Knows.record(outcome)).build();
+                .line("Read by URI: the archived record " + uri).knows(Knows.archived(outcome)).build();
     }
 
     private static ChatCoreReading missing(String planId) {

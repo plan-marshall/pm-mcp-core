@@ -318,6 +318,34 @@ public final class ChatCoreFixtures {
     }
 
     /**
+     * Writes a pending entry whose description the manifest names through a linked directory of the sources
+     * directory, so the file itself lies outside it.
+     *
+     * @param description the description as written, outside the sources directory
+     * @return the entry id
+     */
+    public EntryId entryThroughLink(String description) {
+        var entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
+        var entries = new PendingEntryStore(JournalScope.workspace(base, projectId));
+        try {
+            var outside = Files.createDirectories(base.resolve("outside-" + word()));
+            Files.createDirectories(entries.sourcesDirectory(entryId));
+            Files.createSymbolicLink(entries.sourcesDirectory(entryId).resolve("linked"), outside);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var sources = List.of(source(entries, entryId, SourceManifest.Kind.DESCRIPTION, SourceManifest.Trust.TRUSTED,
+                "linked/" + DESCRIPTION_FILE, description));
+        var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN).createdAt(at)
+                .updatedAt(at).bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.ready")
+                        .callStack(List.of()).facts(EMPTY_OBJECT).options(EMPTY_OBJECT).build())
+                .build();
+        write(entries.store(entryId), PendingEntryCodec.write(entry));
+        write(entries.sourcesStore(entryId), SourceManifestCodec.write(new SourceManifest(1, sources)));
+        return entryId;
+    }
+
+    /**
      * Records messages of the operator in a chat's transcript.
      *
      * @param chat  the chat
