@@ -522,7 +522,7 @@ Fixture:: 722 s timeout, exit -1, sha `0b31f446…`; PR #1387: `stale build_scop
 on the same tree.
 Remaining:: The freshness derivation and its two tests are `core.build`'s and stay open here. The exit barrier
 (`ExitBarrier`, PLAN-CL-83) takes the verdict through a port and never relaxes it: a working-tree hash that moved
-after the sweep is `stale` without a verdict of the old tree (`ExitBarrierTest.movedWorktreeShaIsStale`), and the
+after the sweep is `stale` also when the new tree has fresh evidence (`ExitBarrierTest.movedWorktreeShaIsStale`), and the
 order commit, then build is the route's, owed to `plan-marshall-mcp`.
 Source:: plan-marshall defects code-intelligence-substrate PLAN-CIS-052 fold-F001(1), epic Open Decision; truthful-signals
 (quality-aspect) PLAN-213 D4.

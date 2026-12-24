@@ -208,8 +208,7 @@ public class ExitBarrier {
         if (!unanswered.isEmpty()) {
             return result.route(Route.NONE_RUNNABLE).build();
         }
-        var covered = fresh.state() == State.FRESH || fresh.state() == State.EXEMPT;
-        return result.route(covered ? Route.PASS : Route.STALE).build();
+        return result.route(covers(fresh) ? Route.PASS : Route.STALE).build();
     }
 
     /**
@@ -236,6 +235,10 @@ public class ExitBarrier {
         return answeredHolds ? Route.GUARD_INDETERMINATE : Route.NONE_RUNNABLE;
     }
 
+    /**
+     * The verdict of the source. A hash that moved after the sweep turns only covering evidence into a modified tree:
+     * a source that is stale or undecidable keeps its own reason, so a failed build is never reported as a change.
+     */
     private static Freshness freshness(Input input, FreshnessVerdictSource source) {
         var now = input.worktreeSha();
         if (now == null) {
@@ -243,7 +246,11 @@ public class ExitBarrier {
         }
         var current = source.verdict(now);
         var moved = input.sweepWorktreeSha() != null && !now.equals(input.sweepWorktreeSha());
-        return moved && unreadable(current).isEmpty() ? new Freshness(State.STALE, List.of(TREE_MODIFIED)) : current;
+        return moved && covers(current) ? new Freshness(State.STALE, List.of(TREE_MODIFIED)) : current;
+    }
+
+    private static boolean covers(Freshness fresh) {
+        return fresh.state() == State.FRESH || fresh.state() == State.EXEMPT;
     }
 
     private static Optional<String> unreadable(Freshness fresh) {

@@ -25,11 +25,14 @@ returned only when both gates were read and both agree; it is the last route of 
 
 . A gate that cannot be read is `guard_indeterminate`, whichever gate it is: a failed status read of the tree, a
   working-tree hash that is not measured, a verdict `undecidable` without a reason, and a stale reason no sweep clears.
+  The order is fixed: an unreadable status of the tree comes first, then a dirty tree, then an unreadable freshness
+  gate. A dirty tree is no pass either, and its commit changes the tree the freshness is asked for.
 . The freshness verdict enters through the port `FreshnessVerdictSource`, declared in `workflow.execute`. The package
   compiles against no type of `core.build`.
 . A working-tree hash that moved after the sweep is `stale`, also when the source has fresh evidence for the new tree:
-  the sweep did not build that tree. The source is asked all the same, because a gate that cannot be read stays
-  `guard_indeterminate` and is not hidden behind `stale`.
+  the sweep did not build that tree. The source is asked all the same and keeps its own reason where its evidence does
+  not cover the tree: a gate that cannot be read stays `guard_indeterminate`, and a failed latest build stays
+  `last_build_failed` and is never reported as `tree_modified_since_build`.
 . An infeasible task is terminal for the count and not for the pass: one that no re-planning has answered
   (`WorkflowStatus.answeredInfeasibleTasks()`) routes `none_runnable`, also when no task is open.
 . Open tasks that wait behind an answered infeasible task are refused as `guard_indeterminate` with the tasks named,

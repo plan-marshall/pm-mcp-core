@@ -266,6 +266,24 @@ class ExitBarrierTest {
                         "The reason is the modified tree"));
     }
 
+    @ParameterizedTest
+    @DisplayName("a moved worktree_sha keeps the stale reason of the source: a failed build is no modified tree")
+    // the reason codes of the freshness derivation a rebuild clears
+    @ValueSource(strings = {"last_build_failed", "no_successful_build", "missing_module_build"})
+    void movedWorktreeShaKeepsTheStaleReason(String reason) {
+        var moved = ExecuteTestData.worktreeSha();
+        expect(git.statusPorcelain()).andReturn(WorktreeGitRead.Result.of(""));
+        expect(freshness.verdict(moved)).andReturn(new Freshness(State.STALE, List.of(reason)));
+        replay(git, freshness);
+
+        var result = ExitBarrier.evaluate(input(completed("TASK-001")).worktreeSha(moved).build(), git, freshness);
+
+        verify(git, freshness);
+        assertAll("The moved tree with stale evidence",
+                () -> assertEquals(Route.STALE, result.route(), "The barrier routes stale"),
+                () -> assertEquals(List.of(reason), result.staleReasons(), "The reason of the source is kept"));
+    }
+
     @Test
     @DisplayName("a moved worktree_sha does not hide a ledger that cannot be read: guard_indeterminate, never stale")
     void movedWorktreeShaKeepsTheUnreadableReason() {
