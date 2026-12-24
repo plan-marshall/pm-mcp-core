@@ -12,6 +12,7 @@ package de.planmarshall.workflow.model;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -35,10 +36,13 @@ import de.planmarshall.core.role.RoleClass;
  * @param role            the role name
  * @param acceptedClasses the classes the use admits
  * @param consultation    whether the use is a {@code consult role} clause
+ * @param narrowsWriter   whether a {@code writer} role is narrowed to {@code read_only} for the use instead of
+ *                        refused: the use of a chat's reply
  * @since 0.1
  */
 @Builder
-public record RoleUse(String stateId, String role, Set<RoleClass> acceptedClasses, boolean consultation) {
+public record RoleUse(String stateId, String role, Set<RoleClass> acceptedClasses, boolean consultation,
+boolean narrowsWriter) {
 
     /** Copies the set. */
     public RoleUse {
@@ -54,7 +58,7 @@ public record RoleUse(String stateId, String role, Set<RoleClass> acceptedClasse
      * @return the use of a model state
      */
     public static RoleUse forModelJob(String stateId, String entityKind, String role) {
-        return new RoleUse(stateId, role, classesOf(entityKind), false);
+        return new RoleUse(stateId, role, classesOf(entityKind), false, CHAT_REPLY.equals(entityKind));
     }
 
     /**
@@ -63,7 +67,7 @@ public record RoleUse(String stateId, String role, Set<RoleClass> acceptedClasse
      * @return the use of a {@code consult role} clause
      */
     public static RoleUse forConsultation(String stateId, String role) {
-        return new RoleUse(stateId, role, CONSULTATION_CLASSES, true);
+        return new RoleUse(stateId, role, CONSULTATION_CLASSES, true, false);
     }
 
     /** The classes a {@code consult role} clause admits: every class but {@code zero_tool}. */
@@ -96,6 +100,28 @@ public record RoleUse(String stateId, String role, Set<RoleClass> acceptedClasse
      * @param entityKind a registered entity kind
      * @return the classes the kind's tasks require
      */
+    /**
+     * The class a role of the given class runs this use with (Model Work § Composition Check): its own class where the
+     * use admits it, {@code read_only} for a {@code writer} role of a chat, which is narrowed instead of refused, and
+     * none for every other mismatch.
+     *
+     * @param roleClass the class of the role's artifact
+     * @return the class the use runs with; empty when the role does not fit the use
+     */
+    public Optional<RoleClass> classFor(RoleClass roleClass) {
+        return classFor(acceptedClasses, narrowsWriter, roleClass);
+    }
+
+    static Optional<RoleClass> classFor(Set<RoleClass> accepted, boolean narrowsWriter, RoleClass roleClass) {
+        if (accepted.contains(roleClass)) {
+            return Optional.of(roleClass);
+        }
+        if (narrowsWriter && roleClass == RoleClass.WRITER && accepted.contains(RoleClass.READ_ONLY)) {
+            return Optional.of(RoleClass.READ_ONLY);
+        }
+        return Optional.empty();
+    }
+
     public static Set<RoleClass> classesOf(String entityKind) {
         return DECLARED_CLASSES.getOrDefault(entityKind, Set.of(RoleClass.READ_ONLY));
     }

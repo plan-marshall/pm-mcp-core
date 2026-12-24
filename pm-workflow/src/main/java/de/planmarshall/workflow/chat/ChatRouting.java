@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.role.HarnessProfile.ToolSet;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
@@ -43,12 +44,15 @@ public final class ChatRouting {
 
     private final RoleResolver roles;
     private final QualificationLookup qualifications;
+    private final ReadOnlyContract contract;
 
     /**
      * @param roles          the resolver of the project's effective role set
      * @param qualifications the qualification lookup of the role records
+     * @param contract       what holds a chat's worker read-only on this platform
      */
-    public ChatRouting(RoleResolver roles, QualificationLookup qualifications) {
+    public ChatRouting(RoleResolver roles, QualificationLookup qualifications, ReadOnlyContract contract) {
+        this.contract = Objects.requireNonNull(contract, "contract");
         this.roles = Objects.requireNonNull(roles, "roles");
         this.qualifications = Objects.requireNonNull(qualifications, "qualifications");
     }
@@ -70,12 +74,42 @@ public final class ChatRouting {
             return new Route.Disabled(DisabledReason.ROLE_UNDEFINED, undefined.detail());
         }
         var effective = ((RoleResolution.Defined) resolution).role();
-        var qualified = qualifications.qualifiedForm(role, effective.qualificationDigest(), effective.form());
+        var asked = subject instanceof ChatSubject.EndedPlan || subject instanceof ChatSubject.EndedEpic
+                ? RoleForm.FRESH
+                : RoleForm.WARM;
+        var qualified = qualifications.qualifiedForm(role, effective.qualificationDigest(), asked);
         if (qualified.isEmpty()) {
             return new Route.Disabled(DisabledReason.ROLE_UNQUALIFIED,
                     "no valid qualification record covers the role's qualification digest");
         }
+        if (!contract.confines()
+                && contract.readOnlyToolSet(effective.harness()).orElse(ToolSet.ADVISORY) != ToolSet.ENFORCED) {
+            return new Route.Disabled(DisabledReason.TOOL_SET_ADVISORY,
+                    "the platform confines no job and the read_only tool set of '%s' is not enforced"
+                            .formatted(effective.harness()));
+        }
         return new Route.Enabled(role, effective, qualified.get());
+    }
+
+    /**
+     * What holds a chat's worker to reading (State Catalogue, The Chat Worker; Model Work § Tool Sets): the platform's
+     * confinement, which grants the worker no write, and where the platform confines no job the harness's
+     * {@code read_only} tool set with the daemon's binding. The assembly implements it from the platform's
+     * {@code confinement} and the harness profiles.
+     *
+     * @since 0.1
+     */
+    public interface ReadOnlyContract {
+
+        /** @return whether the platform confines a job; {@code false} for {@code confinement: unavailable} */
+        boolean confines();
+
+        /**
+         * @param harness the routed role's effective harness
+         * @return how far the harness holds a {@code read_only} worker to its tools; empty when the harness runs no
+         *         {@code read_only} class
+         */
+        Optional<ToolSet> readOnlyToolSet(String harness);
     }
 
     private static Optional<String> planningRole(ChatSubject subject) {
@@ -111,8 +145,9 @@ public final class ChatRouting {
          *
          * @param role            the routed role's name
          * @param configuration   the effective configuration that qualified
-         * @param qualifiedForm   the form the qualification record qualifies (the artifact's, or {@code fresh} when a
-         *                        warm artifact qualifies only fresh)
+         * @param qualifiedForm   the form the chat is served in: {@code warm}, the chat's own generation, whatever
+         *                        the form of the role's artifact; {@code fresh}, a worker per turn, where only the
+         *                        fresh form qualifies and for a chat about ended work
          * @since 0.1
          */
         record Enabled(String role, EffectiveRole configuration, RoleForm qualifiedForm) implements Route {
@@ -140,7 +175,9 @@ public final class ChatRouting {
         /** No valid qualification record covers the routed role. */
         ROLE_UNQUALIFIED("role_unqualified"),
         /** The subject has no planning role. */
-        NO_PLANNING_ROLE("no_planning_role");
+        NO_PLANNING_ROLE("no_planning_role"),
+        /** The platform confines no job and the harness's {@code read_only} tool set is only advisory. */
+        TOOL_SET_ADVISORY("tool_set_advisory");
 
         private final String wireName;
 

@@ -210,9 +210,11 @@ class ChatPrimitivesTest {
         RoleResolver resolver = createMock(RoleResolver.class);
         expect(resolver.resolve(REPLAN)).andReturn(new RoleResolution.Defined(role));
         QualificationLookup lookup = createMock(QualificationLookup.class);
-        expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), role.form()))
+        expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), RoleForm.WARM))
                 .andReturn(Optional.ofNullable(qualification));
-        replay(resolver, lookup);
-        return new ChatRouting(resolver, lookup);
+        ChatRouting.ReadOnlyContract contract = createMock(ChatRouting.ReadOnlyContract.class);
+        expect(contract.confines()).andReturn(true).anyTimes();
+        replay(resolver, lookup, contract);
+        return new ChatRouting(resolver, lookup, contract);
     }
 }

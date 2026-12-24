@@ -157,6 +157,84 @@ class ModelCallerTest {
                         "the closed result names the validation reason"));
     }
 
+    @Nested
+    @DisplayName("the reply of a chat")
+    class ChatReply {
+
+        // The state id and the kind are the contract of the chat sub-workflow; the routed role is the plan's.
+        private static final String REPLAN = "replan";
+
+        private ModelJob chat() {
+            return ModelJob.forModelJob(planScope(), "chat.reply", "chat-reply-1", RoleUse.CHAT_REPLY, REPLAN);
+        }
+
+        @Test
+        @DisplayName("a writer role is queued narrowed to read_only and asked in the warm form, whatever its own")
+        void writerRoleIsNarrowedAndWarm() {
+            var fixtures = new Fixtures(Map.of(REPLAN, ModelFixtures.role(REPLAN, RoleClass.WRITER, RoleForm.FRESH)));
+            fixtures.qualifies(REPLAN, RoleForm.WARM);
+
+            var queued = assertInstanceOf(ModelCallResult.Queued.class, fixtures.caller.call(chat()),
+                    "a writer role of a chat is queued");
+
+            assertAll("the queued reply",
+                    () -> assertEquals(RoleClass.READ_ONLY, fixtures.enqueued().getFirst().narrowedClass(),
+                            "the task runs with the read_only class"),
+                    () -> assertEquals(List.of(RoleForm.WARM), fixtures.asked.getValues(),
+                            "the qualification is asked for the warm form"),
+                    () -> assertEquals(RoleForm.WARM, queued.form(), "the chat is served warm"),
+                    () -> assertFalse(queued.formDowngraded(), "a warm qualification is no downgrade"));
+        }
+
+        @Test
+        @DisplayName("a role that qualifies only fresh serves the chat fresh and records form_downgraded")
+        void freshOnlyQualificationIsADowngrade() {
+            var fixtures = new Fixtures(Map.of(REPLAN,
+                    ModelFixtures.role(REPLAN, RoleClass.READ_ONLY, RoleForm.FRESH)));
+            fixtures.qualifies(REPLAN, RoleForm.FRESH);
+
+            var queued = assertInstanceOf(ModelCallResult.Queued.class, fixtures.caller.call(chat()),
+                    "a fresh-only role of a chat is queued");
+
+            assertAll("the downgraded reply",
+                    () -> assertEquals(RoleForm.FRESH, queued.form(), "the chat is served fresh per turn"),
+                    () -> assertTrue(queued.formDowngraded(), "the task records form_downgraded"),
+                    () -> assertNull(fixtures.enqueued().getFirst().narrowedClass(),
+                            "a read_only role is not narrowed"));
+        }
+
+        @Test
+        @DisplayName("a chat about ended work is asked fresh, which is no downgrade")
+        void endedWorkIsServedFresh() {
+            var fixtures = new Fixtures(Map.of(REPLAN, ModelFixtures.role(REPLAN, RoleClass.WRITER, RoleForm.WARM)));
+            fixtures.qualifies(REPLAN, RoleForm.FRESH);
+            var ended = ModelJob.forEndedChat(planScope(), "chat.reply", "chat-reply-1", REPLAN);
+
+            var queued = assertInstanceOf(ModelCallResult.Queued.class, fixtures.caller.call(ended),
+                    "the reply about ended work is queued");
+
+            assertAll("the fresh reply",
+                    () -> assertEquals(List.of(RoleForm.FRESH), fixtures.asked.getValues(),
+                            "the qualification is asked for the fresh form"),
+                    () -> assertEquals(RoleForm.FRESH, queued.form(), "ended work is served fresh"),
+                    () -> assertFalse(queued.formDowngraded(), "fresh by rule is no downgrade"),
+                    () -> assertEquals(RoleClass.READ_ONLY, fixtures.enqueued().getFirst().narrowedClass(),
+                            "the writer role is narrowed here too"));
+        }
+
+        @Test
+        @DisplayName("a zero_tool role of a chat closes class_mismatch")
+        void zeroToolRoleCloses() {
+            var fixtures = new Fixtures(Map.of(REPLAN,
+                    ModelFixtures.role(REPLAN, RoleClass.ZERO_TOOL, RoleForm.FRESH)));
+
+            var closed = assertInstanceOf(ModelCallResult.Closed.class, fixtures.caller.call(chat()),
+                    "a zero_tool role of a chat is closed");
+
+            assertEquals("class_mismatch", closed.reason(), "a zero_tool role cannot serve a chat");
+        }
+    }
+
     @Test
     @DisplayName("a read_only role on the task kind closes class_mismatch")
     void classMismatchCloses() {
@@ -525,12 +603,13 @@ class ModelCallerTest {
         private final Capture<String> looked = newCapture(CaptureType.ALL);
         private final Capture<String> machineLooked = newCapture(CaptureType.ALL);
         private final Capture<String> digests = newCapture(CaptureType.ALL);
+        private final Capture<RoleForm> asked = newCapture(CaptureType.ALL);
         private final Map<String, RoleForm> forms = new LinkedHashMap<>();
         private final Map<String, RoleForm> machineForms = new LinkedHashMap<>();
         private final Set<String> held = new HashSet<>();
-        private final QualificationLookup qualifications = qualifications(looked, digests, forms);
+        private final QualificationLookup qualifications = qualifications(looked, digests, asked, forms);
         private final QualificationLookup machineQualifications = qualifications(machineLooked,
-                newCapture(CaptureType.ALL), machineForms);
+                newCapture(CaptureType.ALL), newCapture(CaptureType.ALL), machineForms);
         private final AvailabilityGuard guard = guard();
         private final Capture<ModelQueue.Enqueue> enqueued = newCapture(CaptureType.ALL);
         private final Capture<ModelQueue.Close> closed = newCapture(CaptureType.ALL);
@@ -538,9 +617,9 @@ class ModelCallerTest {
         private final ModelCaller caller;
 
         private static QualificationLookup qualifications(Capture<String> capture, Capture<String> digests,
-                Map<String, RoleForm> forms) {
+                Capture<RoleForm> asked, Map<String, RoleForm> forms) {
             QualificationLookup lookup = createMock(QualificationLookup.class);
-            expect(lookup.qualifiedForm(capture(capture), capture(digests), anyObject(RoleForm.class)))
+            expect(lookup.qualifiedForm(capture(capture), capture(digests), capture(asked)))
                     .andAnswer(() -> Optional.ofNullable(forms.get((String) getCurrentArguments()[0]))).anyTimes();
             replay(lookup);
             return lookup;

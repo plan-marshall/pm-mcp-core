@@ -37,7 +37,7 @@ class RoleUseRecordsTest {
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var acceptedClasses = Set.of(Generators.enumValues(RoleClass.class).next());
         var consultation = Generators.booleans().next();
-        var constructed = new RoleUse(stateId, role, acceptedClasses, consultation);
+        var constructed = new RoleUse(stateId, role, acceptedClasses, consultation, false);
         var built = RoleUse.builder()
                 .stateId(stateId)
                 .role(role)

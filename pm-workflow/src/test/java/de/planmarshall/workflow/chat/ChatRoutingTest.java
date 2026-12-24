@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -32,6 +33,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.role.HarnessProfile.ToolSet;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
@@ -109,6 +111,61 @@ class ChatRoutingTest {
                         "a setup decision should be disabled with no_planning_role"));
     }
 
+    @Test
+    @DisplayName("without confinement an advisory read_only tool set disables the chat tool_set_advisory")
+    void advisoryToolSetWithoutConfinementIsRefused() {
+        var subject = new ChatSubject.Plan("plan-" + CoreGenerators.lowerCaseWords(2, 8).next());
+        var roles = Set.of(REPLAN);
+
+        var advisory = new ChatRouting(resolver(roles), qualification(RoleForm.WARM),
+                contract(false, ToolSet.ADVISORY)).route(subject);
+        var noClass = new ChatRouting(resolver(roles), qualification(RoleForm.WARM), contract(false, null))
+                .route(subject);
+        var enforced = new ChatRouting(resolver(roles), qualification(RoleForm.WARM),
+                contract(false, ToolSet.ENFORCED)).route(subject);
+        var confined = new ChatRouting(resolver(roles), qualification(RoleForm.WARM),
+                contract(true, ToolSet.ADVISORY)).route(subject);
+
+        var disabled = assertInstanceOf(ChatRouting.Route.Disabled.class, advisory,
+                "an advisory set without confinement disables");
+        assertAll("the read-only contract",
+                () -> assertEquals(ChatRouting.DisabledReason.TOOL_SET_ADVISORY, disabled.reason(),
+                        "the reason names the advisory tool set"),
+                () -> assertEquals("tool_set_advisory", disabled.reason().wireName(),
+                        "the reason keeps its wire name"),
+                () -> assertInstanceOf(ChatRouting.Route.Disabled.class, noClass,
+                        "a harness without a read_only class disables"),
+                () -> assertInstanceOf(ChatRouting.Route.Enabled.class, enforced,
+                        "an enforced set qualifies without confinement"),
+                () -> assertInstanceOf(ChatRouting.Route.Enabled.class, confined,
+                        "an advisory set qualifies under confinement"));
+    }
+
+    @Test
+    @DisplayName("an open chat is asked in the warm form and a chat about ended work in the fresh form")
+    void chatFormAskedOfTheQualification() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var role = ChatFixtures.effectiveRole(REPLAN);
+        QualificationLookup lookup = createMock(QualificationLookup.class);
+        expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), RoleForm.WARM))
+                .andReturn(Optional.of(RoleForm.FRESH));
+        expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), RoleForm.FRESH))
+                .andReturn(Optional.of(RoleForm.FRESH));
+        RoleResolver resolver = createMock(RoleResolver.class);
+        expect(resolver.resolve(REPLAN)).andReturn(new RoleResolution.Defined(role)).times(2);
+        replay(lookup, resolver);
+        var routing = new ChatRouting(resolver, lookup, contract(true, ToolSet.ENFORCED));
+
+        var open = routing.route(new ChatSubject.Plan(planId));
+        var ended = routing.route(new ChatSubject.EndedPlan(planId));
+
+        verify(lookup);
+        assertAll("the asked form",
+                () -> assertEquals(RoleForm.FRESH, ((ChatRouting.Route.Enabled) open).qualifiedForm(),
+                        "a fresh-only record serves the chat fresh"),
+                () -> assertInstanceOf(ChatRouting.Route.Enabled.class, ended, "the ended plan's chat is offered"));
+    }
+
     static Stream<Arguments> routingRows() {
         var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
         var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
@@ -142,11 +199,21 @@ class ChatRoutingTest {
 
     private static ChatRouting.Route route(ChatSubject subject, Set<String> definedRoles,
             @Nullable RoleForm qualification) {
-        return new ChatRouting(resolver(definedRoles), qualification(qualification)).route(subject);
+        return new ChatRouting(resolver(definedRoles), qualification(qualification), contract(true, ToolSet.ADVISORY))
+                .route(subject);
     }
 
     private static ChatRouting routing(Set<String> definedRoles) {
-        return new ChatRouting(resolver(definedRoles), qualification(RoleForm.FRESH));
+        return new ChatRouting(resolver(definedRoles), qualification(RoleForm.FRESH),
+                contract(true, ToolSet.ADVISORY));
+    }
+
+    private static ChatRouting.ReadOnlyContract contract(boolean confines, @Nullable ToolSet readOnly) {
+        ChatRouting.ReadOnlyContract contract = createMock(ChatRouting.ReadOnlyContract.class);
+        expect(contract.confines()).andReturn(confines).anyTimes();
+        expect(contract.readOnlyToolSet(anyObject(String.class))).andReturn(Optional.ofNullable(readOnly)).anyTimes();
+        replay(contract);
+        return contract;
     }
 
     private static QualificationLookup qualification(@Nullable RoleForm qualified) {

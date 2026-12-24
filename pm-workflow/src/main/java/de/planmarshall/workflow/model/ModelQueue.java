@@ -14,9 +14,11 @@ import java.util.regex.Pattern;
 
 
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffortValue;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 
 /**
@@ -52,11 +54,15 @@ public interface ModelQueue {
      * @param model               the effective model
      * @param effort              the effective effort
      * @param consultation        whether the task serves a {@code consult role} clause
+     * @param narrowedClass       the class the task runs with where it is not the role's: {@code read_only} for a
+     *                            chat's reply on a {@code writer} role; {@code null} when the task runs with the
+     *                            role's own class
      * @since 0.1
      */
     @Builder
     record Enqueue(QueueTaskRecord.Scope scope, String stateId, String entityKey, String role, RoleForm form,
-    String configurationDigest, String harness, String model, EffortValue effort, boolean consultation) {
+    String configurationDigest, String harness, String model, EffortValue effort, boolean consultation,
+    @Nullable RoleClass narrowedClass) {
 
         /** Rejects {@code null} components. */
         public Enqueue {

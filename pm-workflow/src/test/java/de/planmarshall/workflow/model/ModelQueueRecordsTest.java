@@ -45,7 +45,7 @@ class ModelQueueRecordsTest {
         var effort = new EffortValue(WorkflowGenerators.identifiers(1, 8).next());
         var consultation = Generators.booleans().next();
         var constructed = new ModelQueue.Enqueue(scope, stateId, entityKey, role, form, configurationDigest,
-                harness, model, effort, consultation);
+                harness, model, effort, consultation, null);
         var built = ModelQueue.Enqueue.builder()
                 .scope(scope)
                 .stateId(stateId)

@@ -42,7 +42,7 @@ class ModelJobRecordsTest {
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var consultation = Generators.booleans().next();
         var acceptedClasses = Set.of(Generators.enumValues(RoleClass.class).next());
-        var constructed = new ModelJob(scope, stateId, entityKey, role, consultation, acceptedClasses);
+        var constructed = new ModelJob(scope, stateId, entityKey, role, consultation, acceptedClasses, null);
         var built = ModelJob.builder()
                 .scope(scope)
                 .stateId(stateId)
