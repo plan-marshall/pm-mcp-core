@@ -70,6 +70,12 @@ defects, found by the analysis of its landing and by two review threads opened a
 * A promotion whose drafted row or origin the operator changed after a crash between the row and the register no
   longer owns the row: the commit reports the plan id as taken, the operator picks another, and the first row stays
   staged with its section until it is dropped by hand.
+* A row closed unshipped (retired, cancelled) while its register item was still unpromoted stopped the promotion:
+  the resume reports it as a finding and promotes nothing to a plan that will not run. A row the item is promoted to
+  already is replayed whatever became of it.
+* A decomposition amendment that changes the origin of a promotion's row between the crash and the resume makes the
+  row another one than the draft asks for; the commit reports it, and the operator drops the row or picks another
+  plan id.
 * Row first means that a staged row exists for a moment, or after a crash until the resume, whose register item is
   not promoted yet; the admission reads the queue and may start it. That is the order the operator decided; a rule
   shared with the admission is not part of this decision.

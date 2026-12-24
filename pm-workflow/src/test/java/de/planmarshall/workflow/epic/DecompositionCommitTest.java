@@ -349,6 +349,30 @@ class DecompositionCommitTest {
                 "the row with unchanged fields names the chat");
     }
 
+    @Test
+    @DisplayName("a staged row of another origin refuses the commit before the header and any row is written")
+    void rowOfAnotherOriginIsRefusedBeforeAnyWrite() {
+        var added = planId("plan-a");
+        var conflicting = planId("plan-b");
+        queue.create(position -> withOrigin(committedRow(conflicting, position, Status.STAGED, FILE_B),
+                CoreGenerators.chatOrigins().next()));
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(added, PARSED);
+        sections.put(conflicting, PARSED);
+        var draft = draft(intent(), List.of(row(added, null, FILE_A, null),
+                row(conflicting, null, FILE_B, CoreGenerators.chatOrigins().next())), sections,
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        drafts.write(draft);
+        var commit = commit(null);
+
+        assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "a staged row of another origin is refused");
+
+        assertAll("nothing is written before the refusal",
+                () -> assertTrue(queue.read(added).isEmpty(), "the earlier row of the draft is not staged"),
+                () -> assertNull(headers.read().orElseThrow().intent(), "the header keeps no intent"));
+    }
+
     private static EpicQueueRow withOrigin(EpicQueueRow row, ChatOrigin origin) {
         return EpicQueueRow.builder().formatVersion(row.formatVersion()).planId(row.planId()).ordinal(row.ordinal())
                 .position(row.position()).workstreamId(row.workstreamId()).status(row.status())

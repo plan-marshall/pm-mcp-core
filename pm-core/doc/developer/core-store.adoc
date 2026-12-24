@@ -5388,9 +5388,10 @@ re-plannings of the trigger `infeasible` whose exit is `done` or `reentered`.
 * An identifier lies in its grammar (`RP-<digits>`, `FU-<digits>`, `D<digits>`, `TASK-<3 or more digits>`,
   `qt-<16 hex>`, `dev-<12 hex>`), a commit is 40 hex digits, the rationale has at most 2000 code points, the instance
   version is at least 1, and the deadline of a prerequisite does not lie before its start.
-* The chat of a record carries `queue_task_id`, `channel` (`cli` or `web`) and `device_id`, as the schema declares
-  it. The `chat_id` and `turn_id` the specification names for the origin of a chat are not members of the schema and
-  not of the type (ADR core-store/148).
+* The chat of a record carries `queue_task_id`, `channel` (`cli` or `web`), `device_id`, `chat_id` and `turn_id`, all
+  required, as the schema declares it
+  (link:../adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc[ADR
+  core-store/157], which replaces the statement of ADR core-store/148 that the two identifiers are no members).
 
 `ReplanRecordTest` holds the strict reading with its matched control, the round trip in schema order, the omitted
 members, the records against their schemas and the invariants. The generators `ReplanTriggerGenerator`,
@@ -5448,6 +5449,8 @@ against (`EpicRegisterItemCodec.version`, the SHA-256 of the record as written),
 row a review promotion wrote; the commit recognises the row by its item, and the draft's write is a record only. `EpicQueueRow.ORDINAL_MAX_LENGTH` (64) is the bound of the display ordinal.
 
 All seven records keep `format_version: 1`; the earlier forms are refused, not migrated. The schema files changed in
-place, and `ConfigFileKindPinTest` names ADR 157 in the pin of each. Tests: `EpicQueueRowCodecTest`,
+place: `ConfigFileKindPinTest` names ADR 157 in the pin of each versioned file kind, and the re-planning record,
+which is a type with a codec and no versioned file kind, keeps its plain pin with the ADR named in the test's class
+comment. Tests: `EpicQueueRowCodecTest`,
 `EpicRegisterItemCodecTest`, `ReviewDraftStoreTest`, `DecompositionDraftCodecTest`, `DecisionRecordAfterChatTest`,
 `ReplanRecordTest`, `SourceManifestCodecTest` and the schema-parity test of each schema file.

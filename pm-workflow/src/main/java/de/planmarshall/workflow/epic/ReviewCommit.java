@@ -259,6 +259,10 @@ public final class ReviewCommit {
             if (existingRow.isPresent() && !promotionOwnsRow(existingRow.get(), row, item)) {
                 findings.add(new DecompositionChecks.Finding(row.planId(), DUPLICATE_PLAN_ID,
                         "a queue row of the plan id was staged by another writer"));
+            } else if (existingRow.isPresent() && !resumable(existingRow.get(), registerItems.stream()
+                    .filter(other -> other.itemId().equals(item.itemId())).findFirst().orElse(null))) {
+                findings.add(new DecompositionChecks.Finding(row.planId(), DUPLICATE_PLAN_ID,
+                        "the promotion's queue row was closed before the item was promoted"));
             }
             if (registerItems.stream().anyMatch(other -> !other.itemId().equals(item.itemId())
                     && row.planId().equals(other.promotedTo()))) {
@@ -444,7 +448,8 @@ public final class ReviewCommit {
         if (existing.isEmpty()) {
             queue.create(position -> queueRow(row, now, item, draft));
             after(Step.QUEUE_ROW);
-        } else if (!promotionOwnsRow(existing.get(), row, item)) {
+        } else if (!promotionOwnsRow(existing.get(), row, item)
+                || !resumable(existing.get(), registerStore.item(item.itemId()).orElse(null))) {
             throw new IllegalStateException("The queue row conflicts with the promotion: " + row.planId());
         }
         writeRegister(item, disposition, now, draft.register());
@@ -594,6 +599,17 @@ public final class ReviewCommit {
         var promotedFrom = existing.promotedFrom();
         return promotedFrom != null && promotedFrom.itemId().equals(item.itemId())
                 && sameStagedFields(existing, row) && Objects.equals(existing.origin(), item.origin());
+    }
+
+    /**
+     * @return whether the promotion may still be finished on its row: the register item is promoted to it already,
+     *         or the row was not closed unshipped in between. A row retired or cancelled while its register item
+     *         was still unpromoted stopped the promotion; the resume does not promote to a plan that will not run.
+     */
+    private static boolean resumable(EpicQueueRow existing, @Nullable EpicRegisterItem current) {
+        var promoted = current != null && current.state() == State.PROMOTED
+                && existing.planId().equals(current.promotedTo());
+        return promoted || existing.status().partition() != EpicQueueRow.Partition.TERMINAL_CLOSED_UNSHIPPED;
     }
 
     private static int ordinalLength(String planId) {

@@ -58,6 +58,8 @@ import de.planmarshall.core.store.StoreRefusal;
  */
 public final class DecompositionCommit {
 
+    private static final String DIFFERENT_ROW = "A different row exists for ";
+
     /** The writes of the commit, in their crash-resumable order. */
     public enum Step {
         /** The header document, with the intent, workstreams and lifecycle. */
@@ -216,6 +218,9 @@ public final class DecompositionCommit {
             if (row.replaces() != null && existing.isEmpty()) {
                 throw new IllegalStateException("A replaced row does not exist: " + row.planId());
             }
+            if (row.replaces() == null && existing.isPresent() && differs(existing.get(), row)) {
+                throw new IllegalStateException(DIFFERENT_ROW + row.planId());
+            }
         }
         for (var planId : draft.dropped()) {
             var existing = queue.read(planId);
@@ -290,8 +295,8 @@ public final class DecompositionCommit {
             if (existing.get().status() != EpicQueueRow.Status.STAGED) {
                 throw new IllegalStateException("A non-staged row exists: " + row.planId());
             }
-            if (!sameFields(existing.get(), row) || !Objects.equals(existing.get().origin(), row.origin())) {
-                throw new IllegalStateException("A different row exists for " + row.planId());
+            if (differs(existing.get(), row)) {
+                throw new IllegalStateException(DIFFERENT_ROW + row.planId());
             }
             return;
         }
@@ -357,6 +362,11 @@ public final class DecompositionCommit {
                 .startedAt(null)
                 .updatedAt(now)
                 .build();
+    }
+
+    /** @return whether a staged row is another one than the draft's new row: its fields or its chat origin differ */
+    private static boolean differs(EpicQueueRow existing, Row row) {
+        return !sameFields(existing, row) || !Objects.equals(existing.origin(), row.origin());
     }
 
     private static boolean sameFields(EpicQueueRow existing, Row row) {

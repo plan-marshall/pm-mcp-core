@@ -957,6 +957,28 @@ class ReviewCommitTest {
     }
 
     @Test
+    @DisplayName("a row retired after the crash is not the promotion's any more")
+    void retiredRowIsNotResumed() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        drafts.write(draft);
+        var crashing = crashingAfterTheRow();
+        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        queue.replace(queue.read(promotedPlan).orElseThrow().withStatus(EpicQueueRow.Status.RETIRED, at));
+        var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> resumed.commit(draft, view),
+                "a retired row is not promoted to");
+
+        assertAll("the retired row",
+                () -> assertTrue(refusal.getMessage().contains(ReviewCommit.NOT_READY),
+                        "the commit answers the not-ready refusal"),
+                () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the register item is not promoted"));
+    }
+
+    @Test
     @DisplayName("a promotion taken again with another chat origin never adopts the earlier row")
     void promotionWithAnotherOriginNeverAdoptsTheRow() {
         var promote = openFinding(text(10, 60));

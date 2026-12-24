@@ -49,6 +49,8 @@ reading form (standing rule R13).
   against, set exactly while the item is decided (ADR workflow-epic of the review commit's stale guard). The queue row
   records `promoted_from: {item_id, draft_updated_at}` on a row a review promotion wrote; the commit
   recognises the promotion's row after a crash by its item, staged members and origin.
+* The re-planning record's `chat` takes `chat_id` and `turn_id`, the alternative ADR core-store/148 named and did
+  not take; its statement that the two identifiers are no members of the record no longer holds.
 * The six schema files change in place under `format_version: 1`; `ConfigFileKindPinTest` names this record in the
   pin of each.
 
