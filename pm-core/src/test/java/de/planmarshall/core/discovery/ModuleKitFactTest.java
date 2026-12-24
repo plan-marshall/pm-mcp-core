@@ -210,7 +210,7 @@ class ModuleKitFactTest {
 
         assertAll("the stored entries that are read",
                 () -> assertEquals(List.of(new ModuleKit(moduleId, Set.of("docs"), Map.of("plantuml",
-                        new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE, matched)))), read,
+                                new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE, matched)))), read,
                         "Only the well-formed entries are read"),
                 () -> assertEquals(List.of(), ModuleDiscoveryFact.moduleKits(new JsonString(matched)),
                         "A value that is no object reads as no module"),
