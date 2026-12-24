@@ -41,11 +41,21 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 ## Claim Labels
 
 - OBSERVED: an absent `kit` is `Optional.empty()`, present-empty is the operator's choice — `pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java:25-35` and `ConfigFileReader.java:244-251`; ADR `pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/config/ProjectKit.java:30-35; ConfigFileReader.java:244-251; ADR core-config/016
 - OBSERVED: the default whitelist was cut because no typed source existed — `doc/Traceability.adoc:3207-3212` and ADR core-config/016 Consequences.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: doc/Traceability.adoc:4040 and :7904 (the cited lines drifted); ADR core-config/016:62-64
 - OBSERVED: the levels table and the adoption rules — `doc/specification/kits/04-levels-and-selection.adoc:17-59`.
-- OBSERVED: the machine's `ecosystems` default is `["general"]` — `pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json:105-112`; the Kits spec says `docs` is chosen by default (`kits/03-labels-and-match.adoc:93`): see the open question.
-- HYPOTHESIS: no writer of `local-config.json` exists in this repository (`ConfigFileReader` only reads); confirm by searching `core/config` and `runtime/config` (verify before you build on it). If none exists, serialisation yields the member only.
-- HYPOTHESIS: the checkout is read through a confined file port of `pm-runtime` (`runtime/workspace/WorkspaceConfinement.java`); confirm (verify before you build on it).
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: doc/specification/kits/04-levels-and-selection.adoc:17-59
+- OBSERVED: the machine's `ecosystems` default is `["general"]` — `pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json:105-112`; the Kits spec says `docs` is chosen by default (`kits/03-labels-and-match.adoc:93`): decided 2026-12-21, the compiled default stays `general` alone and PLAN-KIT-10 deliverable 3 states it.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: machine-config.schema.json:105-113; kits/03:93; the question is decided (2026-12-21)
+- OBSERVED (re-grounded 2026-12-24 at `6cb93821a`; the first wording, "no writer of `local-config.json` exists", is refuted): writers of `local-config.json` exist for other members — `pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsStore.java:26-40,116-127` (the `epic` member, under the local-configuration lock) and `QualificationSettingsStore`; no writer of the `kit` member exists. Write `kit` the way `EpicSettingsStore` writes its member, never as a whole-file serialisation.
+  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: EpicSettingsStore.java:26-40,116-127 and QualificationSettingsStore write local-config.json members; no writer of kit; claim reworded in place
+- HYPOTHESIS (not supported by reading on 2026-12-24): the checkout is read through a confined file port of `pm-runtime`; `runtime/workspace/WorkspaceConfinement.java:33,53` only confines a path string and reads nothing, `pm-core/src/main/java/de/planmarshall/core/discovery/ConfinedFiles.java` exists; settle the port before you build on it.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis, not supported: WorkspaceConfinement.java:33,53 confines a string only; core/discovery/ConfinedFiles.java exists
+- OBSERVED (PLAN-KIT-11, #1206, `dd9efa3e6`): part of deliverable 3 exists — the `CHECKOUT` source kind, the form `checkout:<loc>@<pin>` and the origin `project:<id>` (`pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitSourceKind.java:35-36`, `KitSource.java:90-93`, `KitOrigin.java:25-40`), `SkillsLockReader` (PLAN-KIT-09), and the intake reads a checkout source in place (`KitIntake.java:335`) and takes a `KitIntakeRequest`, which `pm-core` cannot build. Missing: the listing of the four directories, the mapping of a lock source, the refusal for another project, `update_available` for a checkout.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: leaf reading at 6cb93821a: KitSourceKind.java:35-36, KitSource.java:90-93, KitOrigin.java:25-40, KitIntake.java:335
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/kit/KitSpecificationTest.java:93-108` asserts the rows `kit-selection-data` and `kit-levels-engine` of `doc/plans/README.adoc`; a change of those rows changes that test with it.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: leaf reading: core/kit/KitSpecificationTest.java:93-108
 
 ## Expected Surface
 
@@ -54,6 +64,9 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 - HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/EpicSelectionStore.java` and `pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-epic-selection.schema.json` (new)
 - HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/kit/`, `pm-runtime/src/test/java/de/planmarshall/runtime/kit/` (new)
 - OBSERVED: `pm-core/doc/developer/core-config.adoc` [append]
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/` (the adoption of deliverable 3 builds a `KitIntakeRequest`, a type of `pm-runtime`)
+- HYPOTHESIS: `pm-core/doc/developer/core-kit.adoc`, `pm-runtime/doc/developer/runtime-kit.adoc` [append]
+- HYPOTHESIS: `pm-core/doc/adr/core-kit/`, `pm-core/doc/adr/core-config/`, `pm-runtime/doc/adr/runtime-kit/` (R11)
 - OBSERVED: `doc/Traceability.adoc`, `doc/plans/README.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/kits.adoc`, `doc/implementation-watch/store-schemas.adoc` [append]
 
 ## Dependencies and Sequencing

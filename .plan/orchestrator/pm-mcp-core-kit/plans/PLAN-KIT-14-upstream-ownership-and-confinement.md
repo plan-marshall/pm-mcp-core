@@ -45,14 +45,25 @@ The upstream pool's owners never end it: nothing outside `runtime.upstream` call
 ## Claim Labels
 
 - OBSERVED: `workerEnded` and `worktreeRemoved` have no caller in `pm-runtime` main — `UpstreamServerRegistry.java:183-197`; the package says so — `runtime/upstream/package-info.java:19-20`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: UpstreamServerRegistry.java:182-196, callers only in tests; package-info.java:19-22
 - OBSERVED: the supervision pass completes an end with `ending.exited(generation)` — `pm-runtime/src/main/java/de/planmarshall/runtime/worker/SupervisionPass.java:313`; `WorkerEnding.exited` — `WorkerEnding.java:189`; constructor — `:77`.
-- OBSERVED: `runtime.workspace` holds only `WorkspaceConfinement` at the head.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: SupervisionPass.java:313; WorkerEnding.java:189, :77
+- OBSERVED (re-grounded 2026-12-24 at `6cb93821a`): `runtime.workspace` holds `WorkspaceConfinement` and `AccessGrantCheck` (added by PLAN-CL-69, #1208, `300bc92df`); the removal seam is a third class beside them. The first wording ("holds only `WorkspaceConfinement`") held at `2e4b02acc` only.
+  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: runtime/workspace/AccessGrantCheck.java added by 300bc92df (PLAN-CL-69); claim reworded in place
 - OBSERVED: `forUpstreamServer` builds `new JobConfinement(write, List.of(), List.of(), denied(enrolment))` from the enumerated read set — `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java:217-246`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: JobConfinementComposer.java:225-245
 - OBSERVED: the proxy variables enter the child only through the record's `env` allowlist — `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java:170-199`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: JobEnvironmentComposer.java:170-199
 - OBSERVED: a generation id equals its job id — `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerGeneration.java:34`; the owner's id is "the worker id" — `UpstreamServerOwner.java:23-25`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: WorkerGeneration.java:35; UpstreamServerOwner.java:23
 - HYPOTHESIS: the late-owner defect (an owner ended before a start began is not remembered) — carried from the landing analysis; `beginStart` only counts ends from a mark taken at start (`UpstreamServerRegistry.java:121-126`); confirm (verify before you build on it).
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; read-consistent: UpstreamServerRegistry.java:120-175
 - HYPOTHESIS: the listed read set for a build job is composed by `buildReadPaths` (`JobConfinementComposer.java:315`); confirm it can be reused without the credential files.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; buildReadPaths called :315, defined :366, includes credential files :360-365
 - Verify-first clause: deliverables 2 and 4 each begin with the reading named in them; deliverable 4's refutation is recorded as a spec gap, not silently fixed.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction of the plan's verify-first
+- OBSERVED (re-grounded 2026-12-24, by reading): `pm-runtime` main has no removal of scratch worktrees of its own — `RecoveryStep.java:61` names `BASELINE_WORKTREE_SWEEP` without an implementation, and the removal is the port `pm-core/src/main/java/de/planmarshall/core/build/BaselineWorktrees`; `ItemWorktrees.release` is called from `WorkerGradingHarness.java:179,263,292-297,382`. Deliverable 2's enumeration starts from these. Deliverable 4 conflicts with `doc/specification/job-runtime/02` (line 61) and carries the correction of that specification.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: leaf reading: RecoveryStep.java:61, WorkerGradingHarness.java:179,263,292-297,382
 
 ## Expected Surface
 
@@ -64,6 +75,11 @@ The upstream pool's owners never end it: nothing outside `runtime.upstream` call
 - HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/workspace/` (new removal seam), `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ItemWorktrees.java` and the recovery step
 - OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/upstream/`, `pm-runtime/src/test/java/de/planmarshall/runtime/job/`, `pm-runtime/src/test/java/de/planmarshall/runtime/worker/`
 - OBSERVED: `pm-runtime/doc/developer/runtime-upstream.adoc` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerGradingHarness.java` (the caller of `ItemWorktrees.release`)
+- HYPOTHESIS: `pm-runtime/doc/developer/runtime-worker.adoc` [append]
+- HYPOTHESIS: `pm-runtime/doc/adr/runtime-upstream/`, `pm-runtime/doc/adr/runtime-worker/` (deliverable 5 and R11)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java`, `doc/LogMessages.adoc`, `doc/log-messages/pm-runtime.adoc` [append] (the logged listener fault of deliverable 1, R12)
+- HYPOTHESIS: `doc/specification/job-runtime/` (the specification correction of deliverable 4)
 - OBSERVED: `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/job-runtime.adoc` [append]
 
 ## Dependencies and Sequencing

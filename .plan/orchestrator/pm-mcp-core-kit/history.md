@@ -179,3 +179,21 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   display into the deliverable that records a task's `skills[]`, and align the record's shape with the architecture epic's `core.discovery` plans
   first. PLAN-KIT-05 deliverable 3 reads detected technologies from a source that does not exist yet.
 <!-- end-condense-generation: 1 -->
+
+## Watch: minors of the shipped PLAN-KIT-09 (relocated 2026-12-24)
+
+- 2026-12-22, minors of the shipped PLAN-KIT-09 (`landings/PLAN-KIT-09.md`: F2, F5 to F10): the vocabulary becomes unreadable through a parent cycle when a release drops a technology an operator entry was re-parented to; an index element without `url` is reported per entry in two cases where `kits/01` says the whole document is refused; the registry schema is looser than the codec; a query string in a source address is persisted. F1, F3 and F4 are inputs of PLAN-KIT-11 and stand in its spec.
+  [keep: open_item — PLAN-KIT-11 is staged and builds on this package; the entry stays until it has landed]
+
+## Watch: minors of the shipped PLAN-KIT-07 (relocated 2026-12-24)
+
+- 2026-12-23, minors of the shipped PLAN-KIT-07 (`landings/PLAN-KIT-07.md`: L1-1, L1-3, L2-1 to L2-3, L3-1 to L3-6): the schema of the `proxy` setting admits an `https://` address that `OperatorProxySelector.of` refuses (the assembly must report it, owed outside); the zero counts of `KitFetchIT.noKitActMakesNoRequest` still cannot fail, only its matched control can; an address without a scheme shows its user part in the refusal message of `SourceCredential.Entry` and of the selector; no test asserts that the `CONNECT` to the proxy carries no `Authorization`; loopback is proxied unless listed; stale Javadoc in `ArchiveFetcher` and `ReleaseLookup`, the README's ADR summary lacks 006 to 010. L3-7 (the unguarded `Duration` calls of `ReleaseLookup`) is an input of PLAN-KIT-11 and stands in its spec. The selector is installed by `plan-marshall-mcp` (row in `doc/plans/owed-outside.adoc`); until then no destination class takes the operator's proxy.
+  [keep: open_item — PLAN-KIT-11 is staged and builds on this package; the entry stays until it has landed]
+
+## Watch: cross-check of 2026-12-21 over the 14 staged specs (relocated 2026-12-24)
+
+- Cross-check of 2026-12-21 over the 14 staged specs (618 candidates scanned, 0 indeterminate in the gate population, 0 `source_origin` matches, so no duplication and nothing superseded): the only gate collisions on code or resources are KIT-16 and KIT-18 with the live closure branches CL-38, CL-41, CL-87 and CL-99, KIT-17 with CL-38 (one test), and KIT-08, KIT-16 and KIT-18 with the architecture epic's documentation-verbs plan on `core.domain.documentation` tests (merged as #1142, so a stale overlap in a ledger row). Every other overlap is an append to the shared documents. Surface declarations were corrected so that every entry resolves (10 bare names qualified, `unresolved_count` 0, `claimed_count` 149).
+
+## Watch: the eight open questions, all decided 2026-12-21 (relocated 2026-12-24)
+
+- Open questions put to the operator (recommendation, confidence), also in the resume anchor: (1) DECIDED 2026-12-21: the release URL is recorded at add time (see `## Decisions`); (2) DECIDED 2026-12-21: such an item is refused at corpus load (see `## Decisions`); (3) DECIDED 2026-12-21: the upstream read set is a listed one (see `## Decisions`); (4) DECIDED 2026-12-21: `workerEnded` takes the generation id (see `## Decisions`); (5) DECIDED 2026-12-21: the `kit-item` corpus items are in `pm-corpus` here (see `## Decisions`); (6) DECIDED 2026-12-21: the compiled default stays `general` alone (see `## Decisions`); (7) DECIDED 2026-12-21: the build check fails on a violation and the assembly renames (see `## Decisions`); (8) DECIDED 2026-12-21: KIT-18 stays with a verify-first (see `## Decisions`). All eight questions are decided.

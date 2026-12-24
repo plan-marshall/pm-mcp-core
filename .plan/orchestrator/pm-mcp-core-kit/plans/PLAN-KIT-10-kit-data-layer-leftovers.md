@@ -19,7 +19,7 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
    - Done when: failing at `2e4b02acc`: an absent template with an unrelated refused key answers `template_unknown`; the matched control with its own refused key answers `catalogue_unreadable`.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. Catalogue merge: the specification says a machine record "replaces as a whole" while the catalogue merges `patch`; verify-first which is right, then make the test tell them apart (a record with an omitted member); the required-member check reports the same absent member on every run (ordered set); duplicate-key refusal is tested at release level and with the flag off.
+2. Catalogue merge: specification and code both say `patch` (`doc/specification/domain-extensions/07-catalogues.adoc:104-106,279`, re-grounded 2026-12-24); "replaces as a whole" is only the display name of `ServerTemplateCatalogueTest.java:216`, which cannot tell the two apart. Change no merge semantics; correct that test's name and make the test tell them apart (a record with an omitted member); the required-member check reports the same absent member on every run (ordered set); duplicate-key refusal is tested at release level and with the flag off.
    - Done when: failing at `2e4b02acc`: each case has a test; the specification and code agree.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -45,12 +45,19 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
 ## Claim Labels
 
 - OBSERVED: `catalogue_unreadable` for an absent template when any entry was refused — `pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java:90-91`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/catalogue/TemplateVerdict.java:89-91
 - OBSERVED: required members are `Set.of` — `pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java:72-77`; duplicate-key refusal is set on the release schema — `ServerTemplateCatalogue.java:108`; the pin is `CatalogueLoader.digest` — `ServerTemplateCatalogue.java:205-212`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/catalogue/ServerTemplateCatalogue.java:74-77, :108, :211-212
 - OBSERVED: `ProjectKitTest` registers `https://cuioss.de/planmarshall-mcp/schemas/machine-config.json` and reads `../pm-runtime/src/main/resources/...` — `pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java:53-54`; the same relative read exists in `EffectiveConfigKeysSchemaParityTest.java:73`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/config/ProjectKitTest.java:52-54; EffectiveConfigKeysSchemaParityTest.java:73
 - OBSERVED: `ConfigFileReader.projectKit` reads `local-config.kit` without checking the reading's kind — `pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java:244-251`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/config/ConfigFileReader.java:244-251
 - OBSERVED: the ecosystems codec — `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java:429,488,496,1280-1299`; ADR `pm-runtime/doc/adr/runtime-config/012-...adoc`.
-- HYPOTHESIS: the schema `$id` is `https://cuioss.de/plan-marshall-mcp/...`, the "spec says replaces as a whole" claim, the vacuous assertion, and the overlap and self-replacement acceptance — carried from the landing analysis; confirm each (verify before you build on it).
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: MachineConfigurationCodec.java:429,488,496-512,1280-1301; ADR runtime-config/012
+- HYPOTHESIS: the schema `$id` is `https://cuioss.de/plan-marshall-mcp/...`, the "spec says replaces as a whole" claim, the vacuous assertion, and the overlap and self-replacement acceptance — carried from the landing analysis; confirm each (verify before you build on it). Re-grounded 2026-12-24 at `6cb93821a`, by reading: the `$id` differs (`machine-config.schema.json:3` has `plan-marshall-mcp`, the test `planmarshall-mcp`), the assertion is vacuous (`MachineConfigurationSchemaParityTest.java:133`) and a self-replacement is accepted (`ProjectKit.java:201-231`); the "spec says replaces as a whole" part is REFUTED (the specification says `patch`), and deliverable 2 is re-worded for it.
+  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: the part 'spec says replaces as a whole' is refuted: 07-catalogues.adoc:104-106,279 say patch, the wording is the name of ServerTemplateCatalogueTest.java:216; the other three parts hold by reading; claim and deliverable 2 reworded
 - Verify-first clause: deliverable 2 reads the Domain Extensions catalogue spec for replace versus patch before touching code.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction of the plan's verify-first
 
 ## Expected Surface
 
@@ -62,6 +69,9 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
 - OBSERVED: `pm-core/src/test/java/de/planmarshall/core/catalogue/`, `pm-core/src/test/java/de/planmarshall/core/config/`, `pm-runtime/src/test/java/de/planmarshall/runtime/config/`
 - OBSERVED: `pm-core/doc/developer/core-config.adoc`, `pm-core/doc/developer/core-catalogue.adoc`, `pm-runtime/doc/developer/runtime-config.adoc` [append]
 - OBSERVED: `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/store-schemas.adoc` [append]
+- OBSERVED: `doc/specification/kits/03-labels-and-match.adoc` [append] (the sentence of deliverable 3; the heading there is "Ecosystems First")
+- HYPOTHESIS: `pm-core/src/test/resources/de/planmarshall/core/config/` (the refusing fixtures of deliverable 5)
+- HYPOTHESIS: `pm-core/doc/adr/core-config/`, `pm-core/doc/adr/core-catalogue/`, `pm-runtime/doc/adr/runtime-config/` (the decisions of deliverables 1, 3 and 5)
 
 ## Dependencies and Sequencing
 

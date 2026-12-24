@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-11",
+  "slug": "kit-intake-driver",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-11-kit-intake-driver",
+  "pr": "1206",
+  "landing": "landings/PLAN-KIT-11.md",
+  "seq": 11
+}
