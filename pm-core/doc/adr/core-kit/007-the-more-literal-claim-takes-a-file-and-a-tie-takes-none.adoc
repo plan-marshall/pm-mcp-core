@@ -23,10 +23,11 @@ no technology of `marshall-plugin` with a glob, so in both examples the winning 
 
 `FileAttributor` lets two kinds of claim meet on a file: the file globs of the vocabulary's technologies, in the
 detection glob dialect (`GlobPattern.detection`, made public for it), and the path claims of Axis D, which bind at a
-segment boundary. One measure orders both: the number of literal characters the claim states, a glob without its `*`,
+segment boundary. The file path and a claim's prefix are read in the spelling of
+`PathAttributionMerge.normalizeSpelling`; a claim of the root names no subtree and takes no file. One measure orders both: the number of literal characters the claim states, a glob without its `*`,
 a path claim by its prefix without a trailing `/`. The claim with the most takes the file: a technology's glob names
 the technology and its ecosystem, a path claim names the module and leaves the file without a technology. Where the
-most literal claims belong to different owners, `FileAttribution` names neither and lists the contenders, as the merge
+most literal claims belong to different owners, a technology and a module of one name included, `FileAttribution` names neither and lists the contenders, as the merge
 suppresses a contested prefix. `FileAttributor.ecosystems` joins a module's ecosystems with those the files'
 technologies bring.
 

@@ -74,6 +74,8 @@ class TechnologyDetectorTest {
         var coordinate = "io." + word() + ":" + word() + ":1.0";
         var file = word() + ".cfg";
         var packaging = word();
+        // A coordinate with digits, which no generated word holds, so the fragment matches the generated one alone.
+        var other = "org.x1:y2:2.0";
         return Stream.of(
                 Arguments.of("build system", WhenPredicate.builder().buildSystem("maven").build(),
                         module(path).buildSystems(Set.of("maven")).build(),
@@ -83,7 +85,7 @@ class TechnologyDetectorTest {
                         new TechnologyEvidence(TechnologyEvidence.Kind.PACKAGING, packaging)),
                 Arguments.of("dependency coordinate",
                         WhenPredicate.builder().dependencyContains(coordinate.substring(3, 9)).build(),
-                        module(path).declaredDependencies(List.of("org.x1:y2:2.0", coordinate)).build(),
+                        module(path).declaredDependencies(List.of(other, coordinate)).build(),
                         new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE, coordinate)),
                 Arguments.of("module path glob", WhenPredicate.builder().pathMatches("services/*").build(),
                         module(path).build(),

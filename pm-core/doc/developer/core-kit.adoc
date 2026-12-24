@@ -128,6 +128,9 @@ it matched:
 A rule holds or does not; the kind of predicate says nothing about how sure the detection is. A rule without a
 predicate gives no evidence, so its technology is detected nowhere (ADR core-kit/006).
 
+Pitfall: a module of two build systems has both ecosystems and one list of declared dependencies, so a coordinate of
+its npm descriptor can show a `java` technology on it.
+
 Pitfall: the crawl reads declared dependencies from an npm and a pyproject descriptor only. A Maven or Gradle module's
 dependencies come from a discovery job, so a rule that names a dependency coordinate does not hold on such a module
 from the crawl alone.
@@ -137,7 +140,9 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.ado
 
 `FileAttributor(vocabulary, pathClaims)` attributes a changed file to at most one technology. Two kinds of claim meet
 on the file: the `fileGlobs` of the vocabulary's technologies, in the detection glob dialect, and the Axis-D path claims
-(`PathClaim`) the caller passes, each of which gives a subtree to a module and binds at a segment boundary. The claim
+(`PathClaim`) the caller passes, each of which gives a subtree to a module and binds at a segment boundary. Path and
+prefix are read in the spelling of `PathAttributionMerge.normalizeSpelling` (backslashes folded, a leading `./` and
+trailing slashes removed), and a claim of the root takes no file. The claim
 that states more literal characters wins: a glob counts its characters without the `*`, a path claim its prefix without
 a trailing `/` (ADR core-kit/007).
 
@@ -146,7 +151,8 @@ a trailing `/` (ADR core-kit/007).
 * a technology's glob wins: `technology` and the `ecosystem` it brings into the task;
 * a module's path claim wins: `module`, and no technology, so a `SKILL.md` under a claimed `skills` is the plugin
   module's and not `markdown`;
-* the most literal claims belong to different owners: neither, and `contenders` lists the owners (`tied()`);
+* the most literal claims belong to different owners, a technology and a module of one name included: neither, and
+  `contenders` lists the owners in order (`tied()`);
 * no claim matches: neither, and no contender.
 
 `ecosystems(moduleEcosystems, paths)` joins the module's ecosystems with those of the files' technologies: a

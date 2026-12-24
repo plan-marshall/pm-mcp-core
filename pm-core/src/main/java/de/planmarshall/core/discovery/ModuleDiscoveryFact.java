@@ -63,6 +63,7 @@ public final class ModuleDiscoveryFact {
 
     private static final String SCHEMA = "de/planmarshall/core/store/fact-module-discovery.schema.json";
 
+    private static final String MODULES = "modules";
     private static final String ECOSYSTEMS = "ecosystems";
     private static final String TECHNOLOGIES = "technologies";
     private static final String TECHNOLOGY = "technology";
@@ -134,7 +135,7 @@ public final class ModuleDiscoveryFact {
         var jobFacts = jobFactsByPath(previous);
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("descriptor_tree_hash", new JsonString(snapshot.descriptorTreeHash()));
-        members.put("modules", new JsonList(snapshot.modules().stream()
+        members.put(MODULES, new JsonList(snapshot.modules().stream()
                 .map(module -> moduleValue(module, jobFacts.get(module.path())))
                 .toList()));
         members.put("diagnostics", new JsonList(snapshot.diagnostics().stream()
@@ -182,7 +183,7 @@ public final class ModuleDiscoveryFact {
      * @return the kit facts per module record, in the order of the value; empty where the value carries no modules
      */
     public static List<ModuleKit> moduleKits(JsonValue value) {
-        if (!(value instanceof JsonObject(var members)) || !(members.get("modules") instanceof JsonList(var modules))) {
+        if (!(value instanceof JsonObject(var members)) || !(members.get(MODULES) instanceof JsonList(var modules))) {
             return List.of();
         }
         var kits = new ArrayList<ModuleKit>();
@@ -244,7 +245,7 @@ public final class ModuleDiscoveryFact {
      */
     private static Map<String, JsonValue> jobFactsByPath(@Nullable JsonValue value) {
         var jobFacts = new LinkedHashMap<String, JsonValue>();
-        if (!(value instanceof JsonObject(var members)) || !(members.get("modules") instanceof JsonList(var modules))) {
+        if (!(value instanceof JsonObject(var members)) || !(members.get(MODULES) instanceof JsonList(var modules))) {
             return jobFacts;
         }
         for (var entry : modules) {

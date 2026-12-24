@@ -149,8 +149,8 @@ bundle paths as its real path does.
 (`fact-module-discovery.schema.json`). Its `modules` are the Axis A projection `DiscoveredModuleFacts`: the module id,
 its path, its packaging, its declared dependencies, its build systems, whether it has a test directory, the
 module-relative paths that exist in it, its coordinate per build system, the module id its declared `<parent>`
-coordinate names, its outbound `component_refs` and the SHA-256 over its descriptor paths and content hashes (not the
-hash of any one descriptor file). A diagnostic names the descriptor path and the parse or refusal message, bounded to
+coordinate names, its outbound `component_refs`, the SHA-256 over its descriptor paths and content hashes (not the
+hash of any one descriptor file), and its kit facts (<<_the_kit_facts_of_a_module>>). A diagnostic names the descriptor path and the parse or refusal message, bounded to
 the 2000 characters the schema admits.
 
 `ModuleDiscoveryFact` maps the snapshot into the fact's value, provides the value schema of the kind

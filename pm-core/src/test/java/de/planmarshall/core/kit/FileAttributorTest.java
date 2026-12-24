@@ -51,7 +51,7 @@ class FileAttributorTest {
     }
 
     @Test
-    @DisplayName("example 1: a SKILL.md under skills/ is the marshall-plugin module's, not markdown")
+    @DisplayName("example 1: a SKILL.md under skills/ is the plugin module's and brings no docs, not markdown")
     void skillFileIsThePluginModules() {
         var plugin = "mod-" + word();
         var attributor = new FileAttributor(KitVocabulary.seed(), List.of(new PathClaim("skills", plugin)));
@@ -64,7 +64,7 @@ class FileAttributorTest {
                         "The path claim's module takes the file"),
                 () -> assertEquals(Set.of("marshall-plugin"),
                         attributor.ecosystems(Set.of("marshall-plugin"), List.of(attribution.path())),
-                        "The task is of marshall-plugin and not of docs"));
+                        "The file adds no docs to the module's ecosystems"));
     }
 
     @Test
@@ -146,6 +146,55 @@ class FileAttributorTest {
                         "The glob is longer than the path claim"),
                 () -> assertEquals(Optional.of("javascript"), component.ecosystemValue(),
                         "Svelte brings javascript"));
+    }
+
+    @Test
+    @DisplayName("a claim and a file are read in one spelling: a leading ./, a backslash and a trailing slash")
+    void spellingIsNormalized() {
+        var module = "mod-" + word();
+        var name = word();
+        var attributor = new FileAttributor(KitVocabulary.seed(), List.of(new PathClaim("./skills/", module)));
+
+        assertAll("the spellings of one path",
+                () -> assertEquals(Optional.of(module),
+                        attributor.attribute("skills/" + name + "/SKILL.md").moduleValue(),
+                        "A dotted claim takes the plain path"),
+                () -> assertEquals(Optional.of(module),
+                        attributor.attribute("./skills/" + name + "/SKILL.md").moduleValue(),
+                        "The claim takes a dotted path"),
+                () -> assertEquals(Optional.of(module),
+                        attributor.attribute("skills\\" + name + "\\SKILL.md").moduleValue(),
+                        "The claim takes a backslash path"));
+    }
+
+    @Test
+    @DisplayName("a claim of the root names no subtree and takes no file, so the glob decides")
+    void rootClaimTakesNoFile() {
+        var module = "mod-" + word();
+        var attributor = new FileAttributor(KitVocabulary.seed(),
+                List.of(new PathClaim(".", module), new PathClaim("/", module), new PathClaim("./", module)));
+
+        var attribution = attributor.attribute(word() + ".md");
+
+        assertAll("a file under root claims",
+                () -> assertTrue(attribution.moduleValue().isEmpty(), "A root claim takes no file"),
+                () -> assertEquals(Optional.of("markdown"), attribution.technologyValue(),
+                        "The glob takes the file"));
+    }
+
+    @Test
+    @DisplayName("a technology and a module of one name with equally literal claims tie, both named")
+    void technologyAndModuleOfOneNameTie() {
+        var attributor = new FileAttributor(KitVocabulary.seed(), List.of(new PathClaim("web/src", "svelte")));
+
+        var attribution = attributor.attribute("web/src/" + word() + ".svelte");
+
+        assertAll("the tie of a technology and a module named alike",
+                () -> assertTrue(attribution.tied(), "Equal claims of two owners are a tie"),
+                () -> assertEquals(List.of("svelte", "svelte"), attribution.contenders(),
+                        "The technology and the module are both named"),
+                () -> assertTrue(attribution.technologyValue().isEmpty() && attribution.moduleValue().isEmpty(),
+                        "A tie attributes to neither owner"));
     }
 
     @Test

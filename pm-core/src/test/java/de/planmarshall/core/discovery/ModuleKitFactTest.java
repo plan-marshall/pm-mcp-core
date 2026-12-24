@@ -104,10 +104,10 @@ class ModuleKitFactTest {
         var members = new LinkedHashMap<>(((JsonObject) value).members());
         members.put("modules", new JsonList(((JsonList) members.get("modules")).elements().stream()
                 .map(module -> {
-                    var record = new LinkedHashMap<>(((JsonObject) module).members());
-                    record.remove("ecosystems");
-                    record.remove("technologies");
-                    return (JsonValue) new JsonObject(record);
+                    var moduleMembers = new LinkedHashMap<>(((JsonObject) module).members());
+                    moduleMembers.remove("ecosystems");
+                    moduleMembers.remove("technologies");
+                    return (JsonValue) new JsonObject(moduleMembers);
                 })
                 .toList()));
         return new JsonObject(members);
@@ -150,13 +150,13 @@ class ModuleKitFactTest {
     @DisplayName("the record writes the wire members: ecosystems, and technology, predicate and matched per technology")
     void recordWritesTheWireMembers(@TempDir Path root) throws Exception {
         var snapshot = crawl(root);
-        var record = (JsonObject) ((JsonList) ((JsonObject) ModuleDiscoveryFact.value(snapshot)).get("modules")
+        var moduleRecord = (JsonObject) ((JsonList) ((JsonObject) ModuleDiscoveryFact.value(snapshot)).get("modules")
                 .orElseThrow()).elements().getFirst();
-        var technology = (JsonObject) ((JsonList) record.get("technologies").orElseThrow()).elements().getFirst();
+        var technology = (JsonObject) ((JsonList) moduleRecord.get("technologies").orElseThrow()).elements().getFirst();
 
         assertAll("the wire members of the module record",
                 () -> assertEquals(new JsonList(List.of(new JsonString("javascript"))),
-                        record.get("ecosystems").orElseThrow(), "The ecosystems are an array of labels"),
+                        moduleRecord.get("ecosystems").orElseThrow(), "The ecosystems are an array of labels"),
                 () -> assertEquals(new JsonString("jest"), technology.get("technology").orElseThrow(),
                         "The technology is named by its label"),
                 () -> assertEquals(new JsonString("dependency_coordinate"), technology.get("predicate").orElseThrow(),
@@ -183,6 +183,32 @@ class ModuleKitFactTest {
                         "The older value still fits the schema"),
                 () -> assertEquals(List.of(), ModuleDiscoveryFact.moduleKits(new JsonObject(Map.of())),
                         "A value without modules reads as no module"));
+    }
+
+    @Test
+    @DisplayName("a stored entry that names no ecosystem label or no known predicate is left out, the rest is read")
+    void malformedEntriesAreLeftOut() {
+        var moduleId = "mod-" + CoreGenerators.lowerCaseWords(4, 10).next();
+        var matched = CoreGenerators.lowerCaseWords(4, 10).next();
+        // The member names and the predicate names are the wire format of the schema.
+        var value = JsonValue.parse("""
+                {"modules": [
+                  "no module record",
+                  {"path": "a record without a module id"},
+                  {"module_id": "%s",
+                   "ecosystems": ["docs", 7],
+                   "technologies": [
+                     "no entry",
+                     {"technology": "asciidoc", "predicate": "confidence", "matched": "x"},
+                     {"technology": "markdown", "predicate": "build_system"},
+                     {"technology": "plantuml", "predicate": "file_existence", "matched": "%s"}]}]}
+                """.formatted(moduleId, matched).getBytes(StandardCharsets.UTF_8));
+
+        var read = ModuleDiscoveryFact.moduleKits(value);
+
+        assertEquals(List.of(new ModuleKit(moduleId, Set.of("docs"), Map.of("plantuml",
+                new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE, matched)))), read,
+                "Only the well-formed entries are read");
     }
 
     @Test

@@ -46,6 +46,8 @@ dependency coordinate that contains `cui`. A `WhenPredicate` without any predica
 == Consequences
 
 * The detector is pure and repeatable; the same facts and vocabulary give the same result.
+* A module of two build systems has both ecosystems and one list of declared dependencies, so a dependency of its
+  npm descriptor can show a `java` technology on it; the facts do not say which descriptor declared a coordinate.
 * A module whose build system has no ecosystem in the table has no ecosystem and gets `general` technologies only.
 * The vocabulary still accepts an operator technology with an empty rule; it is never detected. Refusing it at the
   vocabulary is a change of `KitVocabulary`, not made here.

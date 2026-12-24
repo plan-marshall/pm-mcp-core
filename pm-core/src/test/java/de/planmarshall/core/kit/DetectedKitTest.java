@@ -61,7 +61,7 @@ class DetectedKitTest {
         var tool = moduleId();
         var modules = List.of(
                 new ModuleKit(service, Set.of("java"), Map.of("quarkus", evidence(), "oci", evidence())),
-                new ModuleKit(tool, Set.of("python"), Map.of("pytest", evidence())));
+                new ModuleKit(tool, Set.of("python"), Map.of("pytest", evidence(), "oci", evidence())));
 
         var kit = DetectedKit.of(modules, Set.of("general", "java", "docs"), KitVocabulary.seed());
 
@@ -69,7 +69,7 @@ class DetectedKitTest {
                 () -> assertEquals(Set.of("general", "java"), kit.ecosystems(),
                         "The union is bounded by the machine"),
                 () -> assertEquals(Set.of("quarkus", "oci"), kit.technologies(),
-                        "A technology of an unlisted ecosystem is left out"),
+                        "Pytest of the unlisted python is left out"),
                 () -> assertEquals(List.of(new DetectedKit.UnlistedModule(tool, "python")), kit.unlisted(),
                         "The python module is named with its ecosystem"));
     }
