@@ -32,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -46,8 +48,6 @@ import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.testing.LockDoubles;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * {@link EpicPlanFollow} is the single owner of the plan outcome and activity to row status table, and appends one
