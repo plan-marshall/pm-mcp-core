@@ -242,6 +242,29 @@ public class AdrLandingNumbers {
         return new Confirmation(renumbered, rewrittenFiles, unresolved);
     }
 
+    /**
+     * Reads the number an ADR file is named by. The form {@code NNN-<slug>.adoc} is stated here alone; every reader of
+     * ADR files takes it from this method.
+     *
+     * @param fileName the name of a file, without its directory
+     * @return the number of the ADR file; empty when the name is not of the form {@code NNN-<slug>.adoc}
+     */
+    public static Optional<Integer> fileNumber(String fileName) {
+        var matcher = ADR_FILE_NAME.matcher(Objects.requireNonNull(fileName, "fileName"));
+        return matcher.matches() ? Optional.of(Integer.parseInt(matcher.group(1))) : Optional.empty();
+    }
+
+    /**
+     * Reads the title an ADR states behind its number in the title line {@code = ADR [<qualifier> ]<number>: <title>}.
+     *
+     * @param titleLine the first line of an ADR file, without its line end
+     * @return the title behind the number; empty when the line is not of that form
+     */
+    public static Optional<String> titleText(String titleLine) {
+        var matcher = ADR_TITLE.matcher(Objects.requireNonNull(titleLine, "titleLine"));
+        return matcher.matches() ? Optional.of(matcher.group(3)) : Optional.empty();
+    }
+
     private static Map<String, Map<Integer, String>> baseByDirectory(List<BaseNumber> baseNumbers) {
         var baseByDirectory = new LinkedHashMap<String, Map<Integer, String>>();
         for (var base : baseNumbers) {

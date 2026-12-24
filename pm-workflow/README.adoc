@@ -28,6 +28,7 @@ All packages lie below `de.planmarshall.workflow`. Each line is the first senten
 * `land`: the landing outcome shared by the epic landing and the short landings: a landing is stamped from the provider's
   observed pull-request state, never from a merge command's return value or exit code.
 * `log`: the log messages of the module, `WorkflowLogMessages` with the prefix `PM_WORKFLOW`.
+* `knowledge`: the knowledge search over the lessons, the ADRs and the decision logs of a project (PM-TOOL-3).
 * `model`: the one model caller: it reads the artifact of the role a model state names and turns the step into queue tasks.
 * `onboarding`: the engine half of the machine's automatic onboarding and of its aspects.
 * `plan`: the composition of a plan instance from the workflow units and the configuration of its project.
@@ -78,6 +79,7 @@ artifact.
 * link:doc/developer/workflow-finalize.adoc[Finalize Steps (`workflow.finalize`)]
 * link:doc/developer/workflow-hypermedia.adoc[Hypermedia Representation Forms (`workflow.hypermedia`)]
 * link:doc/developer/workflow-input.adoc[Workflow Inputs, Slots and Path Rules (`workflow.input`)]
+* link:doc/developer/workflow-knowledge.adoc[Knowledge Search (`workflow.knowledge`)]
 * link:doc/developer/workflow-land.adoc[The Landing Package (`workflow.land`)]
 * link:doc/developer/workflow-log.adoc[Log Messages (`workflow.log`)]
 * link:doc/developer/workflow-model.adoc[The One Model Caller (`workflow.model`)]
@@ -107,6 +109,7 @@ artifact.
 * link:doc/adr/workflow-finalize/[`doc/adr/workflow-finalize/`]: the finalize step descriptor and the pipeline checks.
 * link:doc/adr/workflow-hypermedia/[`doc/adr/workflow-hypermedia/`]: the typed values of the representation forms.
 * link:doc/adr/workflow-input/[`doc/adr/workflow-input/`]: the input types, the path rules and the slot key.
+* link:doc/adr/workflow-knowledge/[`doc/adr/workflow-knowledge/`]: the ranking without a search library, the modules a record names, the index units, the ADR reader, the untrusted mark and the record in force.
 * link:doc/adr/workflow-land/[`doc/adr/workflow-land/`]: a landing is stamped from the observed pull-request state; a short landing is one pull request, decided from the observation, with one cause set and one identity per landing.
 * link:doc/adr/workflow-model/[`doc/adr/workflow-model/`]: the one model caller, the grading run and the model identity
   of a quorum.

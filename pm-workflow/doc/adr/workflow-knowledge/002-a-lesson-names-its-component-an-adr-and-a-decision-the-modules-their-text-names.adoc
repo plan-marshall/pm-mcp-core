@@ -1,0 +1,50 @@
+= ADR 002: A Lesson Names Its Component, an ADR and a Decision the Modules Their Text Names
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A hit names its modules, the `module` parameter narrows by them, and the order prefers a record of the module asked
+for. A lesson carries a `component` in its front matter. An ADR and a decision record carry no member for a module:
+an ADR lies below `<module>/doc/adr/<package>` or below `doc/adr`, and a decision names what it decided in free text.
+
+== Decision
+
+* A lesson names exactly its `component`, as it is stored; the text of a lesson is not read for module ids.
+* An ADR and a decision name the module ids of the project that their title or text holds as a whole word or as a
+  segment of a path (`ModuleMentions`): the id is preceded and followed by a character that is no letter, digit, `-`
+  or `_`, or by the end of the text. `pm-core` is found in `pm-core/src/main` and in "of `pm-core`", and not in
+  `pm-core-extras`.
+* The module ids come from the caller (`ModuleGraph.moduleIds()` in the assembly) through a `Supplier`, read once per
+  query. An id that is empty is skipped.
+* The module match of the order holds when the record names the `module` parameter or a module id that the query
+  itself names as a word.
+* `AdrRecord.indexEntry(moduleIds)` gives `facts.adr_index` the same modules by the same function, so the index of the
+  facts and the search cannot disagree.
+
+== Alternatives Considered
+
+1. **The module of an ADR is the module directory it lies in.** *Rejected*: the ADRs below `doc/adr` lie in no
+   module, and an ADR of `pm-workflow` that decides about a type of `pm-core` would not be found for `pm-core`.
+2. **Reading the text of a lesson for module ids as well.** *Rejected*: the component is the store's own answer, and a
+   lesson that mentions a second module in an example would be listed for it.
+3. **A fuzzy match of the id.** *Rejected*: `pm-core` would name `pm-corpus` records.
+
+== Consequences
+
+* A record that names no module of the project has an empty `modules` list and is left out by a `module` filter.
+* A renamed module is found by its new id only where the records use it.
+* The record in force that stands ahead of a hit is listed also when it does not name the module asked for
+  (ADR `workflow-knowledge/006`).
+
+== Source
+
+* link:../../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification, Knowledge Search]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-103-knowledge-search.md` Deliverable 3

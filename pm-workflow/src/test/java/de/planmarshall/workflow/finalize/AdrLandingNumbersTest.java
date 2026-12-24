@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -513,5 +514,31 @@ class AdrLandingNumbersTest {
                 () -> assertFalse(confirmation.adrRenumbered().isEmpty(), "the clash should renumber"),
                 () -> assertNull(confirmation.adrRenumbered().getFirst().baseCommit(),
                         "the base commit is null when the base holds no number"));
+    }
+
+    @Test
+    @DisplayName("the shared readers give the number of an ADR file name and the title behind its numbering")
+    void sharedFileNameAndTitleReaders() {
+        var slug = CoreGenerators.lowerCaseWords(4, 10).next();
+        var number = Generators.integers(1, 999).next();
+        var title = CoreGenerators.lowerCaseWords(4, 10).next();
+
+        // The forms NNN-<slug>.adoc and "= ADR [<qualifier> ]<number>: <title>" are the contract of the readers.
+        assertAll("the shared ADR readers",
+                () -> assertEquals(Optional.of(number),
+                        AdrLandingNumbers.fileNumber("%03d-%s.adoc".formatted(number, slug)),
+                        "an ADR file name gives its number"),
+                () -> assertEquals(Optional.empty(), AdrLandingNumbers.fileNumber(slug + ".adoc"),
+                        "a name without a number is no ADR file"),
+                () -> assertEquals(Optional.empty(), AdrLandingNumbers.fileNumber("%03d-%s.md".formatted(number, slug)),
+                        "another suffix is no ADR file"),
+                () -> assertEquals(Optional.of(title),
+                        AdrLandingNumbers.titleText("= ADR %03d: %s".formatted(number, title)),
+                        "a title line gives the title"),
+                () -> assertEquals(Optional.of(title),
+                        AdrLandingNumbers.titleText("= ADR %s %03d: %s".formatted(slug, number, title)),
+                        "a qualified title line gives the title"),
+                () -> assertEquals(Optional.empty(), AdrLandingNumbers.titleText("= " + title),
+                        "a line without the numbering gives none"));
     }
 }

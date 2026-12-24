@@ -1,0 +1,65 @@
+= ADR 001: The Knowledge Search Ranks With Compiled Weights and No Search Library
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The knowledge search answers a query over the lessons, the ADRs and the decision logs of one project: some hundreds to
+a few thousand short records. The specification fixes the order of an answer (relevance, then a match of the module,
+then recency, then the identifier) and asks that two runs over the same records give the same order. `pm-workflow`
+may not take a dependency without the operator's decision (`CLAUDE.md`, _Dependencies and Versions_), and a query is
+never read as a pattern.
+
+== Decision
+
+`KnowledgeRanking` of `de.planmarshall.workflow.knowledge` ranks with integer weights compiled into the class and uses
+no search library.
+
+* A word is a run of letters and digits, with the combining marks that follow a letter, folded with NFKC and then to
+  lower case with the root locale. The same
+  folding is applied to the query and to the records, so a full-width or upper-case spelling finds the record.
+* A record matches when *every* word of the query is in its title or its text. A query without a word matches nothing.
+* The relevance is the sum over the query words of `TITLE_WEIGHT` (8) when the word is in the title, and of the
+  number of its occurrences in the text, at most `TEXT_CAP` (3).
+* `TITLE_WEIGHT` is above `TEXT_CAP` so that one word in a title outweighs any number of repetitions in a text: the
+  title of a lesson, an ADR or a decision says what the record is about, a text may only mention the word. It is 8
+  and not 4 so that a title match of one word still stands ahead of a text match of two query words at the cap
+  (8 > 2 × 3).
+* `TEXT_CAP` is 3 so that a long record that repeats a word does not win over a short one by its length alone; three
+  occurrences are enough to tell a subject from a mention.
+* The own id of a record, its identifier without the scope or directory ahead of the last `/`, is searched as part of
+  its title, so a query for `D-0007` or `012` finds it; the name of a scope (`workspace`, `plan`) is no word of the
+  record.
+* Ties are broken by the module match, then by the later instant of the record (a record without an instant last),
+  then by the key of the record, which is unique: the order is total.
+
+The weights are constants, not configuration: an answer must be the same on every machine.
+
+== Alternatives Considered
+
+1. **A search library (Lucene or a like one).** *Rejected*: a new dependency for a corpus of this size, with an
+   index format on disk and a scoring that changes with its version; it needs the operator's decision and buys nothing
+   the specification asks for.
+2. **A weighting by inverse document frequency.** *Rejected*: the relevance of one record would depend on all others,
+   so adding a lesson reorders unrelated answers, and the order is harder to state in a test.
+3. **Matching any word of the query.** *Rejected*: a query of several words would list every record that holds one of
+   them, and the bound of 20 hits would be spent on them.
+4. **A substring match.** *Rejected*: `log` would find `catalogue`; whole words are what the module match uses too.
+
+== Consequences
+
+* The order of an answer is stated by four constants and one comparator, and `KnowledgeSearchTest` pins it.
+* There is no stemming and no synonym: `merge` does not find `merged`. A caller asks with the word the record uses.
+* A change of a weight changes the order of answers and is a change of this ADR.
+
+== Source
+
+* link:../../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification, Knowledge Search]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-103-knowledge-search.md` Deliverable 3
