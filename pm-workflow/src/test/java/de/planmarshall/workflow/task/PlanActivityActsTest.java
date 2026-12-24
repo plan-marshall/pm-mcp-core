@@ -10,10 +10,13 @@
 package de.planmarshall.workflow.task;
 
 import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.isNull;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
@@ -56,10 +59,16 @@ import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.spi.EpicToldPort;
 import de.planmarshall.core.spi.SleepSpans;
 import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.EpicLinkage;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -70,6 +79,7 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.WaitSlices;
+import de.planmarshall.workflow.epic.EpicPlanFollow;
 import de.planmarshall.workflow.epic.PlanFollow;
 
 /**
@@ -87,6 +97,7 @@ class PlanActivityActsTest {
 
     private static final String PROJECT = "project-a";
     private static final String PLAN = TaskFixtures.PLAN;
+    private static final String EPIC = "epic-a";
     private static final String QUEUE_TASK = "qt-0000000000000001";
     private static final String DEVICE = "dev-0123456789ab";
     private static final String RUNNING_PHASE = "phase-5-execute";
@@ -171,6 +182,25 @@ class PlanActivityActsTest {
         return new PlanPauseRecord(PlanPauseRecord.NOW, AT, at, PlanPauseRecord.CLI, null);
     }
 
+    private EpicQueueStore epicRows() {
+        var directory = base.resolve("epics").resolve(EPIC);
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new EpicQueueStore(directory, LockKey.epic(base, PROJECT, EPIC), locks);
+    }
+
+    private static EpicQueueRow runningRow(int position) {
+        return EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION).planId(PLAN).ordinal("PLAN-" + PLAN).position(position)
+                .status(EpicQueueRow.Status.RUNNING).prerequisites(List.of())
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(PLAN + ".java"), List.of()))
+                .specSection("surface-check").doneWhen("the row follows the plan to its end")
+                .stagedAt(AT).updatedAt(AT).build();
+    }
+
     private static WorkerEndPort idlePort() {
         WorkerEndPort workers = createMock(WorkerEndPort.class);
         replay(workers);
@@ -193,6 +223,88 @@ class PlanActivityActsTest {
         acts.start(PLAN, PlanPauseRecord.CLI, null, AT);
 
         verify(follow, workers);
+    }
+
+    @Test
+    @DisplayName("a pause moves the queue row and appends the inbox record after the act's commit")
+    void pauseTellsTheEpicAfterItsCommit() {
+        writeStatus(status(RUNNING_PHASE, null));
+        var rows = epicRows();
+        rows.create(PlanActivityActsTest::runningRow);
+        var durableWhenTold = new ArrayList<Boolean>();
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(PLAN)).andReturn(EpicLinkage.State.ORCHESTRATED);
+        expect(port.appendMessage(eq(AT), eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, PLAN)),
+                eq(MessageEvent.Kind.PAUSED), anyString(), anyString(), isNull())).andAnswer(() -> {
+            durableWhenTold.add(readStatus().pause() != null);
+            return null;
+        });
+        replay(port);
+        var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
+                idlePort(), new EpicPlanFollow(rows, port));
+
+        acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT);
+
+        assertAll("the pause told to the epic",
+                () -> assertEquals(EpicQueueRow.Status.PAUSING, rows.read(PLAN).orElseThrow().status(),
+                        "the queue row moves to pausing"),
+                () -> assertEquals(List.of(true), durableWhenTold,
+                        "the epic is told after the act's commit"));
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a start moves the queue row and appends the inbox record after the act's commit")
+    void startTellsTheEpicAfterItsCommit() {
+        writeStatus(status(RUNNING_PHASE, pause(AT)));
+        var rows = epicRows();
+        rows.create(position -> runningRow(position).withStatus(EpicQueueRow.Status.PAUSED, AT));
+        var durableWhenTold = new ArrayList<Boolean>();
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(PLAN)).andReturn(EpicLinkage.State.ORCHESTRATED);
+        expect(port.appendMessage(eq(AT), eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, PLAN)),
+                eq(MessageEvent.Kind.STARTED), anyString(), anyString(), isNull())).andAnswer(() -> {
+            durableWhenTold.add(readStatus().pause() == null);
+            return null;
+        });
+        replay(port);
+        var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
+                idlePort(), new EpicPlanFollow(rows, port));
+
+        acts.start(PLAN, PlanPauseRecord.CLI, null, AT);
+
+        assertAll("the start told to the epic",
+                () -> assertEquals(EpicQueueRow.Status.RUNNING, rows.read(PLAN).orElseThrow().status(),
+                        "the queue row returns to running"),
+                () -> assertEquals(List.of(true), durableWhenTold,
+                        "the epic is told after the act's commit"));
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a follow that fails leaves the pause and the start carried out")
+    void failingFollowLeavesTheActCarriedOut() {
+        writeStatus(status(RUNNING_PHASE, null));
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onActivity(PLAN, WorkflowStatus.Activity.PAUSING, PlanPauseRecord.CLI, null, AT);
+        expectLastCall().andThrow(new IllegalStateException("the epic could not be told"));
+        follow.onActivity(PLAN, WorkflowStatus.Activity.RUNNING, PlanPauseRecord.CLI, null, AT);
+        expectLastCall().andThrow(new IllegalStateException("the epic could not be told"));
+        replay(follow);
+        var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
+                idlePort(), follow);
+
+        assertThrows(IllegalStateException.class,
+                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT),
+                "the failure of the follow reaches the caller");
+        var pausedDurably = readStatus().pause() != null;
+        assertThrows(IllegalStateException.class, () -> acts.start(PLAN, PlanPauseRecord.CLI, null, AT),
+                "the failure of the follow reaches the caller");
+
+        assertAll("the acts behind a failing follow",
+                () -> assertTrue(pausedDurably, "the pause record is durable"),
+                () -> assertNull(readStatus().pause(), "the start cleared the pause record"));
+        verify(follow);
     }
 
     @Test

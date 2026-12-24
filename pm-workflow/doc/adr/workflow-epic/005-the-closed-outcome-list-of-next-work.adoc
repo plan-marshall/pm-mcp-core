@@ -22,7 +22,10 @@ every owner would make the engine one plan's graph and stop the owners running b
 excerpt, the operator-request queue (`decompose_requested`, `review_requested`, `archive_requested`), `settings_changed`
 and `idle`. Predicates built elsewhere arrive as `Map<Outcome, BooleanSupplier>` values; none is imported or looked up
 here. A pending operator request is taken first in the order received; then the first outcome in enum order whose
-predicate holds, skipping `held` items, with `idle` last. `outcomeOrder()` exposes the order so a test pins it against
+predicate holds, with `idle` last. An outcome is a fact of the epic and never of one row, so nothing is skipped here: a
+`held` row is skipped where rows are chosen, by `EpicLaunchability`
+(link:018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR
+018]). `outcomeOrder()` exposes the order so a test pins it against
 the excerpt.
 
 == Alternatives Considered

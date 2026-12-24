@@ -1,0 +1,98 @@
+= ADR 018: The Ended-Plan Reaction Takes Its Facts as Values, and a Follow-Up Is Staged or Stays a Proposal
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+An epic reacts on every plan of its own that ends (Model Work § An Epic Runs by Itself, _An ended plan_): a landing is
+recorded and analysed, a plan that ended without landing stops the rows that rely on it, and the follow-up a re-plan
+recorded becomes a row. The landing analysis and the `coordinate` task are units of the model-facing content, owed
+outside this repository; the engine half had no class. Four outcomes of `epic.next-work` had no owner of their
+predicate, three of them belonging to this reaction.
+
+Several decisions were open, and three of them are corrections of what the work package assumed:
+
+* The follow-up record (`FollowUpRecord`) carries a title, a scope and the moved deliverables, and no declared surface.
+* No store records that a landing was analysed or that its re-cut was applied; `EpicLaunchability.Facts` carries the
+  `LandingState` of each plan as a value the caller fills.
+* The automatic starts of one pass compared every candidate with the rows that ran before the pass only.
+
+== Decision
+
+* *`EpicEndedPlanReaction` never reads `auto_start`.* Recording a landing, holding dependants and staging a follow-up
+  are the same in both modes; only the start of a row differs, and that is `EpicNextWork`'s.
+* *The overlap facts are computed on the unplanned changes.* For a landing, the reaction answers the unplanned changes
+  and, per other live row that is not ordered with the plan over `prerequisites`, the unplanned paths its declared
+  surface matches. A row whose surface cannot be resolved is named `unevaluated` and never read as disjoint. The
+  landing envelope has no overlap member, so the facts are an answer of the call and are stored nowhere.
+* *A proposal goes through `RecutEvaluation` and nowhere else.* An applied proposal is done. One that needs the review
+  is saved as the epic's decomposition draft, where the review finds it; it is not saved over another open draft, and
+  the answer says whether it waits.
+* *A plan that ended without landing holds its transitive dependants* with the reason `prerequisite_ended`. A row that
+  is held already keeps its hold, a terminal row is not written, and no inbox transition is written: the record stays
+  `pending` for the `coordinate` task.
+* *A follow-up is staged under the staging check or stays a proposal.* The caller hands in the declared surface it
+  derived from the moved deliverables, the section and the done-when. Without a surface, with an unknown source row, a
+  plan id in use, an ordinal above the bound, a section anchor in use, an unreadable claim section, or a refusal of
+  `EpicStagingCheck`, the
+  call answers `Proposal` with the code and writes nothing. A `split` and a `deferred` follow-up carry the continued
+  plan as their one prerequisite; a `prerequisite` follow-up carries none, because the continued plan waits for it.
+  It is unordered with that plan, so one on that plan's surface stays a proposal (`surface_overlap`); an edge read
+  only by the staging check was built and removed in review, because admission does not know it and would hold the
+  staged row for the overlap with its own source.
+  The section is written before the row, and a row with the same `follow_up.source_plan_id` and `follow_up_id` is
+  answered as staged already.
+* *The three predicates read values.* `predicates(landings, inbox)` answers `landing_unanalyzed` (a recorded landing
+  without analysis), `rows_impacted` (an analysed landing whose re-cut is not applied) and `message_pending` (an inbox
+  message in the state `pending`) from the landing states and the inbox fold the caller supplies.
+* *A plan that is not `orchestrated` writes nothing.* Every method answers without a write for a detached, a
+  not-orchestrated and an indeterminate linkage.
+* *An admitted row counts as running for the rest of its pass,* and a start the caller reports failed gives its slot
+  back through `EpicNextWork.startFailed`. The guarantees of `EpicNextWork` that live in memory (a report once per row,
+  the request queue, `settings_changed`, the planned starts) end with the process: after a restart the reports repeat
+  and a pending request is lost (operator decision 2026-12-19).
+* *The epic is told after the act's commit, as the act's last step.* `PlanSettingsChange` registers the follow with
+  `ScopeTransaction.afterCommit`; `PlanEndActs` calls it after its report. A follow that fails leaves the act carried
+  out and the epic untold (an I/O failure of the settings follow is logged by the commit and reaches no caller), and
+  `EpicPlanFollow.onOutcome` writes a live row only.
+* *`epic.recut_applied` is reported at least once, before the last row write.* An evaluation that finds the proposal
+  applied already writes nothing and reports nothing. A crash between the report and the last write is followed by a
+  second report when the evaluation is repeated; the reader of the operator's reports tolerates it. A last write that
+  fails leaves a report without its row until the evaluation is repeated: the report is no proof of completion.
+
+== Alternatives Considered
+
+* *Deriving the follow-up's surface in the reaction.* Rejected: the record has no paths, and a surface guessed from a
+  title would pass the staging check for the wrong files.
+* *A store for "analysed" and "re-cut applied".* Rejected for this plan: it is a schema of the ledger, which changes in
+  the specification first; the predicates keep the shape `EpicLaunchability` already has.
+* *Telling the epic inside the act's transaction.* Rejected: a rollback would leave the epic told of a change that
+  never happened; the other acts already tell it after their commit.
+* *Skipping `held` items in the outcome order,* as ADR 005 said. Removed there: an outcome is a fact of the epic and
+  never of one row; a held row is skipped where rows are chosen, by `EpicLaunchability`.
+* *A recorded identity of an applied proposal,* to report exactly once across a crash. Rejected: the ledger has no
+  member for it.
+* *The report after the last row write.* Built first and rejected in review: a process that ended between the two
+  lost the report, because the repeated evaluation found nothing left to write. A lost report is no guarantee the
+  work package offered; a duplicate is.
+
+== Consequences
+
+* The assembly owes the derivation of a follow-up's declared surface, the landing states, the call of the reaction on
+  an inbox record, and the units `epic.analyze-landing` and `coordinate`.
+* A proposal that needs the review while another draft is open is not persisted; the caller keeps it or raises it
+  again.
+* A follow-up that stays a proposal is not retried by the engine; the re-plan's record is the proposal.
+* A hold placed by this reaction is lifted by the operator's decision, not by the engine.
+
+== Source
+
+PLAN-CL-12 deliverables 2 to 5; work package `epic-auto`, task T5; the landings of PLAN-CL-08 (majors M1, M2, M7) and
+PLAN-CL-10 (major M4); operator decision 2026-12-19 (the lifetime of the in-memory guarantees).

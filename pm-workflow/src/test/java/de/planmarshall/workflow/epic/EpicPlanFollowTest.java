@@ -32,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -208,6 +210,67 @@ class EpicPlanFollowTest {
 
         new EpicPlanFollow(rows, port).onSettingsChanged(planId, "plan settings changed", "cli", null, AT);
 
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("pausing, paused and a start move the row with a store, each to its own status")
+    void activityMovesTheRow() {
+        var planId = planId();
+        createRow(planId, EpicQueueRow.Status.RUNNING);
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(planId)).andReturn(EpicLinkage.State.DETACHED).times(3);
+        replay(port);
+        var follow = new EpicPlanFollow(rows, port);
+
+        follow.onActivity(planId, WorkflowStatus.Activity.PAUSING, "cli", null, AT);
+        var pausing = rows.read(planId).orElseThrow().status();
+        follow.onActivity(planId, WorkflowStatus.Activity.PAUSED, "cli", null, AT);
+        var paused = rows.read(planId).orElseThrow().status();
+        follow.onActivity(planId, WorkflowStatus.Activity.RUNNING, "cli", null, AT);
+        var running = rows.read(planId).orElseThrow().status();
+
+        assertAll("the row through a pause and a start",
+                () -> assertEquals(EpicQueueRow.Status.PAUSING, pausing, "pausing moves the row to pausing"),
+                () -> assertEquals(EpicQueueRow.Status.PAUSED, paused, "paused moves the row to paused"),
+                () -> assertEquals(EpicQueueRow.Status.RUNNING, running, "a start returns the row to running"));
+        verify(port);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PlanOutcome.class)
+    @DisplayName("every outcome of the table moves a running row through onOutcome with a store")
+    void everyOutcomeMovesTheRow(PlanOutcome outcome) {
+        var planId = planId();
+        createRow(planId, EpicQueueRow.Status.RUNNING);
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(planId)).andReturn(EpicLinkage.State.DETACHED).anyTimes();
+        replay(port);
+
+        new EpicPlanFollow(rows, port).onOutcome(planId, outcome, "the plan ended", "cli", null, AT);
+
+        assertEquals(EpicPlanFollow.statusFor(outcome).orElse(EpicQueueRow.Status.RUNNING),
+                rows.read(planId).orElseThrow().status(), "the row takes the status of the table");
+    }
+
+    @Test
+    @DisplayName("a row that is already terminal is left unchanged by an outcome and by an activity")
+    void terminalRowIsLeftUnchanged() {
+        var planId = planId();
+        var merged = createRow(planId, EpicQueueRow.Status.MERGED);
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(planId)).andReturn(EpicLinkage.State.DETACHED).times(2);
+        replay(port);
+        var follow = new EpicPlanFollow(rows, port);
+
+        follow.onOutcome(planId, PlanOutcome.CANCELLED, "a late cancel", "cli", null, AT.plusSeconds(60));
+        var afterOutcome = rows.read(planId).orElseThrow();
+        follow.onActivity(planId, WorkflowStatus.Activity.PAUSED, "cli", null, AT.plusSeconds(60));
+
+        assertAll("the terminal row",
+                () -> assertEquals(merged, afterOutcome, "an outcome leaves a terminal row unchanged"),
+                () -> assertEquals(merged, rows.read(planId).orElseThrow(),
+                        "an activity leaves a terminal row unchanged"));
         verify(port);
     }
 

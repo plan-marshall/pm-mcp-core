@@ -1,0 +1,79 @@
+= ADR 017: A Handed-Back Row Is Settled From One Observation, the Lesson Before the Row
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A plan that ends `handed_back` keeps its queue row live: its pull request may still merge, close, or never have existed.
+Nothing observed the row afterwards, so its dependants and the lesson the plan was started from stayed bound to it for
+ever (watch PM-WATCH-DISP-37, second half). `epic.next-work` also had no owner for its first outcome, `reconciled`, and
+a row in `terminal.shipped` without a landing record was read as landed by nobody and derived by nobody.
+
+The pass that closes this runs in `pm-workflow`, which may not call a CI provider or read git. The value of an observed
+pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObservation`.
+
+== Decision
+
+* *One pass, `EpicReconciliation`, in three steps under the epic lock.* A live row follows an ended plan through
+  `EpicPlanFollow.statusFor`; every observed `handed_back` row is settled; every row in `terminal.shipped` without a
+  landing record is listed as `unlanded_shipped` and gets the landing record the caller's `LandingFacts` derives. A row
+  made `merged` in the second step is a shipped row without a landing in the third, so one pass settles row, landing
+  facts and lesson.
+* *The settlement is read from one observation and the plan's last recorded push.* Merged with the head of the last
+  push: `merged`. Merged with another head, closed, or no pull request: `abandoned`. Open, or not observable: the row
+  stays `handed_back`. A merge the plan recorded no push for is a merge of another head. The pass builds no second
+  outcome table: it names a `PlanOutcome` and takes the status from `EpicPlanFollow`.
+* *The inputs are values.* The caller hands in `HandedBack(observation, lastPushedHead, lessonId)` per plan, the
+  ended outcomes and the `LandingFacts` function; the pass reuses `PullRequestObservation` and reads neither a provider
+  nor the plan's stores.
+* *The lesson is retired before the row is written.* The row is the record that drives the repetition (R14). A crash
+  after the retirement leaves the row `handed_back`; the next pass finds the lesson retired, writes it no second time,
+  and writes the row. A crash after the row leaves a shipped row without a landing, which the third step derives.
+* *The lesson ends through `LessonStore.endClaimApplied`,* for the lesson the plan was started from and every lesson
+  it still claims. A lesson another plan claimed since, and one that is retired already, is not written; the lesson
+  transaction is opened only when one lesson is left to retire. The epic lock is taken before the lesson store's lock,
+  the order of `LockLevel`.
+* *`reconciled` is the pass's own fact.* `Result.reconciled()` holds when the pass wrote a queue row or a landing
+  fact. `EpicNextWork.RunRequest` carries the result of the run's pass, and the outcome is selected after a pending
+  operator request and before every predicate handed in; a run that took a request first keeps the outcome owed for
+  the next run of the same process. A pass that only listed `unlanded_shipped` rows it could not
+  derive wrote nothing and is not `reconciled`.
+* *A landing is derived only over a readable store.* While `landings.jsonl` holds an unreadable line, the pass lists
+  the unlanded rows and appends nothing: an unreadable line may be the record of the row.
+
+== Alternatives Considered
+
+* *`LessonStore.retire`,* which the work package named. Rejected: it refuses every claimed lesson, and the lesson of a
+  handed-back plan is usually still claimed by that plan. `endClaimApplied` is the method the store has for exactly
+  this end.
+* *The row before the lesson.* Rejected: after a crash the row is `merged`, no pass looks at it as handed back again,
+  and the lesson stays active.
+* *A predicate handed in for `reconciled`,* like the other outcomes. Rejected: the fact exists only as the result of
+  the pass of this run; a supplier would have to cache it between the pass and the selection.
+* *Reading `branch_pushed_at` in the pass.* Rejected: the plan's status store is the caller's; the head travels as a
+  value.
+
+== Consequences
+
+* The assembly owes the adapter from `ci.pr-observe` to `PullRequestObservation`, the read of the last pushed head and
+  of the lesson a plan was started from, and the derivation of landing facts from the plan's archive and the git
+  history.
+* A `handed_back` row the caller did not observe is left as it is; the pass cannot tell "not observed" from "nothing to
+  observe", so a plan without a pull request must be handed in with an absent observation.
+* The pass writes rows and no inbox record: for a row it ended without landing the caller runs the reaction on the
+  end, from `EpicEndedPlanReaction.endsOwedAReaction`, which reads the queue and so survives a restart. A pass that ends by a store's exception returns no result although its earlier writes are
+  durable; the caller commits the ledger then.
+* A record the derivation answers for another plan is not appended; its row stays unlanded.
+* The landing record of a row is appended outside the lesson transaction and after the row. The three stores are not
+  written atomically; each crash window is resumed by the next pass.
+
+== Source
+
+PLAN-CL-12 deliverable 1; work package `epic-auto`, task T7; watch PM-WATCH-DISP-37.

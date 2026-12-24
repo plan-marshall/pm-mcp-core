@@ -730,9 +730,12 @@ Source:: PLAN-11.
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Launchable),
 link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[§ Server-Derived Landing Facts, Staged Specifications & Cross-Plan Locks] (item 2)
 Hazard:: A staged spec decays against a moving tree; emitting it unchecked nearly re-shipped finished work.
-Guard:: The landing task's downstream impact producer re-orders a staged row through `epic.recut`, so a staged row the
-landing's impact touches waits for the applied re-cut before it is launchable; matched control: a row whose
-prerequisites shipped with recorded, analysed landings and applied re-cuts is launchable.
+Guard:: The engine half is built: `EpicEndedPlanReaction.proposal` sends the landing analysis' proposal through
+`RecutEvaluation`, and a row whose prerequisite's landing is not analysed or whose re-cut is not applied is not
+launchable (`EpicEndedPlanReactionTest`, `EpicAdmissionTest`, matched control included). What is left to watch is
+the unit side, owed to `plan-marshall-mcp`: the landing task's downstream impact producer hands its proposal to that
+call for every staged row the landing's impact touches, and the caller fills the landing states the launchability
+reads from what the analysis recorded.
 Fixture:: two staged plans were one emit from re-shipping finished work; the oldest staged specs are the least
 trustworthy.
 Source:: epic F0.
@@ -770,13 +773,14 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-1
 Hazard:: Mapping `handed_back` onto a shipped status reports unmerged work as shipped and lets a dependent row start on a
 base lacking it; a row that nothing observes after the hand-back stays live, with its dependants and its lesson, after
 the pull request merged, closed, or never existed.
-Guard:: `epic.next-work` observes every `handed_back` row that has a pull request through `ci.pr-observe` in the reconciliation
-pass: merged at the plan's last recorded push, the row becomes `merged`, its landing facts derive as for a shipped row and
-the lesson the plan was started from is retired `applied` in that step, and a row that depends on it is not started before; merged at another head, row `abandoned` and lesson `active`;
-closed without a merge, row `abandoned` and a row that depends on it is then never started; a row without a pull request (`merge_outcome` `local_only` or `no_pr`),
-`abandoned`. A pass that wrote a row ends `reconciled` and `epic.commit-ledger` commits it. Matched controls: while the
-pull request is open the row stays `handed_back` and the lesson stays `active`; a merge observed on the next pass settles
-row, landing facts and lesson in one step.
+Guard:: The engine half is built: `EpicReconciliation` settles every observed `handed_back` row from one observation
+(merged at the plan's last recorded push: row `merged`, landing facts derived as for a shipped row, lesson retired
+`applied` unless another plan claimed it; merged at another head, closed or no pull request: row `abandoned`, lesson
+unchanged; open: unchanged), resumable from the row (`EpicReconciliationTest`); a row that depends on a `handed_back`
+row is not launchable (`EpicAdmissionTest`). What is left to watch is the caller, owed to `plan-marshall-mcp`:
+`epic.next-work` observes every `handed_back` row that has a pull request through `ci.pr-observe` before each pass,
+hands a row without a pull request in with an absent observation, and reads the head of the plan's last recorded push
+from `branch_pushed_at`.
 Source:: design review.
 
 [#PM-WATCH-DISP-38]
@@ -833,9 +837,11 @@ Source:: design review.
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Children of a Terminal Epic)
 Hazard:: A plan whose epic was archived or aborted meanwhile appends its landing to an unread inbox or a dangling outbox
 link, losing its late findings.
-Guard:: Test: a plan whose `origin.epic_id` names an archived or an aborted epic resolves to `detached`; neither
-appends to an epic inbox, offers an outbox link, or reads a mailbox; their late findings are seeded as lessons, and both
-run to their own outcome. Matched control: an `orchestrated` plan delivers its landing.
+Guard:: The epic's side is built: `EpicEndedPlanReaction` records no landing, holds no row and stages no follow-up for
+a plan whose linkage is not `orchestrated`, and `EpicPlanFollow` appends no inbox record for it
+(`EpicEndedPlanReactionTest`, `EpicPlanFollowTest`, matched control: an `orchestrated` plan delivers). What is left to
+watch is the plan's side: a plan whose `origin.epic_id` names an archived or an aborted epic resolves to `detached`,
+offers no outbox link and reads no mailbox; its late findings are seeded as lessons, and it runs to its own outcome.
 Source:: design review.
 
 [#PM-WATCH-DISP-54]
