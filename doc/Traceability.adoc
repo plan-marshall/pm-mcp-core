@@ -8805,6 +8805,7 @@ Implementation (the `model_differs` entry and the per-attempt watch that writes 
 model and the model that answered a line, once per change; the runtime reads the model of every line through the
 profile's usage pointer, watches it per attempt and appends the entry ahead of the line's own:
 link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityEntry.java[ActivityEntry],
+link:../pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc[ADR core-queue/015],
 link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityEntryCodec.java[ActivityEntryCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java[SecretRedactor],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper],

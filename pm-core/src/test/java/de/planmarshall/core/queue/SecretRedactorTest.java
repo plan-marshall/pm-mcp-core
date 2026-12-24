@@ -906,6 +906,24 @@ class SecretRedactorTest {
     }
 
     @Test
+    @DisplayName("a call id is masked and a plain one is kept")
+    void entryCallId() {
+        var plain = "call_" + Generators.letterStrings(4, 16).next();
+        var entry = ActivityEntry.builder().seq(1).attempt(1).source(ActivityEntry.Source.HARNESS)
+                .kind(ActivityEntry.Kind.TOOL_RESULT).result(new ActivityEntry.Result(0, false)).callId(plain)
+                .at(Instant.parse("2026-01-02T03:04:05Z")).build();
+        var labelled = entry.withCallId("password=" + Generators.letterStrings(12, 20).next());
+        var invisible = entry.withCallId("\u001b[0m");
+
+        assertAll(
+                () -> assertEquals(plain, SecretRedactor.redact(entry).callId(), "a plain call id is unchanged"),
+                () -> assertEquals("password=" + SecretRedactor.REDACTED, SecretRedactor.redact(labelled).callId(),
+                        "the secret in a call id is masked"),
+                () -> assertEquals(SecretRedactor.REDACTED, SecretRedactor.redact(invisible).callId(),
+                        "an id masking empties is masked whole"));
+    }
+
+    @Test
     @DisplayName("a model_differs entry's identifiers are masked and the entry stays valid")
     void entryModelDiffersIdentifiers() {
         var secret = Generators.letterStrings(8, 16).next();

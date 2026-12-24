@@ -504,6 +504,8 @@ class ProfileValidatorTest {
                                     "file_changed", null, "turn", map("match", List.of("result"),
                                     "stop_reason", "/stop_reason")))),
                             "/headless/events/kind_pointer", "a kind pointer that is no pointer"),
+                    Arguments.of(callIdProfile("/a~2b"),
+                            "/headless/events/kinds/tool_call/call_id", "a call id pointer that is no pointer"),
                     Arguments.of(ProfileFixtures.valid().set("/headless/endpoints", List.of("acme")),
                             "/headless/endpoints/0", "an endpoint without a port"),
                     Arguments.of(ProfileFixtures.valid().set("/headless/endpoints", List.of("acme:0")),
@@ -893,6 +895,32 @@ class ProfileValidatorTest {
 
             ProfileValidator.validate(fixture.bytes(), DOCUMENT, ProfileRules.none());
         }
+    }
+
+    @Test
+    @DisplayName("a tool call and its result load with a call id pointer, and no other kind does")
+    void callIdPointerAccepted() {
+        var turnWithId = ProfileFixtures.valid().set("/headless/events", mapOf("kind_pointer", "/type", "kinds",
+                mapOf("text", null, "tool_call", null, "tool_result", null, "file_changed", null, "turn",
+                        mapOf("match", List.of("result"), "stop_reason", null, "call_id", "/id")))).bytes();
+        var declared = callIdProfile("/id").bytes();
+        var rules = ProfileRules.none();
+
+        assertAll(
+                () -> assertDoesNotThrow(() -> ProfileValidator.validate(declared, DOCUMENT, rules),
+                        "the optional pointer loads in both kinds"),
+                () -> assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(turnWithId, DOCUMENT, rules),
+                        "a turn declares no call id pointer"));
+    }
+
+    /** @return a profile whose tool call points to its id with the given pointer and whose result with a valid one */
+    private static ProfileFixtures.ProfileFixture callIdProfile(String pointer) {
+        return ProfileFixtures.valid().set("/headless/events", mapOf("kind_pointer", "/type", "kinds",
+                mapOf("text", null, "tool_call",
+                        mapOf("match", List.of("tool_use"), "tool", "/name", "target", List.of(), "call_id", pointer),
+                        "tool_result",
+                        mapOf("match", List.of("tool_result"), "size", "/size", "is_error", null, "call_id", "/id"),
+                        "file_changed", null, "turn", null)));
     }
 
     @Test

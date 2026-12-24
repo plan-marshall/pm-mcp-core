@@ -9,11 +9,14 @@
  */
 package de.planmarshall.core.queue;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -97,6 +100,64 @@ class ActivityEntryTest {
 
         assertEquals("An 'agent_started' signal always takes the action 'restart', not 'show'",
                 refusal.getMessage(), "refusal names the required restart action");
+    }
+
+    private static ActivityEntry.ActivityEntryBuilder harnessEntry(ActivityEntry.Kind kind) {
+        return ActivityEntry.builder().seq(Generators.integers(1, 100).next()).attempt(Generators.integers(1, 10).next())
+                .source(ActivityEntry.Source.HARNESS).kind(kind).at(QueueFixtures.AT);
+    }
+
+    private static ActivityEntry.ActivityEntryBuilder toolCall() {
+        return harnessEntry(ActivityEntry.Kind.TOOL_CALL)
+                .tool(new ActivityEntry.Tool(Generators.letterStrings(3, 12).next(), null));
+    }
+
+    @Test
+    @DisplayName("a tool call and its result round-trip with the same call id")
+    void callId() {
+        var callId = "call_" + Generators.letterStrings(1, 32).next();
+        var call = toolCall().callId(callId).build();
+        var result = harnessEntry(ActivityEntry.Kind.TOOL_RESULT)
+                .result(new ActivityEntry.Result(Generators.integers(0, 1000).next(), false)).callId(callId).build();
+
+        var readCall = ActivityEntryCodec.read(Path.of("activity.jsonl"), ActivityEntryCodec.write(call));
+        var readResult = ActivityEntryCodec.read(Path.of("activity.jsonl"), ActivityEntryCodec.write(result));
+
+        assertAll(
+                () -> assertEquals(call, readCall, "the call round-trips through the codec"),
+                () -> assertEquals(result, readResult, "the result round-trips through the codec"),
+                () -> assertEquals(readCall.callId(), readResult.callId(), "the result names the id of its call"));
+    }
+
+    @Test
+    @DisplayName("an entry without a call id leaves the member out and reads back without one")
+    void withoutCallId() {
+        var entry = toolCall().build();
+
+        var written = ActivityEntryCodec.write(entry);
+
+        assertAll(
+                () -> assertFalse(new String(written, StandardCharsets.UTF_8).contains("call_id"),
+                        "the member is left out and is not null"),
+                () -> assertEquals(entry, ActivityEntryCodec.read(Path.of("activity.jsonl"), written),
+                        "an entry without the member is read"));
+    }
+
+    @Test
+    @DisplayName("a call id on another kind, an empty one and one above the bound are refused")
+    void callIdRules() {
+        var callId = Generators.letterStrings(1, 32).next();
+        var turn = harnessEntry(ActivityEntry.Kind.TURN).callId(callId);
+        var empty = toolCall().callId("");
+        var longest = "c".repeat(ActivityEntry.CALL_ID_BOUND);
+        var tooLong = toolCall().callId(longest + "c");
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, turn::build, "a turn has no call id"),
+                () -> assertThrows(IllegalArgumentException.class, empty::build, "an empty call id is refused"),
+                () -> assertThrows(IllegalArgumentException.class, tooLong::build, "an id above the bound is refused"),
+                () -> assertEquals(longest, toolCall().callId(longest).build().callId(),
+                        "an id at the bound is admitted"));
     }
 
     @Test
