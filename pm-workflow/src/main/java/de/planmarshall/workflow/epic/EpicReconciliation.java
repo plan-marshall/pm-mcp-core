@@ -62,11 +62,17 @@ import de.planmarshall.workflow.finalize.PullRequestObservation;
  * <p>
  * The pass is resumable per crash window (R14): the lesson is retired before the row is written, and the row is the
  * record that drives the repetition. A crash after the retirement leaves the row {@code handed_back}, and the next
- * pass retires nothing twice: a lesson that is retired already is not written again. A crash after the row leaves a shipped row without a landing record, which step 3 of the next pass
- * derives. A landing record is appended only for a plan the store holds none of.
+ * pass retires nothing twice: a lesson that is retired already is not written again. A crash after the row leaves a
+ * shipped row without a landing record, which step 3 of the next pass derives. A landing record is appended only for a plan the store holds none of, and only when it names that plan.
  * <p>
- * The lesson is retired while it is unclaimed or still claimed by the plan; a lesson another plan claimed since stays
- * as it is, by the store's own refusal.
+ * The lesson is retired while it is unclaimed or still claimed by the plan; a lesson another plan claimed since, and
+ * one that is retired already, is not written.
+ * <p>
+ * The pass writes a queue row and never an inbox record. For a row it made {@code cancelled}, {@code abandoned} or
+ * {@code handed_back}, the caller calls {@link EpicEndedPlanReaction#endedWithoutLanding} from
+ * {@link Result#rowsWritten()},
+ * as it does for an end that reached the inbox. A pass that ends by an exception of a store has written what it wrote
+ * before: the caller treats it as possibly reconciled and commits the ledger.
  *
  * @since 0.1
  */
@@ -102,11 +108,10 @@ public final class EpicReconciliation {
     @Nullable LessonId lessonId) {
 
         /**
-         * @param lastPushedHead the head commit of the plan's last recorded push, or {@code null}
-         * @return the facts of a plan without a pull request
+         * @return the facts of a plan without a pull request, which settle the row {@code abandoned}
          */
-        public static HandedBack withoutPullRequest(@Nullable String lastPushedHead) {
-            return new HandedBack(null, lastPushedHead, null);
+        public static HandedBack withoutPullRequest() {
+            return new HandedBack(null, null, null);
         }
     }
 
@@ -124,11 +129,11 @@ public final class EpicReconciliation {
     public record Pass(LandingFacts landingFacts, Map<String, HandedBack> handedBack,
     Map<String, PlanOutcome> endedOutcomes, Instant at) {
 
-        /** Validates the non-null components and copies the maps; an absent map is empty. */
+        /** Validates the components and copies the maps. */
         public Pass {
             Objects.requireNonNull(landingFacts, "landingFacts");
-            handedBack = handedBack == null ? Map.of() : Map.copyOf(handedBack);
-            endedOutcomes = endedOutcomes == null ? Map.of() : Map.copyOf(endedOutcomes);
+            handedBack = Map.copyOf(Objects.requireNonNull(handedBack, "handedBack"));
+            endedOutcomes = Map.copyOf(Objects.requireNonNull(endedOutcomes, "endedOutcomes"));
             Objects.requireNonNull(at, "at");
         }
     }
@@ -224,8 +229,8 @@ public final class EpicReconciliation {
      * Runs one pass.
      *
      * @param pass the inputs of the pass
-     * @return what the pass found and wrote
-     * @throws IllegalArgumentException if the derivation answers a landing record of another plan
+     * @return what the pass found and wrote; a landing record the derivation answered for another plan is not
+     *         appended, and its row stays in {@link Result#stillUnlanded()}
      */
     public Result run(Pass pass) {
         Objects.requireNonNull(pass, "pass");
@@ -344,11 +349,9 @@ public final class EpicReconciliation {
             return;
         }
         var landing = derived.get();
-        if (!planId.equals(landing.planId())) {
-            throw new IllegalArgumentException("The landing facts derived for %s name the plan %s"
-                    .formatted(planId, landing.planId()));
+        if (planId.equals(landing.planId())) {
+            landings.append(auditSink, landing);
+            landingsWritten.add(planId);
         }
-        landings.append(auditSink, landing);
-        landingsWritten.add(planId);
     }
 }

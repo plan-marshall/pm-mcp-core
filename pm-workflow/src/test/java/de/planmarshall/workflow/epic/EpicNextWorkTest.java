@@ -196,6 +196,8 @@ class EpicNextWorkTest {
             next.request(Outcome.REVIEW_REQUESTED);
             var requestFirst = next.run(runRequest(header, settings, List.of()).toBuilder()
                     .reconciliation(new EpicReconciliation.Result(List.of(), List.of(planId), List.of())).build());
+            var owed = next.run(runRequest(header, settings, List.of()));
+            var afterOwed = next.run(runRequest(header, settings, List.of()));
 
             assertAll("the outcome reconciled",
                     () -> assertEquals(Outcome.RECONCILED, wroteRow.outcome(), "a written row selects reconciled"),
@@ -204,7 +206,11 @@ class EpicNextWorkTest {
                     () -> assertEquals(Outcome.MESSAGE_PENDING, wroteNothing.outcome(),
                             "a pass that wrote neither selects the next outcome"),
                     () -> assertEquals(Outcome.REVIEW_REQUESTED, requestFirst.outcome(),
-                            "an operator request is taken before reconciled"));
+                            "an operator request is taken before reconciled"),
+                    () -> assertEquals(Outcome.RECONCILED, owed.outcome(),
+                            "the preceded reconciled is selected by the next run"),
+                    () -> assertEquals(Outcome.MESSAGE_PENDING, afterOwed.outcome(),
+                            "the owed reconciled is selected once"));
             verify(sink);
         }
 

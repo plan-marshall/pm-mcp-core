@@ -46,6 +46,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.role.ModelCatalogue;
 import de.planmarshall.core.service.AuditEvent;
@@ -78,6 +82,7 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * The project and plan ids, the channel and the values are the fixture's contract; the instants are fixed.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Plan settings change")
 class PlanSettingsChangeTest {
 
@@ -445,6 +450,30 @@ class PlanSettingsChangeTest {
         }
 
         assertEquals(1L, store.read().revision(), "the settings change is durable behind the failure");
+        verify(follow);
+    }
+
+    @Test
+    @DisplayName("a follow that fails on I/O is logged by the commit as PM_CORE-103 and leaves the change written")
+    void followFailingOnInputOutputIsLogged() {
+        var previous = storedVersionTwo();
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onSettingsChanged(eq(PLAN), anyString(), eq("cli"), isNull(), eq(AT));
+        expectLastCall().andThrow(new UncheckedIOException(new IOException("the inbox cannot be appended to")));
+        replay(follow);
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
+            PlanSettingsChange.change(store, transaction, PLAN,
+                    withAxis(PlanOverrides.Axis.ASKING, PlanFixtures.QUESTIONS_ONLY), PlanOverrides.NO_DOCUMENT, "cli",
+                    null, AT, realComposition(previous), validation, follow);
+            transaction.commit();
+        }
+
+        assertEquals(1L, store.read().revision(), "the settings change is durable behind the failure");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                CoreLogMessages.WARN.AFTER_COMMIT_ACTION_FAILED.resolveIdentifierString());
         verify(follow);
     }
 

@@ -32,8 +32,8 @@ keeps the committed intent when the draft carries none. `decomposeAgainRefusal` 
 
 `RecutEvaluation` classifies the proposal: only re-orders and amendments proceed once the staging and cycle checks pass,
 the position rewrite is row-local through `EpicQueueStore.replace` so it is crash-resumable row by row, and
-`epic.recut_applied` is handed to `ReportSink` once after the writes of an evaluation that wrote a row; an evaluation
-that finds the proposal applied already writes nothing and reports nothing. Anything that adds, drops or re-scopes a plan
+`epic.recut_applied` is handed to `ReportSink` by an evaluation that has a row to write, before the last of its writes;
+an evaluation that finds the proposal applied already writes nothing and reports nothing. Anything that adds, drops or re-scopes a plan
 returns `Review` with no write and no report. Its `decompositionPending` predicate is the value `EpicNextWork` takes
 for the `decomposition_pending` outcome.
 
@@ -50,9 +50,12 @@ for the `decomposition_pending` outcome.
 
 * A crash window resumes to the same ledger content and state, and the draft is deleted only after every write.
 * A re-order interrupted after some rows keeps a duplicate position readable and reported, and the resume completes it.
-* `epic.recut_applied` is reported by the evaluation that applied a proposal, never by a later evaluation of the same
-  proposal and never for a proposal routed to the review. The ledger records no identity of an applied proposal, so a
-  process that ends between the last row write and the report loses the report
+* `epic.recut_applied` is reported at least once per applied proposal and never for a proposal routed to the review.
+  An evaluation of a proposal that is applied already reports nothing. The ledger records no identity of an applied
+  proposal, so exactly once is not given: the report is handed over before the last row write, and a process that ends
+  between the two writes that row and reports again when the evaluation is repeated. The reader that has to tolerate
+  the duplicate is the reader of the operator's reports: the second `epic.recut_applied` of the epic says the same as
+  the first and asks for nothing
   (link:018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR
   018]).
 

@@ -416,22 +416,48 @@ class RecutEvaluationTest {
     }
 
     @Test
-    @DisplayName("a crash between the report and the return does not report the proposal a second time")
+    @DisplayName("a crash behind the last write does not report the proposal a second time")
     void crashAfterReportIsNotReportedAgain() {
+        var reports = reportOnce();
+        var proposal = proposal(List.of(row(committed(planB)), row(committed(planA)), row(committed(planC))),
+                Map.of(), List.of());
+        var crashed = new RecutEvaluation(ledgerDirectory, scope, locks, reports, projectId, CLOCK,
+                (index, planId) -> {
+                    if (index == 1) {
+                        throw new RowWriteCrash(index, planId);
+                    }
+                });
+        assertThrows(RowWriteCrash.class, () -> crashed.evaluate(proposal, view),
+                "the first evaluation crashes behind its last write");
+
+        var resumed = evaluation(reports).evaluate(proposal, view);
+
+        assertEquals(new Applied(0, 0), resumed, "the resumed evaluation applies nothing");
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a crash between the report and the last write reports again on resume: at least once")
+    void crashBeforeTheLastWriteReportsAgain() {
         ReportSink reports = createMock(ReportSink.class);
         expect(reports.report(eq(ReportKind.EPIC_RECUT_APPLIED), eq(ReportFrom.epic(projectId, epicId)),
                 anyObject(Map.class), anyObject(Map.class), anyObject()))
-                .andThrow(new IllegalStateException("crash after the report was handed over")).once();
+                .andThrow(new IllegalStateException("crash after the report was handed over"))
+                .andReturn(null);
         replay(reports);
         var proposal = proposal(List.of(row(committed(planB)), row(committed(planA)), row(committed(planC))),
                 Map.of(), List.of());
         var crashed = evaluation(reports);
         assertThrows(IllegalStateException.class, () -> crashed.evaluate(proposal, view),
-                "the first evaluation crashes after its report");
+                "the first evaluation crashes at its report");
+        var positionAfterCrash = committed(planA).position();
 
         var resumed = evaluation(reports).evaluate(proposal, view);
 
-        assertEquals(new Applied(0, 0), resumed, "the resumed evaluation applies nothing");
+        assertAll("the resumed evaluation",
+                () -> assertEquals(0, positionAfterCrash, "the last row was not written before the crash"),
+                () -> assertEquals(new Applied(0, 1), resumed, "the resume writes the row that was left"),
+                () -> assertEquals(1, committed(planA).position(), "the order is the proposed one"));
         verify(reports);
     }
 

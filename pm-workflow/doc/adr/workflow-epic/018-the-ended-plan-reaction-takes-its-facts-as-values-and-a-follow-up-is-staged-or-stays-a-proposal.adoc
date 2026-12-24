@@ -40,9 +40,11 @@ Several decisions were open, and three of them are corrections of what the work 
   `pending` for the `coordinate` task.
 * *A follow-up is staged under the staging check or stays a proposal.* The caller hands in the declared surface it
   derived from the moved deliverables, the section and the done-when. Without a surface, with an unknown source row, a
-  plan id in use, an ordinal above the bound, an unreadable claim section, or a refusal of `EpicStagingCheck`, the
+  plan id in use, an ordinal above the bound, a section anchor in use, an unreadable claim section, or a refusal of
+  `EpicStagingCheck`, the
   call answers `Proposal` with the code and writes nothing. A `split` and a `deferred` follow-up carry the continued
-  plan as their one prerequisite; a `prerequisite` follow-up carries none, because the continued plan waits for it.
+  plan as their one prerequisite; a `prerequisite` follow-up carries none, because the continued plan waits for it,
+  and the staging check reads the continued row as ordered after it without that edge being written.
   The section is written before the row, and a row with the same `follow_up.source_plan_id` and `follow_up_id` is
   answered as staged already.
 * *The three predicates read values.* `predicates(landings, inbox)` answers `landing_unanalyzed` (a recorded landing
@@ -56,9 +58,11 @@ Several decisions were open, and three of them are corrections of what the work 
   and a pending request is lost (operator decision 2026-12-19).
 * *The epic is told after the act's commit, as the act's last step.* `PlanSettingsChange` registers the follow with
   `ScopeTransaction.afterCommit`; `PlanEndActs` calls it after its report. A follow that fails leaves the act carried
-  out, and `EpicPlanFollow.onOutcome` writes a live row only.
-* *`epic.recut_applied` is reported by an evaluation that wrote a row.* An evaluation that finds the proposal applied
-  already writes nothing and reports nothing.
+  out and the epic untold (an I/O failure of the settings follow is logged by the commit and reaches no caller), and
+  `EpicPlanFollow.onOutcome` writes a live row only.
+* *`epic.recut_applied` is reported at least once, before the last row write.* An evaluation that finds the proposal
+  applied already writes nothing and reports nothing. A crash between the report and the last write is followed by a
+  second report when the evaluation is repeated; the reader of the operator's reports tolerates it.
 
 == Alternatives Considered
 
@@ -71,8 +75,10 @@ Several decisions were open, and three of them are corrections of what the work 
 * *Skipping `held` items in the outcome order,* as ADR 005 said. Removed there: an outcome is a fact of the epic and
   never of one row; a held row is skipped where rows are chosen, by `EpicLaunchability`.
 * *A recorded identity of an applied proposal,* to report exactly once across a crash. Rejected: the ledger has no
-  member for it. The report is lost when the process ends between the last row write and the report, and never sent
-  twice.
+  member for it.
+* *The report after the last row write.* Built first and rejected in review: a process that ended between the two
+  lost the report, because the repeated evaluation found nothing left to write. A lost report is no guarantee the
+  work package offered; a duplicate is.
 
 == Consequences
 

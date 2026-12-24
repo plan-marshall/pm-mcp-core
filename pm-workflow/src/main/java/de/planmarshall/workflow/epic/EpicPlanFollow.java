@@ -37,9 +37,12 @@ import de.planmarshall.core.store.WorkflowStatus;
  * <p>
  * Every plan act calls this seam as its last step, after its own commit and outside its transaction
  * ({@code PlanActivityActs}, {@code PlanEndActs}, and {@code PlanSettingsChange} through the transaction's
- * after-commit actions). The epic is therefore told only of an act that is durable, and a call that fails leaves the
- * act carried out and the epic untold; for an ended plan the reconciliation pass of {@code epic.next-work}
- * ({@link EpicReconciliation}) then gives the row the status of this table. An orchestrated plan gets one server record in the epic's inbox of the
+ * after-commit actions, which run while the plan's lock is still held). The epic is therefore told only of an act
+ * that is durable, and a call that fails leaves the act carried out and the epic untold; a settings change whose call
+ * fails on I/O is logged by the commit and reaches no caller. For an ended plan the reconciliation pass of
+ * {@code epic.next-work} ({@link EpicReconciliation}) then gives the row the status of this table, and its caller
+ * runs the reaction on the end; an untold pause, start or settings change is told by nothing. An orchestrated plan
+ * gets one server record in the epic's inbox of the
  * kind the act names (the activity kinds, the cancelled and abandoned outcomes, revisions and settings changes); a
  * detached or non-orchestrated plan appends nothing. The linkage read and the inbox append go through
  * {@link EpicToldPort}.

@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -147,7 +146,7 @@ class EpicReconciliationTest {
     }
 
     private Pass pass(Map<String, HandedBack> handedBack) {
-        return Pass.builder().landingFacts(deriving()).handedBack(handedBack).at(AT).build();
+        return Pass.builder().landingFacts(deriving()).handedBack(handedBack).endedOutcomes(Map.of()).at(AT).build();
     }
 
     private static PullRequestObservation observed(PullRequestObservation.State state, @Nullable String mergedHead) {
@@ -163,7 +162,7 @@ class EpicReconciliationTest {
             case MERGED_WITH_ANOTHER_HEAD -> new HandedBack(observed(PullRequestObservation.State.MERGED,
                     WorkflowGenerators.commitShas().next()), pushedHead, lessonId);
             case CLOSED -> new HandedBack(observed(PullRequestObservation.State.CLOSED, null), pushedHead, lessonId);
-            case NO_PULL_REQUEST -> new HandedBack(null, pushedHead, lessonId);
+            case NO_PULL_REQUEST -> HandedBack.withoutPullRequest();
         };
     }
 
@@ -196,7 +195,8 @@ class EpicReconciliationTest {
     }
 
     private Lesson lesson(LessonId lessonId) {
-        return assertInstanceOf(LessonResolution.Found.class, lessons.get(lessonId), "the lesson resolves in the store").lesson();
+        return assertInstanceOf(LessonResolution.Found.class, lessons.get(lessonId),
+                "the lesson resolves in the store").lesson();
     }
 
     @Nested
@@ -310,7 +310,7 @@ class EpicReconciliationTest {
         }
 
         @Test
-        @DisplayName("is left as it is by an unavailable observation, by no observation and without a recorded push")
+        @DisplayName("is left alone by an unavailable or missing observation; a merge without a recorded push abandons")
         void undecided() {
             createRow(planId, EpicQueueRow.Status.HANDED_BACK);
             var unobserved = "unobserved-" + planId;
@@ -381,10 +381,11 @@ class EpicReconciliationTest {
         }
 
         @Test
-        @DisplayName("stays listed while its facts cannot be derived, and the pass that wrote nothing is not reconciled")
+        @DisplayName("stays listed while its facts cannot be derived, and that pass is not reconciled")
         void underivedStaysUnlanded() {
             createRow(planId, EpicQueueRow.Status.MERGED);
-            var pass = Pass.builder().landingFacts(_ -> Optional.empty()).at(AT).build();
+            var pass = Pass.builder().handedBack(Map.of()).endedOutcomes(Map.of())
+                    .landingFacts(_ -> Optional.empty()).at(AT).build();
 
             var result = reconciliation.run(pass);
 
@@ -408,17 +409,43 @@ class EpicReconciliationTest {
         }
 
         @Test
-        @DisplayName("is refused a landing record that names another plan")
-        void landingOfAnotherPlanIsRefused() {
+        @DisplayName("is not given a landing record that names another plan, and stays unlanded")
+        void landingOfAnotherPlanIsNotAppended() {
             createRow(planId, EpicQueueRow.Status.MERGED);
-            var foreign = new LandingRecord(LandingRecord.FORMAT_VERSION, "foreign-" + planId,
-                    CoreGenerators.landingEnvelopes("foreign-" + planId).next());
-            var pass = Pass.builder().landingFacts(_ -> Optional.of(foreign)).at(AT).build();
+            var foreignPlan = "foreign-" + planId;
+            var foreign = new LandingRecord(LandingRecord.FORMAT_VERSION, foreignPlan,
+                    CoreGenerators.landingEnvelopes(foreignPlan).next());
+            var pass = Pass.builder().handedBack(Map.of()).endedOutcomes(Map.of())
+                    .landingFacts(_ -> Optional.of(foreign)).at(AT).build();
 
-            assertThrows(IllegalArgumentException.class, () -> reconciliation.run(pass),
-                    "a landing of another plan is refused");
+            var result = reconciliation.run(pass);
 
-            assertFalse(landings.contains(planId), "nothing is recorded for the row");
+            assertAll("the row whose derivation names another plan",
+                    () -> assertEquals(List.of(planId), result.stillUnlanded(), "the row stays unlanded_shipped"),
+                    () -> assertFalse(landings.contains(planId), "nothing is recorded for the row"),
+                    () -> assertFalse(landings.contains(foreignPlan), "the foreign record is not appended"));
+        }
+
+        @Test
+        @DisplayName("merged is read from the merged head, and from the head where the observation names no merged one")
+        void mergedHeadDecides() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var byHead = "head-" + planId;
+            createRow(byHead, EpicQueueRow.Status.HANDED_BACK);
+            var otherHead = WorkflowGenerators.commitShas().next();
+            var mergedElsewhere = new HandedBack(PullRequestObservation.builder()
+                    .state(PullRequestObservation.State.MERGED).headSha(pushedHead).mergedHeadSha(otherHead).build(),
+                    pushedHead, null);
+            var mergedByHead = new HandedBack(PullRequestObservation.builder()
+                    .state(PullRequestObservation.State.MERGED).headSha(pushedHead).build(), pushedHead, null);
+
+            reconciliation.run(pass(Map.of(planId, mergedElsewhere, byHead, mergedByHead)));
+
+            assertAll("the head the settlement compares",
+                    () -> assertEquals(EpicQueueRow.Status.ABANDONED, statusOf(planId),
+                            "another merged head abandons the row"),
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(byHead),
+                            "without a merged head the head decides"));
         }
 
         @Test
@@ -445,7 +472,7 @@ class EpicReconciliationTest {
         @DisplayName("takes the status the outcome table of EpicPlanFollow gives")
         void followsTheOneTable(PlanOutcome outcome) {
             createRow(planId, EpicQueueRow.Status.RUNNING);
-            var pass = Pass.builder().landingFacts(_ -> Optional.empty())
+            var pass = Pass.builder().handedBack(Map.of()).landingFacts(_ -> Optional.empty())
                     .endedOutcomes(Map.of(planId, outcome)).at(AT).build();
 
             var result = reconciliation.run(pass);
@@ -464,7 +491,7 @@ class EpicReconciliationTest {
             var merged = createRow(planId, EpicQueueRow.Status.MERGED);
             var handedBack = "handed-" + planId;
             var already = createRow(handedBack, EpicQueueRow.Status.HANDED_BACK);
-            var pass = Pass.builder().landingFacts(_ -> Optional.empty())
+            var pass = Pass.builder().handedBack(Map.of()).landingFacts(_ -> Optional.empty())
                     .endedOutcomes(Map.of(planId, PlanOutcome.CANCELLED, handedBack, PlanOutcome.HANDED_BACK))
                     .at(AT).build();
 

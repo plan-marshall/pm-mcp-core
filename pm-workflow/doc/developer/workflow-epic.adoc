@@ -214,7 +214,7 @@ confirmation: the scope is unchanged, the extra plan counts toward it, and the a
 
 `reconciled` is the one outcome whose fact arrives with the run: `RunRequest.reconciliation` carries the result of the
 reconciliation pass of that run (next section), and the outcome is selected after a pending operator request when the
-pass wrote a queue row or a landing fact. `rows_impacted`, `message_pending` and `landing_unanalyzed` take their
+pass wrote a queue row or a landing fact; a run that took a request first keeps `reconciled` owed for the next run. `rows_impacted`, `message_pending` and `landing_unanalyzed` take their
 predicates from `EpicEndedPlanReaction.predicates`.
 
 A row `EpicAdmission` admitted counts as running for every later row of the same pass, with its declared surface as
@@ -223,11 +223,13 @@ it. A start the caller could not carry out is given back with `EpicNextWork.star
 again by the next pass. A held row is skipped where rows are chosen, by `EpicLaunchability`; the outcome order skips
 nothing.
 
-*Lifetime of the guarantees.* The reports once per row, the operator-request queue, `settings_changed` and the planned
-starts are held in memory by the `EpicNextWork` of one process. After a restart the epic reports `epic.launchable` and
+*Lifetime of the guarantees.* The reports once per row, the operator-request queue, `settings_changed`, an owed
+`reconciled` and the planned starts are held in memory by the `EpicNextWork` of one process. After a restart the epic reports `epic.launchable` and
 `epic.waits_overlap` again for the rows they still hold for, and a request or a `settings_changed` that was pending is
 lost and has to be made again (operator decision 2026-12-19). The queue rows and the landing records are the durable
-state; nothing is started twice, because a started row is no longer `staged`.
+state; nothing is started twice, because a started row is no longer `staged`. Within one process a row is marked as
+reported after its report was handed over, a row that stopped waiting for an overlap and waits again is reported
+again, and an admitted row the caller neither starts nor gives back with `startFailed` stays counted as started.
 
 `EpicPlanFollow` (through `PlanFollow`) is the single owner of the plan-outcome-to-row-status table and of the activity
 mapping, appending one inbox record through `de.planmarshall.core.spi.EpicToldPort` for an orchestrated plan and
@@ -235,7 +237,10 @@ nothing for a detached one. `PlanActivityActs` (pause, start), `PlanEndActs` (ca
 `PlanSettingsChange` (plan settings) call it with their act's outcome, reason, channel and device. Each act tells the
 epic as its last step, after its own commit: `PlanActivityActs` and `PlanEndActs` after their transaction and report,
 `PlanSettingsChange` through `ScopeTransaction.afterCommit`, so a rolled-back change tells nothing. A follow that
-fails leaves the act carried out. `onOutcome` moves a live row only; a row that is terminal already is left as it is.
+fails leaves the act carried out and the epic untold: for an ended plan the reconciliation pass moves the row later;
+an untold pause, start or settings change is told by nothing. The failure reaches the act's caller, except a
+settings follow that fails on I/O, which the commit logs as `PM_CORE-103` and swallows. `onOutcome` moves a live row
+only; a row that is terminal already is left as it is.
 
 `EpicRowSourceRead` is `source-epic-row.read`: it reads the row of the entry's plan in the entry's epic, answers
 `row_unknown`, `row_not_launchable` or `spec_unreadable` (with the hold reason) creating nothing, or `bound` with the
@@ -288,7 +293,13 @@ three things in this order:
 
 `Result.reconciled()` holds when the pass wrote a row or a landing record. The static `unlandedShipped(rows, listing)`
 gives the same list to every representation of the epic; a shipped row is never read as landed without its record.
-While the landing store holds an unreadable line the pass lists and derives nothing.
+While the landing store holds an unreadable line the pass lists the unlanded rows and derives none. A record the
+derivation answers for another plan is not appended, and its row stays unlanded.
+
+The pass writes rows and no inbox record. For a row it made `cancelled`, `abandoned` or `handed_back` the caller runs
+`EpicEndedPlanReaction.endedWithoutLanding` from `Result.rowsWritten`, as for an end that reached the inbox. A pass
+that ends by a store's exception has written what it wrote before; the caller commits the ledger as after a pass that
+ended `reconciled`.
 
 The pass is resumable (R14): the lesson is retired before the row is written, through `LessonStore.endClaimApplied`
 under the lesson store's lock (taken after the epic lock), and only for a lesson that is active and unclaimed or
@@ -305,7 +316,8 @@ link:../adr/workflow-epic/017-a-handed-back-row-is-settled-from-one-observation.
 `EpicEndedPlanReaction` is what the epic does when a plan of its own ended. It never reads `auto_start`. Every method
 answers without a write for a plan whose epic linkage is not `orchestrated`.
 
-* `landed(Landed)` appends the landing record once and answers `AnalysisFacts`: the landing's unplanned changes and,
+* `landed(Landed)` appends the landing record once (it refuses a plan without a row in the epic) and answers
+  `AnalysisFacts`: the landing's unplanned changes and,
   per other live row that is not ordered with the plan over `prerequisites`, the unplanned paths that row's declared
   surface matches (`Overlap(planId, paths)`; the number of entries is the overlap count). A row whose surface cannot be
   resolved is listed as `unevaluated`. The facts are for the landing analysis and are stored nowhere.
@@ -314,11 +326,15 @@ answers without a write for a plan whose epic linkage is not `orchestrated`.
   draft is open, and `waitsForReview` says which.
 * `endedWithoutLanding(planId, linkage, at)` holds every live, unheld row that relies on the plan directly or through
   other rows with the reason `prerequisite_ended`, and answers the plans it held. The inbox record stays `pending`.
+  The hold is lifted by the operator's decision and never by the engine, also when a handed-back plan's pull request
+  merges later and the reconciliation pass makes its row `merged`.
 * `stageFollowUp(FollowUpStaging)` stages the follow-up of a re-plan as one row: `follow_up` names the continued plan,
   the follow-up id, the kind and the split ref, the row is placed last, and a `split` or `deferred` follow-up carries
-  the continued plan as prerequisite. The follow-up record has no declared surface, so the caller hands one in. A
+  the continued plan as prerequisite. The plan a `prerequisite` follow-up was carved from waits for it, so the staging
+  check reads that row as ordered after the follow-up; the edge is not written to the row. The follow-up record has
+  no declared surface, so the caller hands one in. A
   follow-up that fails a check (`surface_missing`, `source_row_unknown`, `plan_id_in_use`, `ordinal_too_long`,
-  `claim_section_unreadable`, or a refusal of `EpicStagingCheck` such as `surface_overlap`) is answered as `Proposal`
+  `section_in_use`, `claim_section_unreadable`, or a refusal of `EpicStagingCheck` such as `surface_overlap`) is answered as `Proposal`
   with the code, the plans and the paths, and nothing is written.
 * `predicates(landings, inbox)` answers the predicates of `landing_unanalyzed`, `rows_impacted` and `message_pending`
   over the landing states and the inbox fold the caller supplies.
@@ -364,8 +380,10 @@ and the draft's deletion last, all under one epic lock transaction. It refuses a
 staged row's declared surface or prerequisites passes `DecompositionChecks.recutFindings` and is applied (outcome
 `Applied`), amending rows through `EpicQueueStore.replace` and rewriting each moved row's `position` row by row so a
 crash leaves duplicate positions readable and the resume completes the order; `epic.recut_applied` is handed to
-`ReportSink` once after the writes, and only by an evaluation that wrote a row: a proposal that is applied already is
-answered `Applied(0, 0)` without a report. A process that ends between the last write and the report loses the report. A proposal that adds, drops or re-scopes a plan returns `Review` with no write and
+`ReportSink` at least once per applied proposal, by an evaluation that has a row to write and before the last of its
+writes: a proposal that is applied already is answered `Applied(0, 0)` without a report, and a process that ends
+between the report and the last write reports again when the evaluation is repeated. The reader of the operator's
+reports tolerates that duplicate. A proposal that adds, drops or re-scopes a plan returns `Review` with no write and
 no report, independent of `auto_start`. `decompositionPending` is the predicate value `EpicNextWork` takes for the
 `decomposition_pending` outcome. Tests: `DecompositionSubmitsTest`, `DecompositionChecksTest`, `DecompositionCommitTest`
 and `RecutEvaluationTest`; design decision

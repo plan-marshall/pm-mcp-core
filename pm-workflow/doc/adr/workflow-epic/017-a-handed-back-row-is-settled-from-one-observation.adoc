@@ -42,7 +42,8 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
   the order of `LockLevel`.
 * *`reconciled` is the pass's own fact.* `Result.reconciled()` holds when the pass wrote a queue row or a landing
   fact. `EpicNextWork.RunRequest` carries the result of the run's pass, and the outcome is selected after a pending
-  operator request and before every predicate handed in. A pass that only listed `unlanded_shipped` rows it could not
+  operator request and before every predicate handed in; a run that took a request first keeps the outcome owed for
+  the next run of the same process. A pass that only listed `unlanded_shipped` rows it could not
   derive wrote nothing and is not `reconciled`.
 * *A landing is derived only over a readable store.* While `landings.jsonl` holds an unreadable line, the pass lists
   the unlanded rows and appends nothing: an unreadable line may be the record of the row.
@@ -66,6 +67,10 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
   history.
 * A `handed_back` row the caller did not observe is left as it is; the pass cannot tell "not observed" from "nothing to
   observe", so a plan without a pull request must be handed in with an absent observation.
+* The pass writes rows and no inbox record: for a row it ended without landing the caller runs the reaction on the
+  end from the result. A pass that ends by a store's exception returns no result although its earlier writes are
+  durable; the caller commits the ledger then.
+* A record the derivation answers for another plan is not appended; its row stays unlanded.
 * The landing record of a row is appended outside the lesson transaction and after the row. The three stores are not
   written atomically; each crash window is resumed by the next pass.
 

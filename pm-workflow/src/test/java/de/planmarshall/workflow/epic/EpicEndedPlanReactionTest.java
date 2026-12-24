@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -162,7 +163,8 @@ class EpicEndedPlanReactionTest {
         var header = EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION).epicId(epicId).title("Epic " + epicId).createdAt(AT)
                 .sources(List.of())
-                .intent(new EpicIntent("the destination of the epic under test", List.of(Generators.letterStrings(10, 40).next(), Generators.letterStrings(10, 40).next(),
+                .intent(new EpicIntent("the destination of the epic under test",
+                        List.of(Generators.letterStrings(10, 40).next(), Generators.letterStrings(10, 40).next(),
                                 Generators.letterStrings(10, 40).next()),
                         List.of("a non-goal"), List.of(),
                         List.of(new SourceClaim("a source claim", "a non-goal", null))))
@@ -299,6 +301,19 @@ class EpicEndedPlanReactionTest {
                     () -> assertEquals(1, landings.list().records().size(), "the store holds one record"));
         }
 
+        @Test
+        @DisplayName("of an orchestrated plan without a row in the epic is refused and not recorded")
+        void landingWithoutARowIsRefused() {
+            stage(planB, Status.STAGED, List.of(), FILE_B);
+            var request = landed(planA, EpicLinkage.State.ORCHESTRATED, FILE_B);
+            var reaction = reaction();
+
+            assertThrows(IllegalArgumentException.class, () -> reaction.landed(request),
+                    "a landing without a row is refused");
+
+            assertFalse(landings.contains(planA), "no landing record is written");
+        }
+
         @ParameterizedTest
         @EnumSource(value = EpicLinkage.State.class, names = "ORCHESTRATED", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("of a plan that is not orchestrated writes nothing")
@@ -347,6 +362,30 @@ class EpicEndedPlanReactionTest {
                     () -> assertFalse(result.waitsForReview(), "an applied proposal does not wait"),
                     () -> assertEquals(0, committed(planB).position(), "the rows are re-ordered"),
                     () -> assertTrue(drafts.read().isEmpty(), "no decomposition draft is written"));
+            verify(sink);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        @DisplayName("that only amends a staged row's surface and prerequisites is applied in both modes")
+        void amendmentIsApplied(boolean automatic) {
+            automaticMode(automatic);
+            stage(planA, Status.STAGED, List.of(), FILE_A);
+            stage(planB, Status.STAGED, List.of(), FILE_B);
+            var sink = reports(1);
+            var amended = Row.builder().planId(planA).replaces(planA).workstreamId("ws-one")
+                    .prerequisites(List.of(planB)).declaredSurface(new DeclaredSurface(List.of(FILE_D), List.of()))
+                    .specSection(planA).doneWhen(DONE_WHEN).editedByOperator(false).build();
+
+            var result = reaction(sink).proposal(proposal(List.of(amended), List.of()), view);
+
+            assertAll("the applied amendment",
+                    () -> assertEquals(new RecutEvaluation.Applied(1, 0), result.outcome(),
+                            "the return evaluation amended one row"),
+                    () -> assertEquals(List.of(planB), committed(planA).prerequisites(),
+                            "the prerequisites are amended"),
+                    () -> assertEquals(List.of(FILE_D), committed(planA).declaredSurface().paths(),
+                            "the declared surface is amended"));
             verify(sink);
         }
 
@@ -508,7 +547,8 @@ class EpicEndedPlanReactionTest {
         void repeatedStagingWritesNothing() {
             stage(planA, Status.RUNNING, List.of(), FILE_A);
             var request = staging(FollowUpRecord.Kind.DEFERRED, FILE_D).build();
-            var first = assertInstanceOf(Staged.class, reaction().stageFollowUp(request), "the follow-up row is staged");
+            var first = assertInstanceOf(Staged.class, reaction().stageFollowUp(request),
+                    "the follow-up row is staged");
 
             var second = assertInstanceOf(Staged.class, reaction().stageFollowUp(request), "the repeat is answered");
 
@@ -534,6 +574,34 @@ class EpicEndedPlanReactionTest {
                     () -> assertTrue(queue.read(request.planId()).isEmpty(), "no queue row is written"),
                     () -> assertNull(EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(request.planId()),
                             "no section is written"));
+        }
+
+        @Test
+        @DisplayName("of the kind prerequisite may touch the surface of the plan that waits for it")
+        void prerequisiteFollowUpIsOrderedWithItsSource() {
+            var source = stage(planA, Status.RUNNING, List.of(), FILE_A);
+            var prerequisite = staging(FollowUpRecord.Kind.PREREQUISITE, FILE_A).build();
+
+            var result = reaction().stageFollowUp(prerequisite);
+
+            assertAll("the prerequisite follow-up on its source's surface",
+                    () -> assertInstanceOf(Staged.class, result, "the follow-up is staged beside its source"),
+                    () -> assertEquals(source, committed(planA), "the source row is not written"));
+        }
+
+        @Test
+        @DisplayName("whose anchor a section of the specification already has stays a proposal, section_in_use")
+        void sectionInUseStaysAProposal() {
+            stage(planA, Status.RUNNING, List.of(), FILE_A);
+            var request = staging(FollowUpRecord.Kind.DEFERRED, FILE_D).planId(planC).build();
+
+            var result = reaction().stageFollowUp(request);
+
+            assertAll("the follow-up whose section exists",
+                    () -> assertEquals(new Proposal(EpicEndedPlanReaction.SECTION_IN_USE, List.of(planC), Set.of()),
+                            result, "the refusal names the plan id"),
+                    () -> assertEquals(SECTION, EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(planC),
+                            "the existing section is not overwritten"));
         }
 
         @Test

@@ -57,7 +57,8 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
  * <p>
  * For a plan that ended without landing, {@link #endedWithoutLanding} holds every live row that relies on it,
  * directly or through other rows, with the reason {@value #PREREQUISITE_ENDED}. It writes no inbox transition: the
- * record stays {@code pending} for the {@code coordinate} task, which raises the operator's decision.
+ * record stays {@code pending} for the {@code coordinate} task, which raises the operator's decision. The hold is
+ * lifted by that decision and never by the engine, also when the plan's pull request merges later.
  * <p>
  * {@link #stageFollowUp} stages the follow-up of a re-plan as one row of the epic, under the epic lock and the staging
  * check; a follow-up that fails a check stays a recorded proposal and is answered as one, never written.
@@ -87,12 +88,16 @@ public final class EpicEndedPlanReaction {
     /** A follow-up whose plan id makes the ordinal {@code PLAN-<plan_id>} longer than a row admits. */
     public static final String ORDINAL_TOO_LONG = "ordinal_too_long";
 
+    /** A follow-up whose plan id is no section anchor, or whose anchor a section of the specification already has. */
+    public static final String SECTION_IN_USE = "section_in_use";
+
     /** A follow-up whose section holds an unreadable claim section. */
     public static final String CLAIM_SECTION_UNREADABLE = DecompositionChecks.CLAIM_SECTION_UNREADABLE;
 
     private static final String ORDINAL_PREFIX = "PLAN-";
     private static final String REQUEST_ARGUMENT = "request";
     private static final String PLAN_ID_ARGUMENT = "planId";
+    private static final String LINKAGE_ARGUMENT = "linkage";
 
     private final Path specFile;
     private final String epicId;
@@ -144,7 +149,7 @@ public final class EpicEndedPlanReaction {
 
         /** Validates the components and copies the list. */
         public Landed {
-            Objects.requireNonNull(linkage, "linkage");
+            Objects.requireNonNull(linkage, LINKAGE_ARGUMENT);
             Objects.requireNonNull(landing, "landing");
             unplannedChanges = List.copyOf(Objects.requireNonNull(unplannedChanges, "unplannedChanges"));
             Objects.requireNonNull(view, "view");
@@ -219,7 +224,7 @@ public final class EpicEndedPlanReaction {
 
         /** @throws NullPointerException if the linkage is {@code null} */
         public NotOrchestrated {
-            Objects.requireNonNull(linkage, "linkage");
+            Objects.requireNonNull(linkage, LINKAGE_ARGUMENT);
         }
     }
 
@@ -228,6 +233,8 @@ public final class EpicEndedPlanReaction {
      *
      * @param request the landing as it reached the epic
      * @return the recorded landing with its facts, or {@link NotOrchestrated} without a write
+     * @throws IllegalArgumentException if the plan is orchestrated and has no row in this epic; nothing is written
+     * @throws IllegalStateException    if the landing store cannot be read
      */
     public LandingReaction landed(Landed request) {
         Objects.requireNonNull(request, REQUEST_ARGUMENT);
@@ -237,11 +244,16 @@ public final class EpicEndedPlanReaction {
         var planId = request.landing().planId();
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
+            var rows = queue.list().rows();
+            if (rows.stream().noneMatch(row -> row.planId().equals(planId))) {
+                throw new IllegalArgumentException("The epic %s has no row of the landed plan %s"
+                        .formatted(epicId, planId));
+            }
             var newlyRecorded = landings.find(planId).isEmpty();
             if (newlyRecorded) {
                 landings.append(auditSink, request.landing());
             }
-            return new Recorded(newlyRecorded, facts(planId, request, queue.list().rows()));
+            return new Recorded(newlyRecorded, facts(planId, request, rows));
         }
     }
 
@@ -335,7 +347,7 @@ public final class EpicEndedPlanReaction {
      */
     public List<String> endedWithoutLanding(String planId, EpicLinkage.State linkage, Instant at) {
         Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
-        Objects.requireNonNull(linkage, "linkage");
+        Objects.requireNonNull(linkage, LINKAGE_ARGUMENT);
         Objects.requireNonNull(at, "at");
         if (linkage != EpicLinkage.State.ORCHESTRATED) {
             return List.of();
@@ -398,7 +410,7 @@ public final class EpicEndedPlanReaction {
 
         /** Validates the non-null components. */
         public FollowUpStaging {
-            Objects.requireNonNull(linkage, "linkage");
+            Objects.requireNonNull(linkage, LINKAGE_ARGUMENT);
             Objects.requireNonNull(sourcePlanId, "sourcePlanId");
             Objects.requireNonNull(followUp, "followUp");
             Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
@@ -455,6 +467,7 @@ public final class EpicEndedPlanReaction {
      *
      * @param request the follow-up and what the row needs
      * @return the staged row, the proposal the follow-up stays, or {@link NotOrchestrated}
+     * @throws IllegalArgumentException if the section text holds a character the specification file refuses
      */
     public FollowUpOutcome stageFollowUp(FollowUpStaging request) {
         Objects.requireNonNull(request, REQUEST_ARGUMENT);
@@ -470,11 +483,15 @@ public final class EpicEndedPlanReaction {
                 }
             }
             var refusal = precheck(request, rows);
+            if (refusal == null) {
+                refusal = sectionRefusal(request.planId());
+            }
             if (refusal != null) {
                 return refusal;
             }
             var candidate = candidate(request, rows);
-            return switch (EpicStagingCheck.check(candidate, EpicPopulation.of(epicId, rows), request.view())) {
+            var population = EpicPopulation.of(epicId, orderedWithSource(request, rows));
+            return switch (EpicStagingCheck.check(candidate, population, request.view())) {
                 case EpicStagingCheck.Outcome.Refused(String code, List<String> plans, Set<String> paths) ->
                     new Proposal(code, plans, paths);
                 case EpicStagingCheck.Outcome.Admitted _ -> {
@@ -484,6 +501,29 @@ public final class EpicEndedPlanReaction {
                 }
             };
         }
+    }
+
+    /**
+     * The rows the staging check compares the follow-up with. The plan a {@code prerequisite} follow-up was carved
+     * from waits for it, so the two cannot race: the check reads the continued row as ordered after the follow-up.
+     * The edge is read by the check only and never written to the row.
+     */
+    private static List<EpicQueueRow> orderedWithSource(FollowUpStaging request, List<EpicQueueRow> rows) {
+        if (request.followUp().kind() != FollowUpRecord.Kind.PREREQUISITE) {
+            return rows;
+        }
+        return rows.stream().map(row -> row.planId().equals(request.sourcePlanId())
+                ? waitingFor(row, request.planId())
+                : row).toList();
+    }
+
+    private static EpicQueueRow waitingFor(EpicQueueRow row, String planId) {
+        var prerequisites = new ArrayList<>(row.prerequisites());
+        prerequisites.add(planId);
+        return new EpicQueueRow(row.formatVersion(), row.planId(), row.ordinal(), row.position(), row.workstreamId(),
+                row.status(), row.held(), prerequisites, row.declaredSurface(), row.specSection(), row.doneWhen(),
+                row.intake(), row.followUp(), row.disposition(), row.origin(), row.promotedFrom(), row.stagedAt(),
+                row.startedAt(), row.updatedAt());
     }
 
     private static boolean isRowOf(EpicQueueRow row, FollowUpStaging request) {
@@ -513,16 +553,23 @@ public final class EpicEndedPlanReaction {
         return null;
     }
 
+    private @Nullable Proposal sectionRefusal(String planId) {
+        if (!EpicSpec.isAnchor(planId) || EpicSpec.read(specFile).containsKey(planId)) {
+            return new Proposal(SECTION_IN_USE, List.of(planId), Set.of());
+        }
+        return null;
+    }
+
     private static EpicQueueRow candidate(FollowUpStaging request, List<EpicQueueRow> rows) {
         var source = rows.stream().filter(row -> row.planId().equals(request.sourcePlanId())).findFirst()
                 .orElseThrow();
-        var record = request.followUp();
-        var kind = switch (record.kind()) {
+        var followUp = request.followUp();
+        var kind = switch (followUp.kind()) {
             case SPLIT -> EpicQueueRow.FollowUp.Kind.SPLIT;
             case DEFERRED -> EpicQueueRow.FollowUp.Kind.DEFERRED;
             case PREREQUISITE -> EpicQueueRow.FollowUp.Kind.PREREQUISITE;
         };
-        var prerequisites = record.kind() == FollowUpRecord.Kind.PREREQUISITE
+        var prerequisites = followUp.kind() == FollowUpRecord.Kind.PREREQUISITE
                 ? List.<String>of()
                 : List.of(request.sourcePlanId());
         return EpicQueueRow.builder()
@@ -537,7 +584,7 @@ public final class EpicEndedPlanReaction {
                 .specSection(request.planId())
                 .doneWhen(request.doneWhen())
                 .followUp(EpicQueueRow.FollowUp.builder().sourcePlanId(request.sourcePlanId())
-                        .followUpId(record.followUpId()).kind(kind).splitRef(record.splitRef()).build())
+                        .followUpId(followUp.followUpId()).kind(kind).splitRef(followUp.splitRef()).build())
                 .stagedAt(request.at())
                 .updatedAt(request.at())
                 .build();

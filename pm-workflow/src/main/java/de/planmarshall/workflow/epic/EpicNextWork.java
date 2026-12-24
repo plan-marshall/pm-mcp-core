@@ -42,7 +42,8 @@ import de.planmarshall.core.store.ReportKind;
  * <p>
  * Each outcome has one owner of its predicate. {@code reconciled} holds when the reconciliation pass of the run
  * ({@link EpicReconciliation}, handed in with the run's inputs as {@link RunRequest#reconciliation()}) wrote a queue
- * row or a landing fact, and not when it wrote neither; {@code rows_impacted}, {@code message_pending} and
+ * row or a landing fact, and not when it wrote neither; a run whose pending operator request is taken first keeps the
+ * outcome owed for the next run; {@code rows_impacted}, {@code message_pending} and
  * {@code landing_unanalyzed} are the predicates of {@link EpicEndedPlanReaction#predicates}. The predicates built
  * elsewhere are handed in as values; this class owns
  * the closed order, the operator-request queue ({@code decompose_requested}, {@code review_requested},
@@ -63,7 +64,11 @@ import de.planmarshall.core.store.ReportKind;
  * overlap-waiting row again, has lost the pending requests and the pending settings change, and starts no row twice
  * only because the caller's facts name the plans that exist ({@link EpicLaunchability.Facts#existingPlanIds()}) and
  * the rows read back from the ledger carry their status. A start the caller could not carry out is taken back with
- * {@link #startFailed(String)}: the row is offered again and counts neither toward the scope nor toward an overlap.
+ * {@link #startFailed(String)}: the row is offered again and counts neither toward the scope nor toward an overlap. A
+ * caller that neither starts an admitted row nor takes it back leaves the row counted as started for the lifetime of
+ * the instance. A row is marked as reported after its report was handed over, so a report that failed is made again by
+ * the next run; a row that stopped waiting for an overlap and waits for one again is reported again. A
+ * {@code reconciled} that a pending operator request preceded is owed and selected by a later run of the instance.
  *
  * @since 0.1
  */
@@ -96,6 +101,7 @@ public final class EpicNextWork {
     private final Set<String> reportedOverlap = new HashSet<>();
     private final Set<String> plannedStarts = new HashSet<>();
     private boolean settingsChanged;
+    private boolean reconciledOwed;
     private boolean endedReported;
 
     /**
@@ -336,7 +342,10 @@ public final class EpicNextWork {
             reportEndedOnce(request.header(), archiveOutcome);
             return new Decision(archiveOutcome, true, List.of(), List.of(), List.of(), List.of());
         }
-        var outcome = selectOutcome(request.reconciliation());
+        if (request.reconciliation() != null && request.reconciliation().reconciled()) {
+            reconciledOwed = true;
+        }
+        var outcome = selectOutcome();
         var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
                 request.settings(), request.launchFacts(), request.declaredSurfaces(), request.footprints()));
         var overlapReportedNow = reportOverlaps(decision);
@@ -351,6 +360,8 @@ public final class EpicNextWork {
             pendingRequests.removeFirst();
         } else if (outcome == Outcome.SETTINGS_CHANGED) {
             settingsChanged = false;
+        } else if (outcome == Outcome.RECONCILED) {
+            reconciledOwed = false;
         }
     }
 
@@ -377,11 +388,12 @@ public final class EpicNextWork {
     private List<String> reportLaunchable(List<String> launchable) {
         var reported = new ArrayList<String>();
         for (var planId : launchable) {
-            if (reportedLaunchable.add(planId)) {
-                reported.add(planId);
+            if (!reportedLaunchable.contains(planId)) {
                 reports.report(ReportKind.EPIC_LAUNCHABLE, ReportFrom.epic(projectId, epicId),
                         Map.of(EPIC_ID_ARGUMENT, epicId), Map.of(PLAN_ID_ARGUMENT, planId),
                         ReportKind.EPIC_LAUNCHABLE.detailPath(EPIC_DETAIL_PREFIX + epicId));
+                reportedLaunchable.add(planId);
+                reported.add(planId);
             }
         }
         return List.copyOf(reported);
@@ -445,11 +457,11 @@ public final class EpicNextWork {
         return Optional.empty();
     }
 
-    private Outcome selectOutcome(EpicReconciliation.@Nullable Result reconciliation) {
+    private Outcome selectOutcome() {
         if (!pendingRequests.isEmpty()) {
             return pendingRequests.peekFirst();
         }
-        if (reconciliation != null && reconciliation.reconciled()) {
+        if (reconciledOwed) {
             return Outcome.RECONCILED;
         }
         for (var outcome : Outcome.values()) {
@@ -476,16 +488,24 @@ public final class EpicNextWork {
 
     private List<String> reportOverlaps(EpicAdmission.Decision decision) {
         var reported = new ArrayList<String>();
+        var waitingNow = new HashSet<String>();
+        for (var waiting : decision.waiting()) {
+            if (waiting.reason() == EpicLaunchability.WaitReason.OVERLAP) {
+                waitingNow.add(waiting.planId());
+            }
+        }
+        reportedOverlap.retainAll(waitingNow);
         for (var waiting : decision.waiting()) {
             if (waiting.reason() == EpicLaunchability.WaitReason.OVERLAP
-                    && reportedOverlap.add(waiting.planId())) {
-                reported.add(waiting.planId());
+                    && !reportedOverlap.contains(waiting.planId())) {
                 var body = new LinkedHashMap<String, String>();
                 body.put(PLAN_ID_ARGUMENT, waiting.planId());
                 body.put(RUNNING_PLAN_ID_ARGUMENT, waiting.namedPlanId() == null ? "" : waiting.namedPlanId());
                 reports.report(ReportKind.EPIC_WAITS_OVERLAP, ReportFrom.epic(projectId, epicId),
                         Map.of(EPIC_ID_ARGUMENT, epicId), Map.copyOf(body),
                         ReportKind.EPIC_WAITS_OVERLAP.detailPath(EPIC_DETAIL_PREFIX + epicId));
+                reportedOverlap.add(waiting.planId());
+                reported.add(waiting.planId());
             }
         }
         return List.copyOf(reported);
