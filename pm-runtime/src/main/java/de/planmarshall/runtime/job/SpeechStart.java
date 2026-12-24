@@ -36,16 +36,16 @@ import de.planmarshall.runtime.speech.SpeechLanguage;
 public record SpeechStart(DigestedFile executable, DigestedFile model, @Nullable String language, byte[] recording) {
 
     /** The option naming the model file; without it the program looks for a model relative to its working directory. */
-    static final String MODEL = "-m";
+    static final String OPTION_MODEL = "-m";
 
     /** The option naming the recording. */
-    static final String RECORDING = "-f";
+    static final String OPTION_RECORDING = "-f";
 
     /** The option naming the language; without it the program takes the speech for English. */
-    static final String LANGUAGE = "-l";
+    static final String OPTION_LANGUAGE = "-l";
 
     /** The option that keeps the time of every segment out of the text. */
-    static final String NO_TIMESTAMPS = "-nt";
+    static final String OPTION_NO_TIMESTAMPS = "-nt";
 
     /**
      * @throws NullPointerException     if the program, the model file or the recording is {@code null}
@@ -73,8 +73,8 @@ public record SpeechStart(DigestedFile executable, DigestedFile model, @Nullable
      * @return the model file, the recording, the language or {@value SpeechLanguage#AUTO}, and no timestamps
      */
     public List<String> arguments(Path recordingFile) {
-        return List.of(MODEL, model.path().toString(), RECORDING, recordingFile.toString(),
-                LANGUAGE, language == null ? SpeechLanguage.AUTO : language, NO_TIMESTAMPS);
+        return List.of(OPTION_MODEL, model.path().toString(), OPTION_RECORDING, recordingFile.toString(),
+                OPTION_LANGUAGE, language == null ? SpeechLanguage.AUTO : language, OPTION_NO_TIMESTAMPS);
     }
 
     @Override

@@ -147,21 +147,26 @@ class HeardSpeech {
                 case '[', '(' -> open.push(index);
                 case ']' -> close(text, '[', open, index, inside);
                 case ')' -> close(text, '(', open, index, inside);
-                case '*' -> {
-                    // a run of stars is one mark, as in a note written **music**
-                    if (index == 0 || text.charAt(index - 1) != '*') {
-                        if (star >= 0) {
-                            inside.set(star, index);
-                        }
-                        star = star >= 0 ? -1 : index;
-                    }
-                }
+                case '*' -> star = star(text, star, index, inside);
                 default -> {
                     // every other character opens and closes nothing
                 }
             }
         }
         return inside;
+    }
+
+    /** @return the position of the star that is open after this one; {@code -1} when it closed the open one */
+    private static int star(String text, int open, int index, BitSet inside) {
+        if (index > 0 && text.charAt(index - 1) == '*') {
+            // a run of stars is one mark, as in a note written **music**
+            return open;
+        }
+        if (open < 0) {
+            return index;
+        }
+        inside.set(open, index);
+        return -1;
     }
 
     private static void close(String text, char opening, ArrayDeque<Integer> open, int index, BitSet inside) {

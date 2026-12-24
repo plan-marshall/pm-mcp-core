@@ -432,6 +432,8 @@ class SpeechTranscriptionTest {
 
         assertAll("another form of language starts nothing",
                 () -> assertEquals("invalid_arguments", refused.reasonCode(), "the refusal is invalid_arguments"),
+                () -> assertEquals(refused, transcription().transcribeLocal(model(), generatedRecording(), language),
+                        "the public method refuses the language too"),
                 () -> assertTrue(jobs().isEmpty(), "no speech job is started"));
     }
 
@@ -454,7 +456,7 @@ class SpeechTranscriptionTest {
             "Rename the method (the old one stays),Rename the method (the old one stays)"})
     @DisplayName("notes alone are an empty text, brackets beside words stay, and a short word in a long pause is sent")
     void nothingHeardIsAnAnswer(String written, String expected) throws Exception {
-        install("#!/bin/sh\necho ' %s'\n".formatted(written).getBytes(UTF_8));
+        install(("#!/bin/sh\necho ' " + written + "'\n").getBytes(UTF_8));
         var recording = new SpeechTranscription.Recording(SpeechRecordings.with(
                 SpeechRecordings.silent(Duration.ofSeconds(110)), Duration.ofSeconds(70), Duration.ofMillis(100),
                 SpeechRecordings.SPEECH_AMPLITUDE), Duration.ofSeconds(110));

@@ -135,7 +135,9 @@ public final class SpeechTranscription {
         Objects.requireNonNull(recording, "recording");
         // Operator decision of 2026-12-19: the local method stays refused until the launcher can refuse an outbound
         // connection; transcribe is the local path's body the tests exercise.
-        return new Refused(LOCAL_TRANSCRIPTION_UNAVAILABLE, LOCAL_TRANSCRIPTION_UNAVAILABLE_DETAIL);
+        return SpeechLanguage.violation(language)
+                .map(violation -> new Refused(violation.reasonCode(), violation.detail()))
+                .orElseGet(() -> new Refused(LOCAL_TRANSCRIPTION_UNAVAILABLE, LOCAL_TRANSCRIPTION_UNAVAILABLE_DETAIL));
     }
 
     /**

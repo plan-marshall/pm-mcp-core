@@ -156,7 +156,7 @@ class SpeechJobTest {
     @DisplayName("a speech job over its budget ends timed_out and is not started again")
     void overBudgetTimesOut() throws Exception {
         SpeechBudget.override(1L);
-        install("#!/bin/sh\nexec %s 120\n".formatted(FakePmExec.tool("sleep")));
+        install("#!/bin/sh\nexec " + FakePmExec.tool("sleep") + " 120\n");
         var jobId = started(start());
 
         var settled = settled(jobId);
