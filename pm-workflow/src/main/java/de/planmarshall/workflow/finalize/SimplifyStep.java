@@ -10,12 +10,14 @@
 package de.planmarshall.workflow.finalize;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 
 import lombok.Builder;
@@ -70,7 +72,7 @@ public final class SimplifyStep {
     public static final String PROPOSALS = "proposals";
 
     /** The fact that carries the plan's shortcuts to the review task; absent for a plan without a shortcut. */
-    public static final String SHORTCUTS = "shortcuts";
+    public static final String SHORTCUTS_FACT = "shortcuts";
 
     /** The refusal code of a submission with a proposal over the site of a shortcut that has not ended. */
     public static final String INVALID_LINK_ARGS = "invalid_link_args";
@@ -164,18 +166,17 @@ public final class SimplifyStep {
      * @param candidates the clone candidates the server computed before the task
      * @param shortcuts  the plan's shortcuts ({@link #shortcuts(List, Set)})
      * @return the facts of the review task: the clone candidates and, for a plan with a shortcut, under
-     *         {@value #SHORTCUTS} per shortcut its {@code id}, {@code site} (the path with its line), {@code limit},
-     *         {@code ends_when} and {@code ended}; the facts of a plan without a shortcut are those of
-     *         {@link #reviewFacts(List)}
+     *         {@value #SHORTCUTS_FACT} per shortcut its {@code id}, {@code site} (the path with its line),
+     *         {@code limit}, {@code ends_when} and {@code ended}; a plan without a shortcut has no such member
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Map<String, Object> reviewFacts(List<CloneCandidate> candidates, List<Shortcut> shortcuts) {
         Objects.requireNonNull(candidates, "candidates");
-        Objects.requireNonNull(shortcuts, SHORTCUTS);
+        Objects.requireNonNull(shortcuts, SHORTCUTS_FACT);
         var facts = new LinkedHashMap<String, Object>();
         facts.put(CLONE_CANDIDATES, List.copyOf(candidates));
         if (!shortcuts.isEmpty()) {
-            facts.put(SHORTCUTS, shortcuts.stream().map(Shortcut::asFact).toList());
+            facts.put(SHORTCUTS_FACT, shortcuts.stream().map(Shortcut::asFact).toList());
         }
         return Map.copyOf(facts);
     }
@@ -183,7 +184,7 @@ public final class SimplifyStep {
     /**
      * Records a submission of {@code submit:simplify} as proposal records, each open, unless a proposal names the
      * file of the site of a shortcut that has not ended: a proposal carries a file and no line, so every change of
-     * that file could remove or rewrite the site.
+     * that file could remove or rewrite the site. The file is compared without its empty and {@code .} segments.
      *
      * @param proposals   the submitted proposals
      * @param firstNumber the next free proposal number of the plan
@@ -196,31 +197,30 @@ public final class SimplifyStep {
     public static List<ProposalRecord> recordProposals(List<SimplifyProposal> proposals, int firstNumber,
             List<Shortcut> shortcuts) {
         Objects.requireNonNull(proposals, PROPOSALS);
-        Objects.requireNonNull(shortcuts, SHORTCUTS);
+        Objects.requireNonNull(shortcuts, SHORTCUTS_FACT);
         for (var index = 0; index < proposals.size(); index++) {
             var standing = standingAt(proposals.get(index).file(), shortcuts);
             if (standing.isPresent()) {
                 throw new ProposalRefused(index, standing.get());
             }
         }
-        return recordProposals(proposals, firstNumber);
+        return open(proposals, firstNumber);
     }
 
     private static Optional<Shortcut> standingAt(String file, List<Shortcut> shortcuts) {
-        return shortcuts.stream().filter(shortcut -> !shortcut.ended() && shortcut.sitePath().equals(file))
+        var named = normalized(file);
+        return shortcuts.stream()
+                .filter(shortcut -> !shortcut.ended() && normalized(shortcut.sitePath()).equals(named))
                 .findFirst();
     }
 
-    /**
-     * Records a submission of {@code submit:simplify} of a plan without a shortcut as proposal records, each open.
-     *
-     * @param proposals the submitted proposals
-     * @param firstNumber the next free proposal number of the plan
-     * @return the records, in submission order
-     * @throws IllegalArgumentException if the first number is below 1
-     */
-    public static List<ProposalRecord> recordProposals(List<SimplifyProposal> proposals, int firstNumber) {
-        Objects.requireNonNull(proposals, PROPOSALS);
+    /** The path without its empty and its {@code .} segments, so two spellings of one file compare equal. */
+    private static String normalized(String path) {
+        return Arrays.stream(path.split("/")).filter(segment -> !segment.isEmpty() && !".".equals(segment))
+                .collect(Collectors.joining("/"));
+    }
+
+    private static List<ProposalRecord> open(List<SimplifyProposal> proposals, int firstNumber) {
         if (firstNumber < 1) {
             throw new IllegalArgumentException("the first proposal number is at least 1: " + firstNumber);
         }

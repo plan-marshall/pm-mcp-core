@@ -493,6 +493,19 @@ class ModuleCrawlTest {
         }
 
         @Test
+        @DisplayName("names the directory of a descriptor that is a symbolic link as unread (fixture paths)")
+        void namesTheDirectoryOfAnUnreadDescriptor() throws Exception {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture, List.of("a/package.json", "docs/link"))));
+
+            var trees = crawled(request(git).build());
+
+            assertEquals(List.of("a", "a/package.json", "docs/link"), trees.base().entriesNotRead(),
+                    "The module directory of the link is unread");
+        }
+
+        @Test
         @DisplayName("names the unread entries of a nested project relative to its root (fixture paths)")
         void rebasesTheUnreadEntriesToTheProject() throws Exception {
             polyglot(baseFixture.resolve("sub"));
@@ -786,16 +799,19 @@ class ModuleCrawlTest {
         @DisplayName("refuse an edge without a module and a failed read with edges")
         void refuseBrokenValues() {
             var edge = List.of(new ModuleEdge("a", "b"));
+            Set<String> none = Set.of();
+            var npm = Set.of("npm");
+            List<ModuleEdge> noEdge = List.of();
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class, () -> new ModuleEdge(" ", "b"),
                             "A blank source module is refused"),
                     () -> assertThrows(IllegalArgumentException.class, () -> new ModuleEdge("a", ""),
                             "An empty target module is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new Edges(edge, "failed", Set.of()),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new Edges(edge, "failed", none),
                             "A failed read with edges is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Edges(List.of(), "failed", Set.of("npm")),
+                            () -> new Edges(noEdge, "failed", npm),
                             "A failed read with build systems is refused"),
                     () -> assertEquals(ModuleEdgeSource.DESCRIPTOR_BUILD_SYSTEMS, Edges.of(edge).buildSystems(),
                             "A plain answer covers npm and pyproject"),

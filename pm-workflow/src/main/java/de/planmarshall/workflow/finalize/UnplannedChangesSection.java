@@ -78,7 +78,9 @@ public final class UnplannedChangesSection {
         lines.add("");
         for (var index = 0; index < changes.size(); index++) {
             var change = changes.get(index);
-            var refused = BodySection.check("unplanned_changes[%d].path".formatted(index), change.path());
+            var field = "unplanned_changes[%d].".formatted(index);
+            var refused = BodySection.check(field + "path", change.path())
+                    .or(() -> BodySection.check(field + "task_id", change.taskId()));
             if (refused.isPresent()) {
                 return refused.get();
             }
@@ -107,8 +109,10 @@ public final class UnplannedChangesSection {
                 yield "task `%s`, %s".formatted(taskId,
                         deliverable == null ? DELIVERABLE_NOT_RECORDED : "deliverable `" + deliverable + "`");
             }
-            case LOOP_BACK -> change.loopBackIteration() == null ? "loop-back round not recorded"
-                    : "loop-back round " + change.loopBackIteration();
+            case LOOP_BACK -> {
+                var round = change.loopBackIteration();
+                yield round == null ? "loop-back round not recorded" : "loop-back round " + round;
+            }
             case FINALIZE -> "finalize commit";
         };
     }
@@ -136,8 +140,9 @@ public final class UnplannedChangesSection {
                     fact.put("deliverable_id", deliverable);
                 }
             }
-            if (change.loopBackIteration() != null) {
-                fact.put("loop_back_iteration", change.loopBackIteration());
+            var round = change.loopBackIteration();
+            if (round != null) {
+                fact.put("loop_back_iteration", round);
             }
             facts.add(fact);
         }

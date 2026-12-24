@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.finalize;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +69,7 @@ public final class SelfReviewFacts {
         facts.put(INTENT_RECORD, intentRecord);
         facts.put(OWN_CALLS, OwnCallsSection.asFacts(ownCalls));
         facts.putAll(changeMap.asFacts());
-        return facts;
+        return Collections.unmodifiableMap(facts);
     }
 
     /**

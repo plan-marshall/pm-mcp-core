@@ -23,15 +23,17 @@ decision log that could not be read left an empty `hard_to_undo`, which reads li
   `base_ref`. `ChangeMapDelta.ThirdParty.baselineAt(git, baseRef, projectPath)` reads it through `WorktreeGitRead`
   and parses it with `SanityTeamFiles.parseDependencies`, the parser and size bound of the file read.
 * A base whose tree holds no baseline is `Absent`: the third-party part is not compared, with that reason, and the
-  map stays `complete`, because nothing failed. A tree or blob that cannot be read and a baseline the parser refuses
-  are a failure, and the map is `partial`.
+  map stays `complete`, because nothing failed. A tree or blob that cannot be read, a baseline at or below a
+  submodule or a symbolic link, and a baseline the parser refuses are a failure, and the map is `partial`.
 * `ChangeMap.Input.logsUnreadable` carries the reason when the question records or the decision log could not be
   read; the map then carries `hardToUndoNotComputed` and no entry.
 * In the facts a part that was not computed is named by one member with its reason
   (`third_party_not_computed`, `hard_to_undo_not_computed`) in place of its lists. A list that is present was
   computed. The facts gain `third_party_added[]`, `third_party_removed[]` and `edges_partial[]`.
-* `ChangeMap.isEmpty()` holds for a complete map that states nothing and leaves nothing not computed; only such a map
-  has no section.
+* `ChangeMap.isEmpty()` holds for a complete map that states nothing and leaves neither the third-party part nor the
+  decisions not computed; only such a map has no section. A module whose edges are not all known does not make it
+  non-empty: every Maven and Gradle module is one, and a section on every plan of such a project that says "no
+  change" would be read by nobody.
 * The `dependencies` step of the sanity check keeps comparing with the worktree's baseline, so an accepted item is
   asked once.
 

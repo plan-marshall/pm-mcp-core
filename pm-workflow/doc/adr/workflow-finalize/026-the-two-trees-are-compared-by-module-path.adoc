@@ -12,22 +12,28 @@ Accepted
 == Context
 
 The delta of the change map compared the module ids of the base and of the head. An id is the artifact name where it
-is unique and the path where two modules share a name, so a head that adds `a/core` beside `b/core` renames the id of
-the kept module from `core` to `b/core`: the map reported one module removed and two added. A descriptor the
+is unique; of two modules that share a name the first by path keeps it and the other gets a suffix, so a head that
+adds `a/core` beside `b/core` passes the id `core` to the new module and renames the kept one to `core-<hash>`: the
+map reported an added module under the wrong path, or a removed and an added one. A descriptor the
 module-set rule excludes (a `package.json` beside a `pom.xml`) was counted as a failed descriptor and made every such
-map `partial`. A submodule and a symbolic link are entries of a git tree without content, while the worktree holds
-what they point to, so every module below one was reported as added. And an edge source that reads the descriptors of
+map `partial`. A submodule and a symbolic link are entries of a git tree without content, while the crawl of the worktree reads
+the checkout of a submodule and reads a descriptor through a link, so every module below a submodule and every module
+whose descriptor is a link was reported as added. And an edge source that reads the descriptors of
 two build systems answered "no edge" for a module of a third.
 
 == Decision
 
 * `ChangeMapDelta.of` matches modules and edges by the path of the module. The ids it shows are the head's, and the
-  base's for a module only the base holds.
+  base's for a module only the base holds; where the head gives that base id to another module, the module only the
+  base holds is shown by its path, so one name never stands for two modules.
 * A diagnostic carries its kind (`DiscoveryDiagnostic.Kind`): only `NOT_READ` is a failed descriptor of a tree; the
   exclusion note `NO_MODULE` is none. The kind stays inside the snapshot and is not written to the wire.
-* `WorktreeGitRead.RevisionTree.entriesNotRead()` names the submodules and symbolic links of the tree. A module at or
-  below one, on either side, is listed in `modulesNotComparable` and is neither added nor removed, and no edge of it
-  is stated. The map stays `complete`: the list says what was not compared.
+* `WorktreeGitRead.RevisionTree.entriesNotRead()` names the submodules and symbolic links of the tree, and
+  `ModuleCrawl` adds the directory of each that is a descriptor. A module only the head holds at or below one is
+  listed in `modulesNotComparable` and is neither added nor removed, and no edge of it is stated. The map stays
+  `complete`: the list says what was not compared. Neither crawl follows a link to a directory, so a module behind
+  one is in neither tree, and the worktree side names no unread entry: a directory with a module that the head
+  replaces by a link is a removed module.
 * The answer of `ModuleEdgeSource` states the build systems it covers (`Edges.buildSystems()`). A module with a build
   system outside them is `edgesPartial`, like a module whose edges only an enrolled discovery job knows.
 

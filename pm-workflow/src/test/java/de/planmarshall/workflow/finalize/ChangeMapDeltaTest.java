@@ -217,6 +217,26 @@ class ChangeMapDeltaTest {
         }
 
         @Test
+        @DisplayName("shows a removed module by its path when a kept module takes its id in the head")
+        void showsARemovedModuleByPathWhenItsIdMoved() {
+            var base = tree(List.of(npm("app"), module("core", "a/core", "npm"),
+                            module("core-9a8b7c", "b/core", "npm")),
+                    List.of(new ModuleEdge("app", "core"), new ModuleEdge("app", "core-9a8b7c")));
+            var head = tree(List.of(npm("app"), module("core", "b/core", "npm")),
+                    List.of(new ModuleEdge("app", "core")));
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertAll(
+                    () -> assertEquals(List.of("a/core"), delta.modulesRemoved(),
+                            "The removed module is named by its path"),
+                    () -> assertTrue(delta.modulesAdded().isEmpty(), "The kept module is not added"),
+                    () -> assertEquals(List.of(new ModuleEdge("app", "a/core")), delta.edgesRemoved(),
+                            "The removed edge names the path as well"),
+                    () -> assertTrue(delta.edgesAdded().isEmpty(), "The kept edge is not added"));
+        }
+
+        @Test
         @DisplayName("reports a module below an entry the base does not read as not comparable, never as added")
         void reportsAModuleBelowAnUnreadEntry() {
             var base = treeNotReading(List.of(npm("app")), List.of(), List.of("vendor", "link"));

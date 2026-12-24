@@ -266,8 +266,9 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
     /**
      * @return whether the map has nothing to show: a complete map whose delta states nothing
      *         ({@link ChangeMapDelta#statesNothing()}) and whose plan took no hard-to-undo decision. A map that is
-     *         not complete, or that leaves a part out with its reason, is never empty, because the reader must
-     *         learn what was not computed
+     *         not complete, or that leaves the third-party part or the decisions out with their reason, is never
+     *         empty, because the reader must learn what was not computed. A module whose edges are not all known
+     *         does not make a map without a change non-empty: for a Maven or a Gradle module that is always so
      */
     public boolean isEmpty() {
         return state == State.COMPLETE && delta.statesNothing() && hardToUndo.isEmpty()

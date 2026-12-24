@@ -26,6 +26,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.OwnCall;
@@ -43,6 +45,7 @@ import de.planmarshall.workflow.finalize.SimplifyStep.Shortcut;
 @DisplayName("Shortcuts of the plan in the simplify review")
 class SimplifyShortcutsTest {
 
+    // The paths, the task id and the decision id are fixture values of their grammars.
     private static final String SITE = "src/main/java/de/example/Buffer.java";
     private static final String OTHER = "src/main/java/de/example/Other.java";
 
@@ -95,6 +98,21 @@ class SimplifyShortcutsTest {
                         "The detail names the ending condition"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"./src/main/java/de/example/Buffer.java", "src//main/java/de/example/Buffer.java",
+            "src/main/./java/de/example/Buffer.java", "src/main/java/de/example/Buffer.java/"})
+    @DisplayName("refuses a proposal that spells the file of a standing shortcut's site another way")
+    void refusesAnotherSpellingOfTheSite(String file) {
+        var proposals = List.of(proposal(file));
+        var standing = shortcuts(Set.of());
+
+        var refused = assertThrows(SimplifyStep.ProposalRefused.class,
+                () -> SimplifyStep.recordProposals(proposals, 1, standing),
+                "Another spelling of the file is refused");
+
+        assertEquals("D-0007", refused.getShortcutId(), "The refusal names the shortcut");
+    }
+
     @Test
     @DisplayName("records a proposal over the site once the ending condition is recorded as occurred")
     void recordsAProposalOverAnEndedShortcut() {
@@ -131,7 +149,8 @@ class SimplifyShortcutsTest {
                         "The facts are those without shortcuts"),
                 () -> assertFalse(SimplifyStep.reviewFacts(List.of(), none).containsKey("shortcuts"),
                         "The facts carry no shortcuts member"),
-                () -> assertEquals(SimplifyStep.recordProposals(proposals, 2),
-                        SimplifyStep.recordProposals(proposals, 2, none), "The records are the same"));
+                () -> assertEquals(List.of(new ProposalRecord("SP-2", proposals.getFirst(), Disposition.OPEN),
+                        new ProposalRecord("SP-3", proposals.getLast(), Disposition.OPEN)),
+                        SimplifyStep.recordProposals(proposals, 2, none), "Every proposal is recorded open"));
     }
 }

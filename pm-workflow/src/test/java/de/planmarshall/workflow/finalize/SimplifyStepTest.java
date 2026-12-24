@@ -138,8 +138,8 @@ class SimplifyStepTest {
     @DisplayName("Proposals are recorded as SP-<n> records, open, and never reused")
     @Test
     void proposalsAreRecordedOpen() {
-        var first = SimplifyStep.recordProposals(List.of(proposal(), proposal()), 1);
-        var second = SimplifyStep.recordProposals(List.of(proposal()), 3);
+        var first = SimplifyStep.recordProposals(List.of(proposal(), proposal()), 1, List.of());
+        var second = SimplifyStep.recordProposals(List.of(proposal()), 3, List.of());
 
         assertEquals(List.of("SP-1", "SP-2"), first.stream().map(ProposalRecord::proposalId).toList(),
                 "the proposals are numbered in order");
@@ -153,7 +153,7 @@ class SimplifyStepTest {
     @DisplayName("The apply task applies the accepted subset and declines every other proposal")
     @Test
     void applyAcceptsTheSubsetAndDeclinesTheRest() {
-        var records = SimplifyStep.recordProposals(List.of(proposal(), proposal(), proposal()), 1);
+        var records = SimplifyStep.recordProposals(List.of(proposal(), proposal(), proposal()), 1, List.of());
 
         var result = SimplifyStep.apply(records, List.of("SP-2"));
 
@@ -167,7 +167,7 @@ class SimplifyStepTest {
     @DisplayName("An empty accepted set declines every proposal and routes nowhere")
     @Test
     void emptyAcceptedSetDeclinesEverything() {
-        var records = SimplifyStep.recordProposals(List.of(proposal(), proposal()), 1);
+        var records = SimplifyStep.recordProposals(List.of(proposal(), proposal()), 1, List.of());
         var result = SimplifyStep.apply(records, List.of());
 
         assertFalse(result.applied(), "an empty accepted set applies nothing");
@@ -178,7 +178,7 @@ class SimplifyStepTest {
     @DisplayName("An accepted id that is no open proposal of the firing is refused")
     @Test
     void unknownAcceptedIdIsRefused() {
-        var records = SimplifyStep.recordProposals(List.of(proposal()), 1);
+        var records = SimplifyStep.recordProposals(List.of(proposal()), 1, List.of());
         var unknownId = List.of("SP-9");
         assertThrows(IllegalArgumentException.class, () -> SimplifyStep.apply(records, unknownId),
                 "an unknown accepted id is refused");

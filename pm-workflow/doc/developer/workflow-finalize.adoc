@@ -106,11 +106,12 @@ and the rest of the tree, normalizes identifiers to `i` and numeric and string l
 every run of at least `CloneCandidate.MIN_TOKENS` (`50`) tokens that repeats the tree, at most
 `CloneCandidate.MAX_CANDIDATES` (`20`), the longest first. Comments and white space are not tokens.
 
-`SimplifyStep.recordProposals(proposals, firstNumber)` records a `submit:simplify` as `ProposalRecord`s (`SP-<n>`, disposition
-`open`). `recordProposals(proposals, firstNumber, shortcuts)` first refuses the whole submission with
+`SimplifyStep.recordProposals(proposals, firstNumber, shortcuts)` records a `submit:simplify` as `ProposalRecord`s
+(`SP-<n>`, disposition `open`); there is no way to record without handing the shortcuts in. It first refuses the whole submission with
 `ProposalRefused` (`invalid_link_args`, the detail naming `proposals[<index>]`, the shortcut and its ending condition)
 when a proposal names the file of the site of a shortcut that has not ended, and records nothing: a proposal carries a
-file and no line, so every change of that file could remove or rewrite the site. `SimplifyShortcutsTest` covers the
+file and no line, so every change of that file could remove or rewrite the site; the two paths are compared without
+their empty and `.` segments. `SimplifyShortcutsTest` covers the
 facts, the refusal, the ended shortcut and the plan without one. `SimplifyStep.apply(records, accepted)` applies the accepted subset: every accepted proposal becomes
 `accepted`, every other open one `declined`, and `ApplyResult.applied()` tells the caller to route the change through
 `finalize.settle-commit`; an accepted id that is no open proposal of the firing is refused.
@@ -536,7 +537,9 @@ question and decision-log records. Every call reads all of them anew.
 listing adds to and removes from the baseline, compared by group, artifact, version and scope per module. The two
 trees are matched by the path of a module, and the ids shown are the head's, else the base's
 (link:../adr/workflow-finalize/026-the-two-trees-are-compared-by-module-path.adoc[ADR workflow-finalize/026]); a
-module at or below an entry the base read does not follow is in `modulesNotComparable` and neither added nor removed.
+module only the head holds at or below an entry the base read does not follow (a submodule, or the directory of a
+descriptor that is a symbolic link) is in `modulesNotComparable` and neither added nor removed; a module only the
+base holds whose id the head gives to another module is shown by its path.
 The baseline is the one at `base_ref`, read with `ThirdParty.baselineAt(git, baseRef, projectPath)`: a base without
 one leaves the third-party part not compared (`thirdPartyNotCompared`, the map stays complete), and one that cannot
 be read or is refused is a `thirdPartyFailure`
@@ -572,7 +575,8 @@ is one, the hard-to-undo decisions. The rendering of one map is byte-stable, and
 `hard_to_undo` and, for a map that is not complete, `cause`. Where the third-party part is not computed, the member
 `third_party_not_computed` stands in place of the three third-party lists, and where the question records or the
 decision log could not be read (`Input.logsUnreadable`), `hard_to_undo_not_computed` in place of `hard_to_undo`.
-`ChangeMap.isEmpty()` holds for a complete map that states nothing and leaves nothing not computed. The map is review
+`ChangeMap.isEmpty()` holds for a complete map that states nothing and leaves neither the third-party part nor the
+decisions not computed; `edges_partial` alone does not make a map non-empty. The map is review
 context: it blocks nothing, and the one class outside `ChangeMap*` that names it is `SelfReviewFacts`, which
 `ChangeMapTest` checks over the sources of the module.
 

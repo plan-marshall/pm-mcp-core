@@ -242,7 +242,8 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
          * @param projectPath the repository-relative path of the project root; {@code null} or empty for the
          *                    repository root
          * @return present with the baseline of the base, absent when the tree holds none, or refused when the tree
-         *         or the blob could not be read or the document breaks its schema
+         *         or the blob could not be read, the baseline lies at or below a submodule or a symbolic link, or
+         *         the document breaks its schema
          * @throws NullPointerException if the port or the revision is {@code null}
          */
         public static SanityTeamFiles.DependenciesReading baselineAt(WorktreeGitRead git, String baseRef,
@@ -254,6 +255,10 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
             var tree = git.treeAt(baseRef);
             if (tree.failed()) {
                 return unreadable(path, tree.failure());
+            }
+            if (tree.value().entriesNotRead().stream()
+                    .anyMatch(entry -> path.equals(entry) || path.startsWith(entry + "/"))) {
+                return unreadable(path, "the baseline lies at or below a submodule or a symbolic link");
             }
             if (!tree.value().paths().contains(path)) {
                 return new SanityTeamFiles.DependenciesReading.Absent();
@@ -368,7 +373,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
      * The modules of both sides by their path, the one property that says two modules are the same module: the id of
      * two modules with one name follows the order of their paths, so it can pass from one module to another between
      * the trees. A module and an edge are shown with the id of the head, or of the base for a module the head does
-     * not hold.
+     * not hold, and by its path where the head gives that id to another module.
      *
      * @param base the id of each module of the base by its path
      * @param head the id of each module of the head by its path
@@ -401,10 +406,18 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
             return pathEdges;
         }
 
-        /** The id a path is shown with: that of the head, else that of the base. */
+        /**
+         * The name a path is shown with: the id of the head, else the id of the base. Where the head gives that
+         * base id to a module at another path, the module only the base holds is shown by its path, so one name
+         * never stands for two modules.
+         */
         String id(String path) {
             var id = head.get(path);
-            return id != null ? id : String.valueOf(base.get(path));
+            if (id != null) {
+                return id;
+            }
+            var baseId = String.valueOf(base.get(path));
+            return head.containsValue(baseId) ? path : baseId;
         }
 
         List<String> ids(Set<String> paths) {
@@ -470,7 +483,8 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
     /**
      * @return whether the delta states nothing: no module, edge or third-party coordinate added, removed or
      *         replaced, none that could not be compared, and no descriptor, edge source or third-party read that
-     *         failed or was left out
+     *         failed or was left out. The modules whose edges are not all known ({@link #edgesPartial()}) are not
+     *         read: for a Maven or a Gradle module that is always so, and it is no change
      */
     public boolean statesNothing() {
         return modulesAdded.isEmpty() && modulesRemoved.isEmpty() && modulesNotComparable.isEmpty()

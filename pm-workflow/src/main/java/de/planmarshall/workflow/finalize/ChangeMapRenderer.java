@@ -101,9 +101,10 @@ public final class ChangeMapRenderer {
         thirdPartyNotCompared(map.delta(), lines);
         reach(map.reach(), lines);
         hardToUndo(map.hardToUndo(), lines);
-        if (map.hardToUndoNotComputed() != null) {
+        var decisionsNotComputed = map.hardToUndoNotComputed();
+        if (decisionsNotComputed != null) {
             lines.add("");
-            lines.add("Hard to undo: not computed (" + oneLine(map.hardToUndoNotComputed()) + ")");
+            lines.add("Hard to undo: not computed (" + oneLine(decisionsNotComputed) + ")");
         }
         return lines.stream().map(ChangeMapRenderer::oneLineKeepingIndent).collect(Collectors.joining("\n")) + "\n";
     }
@@ -221,8 +222,9 @@ public final class ChangeMapRenderer {
     }
 
     private static void thirdPartyNotCompared(ChangeMapDelta delta, List<String> lines) {
-        if (delta.thirdPartyNotCompared() != null) {
-            lines.add("Third-party dependencies: not compared (" + oneLine(delta.thirdPartyNotCompared()) + ")");
+        var notCompared = delta.thirdPartyNotCompared();
+        if (notCompared != null) {
+            lines.add("Third-party dependencies: not compared (" + oneLine(notCompared) + ")");
             lines.add("");
         }
     }

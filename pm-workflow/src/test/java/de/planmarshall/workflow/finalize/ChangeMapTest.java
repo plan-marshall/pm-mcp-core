@@ -383,11 +383,13 @@ class ChangeMapTest {
         }
 
         @Test
-        @DisplayName("reports a module inside a submodule and one behind a symbolic link as not comparable")
+        @DisplayName("reports a module inside a submodule and one whose descriptor is a link as not comparable")
         void reportsModulesBelowUnreadEntriesAsNotComparable() throws Exception {
+            // The worktree crawl reads a descriptor through a symbolic link; the tree of git objects holds the link
+            // without content and names it as an entry it does not read.
             npmModule(worktree, "vendor/inner");
             npmModule(worktree, "linked");
-            baseEntriesNotRead.addAll(List.of("vendor", "linked"));
+            baseEntriesNotRead.addAll(List.of("vendor", "linked/package.json"));
 
             var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
 
@@ -590,6 +592,38 @@ class ChangeMapTest {
         }
 
         @Test
+        @DisplayName("stays empty beside a module whose edges are not all known, as every Maven module is")
+        void staysEmptyBesideUnknownEdges() {
+            var delta = ChangeMapDelta.withoutTrees(ThirdParty.unchanged()).toBuilder()
+                    .edgesPartial(Set.of(Generators.letterStrings(3, 10).next())).build();
+            var reach = Reach.builder().touchedTotal(0).touched(List.of()).dependentsTotal(0).dependents(List.of())
+                    .dependentsNotComputed("the edges of a module are not all known").build();
+
+            var map = new ChangeMap(State.COMPLETE, delta, reach, List.of(), null, null);
+
+            assertTrue(map.isEmpty(), "Unknown edges alone are no change to show");
+        }
+
+        @Test
+        @DisplayName("refuses a baseline that is a symbolic link at base_ref, never as absent (contract code)")
+        void refusesABaselineThatIsALink() {
+            var path = ".marshall/sanity/dependencies.json";
+            RevisionTree tree = createMock(RevisionTree.class);
+            expect(tree.paths()).andReturn(List.of()).anyTimes();
+            expect(tree.entriesNotRead()).andReturn(List.of(path)).anyTimes();
+            replay(tree);
+            WorktreeGitRead git = createMock(WorktreeGitRead.class);
+            expect(git.treeAt(baseRef)).andReturn(Result.of(tree));
+            replay(git);
+
+            var reading = ThirdParty.baselineAt(git, baseRef, null);
+
+            var refused = assertInstanceOf(DependenciesReading.Refused.class, reading,
+                    "A baseline behind a link is not read");
+            assertEquals(ThirdParty.UNREADABLE_AT_BASE, refused.refusal().rule(), "The refusal names the rule");
+        }
+
+        @Test
         @DisplayName("is partial when the baseline of the base cannot be read (the rule code is the contract)")
         void isPartialOnAnUnreadableBaseline() throws Exception {
             write(baseFixture, ".marshall/sanity/dependencies.json", "{ broken");
@@ -621,6 +655,7 @@ class ChangeMapTest {
             var reason = Generators.letterStrings(5, 30).next();
             RevisionTree tree = createMock(RevisionTree.class);
             expect(tree.paths()).andReturn(List.of(path)).anyTimes();
+            expect(tree.entriesNotRead()).andReturn(List.of()).anyTimes();
             expect(tree.content(path, (int) SanityTeamFiles.MAX_BYTES + 1)).andReturn(Result.failed(reason));
             expect(tree.content(path, (int) SanityTeamFiles.MAX_BYTES + 1))
                     .andReturn(Result.of(new byte[(int) SanityTeamFiles.MAX_BYTES + 1]));
@@ -773,6 +808,12 @@ class ChangeMapTest {
             var computed = new Reach(null, 0, none, 0, none, null);
             var notComputed = Reach.notComputed("cause");
 
+            // The one-letter values are fixture values: the refusals do not read them.
+            var oneDecision = List.of(HardToUndo.Entry.builder().reversibility(Reversibility.COSTLY).title("t")
+                    .optionTaken("o").uri("u").build());
+            List<ChangeMapDelta.Coordinate> noCoordinate = List.of();
+            var oneCoordinate = List.of(new ChangeMapDelta.Coordinate("m", "g", "a", "1", ""));
+
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new ChangeMap(State.COMPLETE, delta, computed, noDecision, "cause", null),
@@ -784,16 +825,13 @@ class ChangeMapTest {
                             () -> new ChangeMap(State.INDETERMINATE, delta, computed, noDecision, "cause", null),
                             "Only a complete map computes a reach"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ChangeMap(State.COMPLETE, delta, computed, List.of(HardToUndo.Entry.builder()
-                                    .reversibility(Reversibility.COSTLY).title("t").optionTaken("o").uri("u")
-                                    .build()), null, "unreadable"),
+                            () -> new ChangeMap(State.COMPLETE, delta, computed, oneDecision, null, "unreadable"),
                             "Decisions not computed are not listed"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ThirdParty(List.of(), List.of(), "failed", "not compared"),
+                            () -> new ThirdParty(noCoordinate, noCoordinate, "failed", "not compared"),
                             "A read either failed or was not compared"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ThirdParty(List.of(new ChangeMapDelta.Coordinate("m", "g", "a", "1", "")),
-                                    List.of(), null, "not compared"),
+                            () -> new ThirdParty(oneCoordinate, noCoordinate, null, "not compared"),
                             "A read not compared carries no coordinate"),
                     () -> assertEquals(new ThirdParty(List.of(), List.of(), null, null), ThirdParty.unchanged(),
                             "An unchanged read carries nothing"));

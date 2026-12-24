@@ -12,11 +12,12 @@ package de.planmarshall.workflow.finalize;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Stream;
 
 
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.discovery.ModuleEdge;
 
 /**
  * The server-owned section {@code ## Change Map} (PM-WF-30): the rendered change map of a plan with its reach and its
@@ -85,20 +86,26 @@ public final class ChangeMapSection {
         addAll(values, "modules_removed", delta.modulesRemoved());
         addAll(values, "modules_not_comparable", delta.modulesNotComparable());
         addAll(values, "edges_partial", delta.edgesPartial().stream().sorted().toList());
-        addAll(values, "edges", Stream.of(delta.headEdges(), delta.edgesAdded(), delta.edgesRemoved())
-                .flatMap(List::stream).flatMap(edge -> Stream.of(edge.from(), edge.to())).distinct().toList());
-        addAll(values, "third_party_added", delta.thirdPartyAdded().stream()
-                .map(coordinate -> coordinate.module() + " " + coordinate.text() + " " + coordinate.scope())
-                .toList());
-        addAll(values, "third_party_removed", delta.thirdPartyRemoved().stream()
-                .map(coordinate -> coordinate.module() + " " + coordinate.text() + " " + coordinate.scope())
-                .toList());
-        addAll(values, "replaced", delta.replaced().stream()
-                .map(replaced -> String.join(" ", replaced.module(), replaced.scope(), replaced.removed(),
-                        replaced.added()))
-                .toList());
-        addAll(values, "failed_descriptors", delta.failedDescriptors().stream()
-                .map(descriptor -> descriptor.path() + " " + descriptor.message()).toList());
+        edges(values, "head_edges", delta.headEdges());
+        edges(values, "edges_added", delta.edgesAdded());
+        edges(values, "edges_removed", delta.edgesRemoved());
+        coordinates(values, "third_party_added", delta.thirdPartyAdded());
+        coordinates(values, "third_party_removed", delta.thirdPartyRemoved());
+        for (var index = 0; index < delta.replaced().size(); index++) {
+            var replaced = delta.replaced().get(index);
+            var member = "replaced[%d].".formatted(index);
+            add(values, member + "module", replaced.module());
+            add(values, member + "scope", replaced.scope());
+            add(values, member + "removed", replaced.removed());
+            add(values, member + "added", replaced.added());
+        }
+        for (var index = 0; index < delta.failedDescriptors().size(); index++) {
+            var descriptor = delta.failedDescriptors().get(index);
+            var member = "failed_descriptors[%d].".formatted(index);
+            add(values, member + "side", descriptor.side());
+            add(values, member + "path", descriptor.path());
+            add(values, member + "message", descriptor.message());
+        }
         add(values, "third_party_not_computed", delta.thirdPartyFailure());
         add(values, "third_party_not_computed", delta.thirdPartyNotCompared());
         add(values, "reach.not_computed", map.reach().notComputed());
@@ -112,6 +119,22 @@ public final class ChangeMapSection {
             add(values, "hard_to_undo[%d].uri".formatted(index), entry.uri());
         }
         return values;
+    }
+
+    private static void edges(List<Value> values, String member, List<ModuleEdge> edges) {
+        for (var index = 0; index < edges.size(); index++) {
+            add(values, "%s[%d].from".formatted(member, index), edges.get(index).from());
+            add(values, "%s[%d].to".formatted(member, index), edges.get(index).to());
+        }
+    }
+
+    private static void coordinates(List<Value> values, String member, List<ChangeMapDelta.Coordinate> coordinates) {
+        for (var index = 0; index < coordinates.size(); index++) {
+            var coordinate = coordinates.get(index);
+            add(values, "%s[%d].module".formatted(member, index), coordinate.module());
+            add(values, "%s[%d].coordinate".formatted(member, index), coordinate.text());
+            add(values, "%s[%d].scope".formatted(member, index), coordinate.scope());
+        }
     }
 
     private static void add(List<Value> values, String member, @Nullable String text) {

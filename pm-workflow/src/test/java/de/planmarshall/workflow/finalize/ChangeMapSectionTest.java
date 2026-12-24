@@ -84,7 +84,7 @@ class ChangeMapSectionTest {
 
         assertAll("The refusal names the value",
                 () -> assertEquals("hidden_characters", refused.code(), "The refusal carries its code"),
-                () -> assertEquals("change_map.third_party_added[0]", refused.field(),
+                () -> assertEquals("change_map.third_party_added[0].coordinate", refused.field(),
                         "The refusal names the field"));
     }
 

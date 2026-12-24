@@ -108,10 +108,11 @@ public sealed interface BodySection permits BodySection.Rendered, BodySection.Om
 
     /**
      * @param value a value a section renders
-     * @return the value on one line: every run of white space becomes one space, so a value never starts a line of
-     *         its own in the section
+     * @return the value on one line: every run of line breaks and tabs (the Unicode line and paragraph separators
+     *         included) becomes one space, so a value never starts a line of its own in the section; its spaces
+     *         are kept as they are
      */
     static String oneLine(String value) {
-        return value.replaceAll("\\s+", " ").strip();
+        return value.replaceAll("[\\t\\n\\u000B\\f\\r\\u2028\\u2029]+", " ").strip();
     }
 }

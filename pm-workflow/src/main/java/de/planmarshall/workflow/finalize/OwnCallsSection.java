@@ -114,7 +114,8 @@ public final class OwnCallsSection {
     private static Optional<BodySection.Refused> refusal(Listed listed) {
         var call = listed.recorded().call();
         var field = "own_calls[" + listed.recorded().decisionId() + "].";
-        return BodySection.check(field + "call", call.call())
+        return BodySection.check(field + "task_id", listed.taskId())
+                .or(() -> BodySection.check(field + "call", call.call()))
                 .or(() -> BodySection.check(field + "site", call.site()))
                 .or(() -> BodySection.check(field + "limit", call.limit()))
                 .or(() -> BodySection.check(field + "ends_when", call.endsWhen()))
@@ -158,10 +159,13 @@ public final class OwnCallsSection {
         fact.put("options", call.options());
         fact.put("reason", call.reason());
         fact.put("touches", call.touches());
-        if (listed.shortcut()) {
-            fact.put("site", call.site());
-            fact.put("limit", call.limit());
-            fact.put("ends_when", call.endsWhen());
+        var site = call.site();
+        var limit = call.limit();
+        var endsWhen = call.endsWhen();
+        if (site != null && limit != null && endsWhen != null) {
+            fact.put("site", site);
+            fact.put("limit", limit);
+            fact.put("ends_when", endsWhen);
         }
         return fact;
     }

@@ -50,8 +50,8 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * named with its diagnostic in {@link CrawledTree#failedDescriptors()} and never drops its module from the tree; the
  * note that a descriptor is no module ({@link DiscoveryDiagnostic.Kind#NO_MODULE}) is none, also where its directory
  * holds a module of another build system. The submodules and symbolic links the base tree names and does not read
- * are carried in {@link CrawledTree#entriesNotRead()}, because the crawl of the worktree reads the disk and may see a
- * module below one.
+ * are carried in {@link CrawledTree#entriesNotRead()}, with the directory of each that is a descriptor, because the
+ * crawl of the worktree reads the checkout of a submodule and a descriptor through a link and so sees a module there.
  *
  * @since 0.1
  */
@@ -131,8 +131,11 @@ public final class ModuleCrawl {
      *                          or parsed
      * @param edgeFailure       why the edge source could not derive its edges; {@code null} when it did
      * @param entriesNotRead    the paths, relative to the project root, of the submodules and symbolic links the
-     *                          side names and does not read; a module at or below one is not in the snapshot although
-     *                          the other side may hold it. Empty for the worktree, whose crawl reads the disk
+     *                          side names and does not read, and the directory of each that is a descriptor; a
+     *                          module at or below one is not in the snapshot although the other side may hold it.
+     *                          Empty for the worktree: its crawl reads the content of a submodule and a descriptor
+     *                          through a link from the disk, and it follows no link to a directory, so a module
+     *                          behind one is in neither tree
      * @since 0.1
      */
     @Builder
@@ -324,14 +327,26 @@ public final class ModuleCrawl {
         var entries = new TreeSet<String>();
         for (var entry : tree.entriesNotRead()) {
             if (projectPath.isEmpty()) {
-                entries.add(entry);
+                addNotRead(entries, entry);
             } else if (entry.startsWith(projectPath + "/")) {
-                entries.add(entry.substring(projectPath.length() + 1));
+                addNotRead(entries, entry.substring(projectPath.length() + 1));
             } else if (entry.equals(projectPath) || projectPath.startsWith(entry + "/")) {
                 entries.add(ROOT);
             }
         }
         return List.copyOf(entries);
+    }
+
+    /**
+     * Adds an entry below the project root and, for a descriptor, its directory: the crawl of the worktree reads a
+     * descriptor through a symbolic link, so the module of that directory is one the base tree cannot show.
+     */
+    private static void addNotRead(Set<String> entries, String entry) {
+        entries.add(entry);
+        var slash = entry.lastIndexOf('/');
+        if (ModuleDiscovery.isDescriptorName(entry.substring(slash + 1))) {
+            entries.add(slash < 0 ? ROOT : entry.substring(0, slash));
+        }
     }
 
     /** Whether every segment of the path is a plain name: none empty, none a dot name, none {@code .git}. */
