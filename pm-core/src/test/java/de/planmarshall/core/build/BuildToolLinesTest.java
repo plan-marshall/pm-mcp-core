@@ -338,8 +338,8 @@ class BuildToolLinesTest {
             assertEquals(2, BuildToolLines.failingTests(diagnostics), "the named group is the larger one");
         }
 
-        // Contract: a count summary, the generic result lines, an assertion text without a file, a TAP "not ok" without
-        // a location (npm-tap-failure.txt) and a located line that is no test failure.
+        // Contract: a count summary, the lines that say only that the build failed, an assertion text without
+        // a file, a TAP "not ok" without a location (npm-tap-failure.txt) and a located line that is no test failure.
         @Test
         @DisplayName("are none for lines that name no test, and for no diagnostic")
         void linesThatNameNoTestProveNone() {

@@ -93,6 +93,34 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
     }
 
     @Test
+    @DisplayName("an error line dropped beside a longer one with the same start leaves a failure unfiled")
+    void errorDroppedAsADuplicateOfAnotherIsUnfiled() {
+        // Contract: the goal lines of two modules that fail in one rule under --fail-at-end; their first 100 characters,
+        // which are what the diagnostics are deduplicated by, are equal.
+        var goal = "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:3.5.0:enforce (enforce) "
+                + "on project %s: Some Enforcer rules have failed.\n";
+
+        var twoModules = MavenOutputParser.parse(goal.formatted("a") + goal.formatted("b") + "[INFO] BUILD FAILURE\n");
+        var printedTwice = MavenOutputParser.parse(goal.formatted("a").repeat(2) + "[INFO] BUILD FAILURE\n");
+
+        assertAll("the member of a parse that dropped a line",
+                () -> assertEquals(1, twoModules.diagnostics().size(), "the second goal line is a duplicate"),
+                () -> assertFalse(twoModules.everyFailureFiled(), "the failure of module b is not filed"),
+                () -> assertTrue(printedTwice.everyFailureFiled(), "the same line printed twice loses nothing"));
+    }
+
+    @Test
+    @DisplayName("a failing test printed again with another run time leaves nothing unfiled")
+    void sameLineWithAnotherRunTimeIsNoOtherFailure() {
+        // Contract: surefire's line of one failing test, whose name is longer than what is deduplicated by.
+        var test = "[ERROR] de.example." + "a".repeat(100) + "Test.fails -- Time elapsed: %s s <<< FAILURE!\n";
+
+        var build = MavenOutputParser.parse(test.formatted("0.1") + test.formatted("0.2") + "[INFO] BUILD FAILURE\n");
+
+        assertTrue(build.everyFailureFiled(), "the run time makes no other failure");
+    }
+
+    @Test
     @DisplayName("clean and validate logs with lifecycle and reactor rows stay unknown")
     void cleanAndValidateAreUnknown() {
         var cleanLog = """

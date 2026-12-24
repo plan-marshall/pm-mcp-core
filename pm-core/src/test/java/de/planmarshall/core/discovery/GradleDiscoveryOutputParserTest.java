@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
@@ -450,6 +451,22 @@ class GradleDiscoveryOutputParserTest {
                     () -> assertFalse(output.reported(), "an unread report reports no project"),
                     () -> assertFalse(output.diagnostics().isEmpty(), "the reason is kept as a diagnostic"),
                     () -> assertTrue(output.externalDependencies().isEmpty(), "no part of the report is stated"));
+        }
+
+        // Contract: configuration names Gradle accepts beside plain identifiers; a build can name one in any of these.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"_internal_tool_binary - The tool", "kotlin-extension (n)", "my-tools - Own tools. (n)"})
+        @DisplayName("does not follow from a configuration whose name holds an underscore or a hyphen")
+        void configurationOfAnyNameIsRead(String heading) {
+            var lines = List.of("> Task :app:dependencies", "", "-".repeat(60), "Project ':app'", "-".repeat(60), "",
+                    heading, "\\--- org.slf4j:slf4j-api:2.0.16", "", "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll("a configuration with another name",
+                    () -> assertTrue(output.reported(), "every line of the report was read"),
+                    () -> assertEquals(1, output.externalDependencies().size(), "its dependency is stated"),
+                    () -> assertTrue(output.diagnostics().isEmpty(), "nothing of the report is unread"));
         }
 
         // Contract: what Gradle 9.8.1 prints for a dependency on files, which has no coordinate (run of 2026-12-24).

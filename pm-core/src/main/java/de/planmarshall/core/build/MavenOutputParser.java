@@ -271,7 +271,8 @@ public class MavenOutputParser {
     private static ParsedBuild parseStripped(String logText, boolean cut) {
         String bounded = BuildLogText.boundLines(logText);
         List<String> lines = List.of(bounded.split("\n", -1));
-        List<Diagnostic> filedDiagnostics = extractDiagnostics(lines);
+        var collected = DiagnosticCollector.collectAll(lines, MavenOutputParser::filedDiagnostic);
+        List<Diagnostic> filedDiagnostics = collected.diagnostics();
         var scan = new CountScan(filedSeverities(filedDiagnostics));
         lines.forEach(scan::accept);
         List<Diagnostic> diagnostics = StackTraceCollector.attach(lines, filedDiagnostics);
@@ -287,9 +288,10 @@ public class MavenOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         // Surefire and Failsafe print a skipped COUNT and no skipped-test name, so the parse records none and says so
-        // Every [ERROR] and [WARNING] line is filed, so no failure of the log is missing; a cut log lost lines of its head
+        // Every [ERROR] and [WARNING] line is filed, so a failure is missing only where the read cut the head of the log or
+        // where an error was dropped as the duplicate of another one that starts with the same words
         return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(),
-                ExaminedPopulation.of(examinedModules(lines)), !cut);
+                ExaminedPopulation.of(examinedModules(lines)), !cut && !collected.errorLost());
     }
 
     /**
@@ -532,10 +534,6 @@ public class MavenOutputParser {
                 .message(message)
                 .category(Category.TEST_FAILURE).severity(Severity.ERROR).build());
         return withFailures;
-    }
-
-    private static List<Diagnostic> extractDiagnostics(List<String> lines) {
-        return DiagnosticCollector.collect(lines, MavenOutputParser::filedDiagnostic);
     }
 
     /**

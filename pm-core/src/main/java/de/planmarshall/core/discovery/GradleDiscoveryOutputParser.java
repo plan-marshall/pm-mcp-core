@@ -83,7 +83,7 @@ public final class GradleDiscoveryOutputParser {
     private static final Pattern SOURCE_SET_NAME = Pattern.compile("source set '([^']+)'");
     private static final Pattern FEATURE_NAME = Pattern.compile("the '([^']+)' feature");
     private static final Pattern PROPERTY_LINE = Pattern.compile("^[A-Za-z][A-Za-z0-9_.]*: .*$");
-    private static final Pattern CONFIGURATION_LINE = Pattern.compile("^[A-Za-z][A-Za-z0-9_.]*( \\([a-z]\\))?$");
+    private static final Pattern CONFIGURATION_LINE = Pattern.compile("^[A-Za-z_][A-Za-z0-9_.-]*( \\([a-z]\\))?$");
 
     /** The reporting task a section of the output belongs to. */
     private enum Section {
@@ -190,7 +190,7 @@ public final class GradleDiscoveryOutputParser {
 
     private static Optional<String> projectPath(String line, String currentProject) {
         if (line.startsWith(ROOT_PROJECT)) {
-            return quotedName(line, ROOT_PROJECT).map(ignored -> ROOT_PATH);
+            return quotedName(line, ROOT_PROJECT).map(_ -> ROOT_PATH);
         }
         if (line.startsWith(PROJECT)) {
             var expected = PROJECT + currentProject + QUOTE;
@@ -329,7 +329,7 @@ public final class GradleDiscoveryOutputParser {
         private final Map<String, Facts> facts = new LinkedHashMap<>();
 
         private Facts factsOf(String project) {
-            return facts.computeIfAbsent(project, key -> new Facts());
+            return facts.computeIfAbsent(project, _ -> new Facts());
         }
 
         private void project(String project) {

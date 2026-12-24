@@ -210,7 +210,7 @@ carry this package's share of that contract, and the start of the job is owed ou
   record a module's direct dependencies only, and classify a direct
   dependency whose coordinate names another module as a module dependency. A module whose dependencies they did not read
   completely (the tree or report is missing, has no readable root or is cut off by the end of the output, or a branch
-  line at any depth has no readable coordinate) is `reported: false` with the diagnostics that say why and no fact, so
+  line at any depth has no readable coordinate or stands after the empty line that ended its tree) is `reported: false` with the diagnostics that say why and no fact, so
   `BuildSystemEdgeResolvers.deriveFromJobOutput` answers `NOT_RUN` and never `RAN` with missing edges. Between the banner
   of a Maven tree and its root the parser skips every line that is not the root coordinate of that module, such as
   `Downloading from central: …` or a warning. A line that costs no dependency (one inside a tree that is no branch, a

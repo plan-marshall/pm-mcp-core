@@ -1045,7 +1045,10 @@ diagnostic for every failure the log states. Where it is `false`, a red that a b
 parser does not know can stand beside the old one the base explains. A builder that does not set the member leaves it
 `false`; the shorter constructors of `ParsedBuild` set it to `true`.
 
-* *Maven* sets it unless the log was cut, because the parser files every `[ERROR]` and `[WARNING]` line. A finding a
+* *Maven* sets it, because the parser files every `[ERROR]` and `[WARNING]` line, with two exceptions: the log was cut, or
+  an error line was dropped as the duplicate of another one that starts with the same 100 characters and goes on in other
+  words (`DiagnosticCollector.collectAll`). With `--fail-at-end` the goal lines of two failing modules can be such a pair.
+  The same line printed again, also with another run time, loses nothing. A finding a
   plugin prints at `[INFO]` only is not filed, and the parser does not know of it: that is a limit of the proof.
 * *Gradle* sets it by count (`GradleFailureEvidence`), because the parser files only the lines its patterns know. The log
   must name at least one failed task, and no block `What went wrong:` may be without one. A failed test task needs its
@@ -1057,7 +1060,9 @@ parser does not know can stand beside the old one the base explains. A builder t
 The rule gives up some rows that would be true: a Kotlin compile error (the compiler prints no count line), a dependency
 that a Gradle task could not resolve, an enforcer rule of Maven, and every red of the other parsers. They are failed
 `build` rows, because in doubt a failure is the plan's. The test is what is compared, not its cause: a test that
-fails on the base and fails on the plan for another reason counts as the base's failure. A red that rests on coverage
+fails on the base and fails on the plan for another reason counts as the base's failure. The fingerprint of a line
+without a file holds no module, so a test of one name that fails in module `a` on the base and in module `b` on the plan
+counts as the base's failure as well. A red that rests on coverage
 debt is not asked for the member, and its rule is unchanged (ADR `core-build/024`).
 
 The step also counts the failing tests the baseline proves by test and not by line
@@ -1065,7 +1070,7 @@ The step also counts the failing tests the baseline proves by test and not by li
 what it names: the test failures with a file by their place (the file with its line where the message holds that line itself, as Maven's `<Class>.<method>:<line>` does; the file, the line and the message where it does not or has no line, which for Jest and pytest is the name of the test or its own error, so two tests that fail in one shared line are two tests), and the lines that name the test (`BuildToolLines.isFailingTest`) by their text
 without the run time. Surefire prints the place of one failing test under its class and again under `Failures:`, and
 once more for every run of a repeated test, which is one place. One test has at most one entry in each group, so the larger group is the count. A test failure without a
-file that names no test in a form of the closed list, such as a TAP `not ok` without a location, which can be a suite,
+file that names no test in a form `isFailingTest` knows, such as a TAP `not ok` without a location, which can be a suite,
 proves none. A test
 that fails at two lines of its file, as a repeated test can, has two places and counts twice. No wrong row follows from
 it: the plan's lines are matched against the base's one by one before anything is counted, so a new failing test whose

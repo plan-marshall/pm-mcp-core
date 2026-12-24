@@ -84,7 +84,7 @@ class DiscoveryJobOutputTest {
         var withFact = builder.activeProfiles(List.of(reason));
 
         assertAll("an output that did not report the module",
-                () -> assertEquals(List.of(reason), output.diagnostics(), "the reason is kept"),
+                () -> assertEquals(List.of(reason), output.diagnostics(), "the reason is kept as a diagnostic"),
                 () -> assertThrows(IllegalArgumentException.class, withFact::build,
                         "a fact beside the reason is refused"));
     }

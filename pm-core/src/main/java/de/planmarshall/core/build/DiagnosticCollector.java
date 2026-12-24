@@ -10,10 +10,10 @@
 package de.planmarshall.core.build;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 
@@ -42,6 +42,17 @@ class DiagnosticCollector {
     private static final int MAX_MESSAGE_LENGTH = 500;
 
     /**
+     * What a collection filed.
+     *
+     * @param diagnostics the filed diagnostics, in log order
+     * @param errorLost   whether an error line was dropped as a duplicate although it says something else than the filed
+     *                    one: the two agree in the part the deduplication reads and differ after it, in more than their
+     *                    run time
+     */
+    record Collected(List<Diagnostic> diagnostics, boolean errorLost) {
+    }
+
+    /**
      * Files the diagnostics one line classifier yields, dropping a duplicate of one already filed.
      *
      * @param lines      the log lines, in log order
@@ -49,15 +60,44 @@ class DiagnosticCollector {
      * @return the filed diagnostics, in log order
      */
     static List<Diagnostic> collect(List<String> lines, Function<String, Optional<Diagnostic>> classifier) {
+        return collectAll(lines, classifier).diagnostics();
+    }
+
+    /**
+     * Files the diagnostics as {@link #collect(List, Function)} does and says whether an error was lost by it.
+     *
+     * @param lines      the log lines, in log order
+     * @param classifier the per-line classifier, returning an empty {@link Optional} for a line that is no diagnostic
+     * @return the filed diagnostics and whether an error line of another content was dropped
+     */
+    static Collected collectAll(List<String> lines, Function<String, Optional<Diagnostic>> classifier) {
         var diagnostics = new ArrayList<Diagnostic>();
-        Set<String> seen = new HashSet<>();
+        Map<String, Diagnostic> filed = new HashMap<>();
+        boolean errorLost = false;
         for (String line : lines) {
-            Optional<Diagnostic> diagnostic = classifier.apply(line);
-            if (diagnostic.isPresent() && seen.add(key(diagnostic.get()))) {
-                diagnostics.add(diagnostic.get());
+            Optional<Diagnostic> read = classifier.apply(line);
+            if (read.isEmpty()) {
+                continue;
+            }
+            var diagnostic = read.get();
+            var first = filed.putIfAbsent(key(diagnostic), diagnostic);
+            if (first == null) {
+                diagnostics.add(diagnostic);
+            } else {
+                errorLost |= diagnostic.severity() == Severity.ERROR && !sameFailure(first, diagnostic);
             }
         }
-        return List.copyOf(diagnostics);
+        return new Collected(List.copyOf(diagnostics), errorLost);
+    }
+
+    /** Whether two diagnostics of one deduplication key state one failure at the same or a milder severity. */
+    private static boolean sameFailure(Diagnostic filed, Diagnostic dropped) {
+        return filed.severity() == Severity.ERROR && (filed.message().equals(dropped.message())
+                || withoutRunTime(filed).equals(withoutRunTime(dropped)));
+    }
+
+    private static String withoutRunTime(Diagnostic diagnostic) {
+        return BuildToolLines.withoutRunTime(FailureFingerprint.normalize(diagnostic.message()));
     }
 
     /**

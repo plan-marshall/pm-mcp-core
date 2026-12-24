@@ -110,10 +110,10 @@ public final class BuildLogParsers {
     /** @return the registry of the four compiled build-log parsers */
     public static BuildLogParsers compiled() {
         return new BuildLogParsers(List.of(
-                parser("maven", (verb, output, cut) -> Optional.of(result(MavenOutputParser.parse(output, cut)))),
-                parser("gradle", (verb, output, cut) -> Optional.of(result(GradleOutputParser.parse(output)))),
+                parser("maven", (_, output, cut) -> Optional.of(result(MavenOutputParser.parse(output, cut)))),
+                parser("gradle", (_, output, _) -> Optional.of(result(GradleOutputParser.parse(output)))),
                 parser("npm", BuildLogParsers::npm),
-                parser("pyproject", (verb, output, cut) -> Optional.of(result(PyprojectOutputParser.parse(output))))));
+                parser("pyproject", (_, output, _) -> Optional.of(result(PyprojectOutputParser.parse(output))))));
     }
 
     private static Parser parser(String id, Parse parse) {

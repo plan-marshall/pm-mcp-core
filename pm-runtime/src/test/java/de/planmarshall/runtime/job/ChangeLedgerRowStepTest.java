@@ -115,7 +115,7 @@ class ChangeLedgerRowStepTest {
     /** Contract: the report text of a debt-only red whose input does not carry the only-failure fact. */
     private static final String ONLY_FAILURE_NOT_SHOWN = "coverage is not shown to be the gate's only failure";
 
-    /** Contract: the report text of a red whose baseline diagnostics are generic result lines alone. */
+    /** Contract: the report text of a red whose baseline diagnostics all name nothing that failed. */
     private static final String GENERIC_RESULT_LINES_ONLY = "say that the build failed and not what failed";
 
     /** Contract: the report text of a red whose log states a failure the parse filed no diagnostic for. */
@@ -1854,7 +1854,7 @@ class ChangeLedgerRowStepTest {
                                 "Execution failed for task ':styleCheck' (registered in build file 'build.gradle').",
                                 "BUILD FAILED in " + planRunTime),
                         plan.diagnostics().stream().map(Diagnostic::message).toList(),
-                        "the parser filed the generic lines alone"),
+                        "the filed lines name nothing that failed"),
                 () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
                 () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
                 () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
@@ -1865,7 +1865,7 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("a located Gradle compile error beside the generic lines keeps the baseline_red row in a second run")
+    @DisplayName("a located Gradle compile error beside lines that name nothing keeps the baseline_red row in a second run")
     void locatedGradleErrorBesideGenericLinesIsBaselineRed() {
         var baseRun = failingGradleCompile("5s");
         var plan = failingGradleCompile(Generators.integers(1, 59).next() + "m " + Generators.integers(6, 59).next()
@@ -1875,12 +1875,12 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         var rows = rows();
-        assertAll("the located error beside the generic lines",
-                () -> assertEquals(4, plan.diagnostics().size(), "the located error and three generic lines"),
+        assertAll("the located error beside lines that name nothing",
+                () -> assertEquals(4, plan.diagnostics().size(), "the located error and three lines that name nothing"),
                 () -> assertEquals(1, rows.size(), "one row is written for the red"),
                 () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
                 () -> assertTrue(report(outcome).contains("fingerprints accepted by the row: 4"),
-                        "the row accepts the generic lines too"));
+                        "the row accepts the lines that name nothing"));
     }
 
     @Test

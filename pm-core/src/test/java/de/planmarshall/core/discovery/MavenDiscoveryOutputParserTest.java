@@ -396,6 +396,21 @@ class MavenDiscoveryOutputParserTest {
                             "the dependency on it is no external one"));
         }
 
+        // Contract: an empty line ends a tree, so a branch after it belongs to a tree that was not read to its end.
+        @ParameterizedTest(name = "after \"{0}\"")
+        @ValueSource(strings = {"", "[INFO] ", "[INFO]"})
+        @DisplayName("follows from a branch that stands after an empty line of the tree")
+        void branchAfterAnEmptyLineIsUnread(String emptyLine) {
+            var lines = List.of(BANNER, ROOT, "[INFO] +- org.slf4j:slf4j-api:jar:2.0.18:compile", emptyLine,
+                    "[INFO] \\- de.example:lib:jar:1.0:compile", "[INFO] BUILD SUCCESS");
+
+            var output = module(MavenDiscoveryOutputParser.parse(String.join("\n", lines)), "de.example:app");
+
+            assertAll("a tree that goes on after an empty line",
+                    () -> assertFalse(output.reported(), "a tree with a lost branch reports no module"),
+                    () -> assertEquals(1, output.diagnostics().size(), "the lost branch is the diagnostic"));
+        }
+
         @Test
         @DisplayName("does not follow from a line of the build that is no branch")
         void lineThatIsNoBranchKeepsTheModuleReported() {

@@ -88,22 +88,33 @@ public final class MavenDiscoveryOutputParser {
     }
 
     private static void read(Reading reading, State state, List<String> pending, String line) {
-        if (state.inTree) {
-            if (isSectionEnd(line) || line.isEmpty() && !state.expectRoot) {
+        if (isSectionEnd(line)) {
+            reading.close(state, pending);
+            state.treeKey = "";
+            readHeading(reading, state, pending, line);
+        } else if (state.inTree) {
+            readTree(reading, state, pending, line);
+        } else if (looksLikeBranch(line)) {
+            reading.lostBranch(state.treeKey, line);
+        } else {
+            readHeading(reading, state, pending, line);
+        }
+    }
+
+    private static void readTree(Reading reading, State state, List<String> pending, String line) {
+        if (!state.expectRoot) {
+            if (line.isEmpty()) {
                 reading.close(state, pending);
-                if (!isSectionEnd(line)) {
-                    return;
-                }
-            } else if (state.expectRoot) {
-                if (isRoot(line, state.treeModule)) {
-                    reading.root(state, line, pending);
-                }
-                return;
             } else {
                 reading.dependency(state.treeKey, line);
-                return;
             }
+        } else if (isRoot(line, state.treeModule)) {
+            reading.root(state, line, pending);
         }
+    }
+
+    /** Reads a line outside a tree; the banner of a tree starts as the end of a section does. */
+    private static void readHeading(Reading reading, State state, List<String> pending, String line) {
         if (line.startsWith(PROFILE_HEADING)) {
             reading.profileHeading(line.substring(PROFILE_HEADING.length()), pending);
         } else if (line.startsWith(PROFILE_ENTRY)) {
@@ -204,7 +215,7 @@ public final class MavenDiscoveryOutputParser {
         }
 
         private void heading(String module, List<String> pending) {
-            var entry = facts.computeIfAbsent(module, key -> new Facts());
+            var entry = facts.computeIfAbsent(module, _ -> new Facts());
             entry.diagnostics.addAll(pending);
             pending.clear();
         }
@@ -265,7 +276,7 @@ public final class MavenDiscoveryOutputParser {
                 pending.add("a dependency tree names no module");
                 return;
             }
-            var entry = facts.computeIfAbsent(module, key -> new Facts());
+            var entry = facts.computeIfAbsent(module, _ -> new Facts());
             entry.dependencyTree = true;
             entry.diagnostics.addAll(pending);
             pending.clear();
@@ -276,7 +287,7 @@ public final class MavenDiscoveryOutputParser {
             if (module.isEmpty()) {
                 return;
             }
-            var entry = facts.computeIfAbsent(module, key -> new Facts());
+            var entry = facts.computeIfAbsent(module, _ -> new Facts());
             entry.dependencyTree = true;
             if (line.startsWith(NO_DEPENDENCY)) {
                 return;
@@ -302,6 +313,14 @@ public final class MavenDiscoveryOutputParser {
             var groupAndArtifact = fields[0] + ":" + fields[1];
             var coordinate = groupAndArtifact + ":" + fields[fields.length - 2];
             entry.direct.add(new Dependency(groupAndArtifact, coordinate, fields[fields.length - 1]));
+        }
+
+        /** A branch after the empty line that ended a tree: the tree went on, so its module is not read completely. */
+        private void lostBranch(String module, String line) {
+            var entry = facts.get(module);
+            if (entry != null) {
+                entry.unread("a dependency line after the end of the tree of %s: %s".formatted(module, line.trim()));
+            }
         }
 
         /** Settles the sections the output left open and every module it named without a dependency tree. */

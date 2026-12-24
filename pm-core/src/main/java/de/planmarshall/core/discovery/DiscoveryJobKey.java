@@ -55,7 +55,8 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * compiled template still runs when its own descriptors change.</li>
  * </ul>
  * A file outside the set, such as a {@code README.md} outside these directories, leaves the key unchanged, and a listed
- * path that escapes the listing with {@code ..} or is absolute is no descriptor at all.
+ * path that escapes the listing with {@code ..} or is absolute is no descriptor at all. A build that a settings file
+ * includes from outside the project root is therefore in no key: the listing holds none of its files.
  *
  * @param descriptorDigest  the hash of the build system's descriptor set, 64 lower-case hexadecimal digits
  * @param templateDigest    the digest of the resolved job template, 64 lower-case hexadecimal digits
@@ -220,6 +221,7 @@ String settingsDigest) {
      * @param includedBuilds    the directories of the builds a settings file includes by a literal path
      * @param anyIncludedBuild  whether a settings file includes a build by an expression
      */
+    @Builder
     private record NamedBySettings(Set<String> catalogs, boolean anyCatalog, Set<String> includedBuilds,
     boolean anyIncludedBuild) {
 
@@ -236,7 +238,8 @@ String settingsDigest) {
                     anyIncludedBuild |= !namesAll(text, directory, NAMED_BUILD, INCLUDE_CALL, includedBuilds);
                 }
             }
-            return new NamedBySettings(catalogs, anyCatalog, includedBuilds, anyIncludedBuild);
+            return builder().catalogs(catalogs).anyCatalog(anyCatalog).includedBuilds(includedBuilds)
+                    .anyIncludedBuild(anyIncludedBuild).build();
         }
 
         /**

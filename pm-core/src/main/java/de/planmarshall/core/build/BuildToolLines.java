@@ -176,8 +176,8 @@ public class BuildToolLines {
      * is, and a new one whose lines are not filed raises the failing count of the summary above the base's.
      * <p>
      * A count summary, a line that only says that the build failed and a test failure without a file that names no test
-     * in a form of the closed list prove none: where the lines do not say which test they belong to, no test is
-     * proven.
+     * in a form {@link #isFailingTest(Diagnostic)} knows prove none: where the lines do not say which test they belong
+     * to, no test is proven.
      *
      * @param diagnostics the diagnostics to read, as a baseline verdict holds those of the base
      * @return the number of failing tests the diagnostics prove

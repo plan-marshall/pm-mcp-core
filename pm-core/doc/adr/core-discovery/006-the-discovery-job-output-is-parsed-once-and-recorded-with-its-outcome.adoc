@@ -48,7 +48,7 @@ would state a dependency the module never declared. A Gradle dependency constrai
 skipped. A module whose dependencies the parse did not read completely is `reported: false` and states no fact but the
 diagnostics that say why, so a part of a list never poses as the whole one: a missing dependency tree or report, one the
 end of the output cuts off, a tree whose root coordinate never arrived, and a branch line, at any depth, whose
-coordinate cannot be read. Between the banner of a Maven tree and its root the parser skips every line that is not the
+coordinate cannot be read or that stands after the empty line that ended the tree. Between the banner of a Maven tree and its root the parser skips every line that is not the
 root coordinate of the module the banner names, because Maven prints its downloads and warnings there. A line inside a
 tree that is no branch costs no dependency: it is a diagnostic of a module that stays reported, and so is a Gradle file
 dependency, which Gradle prints as `unspecified`. The Maven template prints no list of the project's
@@ -67,7 +67,8 @@ descriptor set is selected from the crawl's confined file listing by the build s
 every file directly in a `.mvn` directory, `extensions.xml` included; Gradle every `*.gradle` and `*.gradle.kts`,
 `gradle.properties`, `gradle/libs.versions.toml`, every version catalog a settings file names, every file below a
 `buildSrc/` directory and every file below a build a settings file names literally with `includeBuild`. A file outside
-the set, such as a `README.md` outside these directories, leaves the key unchanged. The bytes and the two environment digests arrive
+the set, such as a `README.md` outside these directories, leaves the key unchanged. A build
+included from outside the project root is in no listing and therefore in no key. The bytes and the two environment digests arrive
 as input values; the class reads no file of the user's home and no path outside the project root, and the digest of an
 absent user settings file is the digest of no bytes.
 
