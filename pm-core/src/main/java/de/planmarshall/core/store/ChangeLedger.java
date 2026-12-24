@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.io.ByteArrayOutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -67,6 +68,30 @@ public final class ChangeLedger {
         Objects.requireNonNull(row, "row");
         WaiverLog.requireOwnScope(transaction, scope, "change ledger");
         transaction.append(storePath, WaiverLog.line(ChangeLedgerCodec.write(row)));
+    }
+
+    /**
+     * Adds several records as one append target to a transaction of the scope, in their order; they are written
+     * together when the caller commits the transaction. A transaction takes the ledger as a target once, so the rows
+     * one transition owes, as the {@code change} row and the {@code commit} row of a commit, are appended here in one
+     * call.
+     *
+     * @param transaction an open transaction of this ledger's scope, opened by the caller's lock transaction
+     * @param rows        the records, at least one
+     * @throws IllegalArgumentException if no record is given, the transaction belongs to another scope, or the ledger
+     *                                  is a target of the transaction already
+     * @throws IllegalStateException    if the transaction was committed
+     */
+    public void appendAll(ScopeTransaction transaction, List<ChangeLedgerRecord> rows) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(rows, "rows");
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("An append to the change ledger carries at least one row");
+        }
+        WaiverLog.requireOwnScope(transaction, scope, "change ledger");
+        var block = new ByteArrayOutputStream();
+        rows.forEach(row -> block.writeBytes(WaiverLog.line(ChangeLedgerCodec.write(row))));
+        transaction.append(storePath, block.toByteArray());
     }
 
     /**
