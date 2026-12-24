@@ -210,6 +210,17 @@ public final class WorkerSupervisor implements GradingWorkers {
         for (var request : requests) {
             requireSameRole(role, request.role());
         }
+        try {
+            return startLocked(role, requests, endedGenerationIds);
+        } finally {
+            // closing tasks takes the queue lock, which an offer holds while it reads this registry: no monitor is held
+            environment.startGuard().closeHeld(role.artifact().name(), role.harness());
+        }
+    }
+
+    /** Starts the requests under the start lock and settles the probe the guard admitted to them. */
+    private List<StartOutcome> startLocked(EffectiveRole role, List<WorkerStartRequest> requests,
+            Collection<String> endedGenerationIds) {
         synchronized (startLock) {
             var roleName = role.artifact().name();
             var harness = role.harness();

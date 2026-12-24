@@ -331,6 +331,18 @@ Consumer<ActivityEntry.Egress> egressActivity) {
         }
 
         /**
+         * Closes the queued and new tasks of a role whose guard began to hold since the last call, once per hold;
+         * without such a hold it does nothing. Closing tasks takes the queue lock, so the caller holds neither the
+         * supervisor's monitor nor another lock an offer takes inside a queue transaction. The open guard never holds.
+         *
+         * @param role    the role
+         * @param harness the harness id of the harness
+         */
+        default void closeHeld(String role, String harness) {
+            // the open guard never holds, so there is no task to close
+        }
+
+        /**
          * Records that the probe {@link #holds} admitted never started, so the caller declined it before any worker
          * made its first call. The open guard runs no probe and has nothing to decline.
          *

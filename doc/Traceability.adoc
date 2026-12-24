@@ -8545,6 +8545,7 @@ link:../pm-runtime/doc/adr/runtime-worker/001-one-supervisor-per-project-and-rol
 link:../pm-runtime/doc/adr/runtime-worker/004-deadlines-from-an-injected-clock-and-timer.adoc[ADR runtime-worker/004],
 link:../pm-runtime/doc/adr/runtime-worker/005-agent-started-reads-executable-path-and-digest.adoc[ADR runtime-worker/005],
 link:../pm-runtime/doc/adr/runtime-worker/008-lease-aware-idle-and-idle-yields.adoc[ADR runtime-worker/008],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerStartLockOrderTest.java[WorkerStartLockOrderTest] (an offer inside a queue transaction beside a start that reaches the hold),
 link:../pm-runtime/doc/adr/runtime-worker/009-transport-notifications-and-the-protocol-adapter.adoc[ADR runtime-worker/009],
 link:../pm-runtime/doc/adr/runtime-worker/012-the-answers-acknowledgement-is-a-loss-deadline.adoc[ADR runtime-worker/012],
 link:../pm-runtime/doc/adr/runtime-worker/014-the-inbound-calls-and-the-scheduled-pass.adoc[ADR runtime-worker/014],
@@ -8557,7 +8558,8 @@ link:../pm-runtime/doc/adr/runtime-worker/021-the-persisted-end-reason-is-the-co
 link:../pm-runtime/doc/adr/runtime-worker/022-the-end-is-recorded-onto-the-registered-generation.adoc[ADR runtime-worker/022],
 link:../pm-runtime/doc/adr/runtime-worker/024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR runtime-worker/024],
 link:../pm-runtime/doc/adr/runtime-worker/025-a-launch-refused-before-its-spawn-counts-except-the-update-evidence.adoc[ADR runtime-worker/025],
-link:../pm-runtime/doc/adr/runtime-worker/026-the-attempt-end-is-appended-once-across-a-retried-completion.adoc[ADR runtime-worker/026]
+link:../pm-runtime/doc/adr/runtime-worker/026-the-attempt-end-is-appended-once-across-a-retried-completion.adoc[ADR runtime-worker/026],
+link:../pm-runtime/doc/adr/runtime-worker/042-the-queue-lock-comes-before-the-supervisors-monitor.adoc[ADR runtime-worker/042]
 
 [#PM-WORK-4]
 === PM-WORK-4: Consultation through the Server

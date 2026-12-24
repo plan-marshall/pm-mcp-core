@@ -1,0 +1,53 @@
+= ADR 042: The queue lock comes before the supervisor's monitor
+:nofooter:
+
+== Status
+
+Accepted. Completes the lock order of
+link:024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR 024], which does not name the queue lock.
+
+== Date
+
+2026-12-24
+
+== Context
+
+An offer runs inside a queue transaction and asks `ChatOfferBinding.isChatGeneration`, which reads the supervisor's
+registry under the supervisor's monitor. A start that failed for the third time reached the hold of the start-failure
+guard under that monitor, and the guard closed the role's tasks there through `WorkerProtocol.closeUnavailable`, which
+takes the queue lock. Two threads that did both at once waited for each other for ever, because the queue's thread lock
+has no timeout. `WorkerStartLockOrderTest` shows it.
+
+== Decision
+
+The order is: queue lock, then the supervisor's monitor, then the guard's monitor. A thread that holds the supervisor's
+or the guard's monitor never takes the queue lock.
+
+* `StartFailureGuard.startFailed` counts, reports and marks the hold, and closes nothing.
+* `StartFailureGuard.closeHeld` takes the mark under its own monitor and calls `closeUnavailable` after it released it.
+  The mark is taken once, so the tasks are closed once per hold; a hold cleared in between closes nothing.
+* `WorkerSupervisor` calls `closeHeld` after a start released its monitor and the start lock, on every way out of the
+  start, an exception included. The answer of the start is unchanged.
+* The rule stands in the Javadoc of `WorkerProtocol.closeUnavailable` and of `ChatOfferBinding`, whose callers and
+  implementers have to keep it.
+
+== Alternatives Considered
+
+* *Read the registry for an offer without the monitor.* Not taken: it repairs this one pair and leaves the guard closing
+  tasks under a monitor, where the next caller that asks the supervisor inside a queue transaction meets it again.
+* *A timeout on the queue's thread lock.* Not taken: it turns a deadlock into a failure of an unrelated task.
+* *Close the tasks on a thread of its own.* Not taken: the caller could no longer rely on the tasks being closed when the
+  start answers.
+
+== Consequences
+
+* Between the third failure and the close, another thread can see the guard hold while the role's tasks are still
+  queued. A start in that time is refused by the hold.
+* A new call from the supervisor into the task protocol belongs after the monitor is released.
+
+== Source
+
+* PLAN-CL-102 deliverable 7 (landing of PLAN-CL-79, M3)
+* link:../../../../doc/specification/model-work/03-supervision-and-recycling.adoc#start-failure-guard[Model Work §
+  Start-Failure Guard]
+* `WorkerSupervisor.java`, `StartFailureGuard.java`, `ChatWorkerBinding.java`, `WorkerStartLockOrderTest.java`

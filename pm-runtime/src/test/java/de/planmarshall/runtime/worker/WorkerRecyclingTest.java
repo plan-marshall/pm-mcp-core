@@ -493,6 +493,8 @@ class WorkerRecyclingTest {
             cleared.add(getCurrentArguments()[0] + "@" + getCurrentArguments()[1]);
             return null;
         }).anyTimes();
+        mock.closeHeld(anyObject(String.class), anyObject(String.class));
+        expectLastCall().anyTimes();
         replay(mock);
         return mock;
     }

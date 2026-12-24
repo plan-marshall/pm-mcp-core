@@ -321,7 +321,9 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     /**
      * {@inheritDoc}
      * <p>
-     * The answer takes no lock of the binding, so a worker's wait never stands behind a chat worker's start.
+     * The answer takes no lock of the binding, so an offer waits for no re-prime or release of a chat. It reads the
+     * supervisor's registry under the supervisor's monitor, so it does wait for the part of a start that holds that
+     * monitor: the verification and composition, and the spawn and registration, never the harness's start spacing.
      */
     @Override
     public Optional<String> generationOf(String queueTaskId) {
@@ -329,6 +331,11 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         return Optional.ofNullable(turns.get(queueTaskId)).filter(generationId -> live(generationId).isPresent());
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Like {@link #generationOf} it takes no lock of the binding and the supervisor's monitor for the registry read.
+     */
     @Override
     public boolean isChatGeneration(String generationId) {
         Objects.requireNonNull(generationId, ModelSlots.GENERATION_ID);

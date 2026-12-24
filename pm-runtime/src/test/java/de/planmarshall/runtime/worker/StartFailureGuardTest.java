@@ -102,14 +102,19 @@ class StartFailureGuardTest {
 
         guard.startFailed(role, harness, failure);
         guard.startFailed(role, harness, failure);
+        guard.closeHeld(role, harness);
         var heldBefore = guard.holds(role, harness);
         guard.startFailed(role, harness, failure);
+        var closedByTheCount = List.copyOf(closed);
+        guard.closeHeld(role, harness);
+        guard.closeHeld(role, harness);
 
         assertAll(
                 () -> assertFalse(heldBefore, "two failures do not hold yet"),
                 () -> assertTrue(guard.holds(role, harness), "the third failure holds"),
+                () -> assertEquals(List.of(), closedByTheCount, "counting a failure closes no task itself"),
                 () -> assertEquals(List.of(role + "/" + harness), closed,
-                        "the hold closes the role's queued and new tasks"),
+                        "the hold closes the role's tasks exactly once"),
                 () -> assertEquals(3, audits.size(), "one audit record per counted failure"),
                 () -> assertEquals(AuditEvent.WORKER_START_FAILED, audits.getFirst().event(),
                         "the first audit record reports the start failure"),
@@ -121,6 +126,20 @@ class StartFailureGuardTest {
                         WARN.WORKER_START_GUARD_HELD.resolveIdentifierString()),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         "holds after 3 consecutive failures"));
+    }
+
+    @Test
+    @DisplayName("a hold that is cleared before its tasks are closed closes none")
+    void aClearedHoldClosesNothing() {
+        var guard = guard();
+
+        guard.startFailed(role, harness, failure);
+        guard.startFailed(role, harness, failure);
+        guard.startFailed(role, harness, failure);
+        guard.clear(role, harness);
+        guard.closeHeld(role, harness);
+
+        assertEquals(List.of(), closed, "the role is open again and keeps its tasks");
     }
 
     @Test
@@ -204,6 +223,7 @@ class StartFailureGuardTest {
         guard.holds(role, harness);
 
         guard.startFailed(role, harness, failure);
+        guard.closeHeld(role, harness);
         var heldBeforeTheRestart = guard.holds(role, harness);
         now.set(NOW.plus(StartFailureGuard.PROBE_BACKOFF.multipliedBy(2)).minusSeconds(1));
         var stillHeld = guard.holds(role, harness);
@@ -227,6 +247,7 @@ class StartFailureGuardTest {
         var rebuilt = new StartFailureGuard(project, () -> twoFailures, protocol, audits::add, clock());
         var heldBeforeTheThird = rebuilt.holds(role, harness);
         rebuilt.startFailed(role, harness, failure);
+        rebuilt.closeHeld(role, harness);
         var heldOnTheThird = rebuilt.holds(role, harness);
 
         var atThreshold = new StartFailureGuard(project,
@@ -344,6 +365,7 @@ class StartFailureGuardTest {
         guard.startFailed(role, harness, failure);
         guard.startFailed(role, harness, failure);
         guard.startFailed(role, harness, failure);
+        guard.closeHeld(role, harness);
     }
 
     /**
