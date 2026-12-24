@@ -46,7 +46,7 @@ class PromptComposerRecordsTest {
         var inBandBoundChars = Generators.integers(0, 10_000).next();
 
         var constructed = new PromptComposer.PromptRequest(shimParagraph, zeroTool, zeroToolPrompt, skills, roleSkills,
-                fresh, writesFreeText, stateSkills, domainSkills, null, inBandBoundChars);
+                fresh, writesFreeText, stateSkills, domainSkills, null, inBandBoundChars, null);
         var built = PromptComposer.PromptRequest.builder()
                 .shimParagraph(shimParagraph)
                 .zeroTool(zeroTool)

@@ -56,6 +56,19 @@ public final class RoleValidation {
             "web_search", "web_fetch");
 
     /**
+     * The tools a chat's worker runs with, whatever the class of the role its chat routes to (Model Work § Tool Sets):
+     * of the role's tools those the {@code read_only} class allows. A PM-MCP tool outside the {@code read_only} set is
+     * dropped; the harness tools stay as the artifact names them, since the class bounds them by the harness's own
+     * {@code read_only} mode and the worker's confinement, not by a name list.
+     *
+     * @param tools the tools of the role's artifact
+     * @return the tools of the {@code read_only} class among them, in their order
+     */
+    public static List<String> readOnlyTools(List<String> tools) {
+        return tools.stream().filter(tool -> !tool.startsWith("pm_") || READ_ONLY_TOOLS.contains(tool)).toList();
+    }
+
+    /**
      * The three effective values a role is validated with.
      *
      * @param harness the effective harness

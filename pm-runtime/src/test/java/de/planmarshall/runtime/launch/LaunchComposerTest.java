@@ -11,6 +11,11 @@ package de.planmarshall.runtime.launch;
 
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.planIds;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.shortWords;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createStrictMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -30,6 +35,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,7 +47,10 @@ import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleSkill;
+import de.planmarshall.core.spi.ChatCorePort;
+import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.security.JobTokens;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -490,7 +499,7 @@ class LaunchComposerTest {
                         LaunchFixtures.executableDigest(), harnessVersion), generation, root.resolve("runtime"),
                 jobPrivate, LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, null, root.resolve("worktree"),
                 root.resolve("daemon.sock"), LaunchFixtures.SHIM, skills, true, false, List.of(), List.of(), null, 0,
-                "", null, LaunchFixtures.clock());
+                "", null, LaunchFixtures.clock(), null);
         var launch = new LaunchComposer().compose(request);
         assertEquals(client, launch.workerBlock().member("harness").orElseThrow().text().orElseThrow(),
                 "the worker block names the operator's harness");
@@ -589,6 +598,118 @@ class LaunchComposerTest {
         return JobTokens.sha256Hex(String.join("\u0000", normalized));
     }
 
+    @Nested
+    @DisplayName("the launch of a chat's worker")
+    class ChatWorker {
+
+        // The tool names are the contract of the tool sets: pm_build is a writer's PM-MCP tool, the others every
+        // read_only role names; write_file stands for a harness tool, which the class does not bound by name.
+        private EffectiveRole writerWithBuild() {
+            var roleSkills = List.of(new RoleSkill(LaunchFixtures.ROLE_SKILL, skills.resolve(LaunchFixtures.ROLE_SKILL)
+                    .orElseThrow().digest()));
+            var artifact = new RoleArtifact(1, "replan", "the planning role", RoleClass.WRITER,
+                    List.of("read_file", "write_file", "pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file",
+                            "pm_build", "pm_lsp"),
+                    "claude", "standard", new EffortValue(null), RoleForm.FRESH, 1, List.of(LaunchFixtures.ROLE_SKILL),
+                    null, 60, null, new RoleArtifact.Questions(0, 0), Map.of());
+            return new EffectiveRole(artifact, "claude", "standard", new EffortValue(null), roleSkills, "1.5", null,
+                    new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3, LaunchFixtures.PROFILE_DIGEST);
+        }
+
+        private ChatCorePort.Chat chat() {
+            var planId = planIds().next();
+            return new ChatCorePort.Chat(CoreGenerators.chatIds().next(),
+                    new ChatRecord.Subject(ChatRecord.SubjectKind.PLAN, planId),
+                    new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, planId));
+        }
+
+        private ChatCorePort.Core core() {
+            var text = "Plan " + shortWords().next() + ": " + shortWords().next() + " tasks.";
+            return new ChatCorePort.Core(text, text.length() / 4, LaunchFixtures.now());
+        }
+
+        private LaunchRequest warm(EffectiveRole role, ChatLaunch chat) {
+            return request(role, false, LaunchRequest.WorkdirKind.PLAN_WORKTREE, false).toBuilder().envelope(null)
+                    .chat(chat).build();
+        }
+
+        @Test
+        @DisplayName("a writer role runs a chat with the class read_only and without its writer PM-MCP tool")
+        void writerRoleRunsReadOnly() {
+            var role = writerWithBuild();
+            ChatCorePort port = createMock(ChatCorePort.class);
+            replay(port);
+
+            var launch = new LaunchComposer().compose(warm(role, new ChatLaunch(chat(), port, core())));
+            var control = new LaunchComposer().compose(warm(role, null));
+
+            var tools = String.join(" ", launch.argv());
+            assertAll("the narrowed launch",
+                    () -> assertEquals(RoleClass.READ_ONLY, launch.roleClass(), "the chat's worker is read_only"),
+                    () -> assertFalse(tools.contains("pm_build"), "the writer tool pm_build is dropped"),
+                    () -> assertTrue(tools.contains("pm_state") && tools.contains("pm_lsp"),
+                            "the read_only PM-MCP tools stay"),
+                    () -> assertEquals("read_only", launch.workerBlock().member("class").orElseThrow().text()
+                            .orElseThrow(), "the job's worker block records read_only"),
+                    () -> assertEquals(RoleClass.WRITER, control.roleClass(),
+                            "the same role outside a chat stays a writer"),
+                    () -> assertTrue(String.join(" ", control.argv()).contains("pm_build"),
+                            "outside a chat the writer keeps pm_build"));
+            verify(port);
+        }
+
+        @Test
+        @DisplayName("a generation its binding primed carries the handed core and the chat skill, the port unasked")
+        void primedCoreIsCarried() {
+            var core = core();
+            ChatCorePort port = createStrictMock(ChatCorePort.class);
+            replay(port);
+
+            var launch = new LaunchComposer().compose(warm(writerWithBuild(), new ChatLaunch(chat(), port, core)));
+
+            var prompt = launch.prompt();
+            assertAll("the primed prompt",
+                    () -> assertTrue(prompt.text().endsWith(PromptComposer.CHAT_CORE_HEADING + "\n\n" + core.text()
+                            + "\n"), "the prompt ends with the pushed core"),
+                    () -> assertTrue(prompt.text().contains("## " + PromptComposer.CHAT),
+                            "the chat skill is delivered in the prompt"),
+                    () -> assertTrue(prompt.delivered().stream().anyMatch(skill -> PromptComposer.CHAT.equals(
+                            skill.uri())), "the delivery record starts with the chat skill"),
+                    () -> assertTrue(prompt.text().indexOf(PromptComposer.CHAT_CORE_HEADING) >= prompt.prefixLength(),
+                            "the core stands after the shared prefix"));
+            verify(port);
+        }
+
+        @Test
+        @DisplayName("a turn's fresh worker has the composer take the core through the port, once, for its chat")
+        void composerAsksThePort() {
+            var chat = chat();
+            var core = core();
+            ChatCorePort port = createStrictMock(ChatCorePort.class);
+            expect(port.render(chat)).andReturn(core).once();
+            replay(port);
+            var request = request(writerWithBuild(), true, LaunchRequest.WorkdirKind.PLAN_WORKTREE, false).toBuilder()
+                    .chat(new ChatLaunch(chat, port, null)).build();
+
+            var launch = new LaunchComposer().compose(request);
+
+            verify(port);
+            assertTrue(launch.prompt().text().contains(core.text()), "the fresh worker is primed with the core");
+        }
+
+        @Test
+        @DisplayName("a launch that is no chat's carries no chat skill and no core")
+        void otherLaunchCarriesNoCore() {
+            var launch = compose(writerWithBuild(), true, false);
+
+            assertAll("the launch outside a chat",
+                    () -> assertFalse(launch.prompt().text().contains(PromptComposer.CHAT_CORE_HEADING),
+                            "no core without a chat"),
+                    () -> assertFalse(launch.prompt().text().contains("## " + PromptComposer.CHAT),
+                            "no chat skill without a chat"));
+        }
+    }
+
     private WorkerLaunch compose(EffectiveRole role, boolean fresh, boolean freeText) {
         return new LaunchComposer().compose(request(role, fresh, LaunchRequest.WorkdirKind.PLAN_WORKTREE, freeText));
     }
@@ -622,7 +743,7 @@ class LaunchComposerTest {
                         ? planId : null, workdir, root.resolve("daemon.sock"), LaunchFixtures.SHIM, skills,
                 fresh, freeText, List.of("skill://pm/state/outline/SKILL.md"), List.of(
                         "skill://pm/ext/domain-java/SKILL.md"), envelope(planId), 0, zeroToolPrompt,
-                null, LaunchFixtures.clock());
+                null, LaunchFixtures.clock(), null);
     }
 
     private EffectiveRole roleWithoutResume(RoleClass roleClass) {

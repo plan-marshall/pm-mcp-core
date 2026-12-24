@@ -81,7 +81,7 @@ class PromptComposerTest {
     void roleSkillDoesNotAddWritingSkill() {
         var roleSkills = List.of(roleSkill(PromptComposer.WRITING), roleSkill(LaunchFixtures.ROLE_SKILL));
         var prompt = new PromptComposer().compose(new PromptComposer.PromptRequest(LaunchFixtures.SHIM, false, "",
-                skills, roleSkills, true, false, List.of(), List.of(), null, 0));
+                skills, roleSkills, true, false, List.of(), List.of(), null, 0, null));
         assertFalse(prompt.text().contains("## " + PromptComposer.WRITING),
                 "the role cannot add the writing skill alone");
         assertTrue(prompt.text().contains("## " + LaunchFixtures.ROLE_SKILL), "the role skill is still delivered");
@@ -92,7 +92,7 @@ class PromptComposerTest {
     void zeroToolPrompt() {
         var fixed = Generators.letterStrings(2, 10).next() + " " + Generators.letterStrings(2, 10).next() + ".";
         var prompt = new PromptComposer().compose(new PromptComposer.PromptRequest(LaunchFixtures.SHIM, true,
-                fixed, skills, List.of(), true, false, List.of(), List.of(), null, 0));
+                fixed, skills, List.of(), true, false, List.of(), List.of(), null, 0, null));
         assertEquals(fixed, prompt.text(), "the zero-tool prompt is the server-fixed one");
         assertTrue(prompt.delivered().isEmpty(), "a zero-tool worker is delivered no skill");
     }
@@ -112,7 +112,7 @@ class PromptComposerTest {
         var composer = new PromptComposer();
         assertThrows(PromptComposer.CompositionException.class, () -> composer.compose(
                 new PromptComposer.PromptRequest(LaunchFixtures.SHIM, true, "", skills, List.of(), true, false,
-                        List.of(), List.of(), null, 0)), "a zero-tool worker needs its fixed prompt");
+                        List.of(), List.of(), null, 0, null)), "a zero-tool worker needs its fixed prompt");
     }
 
     @Test
@@ -120,14 +120,14 @@ class PromptComposerTest {
     void skillIndex() {
         var prompt = new PromptComposer().compose(new PromptComposer.PromptRequest(LaunchFixtures.SHIM, false, "",
                 skills, List.of(roleSkill(LaunchFixtures.ROLE_SKILL)), true, false, List.of(OUTLINE_SKILL),
-                List.of("skill://pm/ext/domain-java/SKILL.md"), null, 5));
+                List.of("skill://pm/ext/domain-java/SKILL.md"), null, 5, null));
         assertTrue(prompt.text().contains("## Skill index"), "above the bound the prompt has a skill index");
         assertTrue(prompt.text().contains(OUTLINE_SKILL), "the index names the remaining task skill");
     }
 
     private PromptComposer.PromptRequest request(boolean freeText, List<String> stateSkills, ContractEnvelope envelope) {
         return new PromptComposer.PromptRequest(LaunchFixtures.SHIM, false, "", skills,
-                List.of(roleSkill(LaunchFixtures.ROLE_SKILL)), true, freeText, stateSkills, List.of(), envelope, 0);
+                List.of(roleSkill(LaunchFixtures.ROLE_SKILL)), true, freeText, stateSkills, List.of(), envelope, 0, null);
     }
 
     private static RoleSkill roleSkill(String uri) {

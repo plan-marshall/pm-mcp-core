@@ -35,6 +35,7 @@ import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileValidator;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.role.RoleValidation;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.runtime.security.JobTokens;
 
@@ -78,7 +79,7 @@ public final class LaunchComposer {
         Objects.requireNonNull(request, "request");
         var role = request.role();
         var block = request.block();
-        var roleClass = role.roleClass();
+        var roleClass = classOf(request);
         requireClass(block, roleClass);
         if (block.agentMode() != HeadlessBlock.AgentMode.INLINE && block.inlineSettings() != null) {
             throw new CompositionException("inline_settings requires agent_mode 'inline'");
@@ -97,7 +98,7 @@ public final class LaunchComposer {
         var token = roleClass == RoleClass.ZERO_TOOL ? "" : JobTokens.mint();
         var tokenSha256 = token.isEmpty() ? "" : JobTokens.sha256Hex(token);
         var mcp = composeMcp(request, roleClass, workingDirectory, token);
-        var tools = roleClass == RoleClass.ZERO_TOOL ? List.<String>of() : toolSet(role, block);
+        var tools = roleClass == RoleClass.ZERO_TOOL ? List.<String>of() : toolSet(request, block);
         var argv = composeArgv(request, block, roleClass, workingDirectory, jobPrivate, model, effort.value(),
                 promptFile, resultSchema, tools, mcp);
         var env = composeEnvironment(request, jobPrivate);
@@ -206,12 +207,24 @@ public final class LaunchComposer {
     }
 
     /**
-     * @param role  the effective role
-     * @param block the harness's launch contract
-     * @return the role's tools and the harness's MCP resource-reading tools, without duplicates
+     * @param request the launch request
+     * @return the class the worker runs with: the role's, and {@code read_only} for a chat's worker whose routed role
+     *         is a {@code writer} (Model Work § The Chat Worker)
      */
-    private static List<String> toolSet(EffectiveRole role, HeadlessBlock block) {
-        var tools = new LinkedHashSet<>(role.artifact().tools());
+    private static RoleClass classOf(LaunchRequest request) {
+        var roleClass = request.role().roleClass();
+        return request.chat() != null && roleClass == RoleClass.WRITER ? RoleClass.READ_ONLY : roleClass;
+    }
+
+    /**
+     * @param request the launch request
+     * @param block   the harness's launch contract
+     * @return the role's tools and the harness's MCP resource-reading tools, without duplicates; for a chat's worker
+     *         of the role's tools those the {@code read_only} class allows
+     */
+    private static List<String> toolSet(LaunchRequest request, HeadlessBlock block) {
+        var named = request.role().artifact().tools();
+        var tools = new LinkedHashSet<>(request.chat() == null ? named : RoleValidation.readOnlyTools(named));
         tools.addAll(block.resourceTools());
         return List.copyOf(tools);
     }
@@ -268,6 +281,7 @@ public final class LaunchComposer {
                     .domainSkills(request.domainSkills())
                     .envelope(request.envelope())
                     .inBandBoundChars(request.inBandBoundChars())
+                    .chatCore(request.chat() == null ? null : request.chat().prime().text())
                     .build());
         } catch (PromptComposer.CompositionException failure) {
             throw new CompositionException(failure.getMessage(), failure);
