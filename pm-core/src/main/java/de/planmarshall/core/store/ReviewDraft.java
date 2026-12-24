@@ -39,7 +39,7 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
  * disposition's rewritten rules is {@link #RULES_MAX_LENGTH} (400), distinct from the register item's 512.
  * <p>
  * The draft is also the read-back guard: {@link #propose(String, Disposition)} holds a model's proposed change as a
- * value without changing the draft, {@link #accept(ProposedChange, Instant, ChatOrigin, Instant)} writes it as the
+ * value without changing the draft, {@link #accept(ProposedChange, String, ChatOrigin, Instant)} writes it as the
  * item's disposition, and {@link #discard(ProposedChange)} and {@link #instructAgain(ProposedChange)} leave the draft
  * unchanged. {@link #acceptRemaining(List, Map, Instant)} accepts the planning proposals of the remaining undecided
  * items in one act that must list exactly them with the proposal shown to the operator.
@@ -248,7 +248,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
      * a proposal that changed since it was shown is refused rather than silently accepted.
      *
      * @param confirmed the items shown to the operator, with their proposals, exactly the remaining undecided items
-     * @param reviewed  per confirmed item id, the {@code updated_at} of the register item shown to the operator
+     * @param reviewed  per confirmed item id, the version of the register record shown to the operator
      * @param at        the instant of the write
      * @return the changed draft
      * @throws IllegalArgumentException if the list does not name exactly the remaining proposals, a shown proposal

@@ -78,17 +78,17 @@
       "additionalProperties": false,
       "properties": {
         "kind": { "type": "string", "const": "chat" },
-        "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}$" },
+        "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}(?![\\s\\S])" },
         "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32 }
       }
     },
     "promoted_from": {
       "type": "object",
-      "description": "Set for a row a review's commit promoted from a register item: the item and the last write of the review draft whose commit wrote the row. The commit writes the row before the item becomes promoted and recognises its own row by this member after a crash between the two writes; absent for every other row.",
+      "description": "Set for a row a review's commit promoted from a register item: the item and the last write of the review draft whose commit wrote the row. The commit writes the row before the item becomes promoted and recognises the item's row by item_id after a crash between the two writes, with the same staged members and origin; draft_updated_at records which draft write staged it and decides nothing. Absent for every other row.",
       "required": ["item_id", "draft_updated_at"],
       "additionalProperties": false,
       "properties": {
-        "item_id": { "type": "string", "pattern": "^EI-[0-9]+$" },
+        "item_id": { "type": "string", "pattern": "^EI-[0-9]+(?![\\s\\S])" },
         "draft_updated_at": { "type": "string", "format": "date-time" }
       }
     },

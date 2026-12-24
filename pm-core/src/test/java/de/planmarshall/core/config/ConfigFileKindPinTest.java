@@ -235,10 +235,10 @@ class ConfigFileKindPinTest {
                 p("8d86429d5ae6146bf0a395981e30112795ddfc32526a875ac2118969ab1dc41d"));
         pins.put("de/planmarshall/core/store/decision-record.schema.json",
                 a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "8052b8c1efd7d92a9ac293fbcbe5989d7d8c7b38dea16a20b782e63c9b992026"));
+                        "58cdd5e9966753881c4a1b19b61ed43582a03d53b63774f3270ae1ce5f776d8f"));
         pins.put("de/planmarshall/core/store/decomposition-draft.schema.json",
                 a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "b8a31246dd806796ace5c0e88e23cf09fcbde02dccb9991753f208cf27b0345a"));
+                        "ab9aedf43c096be17b08b75a94391d26b5ed2dbbf5d878fcc2d8a527288401bf"));
         pins.put("de/planmarshall/core/store/derived-facts.schema.json",
                 p("53cc6189d71c9b03bb4fbae6d07cead818fc5bd40e17e6431790f0183ec8bf41"));
         pins.put("de/planmarshall/core/store/epic-intent-v1.schema.json",
@@ -312,15 +312,15 @@ class ConfigFileKindPinTest {
                 p("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
                 a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "25404efe236db5d19ad9b344ec3ffe0730d22acf36cf4c1b93c8853245aaf65b"));
+                        "ddad32f8d9909c8f2633e49cf3aa940ac95cada639086e672fc622714d948492"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 p("a3b450ec29d226ecf25d8cdb90e8987e11cc7ed79e58cd2353c227e73f572d13"));
         pins.put("de/planmarshall/core/store/register-item.schema.json",
                 a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "d7430ba868c5b2675005173602df44bca774d5643b36d060cab8303339281152"));
+                        "260ac013ca249c9c2c0400d8574893c8037c55dcdabea746272e465f0e2bcc87"));
         pins.put("de/planmarshall/core/store/replan-record.schema.json",
                 n("a replan record is a type plus codec, not a versioned file kind",
-                        "1f1f9d343b892585c4a3154812e251c1efc2f52fe2bde4a9204c4d79d5d219f2"));
+                        "824128fafa7ffb00eaa3960cd312ab01e19a7d87a64ca8fd27f6a47458aa1996"));
         pins.put("de/planmarshall/core/store/report-event.schema.json",
                 a("pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc",
                         "1925b84f408c3551793ddafda929d679d8bb56e5dd29a3a062d19075c65bd4af"));
@@ -328,7 +328,7 @@ class ConfigFileKindPinTest {
                 p("459e215be12db62bf8c22da288b2866ed31601f9e0b90cf33e6bc91493eafc47"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
                 a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "446e6d758387047ec8e44a096f4a96f42850745ff30c0bf110dcedb35e030d41"));
+                        "0b8fd6f46931ffbc9e98a5571cf83c905977ea97a156a1bebebe0a28844694dc"));
         pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
                 p("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));
         pins.put("de/planmarshall/core/store/sanity-markers.schema.json",

@@ -290,7 +290,7 @@ public final class DecompositionCommit {
             if (existing.get().status() != EpicQueueRow.Status.STAGED) {
                 throw new IllegalStateException("A non-staged row exists: " + row.planId());
             }
-            if (!sameFields(existing.get(), row)) {
+            if (!sameFields(existing.get(), row) || !Objects.equals(existing.get().origin(), row.origin())) {
                 throw new IllegalStateException("A different row exists for " + row.planId());
             }
             return;
@@ -304,13 +304,14 @@ public final class DecompositionCommit {
         if (existing.status() != EpicQueueRow.Status.STAGED) {
             throw new IllegalStateException("Only a staged row can be amended: " + row.planId());
         }
-        if (sameFields(existing, row)) {
+        var origin = row.origin() != null ? row.origin() : existing.origin();
+        if (sameFields(existing, row) && Objects.equals(existing.origin(), origin)) {
             return;
         }
         var updated = new EpicQueueRow(existing.formatVersion(), existing.planId(), existing.ordinal(),
                 existing.position(), row.workstreamId(), existing.status(), existing.held(), row.prerequisites(),
                 row.declaredSurface(), row.specSection(), row.doneWhen(), existing.intake(), existing.followUp(),
-                existing.disposition(), row.origin() != null ? row.origin() : existing.origin(),
+                existing.disposition(), origin,
                 existing.promotedFrom(), existing.stagedAt(), existing.startedAt(), now);
         queue.replace(updated);
     }

@@ -47,8 +47,8 @@ reading form (standing rule R13).
   earlier form (the object as a text) is refused as well.
 * A review draft item also records `reviewed_version`, the SHA-256 of the register record its disposition was taken
   against, set exactly while the item is decided (ADR workflow-epic of the review commit's stale guard). The queue row
-  records `promoted_from: {item_id, draft_updated_at}` on a row a review promotion wrote, by which the commit
-  recognises its own row after a crash.
+  records `promoted_from: {item_id, draft_updated_at}` on a row a review promotion wrote; the commit
+  recognises the promotion's row after a crash by its item, staged members and origin.
 * The six schema files change in place under `format_version: 1`; `ConfigFileKindPinTest` names this record in the
   pin of each.
 

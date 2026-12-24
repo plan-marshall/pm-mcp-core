@@ -920,6 +920,67 @@ class ReviewCommitTest {
                 () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the resume"));
     }
 
+    private ReviewCommit crashingAfterTheRow() {
+        return new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+            if (step == Step.QUEUE_ROW) {
+                throw new CommitCrash(step);
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("a disposition of another item after the crash leaves the promotion its own row")
+    void unrelatedDraftEditKeepsThePromotionsRow() {
+        var promote = openFinding(text(10, 60));
+        var other = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))),
+                Item.undecided(other.itemId(), null));
+        drafts.write(draft);
+        var crashing = crashingAfterTheRow();
+        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        var later = draft.withDisposition(other.itemId(), Disposition.drop(text(5, 50)),
+                EpicRegisterItemCodec.version(other), null, at.plusSeconds(1));
+        drafts.write(later);
+        var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var findings = resumed.promotionFindings(later, view);
+        resumed.commit(later, view);
+
+        assertAll("the resume after an unrelated draft write",
+                () -> assertEquals(List.of(), findings, "the promotion's own row is no finding"),
+                () -> assertEquals(State.PROMOTED, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the resume promotes the register item"),
+                () -> assertEquals(State.DROPPED, registerStore.item(other.itemId()).orElseThrow().state(),
+                        "the later disposition is applied"),
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the resume"));
+    }
+
+    @Test
+    @DisplayName("a promotion taken again with another chat origin never adopts the earlier row")
+    void promotionWithAnotherOriginNeverAdoptsTheRow() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var drafted = Disposition.promote(draftedRow(promotedPlan, FILE_A));
+        var version = EpicRegisterItemCodec.version(promote);
+        var draft = draft(new Item(promote.itemId(), null, drafted, version, CoreGenerators.chatOrigins().next()));
+        drafts.write(draft);
+        var crashing = crashingAfterTheRow();
+        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        var again = draft(new Item(promote.itemId(), null, drafted, version, CoreGenerators.chatOrigins().next()));
+        drafts.write(again);
+        var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> resumed.commit(again, view),
+                "a row of another origin is not adopted");
+
+        assertAll("the row of another chat origin",
+                () -> assertTrue(refusal.getMessage().contains(ReviewCommit.NOT_READY),
+                        "the commit answers the not-ready refusal"),
+                () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the register item is not promoted"));
+    }
+
     @Test
     @DisplayName("a plan id whose ordinal PLAN-<id> exceeds 64 characters is a finding, never an exception")
     void planIdWhoseOrdinalIsTooLongIsAFinding() {

@@ -361,7 +361,7 @@ public record SourceManifest(long revision, List<Source> sources) {
                         "the 'origin' %s names the chat and the turn exactly as an object: %s"
                                 .formatted(ChatOrigin.KIND, sourceId));
             }
-            if (origin.startsWith("{")) {
+            if (origin.strip().startsWith("{")) {
                 throw new IllegalArgumentException(
                         "an 'origin' that is an object is no text: %s".formatted(sourceId));
             }

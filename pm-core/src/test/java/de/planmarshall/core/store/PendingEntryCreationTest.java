@@ -102,7 +102,7 @@ class PendingEntryCreationTest {
         reference = "https://github.com/example/repo/issues/" + Generators.integers(1, 100_000).next();
         descriptionSourceId = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
         issueSourceId = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
-        origin = CoreGenerators.lowerCaseWords(3, 12).next();
+        origin = "from-" + CoreGenerators.lowerCaseWords(3, 12).next();
         entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
         workspace = JournalScope.workspace(base, PROJECT);
         plan = JournalScope.plan(base, PROJECT, planId);

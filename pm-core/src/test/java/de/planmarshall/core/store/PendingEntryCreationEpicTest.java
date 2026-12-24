@@ -157,7 +157,7 @@ class PendingEntryCreationEpicTest {
 
     /** Creates the entry with a description, two third-party documents, an issue, a transcript and its stores. */
     private SourceManifest prepareEntry() throws IOException {
-        var origin = CoreGenerators.lowerCaseWords(3, 12).next();
+        var origin = "from-" + CoreGenerators.lowerCaseWords(3, 12).next();
         var manifest = new SourceManifest(3, List.of(
                 new Source("source_" + CoreGenerators.lowerCaseWords(3, 12).next() + "_d",
                         SourceManifest.Kind.DESCRIPTION, "the operator", origin, Trust.TRUSTED,

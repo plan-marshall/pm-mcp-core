@@ -34,10 +34,12 @@ defects, found by the analysis of its landing and by two review threads opened a
 * *The row is written before the register* (operator decision 2026-12-19: row first, no reservation marker). A
   promotion writes the section, then the queue row, then the register record `promoted`.
 * *The commit recognises its own row.* The row a promotion writes records `promoted_from: {item_id,
-  draft_updated_at}`. A row of the plan id that exists already is the commit's own when it names this item and this
-  draft version and its staged fields equal the drafted ones; the commit then goes on to the register and refuses
-  nothing. A row another writer staged is a finding of the readiness check, so the commit answers `review_not_ready`
-  with it and the operator changes the plan id.
+  draft_updated_at}`. A row of the plan id that exists already is the promotion's own when it names this item and its
+  staged fields and its chat origin equal the drafted ones; the commit then goes on to the register and refuses
+  nothing. The draft's last write is recorded and decides nothing: a disposition of another item after the crash moves
+  it and leaves the promotion its row. A row another writer staged, and a row of this item with other content or
+  another origin, is a finding of the readiness check, so the commit answers `review_not_ready` with it and the
+  operator changes the plan id.
 * *An ordinal above the bound is a finding.* `promotionFindings` reports `ordinal_too_long` for a plan id whose
   `PLAN-<id>` exceeds `EpicQueueRow.ORDINAL_MAX_LENGTH`, before any row is built; `doneOffered` is false and the
   commit refuses `review_not_ready`.
@@ -50,6 +52,9 @@ defects, found by the analysis of its landing and by two review threads opened a
 
 * *A reservation marker before the row.* Rejected by the operator on 2026-12-19: the row itself, with `promoted_from`,
   is the marker, and one write fewer is one crash window fewer.
+* *The draft's last write as part of the row's identity.* Built first (the spec's "same item and draft version") and
+  rejected in review: a disposition of another item after the crash moved the draft's timestamp and made the commit
+  refuse its own row for ever, and two drafts written in one instant with different origins shared a row.
 * *Comparing the item with "not after the reviewed version".* Rejected: it reads a backdated edit as unchanged.
 * *The register item's `updated_at` as the reviewed version.* Built first and rejected by the test of the
   same-instant edit: two writes of one item in one clock instant carry the same timestamp, so the second went unseen.
@@ -62,9 +67,12 @@ defects, found by the analysis of its landing and by two review threads opened a
 * An item that is already what its disposition asks for (a `keep` of a kept item, the replay of a written
   disposition) is compared with nothing: the commit cannot tell its own earlier write from another writer's equal one,
   and writes nothing for it.
-* A draft that changed after a crash between the row and the register (the operator took the disposition again) no
+* A promotion whose drafted row or origin the operator changed after a crash between the row and the register no
   longer owns the row: the commit reports the plan id as taken, the operator picks another, and the first row stays
   staged with its section until it is dropped by hand.
+* Row first means that a staged row exists for a moment, or after a crash until the resume, whose register item is
+  not promoted yet; the admission reads the queue and may start it. That is the order the operator decided; a rule
+  shared with the admission is not part of this decision.
 * The already-promoted replay of an item needs `promoted_from` on its row as well; a row promoted before this decision
   carries none and is read as another writer's. No epic store with an open review is kept across this change (pre-1.0).
 * The same ordinal defect exists in the decomposition path (`DecompositionChecks.toQueueRow` builds the row before any

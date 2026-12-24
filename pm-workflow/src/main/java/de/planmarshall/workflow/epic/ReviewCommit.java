@@ -256,7 +256,7 @@ public final class ReviewCommit {
                 repeatedPlan = true;
             }
             var existingRow = rowOf(committed, row.planId());
-            if (existingRow.isPresent() && !promotionOwnsRow(existingRow.get(), row, item, draft)) {
+            if (existingRow.isPresent() && !promotionOwnsRow(existingRow.get(), row, item)) {
                 findings.add(new DecompositionChecks.Finding(row.planId(), DUPLICATE_PLAN_ID,
                         "a queue row of the plan id was staged by another writer"));
             }
@@ -444,7 +444,7 @@ public final class ReviewCommit {
         if (existing.isEmpty()) {
             queue.create(position -> queueRow(row, now, item, draft));
             after(Step.QUEUE_ROW);
-        } else if (!promotionOwnsRow(existing.get(), row, item, draft)) {
+        } else if (!promotionOwnsRow(existing.get(), row, item)) {
             throw new IllegalStateException("The queue row conflicts with the promotion: " + row.planId());
         }
         writeRegister(item, disposition, now, draft.register());
@@ -482,7 +482,7 @@ public final class ReviewCommit {
             return false;
         }
         return disposition.kind() != Disposition.Kind.PROMOTE
-                || promotionApplied(Objects.requireNonNull(disposition.row(), "row"), item, draft);
+                || promotionApplied(Objects.requireNonNull(disposition.row(), "row"), item);
     }
 
     private static boolean registerMatches(Register reviewedRegister, EpicRegisterItem current,
@@ -491,9 +491,9 @@ public final class ReviewCommit {
                 || disposition.kind() == Disposition.Kind.MOVE_TO_WATCHES && current.register() == Register.WATCHES;
     }
 
-    private boolean promotionApplied(DraftedRow row, Item item, ReviewDraft draft) {
+    private boolean promotionApplied(DraftedRow row, Item item) {
         var existingRow = queue.read(row.planId());
-        if (existingRow.isEmpty() || !promotionOwnsRow(existingRow.get(), row, item, draft)) {
+        if (existingRow.isEmpty() || !promotionOwnsRow(existingRow.get(), row, item)) {
             return false;
         }
         var section = EpicSpec.read(specFile).get(row.specSection());
@@ -584,14 +584,16 @@ public final class ReviewCommit {
     }
 
     /**
-     * @return whether this commit's promotion wrote the row: it names the item and the draft's last write, and its
-     *         staged members are the drafted ones. A row another writer staged for the plan id names neither.
+     * @return whether a promotion of this item wrote the row as this commit would write it: the row names the item,
+     *         and its staged members and its chat origin are the drafted ones. A later write of the draft for another
+     *         item changes none of them, so the resume keeps its row; a row another writer staged for the plan id
+     *         names no item, and one this item's promotion wrote with other content or another origin is not the
+     *         row this draft asks for.
      */
-    private static boolean promotionOwnsRow(EpicQueueRow existing, DraftedRow row, Item item, ReviewDraft draft) {
+    private static boolean promotionOwnsRow(EpicQueueRow existing, DraftedRow row, Item item) {
         var promotedFrom = existing.promotedFrom();
         return promotedFrom != null && promotedFrom.itemId().equals(item.itemId())
-                && promotedFrom.draftUpdatedAt().equals(draft.updatedAt())
-                && sameStagedFields(existing, row);
+                && sameStagedFields(existing, row) && Objects.equals(existing.origin(), item.origin());
     }
 
     private static int ordinalLength(String planId) {

@@ -284,7 +284,7 @@ final class CreateScopeFixture {
         var content = description.getBytes(UTF_8);
         var manifest = new SourceManifest(1, List.of(new SourceManifest.Source(
                 "source_" + CoreGenerators.lowerCaseWords(3, 12).next(), SourceManifest.Kind.DESCRIPTION,
-                Generators.letterStrings(5, 20).next(), CoreGenerators.lowerCaseWords(3, 12).next(),
+                Generators.letterStrings(5, 20).next(), "from-" + CoreGenerators.lowerCaseWords(3, 12).next(),
                 SourceManifest.Trust.TRUSTED,
                 List.of(new SourceManifest.SourceFile(DESCRIPTION_FILE, content.length,
                         StoreDigest.of(content).sha256())),

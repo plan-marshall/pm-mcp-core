@@ -158,7 +158,8 @@ class SourceManifestCodecTest {
                 "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\",\"device\":\"x\"}",
                 "true",
                 "\"chat\"",
-                "\"{\\\"kind\\\":\\\"chat\\\"}\""})
+                "\"{\\\"kind\\\":\\\"chat\\\"}\"",
+                "\" {\\\"kind\\\":\\\"chat\\\"}\""})
         @DisplayName("an origin that is neither a text nor the closed chat object is refused")
         void otherOriginsAreRefused(String origin) {
             var refusal = assertRefused(describedWithOrigin(origin));

@@ -25,7 +25,7 @@ public final class ChatOriginGenerator implements TypedGenerator<ChatOrigin> {
     @Override
     public ChatOrigin next() {
         return new ChatOrigin(new ChatIdGenerator().next(),
-                new TurnId("t-%04d".formatted(Generators.integers(0, 999_999).next())));
+                TurnId.of(Generators.integers(0, 999_999).next()));
     }
 
     @Override

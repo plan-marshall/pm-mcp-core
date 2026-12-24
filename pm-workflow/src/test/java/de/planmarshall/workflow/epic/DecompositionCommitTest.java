@@ -327,6 +327,28 @@ class DecompositionCommitTest {
                         "an amendment without a chat keeps the origin"));
     }
 
+    @Test
+    @DisplayName("an amendment that changes only the section text still records the chat it came from")
+    void amendmentOfTheSectionAloneRecordsTheChat() {
+        var plan = planId("plan-chat");
+        var staged = CoreGenerators.chatOrigins().next();
+        var accepted = CoreGenerators.chatOrigins().next();
+        queue.create(position -> withOrigin(committedRow(plan, position, Status.STAGED, FILE_A), staged));
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(plan, PARSED));
+        var header = headers.update(current -> current.withDecomposition(intent(), List.of(
+                new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(plan, PARSED);
+        var draft = draft(Run.AGAIN, null, List.of(row(plan, plan, FILE_A, accepted)), sections,
+                header.workstreams(), List.of());
+        drafts.write(draft);
+
+        commit(null).commit(draft, view);
+
+        assertEquals(accepted, queue.read(plan).orElseThrow().origin(),
+                "the row with unchanged fields names the chat");
+    }
+
     private static EpicQueueRow withOrigin(EpicQueueRow row, ChatOrigin origin) {
         return EpicQueueRow.builder().formatVersion(row.formatVersion()).planId(row.planId()).ordinal(row.ordinal())
                 .position(row.position()).workstreamId(row.workstreamId()).status(row.status())

@@ -310,9 +310,9 @@ public class DecisionRecordCodec {
      * Reads {@code after_chat}: {@code null}, or the closed object of the chat and the turn. The member's former
      * boolean form is refused, as every other value is (PM-WF-24; the format version stays 1 and there is no shim).
      */
-    private static QuestionRecord.@Nullable ChatReference readAfterChat(JsonParser parser) throws IOException {
+    private static Optional<QuestionRecord.ChatReference> readAfterChat(JsonParser parser) throws IOException {
         if (isNull(parser)) {
-            return null;
+            return Optional.empty();
         }
         requireObject(parser, FIELD_AFTER_CHAT);
         String chatId = null;
@@ -328,7 +328,8 @@ public class DecisionRecordCodec {
         }
         requireFields(seen, FIELD_AFTER_CHAT, FIELD_CHAT_ID, FIELD_TURN_ID);
         try {
-            return new QuestionRecord.ChatReference(Objects.requireNonNull(chatId, FIELD_CHAT_ID), turnId);
+            return Optional.of(
+                    new QuestionRecord.ChatReference(Objects.requireNonNull(chatId, FIELD_CHAT_ID), turnId));
         } catch (IllegalArgumentException e) {
             throw unreadable("'after_chat' names no chat and turn: " + e.getMessage(), e);
         }
@@ -516,7 +517,7 @@ public class DecisionRecordCodec {
                 case FIELD_CHANNEL -> channel = nullableEnumValue(field, parser, Channel::fromWireName);
                 case FIELD_DEVICE_ID -> deviceId = nullableString(parser, field).orElse(null);
                 case FIELD_ANSWER -> answer = nullableEnumValue(field, parser, AnswerKind::fromWireName);
-                case FIELD_AFTER_CHAT -> afterChat = readAfterChat(parser);
+                case FIELD_AFTER_CHAT -> afterChat = readAfterChat(parser).orElse(null);
                 case FIELD_WAIVER_ID -> waiverId = nullableString(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }

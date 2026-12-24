@@ -35,7 +35,7 @@
             "additionalProperties": false,
             "properties": {
               "kind": { "type": "string", "const": "chat" },
-              "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}$" },
+              "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}(?![\\s\\S])" },
               "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32 }
             }
           }
