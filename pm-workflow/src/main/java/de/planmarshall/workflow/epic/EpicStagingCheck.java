@@ -159,6 +159,21 @@ public class EpicStagingCheck {
         return first.sharedFileCount(second);
     }
 
+    /**
+     * @param rows   the epic's rows, whose {@code prerequisites} are the ordering
+     * @param first  one plan of the epic
+     * @param second another plan of the epic
+     * @return whether one of the two depends, transitively over {@code prerequisites}, on the other, so the two
+     *         surfaces cannot race
+     */
+    static boolean orderedEitherWay(List<EpicQueueRow> rows, String first, String second) {
+        var graph = new HashMap<String, Set<String>>();
+        for (var row : rows) {
+            graph.put(row.planId(), new TreeSet<>(row.prerequisites()));
+        }
+        return ordered(graph, first, second) || ordered(graph, second, first);
+    }
+
     private static Map<String, Set<String>> prerequisites(List<EpicQueueRow> rows, EpicQueueRow candidate) {
         var graph = new HashMap<String, Set<String>>();
         for (var row : rows) {

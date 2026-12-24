@@ -35,6 +35,11 @@ import de.planmarshall.core.store.EpicQueueRow;
  * running plan's realized footprint. The footprint arrives as a value; a running plan whose footprint is
  * {@code unresolved} is compared by its declared surface instead (conservative). Over the limit the row waits with the
  * reason {@code overlap} naming that running plan until it has ended. The wait reasons are derived on read.
+ * <p>
+ * A row the pass admits counts as running for every row after it in the same pass: it takes a slot of the scope, and
+ * a later row is compared with its declared surface, because a row that has not started has no realized footprint. Two
+ * launchable rows that share more than {@code overlap_max_files} files are therefore never both admitted in one pass;
+ * the first by position is admitted and the second waits {@code overlap} naming the first.
  *
  * @since 0.1
  */
@@ -177,6 +182,7 @@ public class EpicAdmission {
                         "scope_full"));
             } else {
                 admitted.add(new Admitted(candidate.planId(), candidate.position()));
+                running.add(candidate);
                 scopeCount++;
             }
         }

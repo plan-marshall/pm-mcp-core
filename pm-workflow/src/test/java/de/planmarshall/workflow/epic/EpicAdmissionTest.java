@@ -198,6 +198,30 @@ class EpicAdmissionTest {
         }
 
         @Test
+        @DisplayName("an admitted row counts as running for the rows after it in the same pass")
+        void admittedRowCountsAsRunning() {
+            var shared = planId("shared") + ".java";
+            var first = staged(planId("first"), 0, List.of(), List.of(shared));
+            var second = staged(planId("second"), 1, List.of(), List.of(shared));
+            var apart = staged(planId("apart"), 2, List.of(), List.of(planId("apart") + ".java"));
+            var request = EpicAdmission.Request.builder()
+                    .rows(List.of(first, second, apart))
+                    .settings(new EpicSettings(3, true, 0))
+                    .launchFacts(emptyFacts())
+                    .build();
+
+            var decision = EpicAdmission.admit(request);
+
+            assertAll("two rows on the same files in one pass",
+                    () -> assertEquals(List.of(first.planId(), apart.planId()),
+                            decision.admitted().stream().map(EpicAdmission.Admitted::planId).toList(),
+                            "the first and the disjoint row are admitted"),
+                    () -> assertEquals(List.of(new EpicAdmission.Waiting(second.planId(), WaitReason.OVERLAP,
+                                    first.planId(), "overlap_over_limit")), decision.waiting(),
+                            "the second waits overlap naming the first"));
+        }
+
+        @Test
         @DisplayName("an unresolved footprint falls back to the declared surface, a resolved one does not")
         void unresolvedFootprintFallback() {
             var running = row(planId("run"), 0, EpicQueueRow.Status.RUNNING, List.of(),
