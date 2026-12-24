@@ -65,7 +65,7 @@ too permissive.
   category, and Gradle's `<class> > <test> FAILED`) by their text without the run time. One test has at most one entry
   in each group, so the larger group is the count. A test failure without a file that names no test in one of these
   forms proves none. A red with more failing tests than that is a failed `build`
-  row: the measured count, or, where the parser measured none, the failing tests the summaries of the run state: the summaries of test classes and those of whole runs count the same tests, so each kind is added up apart and the larger sum counts.
+  row: the measured count, or, where the parser measured none, the failing tests the summaries of the run state, added up: such a log is cut or ambiguous, the scope of a summary is not in its line, and a class summary beside the summary of a whole run is then not taken for the same tests, so the step asks for more proof and never for less.
 * **Severity is a floor; the line is no part of the match.** A plan diagnostic is baseline only on a base occurrence at
   least as severe as it is, so a failure the base showed as a warning and the plan reports as an error is plan-caused,
   while a milder repeat is still the base's. The line stays out of the fingerprint because lines shift. The floor reads

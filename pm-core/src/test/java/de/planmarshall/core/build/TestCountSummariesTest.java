@@ -163,23 +163,20 @@ class TestCountSummariesTest {
 
         // Contract: the class lines and the totals line surefire prints, and the summary Gradle prints per test task.
         @Test
-        @DisplayName("of one run are added up by kind: the classes apart from the whole runs, the larger sum counts")
-        void statedFailingAddsUpByKind() {
+        @DisplayName("of one run are added up, a class summary and a summary of a whole run too")
+        void statedFailingAddsUp() {
             var classA = unlocated(ONE_FAILURE + ", Time elapsed: 0.031 s <<< FAILURE! -- in probe.a.ATest");
             var classB = unlocated(ONE_FAILURE + RECORDED_TAIL);
             var totals = unlocated("Tests run: 9, Failures: 1, Errors: 1, Skipped: 0");
-            var otherModule = unlocated("Tests run: 4, Failures: 3, Errors: 0, Skipped: 0");
             var task = unlocated("5 tests completed, 2 failed");
             var otherTask = unlocated("7 tests completed, 1 failed");
             var noSummary = unlocated("probe.b.BTest.fails -- Time elapsed: 0.012 s <<< FAILURE!");
 
             assertAll("the failing tests the summaries state",
                     () -> assertEquals(2, TestCountSummaries.statedFailing(List.of(classA, classB)),
-                            "two classes without totals state two tests"),
-                    () -> assertEquals(2, TestCountSummaries.statedFailing(List.of(classA, classB, totals)),
-                            "the totals count the classes' tests again"),
-                    () -> assertEquals(5, TestCountSummaries.statedFailing(List.of(classA, totals, otherModule)),
-                            "the totals of two modules are added up"),
+                            "two classes state two failing tests"),
+                    () -> assertEquals(3, TestCountSummaries.statedFailing(List.of(classA, totals)),
+                            "a class and a whole run are added up"),
                     () -> assertEquals(3, TestCountSummaries.statedFailing(List.of(task, otherTask)),
                             "the summaries of two tasks are added up"),
                     () -> assertEquals(0, TestCountSummaries.statedFailing(List.of(noSummary)),

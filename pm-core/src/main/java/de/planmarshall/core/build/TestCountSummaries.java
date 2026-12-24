@@ -70,16 +70,6 @@ public class TestCountSummaries {
         public Counts {
             Objects.requireNonNull(shape, "shape");
         }
-
-        /**
-         * Whether the summary counts a whole test run, of a Maven module or a Gradle task, and not one test class: its
-         * line holds its counts and nothing after them.
-         *
-         * @return whether the shape is that of a summary of a whole run
-         */
-        public boolean ofAWholeRun() {
-            return MAVEN_SHAPE.equals(shape) || GRADLE_SHAPE.equals(shape);
-        }
     }
 
     /**
@@ -100,21 +90,19 @@ public class TestCountSummaries {
     }
 
     /**
-     * The failing tests the summaries of one run state. A summary of a test class and a summary of a whole test run
-     * count the same tests, so the two kinds are added up apart and the larger sum is the answer: the classes of a run
-     * are independent of each other, and so are the runs of several modules or tasks. A run whose log holds the
-     * summaries of two classes with one failing test each states two failing tests, also where it holds no summary of
-     * the whole run.
+     * The failing tests the summaries of one run state, added up. The caller reads it where the parser measured no
+     * count: the log is cut, ambiguous or without a summary of the whole run, so the scope of a summary is not known
+     * from its line. The classes of a run are independent of each other, and so are the runs of several modules or
+     * tasks; a summary of a class beside a summary of a whole run may count the same tests or those of another
+     * execution, and the sum takes them for different ones, which asks the baseline for more proof and never for less.
      *
      * @param diagnostics the diagnostics of the run
-     * @return the failing tests its Maven and Gradle summaries state, {@code 0} where it holds none
+     * @return the sum of the failing counts its Maven and Gradle summaries state, {@code 0} where it holds none
      */
     public static long statedFailing(List<Diagnostic> diagnostics) {
         Objects.requireNonNull(diagnostics, "diagnostics");
-        List<Counts> stated = diagnostics.stream().map(TestCountSummaries::counts).flatMap(Optional::stream).toList();
-        long ofRuns = stated.stream().filter(Counts::ofAWholeRun).mapToLong(Counts::failing).sum();
-        long ofClasses = stated.stream().filter(counts -> !counts.ofAWholeRun()).mapToLong(Counts::failing).sum();
-        return Math.max(ofRuns, ofClasses);
+        return diagnostics.stream().map(TestCountSummaries::counts).flatMap(Optional::stream)
+                .mapToLong(Counts::failing).sum();
     }
 
     /** The failing count of a Gradle summary: the figure before {@code failed}, or none where every test passed. */

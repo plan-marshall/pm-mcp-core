@@ -2024,6 +2024,27 @@ class ChangeLedgerRowStepTest {
                         "the report names the summaries' failing tests"));
     }
 
+    // Contract: what a cut log can keep, the class line of one execution and the totals line of another, each with one
+    // failing test; the parser measures no count for a cut log.
+    @Test
+    @DisplayName("without measured counts, a class summary beside a summary of a whole run asks for both")
+    void classSummaryBesideAWholeRunIsAddedUp() {
+        var located = new Diagnostic("ATest.java", 10, null, "ATest.fails:10 expected: <1> but was: <2>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var totals = new Diagnostic(null, null, null, "Tests run: 6, Failures: 1, Errors: 0, Skipped: 0",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var diagnostics = List.of(located, classSummary(1, "probe.a.ATest"), totals);
+        var input = inputBuilder(failingBuild(diagnostics)).baseDiagnostics(diagnostics).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("a class summary and a whole-run summary beside one proven test",
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertTrue(report(outcome).contains(SUMMARY_TESTS_NOT_COVERED),
+                        "the report names the summaries' failing tests"));
+    }
+
     private static Diagnostic classSummary(int testsRun, String testClass) {
         return new Diagnostic(null, null, null, "Tests run: " + testsRun + ", Failures: 1, Errors: 0, Skipped: 0, "
                 + "Time elapsed: 0.031 s <<< FAILURE! -- in " + testClass, Category.TEST_FAILURE, Severity.ERROR, null);
