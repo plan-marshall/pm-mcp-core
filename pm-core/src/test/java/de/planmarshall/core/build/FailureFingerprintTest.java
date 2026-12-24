@@ -247,7 +247,7 @@ class FailureFingerprintTest {
 
             assertAll("the located failure",
                     () -> assertEquals(digestOf(FailureFingerprint.BUILD_CLASS, "test", FILE,
-                                    "probe.b.BTest.fails -- Time elapsed: 0.012 s <<< FAILURE!"),
+                            "probe.b.BTest.fails -- Time elapsed: 0.012 s <<< FAILURE!"),
                             FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "test", FILE, RECORDED_TEST_LINE),
                             "the digest reads the whole normalised message"),
                     () -> assertNotEquals(

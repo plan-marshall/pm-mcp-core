@@ -124,7 +124,7 @@ public class BuildToolLines {
             return false;
         }
         String message = FailureFingerprint.normalize(diagnostic.message());
-        return message.equals(GRADLE_FAILURE) || message.equals(GRADLE_BANNER) || isTimedGradleBanner(message)
+        return GRADLE_FAILURE.equals(message) || GRADLE_BANNER.equals(message) || isTimedGradleBanner(message)
                 || message.startsWith(GRADLE_FAILED_TASK) || message.startsWith(MAVEN_FAILED_GOAL);
     }
 
@@ -181,7 +181,7 @@ public class BuildToolLines {
         Optional<String> unit = MAVEN_TIME_UNITS.stream()
                 .filter(candidate -> endsWord(message, figureEnd, candidate)).findFirst();
         return unit.map(found -> new MavenTimedLine(message.substring(0, marker),
-                        message.substring(figureEnd + found.length())))
+                message.substring(figureEnd + found.length())))
                 .filter(line -> line.countLine() ? isCountLine(line) : isFailingTestLine(line));
     }
 
@@ -193,7 +193,7 @@ public class BuildToolLines {
     /** A count line of a test class: the four counts before the run time; a marker and the class may follow it. */
     private static boolean isCountLine(MavenTimedLine line) {
         boolean counts = MavenCountLine.parse(line.head())
-                .filter(count -> line.head().substring(count.end()).equals(MAVEN_COUNT_SEPARATOR)).isPresent();
+                .filter(count -> MAVEN_COUNT_SEPARATOR.equals(line.head().substring(count.end()))).isPresent();
         String afterMarker = MAVEN_RESULT_MARKERS.stream().filter(line.tail()::startsWith)
                 .map(marker -> line.tail().substring(marker.length())).findFirst().orElse(line.tail());
         return counts && (afterMarker.isEmpty() || MAVEN_CLASS_SEPARATORS.stream()

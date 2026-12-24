@@ -478,13 +478,13 @@ class BaselineRedRowTest {
     // gradle-test-failure.txt and maven-epilogue-maven3.txt and as Gradle 9.8.1 words the failed task.
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
-        "FAILURE: Build failed with an exception.",
-        "Execution failed for task ':test'.",
-        "Execution failed for task ':styleCheck' (registered in build file 'build.gradle').",
-        "BUILD FAILED in 15s",
-        "BUILD FAILED",
-        "Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) on project b: "
-                + "There are test failures."})
+            "FAILURE: Build failed with an exception.",
+            "Execution failed for task ':test'.",
+            "Execution failed for task ':styleCheck' (registered in build file 'build.gradle').",
+            "BUILD FAILED in 15s",
+            "BUILD FAILED",
+            "Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) on project b: "
+                    + "There are test failures."})
     @DisplayName("a generic result line of the build tool on the base explains no red")
     void genericResultLineExplainsNoRed(String message) {
         var verdict = allOnTheBase(List.of(resultLine(message)));
@@ -517,7 +517,7 @@ class BaselineRedRowTest {
                 () -> assertTrue(BaselineRedRow.holdsGenericResultLine(verdict),
                         "the verdict names the generic result line"),
                 () -> assertFalse(BaselineRedRow.holdsGenericResultLine(
-                        allOnTheBase(List.of(diagnostic("src/App.java", "cannot find symbol")))),
+                                allOnTheBase(List.of(diagnostic("src/App.java", "cannot find symbol")))),
                         "a located error is no generic result line"),
                 () -> assertThrows(NullPointerException.class, () -> BaselineRedRow.holdsGenericResultLine(null),
                         "an absent verdict is refused"));
