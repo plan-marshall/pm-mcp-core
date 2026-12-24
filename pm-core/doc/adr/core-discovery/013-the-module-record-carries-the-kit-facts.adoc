@@ -1,0 +1,75 @@
+= 013: The module record carries the kit facts, and the module facts expose them typed
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+Kits § The Label Vocabulary asks that the detection rules of the technologies run with the module discovery and that the
+module record carries the module's ecosystems and technologies, per technology with its evidence. The record of
+`fact-module-discovery.schema.json` carried neither, and its module object is closed (`additionalProperties: false`).
+`DiscoveredModuleFacts` is built with its Lombok builder in about twenty places of three modules and in the assembly of
+`plan-marshall-mcp`; `ModuleDiscoverySnapshot` is the three members the schema requires, which
+`ModuleDiscoverySnapshotTest` pins. `core.kit` imports `core.domain` (`KitTechnology` holds an `ApplicabilityRule`), so
+a type of `core.domain` cannot name a type of `core.kit`.
+
+== Decision
+
+* The module object of the schema gains two optional members, in place under format version 1 (standing rule R13):
+  `ecosystems`, an array of ecosystem labels, and `technologies`, an array of `{technology, predicate, matched}`. Both
+  are optional, so a record written before stays valid.
+* `DiscoveredModuleFacts` carries the two as its last components, `ecosystems` and `technologies`
+  (`Map<String, TechnologyEvidence>`). Both components admit `null`, which the constructor reads as none, and the two
+  accessors never answer `null`; so a module built with the builder and without them carries none and no existing call
+  site changes. `TechnologyEvidence` lives in `core.domain`, beside the predicate grammar it reports
+  on.
+* `ModuleDiscovery.discover` runs `TechnologyDetector` over every crawled module before it returns the snapshot. The
+  three-argument form detects with `KitVocabulary.seed()`; a new four-argument form takes the vocabulary, for the
+  operator's technologies.
+* `ModuleDiscoveryFact.moduleValue` writes the two members, sorted; `ModuleDiscoveryFact.moduleKits` reads a stored
+  value back as `ModuleKit` per module record. A record without the members reads as a module with neither.
+
+== Alternatives considered
+
+* A fourth component of `ModuleDiscoverySnapshot` holding the kit facts per module id: the snapshot would no longer be
+  the three required members of the schema, and the per-module facts would live apart from the module.
+* A sibling record in `core.kit` as a component of `DiscoveredModuleFacts`: a class of `core.domain` would import
+  `core.kit`, which imports `core.domain`.
+* Required builder members without a default: every builder call site in this repository and in the assembly would
+  have to name two members that only the detection fills.
+* Defaults declared as fields of a hand-written builder class that Lombok completes: the static analysis reads the
+  two fields as unused, because the method that reads them is generated.
+* Detecting when the value is written instead of when the tree is crawled: the specification places the rules with
+  the discovery, and a reader of the snapshot in memory would see no kit facts.
+
+== Consequences
+
+* `DriftReport` reads the named facts of a record alone, so the two members change no classification;
+  `ModuleKitFactTest.driftReportIgnoresTheKitMembers` holds that.
+* The store skips a write whose `input_digest`, the descriptor tree hash, is unchanged. A project whose fact was
+  written before this change keeps a record without the members until a descriptor changes, and a change of the
+  operator's vocabulary alone does not refresh the record. A reader gets none for such a record.
+* The descriptor tree hash does not cover a file a rule asks for that is no descriptor, such as the `Dockerfile` of
+  `oci`: adding or removing it changes a fresh crawl and leaves the stored record. The stored kit facts are therefore
+  a cache of the last write and no statement about now. The caller that decides on kit facts, the onboarding and the
+  default whitelist among them, takes them from a current crawl (`ModuleKit.of` per module of the snapshot).
+* The crawl and the writer of a discovery job's result store the same record, and the kit facts are those of the
+  snapshot written last. The caller passes the same vocabulary to every crawl whose snapshot it stores; one made with
+  the compiled seed drops the operator's technologies from the record until the next crawl with them is stored.
+* The crawl reads the declared dependencies of an npm and a pyproject descriptor. A Maven or Gradle module's
+  dependencies come from a discovery job (`job_facts`), not from the crawl, so a rule that names a dependency
+  coordinate does not hold on such a module from the crawl alone.
+* The pin of `ConfigFileKindPinTest` for the schema is rebaselined with this ADR named.
+
+== Source
+
+PLAN-KIT-08 deliverable 2; link:../../../../doc/specification/kits/03-labels-and-match.adoc#technology-evidence[Kits §
+The Label Vocabulary, Detection rules];
+link:../../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc[Store Schemas § Derived Facts].

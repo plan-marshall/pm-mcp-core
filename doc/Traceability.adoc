@@ -4222,6 +4222,47 @@ link:../pm-core/doc/adr/core-kit/005-shipped-skill-plain-names-follow-the-item-i
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-26[PM-WATCH-TOOL-26],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-29[PM-WATCH-TOOL-29]
 
+Implementation (PLAN-KIT-08's share: technology detection with its evidence, file attribution and the detected kit
+facts of a project. `TechnologyDetector` runs the detection rules of the vocabulary's technologies over the facts of one
+module: the module's ecosystems are those of its build systems, a technology is evaluated on a module of its own
+ecosystem and a technology of `general` on every module, and each detected technology carries its `TechnologyEvidence`,
+the first predicate of the rule that held with what it matched; a technology without a rule is refused and no
+confidence is derived. `ModuleDiscovery.discover` runs the detector with the crawl, with the compiled seed or a given
+vocabulary; `DiscoveredModuleFacts` carries `ecosystems` and `technologies`, the module record of
+`fact-module-discovery.schema.json` carries them as optional members in place under format version 1, and
+`ModuleDiscoveryFact.moduleKits` reads a stored value back as `ModuleKit`, a record without the members as none.
+`FileAttributor` attributes a changed file to at most one technology by the technologies' file globs and the path
+claims of Axis D, the more literal claim winning and a tie naming its contenders, and joins the ecosystems the files'
+technologies bring. `DetectedKit` is the union of the modules' ecosystems and technologies within the machine's
+ecosystems, `general` always present and a module of another ecosystem listed. The crawl reads no dependency of a Maven
+or Gradle descriptor, so a rule on a dependency coordinate holds there only with a discovery job's facts, which nothing
+here feeds to the detector; the caller that passes the machine's vocabulary and ecosystems, the path claims and the
+onboarding's choice for an unlisted module are owed outside to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TechnologyDetector.java[TechnologyDetector],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/TechnologyEvidence.java[TechnologyEvidence],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/WhenPredicate.java[WhenPredicate],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java[ModuleDiscoveryFact],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/ModuleKit.java[ModuleKit],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/FileAttributor.java[FileAttributor],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/FileAttribution.java[FileAttribution],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java[DetectedKit]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/kit/TechnologyDetectorTest.java[TechnologyDetectorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/FileAttributorTest.java[FileAttributorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/DetectedKitTest.java[DetectedKitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleKitFactTest.java[ModuleKitFactTest]
+
+Documentation: link:../pm-core/doc/developer/core-kit.adoc#_technology_detection_and_its_evidence[Core Kit Developer Guide § Technology Detection and Its Evidence],
+link:../pm-core/doc/developer/core-kit.adoc#_file_attribution[Core Kit Developer Guide § File Attribution],
+link:../pm-core/doc/developer/core-kit.adoc#_the_detected_kit_of_a_project[Core Kit Developer Guide § The Detected Kit of a Project],
+link:../pm-core/doc/developer/core-discovery.adoc#_the_kit_facts_of_a_module[Core Discovery Developer Guide § The Kit Facts of a Module],
+link:../pm-core/doc/adr/core-kit/006-a-detection-rule-holds-as-a-whole-and-its-first-predicate-is-the-evidence.adoc[ADR core-kit/006],
+link:../pm-core/doc/adr/core-kit/007-the-more-literal-claim-takes-a-file-and-a-tie-takes-none.adoc[ADR core-kit/007],
+link:../pm-core/doc/adr/core-kit/008-the-detected-kit-names-what-the-machine-leaves-out.adoc[ADR core-kit/008],
+link:../pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013]
+
 Implementation (PLAN-KIT-09's share: the machine's kit stores. The registry `kit/registry.json` and the operator's
 vocabulary `kit/vocabulary.json` are closed documents under `locks/kit.lock`, changed by revision with the first change
 winning; a shipped item is switched off or replaced and never recorded; a removal is refused `item_in_use` naming the
