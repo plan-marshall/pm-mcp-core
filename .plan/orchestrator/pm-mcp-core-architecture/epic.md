@@ -2,7 +2,7 @@
 
 epic: pm-mcp-core-architecture
 
-> Hand-written narrative only. START HERE and the Ordered Queue are generated into `queue-view.md`; nothing generated is pasted here. The ledger files are the machine authority. This file is the forward-facing digest `condense` writes; the whole file as it stood before each pass is a generation of `history.md`: 1 (`history.md:1-91`, 2026-12-13), 2 (`history.md:92-358`, 2026-12-20), 3 (`history.md:359-612`, 2026-12-21) and 4 (`history.md:613-888`, 2026-12-24). Every digest below cites the range it stands in for.
+> Hand-written narrative only. START HERE and the Ordered Queue are generated into `queue-view.md`; nothing generated is pasted here. The ledger files are the machine authority. This file is the forward-facing digest `condense` writes; the whole file as it stood before each pass is a generation of `history.md`: 1 (`history.md:1-91`, 2026-12-13), 2 (`history.md:92-358`, 2026-12-20), 3 (`history.md:359-612`, 2026-12-21), 4 (`history.md:613-888`, 2026-12-24) and 5 (`history.md:889-1044`, 2026-12-24, after the landing of PLAN-AR-30). Every digest below cites the range it stands in for.
 
 ## Vision
 
@@ -17,7 +17,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-29, all 29; the pull request of each is in `history.md:634` and its record in `landings/`. **Running:** PLAN-AR-30. **Staged:** none.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-30, all 30; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-31.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -117,11 +117,17 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - Analyze: nothing had landed. PLAN-AR-30 was emitted at `94705943c` and not started (no pull request, branch, worktree or message), so it was still open to change.
   - Cleanup: its ten claims re-read at `7bc7ed3ac`: nine hold, one stays for the run (what a Gradle task leaves whose findings the parser does not know). Deliverable 4 added with `corpus append-deliverable` under R22 points 1 and 3a: the Javadoc of `PM_RUNTIME-207` says that no later step runs, and `JobSettlement.settle` refutes it; it had waited for PLAN-KIT-07, which has landed (#1192). Two notes that named PLAN-KIT-07 as running are corrected.
   - Condense: generation 4. Closed because the plan that carried them has landed or the operator accepted them in `closing-register.md`: the entries of PLAN-AR-11, 19, 23, 24, 26, 27 and 28. The entries that were open only for work of `plan-marshall-mcp` are one entry now, each fact with its row in `doc/plans/owed-outside.adoc`, read at `7bc7ed3ac`.
+- **Orchestrator, 2026-12-24, analyze of PLAN-AR-30 (#1219, `1e5cc97ef`; `landings/PLAN-AR-30.md`):** full ship, 4 of 4 deliverables, no blocker. Two majors, both let through by the plan and both the consequence of a contradiction in the orchestrator's own spec: it asked that a red beside a located base error keeps its row, and removed the run time that until then caught, by accident, a failure the Gradle parser does not file. Not live before the assembly supplies its `GateInputs` adapter.
+- **Orchestrator, 2026-12-24, all older minors of PLAN-AR-01 to PLAN-AR-28 re-read at `e04964031`** (two read-only leaves, each raised point re-read by the orchestrator): most are fixed or harmless, and four were graded too low. They go with the majors of PLAN-AR-30 into **PLAN-AR-31** (WS-06, five deliverables), because no staged plan existed (R22 point 3b). The rest stands in `closing-register.md` as a recommendation until the operator accepts it. Decided by the orchestrator, reversible before the start:
+  - What explains a red is an allow-list, not a list of exceptions (80), and a Gradle red needs evidence for every failed task (75). Some true base reds become failed `build` rows by that.
+  - The settlement step judges the test filter of a run (80); a dimension that could have run and did not is degraded (80).
+  - A dependency tree that was not read is an unreported module (80); the Gradle key covers `buildSrc`, included builds and every Gradle script (75).
+  - Maven modules a profile declares stay outside the module set: deliberate, pinned by a test and stated in ADR `core-discovery/005`.
 
 ## Open Defects
 
-- **PLAN-AR-29 landing, L3-1 (major, older than the plan), placed under R22 (2026-12-24)** (`landings/PLAN-AR-29.md`): a failure that is also on the base is called plan-caused, because the run time and the test counts are part of the fingerprint. Placed in PLAN-AR-30 deliverables 1 and 2. Close when that plan lands. (`history.md:849`)
-  [keep: open_item — PLAN-AR-30 is running and has not landed]
+- **PLAN-AR-30 landing, L3-1 and L3-2 (majors), and four raised minors of PLAN-AR-04 and PLAN-AR-13, placed under R22 (2026-12-24)** (`landings/PLAN-AR-30.md`, `closing-register.md`): a red of the plan can be recorded as the base's, a filtered run can be stamped fresh, and two discovery steps report as read what they did not read. Placed in PLAN-AR-31 deliverables 1 to 4. Close when that plan lands.
+  [keep: open_item — PLAN-AR-31 is staged and has not landed]
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
   - From PLAN-AR-07 L1-1: the phase caller keeps over-provisioned additions out of the recorded domains, because a recorded domain is immune to the narrowing (row of `PLAN-AR-07`, added by PLAN-AR-28 deliverable 5). (`history.md:744-749`)
   - From PLAN-AR-09: the changed-line set and the wiring of the excerpt validator (row of `PLAN-AR-09`). (`history.md:752-757`)
@@ -129,10 +135,8 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - From PLAN-AR-24 and PLAN-AR-26: the recompile for `PathConfinement.Detailed`, the switch over the `LanguageServerProposal` proposals and the `DefaultTemplates` port change (a row each). (`history.md:819-827`, `history.md:832-839`)
   - From PLAN-AR-23 and PLAN-AR-28: the `GateInputs` adapter with `coverageOnlyFailure`, `discoveredModules` and the ignored-path listing, the `Optional` return of `Port.existingTree`, and the native build without the three schema registrations (a row each). (`history.md:840-844`, `history.md:845-848`)
   [keep: owed_outside — the rows are carried by `plan-marshall-mcp`; the epic closes with them as blocked outside]
-- **Closed, digested on 2026-12-24:** merge hardening of PLAN-AR-01 (`history.md:736-740`); PLAN-AR-11 findings (`history.md:806-813`); PLAN-AR-19 findings (`history.md:764-772`); the incomplete landings of PLAN-AR-27 and PLAN-AR-24 (`history.md:816-818`, `history.md:828-831`). The layer-3 minors of PLAN-AR-23, 24, 26, 27 and 28 are accepted in `closing-register.md` or landed with PLAN-AR-29 (#1194).
-  > ↪ Archived to history.md § "Open Defects" — settled: all plan ids terminal; condense of 2026-12-24
-- **Closed, digested earlier:** claim verdicts, token numbers and the four PLAN-AR-04 majors (`history.md:61-65` and `:74-80`); PLAN-AR-05 major findings (`history.md:197-203`); PLAN-AR-06 findings (`history.md:210-216`); PLAN-AR-03 findings (`history.md:222-226`); PLAN-AR-16 findings (`history.md:227-233`); PLAN-AR-17 findings (`history.md:234-240`); PLAN-AR-20 findings (`history.md:256-262`); PLAN-AR-21 findings, and the PLAN-AR-21 landing incomplete entry (2026-12-19) (`history.md:511-518`); Enrichment file `enriched.json`, placed (2026-12-15) (`history.md:273-274`); PLAN-AR-02 findings (`history.md:275-280`); Module discovery: fixture and test-root trees and git-ignored paths (`history.md:281-282`); PLAN-AR-08 findings (`history.md:284-290`); PLAN-AR-18 findings (`history.md:291-297`); PLAN-AR-22 findings (`history.md:533-540`); PLAN-AR-25 findings, and the incomplete landings of PLAN-AR-22, PLAN-AR-25 (2026-12-20) and PLAN-AR-18 (2026-12-19) (`history.md:541-550`); merge SHAs recorded before the history rewrite are not on `main` (2026-12-20, found by `cleanup`) (`history.md:559-560`).
-  > ↪ Archived to history.md § "Open Defects" — settled: all plan ids terminal; condense of 2026-12-24
+- **Closed and digested:** the findings of all landed plans up to the landing of the run-time fix (#1219), each with its own range (`history.md:1020-1032`).
+  > ↪ Archived to history.md § "Open Defects" — settled: all plan ids terminal; condense of 2026-12-24 (generation 5)
 
 ## Watches
 
@@ -140,8 +144,6 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   [keep: open_item — still so at `7bc7ed3ac`; to be reported to the closure epic on the operator's word, or accepted in `closing-register.md`]
 - **What the assembly must follow, from PLAN-AR-13, PLAN-AR-02 and PLAN-AR-14:** the start and wiring of the Maven and Gradle discovery jobs with one Gradle run per project (row "The Maven and Gradle discovery jobs" of `doc/plans/owed-outside.adoc`); until then both resolvers answer `NOT_RUN`. Two points have no row of their own: a real Gradle run of a root project with a description (the fixture is a composite), and that a producer of failure envelopes in `plan-marshall-mcp` follows the fingerprint kind table of `FailureFingerprint`. (`history.md:875-878`, `history.md:879-882`, `history.md:867-870`)
   [keep: owed_outside — `plan-marshall-mcp` starts the jobs and holds the producer]
-- **Closed, digested on 2026-12-24:** the examined population and the side state of PLAN-AR-10 (`history.md:871-874`; everything placed has landed, the minor M-2 is in `landings/PLAN-AR-23.md`, the listing of ignored paths is in the `GateInputs` row); the re-grounding of the five specs, PLAN-AR-03 among them (`history.md:883-887`).
-  > ↪ Archived to history.md § "Watches" — settled: all plan ids terminal; condense of 2026-12-24
-- **Closed, digested earlier:** PLAN-AR-15, landing message stale (2026-12-17, `inbox/rb-ar-15-catalogue-records-and-parser-registries-001.md`) (`history.md:327-328`); PLAN-AR-11, lane stopped mid-flight (2026-12-17, `inbox/rb-ar-11-baseline-separation-001.md`, kind `landing`, `merge_state=open`) (`history.md:329-330`); Absolute paths in `Diagnostic.file` (unverified lead, PLAN-AR-04 layer 3) (`history.md:331-333`); PLAN-AR-06 and PLAN-AR-08 consume the AR-01 merges (`history.md:334-336`); `module_discovery` as PLAN-AR-12 left it (PLAN-AR-06, -08) (`history.md:337-339`).
-  > ↪ Archived to history.md § "Watches" — settled: all plan ids terminal; condense of 2026-12-24
+- **Closed and digested:** every other watch, each with its own range (`history.md:1040-1043`).
+  > ↪ Archived to history.md § "Watches" — settled: all plan ids terminal; condense of 2026-12-24 (generation 5)
 <!-- condensed: history.md -->
