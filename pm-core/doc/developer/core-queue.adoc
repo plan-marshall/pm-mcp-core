@@ -85,9 +85,7 @@ One line of `tasks/activity/<queue_task_id>.jsonl`: what a worker did (the harne
 (link:../adr/core-queue/013-the-observed-file-change-carries-the-runtime-source.adoc[ADR 013]). An `egress`
 entry carries the `host:port` a worker's egress proxy refused in its
 `egress.destination`, at most 259 characters; the journal masks it like a link target
-(link:../adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR 010]). A `tool_call` and its
-`tool_result` carry the harness's own `call_id` where it reports one
-(link:../adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc[ADR 015]). One entry per distinct
+(link:../adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR 010]). One entry per distinct
 destination per attempt is a requirement for the producer that is owed
 (link:../../../doc/plans/job-confinement-and-environment.adoc[the package file]), not a rule the codec enforces. The
 `usage` object belongs to another package and is kept as the raw JSON text it was read with.

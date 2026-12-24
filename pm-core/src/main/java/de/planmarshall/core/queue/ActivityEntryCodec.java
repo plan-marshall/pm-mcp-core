@@ -75,7 +75,6 @@ public class ActivityEntryCodec {
     private static final String FIELD_TRUNCATED = "truncated";
     private static final String FIELD_TOOL = "tool";
     private static final String FIELD_RESULT = "result";
-    private static final String FIELD_CALL_ID = "call_id";
     private static final String FIELD_PATH = "path";
     private static final String FIELD_STOP_REASON = "stop_reason";
     private static final String FIELD_USAGE = "usage";
@@ -98,8 +97,8 @@ public class ActivityEntryCodec {
 
     /** The members of the entry in the order of the schema. */
     static final List<String> FIELDS = List.of(FIELD_FORMAT_VERSION, FIELD_SEQ, FIELD_ATTEMPT, FIELD_SOURCE,
-            FIELD_KIND, FIELD_TEXT, FIELD_TRUNCATED, FIELD_TOOL, FIELD_RESULT, FIELD_CALL_ID, FIELD_PATH,
-            FIELD_STOP_REASON, FIELD_USAGE, FIELD_LINK, FIELD_QUESTION_ID, FIELD_SIGNAL, FIELD_EGRESS, FIELD_LAUNCH_MODEL,
+            FIELD_KIND, FIELD_TEXT, FIELD_TRUNCATED, FIELD_TOOL, FIELD_RESULT, FIELD_PATH, FIELD_STOP_REASON,
+            FIELD_USAGE, FIELD_LINK, FIELD_QUESTION_ID, FIELD_SIGNAL, FIELD_EGRESS, FIELD_LAUNCH_MODEL,
             FIELD_SERVED_MODEL, FIELD_END, FIELD_UNMAPPED_LINES, FIELD_AT);
 
     /** The members every entry requires, in the order of the schema; {@code format_version} is checked first. */
@@ -157,10 +156,6 @@ public class ActivityEntryCodec {
             generator.writeNumberField(FIELD_BYTES, entry.result().bytes());
             generator.writeBooleanField(FIELD_FAILED, entry.result().failed());
             generator.writeEndObject();
-        }
-        if (entry.callId() != null) {
-            // left out, not null, where the harness reports no id: an entry without one reads as before the member
-            generator.writeStringField(FIELD_CALL_ID, entry.callId());
         }
         writeNullable(generator, FIELD_PATH, entry.path());
         writeNullable(generator, FIELD_STOP_REASON,
@@ -234,7 +229,6 @@ public class ActivityEntryCodec {
                         : readTool(parser));
                 case FIELD_RESULT -> builder.result(parser.currentToken() == JsonToken.VALUE_NULL ? null
                         : readResult(parser));
-                case FIELD_CALL_ID -> builder.callId(string(parser, field));
                 case FIELD_PATH -> builder.path(nullableString(parser, field).orElse(null));
                 case FIELD_STOP_REASON -> builder.stopReason(parser.currentToken() == JsonToken.VALUE_NULL ? null
                         : closed(parser, field, StopReason::fromWireName));

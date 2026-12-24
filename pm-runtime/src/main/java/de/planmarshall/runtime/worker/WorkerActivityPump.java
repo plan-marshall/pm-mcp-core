@@ -416,8 +416,8 @@ public final class WorkerActivityPump {
                 .kind(mapped.kind());
         return switch (mapped.kind()) {
             case TEXT -> builder.text(mapped.text()).truncated(mapped.truncated());
-            case TOOL_CALL -> builder.tool(mapped.tool()).callId(mapped.callId());
-            case TOOL_RESULT -> builder.result(mapped.result()).callId(mapped.callId());
+            case TOOL_CALL -> builder.tool(mapped.tool());
+            case TOOL_RESULT -> builder.result(mapped.result());
             case FILE_CHANGED -> builder.path(mapped.path());
             case TURN -> builder.stopReason(mapped.stopReason()).usage(mapped.usage());
             default -> throw new IllegalArgumentException("Not a harness kind: " + mapped.kind());

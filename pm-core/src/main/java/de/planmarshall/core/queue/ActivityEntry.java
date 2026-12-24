@@ -46,9 +46,6 @@ import de.planmarshall.core.store.StrictJson;
  * @param truncated     whether the text was cut to the bound; text only
  * @param tool          the tool call; tool_call only
  * @param result        the tool result; tool_result only
- * @param callId        the harness's own id of the call, masked: a tool_call and its tool_result carry the same one, by
- *                      which a client pairs them; {@code null} where the harness reports none; tool_call and
- *                      tool_result only, and no key of the server
  * @param path          a path relative to the worktree; file_changed only
  * @param stopReason    the stop reason of the turn; turn only
  * @param usage         the turn's usage figures, a JSON object as raw text, kept unchanged: the five token components and
@@ -69,7 +66,7 @@ import de.planmarshall.core.store.StrictJson;
 @With
 @Builder(toBuilder = true)
 public record ActivityEntry(int seq, int attempt, Source source, Kind kind, @Nullable String text,
-boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable String callId, @Nullable String path,
+boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable String path,
 @Nullable StopReason stopReason, @Nullable String usage, @Nullable Link link,
 @Nullable String questionId, @Nullable Signal signal, @Nullable Egress egress, @Nullable String launchModel,
 @Nullable String servedModel, @Nullable String end,
@@ -80,9 +77,6 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
 
     /** The compiled bound of a {@code text} entry. */
     public static final int TEXT_BOUND = 2000;
-
-    /** The bound of the {@code call_id} member, the same as a tool name's. */
-    public static final int CALL_ID_BOUND = 128;
 
     /** The bound of a model identifier on a {@code model_differs} entry. */
     public static final int MODEL_BOUND = 128;
@@ -427,9 +421,6 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
         }
         onlyOn(kind, Kind.TOOL_CALL, tool, "tool");
         onlyOn(kind, Kind.TOOL_RESULT, result, "result");
-        if (callId != null) {
-            requireCallId(kind, callId);
-        }
         onlyOn(kind, Kind.FILE_CHANGED, path, "path");
         onlyOn(kind, Kind.TURN, stopReason, "stop_reason");
         onlyOn(kind, Kind.TURN, usage, "usage");
@@ -506,16 +497,6 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
         if (member != null && kind != owner) {
             throw new IllegalArgumentException("'%s' belongs to a %s entry, not a %s entry"
                     .formatted(name, owner.wireName(), kind.wireName()));
-        }
-    }
-
-    private static void requireCallId(Kind kind, String callId) {
-        if (kind != Kind.TOOL_CALL && kind != Kind.TOOL_RESULT) {
-            throw new IllegalArgumentException("'call_id' belongs to a tool_call or a tool_result entry, not a "
-                    + kind.wireName() + " entry");
-        }
-        if (callId.isEmpty() || callId.length() > CALL_ID_BOUND) {
-            throw new IllegalArgumentException("'call_id' has 1 to %d characters".formatted(CALL_ID_BOUND));
         }
     }
 

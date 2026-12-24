@@ -76,8 +76,8 @@ class WorkerActivityPumpTest {
               "kind_pointer": "/type",
               "kinds": {
                 "text": { "match": ["assistant"], "text": "/message/content" },
-                "tool_call": { "match": ["tool_use"], "tool": "/name", "target": ["/input/file_path"], "call_id": "/id" },
-                "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": "/failed", "call_id": "/call" },
+                "tool_call": { "match": ["tool_use"], "tool": "/name", "target": ["/input/file_path"] },
+                "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": "/failed" },
                 "file_changed": { "match": ["file"], "path": "/path" },
                 "turn": { "match": ["result"], "stop_reason": "/stop_reason" }
               }
@@ -178,24 +178,6 @@ class WorkerActivityPumpTest {
         } catch (IOException e) {
             throw new UncheckedIOException("the fixture log cannot be written", e);
         }
-    }
-
-    @Test
-    @DisplayName("a tool call and its result are journaled with the harness's id of the call")
-    void keepsTheCallId(@TempDir Path base) {
-        var journal = ActivityJournal.ofScope(base, project,
-                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
-                new FileLockManager(_ -> {
-                }));
-        var log = base.resolve("worker.log");
-        var callId = "call_" + Generators.letterStrings(4, 16).next();
-        append(log, "{\"type\":\"tool_use\",\"id\":\"" + callId + "\",\"name\":\"read_file\"}");
-        append(log, "{\"type\":\"tool_result\",\"call\":\"" + callId + "\",\"size\":3}");
-
-        pump(journal).pump(task, generation, 1, new JobLog(log));
-
-        assertEquals(List.of(callId, callId), journal.entries(task).stream().map(ActivityEntry::callId).toList(),
-                "the call and its result carry one id");
     }
 
     @Test
