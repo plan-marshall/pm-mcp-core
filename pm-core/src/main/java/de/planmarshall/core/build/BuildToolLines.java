@@ -170,6 +170,11 @@ public class BuildToolLines {
      * message, which for Jest and pytest is the name of the test or its own error: two tests that fail in one shared
      * line are two tests.
      * <p>
+     * A test that fails at two lines of its file, as a repeated test can, has two places and counts twice. No wrong
+     * {@code baseline_red} row follows from it alone: the plan's lines are matched against the base's one by one
+     * before anything is counted, so a new failing test whose own lines are filed is plan-caused whatever this number
+     * is, and a new one whose lines are not filed raises the failing count of the summary above the base's.
+     * <p>
      * A count summary, a line that only says that the build failed and a test failure without a file that names no test
      * in a form of the closed list prove none: where the lines do not say which test they belong to, no test is
      * proven.

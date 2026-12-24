@@ -18,7 +18,7 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
 
 /**
  * The structural snapshot of one discovery crawl: the live descriptor tree hash, the discovered modules and the
- * per-descriptor diagnostics (Domain Extensions § Live Crawl, Snapshot as Cache).
+ * diagnostics of the crawl (Domain Extensions § Live Crawl, Snapshot as Cache).
  * <p>
  * The shape is the persisted {@code module_discovery} derived fact
  * ({@code fact-module-discovery.schema.json}): {@code descriptor_tree_hash}, {@code modules} and {@code diagnostics}.
@@ -28,7 +28,9 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  *
  * @param descriptorTreeHash the SHA-256 hash, lowercase hexadecimal, of the live descriptor content the crawl read
  * @param modules            the discovered modules, in discovery order
- * @param diagnostics        the per-descriptor parse failures, in discovery order
+ * @param diagnostics        what the crawl could not read or left out, in discovery order: the parse failures of the
+ *                           descriptors, and the notes on descriptors the module set rule excludes, on a project root
+ *                           that is third-party content and on ignored paths that could not be read
  * @since 0.1
  */
 public record ModuleDiscoverySnapshot(String descriptorTreeHash, List<DiscoveredModuleFacts> modules,
@@ -39,7 +41,7 @@ List<DiscoveryDiagnostic> diagnostics) {
     /**
      * @param descriptorTreeHash the live descriptor tree hash
      * @param modules            the discovered modules
-     * @param diagnostics        the per-descriptor failures
+     * @param diagnostics        the failures and notes of the crawl
      * @throws NullPointerException     if a value is {@code null}
      * @throws IllegalArgumentException if the hash is not 64 lowercase hexadecimal characters
      */
