@@ -40,7 +40,7 @@ import de.planmarshall.core.store.RemediationCause;
  * {@code timed_out}, {@code killed}, {@code indeterminate}) is red and charged to the plan; it is never green and
  * never an interaction. A constituent that failed with a verdict is not charged to the plan when its failures are
  * the baseline's: the {@link BaselineRedSource} says so, and without a source or without its proof the recorded
- * {@code baseline_red} row of the same gate and working-tree hash does. Such a constituent is listed, the assurance
+ * {@code baseline_red} row of the same gate and working-tree hash does, when it covers the modules of the step. Such a constituent is listed, the assurance
  * verdict is {@value #DEGRADED} and triage is required.
  *
  * @since 0.1
@@ -86,14 +86,18 @@ public class VerifySweepVerdict {
      * @param gateKind             the step, as the ledger names gates
      * @param outcome              how its build ended
      * @param passedPerDeliverable whether the step also ran in every per-deliverable build and passed there
+     * @param modules              the modules its build was scoped to; empty for the whole tree
      * @since 0.1
      */
-    public record Constituent(String gateKind, Outcome outcome, boolean passedPerDeliverable) {
+    @Builder(toBuilder = true)
+    public record Constituent(String gateKind, Outcome outcome, boolean passedPerDeliverable,
+    List<String> modules) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Constituent {
             Objects.requireNonNull(gateKind, "gateKind");
             Objects.requireNonNull(outcome, "outcome");
+            modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
         }
     }
 
@@ -195,18 +199,10 @@ public class VerifySweepVerdict {
 
     /**
      * The fallback: the latest row of the gate, a build row or a proof, is a baseline-red proof of the measured tree
-     * the sweep ran against. A hash that was not measured equals no other, and a build row after the proof ends it.
+     * the sweep ran against that covers the modules of the step. A build row after the proof ends it.
      */
     private static boolean recordedBaselineRed(Constituent constituent, Input input) {
-        @Nullable ChangeLedgerRecord latest = null;
-        for (var row : input.ledger()) {
-            if ((row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
-                    && constituent.gateKind().equals(row.gateKind())) {
-                latest = row;
-            }
-        }
-        return latest != null && latest.kind() == Kind.BASELINE_RED
-                && ChangeLedgerRecord.isMeasuredDigest(input.worktreeSha())
-                && input.worktreeSha().equals(latest.worktreeSha());
+        return GateRows.latestCovering(input.ledger(), constituent.gateKind(), input.worktreeSha(),
+                constituent.modules()).filter(row -> row.kind() == Kind.BASELINE_RED).isPresent();
     }
 }

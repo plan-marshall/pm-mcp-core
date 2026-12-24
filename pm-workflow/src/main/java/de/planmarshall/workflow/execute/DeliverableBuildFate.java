@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.execute;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -157,7 +158,8 @@ public class DeliverableBuildFate {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
         var ledger = new ChangeLedger(scope);
-        var latest = latestOfTheTree(ledger, input);
+        var latest = GateRows.latestCovering(readable(ledger), input.gateKind(), input.worktreeSha(),
+                input.modules());
         var proven = latest.filter(row -> row.kind() == Kind.BASELINE_RED).isPresent();
         if (proven && input.end() == Outcome.FAILED) {
             return Fate.GREEN;
@@ -193,30 +195,13 @@ public class DeliverableBuildFate {
         return latest.filter(row -> row.outcome() == jobOutcome).isEmpty();
     }
 
-    /**
-     * The latest row of the build's gate, a build row or a baseline-red proof, when it was recorded for the same
-     * measured tree and covers the modules of the build. The row the job runtime writes carries no job id, so the
-     * gate, the tree and the modules identify it. A hash that was not measured equals no other.
-     */
-    private static Optional<ChangeLedgerRecord> latestOfTheTree(ChangeLedger ledger, Input input) {
-        @Nullable ChangeLedgerRecord latest = null;
+    private static List<ChangeLedgerRecord> readable(ChangeLedger ledger) {
+        var rows = new ArrayList<ChangeLedgerRecord>();
         for (var entry : ledger.read()) {
-            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(_, var row)
-                    && (row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
-                    && Objects.equals(input.gateKind(), row.gateKind())) {
-                latest = row;
+            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(_, var row)) {
+                rows.add(row);
             }
         }
-        return Optional.ofNullable(latest).filter(row -> input.gateKind() != null
-                && ChangeLedgerRecord.isMeasuredDigest(input.worktreeSha())
-                && input.worktreeSha().equals(row.worktreeSha()) && covers(row, input.modules()));
-    }
-
-    /** A row of the whole tree covers every scope; a module-scoped row covers the modules it names, never the tree. */
-    private static boolean covers(ChangeLedgerRecord row, List<String> modules) {
-        if (modules.isEmpty()) {
-            return row.modules().isEmpty();
-        }
-        return row.modules().isEmpty() || row.modules().containsAll(modules);
+        return rows;
     }
 }

@@ -241,10 +241,9 @@ public class ExitBarrier {
         if (now == null) {
             return new Freshness(State.UNDECIDABLE, List.of(SHA_UNAVAILABLE));
         }
-        if (input.sweepWorktreeSha() != null && !now.equals(input.sweepWorktreeSha())) {
-            return new Freshness(State.STALE, List.of(TREE_MODIFIED));
-        }
-        return source.verdict(now);
+        var current = source.verdict(now);
+        var moved = input.sweepWorktreeSha() != null && !now.equals(input.sweepWorktreeSha());
+        return moved && unreadable(current).isEmpty() ? new Freshness(State.STALE, List.of(TREE_MODIFIED)) : current;
     }
 
     private static Optional<String> unreadable(Freshness fresh) {

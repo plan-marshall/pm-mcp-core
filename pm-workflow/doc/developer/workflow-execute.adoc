@@ -149,12 +149,17 @@ it names and never the whole tree):
 * A failed build with such a proof is `green`: the red is charged to nobody, no failed row is written behind the
   proof, and no remediation is entered. The proof turns nothing else green: an unclaimed path and a cancelled build
   keep their fate.
-* A job that did not succeed and whose end the latest row does not carry gets its row from `settle`. A tree whose
-  hash was not measured equals no other, so that row is always written.
+* A job of a named gate that did not succeed and whose end the latest row does not carry gets its row from `settle`.
+  A tree whose hash was not measured equals no other, so the row of such a job is always written. A job without a
+  gate kind gets none.
 * A job that succeeded gets no row from `settle`: the runtime withholds that row on purpose where the run does not
   prove the gate, and a row written here would certify what it withheld.
 * An end without a job gets no row: a build row certifies a build, and the freshness derivation refuses a ledger
   whose build row names no gate.
+
+The proof is taken as the proof of the run that is settled. When the runtime could record neither that run nor its
+proof, an older proof of the same tree and scope is still the latest row, and `settle` cannot tell the two apart. A
+caller hands the end in only after the ledger step of the job has succeeded; that hold is owed to the assembly.
 
 Every fate but green then writes `remediation_cause: deliverable` into the status, as the State Catalogue asks for
 every end but `succeeded`; a green build leaves the member as it is.
@@ -189,7 +194,8 @@ A constituent that ended without a verdict is red and charged to the plan; it is
 interaction. A constituent that failed with a verdict is charged to nobody when its failures are the baseline's. The
 proof enters through the port `BaselineRedSource` (`BASELINE_ONLY`, `PLAN_CAUSED`, `NOT_PROVEN`); without a source, and
 for `NOT_PROVEN`, the ledger decides: the latest row of the gate must be a `baseline_red` row of the same measured
-`worktree_sha`; a build row of the gate recorded after the proof ends it. A baseline-red
+`worktree_sha` that covers the modules of the step (`Constituent.modules`, empty for the whole tree); a build row of
+the gate recorded after the proof ends it. The per-deliverable build reads its rows by the same rule (`GateRows`). A baseline-red
 constituent is listed in `baselineRed`, the assurance verdict is `degraded` and `triageRequired` is set. `red` and
 `cancelled` name the remediation cause `sweep` (`Verdict.remediationCause()`); `red_interaction` names none, because
 the State Catalogue has the transition out of the localisation write it.
@@ -222,7 +228,8 @@ establishes: it assumes that a failure, once it has appeared, stays, and it does
 one. A plan whose failure appears, goes and appears again gets the later of the two commits, which is a commit to fix
 all the same.
 
-Each probe builds in the job-private detached worktree `localise-<plan_id>`, which `PlanWorktrees.detachedAt` puts at
+Each probe builds in the job-private detached worktree `localise.<plan_id>` (no plan id holds a dot, so
+the name is never that of a plan's own worktree), which `PlanWorktrees.detachedAt` puts at
 the probed commit. The build is started through `JobStarter` with a `StartRequest` for the state
 `execute.localise-sweep` and the primitive `build.localise-sweep`, whose arguments are `worktree`, `revision` and
 `step`. The worktree is removed when the fact settles, on every exit; a removal that fails is reported in the fact
@@ -256,7 +263,7 @@ applies:
 . `none_runnable` when a task is open and none is runnable, and when no task is open but an infeasible task has not
   been answered by a re-planning.
 . `stale` when the verdict is `stale` or `undecidable` for a reason a rebuild clears, or the working-tree hash moved
-  after the sweep (`tree_modified_since_build`, decided without asking the source).
+  after the sweep (`tree_modified_since_build`, also when the current tree has fresh evidence).
 . `pass` otherwise.
 
 The answered infeasible tasks are `WorkflowStatus.answeredInfeasibleTasks()`, the same set `EnvelopeReturn.evaluate`

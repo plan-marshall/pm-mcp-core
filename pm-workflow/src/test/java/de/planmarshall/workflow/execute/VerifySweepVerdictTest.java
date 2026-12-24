@@ -56,7 +56,7 @@ class VerifySweepVerdictTest {
     private static final String QUALITY = "quality-gate";
 
     private static Constituent step(String gate, Outcome outcome, boolean passedPerDeliverable) {
-        return new Constituent(gate, outcome, passedPerDeliverable);
+        return new Constituent(gate, outcome, passedPerDeliverable, List.of());
     }
 
     private static Input.InputBuilder sweep(Constituent... constituents) {
@@ -189,6 +189,22 @@ class VerifySweepVerdictTest {
                         "A row of another tree proves nothing"),
                 () -> assertEquals(Exit.RED, VerifySweepVerdict.of(otherGate, null).exit(),
                         "A row of another gate proves nothing"));
+    }
+
+    @Test
+    @DisplayName("a recorded proof of a module-scoped run covers the modules it names and never a wider run")
+    void narrowerProofDoesNotCoverAWiderRun() {
+        var sha = ExecuteTestData.worktreeSha();
+        var module = ExecuteTestData.text();
+        var whole = step(TESTS, Outcome.FAILED, false);
+        var narrow = whole.toBuilder().modules(List.of(module)).build();
+        var ledger = List.of(baselineRow(TESTS, sha).toBuilder().modules(List.of(module)).build());
+
+        assertAll("The scope of the recorded proof",
+                () -> assertEquals(Exit.ALL_GREEN, VerifySweepVerdict.of(sweep(narrow).worktreeSha(sha)
+                        .ledger(ledger).build(), null).exit(), "The run of the same module passes"),
+                () -> assertEquals(Exit.RED, VerifySweepVerdict.of(sweep(whole).worktreeSha(sha)
+                        .ledger(ledger).build(), null).exit(), "The run of the whole tree is charged"));
     }
 
     @Test

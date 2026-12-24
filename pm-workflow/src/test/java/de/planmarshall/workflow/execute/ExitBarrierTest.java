@@ -28,7 +28,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -250,10 +249,11 @@ class ExitBarrierTest {
     }
 
     @Test
-    @DisplayName("a worktree_sha that moved after the sweep is stale without asking for a verdict of the old tree")
+    @DisplayName("a worktree_sha that moved after the sweep is stale even when the current tree has fresh evidence")
     void movedWorktreeShaIsStale() {
         var moved = ExecuteTestData.worktreeSha();
         expect(git.statusPorcelain()).andReturn(WorktreeGitRead.Result.of(""));
+        expect(freshness.verdict(moved)).andReturn(FRESH);
         replay(git, freshness);
 
         var result = ExitBarrier.evaluate(input(completed("TASK-001")).worktreeSha(moved).build(), git, freshness);
@@ -263,6 +263,23 @@ class ExitBarrierTest {
                 () -> assertEquals(Route.STALE, result.route(), "The barrier routes stale"),
                 () -> assertEquals(List.of(ExitBarrier.TREE_MODIFIED), result.staleReasons(),
                         "The reason is the modified tree"));
+    }
+
+    @Test
+    @DisplayName("a moved worktree_sha does not hide a ledger that cannot be read: guard_indeterminate, never stale")
+    void movedWorktreeShaKeepsTheUnreadableReason() {
+        var moved = ExecuteTestData.worktreeSha();
+        expect(git.statusPorcelain()).andReturn(WorktreeGitRead.Result.of(""));
+        // ledger_unreadable is a reason code of the freshness derivation
+        expect(freshness.verdict(moved)).andReturn(new Freshness(State.STALE, List.of("ledger_unreadable")));
+        replay(git, freshness);
+
+        var result = ExitBarrier.evaluate(input(completed("TASK-001")).worktreeSha(moved).build(), git, freshness);
+
+        verify(git, freshness);
+        assertAll("The moved tree with an unreadable ledger",
+                () -> assertEquals(Route.GUARD_INDETERMINATE, result.route(), "The barrier is indeterminate"),
+                () -> assertEquals("ledger_unreadable", result.reason(), "The reason is the unreadable ledger"));
     }
 
     @Test
@@ -316,12 +333,20 @@ class ExitBarrierTest {
     }
 
     @Test
-    @DisplayName("every reason the barrier holds as one no sweep clears is a reason of the freshness derivation")
+    @DisplayName("the reasons no sweep clears are exactly those of the freshness derivation, each reason decided here")
     void unclearableReasonsAreFreshnessReasons() {
-        var reasons = Arrays.stream(FreshnessVerdict.Reason.values()).map(FreshnessVerdict.Reason::wireName)
-                .collect(Collectors.toSet());
+        var unclearable = Arrays.stream(FreshnessVerdict.Reason.values()).filter(reason -> !sweepClears(reason))
+                .map(FreshnessVerdict.Reason::wireName).collect(Collectors.toSet());
 
-        assertTrue(reasons.containsAll(ExitBarrier.UNCLEARABLE), "Each unclearable reason is a derived reason");
+        assertEquals(unclearable, ExitBarrier.UNCLEARABLE, "The barrier holds each unclearable reason");
+    }
+
+    /** Exhaustive without a default: a reason added to the derivation does not compile until it is decided. */
+    private static boolean sweepClears(FreshnessVerdict.Reason reason) {
+        return switch (reason) {
+            case TREE_MODIFIED_SINCE_BUILD, LAST_BUILD_FAILED, NO_SUCCESSFUL_BUILD, MISSING_MODULE_BUILD -> true;
+            case UNRECOGNIZED_BUILD_NOTATION, LEDGER_UNREADABLE, WORKTREE_SHA_UNAVAILABLE -> false;
+        };
     }
 
     @Test

@@ -209,6 +209,14 @@ class LocaliseSweepTest {
     }
 
     @Test
+    @DisplayName("the job-private worktree has no name a plan id can have")
+    void worktreeNameIsNoPlanId() {
+        // the pattern of a plan id in the store schemas
+        assertFalse(LocaliseSweep.worktreeName(PLAN).matches("[a-z0-9][a-z0-9-]*[a-z0-9]"),
+                "No plan id names the worktree of a bisection");
+    }
+
+    @Test
     @DisplayName("a localisation without a failure fingerprint to search for is refused")
     void fingerprintIsRequired() {
         var incomplete = Input.builder().planId(PLAN).step(STEP).commits(ExecuteTestData.commits(2))

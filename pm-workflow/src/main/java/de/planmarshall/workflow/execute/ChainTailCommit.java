@@ -38,7 +38,7 @@ import de.planmarshall.core.store.ScopeTransaction;
  * ledger the commit owes. A commit owes two rows, one {@code kind=change} with the changed paths and one
  * {@code kind=commit}, both with the commit and the deliverable; a chain that changed nothing owes none and leaves the
  * tree as it found it ({@code clean}). A push that was refused and a head that moved arrive as the server step-out of
- * the call: its cause and reason are returned with the exit {@code stepped_out}, never thrown. {@link #record} writes
+ * the call: its cause and reason are returned with the exit {@code stepped_out}, never thrown. {@link #writeRows} writes
  * the rows of a decision in the caller's transaction.
  * <p>
  * {@link Input} is a builder record, so a later member of a commit, as the origin of a remediation fix, is an

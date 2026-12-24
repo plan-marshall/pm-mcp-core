@@ -217,12 +217,14 @@ public class LocaliseSweep {
     }
 
     /**
+     * The name holds a dot, which no plan id does, so it is never the name of a plan's own worktree.
+     *
      * @param planId the plan id
      * @return the name of the plan's job-private detached worktree below the worktree directory
      * @throws NullPointerException if the plan id is {@code null}
      */
     public static String worktreeName(String planId) {
-        return "localise-" + Objects.requireNonNull(planId, "planId");
+        return "localise." + Objects.requireNonNull(planId, "planId");
     }
 
     /**
