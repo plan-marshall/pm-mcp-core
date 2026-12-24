@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -340,6 +341,33 @@ class PlanEndActsTest {
         assertThrows(UncheckedIOException.class, () -> withFollow.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
                 PullRequestDisposition.LEAVE_OPEN, AT), "the failure of the report reaches the caller");
 
+        verify(follow, reports, workers);
+    }
+
+    @Test
+    @DisplayName("when the report and the follow both fail, the caller sees the report's failure")
+    void failingReportAndFollowKeepTheReportsFailure() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        var followFailure = new IllegalStateException("the epic could not be told");
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onOutcome(EasyMock.eq(PLAN), EasyMock.eq(PlanOutcome.CANCELLED), EasyMock.eq(REASON),
+                EasyMock.eq("cli"), EasyMock.isNull(), EasyMock.eq(AT));
+        expectLastCall().andThrow(followFailure);
+        EasyMock.expect(reports.report(EasyMock.eq(ReportKind.PLAN_ENDED), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject()))
+                .andThrow(new UncheckedIOException(new IOException("the report journal cannot be written")));
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(EasyMock.anyObject())).andReturn(new WorkerEndPort.EndResult.Ended(0)).once();
+        replay(follow, reports, workers);
+        var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports,
+                follow);
+
+        var thrown = assertThrows(UncheckedIOException.class, () -> withFollow.end(PLAN, REASON,
+                ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT),
+                "the failure of the report reaches the caller");
+
+        assertArrayEquals(new Throwable[] {followFailure}, thrown.getSuppressed(),
+                "the follow's failure is suppressed in it");
         verify(follow, reports, workers);
     }
 

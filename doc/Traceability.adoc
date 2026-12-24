@@ -2052,7 +2052,7 @@ that settles a `handed_back` row from one observation of its pull request, deriv
 selects `reconciled`; the reaction on an ended plan with the overlap facts of the landing analysis, the proposal through
 the return evaluation, the hold `prerequisite_ended` and the predicates `landing_unanalyzed`, `rows_impacted` and
 `message_pending`; an admitted row counted as running within its pass and a failed start giving its slot back; the
-report `epic.recut_applied` only by the evaluation that wrote a row. The in-memory guarantees of `EpicNextWork` end with
+report `epic.recut_applied` at least once, by an evaluation that has a row to write and before its last write. The in-memory guarantees of `EpicNextWork` end with
 the process. Owed to `plan-marshall-mcp`: the observation through `ci.pr-observe`, the derivation of the landing facts,
 the landing states, the units `epic.next-work`, `epic.analyze-landing` and `coordinate`. The watch items the package
 named beside PM-WATCH-DISP-37 stay in the watch with their own guards):

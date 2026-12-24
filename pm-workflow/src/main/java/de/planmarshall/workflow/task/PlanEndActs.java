@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.task;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -254,19 +255,32 @@ public final class PlanEndActs implements ScopeEnd {
         protocol.endPlan(planId, at);
         workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
         var released = releaseLessons(planId);
+        RuntimeException reportFailure = null;
         try {
             reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
                     Map.of(REPORT_PLAN_ARGUMENT, planId),
                     Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT,
                             reason),
                     ReportKind.PLAN_ENDED.detailPath(planId));
-        } finally {
-            // Last, after the commit, the archive and every other step of the end, and also when the report could
-            // not be handed over: a follow that fails leaves the end carried out, and the epic's reconciliation
-            // pass settles the row.
+        } catch (UncheckedIOException | IllegalStateException e) {
+            reportFailure = e;
+        }
+        // Last, after the commit, the archive and every other step of the end, and also when the report could not
+        // be handed over: a follow that fails leaves the end carried out, and the epic's reconciliation pass
+        // settles the row. The failure of the report is the one the caller sees; that of the follow is suppressed
+        // in it.
+        try {
             if (follow != null) {
                 follow.onOutcome(planId, confirmation.outcome(), reason, channel.wireName(), deviceId, at);
             }
+        } catch (UncheckedIOException | IllegalStateException e) {
+            if (reportFailure == null) {
+                throw e;
+            }
+            reportFailure.addSuppressed(e);
+        }
+        if (reportFailure != null) {
+            throw reportFailure;
         }
         return new Ended.Done(confirmation, archive, released);
     }
