@@ -227,7 +227,8 @@ public final class DiscoveryJobFacts {
      * @param facts  the module's extracted facts
      * @param job    the job result
      * @return the job's value: its cache key, its outcome and, for a job that ran, whether the output reported the
-     *         module with the parsed facts — a module the output does not report carries {@code reported: false} and no
+     *         module with the parsed facts — a module the output does not report, or whose dependencies the parser did
+     *         not read, carries {@code reported: false}, the diagnostics that say why where there are any, and no
      *         dependency, so that a resolver reads `unknown` and never an empty edge set
      */
     private static JsonValue jobValue(JsonObject module, JsonValue facts, JobOutcome job) {
@@ -240,9 +241,16 @@ public final class DiscoveryJobFacts {
             }
             return new JsonObject(members);
         }
-        var output = outputOf(module, facts, job.modules()).filter(DiscoveryJobOutput::reported).orElse(null);
-        members.put("reported", new JsonValue.JsonBoolean(output != null));
+        var output = outputOf(module, facts, job.modules()).orElse(null);
+        boolean reported = output != null && output.reported();
+        members.put("reported", new JsonValue.JsonBoolean(reported));
         if (output == null) {
+            return new JsonObject(members);
+        }
+        if (!reported) {
+            if (!output.diagnostics().isEmpty()) {
+                members.put("diagnostics", strings(output.diagnostics()));
+            }
             return new JsonObject(members);
         }
         members.put("active_profiles", strings(output.activeProfiles()));

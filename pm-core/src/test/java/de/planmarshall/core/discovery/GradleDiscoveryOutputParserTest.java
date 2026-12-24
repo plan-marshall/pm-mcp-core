@@ -17,11 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
@@ -191,6 +196,10 @@ class GradleDiscoveryOutputParserTest {
                     "plugins: [org.gradle.api.plugins.JavaPlugin@1a2b, org.gradle.api.plugins.java.JavaLibraryPlugin@3c4d]",
                     "sourceSets: [source set main, source set test, source set integrationTest]",
                     "",
+                    "> Task :app:dependencies",
+                    "",
+                    "No configurations",
+                    "",
                     "BUILD SUCCESSFUL in 1s");
 
             var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
@@ -213,6 +222,10 @@ class GradleDiscoveryOutputParserTest {
                     "------------------------------------------------------------",
                     "",
                     "plugins: [com.diffplug.spotless, com.example.myPlugin, org.gradle.api.plugins.JavaPlugin@1a2b]",
+                    "",
+                    "> Task :app:dependencies",
+                    "",
+                    "No configurations",
                     "",
                     "BUILD SUCCESSFUL in 1s");
 
@@ -396,6 +409,76 @@ class GradleDiscoveryOutputParserTest {
         @DisplayName("yields no project for an output that names none")
         void yieldsNoProjectForAnEmptyOutput() {
             assertTrue(GradleDiscoveryOutputParser.parse("").isEmpty(), "An empty output names no project");
+        }
+    }
+
+    @Nested
+    @DisplayName("a dependency report that was not read")
+    class UnreadReport {
+
+        private static final String RULE = "------------------------------------------------------------";
+
+        private static List<String> report(String... body) {
+            var lines = new ArrayList<>(List.of("> Task :app:dependencies", "", RULE, "Project ':app'", RULE, "",
+                    "implementation - Implementation dependencies for the 'main' feature. (n)"));
+            lines.addAll(List.of(body));
+            return lines;
+        }
+
+        // Contract: the lines of a Gradle log, a line per element.
+        static Stream<Arguments> unreadReports() {
+            return Stream.of(
+                    Arguments.of("a missing report", List.of("> Task :app:properties", "", RULE, "Project ':app'", RULE,
+                            "", "BUILD SUCCESSFUL in 1s")),
+                    Arguments.of("a report cut off by the end of the output", report("+--- org.example:shared:1.2.3")),
+                    Arguments.of("a direct branch without a coordinate",
+                            report("+--- garbled", "", "BUILD SUCCESSFUL in 1s")),
+                    Arguments.of("a transitive branch without a coordinate", report("+--- org.example:shared:1.2.3",
+                            "|    \\--- garbled", "", "BUILD SUCCESSFUL in 1s")),
+                    Arguments.of("a branch in no known form",
+                            report("+-- org.example:shared:1.2.3", "", "BUILD SUCCESSFUL in 1s")));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("unreadReports")
+        @DisplayName("leaves the project unreported, with the reason and no fact")
+        void unreadReportLeavesTheProjectUnreported(String name, List<String> lines) {
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll(name,
+                    () -> assertTrue(output.ran(), "the job ran, so the outcome stays ran"),
+                    () -> assertFalse(output.reported(), "an unread report reports no project"),
+                    () -> assertFalse(output.diagnostics().isEmpty(), "the reason is kept as a diagnostic"),
+                    () -> assertTrue(output.externalDependencies().isEmpty(), "no part of the report is stated"));
+        }
+
+        // Contract: what Gradle 9.8.1 prints for a dependency on files, which has no coordinate (run of 2026-12-24).
+        @Test
+        @DisplayName("does not follow from a dependency on files, which Gradle prints without a coordinate")
+        void fileDependencyKeepsTheProjectReported() {
+            var lines = report("+--- unspecified (n)", "\\--- org.slf4j:slf4j-api:2.0.16 (n)", "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll("a dependency on files",
+                    () -> assertTrue(output.reported(), "every line of the report was read"),
+                    () -> assertEquals(List.of(new ExternalDependency("org.slf4j:slf4j-api:2.0.16", "implementation")),
+                            output.externalDependencies(), "the dependency with a coordinate is kept"),
+                    () -> assertEquals(1, output.diagnostics().size(), "the one without a coordinate is noted"));
+        }
+
+        @Test
+        @DisplayName("does not follow from an output that is cut off after the report")
+        void outputCutOffAfterTheReportKeepsTheProjectReported() {
+            var lines = report("+--- org.example:shared:1.2.3", "", "> Task :app:tasks", "");
+
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+
+            assertAll("an output cut off in the tasks report",
+                    () -> assertTrue(output.reported(), "the dependency report was complete"),
+                    () -> assertEquals(1, output.externalDependencies().size(), "the dependency is kept"),
+                    () -> assertEquals(1, output.diagnostics().size(), "the missing closing line is noted"));
         }
     }
 }

@@ -31,6 +31,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.architecture.DerivationMerge;
+import de.planmarshall.core.discovery.GradleDiscoveryOutputParser;
+import de.planmarshall.core.discovery.MavenDiscoveryOutputParser;
 import de.planmarshall.core.domain.DiscoveryJobOutput.Outcome;
 
 /**
@@ -539,6 +541,57 @@ class BuildSystemEdgeResolversTest {
             var lib = root.resolve("lib");
             Files.createDirectories(lib);
             Files.writeString(lib.resolve("main.py"), "value = 1\n", StandardCharsets.UTF_8);
+        }
+    }
+
+    @Nested
+    @DisplayName("a module whose dependencies the parser did not read")
+    class UnreadDependencies {
+
+        // Contract: a Maven log whose tree of app is cut off by the end of the output after its first branch.
+        @Test
+        @DisplayName("makes the maven resolver answer NOT_RUN, never RAN with missing edges")
+        void unreadMavenTreeIsNotRun() {
+            var outputs = MavenDiscoveryOutputParser.parse("""
+                    [INFO] --- dependency:3.11.0:tree (default-cli) @ lib ---
+                    [INFO] com.example:lib:jar:1.0
+                    [INFO]\s
+                    [INFO] --- dependency:3.11.0:tree (default-cli) @ app ---
+                    [INFO] com.example:app:jar:1.0
+                    [INFO] +- org.slf4j:slf4j-api:jar:2.0.18:compile
+                    """);
+            var modules = List.of(mavenModule("lib", "com.example:lib", List.of()),
+                    mavenModule("app", "com.example:app", List.of()));
+            var jobFacts = Map.of("lib", Map.of("maven.modules", outputs.get("com.example:lib")),
+                    "app", Map.of("maven.modules", outputs.get("com.example:app")));
+
+            var result = new MavenEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
+
+            assertAll("The maven resolver over an unread tree",
+                    () -> assertEquals(ResolverStatus.NOT_RUN, result.status(), "An unread tree is no clean scan"),
+                    () -> assertEquals(NonRunReason.ABSENT, result.nonRunReason(), "The output of the module is absent"),
+                    () -> assertTrue(result.edges().isEmpty(), "No edge is derived from a part"));
+        }
+
+        // Contract: a Gradle log whose build names :lib and prints no dependency report for it.
+        @Test
+        @DisplayName("makes the gradle resolver answer NOT_RUN, never RAN with missing edges")
+        void unreadGradleReportIsNotRun() {
+            var outputs = GradleDiscoveryOutputParser.parse("""
+                    > Task :lib:properties
+
+                    ------------------------------------------------------------
+                    Project ':lib'
+                    ------------------------------------------------------------
+
+                    BUILD SUCCESSFUL in 1s
+                    """);
+            var modules = List.of(module("lib", "lib", Set.of("gradle"), Map.of("gradle", "lib"), List.of()));
+            var jobFacts = Map.of("lib", Map.of("gradle.modules", outputs.get(":lib")));
+
+            var result = new GradleEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
+
+            assertEquals(ResolverStatus.NOT_RUN, result.status(), "An unread report is no clean scan");
         }
     }
 }

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.domain;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -70,5 +71,21 @@ class DiscoveryJobOutputTest {
                 null, null);
 
         assertEquals(List.of(), output.moduleDependencies(), "An absent list is the empty one");
+    }
+
+    @Test
+    @DisplayName("keeps the diagnostics of an output that did not report the module, and refuses every fact beside them")
+    void keepsTheDiagnosticsOfAnUnreportedModule() {
+        var reason = Generators.letterStrings(5, 20).next();
+        var builder = DiscoveryJobOutput.builder().outcome(DiscoveryJobOutput.Outcome.RAN).reported(false)
+                .diagnostics(List.of(reason));
+
+        var output = assertDoesNotThrow(builder::build, "the reason of an unread module is admitted");
+        var withFact = builder.activeProfiles(List.of(reason));
+
+        assertAll("an output that did not report the module",
+                () -> assertEquals(List.of(reason), output.diagnostics(), "the reason is kept"),
+                () -> assertThrows(IllegalArgumentException.class, withFact::build,
+                        "a fact beside the reason is refused"));
     }
 }

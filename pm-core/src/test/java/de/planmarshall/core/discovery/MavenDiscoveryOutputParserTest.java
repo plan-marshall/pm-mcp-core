@@ -19,9 +19,14 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
@@ -188,9 +193,9 @@ class MavenDiscoveryOutputParserTest {
             var output = module(outputs, PM_RUNTIME);
 
             assertAll(
-                    () -> assertEquals(List.of(new ExternalDependency("org.projectlombok:lombok:1.18.48", "provided")),
-                            output.externalDependencies(),
-                            "The truncated tree keeps the dependency it carried"),
+                    () -> assertFalse(output.reported(), "A truncated tree reports no module"),
+                    () -> assertEquals(List.of(), output.externalDependencies(),
+                            "The part of the tree is not stated as the whole"),
                     () -> assertTrue(output.diagnostics().contains(
                                     "the dependency tree of de.planmarshall:pm-runtime is truncated by the end of the "
                                             + "output"),
@@ -214,8 +219,8 @@ class MavenDiscoveryOutputParserTest {
                     () -> assertTrue(module(outputs, PM_WORKFLOW).diagnostics().contains(
                                     "the output states no dependency tree of de.planmarshall:pm-workflow"),
                             "The missing tree is the diagnostic"),
-                    () -> assertTrue(module(outputs, PM_WORKFLOW).optionalProfiles().contains("coverage"),
-                            "The profiles of the module are still read"));
+                    () -> assertFalse(module(outputs, PM_WORKFLOW).reported(),
+                            "A module without a tree is not reported"));
         }
 
         @Test
@@ -227,7 +232,8 @@ class MavenDiscoveryOutputParserTest {
                     "Listing Profiles for Project: no-coordinate",
                     "  Profile Id: second (Active: true, Source: pom)",
                     "[INFO] --- dependency:3.11.0:tree (default-cli) @ app ---",
-                    "[INFO] a:app:jar:1.0");
+                    "[INFO] a:app:jar:1.0",
+                    "[INFO] BUILD SUCCESS");
 
             var outputs = MavenDiscoveryOutputParser.parse(String.join("\n", lines));
 
@@ -274,7 +280,8 @@ class MavenDiscoveryOutputParserTest {
                     "[INFO] +- de.example:one:jar:1.0:compile",
                     "[INFO] --- dependency:3.11.0:tree (default-cli) @ shared ---",
                     "[INFO] b:shared:jar:1.0",
-                    "[INFO] +- de.example:two:jar:1.0:compile");
+                    "[INFO] +- de.example:two:jar:1.0:compile",
+                    "[INFO] BUILD SUCCESS");
 
             var outputs = MavenDiscoveryOutputParser.parse(String.join("\n", lines));
 
@@ -289,6 +296,118 @@ class MavenDiscoveryOutputParserTest {
                     () -> assertTrue(module(outputs, "b:shared").externalDependencies().contains(
                                     new ExternalDependency("de.example:two:1.0", "compile")),
                             "The second module keeps its own dependency"));
+        }
+    }
+
+    @Nested
+    @DisplayName("lines of the build between a banner and its tree")
+    class LinesBeforeTheRoot {
+
+        // Contract: the first line is what Maven 3.9.16 printed there on a cold repository (run of 2026-12-24); the
+        // warning has the four colons of a coordinate and more.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "[INFO] Downloading from central: https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.18.pom",
+                "[INFO] Downloaded from central: https://repo.maven.apache.org/maven2/org/slf4j.pom (1.5 kB at 39 kB/s)",
+                "[WARNING] The POM for de.example:broken:jar:1.0:compile is invalid: transitive dependencies are missing",
+                "[INFO] de.example:other:jar:1.0",
+                "[INFO] "})
+        @DisplayName("are skipped, so the module keeps its edges and no module is made of them")
+        void foreignLineBeforeTheRootIsSkipped(String foreign) {
+            var lines = List.of(
+                    "[INFO] --- dependency:3.11.0:tree (default-cli) @ lib ---",
+                    "[INFO] de.example:lib:jar:1.0",
+                    "[INFO] ",
+                    "[INFO] --- dependency:3.11.0:tree (default-cli) @ app ---",
+                    foreign,
+                    "[INFO] de.example:app:jar:1.0",
+                    "[INFO] +- de.example:lib:jar:1.0:compile",
+                    "[INFO] \\- org.slf4j:slf4j-api:jar:2.0.18:compile",
+                    "[INFO] BUILD SUCCESS");
+
+            var outputs = MavenDiscoveryOutputParser.parse(String.join("\n", lines));
+
+            assertAll("the module behind a foreign line",
+                    () -> assertEquals(List.of("de.example:lib", "de.example:app"), List.copyOf(outputs.keySet()),
+                            "the foreign line makes no module of its own"),
+                    () -> assertTrue(module(outputs, "de.example:app").reported(), "the module is reported"),
+                    () -> assertEquals(List.of("de.example:lib"),
+                            module(outputs, "de.example:app").moduleDependencies(), "the module edge is complete"),
+                    () -> assertEquals(List.of(new ExternalDependency("org.slf4j:slf4j-api:2.0.18", "compile")),
+                            module(outputs, "de.example:app").externalDependencies(),
+                            "the external dependency is complete"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a dependency tree that was not read")
+    class UnreadTree {
+
+        private static final String BANNER = "[INFO] --- dependency:3.11.0:tree (default-cli) @ app ---";
+
+        private static final String ROOT = "[INFO] de.example:app:jar:1.0";
+
+        private static final String PROFILES = "Listing Profiles for Project: de.example:app:jar:1.0";
+
+        // Contract: the lines of a Maven log, a line per element.
+        static Stream<Arguments> unreadTrees() {
+            return Stream.of(
+                    Arguments.of("a missing tree", List.of(PROFILES, "[INFO] BUILD SUCCESS"), "de.example:app"),
+                    Arguments.of("a tree without a readable root", List.of(BANNER, "[INFO] BUILD SUCCESS"), "app"),
+                    Arguments.of("a tree cut off by the end of the output",
+                            List.of(BANNER, ROOT, "[INFO] +- org.slf4j:slf4j-api:jar:2.0.18:compile"),
+                            "de.example:app"),
+                    Arguments.of("a direct branch without a coordinate",
+                            List.of(BANNER, ROOT, "[INFO] +- not-a-coordinate", "[INFO] BUILD SUCCESS"),
+                            "de.example:app"),
+                    Arguments.of("a transitive branch without a coordinate",
+                            List.of(BANNER, ROOT, "[INFO] \\- org.slf4j:slf4j-api:jar:2.0.18:compile",
+                                    "[INFO]    \\- not-a-coordinate", "[INFO] BUILD SUCCESS"),
+                            "de.example:app"),
+                    Arguments.of("a branch in no known form",
+                            List.of(BANNER, ROOT, "[INFO] +-org.slf4j", "[INFO] BUILD SUCCESS"), "de.example:app"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("unreadTrees")
+        @DisplayName("leaves the module unreported, with the reason and no fact")
+        void unreadTreeLeavesTheModuleUnreported(String name, List<String> lines, String key) {
+            var output = module(MavenDiscoveryOutputParser.parse(String.join("\n", lines)), key);
+
+            assertAll(name,
+                    () -> assertTrue(output.ran(), "the job ran, so the outcome stays ran"),
+                    () -> assertFalse(output.reported(), "an unread tree reports no module"),
+                    () -> assertFalse(output.diagnostics().isEmpty(), "the reason is kept as a diagnostic"),
+                    () -> assertTrue(output.externalDependencies().isEmpty(), "no part of the tree is stated"));
+        }
+
+        @Test
+        @DisplayName("keeps a dependency on a module whose own tree is missing a module dependency")
+        void dependencyOnAnUnreadModuleStaysAModuleDependency() {
+            var lines = List.of("Listing Profiles for Project: de.example:lib:jar:1.0", BANNER, ROOT,
+                    "[INFO] +- de.example:lib:jar:1.0:compile", "[INFO] BUILD SUCCESS");
+
+            var outputs = MavenDiscoveryOutputParser.parse(String.join("\n", lines));
+
+            assertAll("a module beside an unread one",
+                    () -> assertFalse(module(outputs, "de.example:lib").reported(), "the module without a tree is unread"),
+                    () -> assertEquals(List.of("de.example:lib"),
+                            module(outputs, "de.example:app").moduleDependencies(),
+                            "the dependency on it is no external one"));
+        }
+
+        @Test
+        @DisplayName("does not follow from a line of the build that is no branch")
+        void lineThatIsNoBranchKeepsTheModuleReported() {
+            var lines = List.of(BANNER, ROOT, "[INFO] +- org.slf4j:slf4j-api:jar:2.0.18:compile",
+                    "[WARNING] a plugin prints a line of its own", "[INFO] BUILD SUCCESS");
+
+            var output = module(MavenDiscoveryOutputParser.parse(String.join("\n", lines)), "de.example:app");
+
+            assertAll("a foreign line inside a tree",
+                    () -> assertTrue(output.reported(), "every branch was read, so the module is reported"),
+                    () -> assertEquals(1, output.externalDependencies().size(), "the dependency is kept"),
+                    () -> assertEquals(1, output.diagnostics().size(), "the foreign line is a diagnostic"));
         }
     }
 }
