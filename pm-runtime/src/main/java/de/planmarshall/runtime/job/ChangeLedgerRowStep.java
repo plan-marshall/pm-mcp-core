@@ -771,7 +771,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         boolean measured = input.parsedBuild().testCounts() instanceof TestCounts.Measured;
         long failing = input.parsedBuild().testCounts() instanceof TestCounts.Measured counts ? counts.failed()
                 : input.parsedBuild().diagnostics().stream().map(TestCountSummaries::counts).flatMap(Optional::stream)
-                        .mapToLong(TestCountSummaries.Counts::failing).max().orElse(0);
+                .mapToLong(TestCountSummaries.Counts::failing).max().orElse(0);
         if (failing <= 0 || provenBaselineTests(verdict) >= failing) {
             return Optional.empty();
         }
