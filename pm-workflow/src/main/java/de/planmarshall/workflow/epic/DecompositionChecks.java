@@ -356,6 +356,7 @@ public class DecompositionChecks {
                 .declaredSurface(row.declaredSurface())
                 .specSection(row.specSection())
                 .doneWhen(row.doneWhen())
+                .origin(row.origin())
                 .stagedAt(at)
                 .updatedAt(at)
                 .build();

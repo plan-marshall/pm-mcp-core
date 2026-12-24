@@ -102,7 +102,7 @@ class PendingEntryCreationTest {
         reference = "https://github.com/example/repo/issues/" + Generators.integers(1, 100_000).next();
         descriptionSourceId = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
         issueSourceId = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
-        origin = CoreGenerators.lowerCaseWords(3, 12).next();
+        origin = "from-" + CoreGenerators.lowerCaseWords(3, 12).next();
         entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
         workspace = JournalScope.workspace(base, PROJECT);
         plan = JournalScope.plan(base, PROJECT, planId);
@@ -132,10 +132,10 @@ class PendingEntryCreationTest {
         var descriptionFile = description.getBytes(UTF_8);
         var manifest = new SourceManifest(2, List.of(
                 new Source(descriptionSourceId, SourceManifest.Kind.DESCRIPTION, "the operator", origin,
-                        Trust.TRUSTED, List.of(stored(descriptionFile)), at, null, null),
+                        Trust.TRUSTED, List.of(stored(descriptionFile)), at, null, null, null),
                 new Source(issueSourceId, SourceManifest.Kind.ISSUE, reference, origin, Trust.UNTRUSTED,
                         List.of(new SourceFile("issue.md", 2, StoreDigest.of("{}".getBytes(UTF_8)).sha256())), at,
-                        Verdict.CLEAN, null)));
+                        Verdict.CLEAN, null, null)));
         Files.createDirectories(plan.pathBase().resolve("sources"));
         Files.createDirectories(plan.pathBase().resolve("chat"));
         inWorkspace(transaction -> store.create(transaction, entry()));
@@ -540,6 +540,25 @@ class PendingEntryCreationTest {
     }
 
     @Test
+    @DisplayName("a description a chat led to is referenced with its chat and its turn")
+    void referencesTheChatOfADescription() throws Exception {
+        var content = Generators.letterStrings(5, 20).next().getBytes(UTF_8);
+        // Fixture path: the stored file name the manifest names
+        var stored = new SourceFile("description-1.md", content.length, StoreDigest.of(content).sha256());
+        var chatOrigin = CoreGenerators.chatOrigins().next();
+        var manifest = new SourceManifest(1, List.of(new Source(sourceIdFor("chat"), SourceManifest.Kind.DESCRIPTION,
+                stored.path(), ChatOrigin.KIND, Trust.TRUSTED, List.of(stored), at, null, null, chatOrigin)));
+        var sources = Files.createDirectories(base.resolve("chat-sources"));
+        Files.write(sources.resolve(stored.path()), content);
+
+        var document = PendingEntryCreation.composeRequest(sources, manifest);
+
+        // The reference line is the document's format.
+        var fromChat = ", from chat " + chatOrigin.chatId().value() + ", turn " + chatOrigin.turnId().value() + "\n";
+        assertTrue(document.contains(fromChat), "the reference should name the chat and the turn");
+    }
+
+    @Test
     @DisplayName("a source directory that is not normalized still composes the request of every valid file")
     void composesFromANonNormalizedDirectory() throws Exception {
         var manifest = prepareEntry();
@@ -716,7 +735,7 @@ class PendingEntryCreationTest {
         var stored = new SourceFile(parent + "/" + SourceManifestCodec.FILE_NAME + ".md", 2,
                 StoreDigest.of("{}".getBytes(UTF_8)).sha256());
         var manifest = new SourceManifest(1, List.of(new Source(sourceIdFor("parent"), SourceManifest.Kind.DESCRIPTION,
-                "ref", "operator", Trust.TRUSTED, List.of(stored), at, null, null)));
+                "ref", "operator", Trust.TRUSTED, List.of(stored), at, null, null, null)));
         Files.createDirectories(plan.pathBase().resolve("sources"));
         inWorkspace(transaction -> store.create(transaction, entry()));
         inWorkspace(transaction -> store.replaceSources(transaction, entryId, manifest));
@@ -745,7 +764,7 @@ class PendingEntryCreationTest {
         // Fixture path: the stored file name the manifest names below the linked directory
         var stored = new SourceFile(parent + "/description.md", content.length, StoreDigest.of(content).sha256());
         var manifest = new SourceManifest(1, List.of(new Source(sourceIdFor("parent"), SourceManifest.Kind.DESCRIPTION,
-                "ref", "operator", Trust.TRUSTED, List.of(stored), at, null, null)));
+                "ref", "operator", Trust.TRUSTED, List.of(stored), at, null, null, null)));
         var sources = Files.createDirectories(base.resolve("composition-sources"));
         var elsewhere = Files.createDirectory(base.resolve("elsewhere-composition"));
         Files.write(elsewhere.resolve("description.md"), content);
@@ -772,7 +791,7 @@ class PendingEntryCreationTest {
         assumeTrue(createFifo(fifo), "the platform must offer mkfifo for the fixture");
         var stored = new SourceFile("f.md", content.length, StoreDigest.of(content).sha256());
         var manifest = new SourceManifest(1, List.of(new Source(sourceIdFor("special"), SourceManifest.Kind.DESCRIPTION,
-                "ref", "operator", Trust.TRUSTED, List.of(stored), at, null, null)));
+                "ref", "operator", Trust.TRUSTED, List.of(stored), at, null, null, null)));
 
         // A guard that regressed would block in open(2); the pre-empted thread stays blocked for the JVM, which is the
         // cost of proving that the file is never opened

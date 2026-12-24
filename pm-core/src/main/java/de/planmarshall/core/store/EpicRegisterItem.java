@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * Every member is the member of the schema file {@code de/planmarshall/core/store/register-item.schema.json} in that
  * file's order, with the bounds the file states; {@code EpicRegisterItemSchemaParityTest} holds the record and the file
- * together. {@code drop_reason} is the one optional member the schema declares; every other member is required, and
+ * together. {@code drop_reason} and {@code disposition_origin} are the optional members the schema declares; every
+ * other member is required, and
  * {@code trigger} and {@code promoted_to} are required-but-nullable, so a document always states them.
  * <p>
  * The record holds the cross-member rules of the schema's descriptions: a watch has a {@code trigger} and a finding has
@@ -47,6 +48,9 @@ import org.jspecify.annotations.Nullable;
  * @param dropReason    why a dropped item was dropped; set exactly when the state is {@code dropped}
  * @param trigger       what makes the epic check a watch again; set exactly for a watch
  * @param promotedTo    the plan id of the row a promoted item became; set exactly when the state is {@code promoted}
+ * @param dispositionOrigin the chat and the turn of the proposal behind the disposition that wrote this record
+ *                          (PM-WF-24), carried from the review draft; {@code null} for a record no chat led to. It
+ *                          never replaces {@code origin}, which says what opened the item
  * @param openedAt      when the item was opened
  * @param updatedAt     the item's last write
  * @since 0.1
@@ -54,7 +58,7 @@ import org.jspecify.annotations.Nullable;
 @Builder
 public record EpicRegisterItem(int formatVersion, String itemId, Register register, String statement,
 List<String> rules, Origin origin, State state, @Nullable String dropReason, @Nullable Trigger trigger,
-@Nullable String promotedTo, Instant openedAt, Instant updatedAt) {
+@Nullable String promotedTo, @Nullable ChatOrigin dispositionOrigin, Instant openedAt, Instant updatedAt) {
 
     /** The one format version of the register-item document. */
     public static final int FORMAT_VERSION = 1;

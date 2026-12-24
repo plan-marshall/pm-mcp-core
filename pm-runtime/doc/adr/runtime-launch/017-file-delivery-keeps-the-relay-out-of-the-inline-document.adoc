@@ -1,0 +1,49 @@
+= ADR 017: File Delivery Keeps the Relay and Its Job Token out of the Inline Document
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+ADR 016 lets the launch merge a profile's `headless.inline_settings` into the inline configuration document it renders
+into `{{agent}}`, beside the server's `agent` map and, for a class with a connection, the job relay's `mcp`
+configuration. The relay's configuration carries `PM_MCP_JOB_TOKEN` in its environment. `LaunchComposer.composeMcp`
+returned the relay node for both deliveries, so a profile with `agent_mode: inline`, `mcp_config.delivery: file` and an
+`inline_settings` object had the relay configured twice: once in the file the harness reads, and once under `mcp` of the
+`{{agent}}` argument. The second copy put the job token into the argument vector, where every process of the machine
+that may list the command line reads it, although the file delivery exists to keep it out. The landing analysis of
+PLAN-CL-72 found it.
+
+== Decision
+
+For the delivery `file` the composer hands no relay node to the inline document: the document carries the server's
+`agent` map and the merged settings, and no `mcp` member. The relay is configured once, in the file below the working
+directory. For the delivery `slot` nothing changes: the relay's configuration is an argument by the harness's own
+contract (`{{mcp_config}}`), and the inline document keeps its `mcp` member as ADR 016 decided. The vector check already
+accepts an inline document without `mcp`.
+
+== Alternatives Considered
+
+Keeping both copies and passing the token through the launch environment instead was rejected: it changes the relay's
+contract (`PM_MCP_JOB_TOKEN` in the relay's own environment) for every harness, and the file already carries the
+configuration. Refusing the combination of `file` delivery and `inline_settings` at profile validation was rejected: the
+combination is a legitimate profile, and the second copy was never needed.
+
+== Consequences
+
+With `file` delivery no element of the argument vector carries the job token, with or without inline settings. With
+`slot` delivery the token stays in the argument vector by design. Whether a token read from a command line is exploitable
+(the relay socket's mode and ownership, the token's scope and lifetime) is not shown by this decision; it needs the
+relay's code and a run.
+
+== Source
+
+`PLAN-CL-79` deliverable 7 (from the landing of `PLAN-CL-72`);
+`pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java`; `LaunchComposerTest`
+(`inlineSettingsWithFileDeliveryKeepTheTokenOutOfTheVector`).

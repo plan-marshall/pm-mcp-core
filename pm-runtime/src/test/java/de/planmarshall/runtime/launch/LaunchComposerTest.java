@@ -129,6 +129,34 @@ class LaunchComposerTest {
     }
 
     @Test
+    @DisplayName("with file delivery the inline settings keep the relay and its job token out of the argument vector")
+    void inlineSettingsWithFileDeliveryKeepTheTokenOutOfTheVector() throws Exception {
+        // The profile members "delivery": "file" and "path" are the contract of the harness profile schema.
+        var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithInlineSettings(
+                "{\"compaction.auto\": false}").replace("\"delivery\": \"slot\"",
+                "\"delivery\": \"file\", \"path\": \".mcp.json\"")));
+
+        var launch = composeWithBlock(block, LaunchFixtures.writer(skills));
+        var document = JsonDocument.parse(launch.argv().stream().filter(argument -> argument.startsWith("{"))
+                .filter(argument -> argument.contains("\"agent\""))
+                .findFirst().orElseThrow().getBytes(StandardCharsets.UTF_8), "agent");
+        var file = Files.readString(launch.mcpConfigFile());
+
+        assertAll(
+                () -> assertFalse(launch.jobToken().isEmpty(), "the writer launch mints a job token"),
+                () -> assertTrue(launch.argv().stream().noneMatch(argument -> argument.contains(launch.jobToken())),
+                        "no argument carries the job token"),
+                () -> assertTrue(launch.argv().stream().noneMatch(argument -> argument.contains("PM_MCP_JOB_TOKEN")),
+                        "no argument names the token variable"),
+                () -> assertFalse(document.member("mcp").isPresent(),
+                        "the inline document configures no relay"),
+                () -> assertTrue(document.member("agent").orElseThrow().member("pm-job").isPresent(),
+                        "the server's agent stays in the document"),
+                () -> assertTrue(document.member("compaction.auto").isPresent(), "the inline setting is merged"),
+                () -> assertTrue(file.contains(launch.jobToken()), "the file configures the relay with the token"));
+    }
+
+    @Test
     @DisplayName("an inline setting that would overwrite the agent or MCP configuration is refused")
     void inlineSettingsCollisionRefused() {
         for (var reserved : ProfileValidator.INLINE_SETTINGS_SERVER_KEYS) {

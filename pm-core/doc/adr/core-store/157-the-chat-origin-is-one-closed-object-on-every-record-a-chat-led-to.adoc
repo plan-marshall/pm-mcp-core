@@ -1,0 +1,78 @@
+= ADR 157: The Chat Origin Is One Closed Object on Every Record a Chat Led To
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A chat writes nothing itself: the operator accepts what it proposed, and the change is written by the ordinary writer
+of its record. Every such change has to say which chat and which turn led to it (PM-WF-24;
+link:../../../../doc/specification/state-catalogue.adoc#chat-origin[State Catalogue, Origin]). Seven records are
+written by such a change: the decision line, the re-planning record, the queue row, a row of the decomposition draft,
+an item of the review draft, the register item, and the manifest entry of a description stored as a source. Before
+this decision the decision line carried a boolean `after_chat`, the re-planning record's `chat` named the task, the
+channel and the device alone, the description's manifest entry held the chat as a JSON text inside its text member
+`origin`, and the four epic records carried nothing.
+
+All seven are stored under `format_version: 1`, and the product is pre-1.0: a shape changes in place, with no second
+reading form (standing rule R13).
+
+== Decision
+
+* One value type, `ChatOrigin(ChatId, TurnId)`, and one strict reader and writer, `ChatOriginJson`, serve every
+  member of the form `{kind: chat, chat_id, turn_id}`. The object is closed: an undeclared member, a missing one, a
+  `kind` other than `chat`, a boolean in its place and an id outside its grammar are refused, by the codec and by the
+  schema file.
+* A record no chat led to carries none. Where the members of the record are optional keys it is an absent key and an
+  explicit `null` is refused (the queue row's `origin`, the register item's `disposition_origin`); where every member
+  of the object is required and absence is `null`, it is a required member that is `null` (the `origin` of a
+  decomposition draft row and of a review draft item).
+* The register item's member is `disposition_origin`, because its `origin` says what opened the item and is not
+  replaced. `EpicRegisters.dispositionsFrom(origin)` writes it on the record a disposition writes; a later disposition
+  no chat led to writes a record without it.
+* The decision line's `after_chat` becomes `null | {chat_id, turn_id}` and is written from the question's
+  `ChatReference`. Its `turn_id` is `null` where the operator answered in words of their own after the chat, as the
+  question record already says. The boolean form is refused, also for lines written with it before this change.
+* The re-planning record's `chat` gains the required members `chat_id` and `turn_id`. The caller hands the whole
+  member in; `ReplanApply` writes it.
+* The manifest entry of a description keeps the one member `origin`, as the specification names it: it is a text
+  (where the source came from) or the chat object. `SourceManifest.Source` holds the object as `chatOrigin` and the
+  text `chat` as its `origin`; a text `chat` without the object, and a text that is a JSON object, are refused, so the
+  earlier form (the object as a text) is refused as well.
+* A review draft item also records `reviewed_version`, the SHA-256 of the register record its disposition was taken
+  against, set exactly while the item is decided (ADR workflow-epic of the review commit's stale guard). The queue row
+  records `promoted_from: {item_id, draft_updated_at}` on a row a review promotion wrote; the commit
+  recognises the promotion's row after a crash by its item, staged members and origin.
+* The re-planning record's `chat` takes `chat_id` and `turn_id`, the alternative ADR core-store/148 named and did
+  not take; its statement that the two identifiers are no members of the record no longer holds.
+* The six schema files change in place under `format_version: 1`; `ConfigFileKindPinTest` names this record in the
+  pin of each.
+
+== Alternatives Considered
+
+* *A second reading form for the boolean `after_chat`.* Rejected by the operator (grilling H29): a stored boolean is
+  refused, not read as "no chat".
+* *A new member `chat_origin` on the manifest entry.* Rejected: the specification names the member `origin`, and a
+  second member would let a document state a chat and another origin at once.
+* *One optional key everywhere.* Rejected for the two draft records, whose objects require every member and state
+  absence as `null`; an optional key there would be the one exception in its object.
+
+== Consequences
+
+* A store written before this change is refused where it holds a boolean `after_chat`, a `chat` without the two ids,
+  a draft row or item without the new members, or a description whose `origin` is the object as a text. No migration
+  reads them; the records are draft, decision-log and pending-entry data of a pre-1.0 store.
+* The assembly and the clients build against the changed records: whoever builds a `ReplanRecord.Chat` supplies the
+  chat and the turn, and the wire forms of the seven records carry the new members.
+* A change the chat led to is traceable from the record alone, without the transcript.
+
+== Source
+
+PLAN-CL-79 deliverable 5 (and deliverable 6 for `reviewed_version` and `promoted_from`); operator decisions G7, H29 and I10
+of 2026-12-11.

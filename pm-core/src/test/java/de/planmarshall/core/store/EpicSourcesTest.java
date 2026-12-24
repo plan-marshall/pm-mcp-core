@@ -99,7 +99,7 @@ class EpicSourcesTest {
     }
 
     private Source source(Kind kind, List<SourceFile> files) {
-        return new Source(sourceId, kind, reference, "operator", Trust.TRUSTED, files, at, null, null);
+        return new Source(sourceId, kind, reference, "operator", Trust.TRUSTED, files, at, null, null, null);
     }
 
     /** One documents source of the two files, the second path first. */
@@ -150,9 +150,9 @@ class EpicSourcesTest {
         @DisplayName("lists the sources in the order of the manifest, a description without a reference")
         void keepsTheOrderOfTheManifest() throws Exception {
             var description = new Source(sourceId + "_d", Kind.DESCRIPTION, "the operator", "operator",
-                    Trust.TRUSTED, List.of(stored("description-1.md", first)), at, null, null);
+                    Trust.TRUSTED, List.of(stored("description-1.md", first)), at, null, null, null);
             var issue = new Source(sourceId + "_i", Kind.ISSUE, reference, "forge", Trust.UNTRUSTED,
-                    List.of(stored("issue.md", second)), at, Verdict.CLEAN, null);
+                    List.of(stored("issue.md", second)), at, Verdict.CLEAN, null, null);
 
             var listed = EpicSources.headerSources(new SourceManifest(2, List.of(issue, description)));
 

@@ -116,6 +116,14 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code queued_revision} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc},
  * for PLAN-CL-77 deliverables 2 and 7(b).</li>
+ * <li>{@code de/planmarshall/core/store/decision-record.schema.json} ({@code after_chat} from a boolean to the chat and
+ * the turn), {@code queue-row.schema.json} ({@code origin}, {@code promoted_from}), {@code register-item.schema.json}
+ * ({@code disposition_origin}), {@code review-draft.schema.json} ({@code reviewed_version}, {@code origin}; the pin names
+ * this record since, after ADR {@code core-store/121}), {@code decomposition-draft.schema.json} (a row's
+ * {@code origin}) and {@code replan-record.schema.json} ({@code chat.chat_id}, {@code chat.turn_id}; no versioned file
+ * kind): the chat origin in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc},
+ * for PLAN-CL-79 deliverables 5 and 6.</li>
  * <li>{@code de/planmarshall/core/store/history-line.schema.json}: adds the optional member {@code caller_path}, the
  * calling step of each frame of {@code call_path}, in place under {@code format_version: 1} per standing rule R13 —
  * decided by the amendment of 2026-12-23 of ADR
@@ -226,9 +234,11 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/cleanup-event.schema.json",
                 p("8d86429d5ae6146bf0a395981e30112795ddfc32526a875ac2118969ab1dc41d"));
         pins.put("de/planmarshall/core/store/decision-record.schema.json",
-                p("4bfb40760d48d9baded95c7399975e38ae6e7e07d65ae0c5b1edbf1da28680f7"));
+                a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
+                        "58cdd5e9966753881c4a1b19b61ed43582a03d53b63774f3270ae1ce5f776d8f"));
         pins.put("de/planmarshall/core/store/decomposition-draft.schema.json",
-                p("67ec86227b5d886603168b8a75af801bc589c1dfd3410f0dd005dd0fbfbb70e6"));
+                a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
+                        "ab9aedf43c096be17b08b75a94391d26b5ed2dbbf5d878fcc2d8a527288401bf"));
         pins.put("de/planmarshall/core/store/derived-facts.schema.json",
                 p("53cc6189d71c9b03bb4fbae6d07cead818fc5bd40e17e6431790f0183ec8bf41"));
         pins.put("de/planmarshall/core/store/epic-intent-v1.schema.json",
@@ -301,22 +311,24 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
                 p("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
-                p("d393635f8ba10df2e3ba083ca78203134967d5f017c25618b3203422e395140b"));
+                a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
+                        "ddad32f8d9909c8f2633e49cf3aa940ac95cada639086e672fc622714d948492"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 p("a3b450ec29d226ecf25d8cdb90e8987e11cc7ed79e58cd2353c227e73f572d13"));
         pins.put("de/planmarshall/core/store/register-item.schema.json",
-                p("7c17ef56ba03d1acac56f2935ec0e3c7b47abd4913e3c76faebfa1bf4bba04bf"));
+                a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
+                        "260ac013ca249c9c2c0400d8574893c8037c55dcdabea746272e465f0e2bcc87"));
         pins.put("de/planmarshall/core/store/replan-record.schema.json",
                 n("a replan record is a type plus codec, not a versioned file kind",
-                        "5de8df9a54a1e4cbb8356f4f51ccbabc5ba1439256211e715aae5292abbce591"));
+                        "824128fafa7ffb00eaa3960cd312ab01e19a7d87a64ca8fd27f6a47458aa1996"));
         pins.put("de/planmarshall/core/store/report-event.schema.json",
                 a("pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc",
                         "1925b84f408c3551793ddafda929d679d8bb56e5dd29a3a062d19075c65bd4af"));
         pins.put("de/planmarshall/core/store/merge-queue.schema.json",
                 p("459e215be12db62bf8c22da288b2866ed31601f9e0b90cf33e6bc91493eafc47"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
-                a("pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc",
-                        "5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));
+                a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
+                        "0b8fd6f46931ffbc9e98a5571cf83c905977ea97a156a1bebebe0a28844694dc"));
         pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
                 p("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));
         pins.put("de/planmarshall/core/store/sanity-markers.schema.json",

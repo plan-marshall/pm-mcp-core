@@ -65,11 +65,27 @@ class ReplanRecordTest {
             + "\"follow_up_ids\":[\"FU-1\"],\"prerequisite\":null,\"split_ref\":null,\"instance_version\":4,"
             + "\"outcome\":\"reentered\",\"recorded_at\":\"2026-10-12T10:03:00Z\"}";
 
+    /** The chat of a revision the operator accepted, with the chat and the turn of the proposal (golden document). */
+    static final String CHAT = "{\"queue_task_id\":\"qt-0123456789abcdef\",\"channel\":\"web\","
+            + "\"device_id\":\"dev-0123456789ab\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\"}";
+
+    /** The record of a revision the operator accepted in a chat (golden document). */
+    static final String OPERATOR_RECORD = TASK_RECORD.replace("\"trigger\":" + TRIGGER + ",\"decided_by\":\"task\","
+            + "\"chat\":null,\"queue_task_id\":\"qt-0123456789abcdef\"", "\"trigger\":null,\"decided_by\":\"operator\","
+            + "\"chat\":" + CHAT + ",\"queue_task_id\":null");
+
+    private static String operatorChat(String chat) {
+        return document(OPERATOR_MEMBERS.replace(CHAT, chat));
+    }
+
     /** The follow-up plan that record moved a deliverable to (golden document). */
     static final String FOLLOW_UP = "{\"follow_up_id\":\"FU-1\",\"replan_id\":\"RP-1\",\"kind\":\"deferred\","
             + "\"title\":\"The moved module\",\"scope\":\"Deliver the module the base moved.\","
             + "\"deliverables\":[{\"deliverable_id\":\"D2\",\"title\":\"The module\"}],\"split_ref\":null,"
             + "\"epic_row\":null,\"recorded_at\":\"2026-10-12T10:03:00Z\"}";
+
+    /** The members of a plan the operator revised in a chat: no pending trigger and the operator's record. */
+    static final String OPERATOR_MEMBERS = "\"replans\":[" + OPERATOR_RECORD + "],\"follow_ups\":[" + FOLLOW_UP + "]";
 
     /** The three members as they follow {@code waiver_requests} in a plan's status document. */
     static final String MEMBERS = "\"replan_pending\":" + TRIGGER + ",\"replans\":[" + TASK_RECORD
@@ -119,6 +135,21 @@ class ReplanRecordTest {
                 Arguments.of("an instance version beyond the range of an int",
                         document(MEMBERS.replace("\"instance_version\":4", "\"instance_version\":2147483648")),
                         "instance_version"),
+                Arguments.of("a chat without its chat id",
+                        operatorChat(CHAT.replace(",\"chat_id\":\"chat-0123456789abcdef\"", "")), "chat_id"),
+                Arguments.of("a chat without its turn id",
+                        operatorChat(CHAT.replace(",\"turn_id\":\"t-0001\"", "")), "turn_id"),
+                Arguments.of("a chat id outside its grammar",
+                        operatorChat(CHAT.replace("chat-0123456789abcdef", "chat-1")), "chat_id"),
+                Arguments.of("a turn id outside its grammar",
+                        operatorChat(CHAT.replace("t-0001", "turn-1")), "turn_id"),
+                Arguments.of("a chat id that is a boolean",
+                        operatorChat(CHAT.replace("\"chat-0123456789abcdef\"", "true")), "chat_id"),
+                Arguments.of("a turn id that is null",
+                        operatorChat(CHAT.replace("\"t-0001\"", "null")), "turn_id"),
+                Arguments.of("a member the chat does not declare",
+                        operatorChat(CHAT.replace("}", ",\"kind\":\"chat\"}")), "kind"),
+                Arguments.of("a chat that is a boolean", operatorChat("true"), "chat"),
                 Arguments.of("a record of the task without its trigger",
                         document(MEMBERS.replace("\"trigger\":" + TRIGGER + ",\"decided_by\"",
                                 "\"trigger\":null,\"decided_by\"")),
@@ -345,6 +376,41 @@ class ReplanRecordTest {
                     .withReplans(List.of(task, fallback, lostTask, operator));
 
             assertEquals(2, plan.chargedReplans(), "the task and the lost task are charged");
+        }
+
+        @Test
+        @DisplayName("an operator's record round-trips the chat and the turn of the accepted proposal")
+        void chatRoundTripsItsChatAndTurn() {
+            var status = read(document(OPERATOR_MEMBERS));
+            var chat = status.replan("RP-1").orElseThrow().chat();
+
+            assertAll(
+                    () -> assertEquals(ChatOrigin.of("chat-0123456789abcdef", "t-0001"),
+                            new ChatOrigin(chat.chatId(), chat.turnId()), "the chat names the chat and the turn"),
+                    () -> assertEquals("qt-0123456789abcdef", chat.queueTaskId(), "the chat names its task"),
+                    () -> assertEquals(document(OPERATOR_MEMBERS), written(status),
+                            "the operator's record should round-trip"));
+        }
+
+        @Test
+        @DisplayName("the chat's members are the schema's in order, and the schema requires every one")
+        void chatMembersAreTheSchemas() {
+            var chat = SchemaParity.member(SchemaParity.load(STORE + "replan-record.schema.json"), "chat");
+            var schema = SchemaValidation.compile(SchemaResource.text(STORE + "replan-record.schema.json"));
+
+            assertAll(
+                    () -> assertEquals(ReplanCodec.CHAT_MEMBERS, SchemaParity.properties(chat),
+                            "the chat members are the file's in order"),
+                    () -> assertEquals(ReplanCodec.CHAT_MEMBERS, SchemaParity.required(chat),
+                            "every chat member is required"),
+                    () -> assertEquals(List.of(), SchemaValidation.validate(schema, OPERATOR_RECORD),
+                            "the operator's record matches its schema"),
+                    () -> assertFalse(SchemaValidation.validate(schema,
+                                    OPERATOR_RECORD.replace(",\"turn_id\":\"t-0001\"", "")).isEmpty(),
+                            "a chat without a turn violates the schema"),
+                    () -> assertFalse(SchemaValidation.validate(schema,
+                                    OPERATOR_RECORD.replace("\"chat-0123456789abcdef\"", "true")).isEmpty(),
+                            "a boolean chat id violates the schema"));
         }
 
         @Test

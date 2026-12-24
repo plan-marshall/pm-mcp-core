@@ -309,7 +309,13 @@ public final class PendingEntryCreation {
 
     private static String reference(Source source) {
         return "- `%s` (%s) — %s, from %s".formatted(source.sourceId(), source.kind().wireName(),
-                source.reference(), source.origin());
+                source.reference(), origin(source));
+    }
+
+    private static String origin(Source source) {
+        var chat = source.chatOrigin();
+        return chat == null ? source.origin()
+                : "%s %s, turn %s".formatted(source.origin(), chat.chatId().value(), chat.turnId().value());
     }
 
     /**

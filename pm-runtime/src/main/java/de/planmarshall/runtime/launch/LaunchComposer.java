@@ -297,7 +297,9 @@ public final class LaunchComposer {
                         + request.block().mcpConfig().path());
             }
             writeFile(path, json + "\n");
-            return new McpComposition(path, null, relayNode);
+            // The file configures the relay once; the inline document of a FILE delivery names no relay, so the job
+            // token never reaches the argument vector (ADR runtime-launch/017).
+            return new McpComposition(path, null, null);
         }
         return new McpComposition(null, json, relayNode);
     }

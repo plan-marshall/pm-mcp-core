@@ -305,7 +305,7 @@ class PendingEntryRecordsSweepTest {
         var manifest = new SourceManifest(1, List.of(new SourceManifest.Source(sourceId,
                 SourceManifest.Kind.DESCRIPTION, "the operator", "operator", SourceManifest.Trust.TRUSTED,
                 List.of(new SourceManifest.SourceFile("description.md", content.length, StoreDigest.of(content).sha256())),
-                now, null, null)));
+                now, null, null, null)));
         create(entry(residue, now));
         inWorkspace(transaction -> store.replaceSources(transaction, residue, manifest));
         Files.write(store.sourcesDirectory(residue).resolve("description.md"), content);

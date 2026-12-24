@@ -506,8 +506,8 @@ class DecisionAnswerEndpointTest {
                 () -> assertEquals("chat-0123456789abcdef",
                         log().read().current(SET).orElseThrow().answer().chat().chatId(),
                         "the answered line should name its chat"),
-                () -> assertTrue(decisionLog().read().records().getFirst().decider().afterChat(),
-                        "the decision line carries the after_chat flag"));
+                () -> assertEquals(chat, decisionLog().read().records().getFirst().decider().afterChat(),
+                        "the decision line names the chat and the turn"));
     }
 
     @Test
@@ -678,8 +678,8 @@ class DecisionAnswerEndpointTest {
                         records.getFirst().decider().answer(), "the decider names how it was answered"),
                 () -> assertEquals(expectedChoice(kind), records.getFirst().choice(),
                         "the choice repeats the answered choice"),
-                () -> assertFalse(records.getFirst().decider().afterChat(),
-                        "the after-chat flag is the request's"),
+                () -> assertNull(records.getFirst().decider().afterChat(),
+                        "an answer no chat led to names no chat"),
                 () -> assertNull(records.getFirst().follows(),
                         "no adjudication is followed"),
                 () -> assertEquals("D-0001", log().read().current(SET).orElseThrow().decisionId(),
@@ -733,7 +733,7 @@ class DecisionAnswerEndpointTest {
                     .decisionPoint("question.answer").stateId("decision.record")
                     .subject(new Subject(SubjectKind.QUESTION, "Q-009")).decisionKind(DecisionKind.APPROACH)
                     .decider(Decider.builder().kind(DeciderKind.OPERATOR).channel(DecisionRecord.Channel.CLI)
-                            .answer(DecisionRecord.AnswerKind.CHOSEN).afterChat(false).build())
+                            .answer(DecisionRecord.AnswerKind.CHOSEN).build())
                     .evidence(new Evidence(null, List.of())).options(null).confidence(null).measurements(List.of())
                     .choice(choice).reason(null).rationale(null).headSha(null).follows(null).at(DecisionStore.AT)
                     .build();

@@ -31,6 +31,7 @@ import de.planmarshall.core.spi.ProviderReadPort;
 import de.planmarshall.core.spi.ProviderReadResult;
 import de.planmarshall.core.spi.PullRequestView;
 import de.planmarshall.core.spi.SourceUrl;
+import de.planmarshall.core.store.ChatOrigin;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonFrontMatter;
@@ -119,34 +120,6 @@ public class StartSources {
     private static final String URL_NAMES_NO = "the URL names no ";
     private static final String ISSUE_WORD = "issue";
     private static final String PULL_REQUEST_WORD = "pull request";
-
-    /**
-     * The chat origin of a description proposed by a chat.
-     *
-     * @param chatId the chat's id
-     * @param turnId the turn's id
-     * @since 0.1
-     */
-    public record ChatOrigin(String chatId, String turnId) {
-
-        /**
-         * @throws NullPointerException if a component is {@code null}
-         */
-        public ChatOrigin {
-            Objects.requireNonNull(chatId, "chatId");
-            Objects.requireNonNull(turnId, "turnId");
-        }
-
-        /** @return the origin record as a JSON object */
-        public String json() {
-            return "{\"kind\":\"chat\",\"chat_id\":\"%s\",\"turn_id\":\"%s\"}".formatted(escape(chatId),
-                    escape(turnId));
-        }
-
-        private static String escape(String value) {
-            return StartSources.escape(value);
-        }
-    }
 
     /**
      * The outcome of storing a source.
@@ -422,7 +395,7 @@ public class StartSources {
         var sourceId = nextSourceId(manifest, "description_" + index);
         var bytes = text.getBytes(StandardCharsets.UTF_8);
         var source = Source.builder().sourceId(sourceId).kind(Kind.DESCRIPTION).reference(fileName)
-                .origin(origin == null ? "operator" : origin.json()).trust(Trust.TRUSTED)
+                .origin(origin == null ? "operator" : ChatOrigin.KIND).chatOrigin(origin).trust(Trust.TRUSTED)
                 .files(List.of(file(bytes, fileName))).addedAt(now).build();
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);

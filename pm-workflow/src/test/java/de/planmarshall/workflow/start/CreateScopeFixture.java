@@ -284,11 +284,11 @@ final class CreateScopeFixture {
         var content = description.getBytes(UTF_8);
         var manifest = new SourceManifest(1, List.of(new SourceManifest.Source(
                 "source_" + CoreGenerators.lowerCaseWords(3, 12).next(), SourceManifest.Kind.DESCRIPTION,
-                Generators.letterStrings(5, 20).next(), CoreGenerators.lowerCaseWords(3, 12).next(),
+                Generators.letterStrings(5, 20).next(), "from-" + CoreGenerators.lowerCaseWords(3, 12).next(),
                 SourceManifest.Trust.TRUSTED,
                 List.of(new SourceManifest.SourceFile(DESCRIPTION_FILE, content.length,
                         StoreDigest.of(content).sha256())),
-                now, null, null)));
+                now, null, null, null)));
         // The bootstrap state is a state id of the start process and its facts and options are empty JSON objects.
         var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
                 .fromEpic(fromEpic).createdAt(now).updatedAt(now)

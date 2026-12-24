@@ -39,10 +39,15 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
  * disposition's rewritten rules is {@link #RULES_MAX_LENGTH} (400), distinct from the register item's 512.
  * <p>
  * The draft is also the read-back guard: {@link #propose(String, Disposition)} holds a model's proposed change as a
- * value without changing the draft, {@link #accept(ProposedChange, Instant)} writes it as the item's disposition, and
- * {@link #discard(ProposedChange)} and {@link #instructAgain(ProposedChange)} leave the draft unchanged.
- * {@link #acceptRemaining(List, Instant)} accepts the planning proposals of the remaining undecided items in one act
- * that must list exactly them with the proposal shown to the operator.
+ * value without changing the draft, {@link #accept(ProposedChange, String, ChatOrigin, Instant)} writes it as the
+ * item's disposition, and {@link #discard(ProposedChange)} and {@link #instructAgain(ProposedChange)} leave the draft
+ * unchanged. {@link #acceptRemaining(List, Map, Instant)} accepts the planning proposals of the remaining undecided
+ * items in one act that must list exactly them with the proposal shown to the operator.
+ * <p>
+ * Every decided item carries its own reviewed version, {@link Item#reviewedVersion()}: the version
+ * ({@link EpicRegisterItemCodec#version(EpicRegisterItem)}) of the register record the disposition was taken against. A later disposition of another item never changes it, so the
+ * commit compares each register item with the version its own disposition reviewed. A disposition the operator accepted
+ * in a chat carries the chat and the turn as {@link Item#origin()} (PM-WF-24).
  *
  * @param formatVersion the format version of the document; 1
  * @param register      the register under review
@@ -58,6 +63,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
 
     private static final String MEMBER_ITEM_ID = "itemId";
     private static final String MEMBER_CHANGE = "change";
+    private static final String MEMBER_REVIEWED_VERSION = "reviewedVersion";
     private static final String MEMBER_REASON = "reason";
     private static final String MEMBER_STATEMENT = "statement";
     private static final String MEMBER_RULES = "rules";
@@ -93,6 +99,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
 
     /** The grammar of an item id, the register item's pattern. */
     static final Pattern ITEM_ID = EpicRegisterItem.ITEM_ID;
+    private static final Pattern REVIEWED_VERSION = Pattern.compile("sha256:[0-9a-f]{64}");
 
     /** The grammar of a plan id, the queue row's pattern. */
     static final Pattern PLAN_ID = EpicQueueRow.PLAN_ID;
@@ -148,7 +155,8 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
      */
     public ReviewDraft withProposal(String itemId, Proposal proposal, Instant at) {
         Objects.requireNonNull(proposal, "proposal");
-        return replace(itemId, at, current -> new Item(current.itemId(), proposal, current.disposition()));
+        return replace(itemId, at, current -> new Item(current.itemId(), proposal, current.disposition(),
+                current.reviewedVersion(), current.origin()));
     }
 
     /**
@@ -156,13 +164,19 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
      *
      * @param itemId      the item
      * @param disposition the disposition
+     * @param reviewedVersion the version of the register record the disposition was taken against
+     * @param origin      the chat and the turn of the proposal the operator accepted, or {@code null} for a
+     *                    disposition no chat led to
      * @param at          the instant of the write
      * @return the changed draft
      * @throws IllegalArgumentException if the draft holds no such item
      */
-    public ReviewDraft withDisposition(String itemId, Disposition disposition, Instant at) {
+    public ReviewDraft withDisposition(String itemId, Disposition disposition, String reviewedVersion,
+            @Nullable ChatOrigin origin, Instant at) {
         Objects.requireNonNull(disposition, "disposition");
-        return replace(itemId, at, current -> new Item(current.itemId(), current.proposal(), disposition));
+        Objects.requireNonNull(reviewedVersion, MEMBER_REVIEWED_VERSION);
+        return replace(itemId, at, current -> new Item(current.itemId(), current.proposal(), disposition, reviewedVersion,
+                origin));
     }
 
     /**
@@ -182,19 +196,22 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     /**
      * The operator's accept of a model's proposed change: the item's disposition becomes the proposed one.
      *
-     * @param change the pending change
-     * @param at     the instant of the write
+     * @param change     the pending change
+     * @param reviewedVersion the version of the register record the change was read back against
+     * @param origin     the chat and the turn of the proposal, or {@code null} for a change no chat led to
+     * @param at         the instant of the write
      * @return the changed draft
      * @throws IllegalArgumentException if the item is unknown or its disposition changed since the proposal
      */
-    public ReviewDraft accept(ProposedChange change, Instant at) {
+    public ReviewDraft accept(ProposedChange change, String reviewedVersion, @Nullable ChatOrigin origin, Instant at) {
         Objects.requireNonNull(change, MEMBER_CHANGE);
+        Objects.requireNonNull(reviewedVersion, MEMBER_REVIEWED_VERSION);
         var current = requireItem(change.itemId());
         if (!Objects.equals(current.disposition(), change.previous())) {
             throw new IllegalArgumentException("The disposition changed since the proposal: " + change.itemId());
         }
         return replace(change.itemId(), at,
-                item -> new Item(item.itemId(), item.proposal(), change.proposed()));
+                item -> new Item(item.itemId(), item.proposal(), change.proposed(), reviewedVersion, origin));
     }
 
     /**
@@ -231,13 +248,16 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
      * a proposal that changed since it was shown is refused rather than silently accepted.
      *
      * @param confirmed the items shown to the operator, with their proposals, exactly the remaining undecided items
+     * @param reviewed  per confirmed item id, the version of the register record shown to the operator
      * @param at        the instant of the write
      * @return the changed draft
      * @throws IllegalArgumentException if the list does not name exactly the remaining proposals, a shown proposal
-     *                                  differs from the draft's, or one is a promote or move_to_watches proposal
+     *                                  differs from the draft's, one is a promote or move_to_watches proposal, or a
+     *                                  confirmed item has no reviewed version
      */
-    public ReviewDraft acceptRemaining(List<Item> confirmed, Instant at) {
+    public ReviewDraft acceptRemaining(List<Item> confirmed, Map<String, String> reviewed, Instant at) {
         Objects.requireNonNull(confirmed, "confirmed");
+        Objects.requireNonNull(reviewed, "reviewed");
         Objects.requireNonNull(at, "at");
         var remaining = remainingUndecided();
         if (remaining.isEmpty()) {
@@ -246,9 +266,15 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         requireConfirmedItems(confirmed, remaining);
         var changed = new ArrayList<Item>();
         for (var item : items) {
-            changed.add(remaining.containsKey(item.itemId())
-                    ? new Item(item.itemId(), item.proposal(), fromProposal(item.proposal()))
-                    : item);
+            if (!remaining.containsKey(item.itemId())) {
+                changed.add(item);
+                continue;
+            }
+            var reviewedVersion = reviewed.get(item.itemId());
+            if (reviewedVersion == null) {
+                throw new IllegalArgumentException("The confirmed item has no reviewed version: " + item.itemId());
+            }
+            changed.add(new Item(item.itemId(), item.proposal(), fromProposal(item.proposal()), reviewedVersion, null));
         }
         return new ReviewDraft(formatVersion, register, changed, at);
     }
@@ -340,24 +366,52 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     }
 
     /**
-     * One reviewed item: its id, the planning role's proposal when made and the operator's disposition while decided.
+     * One reviewed item: its id, the planning role's proposal when made and the operator's disposition while decided,
+     * with the version of the register item the disposition was taken against and, where the operator accepted it in a
+     * chat, the chat and the turn.
      *
      * @param itemId      the register item's id
      * @param proposal    the planning role's proposal, or {@code null} until made
      * @param disposition the operator's disposition, or {@code null} while undecided
+     * @param reviewedVersion the item's own reviewed version, the version of the register record the disposition
+     *                    was taken against ({@code sha256:} and 64 hex digits); set exactly while the item is decided
+     * @param origin      the chat and the turn of the proposal the operator accepted (PM-WF-24); {@code null} for a
+     *                    disposition no chat led to and while undecided
      * @since 0.1
      */
-    public record Item(String itemId, @Nullable Proposal proposal, @Nullable Disposition disposition) {
+    @Builder
+    public record Item(String itemId, @Nullable Proposal proposal, @Nullable Disposition disposition,
+    @Nullable String reviewedVersion, @Nullable ChatOrigin origin) {
 
         /**
          * @throws NullPointerException     if the item id is {@code null}
-         * @throws IllegalArgumentException if the item id is outside its grammar
+         * @throws IllegalArgumentException if the item id is outside its grammar, the reviewed version is not set
+         *                                  exactly while the item is decided, or an undecided item carries an origin
          */
         public Item {
             Objects.requireNonNull(itemId, MEMBER_ITEM_ID);
             if (!ITEM_ID.matcher(itemId).matches()) {
                 throw new IllegalArgumentException("'item_id' is not an item id: " + itemId);
             }
+            if ((disposition != null) != (reviewedVersion != null)) {
+                throw new IllegalArgumentException(
+                        "'reviewed_version' is set exactly while the item has a disposition: " + itemId);
+            }
+            if (reviewedVersion != null && !REVIEWED_VERSION.matcher(reviewedVersion).matches()) {
+                throw new IllegalArgumentException("'reviewed_version' is not a record version: " + itemId);
+            }
+            if (disposition == null && origin != null) {
+                throw new IllegalArgumentException("an undecided item carries no 'origin': " + itemId);
+            }
+        }
+
+        /**
+         * @param itemId   the register item's id
+         * @param proposal the planning role's proposal, or {@code null} until made
+         * @return the item while the operator has not decided it
+         */
+        public static Item undecided(String itemId, @Nullable Proposal proposal) {
+            return new Item(itemId, proposal, null, null, null);
         }
     }
 

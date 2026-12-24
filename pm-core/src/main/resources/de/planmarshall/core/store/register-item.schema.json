@@ -34,6 +34,17 @@
       }
     },
     "promoted_to": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "promoted only: the plan_id of the row the item became." },
+    "disposition_origin": {
+      "type": "object",
+      "description": "Set on the record a disposition wrote that the operator accepted in the epic's chat (State Catalogue, Origin), carried from the review draft by review.commit: the chat and the turn of the accepted proposal. It never replaces origin, which says what opened the item; absent on a record no chat led to.",
+      "required": ["kind", "chat_id", "turn_id"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "chat" },
+        "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}(?![\\s\\S])" },
+        "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32 }
+      }
+    },
     "opened_at": { "type": "string", "format": "date-time" },
     "updated_at": { "type": "string", "format": "date-time" }
   }

@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -63,6 +65,7 @@ import de.planmarshall.core.store.EpicRegisterItem.Register;
 import de.planmarshall.core.store.EpicRegisterItem.State;
 import de.planmarshall.core.store.EpicRegisterItem.Trigger;
 import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
+import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.EpicRegisterStore;
 import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.store.JournalScope;
@@ -73,6 +76,7 @@ import de.planmarshall.core.store.ReviewDraft.DraftedRow;
 import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraft.Proposal;
 import de.planmarshall.core.store.ReviewDraftStore;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.ReviewCommit.CommitCrash;
 import de.planmarshall.workflow.epic.ReviewCommit.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
@@ -208,8 +212,14 @@ class ReviewCommitTest {
                 .items(List.of(items)).updatedAt(at).build();
     }
 
-    private static Item decided(String itemId, Disposition disposition) {
-        return new Item(itemId, new Proposal(ReviewDraft.Proposal.Kind.KEEP, text(5, 50)), disposition);
+    private Item decided(String itemId, Disposition disposition) {
+        var reviewed = registerStore.item(itemId).orElseGet(() -> CoreGenerators.epicRegisterItems().next());
+        return decided(itemId, reviewed, disposition);
+    }
+
+    private Item decided(String itemId, EpicRegisterItem reviewed, Disposition disposition) {
+        return new Item(itemId, new Proposal(ReviewDraft.Proposal.Kind.KEEP, text(5, 50)), disposition,
+                EpicRegisterItemCodec.version(reviewed), null);
     }
 
     @Test
@@ -284,8 +294,9 @@ class ReviewCommitTest {
         var crashKeep = crashed.openFinding(keepText);
         var crashPromote = crashed.openFinding(promoteText);
         var draft = draft(
-                decided(cleanKeep.itemId(), Disposition.keep()),
-                decided(cleanPromote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+                decided(cleanKeep.itemId(), cleanKeep, Disposition.keep()),
+                decided(cleanPromote.itemId(), cleanPromote,
+                        Disposition.promote(draftedRow(promotedPlan, FILE_A))));
         clean.drafts().write(draft);
         crashed.drafts().write(draft);
         new ReviewCommit(cleanLedger, cleanScope, clean.locks(), clean.audit(), clock)
@@ -434,8 +445,8 @@ class ReviewCommitTest {
     void proposalWithoutDispositionWritesNoRegisterRecord() throws Exception {
         var finding = openFinding(text(10, 60));
         var before = Files.readAllBytes(registerStore.store());
-        var draft = draft(new Item(finding.itemId(), new Proposal(ReviewDraft.Proposal.Kind.KEEP,
-                text(5, 50)), null));
+        var draft = draft(Item.undecided(finding.itemId(), new Proposal(ReviewDraft.Proposal.Kind.KEEP,
+                text(5, 50))));
         drafts.write(draft);
 
         new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
@@ -688,11 +699,25 @@ class ReviewCommitTest {
                 "a finding moved to watches after the draft is refused");
 
         assertAll("the moved finding refusal",
-                () -> assertTrue(refusal.getMessage().contains("reviewed register"),
-                        "the refusal names the reviewed register"),
+                () -> assertTrue(refusal.getMessage().contains("changed since"),
+                        "the refusal names the changed register item"),
                 () -> assertEquals(Register.WATCHES, registerStore.item(finding.itemId()).orElseThrow().register(),
                         "the item stays a watch"),
                 () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("an item reviewed in another register than the draft's is refused")
+    void itemOfAnotherRegisterIsRefused() {
+        var watch = openWatch(planId("plan-watched"));
+        var draft = draft(decided(watch.itemId(), Disposition.keep()));
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "an item of another register is refused");
+
+        assertTrue(refusal.getMessage().contains("reviewed register"), "the refusal names the reviewed register");
     }
 
     @Test
@@ -813,6 +838,255 @@ class ReviewCommitTest {
                 () -> assertEquals(State.PROMOTED, registerStore.item(promote.itemId()).orElseThrow().state(),
                         "the item is promoted after the resume"),
                 () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the resume"));
+    }
+
+    @Test
+    @DisplayName("an edit of one item is refused although another item's disposition was saved later")
+    void laterDispositionOfAnotherItemNeverRefreshesAnItem() {
+        var edited = openFinding(text(10, 60));
+        var other = openFinding(text(10, 60));
+        var first = draft(decided(edited.itemId(), Disposition.edit(text(10, 60), RULES)),
+                Item.undecided(other.itemId(), null));
+        var newer = text(10, 60);
+        registers.edit(edited.itemId(), newer, RULES, at.plusSeconds(1), auditSink);
+        var draft = first.withDisposition(other.itemId(), Disposition.keep(),
+                EpicRegisterItemCodec.version(other), null,
+                at.plusSeconds(2));
+        drafts.write(draft);
+
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "the item edited after its review is refused");
+
+        assertAll("the per-item stale guard",
+                () -> assertTrue(refusal.getMessage().contains("changed since"),
+                        "the refusal names the changed register item"),
+                () -> assertEquals(newer, registerStore.item(edited.itemId()).orElseThrow().statement(),
+                        "the newer edit is not overwritten"),
+                () -> assertEquals(State.OPEN, registerStore.item(other.itemId()).orElseThrow().state(),
+                        "the other item is not written before refusal"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("an edit in the very instant of the reviewed record is refused")
+    void sameInstantEditIsRefused() {
+        var edited = openFinding(text(10, 60));
+        var draft = draft(decided(edited.itemId(), Disposition.edit(text(10, 60), RULES)));
+        var newer = text(10, 60);
+        registers.edit(edited.itemId(), newer, RULES, at, auditSink);
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "the same-instant edit is refused");
+
+        assertAll("the same-instant edit",
+                () -> assertTrue(refusal.getMessage().contains("changed since"),
+                        "the refusal names the changed register item"),
+                () -> assertEquals(newer, registerStore.item(edited.itemId()).orElseThrow().statement(),
+                        "the same-instant edit is not overwritten"));
+    }
+
+    @Test
+    @DisplayName("a crash after the queue row leaves the item unpromoted and the commit resumes it")
+    void crashAfterTheQueueRowResumesThePromotion() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        drafts.write(draft);
+        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+            if (step == Step.QUEUE_ROW) {
+                throw new CommitCrash(step);
+            }
+        });
+
+        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        var rowAfterCrash = queue.read(promotedPlan);
+        var stateAfterCrash = registerStore.item(promote.itemId()).orElseThrow().state();
+        var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+        var findings = resumed.promotionFindings(draft, view);
+        resumed.commit(draft, view);
+
+        assertAll("the row-first crash window",
+                () -> assertTrue(rowAfterCrash.isPresent(), "the row is written before the crash"),
+                () -> assertEquals(State.OPEN, stateAfterCrash, "the register is not promoted before the row"),
+                () -> assertEquals(List.of(), findings, "the commit's own row is no finding on the resume"),
+                () -> assertEquals(State.PROMOTED, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the resume promotes the register item"),
+                () -> assertEquals(promotedPlan, registerStore.item(promote.itemId()).orElseThrow().promotedTo(),
+                        "the promoted item names its row"),
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the resume"));
+    }
+
+    private ReviewCommit crashingAfterTheRow() {
+        return new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+            if (step == Step.QUEUE_ROW) {
+                throw new CommitCrash(step);
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("a disposition of another item after the crash leaves the promotion its own row")
+    void unrelatedDraftEditKeepsThePromotionsRow() {
+        var promote = openFinding(text(10, 60));
+        var other = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))),
+                Item.undecided(other.itemId(), null));
+        drafts.write(draft);
+        var crashing = crashingAfterTheRow();
+        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        var later = draft.withDisposition(other.itemId(), Disposition.drop(text(5, 50)),
+                EpicRegisterItemCodec.version(other), null, at.plusSeconds(1));
+        drafts.write(later);
+        var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var findings = resumed.promotionFindings(later, view);
+        resumed.commit(later, view);
+
+        assertAll("the resume after an unrelated draft write",
+                () -> assertEquals(List.of(), findings, "the promotion's own row is no finding"),
+                () -> assertEquals(State.PROMOTED, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the resume promotes the register item"),
+                () -> assertEquals(State.DROPPED, registerStore.item(other.itemId()).orElseThrow().state(),
+                        "the later disposition is applied"),
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the resume"));
+    }
+
+    @Test
+    @DisplayName("a row retired after the crash is not the promotion's any more")
+    void retiredRowIsNotResumed() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        drafts.write(draft);
+        var crashing = crashingAfterTheRow();
+        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        queue.replace(queue.read(promotedPlan).orElseThrow().withStatus(EpicQueueRow.Status.RETIRED, at));
+        var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> resumed.commit(draft, view),
+                "a retired row is not promoted to");
+
+        assertAll("the retired row",
+                () -> assertTrue(refusal.getMessage().contains(ReviewCommit.NOT_READY),
+                        "the commit answers the not-ready refusal"),
+                () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the register item is not promoted"));
+    }
+
+    @Test
+    @DisplayName("a promotion taken again with another chat origin never adopts the earlier row")
+    void promotionWithAnotherOriginNeverAdoptsTheRow() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var drafted = Disposition.promote(draftedRow(promotedPlan, FILE_A));
+        var version = EpicRegisterItemCodec.version(promote);
+        var draft = draft(new Item(promote.itemId(), null, drafted, version, CoreGenerators.chatOrigins().next()));
+        drafts.write(draft);
+        var crashing = crashingAfterTheRow();
+        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        var again = draft(new Item(promote.itemId(), null, drafted, version, CoreGenerators.chatOrigins().next()));
+        drafts.write(again);
+        var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> resumed.commit(again, view),
+                "a row of another origin is not adopted");
+
+        assertAll("the row of another chat origin",
+                () -> assertTrue(refusal.getMessage().contains(ReviewCommit.NOT_READY),
+                        "the commit answers the not-ready refusal"),
+                () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the register item is not promoted"));
+    }
+
+    @Test
+    @DisplayName("a plan id whose ordinal PLAN-<id> exceeds 64 characters is a finding, never an exception")
+    void planIdWhoseOrdinalIsTooLongIsAFinding() {
+        var finding = openFinding(text(10, 60));
+        // 60 characters: the longest plan id is 64, and the ordinal bound of the queue row schema is 64.
+        var longPlan = "p" + Generators.letterStrings(58, 58).next().toLowerCase(Locale.ROOT) + "z";
+        var draft = draft(decided(finding.itemId(), Disposition.promote(draftedRow(longPlan, FILE_A))));
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var findings = commit.promotionFindings(draft, view);
+        var offered = commit.doneOffered(draft, view);
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "the commit answers the not-ready refusal");
+
+        assertAll("the ordinal bound",
+                () -> assertTrue(findings.stream().anyMatch(item -> "ordinal_too_long".equals(item.cause())),
+                        "the finding names the ordinal bound"),
+                () -> assertFalse(offered, "done is not offered for the long plan id"),
+                () -> assertTrue(refusal.getMessage().startsWith(ReviewCommit.NOT_READY),
+                        "the refusal is the documented not-ready one"),
+                () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
+                        "the item stays open after the refusal"));
+    }
+
+    @Test
+    @DisplayName("a row of the plan id another writer staged is a finding, even with the drafted members")
+    void anotherWritersRowIsNeverAdopted() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var drafted = draftedRow(promotedPlan, FILE_A);
+        queue.create(position -> EpicQueueRow.builder().formatVersion(EpicQueueRow.FORMAT_VERSION)
+                .planId(promotedPlan).ordinal("PLAN-" + promotedPlan).position(position)
+                .workstreamId(drafted.workstreamId()).status(Status.STAGED).prerequisites(drafted.prerequisites())
+                .declaredSurface(drafted.declaredSurface()).specSection(drafted.specSection())
+                .doneWhen(drafted.doneWhen()).stagedAt(at).updatedAt(at).build());
+        var draft = draft(decided(promote.itemId(), Disposition.promote(drafted)));
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var findings = commit.promotionFindings(draft, view);
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "the commit refuses the foreign row");
+
+        // The refusal reason codes are contract data.
+        assertAll("the foreign row",
+                () -> assertTrue(findings.stream().anyMatch(item -> "duplicate_plan_id".equals(item.cause())),
+                        "the finding names the duplicate plan id"),
+                () -> assertTrue(refusal.getMessage().startsWith(ReviewCommit.NOT_READY),
+                        "the refusal is the documented not-ready one"),
+                () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the item is not promoted onto foreign work"));
+    }
+
+    @Test
+    @DisplayName("a disposition accepted in a chat carries the chat and turn to the register and the row")
+    void chatOriginIsCarriedToTheRegisterAndTheRow() {
+        var kept = openFinding(text(10, 60));
+        var promoted = openFinding(text(10, 60));
+        var plain = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var keptOrigin = CoreGenerators.chatOrigins().next();
+        var promotedOrigin = CoreGenerators.chatOrigins().next();
+        var draft = draft(
+                new Item(kept.itemId(), null, Disposition.keep(), EpicRegisterItemCodec.version(kept), keptOrigin),
+                new Item(promoted.itemId(), null, Disposition.promote(draftedRow(promotedPlan, FILE_A)),
+                        EpicRegisterItemCodec.version(promoted), promotedOrigin),
+                decided(plain.itemId(), Disposition.drop(text(5, 50))));
+        drafts.write(draft);
+
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
+
+        assertAll("the origin of each written record",
+                () -> assertEquals(keptOrigin, registerStore.item(kept.itemId()).orElseThrow().dispositionOrigin(),
+                        "the kept item names its chat and turn"),
+                () -> assertEquals(promotedOrigin,
+                        registerStore.item(promoted.itemId()).orElseThrow().dispositionOrigin(),
+                        "the promoted item names its chat and turn"),
+                () -> assertEquals(promotedOrigin, queue.read(promotedPlan).orElseThrow().origin(),
+                        "the staged row names the chat and turn"),
+                () -> assertEquals(kept.origin(), registerStore.item(kept.itemId()).orElseThrow().origin(),
+                        "what opened the item is not replaced"),
+                () -> assertNull(registerStore.item(plain.itemId()).orElseThrow().dispositionOrigin(),
+                        "a disposition without a chat carries none"));
     }
 
     private EpicQueueRow row(String planId, String path) {

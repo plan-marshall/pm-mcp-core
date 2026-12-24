@@ -17,6 +17,9 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.ChatId;
+import de.planmarshall.core.id.TurnId;
+
 /**
  * One entry of {@code replans[]} in a plan's status document (PM-WF-17, PM-WF-24): the record of one judged
  * re-planning trigger, or of one revision the operator accepted in a chat with the planning role.
@@ -355,17 +358,22 @@ List<String> newTaskIds, List<String> followUpIds, @Nullable Prerequisite prereq
     }
 
     /**
-     * The origin of a revision the operator accepted in a chat (PM-WF-24).
+     * The origin of a revision the operator accepted in a chat (PM-WF-24): the chat's task, the operator's channel
+     * and device, and the chat and the turn of the accepted proposal.
      *
      * @param queueTaskId the chat task whose proposal was accepted, {@code qt-} and 16 hex digits
      * @param channel     the operator's channel
      * @param deviceId    the paired device of a web operator, {@code dev-} and 12 hex digits; {@code null} otherwise
+     * @param chatId      the chat the revision was proposed in
+     * @param turnId      the turn of the accepted proposal
      * @since 0.1
      */
-    public record Chat(String queueTaskId, Channel channel, @Nullable String deviceId) {
+    @Builder
+    public record Chat(String queueTaskId, Channel channel, @Nullable String deviceId, ChatId chatId,
+    TurnId turnId) {
 
         /**
-         * @throws NullPointerException     if the task or the channel is {@code null}
+         * @throws NullPointerException     if the task, the channel, the chat or the turn is {@code null}
          * @throws IllegalArgumentException if an identifier lies outside its grammar
          */
         public Chat {
@@ -374,6 +382,8 @@ List<String> newTaskIds, List<String> followUpIds, @Nullable Prerequisite prereq
             if (deviceId != null) {
                 requireMatch(DEVICE_ID, deviceId, "chat.device_id");
             }
+            Objects.requireNonNull(chatId, "chatId");
+            Objects.requireNonNull(turnId, "turnId");
         }
 
         /**

@@ -151,7 +151,7 @@ class PendingEntryStoreTest {
                 CoreGenerators.lowerCaseWords(3, 12).next(), "operator", Trust.TRUSTED,
                 List.of(new SourceFile(CoreGenerators.lowerCaseWords(3, 12).next() + "-" + sourceFiles++ + ".md",
                         content.length(), digest)),
-                createdAt, null, null);
+                createdAt, null, null, null);
     }
 
     /** Runs the work in a workspace transaction of its own and commits it. */

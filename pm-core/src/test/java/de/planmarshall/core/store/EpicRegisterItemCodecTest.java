@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -91,6 +92,33 @@ class EpicRegisterItemCodecTest {
                 () -> assertEquals(item, EpicRegisterItemCodec.read(FILE, first), "the item is the record written"),
                 () -> assertNull(item.trigger(), "a finding has no trigger"),
                 () -> assertNull(item.dropReason(), "an open item has no drop reason"));
+    }
+
+    @Test
+    @DisplayName("a record a chat's disposition wrote round-trips its disposition origin")
+    void dispositionOriginRoundTrips() {
+        // The origin's members and id forms are the wire format of the schema file.
+        var document = finding().replace("\"opened_at\":", "\"disposition_origin\":{\"kind\":\"chat\","
+                + "\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\"},\"opened_at\":");
+        var item = read(document);
+        var written = EpicRegisterItemCodec.write(item);
+        var otherKind = refused(document.replace("\"kind\":\"chat\"", "\"kind\":\"operator\""));
+        var explicitNull = refused(
+                finding().replace("\"opened_at\":", "\"disposition_origin\":null,\"opened_at\":"));
+
+        assertAll("the disposition origin",
+                () -> assertEquals(ChatOrigin.of("chat-0123456789abcdef", "t-0001"), item.dispositionOrigin(),
+                        "the origin names the chat and the turn"),
+                () -> assertEquals(item, EpicRegisterItemCodec.read(FILE, written), "the origin round-trips"),
+                () -> assertEquals(new Origin(OriginKind.OBSERVATION, null), item.origin(),
+                        "what opened the item is not replaced"),
+                () -> assertNull(finding(finding()).dispositionOrigin(), "a record without a chat has none"),
+                () -> assertFalse(new String(EpicRegisterItemCodec.write(finding(finding())), UTF_8)
+                        .contains("disposition_origin"), "a record without a chat writes none"),
+                () -> assertTrue(otherKind.getMessage().contains("disposition_origin.kind"),
+                        "another kind is refused by its member"),
+                () -> assertTrue(explicitNull.getMessage().contains("disposition_origin"),
+                        "an explicit null is refused"));
     }
 
     @Test

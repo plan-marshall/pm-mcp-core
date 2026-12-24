@@ -105,7 +105,7 @@ class ChangeMapFixtures {
         return QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId(questionId).revision(1)
                 .decisionId(decisionId)
                 .answer(QuestionRecord.Answer.builder().kind(QuestionRecord.AnswerKind.CHOSEN)
-                        .branchKeys(List.of(branchKeys)).afterChat(false).build())
+                        .branchKeys(List.of(branchKeys)).build())
                 .channel(QuestionChannel.CLI).at(at()).build();
     }
 

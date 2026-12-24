@@ -40,6 +40,7 @@ public final class EpicRegisterItemGenerator implements TypedGenerator<EpicRegis
                 .rules(List.of("PM-WF-15", "core-store"))
                 .origin(new Origin(OriginKind.OBSERVATION, null))
                 .state(State.OPEN)
+                .dispositionOrigin(new ChatOriginGenerator().next())
                 .openedAt(instant())
                 .updatedAt(instant())
                 .build();

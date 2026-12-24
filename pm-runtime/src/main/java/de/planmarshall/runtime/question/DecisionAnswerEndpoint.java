@@ -431,7 +431,7 @@ public final class DecisionAnswerEndpoint {
                 .answer(DecisionRecord.AnswerKind.fromWireName(answer.kind().wireName())
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "not an answer kind: " + answer.kind().wireName())))
-                .afterChat(request.afterChat());
+                .afterChat(request.chat());
         if (request.channel() == QuestionChannel.WEB) {
             decider.deviceId(request.deviceId());
         }

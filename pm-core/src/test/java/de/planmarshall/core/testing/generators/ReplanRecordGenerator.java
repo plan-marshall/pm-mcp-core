@@ -63,14 +63,20 @@ public final class ReplanRecordGenerator implements TypedGenerator<ReplanRecord>
                     .fallbackReason(Generators.enumValues(FallbackReason.class).next()).action(Action.HAND_BACK)
                     .outcome(Outcome.HAND_BACK).build();
             case OPERATOR -> replan
-                    .chat(new Chat(queueTaskId(), Chat.Channel.WEB,
-                            "dev-" + HexFormat.of().toHexDigits(Generators.longs().next()).substring(0, 12)))
+                    .chat(chat())
                     .action(Action.WAIT_FOR_PREREQUISITE).rationale(Generators.letterStrings(10, 80).next())
                     .prerequisite(Prerequisite.builder().kind(Prerequisite.Kind.PULL_REQUEST)
                             .ref(String.valueOf(Generators.integers(1, 9999).next())).waitStartedAt(recordedAt)
                             .deadlineAt(recordedAt.plusSeconds(Generators.integers(3600, 604800).next())).build())
                     .build();
         };
+    }
+
+    private static Chat chat() {
+        var origin = new ChatOriginGenerator().next();
+        return Chat.builder().queueTaskId(queueTaskId()).channel(Chat.Channel.WEB)
+                .deviceId("dev-" + HexFormat.of().toHexDigits(Generators.longs().next()).substring(0, 12))
+                .chatId(origin.chatId()).turnId(origin.turnId()).build();
     }
 
     private static String queueTaskId() {

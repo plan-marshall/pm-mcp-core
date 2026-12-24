@@ -12,7 +12,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["item_id", "proposal", "disposition"],
+        "required": ["item_id", "proposal", "disposition", "reviewed_version", "origin"],
         "additionalProperties": false,
         "properties": {
           "item_id": { "type": "string", "pattern": "^EI-[0-9]+$" },
@@ -103,8 +103,27 @@
                 "then": { "required": ["trigger"], "properties": { "reason": { "type": "null" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "null" }, "trigger": { "type": "object" } } }
               }
             ]
+          },
+          "reviewed_version": { "type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])", "description": "The item's own reviewed version: the SHA-256 of the register record its disposition was taken against, as written. Set exactly while the item has a disposition; a later disposition of another item never changes it, and the commit refuses an item whose register record has another version, also one edited in the same instant." },
+          "origin": {
+            "type": ["object", "null"],
+            "description": "Set for a disposition the operator accepted in the epic's chat (State Catalogue, Origin): the chat and the turn of the accepted proposal; null for a disposition no chat led to and while undecided.",
+            "required": ["kind", "chat_id", "turn_id"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "type": "string", "const": "chat" },
+              "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}(?![\\s\\S])" },
+              "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32 }
+            }
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "disposition": { "type": "null" } }, "required": ["disposition"] },
+            "then": { "properties": { "reviewed_version": { "type": "null" }, "origin": { "type": "null" } } },
+            "else": { "properties": { "reviewed_version": { "type": "string" } } }
+          }
+        ]
       }
     },
     "updated_at": { "type": "string", "format": "date-time" }

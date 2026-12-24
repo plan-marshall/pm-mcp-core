@@ -329,8 +329,8 @@ public final class RecutEvaluation {
             var updated = new EpicQueueRow(committed.formatVersion(), committed.planId(), committed.ordinal(),
                     committed.position(), committed.workstreamId(), committed.status(), committed.held(),
                     row.prerequisites(), row.declaredSurface(), committed.specSection(), committed.doneWhen(),
-                    committed.intake(), committed.followUp(), committed.disposition(), committed.stagedAt(),
-                    committed.startedAt(), now);
+                    committed.intake(), committed.followUp(), committed.disposition(), committed.origin(),
+                    committed.promotedFrom(), committed.stagedAt(), committed.startedAt(), now);
             queue.replace(updated);
             amended++;
         }

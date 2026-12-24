@@ -17,7 +17,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["plan_id", "replaces", "workstream_id", "prerequisites", "declared_surface", "spec_section", "done_when", "edited_by_operator"],
+        "required": ["plan_id", "replaces", "workstream_id", "prerequisites", "declared_surface", "spec_section", "done_when", "edited_by_operator", "origin"],
         "additionalProperties": false,
         "properties": {
           "plan_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "From the stage submit's plan_slug." },
@@ -27,7 +27,18 @@
           "declared_surface": { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/queue-row.json#/properties/declared_surface" },
           "spec_section": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$" },
           "done_when": { "type": "string", "minLength": 10, "maxLength": 300 },
-          "edited_by_operator": { "type": "boolean" }
+          "edited_by_operator": { "type": "boolean" },
+          "origin": {
+            "type": ["object", "null"],
+            "description": "Set for a row the operator accepted from a proposal of the epic's chat (State Catalogue, Origin): the chat and the turn of the accepted proposal; null for a row no chat led to. The decomposition's commit carries it to the committed queue row.",
+            "required": ["kind", "chat_id", "turn_id"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "type": "string", "const": "chat" },
+              "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}(?![\\s\\S])" },
+              "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32 }
+            }
+          }
         }
       }
     },

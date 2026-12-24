@@ -102,21 +102,26 @@ class ReviewDraftSchemaParityTest {
                 .build();
     }
 
+    private static String reviewed() {
+        return EpicRegisterItemCodec.version(CoreGenerators.epicRegisterItems().next());
+    }
+
     private static ReviewDraft draft() {
         var suffix = Generators.integers(1_000, 999_000).next();
         var rationale = text(5, 50);
         var items = List.of(
-                new Item("EI-" + suffix, new Proposal(Kind.KEEP, rationale), ReviewDraft.Disposition.keep()),
+                new Item("EI-" + suffix, new Proposal(Kind.KEEP, rationale), ReviewDraft.Disposition.keep(),
+                        reviewed(), CoreGenerators.chatOrigins().next()),
                 new Item("EI-" + (suffix + 1), new Proposal(Kind.DROP, rationale),
-                        ReviewDraft.Disposition.drop(text(5, 50))),
+                        ReviewDraft.Disposition.drop(text(5, 50)), reviewed(), null),
                 new Item("EI-" + (suffix + 2), new Proposal(Kind.PROMOTE, rationale),
-                        ReviewDraft.Disposition.promote(rowValue())),
+                        ReviewDraft.Disposition.promote(rowValue()), reviewed(), null),
                 new Item("EI-" + (suffix + 3), new Proposal(Kind.MOVE_TO_WATCHES, rationale),
-                        ReviewDraft.Disposition.edit(text(10, 60), List.of(text(1, 100)))),
+                        ReviewDraft.Disposition.edit(text(10, 60), List.of(text(1, 100))), reviewed(), null),
                 new Item("EI-" + (suffix + 4), new Proposal(Kind.KEEP, rationale),
                         ReviewDraft.Disposition.moveToWatches(
-                                new Trigger(TriggerKind.LANDING, "plan-" + suffix, List.of()))),
-                new Item("EI-" + (suffix + 5), new Proposal(Kind.KEEP, rationale), null));
+                                new Trigger(TriggerKind.LANDING, "plan-" + suffix, List.of())), reviewed(), null),
+                Item.undecided("EI-" + (suffix + 5), new Proposal(Kind.KEEP, rationale)));
         return ReviewDraft.builder()
                 .formatVersion(ReviewDraft.FORMAT_VERSION)
                 .register(Register.FINDINGS)
@@ -140,6 +145,14 @@ class ReviewDraftSchemaParityTest {
                         "the required members are the file's in order"),
                 () -> assertEquals(ReviewDraftCodec.ITEM_MEMBERS, SchemaParity.properties(item()),
                         "the item members are the file's in order"),
+                () -> assertEquals(ReviewDraftCodec.ITEM_MEMBERS, SchemaParity.required(item()),
+                        "every item member is required"),
+                () -> assertEquals(ChatOriginJson.MEMBERS,
+                        SchemaParity.properties(SchemaParity.object(SchemaParity.member(item(), "origin"))),
+                        "the origin members are the file's in order"),
+                () -> assertEquals(ChatOriginJson.MEMBERS,
+                        SchemaParity.required(SchemaParity.object(SchemaParity.member(item(), "origin"))),
+                        "every origin member is required"),
                 () -> assertEquals(ReviewDraftCodec.PROPOSAL_MEMBERS, SchemaParity.properties(proposal()),
                         "the proposal members are the file's in order"),
                 () -> assertEquals(ReviewDraftCodec.DISPOSITION_MEMBERS, SchemaParity.properties(disposition()),
@@ -361,13 +374,47 @@ class ReviewDraftSchemaParityTest {
     }
 
     private static List<String> violations(Schema validator, String register, String disposition) {
+        var reviewedVersion = "null".equals(disposition) ? "null" : "\"sha256:" + "0".repeat(64) + "\"";
+        return violations(validator, register, disposition, reviewedVersion, "null");
+    }
+
+    private static List<String> violations(Schema validator, String register, String disposition, String reviewedVersion,
+            String origin) {
         var suffix = Generators.integers(1_000, 999_000).next();
         var rationale = text(5, 50);
         var document = """
                 {"format_version":1,"register":"%s","items":[{"item_id":"EI-%d",\
-                "proposal":{"kind":"keep","rationale":"%s"},"disposition":%s}],\
-                "updated_at":"2026-12-16T09:00:00Z"}""".formatted(register, suffix, rationale, disposition);
+                "proposal":{"kind":"keep","rationale":"%s"},"disposition":%s,"reviewed_version":%s,"origin":%s}],\
+                "updated_at":"2026-12-16T09:00:00Z"}""".formatted(register, suffix, rationale, disposition,
+                reviewedVersion, origin);
         return SchemaValidation.validate(validator, document).stream().map(Object::toString).toList();
+    }
+
+    @Test
+    @DisplayName("the schema ties the reviewed version and the chat origin to the disposition")
+    void reviewedVersionAndOriginFollowTheDisposition() {
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+        // The members and id forms are the wire format of the schema file.
+        var keep = "{\"kind\":\"keep\"}";
+        var reviewed = "\"sha256:" + "0".repeat(64) + "\"";
+        var origin = "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\"}";
+
+        assertAll("the reviewed version and the origin",
+                () -> assertTrue(violations(validator, "findings", keep, reviewed, origin).isEmpty(),
+                        "a decided item with version and origin passes"),
+                () -> assertFalse(violations(validator, "findings", keep, "null", "null").isEmpty(),
+                        "a decided item without a version violates it"),
+                () -> assertFalse(violations(validator, "findings", "null", reviewed, "null").isEmpty(),
+                        "an undecided item with a version violates it"),
+                () -> assertFalse(violations(validator, "findings", "null", "null", origin).isEmpty(),
+                        "an undecided item with an origin violates it"),
+                () -> assertFalse(violations(validator, "findings", keep, reviewed, "true").isEmpty(),
+                        "a boolean origin violates the schema"),
+                () -> assertFalse(violations(validator, "findings", keep, reviewed,
+                        origin.replace("\"chat\"", "\"operator\"")).isEmpty(), "another origin kind violates it"),
+                () -> assertFalse(violations(validator, "findings", keep, reviewed,
+                                origin.replace(",\"turn_id\":\"t-0001\"", "")).isEmpty(),
+                        "an origin without a turn violates it"));
     }
 
     private static DraftedRow.DraftedRowBuilder rowCopy() {

@@ -23,9 +23,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * Every member is the member of the schema file {@code de/planmarshall/core/store/queue-row.schema.json} in that
  * file's order, with the bounds the file states; {@code EpicQueueRowSchemaParityTest} holds the record and the file
- * together. The members {@code intake}, {@code follow_up} and {@code disposition} are the only optional ones; a member
- * the file does not declare — {@code regrounded_at_sha}, {@code reground_verdict} and {@code origin} among them — is
- * refused by the closed schema and by the codec.
+ * together. The members {@code intake}, {@code follow_up}, {@code disposition}, {@code origin} and
+ * {@code promoted_from} are the only optional ones; a member the file does not declare — {@code regrounded_at_sha} and
+ * {@code reground_verdict} among them — is refused by the closed schema and by the codec.
  * <p>
  * The type carries no writer. A consumer changes a group of members through the copy method of that group
  * ({@link #withStatus(Status, Instant)}, {@link #withHeld(Held, Instant)}, {@link #withStaging(List, DeclaredSurface,
@@ -52,6 +52,10 @@ import org.jspecify.annotations.Nullable;
  * @param intake          the message that staged the row from another epic; {@code null} for a row of this epic
  * @param followUp        the re-planning that staged the row; {@code null} for a staged row of a plan
  * @param disposition     what the row's work left behind; {@code null} while it carries none
+ * @param origin          the chat and the turn of the proposal that staged the row (PM-WF-24); {@code null} for a row no
+ *                        chat led to
+ * @param promotedFrom    the register item and the review draft a review's commit promoted the row from; {@code null}
+ *                        for a row no review promoted
  * @param stagedAt        when the row was staged
  * @param startedAt       when the plan of the row was started; {@code null} before
  * @param updatedAt       the row's last write
@@ -61,14 +65,17 @@ import org.jspecify.annotations.Nullable;
 public record EpicQueueRow(int formatVersion, String planId, String ordinal, int position,
 @Nullable String workstreamId, Status status, @Nullable Held held, List<String> prerequisites,
 DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable Intake intake,
-@Nullable FollowUp followUp, @Nullable Disposition disposition, Instant stagedAt, @Nullable Instant startedAt,
-Instant updatedAt) {
+@Nullable FollowUp followUp, @Nullable Disposition disposition, @Nullable ChatOrigin origin,
+@Nullable PromotedFrom promotedFrom, Instant stagedAt, @Nullable Instant startedAt, Instant updatedAt) {
 
     /** The one format version of the queue-row document. */
     public static final int FORMAT_VERSION = 1;
 
     /** The grammar of the plan id, the schema file's pattern. */
     static final Pattern PLAN_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+
+    /** The greatest length of an {@code ordinal}, in characters. */
+    public static final int ORDINAL_MAX_LENGTH = 64;
 
     /** The grammar of a workstream id, the schema file's pattern. */
     static final Pattern WORKSTREAM_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$");
@@ -104,7 +111,7 @@ Instant updatedAt) {
         }
         Objects.requireNonNull(ordinal, "ordinal");
         var ordinalLength = ordinal.codePointCount(0, ordinal.length());
-        if (ordinalLength < 1 || ordinalLength > 64) {
+        if (ordinalLength < 1 || ordinalLength > ORDINAL_MAX_LENGTH) {
             throw new IllegalArgumentException("an 'ordinal' is 1 to 64 characters: " + ordinalLength);
         }
         if (workstreamId != null && !WORKSTREAM_ID.matcher(workstreamId).matches()) {
@@ -143,7 +150,8 @@ Instant updatedAt) {
      */
     public EpicQueueRow withStatus(Status newStatus, Instant updatedAt) {
         return new EpicQueueRow(formatVersion, planId, ordinal, position, workstreamId, newStatus, held, prerequisites,
-                declaredSurface, specSection, doneWhen, intake, followUp, disposition, stagedAt, startedAt, updatedAt);
+                declaredSurface, specSection, doneWhen, intake, followUp, disposition, origin,
+                promotedFrom, stagedAt, startedAt, updatedAt);
     }
 
     /**
@@ -153,7 +161,8 @@ Instant updatedAt) {
      */
     public EpicQueueRow withHeld(@Nullable Held newHeld, Instant updatedAt) {
         return new EpicQueueRow(formatVersion, planId, ordinal, position, workstreamId, status, newHeld, prerequisites,
-                declaredSurface, specSection, doneWhen, intake, followUp, disposition, stagedAt, startedAt, updatedAt);
+                declaredSurface, specSection, doneWhen, intake, followUp, disposition, origin,
+                promotedFrom, stagedAt, startedAt, updatedAt);
     }
 
     /**
@@ -165,8 +174,8 @@ Instant updatedAt) {
     public EpicQueueRow withStaging(List<String> newPrerequisites, DeclaredSurface newDeclaredSurface,
             Instant updatedAt) {
         return new EpicQueueRow(formatVersion, planId, ordinal, position, workstreamId, status, held,
-                newPrerequisites, newDeclaredSurface, specSection, doneWhen, intake, followUp, disposition, stagedAt,
-                startedAt, updatedAt);
+                newPrerequisites, newDeclaredSurface, specSection, doneWhen, intake, followUp, disposition, origin,
+                promotedFrom, stagedAt, startedAt, updatedAt);
     }
 
     /**
@@ -176,7 +185,8 @@ Instant updatedAt) {
      */
     public EpicQueueRow withPosition(int newPosition, Instant updatedAt) {
         return new EpicQueueRow(formatVersion, planId, ordinal, newPosition, workstreamId, status, held, prerequisites,
-                declaredSurface, specSection, doneWhen, intake, followUp, disposition, stagedAt, startedAt, updatedAt);
+                declaredSurface, specSection, doneWhen, intake, followUp, disposition, origin,
+                promotedFrom, stagedAt, startedAt, updatedAt);
     }
 
     /**
@@ -186,8 +196,8 @@ Instant updatedAt) {
      */
     public EpicQueueRow disposed(Disposition newDisposition, Instant updatedAt) {
         return new EpicQueueRow(formatVersion, planId, ordinal, position, workstreamId, status, held, prerequisites,
-                declaredSurface, specSection, doneWhen, intake, followUp, newDisposition, stagedAt, startedAt,
-                updatedAt);
+                declaredSurface, specSection, doneWhen, intake, followUp, newDisposition, origin, promotedFrom, stagedAt,
+                startedAt, updatedAt);
     }
 
     /**
@@ -399,6 +409,28 @@ Instant updatedAt) {
             public String wireName() {
                 return wireName;
             }
+        }
+    }
+
+    /**
+     * The review promotion that wrote the row (Store Schemas § Queue Row, {@code promoted_from}): the register item
+     * and the review draft, by its last write. A review's commit writes the row before the item becomes
+     * {@code promoted}; after a crash between the two writes it recognises its own row by this member and promotes
+     * the item, and refuses a row of the plan id another writer staged.
+     *
+     * @param itemId         the register item the row was promoted from
+     * @param draftUpdatedAt the last write of the review draft whose commit wrote the row
+     * @since 0.1
+     */
+    public record PromotedFrom(String itemId, Instant draftUpdatedAt) {
+
+        /**
+         * @throws IllegalArgumentException if the item id is out of its pattern
+         * @throws NullPointerException     if a member is {@code null}
+         */
+        public PromotedFrom {
+            requirePattern(itemId, EpicRegisterItem.ITEM_ID, "'item_id'");
+            Objects.requireNonNull(draftUpdatedAt, "draftUpdatedAt");
         }
     }
 

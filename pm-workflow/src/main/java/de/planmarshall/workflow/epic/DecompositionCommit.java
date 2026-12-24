@@ -47,12 +47,18 @@ import de.planmarshall.core.store.StoreRefusal;
  * a draft that would change it is refused. The same intent and decomposition are written in the one header write; a run
  * with no intent keeps the committed intent, so a plan revision never changes it.
  * <p>
+ * A draft row the operator accepted from a proposal of the epic's chat carries its {@code origin} to the committed
+ * row (PM-WF-24): a new row is written with it, and an amended row takes it in place of the origin it had, because the
+ * amendment is the change the chat led to; an amendment no chat led to keeps the row's origin.
+ * <p>
  * A later run over an ended epic is refused by {@link EpicActGuard} before anything is drafted
  * ({@link #decomposeAgainRefusal}).
  *
  * @since 0.1
  */
 public final class DecompositionCommit {
+
+    private static final String DIFFERENT_ROW = "A different row exists for ";
 
     /** The writes of the commit, in their crash-resumable order. */
     public enum Step {
@@ -202,16 +208,7 @@ public final class DecompositionCommit {
 
     private void validateRows(DecompositionDraft draft) {
         for (var row : draft.rows()) {
-            if (row.replaces() != null && !row.replaces().equals(row.planId())) {
-                throw new IllegalArgumentException("A row may amend only its own plan id: " + row.planId());
-            }
-            var existing = queue.read(row.planId());
-            if (existing.isPresent() && existing.get().status() != EpicQueueRow.Status.STAGED) {
-                throw new IllegalStateException("Only a staged row can be changed: " + row.planId());
-            }
-            if (row.replaces() != null && existing.isEmpty()) {
-                throw new IllegalStateException("A replaced row does not exist: " + row.planId());
-            }
+            validateRow(row);
         }
         for (var planId : draft.dropped()) {
             var existing = queue.read(planId);
@@ -219,6 +216,22 @@ public final class DecompositionCommit {
                     && existing.get().status() != EpicQueueRow.Status.RETIRED) {
                 throw new IllegalStateException("Only a staged row can be dropped: " + planId);
             }
+        }
+    }
+
+    private void validateRow(Row row) {
+        if (row.replaces() != null && !row.replaces().equals(row.planId())) {
+            throw new IllegalArgumentException("A row may amend only its own plan id: " + row.planId());
+        }
+        var existing = queue.read(row.planId());
+        if (existing.isPresent() && existing.get().status() != EpicQueueRow.Status.STAGED) {
+            throw new IllegalStateException("Only a staged row can be changed: " + row.planId());
+        }
+        if (row.replaces() != null && existing.isEmpty()) {
+            throw new IllegalStateException("A replaced row does not exist: " + row.planId());
+        }
+        if (row.replaces() == null && existing.isPresent() && differs(existing.get(), row)) {
+            throw new IllegalStateException(DIFFERENT_ROW + row.planId());
         }
     }
 
@@ -286,8 +299,8 @@ public final class DecompositionCommit {
             if (existing.get().status() != EpicQueueRow.Status.STAGED) {
                 throw new IllegalStateException("A non-staged row exists: " + row.planId());
             }
-            if (!sameFields(existing.get(), row)) {
-                throw new IllegalStateException("A different row exists for " + row.planId());
+            if (differs(existing.get(), row)) {
+                throw new IllegalStateException(DIFFERENT_ROW + row.planId());
             }
             return;
         }
@@ -300,13 +313,15 @@ public final class DecompositionCommit {
         if (existing.status() != EpicQueueRow.Status.STAGED) {
             throw new IllegalStateException("Only a staged row can be amended: " + row.planId());
         }
-        if (sameFields(existing, row)) {
+        var origin = row.origin() != null ? row.origin() : existing.origin();
+        if (sameFields(existing, row) && Objects.equals(existing.origin(), origin)) {
             return;
         }
         var updated = new EpicQueueRow(existing.formatVersion(), existing.planId(), existing.ordinal(),
                 existing.position(), row.workstreamId(), existing.status(), existing.held(), row.prerequisites(),
                 row.declaredSurface(), row.specSection(), row.doneWhen(), existing.intake(), existing.followUp(),
-                existing.disposition(), existing.stagedAt(), existing.startedAt(), now);
+                existing.disposition(), origin,
+                existing.promotedFrom(), existing.stagedAt(), existing.startedAt(), now);
         queue.replace(updated);
     }
 
@@ -346,10 +361,16 @@ public final class DecompositionCommit {
                 .intake(null)
                 .followUp(null)
                 .disposition(null)
+                .origin(row.origin())
                 .stagedAt(now)
                 .startedAt(null)
                 .updatedAt(now)
                 .build();
+    }
+
+    /** @return whether a staged row is another one than the draft's new row: its fields or its chat origin differ */
+    private static boolean differs(EpicQueueRow existing, Row row) {
+        return !sameFields(existing, row) || !Objects.equals(existing.origin(), row.origin());
     }
 
     private static boolean sameFields(EpicQueueRow existing, Row row) {

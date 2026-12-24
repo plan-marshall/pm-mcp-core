@@ -5388,10 +5388,69 @@ re-plannings of the trigger `infeasible` whose exit is `done` or `reentered`.
 * An identifier lies in its grammar (`RP-<digits>`, `FU-<digits>`, `D<digits>`, `TASK-<3 or more digits>`,
   `qt-<16 hex>`, `dev-<12 hex>`), a commit is 40 hex digits, the rationale has at most 2000 code points, the instance
   version is at least 1, and the deadline of a prerequisite does not lie before its start.
-* The chat of a record carries `queue_task_id`, `channel` (`cli` or `web`) and `device_id`, as the schema declares
-  it. The `chat_id` and `turn_id` the specification names for the origin of a chat are not members of the schema and
-  not of the type (ADR core-store/148).
+* The chat of a record carries `queue_task_id`, `channel` (`cli` or `web`), `device_id`, `chat_id` and `turn_id`, all
+  required, as the schema declares it
+  (link:../adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc[ADR
+  core-store/157], which replaces the statement of ADR core-store/148 that the two identifiers are no members).
 
 `ReplanRecordTest` holds the strict reading with its matched control, the round trip in schema order, the omitted
 members, the records against their schemas and the invariants. The generators `ReplanTriggerGenerator`,
 `ReplanRecordGenerator` and `FollowUpRecordGenerator` of `pm-core:tests` are registered in `CoreGenerators`.
+
+== The Chat Origin
+
+A change a chat led to names the chat and the turn of the accepted proposal on the record the change writes (PM-WF-24;
+link:../../../doc/specification/state-catalogue.adoc#chat-origin[State Catalogue § Origin];
+link:../adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc[ADR 157]).
+`ChatOrigin(ChatId, TurnId)` is the value and `ChatOriginJson` its one strict reader and writer of the closed object
+`{kind: chat, chat_id, turn_id}`; `CoreGenerators.chatOrigins()` generates it for tests.
+
+[cols="2,2,3",options="header"]
+|===
+|Record |Member |Form and writer
+
+|`EpicQueueRow`
+|`origin`
+|Optional key. Written by the decomposition's commit from the draft row and by `review.commit` from the review item.
+
+|`DecompositionDraft.Row`
+|`origin`
+|Required, `null` without a chat. Carried to the committed row; an amendment takes the draft row's origin, else keeps
+the committed one.
+
+|`ReviewDraft.Item`
+|`origin`
+|Required, `null` without a chat and for an undecided item. Set with the disposition (`withDisposition`, `accept`).
+
+|`EpicRegisterItem`
+|`disposition_origin`
+|Optional key; the item's own `origin` says what opened it and is never replaced. Written by
+`EpicRegisters.dispositionsFrom(origin)`.
+
+|`DecisionRecord.Decider`
+|`after_chat`
+|`null` or `{chat_id, turn_id}`, `turn_id` `null` where the operator answered in words of their own. Written by the
+answer transaction from the question's `ChatReference`. A boolean is refused.
+
+|`ReplanRecord.Chat`
+|`chat_id`, `turn_id`
+|Required beside `queue_task_id`, `channel` and `device_id`. The caller hands the member in.
+
+|`SourceManifest.Source`
+|`origin`
+|A text, or the chat object for a description a chat led to: the record holds the object as `chatOrigin` and the text
+`chat` as `origin`, and the request document references it as `from chat <chat_id>, turn <turn_id>`. A text that is a JSON object is refused.
+|===
+
+Two members that are not an origin came with the review commit's guard
+(link:../../../pm-workflow/doc/adr/workflow-epic/016-the-review-commit-guards-each-item-and-writes-the-row-before-the-register.adoc[ADR
+workflow-epic/016]): `ReviewDraft.Item.reviewed_version`, the version of the register record its disposition was taken
+against (`EpicRegisterItemCodec.version`, the SHA-256 of the record as written), set exactly while the item is decided; and `EpicQueueRow.promoted_from` (`{item_id, draft_updated_at}`), on a
+row a review promotion wrote; the commit recognises the row by its item, and the draft's write is a record only. `EpicQueueRow.ORDINAL_MAX_LENGTH` (64) is the bound of the display ordinal.
+
+All seven records keep `format_version: 1`; the earlier forms are refused, not migrated. The schema files changed in
+place: `ConfigFileKindPinTest` names ADR 157 in the pin of each versioned file kind, and the re-planning record,
+which is a type with a codec and no versioned file kind, keeps its plain pin with the ADR named in the test's class
+comment. Tests: `EpicQueueRowCodecTest`,
+`EpicRegisterItemCodecTest`, `ReviewDraftStoreTest`, `DecompositionDraftCodecTest`, `DecisionRecordAfterChatTest`,
+`ReplanRecordTest`, `SourceManifestCodecTest` and the schema-parity test of each schema file.
