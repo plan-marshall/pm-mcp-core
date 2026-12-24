@@ -21,11 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
@@ -39,8 +39,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.build.FreshnessVerdict;
+import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.workflow.engine.ReplanFixtures;

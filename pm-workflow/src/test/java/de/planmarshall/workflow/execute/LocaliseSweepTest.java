@@ -196,7 +196,7 @@ class LocaliseSweepTest {
         replay(worktrees, starter);
 
         var settled = assertInstanceOf(Settled.class, LocaliseSweep.next(Input.builder().scopeId(PLAN).planId(PLAN)
-                .step(STEP).commits(commits).fingerprints(List.of(FINGERPRINT)).judged(probes).build(), worktrees,
+                        .step(STEP).commits(commits).fingerprints(List.of(FINGERPRINT)).judged(probes).build(), worktrees,
                 starter), "The bisection settles");
 
         verify(worktrees, starter);
