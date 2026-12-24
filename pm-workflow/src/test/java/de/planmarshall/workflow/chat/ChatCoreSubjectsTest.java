@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,10 +39,10 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.ChatCorePort;
 import de.planmarshall.core.store.ChatRecord;
+import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionLog;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.DecisionVote;
-import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -142,7 +141,7 @@ class ChatCoreSubjectsTest {
             var label = letters(10);
             var decision = QuestionRecord.Decision.builder().title(letters(30)).header(letters(60))
                     .description(letters(200)).evidence(List.of(
-                            new QuestionRecord.Evidence(QuestionRecord.EvidenceKind.LINK, reference, label)))
+                    new QuestionRecord.Evidence(QuestionRecord.EvidenceKind.LINK, reference, label)))
                     .reversibility(QuestionRecord.Reversibility.COSTLY).revisits(OTHER_DECISION_ID).build();
             // The envelope is a JSON object of the question schema; its members are no subject of the core.
             var options = "{\"options\":[\"keep\",\"drop\"]}";
@@ -198,8 +197,8 @@ class ChatCoreSubjectsTest {
                     () -> assertTrue(text.contains("Part %s [clarification, adjudicated]: %s".formatted(FIRST_QUESTION,
                             revised)), "the part should carry its newest envelope"),
                     () -> assertTrue(text.contains(("Decision record %s [decided] by role, role %s, choice %s, "
-                            + "confidence %d, reason %s\nRationale: %s").formatted(DECISION_ID, taken.decider().role(),
-                            taken.choice(), taken.confidence(), taken.reason(), taken.rationale())),
+                                    + "confidence %d, reason %s\nRationale: %s").formatted(DECISION_ID, taken.decider().role(),
+                                    taken.choice(), taken.confidence(), taken.reason(), taken.rationale())),
                             "the decision record should be given in full"),
                     () -> assertFalse(text.contains("Decision record " + OTHER_DECISION_ID),
                             "another decision's record is left out"),
@@ -346,7 +345,7 @@ class ChatCoreSubjectsTest {
 
         @Test
         @DisplayName("whose tasks directory is a file is not rendered: the store is there and cannot be listed")
-        void tasksThatCannotBeListedAreRefused() throws IOException {
+        void tasksThatCannotBeListedAreRefused() throws Exception {
             var planId = fixtures.plan(null, 0);
             var tasks = fixtures.planScope(planId).resolve(PlanTaskWriter.TASKS_DIRECTORY);
             Files.writeString(tasks, letters(10));
@@ -451,7 +450,7 @@ class ChatCoreSubjectsTest {
                     () -> assertTrue(text.contains(listed.statement() + "\n"),
                             "an item without a proposal carries no mark"),
                     () -> assertTrue(text.contains(
-                            longStatement.substring(0, ChatCoreReading.LINE_CHARS - 3) + "...\n"),
+                                    longStatement.substring(0, ChatCoreReading.LINE_CHARS - 3) + "...\n"),
                             "a long statement should be cut to its line"));
         }
 

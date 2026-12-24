@@ -194,7 +194,7 @@ class WorkerSupervisorLaunchTest {
 
     @Test
     @DisplayName("a batch of a chat's request between two others starts what is admitted in the order of the batch")
-    void mixedBatchKeepsTheOrderOfTheBatch() throws IOException {
+    void mixedBatchKeepsTheOrderOfTheBatch() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
         var chat = planChat();
         ChatCorePort port = createMock(ChatCorePort.class);
