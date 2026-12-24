@@ -11,6 +11,9 @@ package de.planmarshall.core.store;
 
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.stream.StreamSupport;
+
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.id.ChatId;
 
@@ -21,12 +24,23 @@ import de.planmarshall.core.id.ChatId;
  * The subject-to-directory mapping is the one {@link ChatRecordStore#relativeDirectory(ChatRecord.Subject,
  * ChatRecord.Scope)} states and is delegated rather than restated: a plan's transcript lies in
  * {@code plans/<plan_id>/chat/}, an epic's (and its decomposition draft's, its register's and its item's) in
- * {@code epics/<epic_id>/chat/}, a decision's with the decision's scope, a start's entry in
+ * {@code epics/<epic_id>/chat/}, a decision's with the decision's scope ({@link #ofDecision}), a start's entry in
  * {@code pending/<entry_id>/chat/}, an ended plan's in {@code archive/<plan_id>/chat/} and an ended epic's in
  * {@code epics/<epic_id>/chat/}. The chat record of the same subject lies in the same directory.
  * <p>
- * The rules and refusals of the mapping beyond the pair's own validity belong to the transcript-location tests of
- * the later chat plan that builds on this class.
+ * A transcript is kept in the machine store alone and is sent nowhere else:
+ * <ul>
+ * <li>never in a ledger: {@link #directory(Path)} refuses a store root inside the git-tracked tree
+ * {@value #LEDGER_TREE}, and {@link #directoryOutside(Path, Path)} refuses a location at or below a ledger directory
+ * the caller resolved, so an epic's {@code epics/<epic_id>/chat/} is the machine store's and never the ledger's
+ * {@code .marshall/epics/<epic_id>/};</li>
+ * <li>never a source and never a task input: no location of the mapping lies in a source directory, a source file
+ * is named relative to its source directory and a task input relative to its checkout, neither of which a path can
+ * leave, and the store that moves an entry copies the transcript into the new scope's {@code chat/} and never into
+ * its sources; the transcript window reaches the chat's own worker only;</li>
+ * <li>a decision of the machine scope has no location: the machine scope takes no operator decision and offers no
+ * chat ({@link #ofDecision}).</li>
+ * </ul>
  *
  * @param subject the chat subject
  * @param scope   the subject's scope, which locates the transcript
@@ -39,6 +53,14 @@ public record ChatTranscriptLocation(ChatRecord.Subject subject, ChatRecord.Scop
 
     /** The suffix of a transcript file name. */
     public static final String FILE_SUFFIX = ".jsonl";
+
+    /** The git-tracked tree of a checkout that holds the ledgers; no transcript lies in it. */
+    public static final String LEDGER_TREE = ".marshall";
+
+    private static final String IN_LEDGER = "a transcript is never kept in a ledger: ";
+
+    private static final String NO_MACHINE_CHAT =
+            "the %s scope takes no operator decision, so it offers no chat and keeps no transcript";
 
     /**
      * @throws NullPointerException     if the subject or the scope is {@code null}
@@ -60,6 +82,41 @@ public record ChatTranscriptLocation(ChatRecord.Subject subject, ChatRecord.Scop
     }
 
     /**
+     * The location of a decision's transcript: with the decision, in the chat directory of the scope that asked it.
+     * A plan's decision lies in the plan, an epic's in the epic, a decision of a start's pending entry in the entry
+     * ({@code pending/<entry_id>/chat/}) and a decision of the project's setup in {@code workspace/chat/}.
+     *
+     * @param decisionId the decision
+     * @param scopeType  the journal scope the decision is asked in
+     * @param scopeId    the plan or epic id; {@code null} for the workspace scope
+     * @param entryId    the pending entry of a start whose decision it is; {@code null} for every other decision
+     * @return the location of the decision's transcript
+     * @throws NullPointerException     if the decision or the scope type is {@code null}
+     * @throws IllegalArgumentException if the scope is the machine scope or the lesson store, which take no operator
+     *                                  decision and offer no chat, if an entry is named outside the workspace scope,
+     *                                  or if the scope id does not fit the scope type
+     */
+    public static ChatTranscriptLocation ofDecision(String decisionId, JournalScopeType scopeType,
+            @Nullable String scopeId, @Nullable EntryId entryId) {
+        Objects.requireNonNull(decisionId, "decisionId");
+        Objects.requireNonNull(scopeType, "scopeType");
+        if (entryId != null && scopeType != JournalScopeType.WORKSPACE) {
+            throw new IllegalArgumentException("a pending entry belongs to the workspace scope, not to "
+                    + scopeType.wireName());
+        }
+        var scope = switch (scopeType) {
+            case PLAN -> new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, scopeId);
+            case EPIC -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, scopeId);
+            case WORKSPACE -> entryId == null
+                    ? new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, scopeId)
+                    : new ChatRecord.Scope(ChatRecord.ScopeType.ENTRY, entryId.value());
+            case MACHINE, LESSONS -> throw new IllegalArgumentException(NO_MACHINE_CHAT.formatted(
+                    scopeType.wireName()));
+        };
+        return new ChatTranscriptLocation(new ChatRecord.Subject(ChatRecord.SubjectKind.DECISION, decisionId), scope);
+    }
+
+    /**
      * @param chatId a chat id
      * @return the transcript file name of that chat inside its subject's chat directory
      */
@@ -78,10 +135,33 @@ public record ChatTranscriptLocation(ChatRecord.Subject subject, ChatRecord.Scop
     /**
      * @param projectStoreRoot the per-project machine store root
      * @return the chat directory, absolute and normalized
+     * @throws IllegalArgumentException if the root lies inside the git-tracked tree {@value #LEDGER_TREE}, where the
+     *                                  ledgers are kept
      */
     public Path directory(Path projectStoreRoot) {
         Objects.requireNonNull(projectStoreRoot, "projectStoreRoot");
-        return projectStoreRoot.toAbsolutePath().normalize().resolve(relativeDirectory()).normalize();
+        var root = projectStoreRoot.toAbsolutePath().normalize();
+        if (StreamSupport.stream(root.spliterator(), false).anyMatch(name -> LEDGER_TREE.equals(name.toString()))) {
+            throw new IllegalArgumentException(IN_LEDGER + root);
+        }
+        return root.resolve(relativeDirectory()).normalize();
+    }
+
+    /**
+     * Resolves the chat directory and refuses it where it lies in a ledger.
+     *
+     * @param projectStoreRoot the per-project machine store root
+     * @param ledgerDirectory  a ledger directory, as its resolver answered it: an epic's active or archived ledger
+     * @return the chat directory, absolute and normalized
+     * @throws IllegalArgumentException if the chat directory is the ledger directory or lies below it
+     */
+    public Path directoryOutside(Path projectStoreRoot, Path ledgerDirectory) {
+        Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
+        var directory = directory(projectStoreRoot);
+        if (directory.startsWith(ledgerDirectory.toAbsolutePath().normalize())) {
+            throw new IllegalArgumentException(IN_LEDGER + directory);
+        }
+        return directory;
     }
 
     /**

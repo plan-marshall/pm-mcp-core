@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -306,6 +308,106 @@ class ChatRecordStoreTest {
                         "opening should not recreate an archived plan directory"));
     }
 
+    @Test
+    @DisplayName("an entry decision and a workspace decision of one id keep separate records")
+    void entryAndWorkspaceDecisionKeepSeparateRecords() throws Exception {
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        Files.createDirectories(root.resolve("pending").resolve(entryId));
+        Files.createDirectories(root.resolve("workspace"));
+        var subject = new Subject(SubjectKind.DECISION, decisionId);
+        var entryScope = new Scope(ScopeType.ENTRY, entryId);
+        var workspaceScope = new Scope(ScopeType.WORKSPACE, null);
+
+        var inEntry = store.open(subject, entryScope, role);
+        var inWorkspace = store.open(subject, workspaceScope, role);
+
+        assertAll(
+                () -> assertNotEquals(inEntry.chatId(), inWorkspace.chatId(),
+                        "the two decisions should hold two chats"),
+                () -> assertEquals(root.resolve("pending").resolve(entryId).resolve("chat")
+                        .resolve("chat-decision-" + decisionId + ".json"), store.recordPath(subject, entryScope),
+                        "the entry decision should lie in the entry"),
+                () -> assertTrue(Files.isRegularFile(root.resolve("workspace").resolve("chat")
+                        .resolve("chat-decision-" + decisionId + ".json")),
+                        "the workspace decision should lie in the workspace"),
+                () -> assertEquals(inEntry, store.current(subject, entryScope).orElseThrow(),
+                        "the entry's record should be the entry's chat"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("entryScopeRefusals")
+    @DisplayName("only a decision lies in the scope of an entry")
+    void onlyADecisionLiesInAnEntryScope(String description, Subject subject) {
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        var scope = new Scope(ScopeType.ENTRY, entryId);
+
+        assertThrows(IllegalArgumentException.class, () -> ChatRecordStore.relativeDirectory(subject, scope),
+                "the subject should be refused in an entry's scope");
+    }
+
+    static Stream<Arguments> entryScopeRefusals() {
+        var id = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        return Stream.of(
+                Arguments.of("plan", new Subject(SubjectKind.PLAN, id)),
+                Arguments.of("epic", new Subject(SubjectKind.EPIC, id)),
+                Arguments.of("register", new Subject(SubjectKind.REGISTER, id)),
+                Arguments.of("plan entry", new Subject(SubjectKind.START_PLAN, id)),
+                Arguments.of("ended plan", new Subject(SubjectKind.ENDED_PLAN, id)),
+                Arguments.of("ended epic", new Subject(SubjectKind.ENDED_EPIC, id)));
+    }
+
+    @Test
+    @DisplayName("a close after a failed directory force and a re-open closes the re-opened chat")
+    void closeAfterAFailedForceAndAReopenClosesTheNewChat() throws Exception {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        ChatRecordStore.DirectoryForce force = EasyMock.createMock(ChatRecordStore.DirectoryForce.class);
+        force.force(EasyMock.anyObject());
+        EasyMock.expectLastCall().once();
+        force.force(EasyMock.anyObject());
+        EasyMock.expectLastCall().andThrow(new IOException("the directory force is refused")).once();
+        force.force(EasyMock.anyObject());
+        EasyMock.expectLastCall().anyTimes();
+        EasyMock.replay(force);
+        var failing = new ChatRecordStore(root, force);
+        var first = failing.open(subject, scope, role);
+        assertThrows(UncheckedIOException.class, () -> failing.close(subject, scope, State.ENDED),
+                "the close should report the failed directory force");
+
+        var reopened = failing.open(subject, scope, role);
+        var closed = failing.close(subject, scope, State.PROPOSED);
+
+        assertAll(
+                () -> assertNotEquals(first.chatId(), reopened.chatId(), "the re-open should mint a new chat"),
+                () -> assertEquals(reopened.chatId(), closed.chatId(), "the close should answer the new chat"),
+                () -> assertEquals(State.PROPOSED, closed.state(), "the new chat should be closed as asked"),
+                () -> assertEquals(State.PROPOSED, failing.current(subject, scope).orElseThrow().state(),
+                        "the stored record should be the closed new chat"));
+    }
+
+    @Test
+    @DisplayName("the retry of a close whose directory force failed answers that close")
+    void retryOfAnUnforcedCloseAnswersIt() throws Exception {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        ChatRecordStore.DirectoryForce force = EasyMock.createMock(ChatRecordStore.DirectoryForce.class);
+        force.force(EasyMock.anyObject());
+        EasyMock.expectLastCall().once();
+        force.force(EasyMock.anyObject());
+        EasyMock.expectLastCall().andThrow(new IOException("the directory force is refused")).once();
+        EasyMock.replay(force);
+        var failing = new ChatRecordStore(root, force);
+        var opened = failing.open(subject, scope, role);
+        assertThrows(UncheckedIOException.class, () -> failing.close(subject, scope, State.ENDED),
+                "the close should report the failed directory force");
+
+        var retried = failing.close(subject, scope, State.ENDED);
+
+        assertAll(
+                () -> assertEquals(opened.chatId(), retried.chatId(), "the retry should answer the same chat"),
+                () -> assertEquals(State.ENDED, retried.state(), "the retry should answer the ended record"));
+    }
+
     static Stream<Arguments> directoryRows() {
         var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
         var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
@@ -327,6 +429,8 @@ class ChatRecordStoreTest {
                         new Scope(ScopeType.PLAN, planId), "plans/" + planId + "/chat"),
                 Arguments.of("decision in an epic", new Subject(SubjectKind.DECISION, decisionId),
                         new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
+                Arguments.of("decision in an entry", new Subject(SubjectKind.DECISION, decisionId),
+                        new Scope(ScopeType.ENTRY, entryId), "pending/" + entryId + "/chat"),
                 Arguments.of("workspace decision", new Subject(SubjectKind.DECISION, decisionId),
                         new Scope(ScopeType.WORKSPACE, null), "workspace/chat"),
                 Arguments.of("plan entry", new Subject(SubjectKind.START_PLAN, entryId),

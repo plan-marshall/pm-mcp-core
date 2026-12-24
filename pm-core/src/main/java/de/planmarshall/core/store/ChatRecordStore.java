@@ -35,14 +35,18 @@ import de.planmarshall.core.store.ChatRecord.Subject;
  * <p>
  * The subject-to-directory mapping is stated once here and the transcript location resolver of the later chat plans
  * reuses it: a plan's chat is {@code plans/<plan_id>/chat/}, an epic's (and its decomposition's and its register's)
- * {@code epics/<epic_id>/chat/}, a decision's with the decision's scope, an entry's {@code pending/<entry_id>/chat/},
- * an ended plan's {@code archive/<plan_id>/chat/} and an ended epic's {@code epics/<epic_id>/chat/}.
+ * {@code epics/<epic_id>/chat/}, a decision's with the decision's scope (a plan's, an epic's, an entry's
+ * {@code pending/<entry_id>/chat/}, or the setup's {@code workspace/chat/}), an entry's
+ * {@code pending/<entry_id>/chat/}, an ended plan's {@code archive/<plan_id>/chat/} and an ended epic's
+ * {@code epics/<epic_id>/chat/}. The machine scope has no chat directory: it takes no operator decision, so no scope
+ * type names it and a record cannot express it.
  * <p>
  * A subject has one open chat at a time: opening a subject that already has an open chat answers that chat, and only a
  * closed chat lets the next open mint a new id. The read-check-write of open, close and write is serialized per record
  * through an in-process lock shared by every store instance that addresses the same record and the record's sibling
  * {@code .lock} file, and the record is written to a synced temporary file, atomically renamed and its directory
- * forced to disk.
+ * forced to disk. A close whose directory force failed is remembered with the id of the chat it closed, so the retry
+ * of that close answers its record, and a later close of a chat opened since closes that chat.
  *
  * @since 0.1
  */
@@ -60,17 +64,39 @@ public final class ChatRecordStore {
     private static final String SUBJECT = "subject";
     private static final String SCOPE = "scope";
     private static final String EPICS = "epics/";
+    private static final String PENDING = "pending/";
 
     private static final ConcurrentHashMap<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Path, ChatRecord> UNFORCED_CLOSES = new ConcurrentHashMap<>();
 
     private final Path root;
+    private final DirectoryForce directoryForce;
 
     /**
      * @param projectStoreRoot the per-project machine store root, {@code projects/<project_id>/}
      */
     public ChatRecordStore(Path projectStoreRoot) {
+        this(projectStoreRoot, SyncedFiles::forceDirectory);
+    }
+
+    /**
+     * @param projectStoreRoot the per-project machine store root
+     * @param directoryForce   what forces a chat directory to disk after a record was replaced
+     */
+    ChatRecordStore(Path projectStoreRoot, DirectoryForce directoryForce) {
         this.root = Objects.requireNonNull(projectStoreRoot, "projectStoreRoot").toAbsolutePath().normalize();
+        this.directoryForce = Objects.requireNonNull(directoryForce, "directoryForce");
+    }
+
+    /** Forces a directory to disk; the seam through which a test makes the force fail. */
+    @FunctionalInterface
+    interface DirectoryForce {
+
+        /**
+         * @param directory the directory to force
+         * @throws IOException if the directory cannot be forced
+         */
+        void force(Path directory) throws IOException;
     }
 
     /**
@@ -90,10 +116,11 @@ public final class ChatRecordStore {
             case DECISION -> switch (scope.type()) {
                 case PLAN -> "plans/" + scope.id() + "/" + DIRECTORY;
                 case EPIC -> EPICS + scope.id() + "/" + DIRECTORY;
+                case ENTRY -> PENDING + scope.id() + "/" + DIRECTORY;
                 case WORKSPACE -> "workspace/" + DIRECTORY;
             };
             case START_PLAN, START_EPIC -> scope.requireType(ScopeType.WORKSPACE,
-                    "pending/" + subject.id() + "/" + DIRECTORY);
+                    PENDING + subject.id() + "/" + DIRECTORY);
             case ENDED_PLAN -> scope.requireType(ScopeType.WORKSPACE,
                     "archive/" + subject.id() + "/" + DIRECTORY);
             case ENDED_EPIC -> scope.requireType(ScopeType.WORKSPACE,
@@ -188,6 +215,7 @@ public final class ChatRecordStore {
                     .scope(scope)
                     .state(State.OPEN)
                     .build();
+            UNFORCED_CLOSES.remove(path);
             writeLocked(path, opened, false);
             return opened;
         });
@@ -220,7 +248,7 @@ public final class ChatRecordStore {
                 return current;
             }
             var unforced = UNFORCED_CLOSES.remove(path);
-            if (unforced != null) {
+            if (unforced != null && unforced.chatId().equals(current.chatId())) {
                 return unforced;
             }
             if (!current.isOpen()) {
@@ -247,7 +275,7 @@ public final class ChatRecordStore {
         });
     }
 
-    private static void writeLocked(Path path, ChatRecord chatRecord, boolean trackUnforcedClose) {
+    private void writeLocked(Path path, ChatRecord chatRecord, boolean trackUnforcedClose) {
         var directory = path.getParent();
         var temporary = directory.resolve(path.getFileName() + ".tmp." + UUID.randomUUID());
         try {
@@ -262,7 +290,7 @@ public final class ChatRecordStore {
             throw new UncheckedIOException("Chat record cannot be written: " + path, e);
         }
         try {
-            SyncedFiles.forceDirectory(directory);
+            directoryForce.force(directory);
         } catch (IOException e) {
             if (trackUnforcedClose) {
                 UNFORCED_CLOSES.put(path, chatRecord);

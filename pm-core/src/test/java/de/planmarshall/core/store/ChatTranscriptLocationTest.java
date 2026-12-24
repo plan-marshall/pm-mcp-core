@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -19,9 +20,11 @@ import java.nio.file.Path;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.ChatRecord.Scope;
@@ -32,11 +35,20 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The transcript location resolver: every chat subject maps to the one directory the chat record store keeps its
- * record in, through the one mapping and no second one.
+ * record in, through the one mapping and no second one; no location lies in a ledger or in a source directory, and a
+ * decision of the machine scope has none (PM-WF-24).
  */
 @EnableGeneratorController
 @DisplayName("Chat transcript location")
 class ChatTranscriptLocationTest {
+
+    private static final String PLAN_ID = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+
+    private static final String EPIC_ID = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
+
+    private static final String ENTRY_ID = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+
+    private static final String DECISION_ID = "D-%04d".formatted(Generators.integers(1, 9999).next());
 
     @TempDir
     Path root;
@@ -78,11 +90,109 @@ class ChatTranscriptLocationTest {
                         "a null scope should be refused"));
     }
 
-    static Stream<Arguments> locationRows() {
-        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("locationRows")
+    @DisplayName("a store root inside the ledger tree .marshall is refused for every subject")
+    void locationInTheLedgerTreeIsRefused(String description, Subject subject, Scope scope, String expected) {
+        // The directory name is the contract: the git-tracked tree of a checkout that holds the ledgers.
+        var ledgerTree = root.resolve(".marshall");
+        var location = ChatTranscriptLocation.of(subject, scope);
+        var chatId = CoreGenerators.chatIds().next();
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> location.directory(ledgerTree),
+                        "a directory in the ledger tree should be refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> location.transcriptPath(ledgerTree, chatId),
+                        "a transcript in the ledger tree should be refused"));
+    }
+
+    @Test
+    @DisplayName("an epic's location at or below the epic's ledger directory is refused, beside it is resolved")
+    void locationBelowAnEpicLedgerIsRefused() {
         var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
-        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
-        var decisionId = "D-%04d".formatted(Generators.integers(1, 9999).next());
+        var location = ChatTranscriptLocation.of(new Subject(SubjectKind.EPIC, epicId),
+                new Scope(ScopeType.EPIC, epicId));
+        var checkout = root.resolve(CoreGenerators.lowerCaseWords(4, 8).next());
+        var ledger = checkout.resolve("ledgers").resolve(epicId);
+        var storeAsLedger = root.resolve("epics").resolve(epicId);
+
+        assertAll(
+                () -> assertEquals(root.resolve("epics/" + epicId + "/chat"), location.directoryOutside(root, ledger),
+                        "a location beside the ledger should resolve"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> location.directoryOutside(root, storeAsLedger),
+                        "a location below the ledger should be refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> location.directoryOutside(root, storeAsLedger.resolve("chat")),
+                        "the ledger directory itself should be refused"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("locationRows")
+    @DisplayName("no location is reachable by a source file of an entry, a plan or an epic")
+    void noLocationIsReadableAsASource(String description, Subject subject, Scope scope, String expected) {
+        var transcript = Path.of(expected).resolve("turns-" + CoreGenerators.chatIds().next().value() + ".jsonl");
+        var digest = "0".repeat(64);
+
+        assertAll(Stream.of("pending/" + ENTRY_ID + "/sources", "plans/" + PLAN_ID + "/sources",
+                "epics/" + EPIC_ID + "/sources").<Executable>map(sources -> () -> {
+                    var fromSources = Path.of(sources).relativize(transcript).toString();
+                    assertTrue(fromSources.startsWith(".."), "the transcript should lie outside the sources");
+                    assertThrows(IllegalArgumentException.class,
+                            () -> new SourceManifest.SourceFile(fromSources, 1, digest),
+                            "a source file naming the transcript should be refused");
+                }));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("decisionRows")
+    @DisplayName("a decision's transcript lies with the decision, in the scope that asked it")
+    void decisionLiesInItsScope(String description, JournalScopeType type, String scopeId, EntryId entryId,
+            String expected) {
+        var location = ChatTranscriptLocation.ofDecision(DECISION_ID, type, scopeId, entryId);
+
+        assertAll(
+                () -> assertEquals(expected, location.relativeDirectory(), "the decision should lie in its scope"),
+                () -> assertEquals(new Subject(SubjectKind.DECISION, DECISION_ID), location.subject(),
+                        "the subject should be the decision"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = JournalScopeType.class, names = {"MACHINE", "LESSONS"})
+    @DisplayName("a decision of the machine scope or the lesson store has no location: it offers no chat")
+    void machineScopeDecisionHasNoLocation(JournalScopeType type) {
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> ChatTranscriptLocation.ofDecision(DECISION_ID, type, null, null),
+                "a machine-scope decision should have no location");
+
+        assertTrue(refusal.getMessage().contains("takes no operator decision"),
+                "the refusal should state its reason");
+    }
+
+    @Test
+    @DisplayName("a pending entry named with a plan's decision is refused")
+    void entryOutsideTheWorkspaceIsRefused() {
+        var entry = new EntryId(ENTRY_ID);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> ChatTranscriptLocation.ofDecision(DECISION_ID, JournalScopeType.PLAN, PLAN_ID, entry),
+                "an entry outside the workspace scope should be refused");
+    }
+
+    static Stream<Arguments> decisionRows() {
+        return Stream.of(
+                Arguments.of("a plan's decision", JournalScopeType.PLAN, PLAN_ID, null, "plans/" + PLAN_ID + "/chat"),
+                Arguments.of("an epic's decision", JournalScopeType.EPIC, EPIC_ID, null, "epics/" + EPIC_ID + "/chat"),
+                Arguments.of("a setup decision", JournalScopeType.WORKSPACE, null, null, "workspace/chat"),
+                Arguments.of("a start's decision", JournalScopeType.WORKSPACE, null, new EntryId(ENTRY_ID),
+                        "pending/" + ENTRY_ID + "/chat"));
+    }
+
+    static Stream<Arguments> locationRows() {
+        var planId = PLAN_ID;
+        var epicId = EPIC_ID;
+        var entryId = ENTRY_ID;
+        var decisionId = DECISION_ID;
         var itemId = CoreGenerators.epicRegisterItems().next().itemId();
         return Stream.of(
                 Arguments.of("plan", new Subject(SubjectKind.PLAN, planId), new Scope(ScopeType.PLAN, planId),
@@ -91,7 +201,7 @@ class ChatTranscriptLocationTest {
                         "epics/" + epicId + "/chat"),
                 Arguments.of("decomposition draft", new Subject(SubjectKind.DECOMPOSITION_DRAFT, epicId),
                         new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
-                Arguments.of("register", new Subject(SubjectKind.REGISTER, epicId),
+                Arguments.of("register", new Subject(SubjectKind.REGISTER, epicId + ".findings"),
                         new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
                 Arguments.of("register item", new Subject(SubjectKind.REGISTER_ITEM, itemId),
                         new Scope(ScopeType.EPIC, epicId), "epics/" + epicId + "/chat"),
@@ -99,6 +209,8 @@ class ChatTranscriptLocationTest {
                         new Scope(ScopeType.PLAN, planId), "plans/" + planId + "/chat"),
                 Arguments.of("workspace decision", new Subject(SubjectKind.DECISION, decisionId),
                         new Scope(ScopeType.WORKSPACE, null), "workspace/chat"),
+                Arguments.of("decision in an entry", new Subject(SubjectKind.DECISION, decisionId),
+                        new Scope(ScopeType.ENTRY, entryId), "pending/" + entryId + "/chat"),
                 Arguments.of("plan entry", new Subject(SubjectKind.START_PLAN, entryId),
                         new Scope(ScopeType.WORKSPACE, null), "pending/" + entryId + "/chat"),
                 Arguments.of("ended plan", new Subject(SubjectKind.ENDED_PLAN, planId),
