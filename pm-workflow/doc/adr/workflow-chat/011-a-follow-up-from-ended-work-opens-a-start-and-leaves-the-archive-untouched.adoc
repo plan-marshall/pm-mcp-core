@@ -1,0 +1,50 @@
+= ADR 011: A Follow-Up from Ended Work Opens a Start and Leaves the Archive Untouched
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A chat about an ended plan or an ended epic is read-only over the archived record. Its one proposal is a follow-up
+plan. The State Catalogue has `start.open` answer `follow_up` for it and lead to `start.sources`, the description
+stored; it does not say where the new start learns which ended work it follows.
+
+== Decision
+
+`workflow.chat.EndedWorkChat` holds the rules: the proposals are `follow_up` alone, no lesson; `proposal(subject,
+planOfEpic, draft)` appends the line that names the ended plan, or the ended epic and the plan of it the chat was
+about, so the read-back shows the text that is stored; `refusal` refuses a subject that is no ended work
+(`not_ended_work`), a description outside its bounds (`invalid_description`) and one that does not name its subject
+(`subject_not_named`). `workflow.primitive.EndedWorkFollowUp` is the apply path: in one transaction of the workspace
+it allocates a pending entry of the kind `plan` at `start.sources` and stores the description as `description-1.md`
+with the chat's origin (`StartSources.createWithDescription`). `ChatApplyPrimitive` answers `applied` with the fact
+`entry_id`, and `StartGate.openFollowUp` answers `FollowUp(entryId)`, the outcome `follow_up`, where the start's gate
+holds. The path opens no store of the archive.
+
+== Alternatives Considered
+
+* *A member of the pending entry that names the ended work.* Rejected: the entry's schema is closed, and the planning
+  role reads the description, not the record.
+* *Create the entry and store the description in two transactions.* Rejected: a crash between them leaves a start
+  without the reason it exists for.
+* *Offer a lesson as a second proposal.* Rejected: the catalogue names the follow-up alone; a lesson has its own
+  path.
+* *Close the chat when the follow-up is applied.* Rejected: the chat goes on; the operator may ask for another.
+
+== Consequences
+
+* The ended work is named in the description's text and nowhere else; a client that links the two reads it there.
+* The transcript of the chat lies in the chat directory beside the archive entry, which is no member of the archived
+  record, so the record is byte-identical before and after.
+* `ChatApplyPrimitive.ApplyPort.apply` takes the chat's origin, which every path records on what it writes.
+
+== Source
+
+PLAN-CL-76 deliverable 5; State Catalogue § Chatting with the Planning Role (Apply paths, _Ended work_) and
+§ Starting a Plan (`start.open`).

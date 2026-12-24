@@ -1,0 +1,48 @@
+= ADR 009: An Epic's Chat Amends Staged Rows through the Re-Cut Checks
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A chat about an epic may change the epic only through a change the operator accepts, applied by `chat.apply`. The
+State Catalogue gives the path: the change is applied as staged rows through the epic's checks, the surfaces disjoint
+and the dependencies without a cycle, and a plan that runs is never changed. The decomposition owns those checks
+(`DecompositionChecks`), and it also owns what adds, drops or re-scopes a plan: a draft, a review and a commit.
+
+== Decision
+
+`workflow.chat.EpicChatApply` applies a list of `RowChange(planId, prerequisites, declaredSurface)`. Under the epic's
+lock it refuses a change that names a row twice or none (`invalid_change`), a plan the epic does not hold
+(`unknown_plan`) and a row that is not staged (`not_staged`); it then builds a re-cut draft of the changed rows and
+asks `DecompositionChecks.recutFindings` with the epic's whole committed population. Only a change without a finding
+is written, each row with the chat's `origin`. The path amends the prerequisites and the surface of staged rows and
+nothing else. The decomposition draft's and a register item's proposals are not applied here: the called chat exits
+`proposed` through `chat.carried` and its caller's own path applies them.
+
+== Alternatives Considered
+
+* *A second implementation of the disjointness and cycle checks for the chat.* Rejected: two implementations of one
+  rule drift; the decomposition's are the epic's checks.
+* *Let the chat add and drop rows.* Rejected: a new plan needs a specification section and a done-when, which the
+  decomposition's draft collects and its review shows.
+* *Queue the change until the running plans end.* Rejected: a staged row is not running; the change is applied at
+  once or refused.
+
+== Consequences
+
+* `chat.apply` for an epic has a typed path. The decoding of the accepted change from the primitive's `change` text
+  into `RowChange` values is the call site's, which the assembly wires; `ChatApplyPaths` holds no path of the kind
+  `epic` until then.
+* A register subject names its register: `ChatSubject.Register(epicId, register)` has the id
+  `<epic_id>.<register>`, so the findings and the watches of one epic keep separate chat records.
+
+== Source
+
+PLAN-CL-76 deliverable 2; State Catalogue § Chatting with the Planning Role, Apply paths.

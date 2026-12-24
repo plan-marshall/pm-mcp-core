@@ -61,3 +61,20 @@ a chat and that the chat is offered disabled with that reason; it names the rule
   client shows it only once it knows the code.
 * The implementation of `ReadOnlyContract` and of `ModelQueue` is the assembly's; what the queue task records of the
   narrowed class is decided there.
+
+== Amendment (PLAN-CL-76, 2026-12-24)
+
+* *What holds for a harness without a `read_only` class.* The decision above says it "counts as not enforced". The
+  code answers `role_unqualified` for it, with the detail that the harness runs no `read_only` class: a chat's worker
+  is launched in that class, so the configuration cannot serve a chat on any platform, confined or not.
+  `tool_set_advisory` is answered only where the harness has the class, its tool set is not `ENFORCED` and the
+  platform confines no job.
+* *The reason is in the specification.* `tool_set_advisory` is the fourth closed value of `chat_disabled_reason` in
+  the State Catalogue (§ Routing); `ChatRoutingTest` holds the enum against that sentence.
+* *The tool set is narrowed by name.* A chat's worker gets of the role's harness tools only those on the closed list
+  `RoleValidation.READING_HARNESS_TOOLS` (ADR `runtime-launch/018`, amendment). Where a harness enforces its tool
+  set, a writer role's `Write`, `Edit` and `Bash` therefore do not reach the chat, also where the platform confines
+  no job.
+* *A role that moves to a refused harness.* The chat's next turn is refused and nothing is primed for it
+  (link:../../../../pm-runtime/doc/adr/runtime-worker/042-a-turn-its-routing-refuses-is-refused-and-primes-nothing.adoc[ADR
+  runtime-worker/042]).

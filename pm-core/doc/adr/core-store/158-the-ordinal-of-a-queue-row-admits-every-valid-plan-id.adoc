@@ -1,0 +1,44 @@
+= ADR 158: The Ordinal of a Queue Row Admits Every Valid Plan Id
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A queue row carries the display ordinal `PLAN-<plan_id>`. A plan id holds at most 64 characters, and the row's schema
+bounded the ordinal at 64 as well, so a plan id above 59 characters had no ordinal. The decomposition stages a row
+from a drafted plan id without that bound, so a slug of 60 to 64 characters passed the draft's checks and failed at
+the row; the review commit reported it as the finding `ordinal_too_long` (ADR `workflow-epic/016`). The operator's
+decision of 2026-12-11 is that every valid plan id has a row.
+
+== Decision
+
+`EpicQueueRow.ORDINAL_MAX_LENGTH` is 69: the five characters of the prefix `PLAN-` and the 64 of the longest plan id.
+The schema `queue-row.schema.json` states `"maxLength": 69` for `ordinal`, and the record's refusal names the
+constant. The row stays at format version 1: the bound only widens, so every row written before is still valid.
+`ConfigFileKindPinTest` pins the changed schema with this record as its reason.
+
+== Alternatives Considered
+
+* *Bound the plan id at 59 characters.* Rejected: the plan id's length is stated by the identifier grammar and used by
+  every store; the ordinal is derived from it.
+* *Drop the prefix from the ordinal of a long plan id.* Rejected: the ordinal would have two forms.
+* *Keep the bound and the finding `ordinal_too_long`.* Rejected by the operator's decision: a valid plan id is not
+  refused for its display form.
+
+== Consequences
+
+* The review commit's finding `ordinal_too_long` is removed, since no valid plan id reaches it.
+* A client that renders the ordinal has to take 69 characters.
+* A row of an ordinal above 64 characters is refused by a build that still carries the old schema.
+
+== Source
+
+PLAN-CL-76 deliverable 2 (d); operator decision of 2026-12-11 (grilling pass 3);
+link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc[Store Schemas, Epic and Change Ledger].

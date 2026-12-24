@@ -665,6 +665,72 @@ class ChatWorkerBindingTest {
         }
 
         @Test
+        @DisplayName("a role that moved to a refused harness is refused at the next turn and not primed anew")
+        void roleOnARefusedHarnessIsRefusedAndNotPrimedAnew() {
+            renders(planChat, 1);
+            var opening = turn(planChat, warmRole()).build();
+            first = warm(opening);
+            binding.turnClosed(opening.queueTaskId());
+            supervisor.replaced(generation(first.generationId())
+                    .withConfigurationDigest(RuntimeGenerators.sha256Digests().next()));
+            // The reason is the contract: the fourth closed value of chat_disabled_reason.
+            var moved = turn(planChat, warmRole()).disabledReason("tool_set_advisory").build();
+
+            var refused = binding.serve(moved);
+            var again = binding.serve(turn(planChat, warmRole()).disabledReason("tool_set_advisory").build());
+
+            verify(core);
+            assertAll("the refused turn",
+                    () -> assertEquals(new Serving.Refused("tool_set_advisory"), refused,
+                            "the turn is refused with the reason"),
+                    () -> assertEquals(refused, again, "the next turn is refused the same way"),
+                    () -> assertEquals(1, fixture.starts.size(), "no worker is started for the turn"),
+                    () -> assertEquals(Optional.of(EndCause.RECYCLE), ending.requestedCause(first.generationId()),
+                            "the generation of the old harness is ended"),
+                    () -> assertTrue(binding.generationOf(moved.queueTaskId()).isEmpty(),
+                            "the refused turn is bound to no generation"));
+        }
+
+        @Test
+        @DisplayName("a refused turn of a fresh form starts no fresh worker and renders nothing")
+        void refusedFreshTurnStartsNoWorker() {
+            renders(planChat, 0);
+            var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+            var fresh = turn(planChat, role).form(RoleForm.FRESH).envelope(fixture.envelope())
+                    .disabledReason("tool_set_advisory").build();
+
+            var refused = binding.serve(fresh);
+
+            verify(core);
+            assertAll("the refused fresh turn",
+                    () -> assertInstanceOf(Serving.Refused.class, refused, "the fresh turn is refused"),
+                    () -> assertEquals(0, fixture.starts.size(), "no fresh worker is started"));
+        }
+
+        @Test
+        @DisplayName("a generation that still writes a reply is not ended under it by a refused turn")
+        void refusedTurnLeavesAnOpenReply() {
+            renders(planChat, 1);
+            first = warm(turn(planChat, warmRole()).build());
+
+            var refused = binding.serve(turn(planChat, warmRole()).disabledReason("tool_set_advisory").build());
+
+            verify(core);
+            assertAll("the refused turn beside an open reply",
+                    () -> assertInstanceOf(Serving.Refused.class, refused, "the second turn is refused"),
+                    () -> assertEquals(Optional.empty(), ending.requestedCause(first.generationId()),
+                            "the generation that writes a reply lives on"));
+        }
+
+        @Test
+        @DisplayName("a blank disabled reason is refused as a turn")
+        void blankDisabledReasonIsRefused() {
+            var builder = turn(planChat, warmRole()).disabledReason(" ");
+
+            assertThrows(IllegalArgumentException.class, builder::build, "a blank reason is no reason");
+        }
+
+        @Test
         @DisplayName("a turn whose changed paths exceed the offer bound of 200 primes the chat's own worker again")
         void changedPathsOverTheBoundReprime() {
             firstTurn();
