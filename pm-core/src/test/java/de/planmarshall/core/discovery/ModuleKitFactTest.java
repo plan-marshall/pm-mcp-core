@@ -201,14 +201,22 @@ class ModuleKitFactTest {
                      "no entry",
                      {"technology": "asciidoc", "predicate": "confidence", "matched": "x"},
                      {"technology": "markdown", "predicate": "build_system"},
+                     {"predicate": "build_system", "matched": "documentation"},
+                     {"technology": "requirements", "predicate": 3, "matched": "documentation"},
                      {"technology": "plantuml", "predicate": "file_existence", "matched": "%s"}]}]}
                 """.formatted(moduleId, matched).getBytes(StandardCharsets.UTF_8));
 
         var read = ModuleDiscoveryFact.moduleKits(value);
 
-        assertEquals(List.of(new ModuleKit(moduleId, Set.of("docs"), Map.of("plantuml",
+        assertAll("the stored entries that are read",
+                () -> assertEquals(List.of(new ModuleKit(moduleId, Set.of("docs"), Map.of("plantuml",
                         new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE, matched)))), read,
-                "Only the well-formed entries are read");
+                        "Only the well-formed entries are read"),
+                () -> assertEquals(List.of(), ModuleDiscoveryFact.moduleKits(new JsonString(matched)),
+                        "A value that is no object reads as no module"),
+                () -> assertEquals(List.of(),
+                        ModuleDiscoveryFact.moduleKits(new JsonObject(Map.of("modules", new JsonString(matched)))),
+                        "A modules member that is no array reads as none"));
     }
 
     @Test
