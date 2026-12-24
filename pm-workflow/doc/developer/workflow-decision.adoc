@@ -148,6 +148,31 @@ invalid record, an unresolved listed role, an incomplete or unreadable decision-
 demoted valid record) or `CALIBRATED`. When the adjudication check supplies its resolved listed roles, the gate uses that
 same snapshot instead of resolving again.
 
+[#_the_chat_inside_a_decision]
+== The Chat inside a Decision
+
+`DecisionChat` holds the rule of the call state `decision.chat`. The chat never answers.
+
+* `offersChat(scopeType, waiverRequest)` is true for a decision of a plan, an epic, the workspace and a pending entry.
+  A waiver request and a decision of the machine or the lessons scope offer no chat.
+  `offer(scope, waiverRequest, routing)` answers the `ChatOffer` of `DecisionScopes` for the others: the routed role,
+  or the disabled offer with its reason.
+* `carry(proposedAnswer)` is the answer the chat proposed, carried to the decision. It enters at
+  `decision.interpret` (`Carried.stateId()`) as the operator's own words: `facts` and `interpreted` build the
+  interpretation through `OwnWordsInterpretation`, whose task facts hold neither the recommendation nor the votes,
+  and `readBack` is the prompt of `decision.read-back`. An answer is recorded only by the operator's act there.
+* `answered(chats, decision, answer)` closes the decision's chat when the question record holds an answer and
+  answers the `Ending`: `NO_CHAT` where none was open, `CARRIED` (the record closes `proposed`) where the answer
+  followed the chat, which the question record's `afterChat` and `chat` pair says, and `ENDED` where another channel
+  answered.
+
+The chat's record and transcript lie with the decision's scope; a decision of a pending entry has the record scope
+`entry` (`ChatTranscriptLocation.ofDecision`), so they move with the entry into the plan or the epic. The class lives
+here and not in `workflow.chat` because it reads the decision's types and `workflow.decision` already depends on
+`workflow.chat` (link:../adr/workflow-decision/012-a-decisions-chat-proposes-an-answer-that-enters-the-interpretation-as-own-words.adoc[ADR
+012]). `DecisionChatTest` shows the offer per scope, the carried answer without the recommendation, the read-back and
+the three endings.
+
 == How to Use It
 
 The assembly's compiled unit calls these pure functions from the states the state ids name: the interpreting task
@@ -284,6 +309,8 @@ the ids and the facts digest.
   calibration run and its validity sit beside the quorum rule, with the ports in `core.role.qualification`.
 * link:../adr/workflow-decision/010-the-live-correction-window-is-compiled.adoc[ADR 010]: the live correction window is
   compiled; the logs come through `DecisionLogs` and fold per scope, and `CalibrationCheck` composes the gate.
+* link:../adr/workflow-decision/012-a-decisions-chat-proposes-an-answer-that-enters-the-interpretation-as-own-words.adoc[ADR
+  012]: a decision's chat proposes an answer that enters the interpretation as own words.
 * link:../adr/workflow-decision/011-the-revisit-is-judged-once-per-decision-set.adoc[ADR 011]: a revisit is judged once
   per decision set for the first part, corrections are at most one per revisited decision and cause, and the
   none-fits-and-later decision-log assertion is on the real log written through `AdjudicationRecord.write`.

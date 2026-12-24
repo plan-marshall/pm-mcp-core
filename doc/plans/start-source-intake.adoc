@@ -10,7 +10,7 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 == Tasks
 
-The specification sections named are the single statement of what each task builds. Each task builds on the setup gate, the source units and the other sources of link:start-from-clients.adoc[`start-from-clients`].
+The specification sections named are the single statement of what each task builds. Each task builds on the setup gate, the source units and the other sources of `start-from-clients` (done).
 
 . *The entry as a directory*, replacing the file form of `PendingEntryStore`, `EntryId`, `PendingEntryReader` and its codec, with its integrity hold: link:../specification/store-schemas/01-format-and-session-log.adoc#pending-entry-record[Store Schemas § Pending Entry].
 . *An entry never expires*: the code's maximum age and the sweep step that removes older records go; the sweep keeps only the removal of a cut-off directory: link:../specification/timeouts/02-runtime-leases-operator-web.adoc#pending-entry-max-age[Timeouts § Pending Entry]; link:../specification/runtime-lifecycle/01-startup-recovery-drain.adoc#periodic-sweep[Runtime Lifecycle § Periodic Sweep].
@@ -25,7 +25,7 @@ The specification sections named are the single statement of what each task buil
 
 Built and no longer a task here (`PLAN-CL-61`): an epic's sources in its ledger, documents by copy or move with the request of a removal's short landing, documents written by others, entries addressed like plans and epics, the loopback-only acts, and the write order of `start.create-scope` with its three reconcilers; their routes, units and adapters are in the link:owed-outside.adoc[owed-outside register].
 
-Left out: the source units, the setup gate and the other sources (link:start-from-clients.adoc[`start-from-clients`]).
+Left out: the source units, the setup gate and the other sources (`start-from-clients` (done)).
 
 == Trace
 

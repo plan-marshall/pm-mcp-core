@@ -1682,6 +1682,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The engine and the runtime hold the parts and nothing here composes them: the construction of `ChatWorkerBinding` with the project's supervisor and end path; the chat's own slots for `WorkerSupervisor(environment, chatSlots)` (a `read_only` claim that names no plan, `ModelSlots.over`); the binding handed to the task protocol as `core.spi.ChatOfferBinding`; the call of `serve` for each turn before its `chat-reply` task is offered, with the turn's count of changed paths, the plan's worktree and the envelope of a turn a fresh worker serves; the form the turn's task was queued in (`Turn.form`); the retry of a declined turn, which is offered to no worker until it is served; the call of `turnClosed` and of `chatEnded`; the `form_downgraded` of a `Serving.Fresh`; the implementation `ChatCore` of `pm-workflow` bound to `core.spi.ChatCorePort`; the acts a subject offers behind `ChatActReference.OfferedActs`; and the platform's confinement and the harness's tool set behind `ChatRouting.ReadOnlyContract`. The refresh of the chat's `context` with every turn is the route's: `ChatCore.summary` renders it on read and no record stores it.
 |`plan-marshall-mcp` (`pm-mcp-server`, the worker composition and the chat routes)
 |`chat-context`
+
+|The call sites of what a chat may change
+|PLAN-CL-76 (ADRs `workflow-chat/009` to `011`, `workflow-decision/012`, `core-spi/027`, `runtime-worker/042`)
+|The engine holds the rules and nothing here calls them: the call states `decision.chat`, `start.chat` and `start-epic.chat` with `DecisionChat.offer` and `StartChat.offer` as their guards, and the description of `StartChat.carried` stored through `StartSources.storeDescription`; `ChatApplyPaths` handed to `chat.apply` with `EndedWorkFollowUp` for ended work and a path of the kind `epic` that decodes the accepted change into `EpicChatApply.RowChange` values; `start.open` answering `follow_up` through `StartGate.openFollowUp` for the entry an applied follow-up names (`entry_id`); `EntryChatEnd` bound to `core.spi.EntryChatEndPort` with a `LiveChats` over the live replies and proposals, handed to `CreateScopeSequence.Stores.chatEnd`, to `EntryAbandonment` from `start.abandoned`, and to the creation of an epic from an entry, which has no sequence in this repository; `ChatWorkerBinding.Turn.disabledReason` filled from `ChatRouting.route` before each turn is served, and the close of a turn answered `Serving.Refused`; `DecisionChat.answered` called by the answer path.
+|`plan-marshall-mcp` (`pm-mcp-server`, the chat routes and the default units)
+|`chat`
 |===
 
 == To `pm-mcp-clients`
@@ -1846,6 +1852,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The view of a proposed revision with the pause the operator may choose, the answer `conflict` with `a revision is already queued`, and the status line of `queued_revision` from its message key (`chat.applies.after_task` with `task_id`, `chat.applies.on_start`) with `chat_open`.
 |`pm-mcp-clients` (the chat views)
 |`chat-plan-revision`
+
+|The reasons and results of a chat the clients show
+|PLAN-CL-76 deliverables 2, 4, 5 and 8 (State Catalogue § Routing)
+|The four closed values of `chat_disabled_reason`: `role_undefined`, `role_unqualified`, `no_planning_role` and `tool_set_advisory` (the platform confines no job and the routed harness takes its `read_only` tool set as advice only; the operator's remedy is another harness or a confining platform), each with its message; the guards a start names instead, `sources_not_stored` and `sources_not_screened`; the findings of a refused apply (`not_staged`, `unknown_plan`, `invalid_change`, `subject_not_named`, `invalid_description`, `no_apply_path`); the link from an applied follow-up to the start it opened (`entry_id`); a register's chat per register (`<epic_id>.findings`, `<epic_id>.watches`); and the display ordinal of a queue row at up to 69 characters.
+|`pm-mcp-clients` (the chat views)
+|`chat`
 |===
 
 == To `plan-marshall-documentation`
@@ -2150,6 +2162,12 @@ Items whose recipient repository has no package for them. The operator names the
 |PLAN-KIT-11 (ADR `runtime-kit/015`)
 |Two things the specification names and does not decide, so the driver takes them from its composition: the formats an archive source may have with the bounds of its unpacking (the port `KitIntakePorts.ArchiveUnpacker`; the product has no archive reader, and a library for one needs the operator's word), and the numbers behind "the bounds of a tool" for a tool's description and schema (the value `KitIntakePorts.ToolBounds`). The skill rule checker (MCP Tools § Skill Rule Checker) is specified as one compiled checker and is in no module of this repository; the driver reaches it through the port `KitIntakePorts.SkillRules`.
 |`unowned` until the operator decides the archive formats and the tool bounds and the orchestrator names the plan that carries the checker and the reader
+|none
+
+|The harness tools of a `read_only` role are not bounded by name
+|PLAN-CL-76 deliverable 8 (g) (ADR `runtime-launch/018`, amendment)
+|`RoleValidation.check` bounds the PM-MCP tools of a `read_only` role and forbids `FORBIDDEN_TOOLS`; it accepts every other harness tool name, so a `read_only` artifact may name `Write`, `Edit` or `Bash`, which only the harness's own read-only mode and the confinement hold. A chat's worker is narrowed by the closed list `RoleValidation.READING_HARNESS_TOOLS`; whether the validation of a `read_only` role refuses a harness tool outside that list (`tool_not_permitted`) is a change of the specification's class table (Model Work § Tool Sets, Roles & Configuration § Validation) and of every shipped `read_only` role, and is decided nowhere yet.
+|`unowned` until the operator decides the rule and the orchestrator names the plan that carries it (`pm-core` `core.role` here, the role artifacts in `plan-marshall-mcp`)
 |none
 |===
 

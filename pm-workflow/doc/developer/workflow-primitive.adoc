@@ -92,6 +92,29 @@ instead and let the chat open with a summary that knows nothing: an ended plan w
 unreadable or faulty, and a decision of a log that holds a refused line
 (link:workflow-chat.adoc#_what_a_chat_knows[The Chat Engine Developer Guide § What a Chat Knows]).
 
+== The Apply Paths of `chat.apply`
+
+`ChatApplyPrimitive.ApplyPort.apply(subject, proposalId, change, origin)` is the path of an accepted change; `origin`
+is the chat and the turn of the accepted proposal (`Params.origin`), which a path records on what it writes.
+`ApplyResult` is `queued`, `applied`, `applied(entryId)` or `refused(finding)`; the primitive answers `applied` with
+the fact `entry_id` (`ENTRY_ID_FACT`) where the result names an entry.
+
+`ChatApplyPaths` is the port the assembly hands to the primitive: a map from the subject's kind to its path, which
+refuses a kind without a path with `no_apply_path` and changes nothing. `ChatApplyPaths.ofEndedWork(followUp)` holds
+the one path of this package:
+
+`EndedWorkFollowUp` applies a follow-up from a chat about an ended plan or an ended epic. After
+`EndedWorkChat.refusal` it opens one transaction of the workspace, allocates a pending entry of the kind `plan` whose
+bootstrap rests at `start.sources`, and stores the accepted description as `description-1.md` with the chat's origin
+through `StartSources.createWithDescription`, which creates the entry and its manifest together. It answers
+`applied(entryId)`. `StartGate.openFollowUp(entryId, onboarding, project, config)` is `start.open` for that entry: the
+gate's refusal as it is, else `FollowUp(entryId)`, the outcome `follow_up` (`FollowUp.OUTCOME`) that leads to
+`start.sources` (`FollowUp.NEXT_STATE`). The path opens no store of the archive
+(link:workflow-chat.adoc#_what_a_chat_may_change[The Chat Engine Developer Guide § The Chat about Ended Work];
+link:../adr/workflow-chat/011-a-follow-up-from-ended-work-opens-a-start-and-leaves-the-archive-untouched.adoc[ADR
+workflow-chat/011]). `EndedWorkFollowUpTest` and `ChatPrimitivesTest` (every outcome, the `entry_id` fact, and a
+called chat's proposal carried to its caller through `chat.carried`) show it.
+
 == Ports in `core.spi`
 
 `PlanLocationPort` reads a plan's location (free only when absent); `EpicQueueRowPort` reads the non-terminal queue

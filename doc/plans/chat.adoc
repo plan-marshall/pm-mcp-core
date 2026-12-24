@@ -22,6 +22,19 @@ The specification sections named are the single statement of what each task buil
 . *Chat about ended work* and its follow-up plan: § Chatting with the Planning Role, _Ended work_; link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#ended-work[Runtime Model § Ended Work].
 . *The transcript* kept with its subject: § Chatting with the Planning Role, _Transcript_.
 
+Built by PLAN-CL-76 (this repository), as framework-free rules with their tests: of task 1 the rule that a subject
+holds one open chat, kept by the chat record (`ChatRecordStore.open`; the hosted chat's own state is not built, ADR
+`workflow-chat/002`); task 4 for an epic (`EpicChatApply`), the draft's and an item's proposals carried to their
+caller; task 6 (`DecisionChat`); task 7 (`StartChat`, `EntryChatEnd` behind `core.spi.EntryChatEndPort`, called by the
+creation and the abandonment); task 8 (`EndedWorkChat`, `EndedWorkFollowUp`, the outcome `follow_up` of `start.open`);
+task 9 (the rules and refusals of `ChatTranscriptLocation`); and of task 2 the fourth closed reason
+`tool_set_advisory` with the reading tools of a chat's worker. Their `.pmwf` call states, the routes and the wiring
+are owed outside to `plan-marshall-mcp` (link:owed-outside.adoc[`owed-outside.adoc`]).
+
+Remaining here: the hosted chat as an instance of the engine with its own state (task 1); task 5, the act _chat_ as
+an operator endpoint; the decoding of an epic's accepted change into `EpicChatApply.RowChange` at its call site; the
+call of `EntryChatEndPort` at the release of a project (PLAN-CL-13).
+
 Left out: a plan's revision from a chat (link:chat-plan-revision.adoc[`chat-plan-revision`]); the call stack (link:phase-sub-workflows.adoc[`phase-sub-workflows`]); the decomposition and review paths (link:epic-decomposition.adoc[`epic-decomposition`], link:epic-review.adoc[`epic-review`]); the release that deletes an entry (link:epic-resource-and-release.adoc[`epic-resource-and-release`]).
 
 == Trace
