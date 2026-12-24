@@ -63,7 +63,14 @@ class ChangeMapFixtures {
     static CrawledTree tree(List<DiscoveredModuleFacts> modules, List<ModuleEdge> edges, Set<String> partial,
             List<DiscoveryDiagnostic> failed, @Nullable String edgeFailure) {
         return new CrawledTree(new ModuleDiscoverySnapshot(HASH, modules, failed), edges, partial, failed,
-                edgeFailure);
+                edgeFailure, List.of());
+    }
+
+    /** A tree that names the given submodules and symbolic links as entries it does not read. */
+    static CrawledTree treeNotReading(List<DiscoveredModuleFacts> modules, List<ModuleEdge> edges,
+            List<String> entriesNotRead) {
+        return new CrawledTree(new ModuleDiscoverySnapshot(HASH, modules, List.of()), edges, Set.of(), List.of(),
+                null, entriesNotRead);
     }
 
     static FootprintResolver.Resolution measured(List<String> files, List<RealizedRename> renames) {

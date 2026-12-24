@@ -1,0 +1,64 @@
+= ADR 025: A Server-Owned Section Is a Pure Renderer the Composers Call
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The server composes every section of a pull-request body except the prose from the plan's records, and the landing
+record and the completion report carry the same contents. `## Own Calls`, `## Change Map` and `## Unplanned Changes`
+had no code. No composer of the body exists in this repository: the body is composed and sent by the assembly, the
+landing envelope is a closed schema without a member for the three contents, and the completion report reads its
+sections through ports. Every free text the server sends to a provider passes three checks immediately before it is
+sent (hidden characters, the Markdown stage, the credential check); the operator decided (2026-12-11, grilling pass
+3, I8) that this plan applies the first one only.
+
+== Decision
+
+Each section is a utility class with a pure function over record values, `OwnCallsSection`, `ChangeMapSection` and
+`UnplannedChangesSection` of `workflow.finalize`. It reads no store and sends nothing; the caller reads the records
+(the task records, the references record, the change map) and calls it. The answer is the sealed `BodySection`:
+`Rendered(heading, text)`, `Omitted` for records with nothing to list, so no body carries an empty section, or
+`Refused(field, position, kind)` with the code `hidden_characters` for a value that holds a hidden character. The
+field names the value as its record does (`own_calls[D-0003].limit`, `unplanned_changes[1].path`,
+`change_map.third_party_added[0]`). `OwnCallsSection.asFacts` and `UnplannedChangesSection.asFacts` answer the same
+content as data, for a record or a report that carries it as a member; the map has `ChangeMap.asFacts`.
+
+`ChangeMapSection` wraps the one rendering of `ChangeMapRenderer` and builds no second one. That renderer turns a
+hidden character into a space, so the check runs over the values of the map and not over its output.
+
+A value is written on one line of its item (white space runs become one space), so a line break in a writer's text
+opens no heading. This is layout, not the Markdown stage: links, images and HTML in a value are left to the check at
+the send.
+
+== Alternatives Considered
+
+1. **A composer of the whole body here.** *Rejected*: the other sections belong to other plans and the send belongs
+   to the assembly; a composer here would be a fixture.
+2. **Remove the hidden characters and render.** *Rejected*: the specification refuses the write and never removes;
+   a section that silently differs from the record would mislead its reader.
+3. **Run all three checks in the renderers.** *Rejected* by the operator's decision: the checks belong to the moment
+   of the send, over the composed text, and running two of them twice at different places would let them drift.
+4. **Throw for a hidden character.** *Rejected*: the refusal is an expected outcome the composing task receives and
+   answers within its budget, not a programming error.
+
+== Consequences
+
+* `OwnCallsSectionTest`, `ChangeMapSectionTest` and `UnplannedChangesSectionTest` cover the listing, the omission
+  and the refusal with its field.
+* No body, landing record or completion report carries the sections yet. The composer, the three checks at the send
+  and the members of the landing envelope and of the completion report are owed
+  (link:../../../../doc/plans/owed-outside.adoc[owed outside]).
+* `SelfReviewFacts` and `SimplifyStep.shortcuts` read the own calls through `OwnCallsSection.of`, so the section,
+  the review facts and the shortcut facts name the same calls in the same order.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#pr-body-sections[Pull-Request Body Sections] and link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], item 5
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-50-own-calls-and-change-map-read-and-judged.md` Deliverable 1

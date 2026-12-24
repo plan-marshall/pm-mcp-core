@@ -73,6 +73,7 @@ de.planmarshall.workflow.finalize.FootprintResolver$Resolution=validated
 de.planmarshall.workflow.finalize.ChangeMap=null
 de.planmarshall.workflow.finalize.ChangeMap$Input=null
 de.planmarshall.workflow.finalize.ChangeMap$Reach=validated
+de.planmarshall.workflow.finalize.ChangeMapDelta$ThirdParty=validated
 de.planmarshall.workflow.finalize.HardToUndo$Entry=validated
 de.planmarshall.workflow.start.CreateScopeSequence$Request=null
 de.planmarshall.workflow.start.CreateScopeSequence$Stores=null

@@ -32,7 +32,8 @@ import de.planmarshall.workflow.finalize.ChangeMap.Reach;
  * draws the modules of the delta alone. Below a box stand the edges that start at its module — an
  * added edge {@code +-->}, a removed edge {@code --x}, an unchanged edge {@code --->} — and the removed and replaced
  * third-party dependencies of the module. A map of more than {@value #MAX_BOXES} boxes is rendered as the lists
- * alone. Below the diagram or the lists stand the reach and the hard-to-undo decisions; a plan without such a
+ * alone. Below the diagram or the lists stand the descriptors that were not parsed, the modules that are not
+ * comparable, the reach and the hard-to-undo decisions; a plan without such a
  * decision renders no such section. The rendering states what the change does and what was decided, and never that a
  * change can be undone.
  *
@@ -80,7 +81,9 @@ public final class ChangeMapRenderer {
         if (boxes.size() > MAX_BOXES || map.reach().touchedTotal() > map.reach().touched().size()) {
             lists(map, lines);
         } else if (boxes.isEmpty()) {
-            if (map.state() == ChangeMap.State.COMPLETE && map.delta().thirdPartyAdded().isEmpty()) {
+            if (map.state() == ChangeMap.State.COMPLETE && map.delta().thirdPartyAdded().isEmpty()
+                    && map.delta().modulesNotComparable().isEmpty()
+                    && map.delta().thirdPartyNotCompared() == null) {
                 lines.add(map.delta().edgesPartial().isEmpty() ? NO_CHANGE : NO_CHANGE_EDGES_UNKNOWN);
                 lines.add("");
             }
@@ -94,8 +97,15 @@ public final class ChangeMapRenderer {
             thirdPartyAdded(map.delta(), lines);
         }
         failedDescriptors(map.delta(), lines);
+        notComparable(map.delta(), lines);
+        thirdPartyNotCompared(map.delta(), lines);
         reach(map.reach(), lines);
         hardToUndo(map.hardToUndo(), lines);
+        var decisionsNotComputed = map.hardToUndoNotComputed();
+        if (decisionsNotComputed != null) {
+            lines.add("");
+            lines.add("Hard to undo: not computed (" + oneLine(decisionsNotComputed) + ")");
+        }
         return lines.stream().map(ChangeMapRenderer::oneLineKeepingIndent).collect(Collectors.joining("\n")) + "\n";
     }
 
@@ -208,6 +218,23 @@ public final class ChangeMapRenderer {
         list("Descriptors not parsed", delta.failedDescriptors().stream()
                 .map(descriptor -> descriptor.side() + " " + descriptor.path() + ": " + oneLine(descriptor.message()))
                 .toList(), lines);
+        lines.add("");
+    }
+
+    private static void thirdPartyNotCompared(ChangeMapDelta delta, List<String> lines) {
+        var notCompared = delta.thirdPartyNotCompared();
+        if (notCompared != null) {
+            lines.add("Third-party dependencies: not compared (" + oneLine(notCompared) + ")");
+            lines.add("");
+        }
+    }
+
+    private static void notComparable(ChangeMapDelta delta, List<String> lines) {
+        if (delta.modulesNotComparable().isEmpty()) {
+            return;
+        }
+        list("Modules not comparable (below a submodule or a symbolic link one side does not read)",
+                delta.modulesNotComparable(), lines);
         lines.add("");
     }
 

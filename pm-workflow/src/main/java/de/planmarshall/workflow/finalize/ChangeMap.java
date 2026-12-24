@@ -46,19 +46,23 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * The state is {@code indeterminate} when the realized footprint is not {@code measured} or a tree could not be read
  * at all, {@code partial} when a descriptor failed to parse on either side, the module edges were not derived or the
  * third-party coordinates were not read, and {@code complete} otherwise. Only a complete map computes its reach; a
- * partial or indeterminate map names the reach as not computed, never as empty. The map is review context: it blocks
- * nothing, and no gate or step reads its state.
+ * partial or indeterminate map names the reach as not computed, never as empty. Two parts can be left out of a map
+ * of any state, each with its reason and never as an empty list: the third-party coordinates of a project whose base
+ * revision holds no dependencies baseline, and the hard-to-undo decisions of a plan whose question or decision log
+ * could not be read. The map is review context: it blocks nothing, and no gate or step reads its state.
  *
- * @param state      the state of the map
- * @param delta      the delta between the base and the head
- * @param reach      how far the change reaches
- * @param hardToUndo the hard-to-undo decisions of the plan, {@code irreversible} first
- * @param cause      why the map is not complete; {@code null} for a complete map
+ * @param state                 the state of the map
+ * @param delta                 the delta between the base and the head
+ * @param reach                 how far the change reaches
+ * @param hardToUndo            the hard-to-undo decisions of the plan, {@code irreversible} first; empty when they
+ *                              are not computed
+ * @param cause                 why the map is not complete; {@code null} for a complete map
+ * @param hardToUndoNotComputed why the hard-to-undo decisions are not computed; {@code null} when they are
  * @since 0.1
  */
 @Builder
 public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<HardToUndo.Entry> hardToUndo,
-@Nullable String cause) {
+@Nullable String cause, @Nullable String hardToUndoNotComputed) {
 
     /** The name of the result in the finalize facts. */
     public static final String FACT_NAME = "change_map";
@@ -69,11 +73,13 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
     private static final String FROM = "from";
     private static final String TO = "to";
     private static final String MODULE = "module";
+    private static final String SCOPE = "scope";
 
     /**
      * @throws NullPointerException     if a required component is {@code null}
-     * @throws IllegalArgumentException if a complete map carries a cause, another map carries none, or a map that is
-     *                                  not complete carries a computed reach
+     * @throws IllegalArgumentException if a complete map carries a cause, another map carries none, a map that is
+     *                                  not complete carries a computed reach, or decisions stand beside the reason
+     *                                  they are not computed
      */
     public ChangeMap {
         Objects.requireNonNull(state, "state");
@@ -85,6 +91,9 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
         }
         if (state != State.COMPLETE && reach.computed()) {
             throw new IllegalArgumentException("Only a complete map computes its reach");
+        }
+        if (hardToUndoNotComputed != null && !hardToUndo.isEmpty()) {
+            throw new IllegalArgumentException("Decisions that are not computed are not listed");
         }
     }
 
@@ -167,20 +176,28 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
      * @param footprint         the realized footprint, resolved through {@link FootprintResolver} after its
      *                          re-capture
      * @param dependencyListing the port of the offline dependency listing; {@code null} when none is configured
-     * @param baseline          the dependencies baseline the {@code dependencies} step compares the build with;
-     *                          a baseline that already holds what the plan had accepted shows no change for it
+     * @param baseline          the reading of the dependencies baseline as it stands at the base revision of the
+     *                          crawl ({@link ThirdParty#baselineAt}), never the baseline of the worktree: the
+     *                          {@code dependencies} step compares the build with the worktree's baseline, into which
+     *                          an accepted item is written in the plan's own commit, so that baseline shows no
+     *                          change for what the plan brought and had accepted. An absent reading leaves the
+     *                          third-party part not compared
      * @param planId            the plan
-     * @param questions         the question records of the plan
-     * @param decisionLog       the decision-log records of the plan
+     * @param questions         the question records of the plan; empty when the logs are unreadable
+     * @param decisionLog       the decision-log records of the plan; empty when the logs are unreadable
+     * @param logsUnreadable    why the question or the decision log of the plan could not be read; {@code null} when
+     *                          both were read
      * @since 0.1
      */
     @Builder
     public record Input(ModuleCrawl.Request crawl, FootprintResolver.Resolution footprint,
-    SanityRun.@Nullable DependencyListing dependencyListing, SanityTeamFiles.Dependencies baseline,
-    String planId, List<QuestionRecord> questions, List<DecisionRecord> decisionLog) {
+    SanityRun.@Nullable DependencyListing dependencyListing, SanityTeamFiles.DependenciesReading baseline,
+    String planId, List<QuestionRecord> questions, List<DecisionRecord> decisionLog,
+    @Nullable String logsUnreadable) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if records stand beside the reason the logs are unreadable
          */
         public Input {
             Objects.requireNonNull(crawl, "crawl");
@@ -189,7 +206,14 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
             Objects.requireNonNull(planId, "planId");
             questions = List.copyOf(Objects.requireNonNull(questions, "questions"));
             decisionLog = List.copyOf(Objects.requireNonNull(decisionLog, "decisionLog"));
+            if (logsUnreadable != null && !(questions.isEmpty() && decisionLog.isEmpty())) {
+                throw new IllegalArgumentException("Unreadable logs carry no records");
+            }
         }
+    }
+
+    /** The hard-to-undo decisions of one computation, or why they are not computed. */
+    private record Decisions(List<HardToUndo.Entry> entries, @Nullable String notComputed) {
     }
 
     /**
@@ -203,32 +227,52 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
     public static ChangeMap compute(Input input) {
         Objects.requireNonNull(input, "input");
         var thirdParty = ThirdParty.read(input.dependencyListing(), input.baseline());
-        var hardToUndo = HardToUndo.of(input.planId(), input.questions(), input.decisionLog());
+        var unreadable = input.logsUnreadable();
+        var decisions = unreadable == null
+                ? new Decisions(HardToUndo.of(input.planId(), input.questions(), input.decisionLog()), null)
+                : new Decisions(List.of(), "the question or the decision log could not be read: " + unreadable);
         return switch (ModuleCrawl.crawl(input.crawl())) {
             case ModuleCrawl.Unreadable(var side, var reason) -> {
                 var cause = "the tree at %s could not be read: %s".formatted(side, reason);
-                yield new ChangeMap(State.INDETERMINATE, ChangeMapDelta.withoutTrees(thirdParty),
-                        Reach.notComputed(cause), hardToUndo, cause);
+                yield map(State.INDETERMINATE, ChangeMapDelta.withoutTrees(thirdParty), Reach.notComputed(cause),
+                        decisions, cause);
             }
-            case ModuleCrawl.TwoTrees trees -> overTrees(trees, thirdParty, hardToUndo, input);
+            case ModuleCrawl.TwoTrees trees -> overTrees(trees, thirdParty, decisions, input);
         };
     }
 
-    private static ChangeMap overTrees(ModuleCrawl.TwoTrees trees, ThirdParty thirdParty,
-            List<HardToUndo.Entry> hardToUndo, Input input) {
+    private static ChangeMap map(State state, ChangeMapDelta delta, Reach reach, Decisions decisions,
+            @Nullable String cause) {
+        return new ChangeMap(state, delta, reach, decisions.entries(), cause, decisions.notComputed());
+    }
+
+    private static ChangeMap overTrees(ModuleCrawl.TwoTrees trees, ThirdParty thirdParty, Decisions decisions,
+            Input input) {
         var delta = ChangeMapDelta.of(trees, thirdParty);
         if (!input.footprint().measured()) {
             var cause = "the realized footprint is not measured: " + input.footprint().reason();
-            return new ChangeMap(State.INDETERMINATE, delta, Reach.notComputed(cause), hardToUndo, cause);
+            return map(State.INDETERMINATE, delta, Reach.notComputed(cause), decisions, cause);
         }
         var partialCause = delta.partialCause();
         if (partialCause.isPresent()) {
-            return new ChangeMap(State.PARTIAL, delta, Reach.notComputed("the map is partial"), hardToUndo,
+            return map(State.PARTIAL, delta, Reach.notComputed("the map is partial"), decisions,
                     partialCause.get());
         }
-        return new ChangeMap(State.COMPLETE, delta,
+        return map(State.COMPLETE, delta,
                 reach(trees.head(), input.footprint(), Objects.requireNonNullElse(input.crawl().projectPath(), "")),
-                hardToUndo, null);
+                decisions, null);
+    }
+
+    /**
+     * @return whether the map has nothing to show: a complete map whose delta states nothing
+     *         ({@link ChangeMapDelta#statesNothing()}) and whose plan took no hard-to-undo decision. A map that is
+     *         not complete, or that leaves the third-party part or the decisions out with their reason, is never
+     *         empty, because the reader must learn what was not computed. A module whose edges are not all known
+     *         does not make a map without a change non-empty: for a Maven or a Gradle module that is always so
+     */
+    public boolean isEmpty() {
+        return state == State.COMPLETE && delta.statesNothing() && hardToUndo.isEmpty()
+                && hardToUndoNotComputed == null;
     }
 
     private static Reach reach(CrawledTree head, FootprintResolver.Resolution footprint, String projectPath) {
@@ -271,26 +315,52 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
 
     /**
      * @return the result as the finalize facts carry it: the one member {@value #FACT_NAME} with {@code state},
-     *         {@code modules_added}, {@code modules_removed}, {@code edges_added}, {@code edges_removed},
-     *         {@code replaced}, {@code reach}, {@code hard_to_undo} and, for a map that is not complete,
-     *         {@code cause}
+     *         {@code modules_added}, {@code modules_removed}, {@code modules_not_comparable}, {@code edges_added},
+     *         {@code edges_removed}, {@code edges_partial}, {@code reach}, the third-party part
+     *         ({@code third_party_added}, {@code third_party_removed} and {@code replaced}, or
+     *         {@code third_party_not_computed} with the reason in their place), the decisions ({@code hard_to_undo},
+     *         or {@code hard_to_undo_not_computed} with the cause in its place) and, for a map that is not
+     *         complete, {@code cause}
      */
     public Map<String, Object> asFacts() {
         var map = new LinkedHashMap<String, Object>();
         map.put("state", state.wireName());
         map.put("modules_added", delta.modulesAdded());
         map.put("modules_removed", delta.modulesRemoved());
+        map.put("modules_not_comparable", delta.modulesNotComparable());
         map.put("edges_added", edgeFacts(delta.edgesAdded()));
         map.put("edges_removed", edgeFacts(delta.edgesRemoved()));
-        map.put("replaced", delta.replaced().stream().map(ChangeMap::replacedFacts).toList());
+        map.put("edges_partial", List.copyOf(new TreeSet<>(delta.edgesPartial())));
+        var thirdPartyNotComputed = delta.thirdPartyFailure() != null ? delta.thirdPartyFailure()
+                : delta.thirdPartyNotCompared();
+        if (thirdPartyNotComputed != null) {
+            map.put("third_party_not_computed", thirdPartyNotComputed);
+        } else {
+            map.put("third_party_added", delta.thirdPartyAdded().stream().map(ChangeMap::coordinateFacts).toList());
+            map.put("third_party_removed",
+                    delta.thirdPartyRemoved().stream().map(ChangeMap::coordinateFacts).toList());
+            map.put("replaced", delta.replaced().stream().map(ChangeMap::replacedFacts).toList());
+        }
         map.put("reach", reachFacts());
-        map.put("hard_to_undo", hardToUndo.stream().map(ChangeMap::decisionFacts).toList());
+        if (hardToUndoNotComputed != null) {
+            map.put("hard_to_undo_not_computed", hardToUndoNotComputed);
+        } else {
+            map.put("hard_to_undo", hardToUndo.stream().map(ChangeMap::decisionFacts).toList());
+        }
         if (cause != null) {
             map.put("cause", cause);
         }
         var facts = new LinkedHashMap<String, Object>();
         facts.put(FACT_NAME, map);
         return facts;
+    }
+
+    private static Map<String, Object> coordinateFacts(ChangeMapDelta.Coordinate coordinate) {
+        var fact = new LinkedHashMap<String, Object>();
+        fact.put(MODULE, coordinate.module());
+        fact.put(SCOPE, coordinate.scope());
+        fact.put("coordinate", coordinate.text());
+        return fact;
     }
 
     private static List<Map<String, Object>> edgeFacts(List<ModuleEdge> edges) {
@@ -305,7 +375,7 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
     private static Map<String, Object> replacedFacts(ChangeMapDelta.Replaced replaced) {
         var fact = new LinkedHashMap<String, Object>();
         fact.put(MODULE, replaced.module());
-        fact.put("scope", replaced.scope());
+        fact.put(SCOPE, replaced.scope());
         fact.put("removed", replaced.removed());
         fact.put("added", replaced.added());
         return fact;

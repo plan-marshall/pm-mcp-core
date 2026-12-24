@@ -12,6 +12,7 @@ package de.planmarshall.workflow.finalize;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.module;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.npm;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.tree;
+import static de.planmarshall.workflow.finalize.ChangeMapFixtures.treeNotReading;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -54,7 +55,7 @@ import de.planmarshall.workflow.finalize.ChangeMapDelta.ThirdParty;
 class ChangeMapRendererTest {
 
     private static final String GOLDEN = "finalize/change-map-diagram.golden.txt";
-    private static final ThirdParty NO_THIRD_PARTY = new ThirdParty(List.of(), List.of(), null);
+    private static final ThirdParty NO_THIRD_PARTY = new ThirdParty(List.of(), List.of(), null, null);
 
     private static String golden() throws IOException {
         try (var in = ChangeMapRendererTest.class.getClassLoader().getResourceAsStream(GOLDEN)) {
@@ -78,7 +79,7 @@ class ChangeMapRendererTest {
                         new Coordinate("lib", "org.a", "x", "2.0", "test")),
                 List.of(new Coordinate("app", "org.old", "gone", "1.0", "compile"),
                         new Coordinate("lib", "org.a", "x", "1.0", "test")),
-                null);
+                null, null);
         var reach = Reach.builder().touchedTotal(2).touched(List.of("app", "lib")).dependentsTotal(1)
                 .dependents(List.of("web")).build();
         var hardToUndo = List.of(
@@ -87,11 +88,11 @@ class ChangeMapRendererTest {
                 new HardToUndo.Entry(Reversibility.COSTLY, "Replace the JSON library", "replace",
                         DeciderKind.QUORUM, "pm://plan/fixture-plan/questions#Q-001"));
         return new ChangeMap(State.COMPLETE, ChangeMapDelta.of(new TwoTrees(base, head), thirdParty), reach,
-                hardToUndo, null);
+                hardToUndo, null, null);
     }
 
     private static ChangeMap withoutDecisions(ChangeMap map) {
-        return new ChangeMap(map.state(), map.delta(), map.reach(), List.of(), map.cause());
+        return new ChangeMap(map.state(), map.delta(), map.reach(), List.of(), map.cause(), null);
     }
 
     @Test
@@ -167,14 +168,14 @@ class ChangeMapRendererTest {
                 List.of(new Coordinate("m10", "org.o", "one", "1", "compile"),
                         new Coordinate("m10", "org.o", "two", "1", "compile"),
                         new Coordinate("m11", "org.a", "x", "1.0", "test")),
-                null);
+                null, null);
         var withReplaced = new ThirdParty(
                 append(thirdParty.added(), new Coordinate("m11", "org.a", "x", "2.0", "test")),
-                thirdParty.removed(), null);
+                thirdParty.removed(), null, null);
         var reach = Reach.builder().touchedTotal(21).touched(touched.subList(0, 20)).dependentsTotal(0)
                 .dependents(List.of()).build();
         return new ChangeMap(State.COMPLETE, ChangeMapDelta.of(new TwoTrees(base, head), withReplaced), reach,
-                List.of(), null);
+                List.of(), null, null);
     }
 
     private static List<Coordinate> append(List<Coordinate> coordinates, Coordinate coordinate) {
@@ -185,7 +186,7 @@ class ChangeMapRendererTest {
 
     private static ChangeMap indeterminate(String cause) {
         return new ChangeMap(State.INDETERMINATE, ChangeMapDelta.withoutTrees(NO_THIRD_PARTY),
-                Reach.notComputed(cause), List.of(), cause);
+                Reach.notComputed(cause), List.of(), cause, null);
     }
 
     @Test
@@ -228,7 +229,7 @@ class ChangeMapRendererTest {
                 .build();
         return new ChangeMap(State.COMPLETE,
                 ChangeMapDelta.of(new TwoTrees(tree(List.of(), List.of()), tree(head, List.of())), NO_THIRD_PARTY),
-                reach, List.of(), null);
+                reach, List.of(), null, null);
     }
 
     @Test
@@ -236,16 +237,17 @@ class ChangeMapRendererTest {
     void saysNothingChangedOnlyWhenItIsKnown() {
         var reach = Reach.builder().touchedTotal(0).touched(List.of()).dependentsTotal(0).dependents(List.of())
                 .build();
-        var addition = new ThirdParty(List.of(new Coordinate("app", "org.x", "a", "1", "compile")), List.of(), null);
+        var addition = new ThirdParty(List.of(new Coordinate("app", "org.x", "a", "1", "compile")), List.of(), null,
+                null);
         var partial = tree(List.of(module("core", "core", "maven")), List.of(), Set.of("core"), List.of(), null);
         var same = tree(List.of(npm("app")), List.of());
 
         var added = ChangeMapRenderer.render(new ChangeMap(State.COMPLETE, ChangeMapDelta.withoutTrees(addition),
-                reach, List.of(), null));
+                reach, List.of(), null, null));
         var unknown = ChangeMapRenderer.render(new ChangeMap(State.COMPLETE,
-                ChangeMapDelta.of(new TwoTrees(partial, partial), NO_THIRD_PARTY), reach, List.of(), null));
+                ChangeMapDelta.of(new TwoTrees(partial, partial), NO_THIRD_PARTY), reach, List.of(), null, null));
         var unchanged = ChangeMapRenderer.render(new ChangeMap(State.COMPLETE,
-                ChangeMapDelta.of(new TwoTrees(same, same), NO_THIRD_PARTY), reach, List.of(), null));
+                ChangeMapDelta.of(new TwoTrees(same, same), NO_THIRD_PARTY), reach, List.of(), null, null));
 
         assertAll(
                 () -> assertFalse(added.contains("No module"), "An added coordinate is a change"),
@@ -257,6 +259,30 @@ class ChangeMapRendererTest {
                         "The partial module should be listed"),
                 () -> assertTrue(unchanged.contains(ChangeMapRenderer.NO_CHANGE),
                         "A measured absence is no change"));
+    }
+
+    @Test
+    @DisplayName("names what is not compared and not computed instead of saying that nothing changed")
+    void namesWhatIsNotComputed() {
+        var reach = Reach.builder().touchedTotal(0).touched(List.of()).dependentsTotal(0).dependents(List.of())
+                .build();
+        var notCompared = new ThirdParty(List.of(), List.of(), null, ThirdParty.NO_BASELINE_AT_BASE);
+        var base = treeNotReading(List.of(npm("app")), List.of(), List.of("vendor"));
+        var head = tree(List.of(npm("app"), module("inner", "vendor/inner", "npm")), List.of());
+        var cause = Generators.letterStrings(5, 30).next();
+
+        var rendered = ChangeMapRenderer.render(new ChangeMap(State.COMPLETE,
+                ChangeMapDelta.of(new TwoTrees(base, head), notCompared), reach, List.of(), null, cause));
+        var notComparable = "Modules not comparable (below a submodule or a symbolic link one side does not read)";
+
+        assertAll(
+                () -> assertFalse(rendered.contains("No module"), "Nothing is said to be unchanged"),
+                () -> assertTrue(rendered.contains("Third-party dependencies: not compared ("
+                        + ThirdParty.NO_BASELINE_AT_BASE + ")\n"), "The uncompared part should be named"),
+                () -> assertTrue(rendered.contains(String.join("\n", notComparable, "  inner", "")),
+                        "The module should be listed as not comparable"),
+                () -> assertTrue(rendered.endsWith("Hard to undo: not computed (" + cause + ")\n"),
+                        "The decisions should be named as not computed"));
     }
 
     @Test
@@ -278,10 +304,11 @@ class ChangeMapRendererTest {
     @DisplayName("keeps a value with a line break or a line separator on its own line")
     void keepsEveryValueOnItsLine() {
         var thirdParty = new ThirdParty(List.of(),
-                List.of(new Coordinate("app", "org.x", "a\nInjected: one", "1\u2028Injected: two", "compile")), null);
+                List.of(new Coordinate("app", "org.x", "a\nInjected: one", "1\u2028Injected: two", "compile")), null,
+                null);
         var map = new ChangeMap(State.COMPLETE, ChangeMapDelta.withoutTrees(thirdParty),
                 Reach.builder().touchedTotal(0).touched(List.of()).dependentsTotal(0).dependents(List.of()).build(),
-                List.of(), null);
+                List.of(), null, null);
 
         var lines = ChangeMapRenderer.render(map).lines().toList();
 
@@ -317,14 +344,14 @@ class ChangeMapRendererTest {
                 Set.of("core"), List.of(), null);
         var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
         var partial = new ChangeMap(State.PARTIAL, delta, Reach.notComputed("the map is partial"), List.of(),
-                delta.partialCause().orElseThrow());
+                delta.partialCause().orElseThrow(), null);
         var unknownDependents = new ChangeMap(State.COMPLETE,
                 ChangeMapDelta.of(new TwoTrees(head, head), NO_THIRD_PARTY),
                 Reach.builder().touchedTotal(0).touched(List.of()).dependentsTotal(0).dependents(List.of())
                         .dependentsNotComputed("edges unknown").build(),
                 List.of(new HardToUndo.Entry(Reversibility.COSTLY, "Keep the schema", "keep", null,
                         "pm://plan/p/questions#Q-001")),
-                null);
+                null, null);
 
         var rendering = ChangeMapRenderer.render(partial);
         var second = ChangeMapRenderer.render(unknownDependents);

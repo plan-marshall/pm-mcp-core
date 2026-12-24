@@ -64,5 +64,5 @@ diagnostic of the crawl root, are carried as `failedDescriptors`.
 == Source
 
 * Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], item 1
-* Implementation watch link:../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-114[PM-WATCH-PHASE-114]
+* The implementation watch item `PM-WATCH-PHASE-114` this decision answered is closed (`PLAN-CL-50`): `ModuleCrawlTest`, `ChangeMapDeltaTest`, `ChangeMapTest` and `SelfReviewFactsTest` cover its guard.
 * `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md` Deliverable 1
