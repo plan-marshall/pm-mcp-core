@@ -1,0 +1,62 @@
+= ADR 004: An ADR File Is Read by Its First Title Line and Replaced Only by "Superseded by"
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The spec of the plan assumed one title form, `= ADR [<qualifier> ]<number>: <title>`, the one `AdrLandingNumbers`
+matches. Of the 1018 ADR files of this repository at `459a49685`, 131 have another form (`= ADR core-architecture/001:
+…`, `= 008: …`, `= 001 — …`), 9 give status and date as `Status::` and `Date::` lines instead of sections, and some
+dates end with a period. The status texts name other ADRs in many ways: "Superseded by ADR 016", "Superseded in part
+by …", "Accepted, Amended by …", "Accepted. Supersedes ADR …".
+
+== Decision
+
+`AdrFiles` reads an ADR file tolerantly and decides replacement strictly.
+
+* A path is an ADR file when a directory `adr` lies on it and its file name is one that
+  `AdrLandingNumbers.fileNumber` accepts; the pattern of the file name lives there alone. The identifier is the
+  directory below the last `adr` and the number (`workflow-finalize/016`), or the number alone for a file directly
+  below `adr`. The package directories of the modules differ, so the same number in two directories gives two
+  identifiers.
+* The title is the first line that starts with `= `. Its numbering is taken off by `AdrLandingNumbers.titleText`
+  first and by a general form second; a file without such a line, or with nothing behind the numbering, has no title.
+* Status and date are read from the section of that name or from a `Status::` / `Date::` line; a date that does not
+  parse is absent, never an error.
+* A record is replaced only when its status *begins* with "Superseded by" and then names one ADR: by a `link:` or
+  `xref:` target that resolves, relative to the file, to a tracked ADR file, or by a number, optionally qualified by
+  the file's own directory, that exactly one other file of the same directory carries. "Superseded in part by",
+  "Amended by", a status that names itself, and a number that two files carry replace nothing.
+* A file is read only when it is a regular file that is no symbolic link, whose real path lies inside the checkout,
+  of at most `MAX_BYTES` (262144), and strict UTF-8. Every other file is reported with its reason
+  (`not_a_regular_file`, `too_large`, `not_utf8`, `no_title`, `unreadable`) and the read goes on.
+
+== Alternatives Considered
+
+1. **Refuse a title that `AdrLandingNumbers` does not match.** *Rejected*: 131 files of this repository would be
+   reported as unreadable, against the "Done when" that they are read without a report.
+2. **Rewrite the 131 titles.** *Rejected*: outside the surface of the plan, and the next repository has its own forms.
+3. **Treat every status that names another ADR as replaced.** *Rejected*: an amended or partly superseded ADR is
+   still in force, and listing its amendment ahead of it would say the opposite.
+4. **Follow a link out of the checkout.** *Rejected*: the text of the file reaches a model; only files of the
+   checkout may.
+
+== Consequences
+
+* An ADR whose status is written in another wording ("Replaced by …") is listed without a successor until the
+  wording is the template's.
+* `AdrFilesTest` reads the ADRs of this repository and fails when one is reported, so a new form of title shows up in
+  the build of the pull request that introduces it.
+* A decision file larger than 256 KiB is not searched and is named.
+
+== Source
+
+* link:../../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification, Knowledge Search]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-103-knowledge-search.md` Deliverable 1

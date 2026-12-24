@@ -897,3 +897,31 @@ normalised on read and write, a non-array, an entry that is no id and a repeated
 `runtime-config/012`. The `transcribe` half landed with PLAN-CL-74. What stays open is the context the two keys serve:
 the per-task selection (`epic.md` Watches, GAP); the label match engine (PLAN-KIT-06) and the machine's kit registry stores
 (PLAN-KIT-09) are built.
+
+== Knowledge Search Index (in memory, per project)
+
+[#PM-WATCH-STORE-69]
+=== PM-WATCH-STORE-69: The knowledge index answers from stale, replaced or unmarked records
+
+Anchor:: link:../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification § Knowledge Search]
+Hazard:: The knowledge search keeps an index of the lessons, the ADRs and the decision logs between two queries. Three
+failures look like a correct answer. (1) The index is not brought up to date: a revised lesson is found by its old
+text, a removed ADR is still listed, or a source that could not be read is silently missing, so a planning role
+decides on what no longer holds or believes that nothing is known. (2) A superseded ADR or a merged lesson is listed
+without the record that replaced it, so the role follows a decision that was withdrawn. (3) A rationale that was
+written over untrusted facts, or a text that holds a token, reaches the role unmarked or unredacted, because the
+excerpt was cut before the redaction or a missing facts snapshot was read as trusted.
+Guard:: (1) Every unit of a source is kept with a stamp and read again when the stamp differs; a unit the listing no
+longer names leaves the index; the update runs under one lock and replaces the kept state only as a whole; every source
+that was not read is named in `notSearched` with its reason. Matched control: an unchanged unit is not read a second
+time. (2) A hit whose record was replaced names the last record of its chain and that record stands directly ahead of
+it, inside the bound of 20, once; a circle or a missing successor names none. (3) The texts of a decision are redacted
+whole before the index holds them, and a role's rationale is marked untrusted unless its facts snapshot is answered as
+trusted. Matched control: a rationale over a trusted snapshot and a decision of the operator are not marked.
+Source:: PLAN-CL-103, deliverables 2, 4 and 5.
+Implemented (PLAN-CL-103, 2026-12-24): `KnowledgeIndex`, `KnowledgeSearch` and `DecisionSource` of
+`de.planmarshall.workflow.knowledge` (ADRs `workflow-knowledge/003`, `005` and `006`); pinned by `KnowledgeIndexTest`
+(changed lesson, removed ADR, appended decision, a unit read once, two queries at once, unreadable sources named) and
+`KnowledgeSearchTest` (chains of three, one successor of two hits, circle and missing successor, the bound, the token
+across the cut, the marks). What stays open is the assembly's half: the reader behind `FactsTrust` — until it exists
+every rationale of a role is marked — and the delimiters around a marked text (`doc/plans/owed-outside.adoc`).

@@ -1,0 +1,52 @@
+= ADR 005: A Rationale Is Untrusted Unless Its Facts Snapshot Is Known as Trusted
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+An answer of the search reaches a planning role. A lesson stores `derived_from_untrusted`. A decision of a role
+stores the digest of the facts snapshot it was taken over (`evidence.facts_digest`), and the snapshot records whether
+it held an untrusted item. `DecisionFacts` of `pm-core` writes snapshots; no reader of that mark exists in this
+repository, and `pm-workflow` may not read the store layout of the facts on its own.
+
+== Decision
+
+* The port `FactsTrust` answers, for a scope and a digest, `TRUSTED`, `UNTRUSTED` or `UNKNOWN`. The assembly
+  implements it over the facts snapshots; the search is built with it.
+* A decision record whose decider is a role or a quorum and that carries a rationale is marked untrusted unless the
+  port answers `TRUSTED`: `UNTRUSTED`, `UNKNOWN` (a missing or unreadable snapshot) and a record without a digest all
+  mark it. A decision of the operator, of a server rule or of a fact is not marked.
+* A lesson is marked by its own `derived_from_untrusted`. An ADR is a tracked file of the checkout and is not marked.
+* The mark is one boolean of the hit and covers its title, its excerpt and the title of the successor it names: a hit
+  whose record in force is untrusted is marked too.
+* Every text of a decision is redacted by `SecretRedactor` whole, before the excerpt is cut, so a token that lies
+  across the cut cannot pass in part. The delimiters that wrap an untrusted text are set by the assembly, which knows
+  the form of the resource.
+
+== Alternatives Considered
+
+1. **Mark nothing that is not known as untrusted.** *Rejected*: a deleted snapshot would turn an untrusted rationale
+   into a trusted one.
+2. **Read the snapshot files in `pm-workflow`.** *Rejected*: a second reader of a `pm-core` store layout; the port
+   keeps the layout with its owner.
+3. **One mark per member of a hit.** *Rejected*: the result shape of the specification has one mark, and a consumer
+   that wraps the whole hit cannot wrap too little.
+
+== Consequences
+
+* Until the assembly implements `FactsTrust` over the snapshots, every rationale of a role is marked; the row of
+  `doc/plans/owed-outside.adoc` names it.
+* The port is asked once per role decision that is listed, not per indexed record.
+* Redaction is of the texts of decisions; a lesson was screened when it was stored and an ADR is a tracked file.
+
+== Source
+
+* link:../../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification, Knowledge Search]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-103-knowledge-search.md` Deliverable 5

@@ -1,0 +1,139 @@
+= Knowledge Search (`workflow.knowledge`) Developer Guide
+:toc:
+:toclevels: 3
+:nofooter:
+
+== Purpose
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+Package `de.planmarshall.workflow.knowledge` searches what a project already knows: its lessons, its architecture decision records (ADRs) and the records of its decision logs.
+It is the computation behind the resource `pm://project/knowledge{?q,module,kind}`, specified in link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[the MCP Tools Specification, Knowledge Search]; the resource itself, its TOON form and its offer to the planning roles are built by the assembly in `plan-marshall-mcp`.
+
+The decisions are the ADRs below link:../adr/workflow-knowledge/[`doc/adr/workflow-knowledge/`].
+
+== Architecture and Core Types
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+[horizontal]
+`KnowledgeSearch`:: The entry. `KnowledgeSearch.of(Sources)` builds one search per project over its `LessonStore`, its `DecisionLogs`, its checkout with a `FileInventorySource` supplier, a supplier of the module ids and a `FactsTrust`. `search(q, module, kind)` takes the raw parameters and answers the sealed `Outcome`: a `KnowledgeAnswer` or a `KnowledgeQuery.Refused`.
+`KnowledgeQuery`:: The checked query: `q` of 1 to 200 code points, an optional `module` (not blank, at most 200 code points) and an optional `KnowledgeKind`. `parse` refuses a value outside the bounds with the member and a reason (`required`, `too_long`, `blank`, `unknown`) before the index is touched.
+`KnowledgeAnswer`:: The query echoed, `total` (the records that match), at most `KnowledgeSearch.MAX_HITS` (20) `Hit` records, `searched` (per kind the number of sources and records) and `notSearched` (every source that could not be read, with its reason and whether a part of it was searched).
+`KnowledgeAnswer.Hit`:: Kind, identifier, title, status, modules, an excerpt of at most 300 characters, a link (a `pm://` resource or a path), the untrusted mark and, for a replaced record, the `Successor` in force.
+`KnowledgeKind`:: `LESSON`, `ADR`, `DECISION`, with the wire names `lesson`, `adr`, `decision`.
+`AdrFiles` and `AdrRecord`:: The reader of the ADR files of a checkout and the record of one ADR; `AdrRecord.indexEntry(moduleIds)` gives the values of `facts.adr_index`.
+`FactsTrust`:: The port that says whether the facts snapshot of a role's decision held an untrusted item.
+
+Package-private are the three sources (`LessonSource`, `AdrSource`, `DecisionSource`) behind `KnowledgeSource`, the index (`KnowledgeIndex`), the order and the excerpt (`KnowledgeRanking`), the module match (`ModuleMentions`), the file stamp (`FileStamps`) and the indexed record (`KnowledgeEntry`).
+
+== The ADR Reader
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+`AdrFiles.read(checkout, tracked)` reads every ADR file among the tracked paths and answers the records with the files it did not read.
+An ADR file lies below a directory `adr` and is named `NNN-<slug>.adoc`; the file-name pattern and the title pattern are those of `AdrLandingNumbers` (`fileNumber`, `titleText`) of the finalize package and are not copied.
+The identifier is the directory below `adr` and the number, so `doc/adr/007-…` is `007` and `pm-workflow/doc/adr/workflow-finalize/007-…` is `workflow-finalize/007`.
+
+A record holds identifier, number, title, the status text, the date where it parses, the path, the text and the path of the ADR it was replaced by.
+It is replaced only when its status begins with "Superseded by" and names one ADR, by a link to a tracked ADR file or by a number that one other file of the same directory carries.
+"Superseded in part by" and "Amended by" replace nothing (ADR link:../adr/workflow-knowledge/004-an-adr-file-is-read-by-its-first-title-line-and-replaced-only-by-superseded-by.adoc[`workflow-knowledge/004`]).
+
+A file that is no regular file inside the checkout, is larger than `AdrFiles.MAX_BYTES`, is no UTF-8 or has no title is reported as `NotRead` with its `Reason`; the other files are read.
+
+== Sources and the Index
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+[cols="1,2,2,3",options="header"]
+|===
+|Kind |Unit |Identifier and link |What is searched
+
+|`lesson`
+|One lesson file of the `LessonStore`, active or retired
+|The lesson id; `lessons/<id>.md`
+|Title and body of a lesson whose digest is verified. Any other integrity state, and a file that cannot be parsed, is named in `notSearched` with the store's own code.
+
+|`adr`
+|One tracked ADR file of the checkout
+|The ADR identifier; the path of the file
+|Title and text. A file `AdrFiles` does not read is named with its reason; a listing of the tracked files that is incomplete is named as `listing_incomplete`.
+
+|`decision`
+|All decision logs of the project, through `DecisionLogs`: plans, archived plans, epics and the workspace
+|`<scope>/<decision id>`; `pm://plan/<id>/decision-log`, `pm://epic/<id>/decision-log`, `pm://workspace/decision-log`, and for an archived plan the path `archive/<id>/decision-log.jsonl`
+|Decision point and choice as the title; rationale, reason and subject as the text. A `corrected` record is no hit: the decision it corrects shows `corrected later (<causes>)`. A log that is incomplete is named as `incomplete` and its readable part is searched.
+|===
+
+`KnowledgeIndex` keeps every unit with the stamp it was read at and reads a unit again only when the stamp differs (ADR link:../adr/workflow-knowledge/003-the-index-keeps-a-source-unit-until-its-stamp-changes.adoc[`workflow-knowledge/003`]).
+The stamp of a file is its size, modification time and file key; the stamp of the decision logs is `DecisionLogs.revision()`, which `ProjectDecisionLogs` computes from file attributes alone.
+`current()` is synchronized and returns an immutable snapshot, so two queries at once read a changed unit once and each rank on one consistent state; the kept state is replaced only when the whole update succeeded.
+
+The index lives as long as its `KnowledgeSearch`: the assembly keeps one per project.
+
+== Query, Order and Excerpt
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+The query is text and never a pattern.
+Words are runs of letters and digits, folded with NFKC and to lower case; a record matches when it holds every word of the query in its title, its identifier or its text.
+The order is relevance, then the module match, then the later record, then the identifier; the weights are the constants of `KnowledgeRanking` (ADR link:../adr/workflow-knowledge/001-the-knowledge-search-ranks-with-compiled-weights-and-no-search-library.adoc[`workflow-knowledge/001`]).
+
+A lesson names its component as its module; an ADR and a decision name the module ids their text holds as whole words or path segments (ADR link:../adr/workflow-knowledge/002-a-lesson-names-its-component-an-adr-and-a-decision-the-modules-their-text-names.adoc[`workflow-knowledge/002`]).
+`module` and `kind` narrow the matches.
+
+The excerpt is cut around the first word that matches, with white space collapsed, at most 300 characters long and never through a surrogate pair.
+An answer without a match has an empty `hits` list and still says in `searched` what was searched.
+
+== The Record in Force
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+A hit whose record was replaced (an ADR by its status, a lesson by `retired.into`) names the last record of its chain as `successor`, and that record stands directly ahead of it in the list, also when it matches neither the query nor the module filter.
+It is listed once, it counts inside the 20, and `total` does not count it.
+A chain that is a circle or that names a record the index does not hold gives no successor (ADR link:../adr/workflow-knowledge/006-the-record-in-force-stands-ahead-of-the-hit-inside-the-bound.adoc[`workflow-knowledge/006`]).
+
+== Redaction and the Untrusted Mark
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+Title and text of a decision are redacted by `SecretRedactor` as a whole before the index holds them, so the excerpt is cut from redacted text.
+A hit is marked `untrusted` when it is a lesson derived from untrusted input, when it is a rationale of a role or a quorum whose facts snapshot `FactsTrust` does not answer as `TRUSTED`, or when the successor it names is marked (ADR link:../adr/workflow-knowledge/005-a-rationale-is-untrusted-unless-its-facts-snapshot-is-known-as-trusted.adoc[`workflow-knowledge/005`]).
+The mark covers every text of the hit; the delimiters around an untrusted text are set by the assembly.
+
+== Usage
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+[source,java]
+----
+var search = KnowledgeSearch.of(KnowledgeSearch.Sources.builder()
+        .lessons(lessonStore)
+        .decisionLogs(DecisionLogs.project(base, projectId))
+        .checkout(checkout)
+        .files(() -> inventorySource)
+        .moduleIds(() -> moduleGraph.moduleIds())
+        .factsTrust(factsTrust)
+        .build());
+
+switch (search.search(q, module, kind)) {
+    case KnowledgeAnswer answer -> render(answer);
+    case KnowledgeQuery.Refused refused -> refuse(refused.member(), refused.reason());
+}
+----
+
+== Testing
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+`AdrFilesTest` covers the reader, with one test over the ADR files of this repository that fails when one is reported as not read.
+`KnowledgeIndexTest` covers the sources and the index; that an unchanged unit is not read again is shown with an EasyMock `KnowledgeSource` whose `read` is expected once.
+`KnowledgeSearchTest` covers the bounds, the order, the record in force, the redaction and the mark.
+`KnowledgeFixture` builds a project with a lesson store, decision logs and a checkout below a temporary directory; it implements no production interface.
+`DecisionLogsRevisionTest` of the decision package covers `revision()`.
+
+== Owed Outside
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
+
+The resource `pm://project/knowledge` with its TOON form, its offer to the roles `refine`, `outline`, `replan` and `decompose`, the delimiters of untrusted text, the reader behind `FactsTrust` and the fill of `facts.adr_index` are owed to `plan-marshall-mcp`; link:../../../doc/plans/owed-outside.adoc[the register] holds the row.

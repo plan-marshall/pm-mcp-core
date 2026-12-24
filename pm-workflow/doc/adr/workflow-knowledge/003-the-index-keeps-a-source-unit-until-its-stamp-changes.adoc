@@ -1,0 +1,58 @@
+= ADR 003: The Index Keeps a Source Unit Until Its Stamp Changes
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The index is kept in memory per project and brought up to date before a query; an unchanged source must not be read
+again, a removed one must leave, and two queries at once must each see one consistent index. The lessons and the ADRs
+are one file per record. The decision logs are read through `DecisionLogs` only, whose `logs()` reads every log of the
+project in one call and tells nothing about what changed.
+
+== Decision
+
+* A `KnowledgeSource` lists its *units* with a stamp each and reads one unit on request. `KnowledgeIndex` keeps, per
+  unit key, the stamp and what was read, reads a unit only when it is new, when its stamp differs, or when it has no
+  stamp, and drops every unit the listing no longer names.
+* A lesson file and an ADR file are one unit each; the stamp is `size@mtime#fileKey` of the file (`FileStamps`), read
+  without opening it, or `none` when the attributes cannot be read.
+* All decision logs of a project are *one* unit. `DecisionLogs` gains `revision()`: `ProjectDecisionLogs` answers the
+  stamps of the workspace log and of every plan, archived plan and epic log, from the directory listings and file
+  attributes alone; the default and the fixed port answer `Optional.empty()`, which the source turns into a unit
+  without a stamp that is read on every query.
+* `KnowledgeIndex.current()` is `synchronized` and returns an immutable `Snapshot`; a query ranks on its snapshot
+  outside the lock. The kept state is replaced only after every source was listed and read, so a call that ends with
+  an exception leaves the state of the query before it.
+* What could not be read is kept with the unit: a failed reading is answered again from the index, with its reason,
+  until the stamp of the unit changes.
+
+== Alternatives Considered
+
+1. **Read everything on every query.** *Rejected*: the specification forbids reading an unchanged source again, and
+   a store of a thousand ADRs would be read for every question of a role.
+2. **A file watcher.** *Rejected*: it needs a thread and a lifecycle in a module that has neither, and it misses
+   changes made while the daemon was down.
+3. **One unit per decision log.** *Rejected*: it needs the paths of the logs, which the specification keeps behind
+   `DecisionLogs`; `revision()` adds one question to the port instead of a second reader of the store layout.
+4. **A read-write lock around the index.** *Rejected*: the update is the only work under the lock and a query holds a
+   snapshot, so a second lock mode buys nothing.
+
+== Consequences
+
+* A change that keeps size, modification time and file key of a file is not seen; an atomic replace, which the stores
+  use, changes the file key.
+* A lesson the sidecar still lists but whose file is gone is not a unit and is neither searched nor named.
+* A decision appended to one log makes the next query read all logs of the project once.
+* A `DecisionLogs` implementation that cannot tell its revision is correct and slow.
+
+== Source
+
+* link:../../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification, Knowledge Search]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-103-knowledge-search.md` Deliverable 2
