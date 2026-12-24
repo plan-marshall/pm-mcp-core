@@ -83,7 +83,6 @@ public final class ReviewCommit {
     private static final String DUPLICATE_PLAN_ID = "duplicate_plan_id";
     private static final String SPEC_SECTION_IN_USE = "spec_section_in_use";
     private static final String UNREADABLE_QUEUE_ROW = "unreadable_queue_row";
-    private static final String ORDINAL_TOO_LONG = "ordinal_too_long";
     private static final String ORDINAL_PREFIX = "PLAN-";
 
     /** The writes of the commit, in their crash-resumable order. */
@@ -242,14 +241,8 @@ public final class ReviewCommit {
         var seenPlans = new HashSet<String>();
         var seenAnchors = new HashSet<String>();
         var repeatedPlan = false;
-        var unstageable = false;
         for (var item : promoted) {
             var row = item.disposition().row();
-            if (ordinalLength(row.planId()) > EpicQueueRow.ORDINAL_MAX_LENGTH) {
-                findings.add(new DecompositionChecks.Finding(row.planId(), ORDINAL_TOO_LONG,
-                        "the ordinal PLAN-<plan_id> exceeds %d characters".formatted(EpicQueueRow.ORDINAL_MAX_LENGTH)));
-                unstageable = true;
-            }
             if (!seenPlans.add(row.planId())) {
                 findings.add(new DecompositionChecks.Finding(row.planId(), DUPLICATE_PLAN_ID,
                         "the promotion repeats the plan id"));
@@ -290,7 +283,7 @@ public final class ReviewCommit {
                         unreadable.toString()));
             }
         }
-        if (repeatedPlan || unstageable) {
+        if (repeatedPlan) {
             return List.copyOf(findings);
         }
         var rows = new ArrayList<DecompositionDraft.Row>();
@@ -610,11 +603,6 @@ public final class ReviewCommit {
         var promoted = current != null && current.state() == State.PROMOTED
                 && existing.planId().equals(current.promotedTo());
         return promoted || existing.status().partition() != EpicQueueRow.Partition.TERMINAL_CLOSED_UNSHIPPED;
-    }
-
-    private static int ordinalLength(String planId) {
-        var ordinal = ORDINAL_PREFIX + planId;
-        return ordinal.codePointCount(0, ordinal.length());
     }
 
     private static boolean sameStagedFields(EpicQueueRow existing, DraftedRow row) {

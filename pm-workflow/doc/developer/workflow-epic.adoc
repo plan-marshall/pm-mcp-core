@@ -332,8 +332,9 @@ stages its queue row through `EpicQueueStore.create`, then writes its register r
 names the item, and its staged members and chat origin are the drafted ones. A crash between the row and the register
 is resumed by the next commit, also after a disposition of another item moved the draft's last write; it promotes the
 register and refuses nothing, while a row of the plan id another writer staged, or one of other content or origin, is
-a finding of `promotionFindings`. A plan id whose
-ordinal `PLAN-<id>` exceeds the row's bound of 64 characters is the finding `ordinal_too_long`, never an exception. An
+a finding of `promotionFindings`. The ordinal `PLAN-<id>` of every valid plan id fits
+the row: the longest plan id holds 64 characters and the row's bound is 69 (`EpicQueueRow.ORDINAL_MAX_LENGTH`), so the
+commit has no finding for a long plan id. An
 item's chat `origin` is written as the register record's `disposition_origin` (`EpicRegisters.dispositionsFrom`) and
 as the promoted row's `origin`. Each write is idempotent so a crash
 between two writes resumes to the same ledger (a section with the same canonical text, preserving a leading blank line

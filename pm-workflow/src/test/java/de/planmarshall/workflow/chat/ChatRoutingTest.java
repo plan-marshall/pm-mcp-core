@@ -17,10 +17,18 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
@@ -37,6 +45,7 @@ import de.planmarshall.core.role.HarnessProfile.ToolSet;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
+import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.model.QualificationLookup;
 
@@ -186,7 +195,8 @@ class ChatRoutingTest {
                 Arguments.of("plan", plan, REPLAN),
                 Arguments.of("epic", epic, DECOMPOSE),
                 Arguments.of("decomposition draft", new ChatSubject.DecompositionDraft(epicId), DECOMPOSE),
-                Arguments.of("register", new ChatSubject.Register(epicId), DECOMPOSE),
+                Arguments.of("register", new ChatSubject.Register(epicId, EpicRegisterItem.Register.WATCHES),
+                        DECOMPOSE),
                 Arguments.of("register item", new ChatSubject.RegisterItem(epicId, itemId), DECOMPOSE),
                 Arguments.of("plan entry", new ChatSubject.StartPlan(entryId), REFINE),
                 Arguments.of("epic entry", new ChatSubject.StartEpic(entryId), DECOMPOSE),
@@ -239,5 +249,29 @@ class ChatRoutingTest {
         }
         replay(resolver);
         return resolver;
+    }
+
+    @Test
+    @DisplayName("the disabled reasons are the closed values of chat_disabled_reason in the State Catalogue")
+    void disabledReasonsAreTheCataloguesClosedValues() throws IOException {
+        // The sentence is the State Catalogue's list of the closed values, read from the specification itself.
+        var catalogue = Files.readString(Path.of("../doc/specification/state-catalogue.adoc"));
+        var marker = "the field `chat_disabled_reason`: ";
+        var start = catalogue.indexOf(marker);
+        var sentence = catalogue.substring(start + marker.length(), catalogue.indexOf("; a state", start));
+        var named = new TreeSet<String>();
+        var code = Pattern.compile("`([a-z_]+)` \\(").matcher(sentence);
+        while (code.find()) {
+            named.add(code.group(1));
+        }
+        var declared = Arrays.stream(ChatRouting.DisabledReason.values()).map(ChatRouting.DisabledReason::wireName)
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        assertAll(
+                () -> assertTrue(catalogue.contains("one of four closed reasons, " + marker),
+                        "the catalogue should count four closed reasons"),
+                () -> assertEquals(named, declared, "the routing's reasons should be the catalogue's"),
+                () -> assertTrue(declared.contains("tool_set_advisory"),
+                        "the advisory tool set should be a closed reason"));
     }
 }

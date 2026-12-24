@@ -14,12 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleClass;
-import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -43,9 +40,9 @@ import de.planmarshall.workflow.model.RoleUse;
 
 /**
  * The contract of the compiled chat unit against a fixture copy of {@code chat.pmwf}: compiled only and never
- * designable, a called chat carries the caller's phase and exits ended or proposed, a hosted chat has its own state
- * and never touches its subject's state or call stack, one hosted chat per subject, and the task kind {@code chat-reply}
- * is of class {@code read_only}.
+ * designable, a called chat carries the caller's phase and exits ended or proposed, and the task kind
+ * {@code chat-reply} is of class {@code read_only}. That a subject holds one open chat is the record store's rule,
+ * shown by {@code ChatSubjectOneOpenChatTest}.
  */
 @EnableGeneratorController
 @DisplayName("Chat unit contract")
@@ -149,50 +146,6 @@ class ChatUnitContractTest {
     }
 
     @Test
-    @DisplayName("a hosted chat keeps its own state and leaves the subject's state and call stack untouched")
-    void hostedChatLeavesSubjectUntouched() {
-        var hosts = new ChatUnitContract.HostedChats();
-        var position = generatedPosition();
-        var chatId = CoreGenerators.chatIds().next();
-
-        var opened = hosts.open(subject, chatId, position);
-        var advanced = hosts.advance(subject, "chat.turn");
-
-        assertAll(
-                () -> assertEquals("chat.open", opened.state(), "the hosted chat starts in its own state"),
-                () -> assertEquals("chat.turn", advanced.state(), "the hosted chat advances its own state"),
-                () -> assertEquals(chatId, advanced.chatId(), "the hosted chat keeps its id"),
-                () -> assertEquals(position.currentState(), advanced.subjectPosition().currentState(),
-                        "the subject's current state should be untouched"),
-                () -> assertEquals(position.callStack(), advanced.subjectPosition().callStack(),
-                        "the subject's call stack should be untouched"),
-                () -> assertEquals(position, advanced.subjectPosition(),
-                        "the subject's position should be the opened one"),
-                () -> assertEquals(Optional.of(advanced), hosts.find(subject),
-                        "the host should find the open hosted chat"));
-    }
-
-    @Test
-    @DisplayName("a second hosted chat on one subject is refused")
-    void secondHostedChatOnOneSubjectIsRefused() {
-        var hosts = new ChatUnitContract.HostedChats();
-        var position = generatedPosition();
-        hosts.open(subject, CoreGenerators.chatIds().next(), position);
-        var secondId = CoreGenerators.chatIds().next();
-
-        var refusal = assertThrows(IllegalStateException.class,
-                () -> hosts.open(subject, secondId, position),
-                "a second hosted chat should be refused");
-        hosts.close(subject);
-
-        assertAll(
-                () -> assertTrue(refusal.getMessage().contains("already open"),
-                        "the refusal should name the open chat"),
-                () -> assertTrue(hosts.find(subject).isEmpty(),
-                        "closing should release the subject's hosted chat"));
-    }
-
-    @Test
     @DisplayName("the task kind chat-reply reads as class read_only")
     void chatReplyKindIsReadOnly() {
         var classes = RoleUse.classesOf("chat-reply");
@@ -207,13 +160,6 @@ class ChatUnitContractTest {
                         "the role use should name the chat-reply constant"),
                 () -> assertEquals(Set.of(RoleClass.READ_ONLY), use.acceptedClasses(),
                         "a chat-reply model job should accept read_only"));
-    }
-
-    private static ChatUnitContract.SubjectPosition generatedPosition() {
-        var state = CoreGenerators.lowerCaseWords(2, 8).next() + ".state";
-        var callStack = List.of(CoreGenerators.lowerCaseWords(2, 8).next(),
-                CoreGenerators.lowerCaseWords(2, 8).next());
-        return new ChatUnitContract.SubjectPosition(state, callStack);
     }
 
     private static WorkflowDefinition parseFixture(UnitOrigin origin) throws IOException {

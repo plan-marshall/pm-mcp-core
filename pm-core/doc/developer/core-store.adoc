@@ -5446,7 +5446,7 @@ Two members that are not an origin came with the review commit's guard
 (link:../../../pm-workflow/doc/adr/workflow-epic/016-the-review-commit-guards-each-item-and-writes-the-row-before-the-register.adoc[ADR
 workflow-epic/016]): `ReviewDraft.Item.reviewed_version`, the version of the register record its disposition was taken
 against (`EpicRegisterItemCodec.version`, the SHA-256 of the record as written), set exactly while the item is decided; and `EpicQueueRow.promoted_from` (`{item_id, draft_updated_at}`), on a
-row a review promotion wrote; the commit recognises the row by its item, and the draft's write is a record only. `EpicQueueRow.ORDINAL_MAX_LENGTH` (64) is the bound of the display ordinal.
+row a review promotion wrote; the commit recognises the row by its item, and the draft's write is a record only. `EpicQueueRow.ORDINAL_MAX_LENGTH` (69) is the bound of the display ordinal: the prefix `PLAN-` and a plan id of at most 64 characters, so every valid plan id has an ordinal (link:../adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc[ADR 158]).
 
 All seven records keep `format_version: 1`; the earlier forms are refused, not migrated. The schema files changed in
 place: `ConfigFileKindPinTest` names ADR 157 in the pin of each versioned file kind, and the re-planning record,

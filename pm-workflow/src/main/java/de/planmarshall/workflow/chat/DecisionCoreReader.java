@@ -23,6 +23,7 @@ import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.DecisionLog;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.DecisionVote;
+import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
@@ -196,6 +197,8 @@ final class DecisionCoreReader {
         var id = scope.id();
         if (id == null) {
             draft.line("Subject: the project's workspace");
+        } else if (scope.type() == ChatRecord.ScopeType.ENTRY) {
+            draft.line("Subject: the start of a plan or an epic, pending entry " + id);
         } else if (scope.type() == ChatRecord.ScopeType.PLAN) {
             new WorkflowStatusStore(stores.planScope(id)).read().ifPresent(status -> {
                 draft.line("Subject: plan " + id).member("Subject title", status.title());
@@ -219,6 +222,11 @@ final class DecisionCoreReader {
                 logs.add(new Logs(QuestionLog.ofEntry(workspace, entryId), DecisionLog.ofEntry(workspace, entryId)));
             }
             return logs;
+        }
+        if (scope.type() == ChatRecord.ScopeType.ENTRY) {
+            var workspace = stores.workspaceScope();
+            var entryId = new EntryId(id);
+            return List.of(new Logs(QuestionLog.ofEntry(workspace, entryId), DecisionLog.ofEntry(workspace, entryId)));
         }
         return List.of(logs(scope.type() == ChatRecord.ScopeType.PLAN ? stores.planScope(id) : stores.epicScope(id)));
     }

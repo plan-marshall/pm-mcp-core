@@ -162,7 +162,8 @@ public final class ChatCore implements ChatCorePort {
     private ChatCoreReading read(ChatRecord.Subject subject, ChatRecord.Scope scope) {
         return switch (subject.kind()) {
             case PLAN -> plans.plan(subject.id());
-            case EPIC, DECOMPOSITION_DRAFT, REGISTER -> epics.epic(subject.kind(), subject.id());
+            case EPIC, DECOMPOSITION_DRAFT -> epics.epic(subject.kind(), subject.id());
+            case REGISTER -> epics.epic(subject.kind(), Objects.requireNonNull(scope.id(), "a register's epic"));
             case REGISTER_ITEM -> epics.item(scope.id(), subject.id());
             case DECISION -> decisions.decision(subject.id(), scope);
             case START_PLAN, START_EPIC -> entries.entry(subject.id());

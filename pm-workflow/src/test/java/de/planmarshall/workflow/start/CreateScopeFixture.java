@@ -48,6 +48,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
+import de.planmarshall.core.spi.EntryChatEndPort;
 import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.spi.ReferencesCreatePort;
@@ -434,8 +435,14 @@ final class CreateScopeFixture {
     }
 
     Stores stores(CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports) {
+        return stores(captureRefs, references, reports, request -> new EntryChatEndPort.EndResult.Ended(0));
+    }
+
+    Stores stores(CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports,
+            EntryChatEndPort chatEnd) {
         return Stores.builder().base(base).projectId(projectId).lockManager(locks).auditSink(audit).clock(clock)
-                .ledgers(ledgers).captureRefs(captureRefs).references(references).reports(reports).build();
+                .ledgers(ledgers).captureRefs(captureRefs).references(references).reports(reports).chatEnd(chatEnd)
+                .build();
     }
 
     /** @return a sequence that is stopped after the step of the index, as a crash stops it */

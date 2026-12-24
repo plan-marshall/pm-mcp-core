@@ -444,7 +444,7 @@ class ChatCoreSubjectsTest {
                     new ReviewDraft.Item(proposed.itemId(), proposal(ReviewDraft.Proposal.Kind.DROP), null, null, null),
                     new ReviewDraft.Item(listed.itemId(), null, null, null, null))));
 
-            var text = text(new ChatSubject.Register(epicId));
+            var text = text(new ChatSubject.Register(epicId, EpicRegisterItem.Register.FINDINGS));
 
             assertAll(
                     () -> assertTrue(text.contains(decided.statement() + " (review: decided keep)"),
