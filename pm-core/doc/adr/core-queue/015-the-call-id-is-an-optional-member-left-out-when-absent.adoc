@@ -20,7 +20,7 @@ their own with both lines, but not every harness does.
 * `ActivityEntry` gains `callId` (`call_id` in the journal) for the kinds `tool_call` and `tool_result` alone, 1 to 128
   characters. It is the harness's id and no key of the server: nothing is looked up, derived or refused by it.
 * The profile maps it by the optional pointer `call_id` in both kinds. A profile without it stays valid.
-* `ActivityEventMapper` masks the value like every text of the journal. An id that is absent, empty or longer than the
+* `SecretRedactor` masks the value at the journal's write, like every text. For `ActivityEventMapper` an id that is absent, empty or longer than the
   bound gives an entry without the member: a cut id could pair with the wrong call.
 * The member is left out of the line where there is none, and `format_version` and `schema_version` stay 1.
 
