@@ -112,8 +112,10 @@ the other.
 
 The `Decision` carries the result `{commit?, pushed, clean, landed}`, the exit and the rows the commit owes:
 
-* A commit owes two rows of the change ledger, written in this order: `kind=change` with the changed paths and the
-  origin `plan_change`, and `kind=commit`. Both carry the commit and the deliverable.
+* A commit owes two rows of the change ledger, written in this order: `kind=change` and `kind=commit`. Both carry
+  the commit, the deliverable, the changed paths and the origin `plan_change`, and both carry the hash of the tree
+  the commit was made on, which the caller takes before the call: a commit moves `HEAD`, so a hash taken after it
+  names another tree.
 * A chain that changed nothing has no commit and owes no row; `clean` is reported as the call gave it.
 * A server step-out of the call (a push that was refused, a push state that is unknown because the head moved, a
   credential-shaped value) is the exit `stepped_out` with the cause and the reason of the call. It is a returned
@@ -134,15 +136,28 @@ scope decided on its own: a scope that builds nothing ends without a job, and a 
 unclaimed ends `indeterminate` also when the build of the claimed modules is green
 (link:workflow-plan.adoc[The Plan Package], the build scope of a deliverable).
 
-`DeliverableBuildFate.settle(scope, transaction, input)` sees to the one `kind=build` row of the build. The job
-runtime writes the row of a build job (`ChangeLedgerRowStep` of `pm-runtime`), and that row carries no job id. So
-`settle` takes the latest row of the gate, a build row or a baseline-red proof: when it was recorded for the same
-measured tree with the same end, the build has its row and `settle` writes none. A baseline-red proof of the tree
-stands for a failed build, so no failed row is written behind it. A build that ran no job, or whose job left no row,
-gets its row from `settle`; a tree whose hash was not measured equals no other, so its row is always written. Every
-fate but green then
-writes `remediation_cause: deliverable` into the status, as the State Catalogue asks for every fate but `succeeded`;
-a green build leaves the member as it is.
+A scope end that is not `succeeded` wins whatever the job answers: a changed path no route claims keeps the end
+`indeterminate` beside a failed build as beside a green one.
+
+`DeliverableBuildFate.settle(scope, transaction, input)` reads the rows of the build and hands in only what the
+ledger lacks. The job runtime writes the row of a build job (`ChangeLedgerRowStep` of `pm-runtime`) and the proof of
+a red that is the baseline's alone, and neither carries a job id. So `settle` takes the latest row of the gate, a
+build row or a baseline-red proof, and holds it as the build's when it was recorded for the same measured tree and
+covers the modules of the build (a row of the whole tree covers every scope; a module-scoped row covers the modules
+it names and never the whole tree):
+
+* A failed build with such a proof is `green`: the red is charged to nobody, no failed row is written behind the
+  proof, and no remediation is entered. The proof turns nothing else green: an unclaimed path and a cancelled build
+  keep their fate.
+* A job that did not succeed and whose end the latest row does not carry gets its row from `settle`. A tree whose
+  hash was not measured equals no other, so that row is always written.
+* A job that succeeded gets no row from `settle`: the runtime withholds that row on purpose where the run does not
+  prove the gate, and a row written here would certify what it withheld.
+* An end without a job gets no row: a build row certifies a build, and the freshness derivation refuses a ledger
+  whose build row names no gate.
+
+Every fate but green then writes `remediation_cause: deliverable` into the status, as the State Catalogue asks for
+every end but `succeeded`; a green build leaves the member as it is.
 
 Tests: `DeliverableBuildFateTest`.
 
@@ -184,8 +199,9 @@ Tests: `VerifySweepVerdictTest`.
 == The Localising Bisection
 
 `LocaliseSweep.next(input, worktrees, starter)` takes one step of the bisection and keeps no state. It reads the
-plan's commits after the merge base, oldest first, and the end of every probe build finished so far, and answers a
-`Build` or the settled fact `sweep_culprit`. The caller records the commit and the job of a `Build` in the transaction
+plan's commits after the merge base, oldest first, the failure fingerprints of the failing step in the sweep, and
+the end of every probe build finished so far with the fingerprints it failed with, and answers a `Build` or the
+settled fact `sweep_culprit`. The caller records the commit and the job of a `Build` in the transaction
 that takes the step. It hands them back as `Input.running` until the build has ended and then hands in the end as
 `Input.judged`. A step for a commit whose build still runs answers that build again and starts none. A stop between
 the start of a job and the caller's record is not covered here: starting the same request once is the job runtime's
@@ -193,10 +209,18 @@ the start of a job and the caller's record is not covered here: starting the sam
 
 The head is probed first. A head that is green is `not_reproduced`. A red head is bisected between the merge base,
 taken as green, and the head; that costs at most `ceil(log2 n)` further builds for `n` commits.
-`BUILD_CAP` (8) bounds every run. The run ends `indeterminate`, with its reason and the commit named in `skipped`,
-when the cap is spent (`cap_spent`), a probe ended without a verdict (`probe_unjudged`), the worktree could not be put
-at a commit (`revision_unreachable`), the runtime refused the build (`build_refused`), or the plan has fewer than two
-commits (`fewer_than_two_commits`). A probe without a verdict is never taken as a pass.
+`BUILD_CAP` (8) bounds every run. A probe is red only when it failed with at least one fingerprint of the sweep; the
+fact `found` names the commit and the fingerprints that appeared there. The run ends `indeterminate` with its reason
+when a probe ended without a verdict (`probe_unjudged`), a probe failed with other failures alone, which may hide the
+one searched for (`probe_other_failure`), the worktree could not be put at a commit (`revision_unreachable`) or the
+runtime refused the build (`build_refused`); these four name the commit in `skipped`. It also ends `indeterminate`
+when the cap is spent (`cap_spent`) or the plan has fewer than two commits (`fewer_than_two_commits`), and then
+`skipped` is empty, because no single commit is the cause. A probe without a verdict is never taken as a pass.
+
+The commit named as `found` is red and the commit before it, or the merge base, is green. That is what a bisection
+establishes: it assumes that a failure, once it has appeared, stays, and it does not probe the commits before a green
+one. A plan whose failure appears, goes and appears again gets the later of the two commits, which is a commit to fix
+all the same.
 
 Each probe builds in the job-private detached worktree `localise-<plan_id>`, which `PlanWorktrees.detachedAt` puts at
 the probed commit. The build is started through `JobStarter` with a `StartRequest` for the state
@@ -216,8 +240,9 @@ Tests: `LocaliseSweepTest` (EasyMock doubles of both ports; the fate of each pro
 == The Exit Barrier
 
 `ExitBarrier.evaluate(input, git, freshness)` reads both gates before it routes, so one `Result` carries the dirty
-paths, the stale reasons, the tasks the route is about and the count of tasks of every status. The route is the first
-that applies:
+paths, the stale reasons, the tasks the route is about, the count of tasks of every status and, whatever the route,
+every task that is not `completed` with its status and its disposition (`unfinished`). The route is the first that
+applies:
 
 . `guard_indeterminate` (`tree_status_unreadable`) when `WorktreeGitRead.statusPorcelain()` fails.
 . `dirty` when the tree has an uncommitted path; the result names the paths and the remediation cause `exit_barrier`,
@@ -226,10 +251,10 @@ that applies:
   `undecidable` without a reason, or a stale reason is one no sweep clears (`unrecognized_build_notation`,
   `ledger_unreadable`, `worktree_sha_unavailable`).
 . `runnable_open` when a task is open and a task is runnable (`PlanTaskRecord.runnableTasks`) or in progress.
+. `guard_indeterminate` (`answered_infeasible_successors_waiting`) when tasks are open, none is runnable, an
+  infeasible task exists and every infeasible task is answered; the result names the waiting tasks.
 . `none_runnable` when a task is open and none is runnable, and when no task is open but an infeasible task has not
   been answered by a re-planning.
-. `guard_indeterminate` (`answered_infeasible_successors_waiting`) when tasks are open, none is runnable and every
-  infeasible task is answered; the result names the waiting tasks.
 . `stale` when the verdict is `stale` or `undecidable` for a reason a rebuild clears, or the working-tree hash moved
   after the sweep (`tree_modified_since_build`, decided without asking the source).
 . `pass` otherwise.

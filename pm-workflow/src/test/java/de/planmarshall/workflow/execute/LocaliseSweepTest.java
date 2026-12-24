@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -55,6 +56,7 @@ import de.planmarshall.workflow.execute.LocaliseSweep.Build;
 import de.planmarshall.workflow.execute.LocaliseSweep.Culprit;
 import de.planmarshall.workflow.execute.LocaliseSweep.Fact;
 import de.planmarshall.workflow.execute.LocaliseSweep.Input;
+import de.planmarshall.workflow.execute.LocaliseSweep.Probe;
 import de.planmarshall.workflow.execute.LocaliseSweep.Settled;
 
 /**
@@ -84,6 +86,8 @@ class LocaliseSweepTest {
         requests = newCapture(CaptureType.ALL);
     }
 
+    private static final String FINGERPRINT = ExecuteTestData.worktreeSha();
+
     private static String name() {
         return LocaliseSweep.worktreeName(PLAN);
     }
@@ -99,8 +103,13 @@ class LocaliseSweepTest {
         expect(worktrees.removeDetached(name())).andReturn(new Outcome.Done<>(true));
     }
 
+    /** The input of a step: a probe that failed carries the fingerprint the sweep searches for. */
     private static Input input(List<String> commits, Map<String, ChangeLedgerRecord.Outcome> judged) {
-        return Input.builder().scopeId(PLAN).planId(PLAN).step(STEP).commits(commits).judged(judged).build();
+        var probes = new HashMap<String, Probe>();
+        judged.forEach((commit, outcome) -> probes.put(commit, new Probe(outcome,
+                outcome == ChangeLedgerRecord.Outcome.FAILED ? List.of(FINGERPRINT) : List.of())));
+        return Input.builder().scopeId(PLAN).planId(PLAN).step(STEP).commits(commits)
+                .fingerprints(List.of(FINGERPRINT)).judged(probes).build();
     }
 
     /** Runs the bisection to its end, judging each probe red from the culprit on, and returns the fact. */
@@ -166,7 +175,8 @@ class LocaliseSweepTest {
         replay(worktrees, starter);
 
         var build = assertInstanceOf(Build.class, LocaliseSweep.next(Input.builder().scopeId(PLAN).planId(PLAN)
-                        .step(STEP).commits(commits).judged(Map.of()).running(commits.getLast(), job).build(), worktrees,
+                        .step(STEP).commits(commits).fingerprints(List.of(FINGERPRINT)).judged(Map.of())
+                        .running(commits.getLast(), job).build(), worktrees,
                 starter), "The step is the running build");
 
         verify(worktrees, starter);
@@ -174,6 +184,37 @@ class LocaliseSweepTest {
                 () -> assertEquals(commits.getLast(), build.revision(), "The running probe is named"),
                 () -> assertEquals(job, build.jobId(), "Its job is the one handed in"),
                 () -> assertNull(build.request(), "No request should be started"));
+    }
+
+    @Test
+    @DisplayName("a probe that failed without a fingerprint of the sweep is not red: the run is indeterminate")
+    void otherFailureIsNotRed() {
+        var commits = ExecuteTestData.commits(3);
+        var probes = Map.of(commits.getLast(), new Probe(ChangeLedgerRecord.Outcome.FAILED, List.of(FINGERPRINT)),
+                commits.getFirst(), new Probe(ChangeLedgerRecord.Outcome.FAILED, List.of(ExecuteTestData.text())));
+        expectRemoval();
+        replay(worktrees, starter);
+
+        var settled = assertInstanceOf(Settled.class, LocaliseSweep.next(Input.builder().scopeId(PLAN).planId(PLAN)
+                .step(STEP).commits(commits).fingerprints(List.of(FINGERPRINT)).judged(probes).build(), worktrees,
+                starter), "The bisection settles");
+
+        verify(worktrees, starter);
+        assertAll("The probe with another failure",
+                () -> assertEquals(Fact.INDETERMINATE, settled.culprit().fact(), "The fact is indeterminate"),
+                () -> assertEquals(LocaliseSweep.PROBE_OTHER_FAILURE, settled.culprit().reason(),
+                        "The reason is the other failure"),
+                () -> assertEquals(List.of(commits.getFirst()), settled.culprit().skipped(),
+                        "The probed commit is named as skipped"));
+    }
+
+    @Test
+    @DisplayName("a localisation without a failure fingerprint to search for is refused")
+    void fingerprintIsRequired() {
+        var incomplete = Input.builder().planId(PLAN).step(STEP).commits(ExecuteTestData.commits(2))
+                .fingerprints(List.of()).judged(Map.of());
+
+        assertThrows(IllegalArgumentException.class, incomplete::build, "No fingerprint should be refused");
     }
 
     @Test

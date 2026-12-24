@@ -364,8 +364,7 @@ public class WorkflowStatusCodec {
                     status.outcome() == null ? null : status.outcome().wireName());
             case SETUP_ASPECT -> writeNullableString(generator, member, status.setupAspect());
             case WORKTREE_PATH -> writePresentString(generator, member, status.worktreePath());
-            case REMEDIATION_CAUSE -> writePresentString(generator, member,
-                    status.remediationCause() == null ? null : status.remediationCause().wireName());
+            case REMEDIATION_CAUSE -> writeRemediationCause(generator, member, status.remediationCause());
             case PHASE -> generator.writeStringField(member, status.phase());
             case STATE -> generator.writeStringField(member, status.state());
             case CALL_STACK -> writeCallStack(generator, status.callStack());
@@ -1050,14 +1049,22 @@ public class WorkflowStatusCodec {
         }
     }
 
-    private static @Nullable RemediationCause readRemediationCause(JsonParser parser, String field)
+    private static void writeRemediationCause(JsonGenerator generator, String field,
+            @Nullable RemediationCause cause) throws IOException {
+        if (cause != null) {
+            generator.writeStringField(field, cause.wireName());
+        }
+    }
+
+    private static Optional<RemediationCause> readRemediationCause(JsonParser parser, String field)
             throws IOException {
         var named = nullableString(parser, field).orElse(null);
         if (named == null) {
-            return null;
+            return Optional.empty();
         }
-        return RemediationCause.fromWireName(named).orElseThrow(() -> unreadable(
-                "'remediation_cause' is deliverable, sweep, finalize, exit_barrier or land_exit: " + named));
+        return Optional.of(RemediationCause.fromWireName(named).orElseThrow(() -> unreadable(
+                "'remediation_cause' is one of %s: %s".formatted(Arrays.stream(RemediationCause.values())
+                        .map(RemediationCause::wireName).toList(), named))));
     }
 
     // one case per schema member, in schema order, by design (the pattern of the sibling codecs)
@@ -1087,7 +1094,7 @@ public class WorkflowStatusCodec {
                     case OUTCOME -> status.outcome(readOutcome(parser, field).orElse(null));
                     case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
                     case WORKTREE_PATH -> status.worktreePath(nullableString(parser, field).orElse(null));
-                    case REMEDIATION_CAUSE -> status.remediationCause(readRemediationCause(parser, field));
+                    case REMEDIATION_CAUSE -> status.remediationCause(readRemediationCause(parser, field).orElse(null));
                     case PHASE -> status.phase(string(parser, field));
                     case STATE -> status.state(string(parser, field));
                     case CALL_STACK -> status.callStack(

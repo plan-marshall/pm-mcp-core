@@ -93,10 +93,12 @@ class ChainTailCommitTest {
                         .toList(), "One change row and one commit row are written"),
                 () -> assertEquals(List.of(commit, commit), rows.stream().map(ChangeLedgerRecord::commitSha)
                         .toList(), "Both rows carry the commit"),
-                () -> assertEquals(given.changedPaths(), rows.getFirst().changedPaths(),
-                        "The change row carries the changed paths"),
-                () -> assertEquals(ChangeOrigin.PLAN_CHANGE, rows.getFirst().changeOrigin(),
-                        "The change row is a plan change"),
+                () -> assertEquals(List.of(given.changedPaths(), given.changedPaths()), rows.stream()
+                        .map(ChangeLedgerRecord::changedPaths).toList(), "Both rows carry the changed paths"),
+                () -> assertEquals(List.of(ChangeOrigin.PLAN_CHANGE, ChangeOrigin.PLAN_CHANGE), rows.stream()
+                        .map(ChangeLedgerRecord::changeOrigin).toList(), "Both rows are a plan change"),
+                () -> assertEquals(List.of(given.worktreeSha(), given.worktreeSha()), rows.stream()
+                        .map(ChangeLedgerRecord::worktreeSha).toList(), "Both rows carry the pre-commit hash"),
                 () -> assertEquals(deliverable, rows.getLast().deliverableId(),
                         "The commit row names the deliverable"));
     }

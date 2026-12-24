@@ -178,10 +178,7 @@ public class PlanTaskCodec {
         }
         writeStringArray(generator, FIELD_SKILLS, task.skills());
         writeStringArray(generator, FIELD_TARGET_FILES, task.targetFiles());
-        var declaredPaths = task.declaredPaths();
-        if (declaredPaths != null) {
-            writeStringArray(generator, FIELD_DECLARED_PATHS, declaredPaths);
-        }
+        writeDeclaredPaths(generator, task.declaredPaths());
         if (task.verification() != null) {
             writeVerification(generator, task.verification());
         }
@@ -238,6 +235,14 @@ public class PlanTaskCodec {
         generator.writeEndArray();
         writeInstant(generator, FIELD_TAKEN_AT, snapshot.takenAt());
         generator.writeEndObject();
+    }
+
+    /** Writes the member only when the record carries it: a record written before the member has none. */
+    private static void writeDeclaredPaths(JsonGenerator generator, @Nullable List<String> declaredPaths)
+            throws IOException {
+        if (declaredPaths != null) {
+            writeStringArray(generator, FIELD_DECLARED_PATHS, declaredPaths);
+        }
     }
 
     private static void writeStringArray(JsonGenerator generator, String field, List<String> values)

@@ -26,13 +26,18 @@ import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 
 /**
- * The localising bisection of {@code execute.localise-sweep}: it finds the first of the plan's commits at which the
- * failing step of a {@code red_interaction} sweep is red.
+ * The localising bisection of {@code execute.localise-sweep}: it brackets the commit of the plan at which the
+ * failure fingerprints of the failing step of a {@code red_interaction} sweep appear.
  * <p>
  * The bisection keeps no state of its own. {@link #next} reads the plan's commits after the merge base, oldest first,
- * and the fates of the probes judged so far, and answers the one next step: a {@link Build} it has started, or the
- * fact {@code sweep_culprit} ({@link Settled}). The caller hands the fate of a finished build back in with the next
- * call, so a stop between two builds loses nothing.
+ * the probes judged so far and the probes that still run, and answers the one next step: a {@link Build}, or the
+ * fact {@code sweep_culprit} ({@link Settled}). The caller records a started build and hands it back in until it has
+ * ended, and then hands in its end.
+ * <p>
+ * A probe is red only when it failed with at least one of the sweep's fingerprints. A probe that failed with other
+ * failures alone cannot be judged, because the other failure may hide the one searched for. The commit named as
+ * {@link Fact#FOUND} is red and the commit before it, or the merge base, is green; a bisection assumes that the
+ * failure, once it has appeared, stays, and it does not probe the commits before a green one.
  * <p>
  * The head is probed first: a head that is green when the step is run again is {@link Fact#NOT_REPRODUCED}. A red
  * head is bisected between the merge base, taken as green, and the head, which costs at most
@@ -75,6 +80,9 @@ public class LocaliseSweep {
     /** The reason of a probe that ended without a verdict. */
     public static final String PROBE_UNJUDGED = "probe_unjudged";
 
+    /** The reason of a probe that failed without any of the sweep's failure fingerprints. */
+    public static final String PROBE_OTHER_FAILURE = "probe_other_failure";
+
     /** The reason of a commit the detached worktree could not be put at. */
     public static final String REVISION_UNREACHABLE = "revision_unreachable";
 
@@ -112,6 +120,7 @@ public class LocaliseSweep {
      * @param planId  the plan id, which names the job-private worktree
      * @param step    the failing step of the sweep
      * @param commits the plan's commits after the merge base, oldest first, each once
+     * @param fingerprints the failure fingerprints of the failing step in the sweep, at least one
      * @param judged  the end of every probe build finished so far, by its commit
      * @param running the job of every probe build that was started and has not ended, by its commit; a step for
      *                such a commit answers that build again and starts none
@@ -119,16 +128,44 @@ public class LocaliseSweep {
      */
     @Builder
     public record Input(@Nullable String scopeId, String planId, String step, List<String> commits,
-    Map<String, Outcome> judged, @Singular("running") Map<String, String> running) {
+    List<String> fingerprints, Map<String, Probe> judged, @Singular("running") Map<String, String> running) {
 
-        /** @throws NullPointerException if a required component is {@code null} */
+        /**
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if no failure fingerprint is given
+         */
         public Input {
             Objects.requireNonNull(planId, "planId");
             Objects.requireNonNull(step, "step");
             commits = List.copyOf(Objects.requireNonNull(commits, "commits"));
+            fingerprints = List.copyOf(Objects.requireNonNull(fingerprints, "fingerprints"));
+            if (fingerprints.isEmpty()) {
+                throw new IllegalArgumentException("A localisation searches for at least one failure fingerprint");
+            }
             judged = Map.copyOf(Objects.requireNonNull(judged, "judged"));
             running = Map.copyOf(Objects.requireNonNull(running, "running"));
         }
+    }
+
+    /**
+     * The end of a probe build.
+     *
+     * @param outcome      the end state of the build
+     * @param fingerprints the failure fingerprints of the build; empty for a build that did not fail with a verdict
+     * @since 0.1
+     */
+    public record Probe(Outcome outcome, List<String> fingerprints) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Probe {
+            Objects.requireNonNull(outcome, "outcome");
+            fingerprints = List.copyOf(Objects.requireNonNull(fingerprints, "fingerprints"));
+        }
+    }
+
+    /** How a judged probe counts in the bisection. */
+    private enum Mark {
+        GREEN, RED, OTHER_FAILURE, UNJUDGED
     }
 
     /** The next step of the bisection. */
@@ -164,7 +201,9 @@ public class LocaliseSweep {
      * The fact {@code sweep_culprit} of the remediation decision.
      *
      * @param fact            the value of the fact
-     * @param commit          the first red commit; set exactly for {@link Fact#FOUND}
+     * @param commit          the commit at which the fingerprints appear: it is red and the commit before it, or the
+     *                        merge base, is green; set exactly for {@link Fact#FOUND}
+     * @param fingerprints    the fingerprints of the sweep that appeared at the commit; empty unless found
      * @param reason          why no commit is named; set exactly for {@link Fact#INDETERMINATE}
      * @param skipped         the commits whose probe gave no verdict, named and never taken as a pass
      * @param builds          the probe builds that were judged
@@ -172,7 +211,8 @@ public class LocaliseSweep {
      * @since 0.1
      */
     @Builder(toBuilder = true)
-    public record Culprit(Fact fact, @Nullable String commit, @Nullable String reason, List<String> skipped,
+    public record Culprit(Fact fact, @Nullable String commit, List<String> fingerprints, @Nullable String reason,
+    List<String> skipped,
     int builds, boolean worktreeRemoved) {
     }
 
@@ -208,29 +248,36 @@ public class LocaliseSweep {
         var probe = commits.size() - 1;
         while (bad - good > 1) {
             var revision = commits.get(probe);
-            var outcome = input.judged().get(revision);
+            var probed = input.judged().get(revision);
             if (builds == BUILD_CAP) {
                 return settled(worktrees, input, indeterminate(CAP_SPENT, List.of(), builds));
             }
-            if (outcome == null) {
+            if (probed == null) {
                 return started(input, worktrees, starter, revision, builds);
             }
             builds++;
-            if (outcome == Outcome.SUCCEEDED) {
-                if (bad == commits.size()) {
-                    return settled(worktrees, input, Culprit.builder().fact(Fact.NOT_REPRODUCED)
-                            .skipped(List.of()).builds(builds).build());
+            switch (mark(probed, input.fingerprints())) {
+                case GREEN -> {
+                    if (bad == commits.size()) {
+                        return settled(worktrees, input, Culprit.builder().fact(Fact.NOT_REPRODUCED)
+                                .fingerprints(List.of()).skipped(List.of()).builds(builds).build());
+                    }
+                    good = probe;
                 }
-                good = probe;
-            } else if (outcome == Outcome.FAILED) {
-                bad = probe;
-            } else {
-                return settled(worktrees, input, indeterminate(PROBE_UNJUDGED, List.of(revision), builds));
+                case RED -> bad = probe;
+                case OTHER_FAILURE -> {
+                    return settled(worktrees, input, indeterminate(PROBE_OTHER_FAILURE, List.of(revision), builds));
+                }
+                case UNJUDGED -> {
+                    return settled(worktrees, input, indeterminate(PROBE_UNJUDGED, List.of(revision), builds));
+                }
             }
             probe = (good + bad) / 2;
         }
-        return settled(worktrees, input, Culprit.builder().fact(Fact.FOUND).commit(commits.get(bad))
-                .skipped(List.of()).builds(builds).build());
+        var culprit = commits.get(bad);
+        return settled(worktrees, input, Culprit.builder().fact(Fact.FOUND).commit(culprit)
+                .fingerprints(appeared(input.judged().get(culprit), input.fingerprints())).skipped(List.of())
+                .builds(builds).build());
     }
 
     private static Step started(Input input, PlanWorktrees worktrees, JobStarter starter, String revision,
@@ -270,11 +317,26 @@ public class LocaliseSweep {
      */
     public static boolean abandon(String planId, PlanWorktrees worktrees) {
         Objects.requireNonNull(worktrees, "worktrees");
-        return worktrees.removeDetached(worktreeName(planId)) instanceof PlanWorktrees.Outcome.Done;
+        return worktrees.removeDetached(worktreeName(planId)).done().isPresent();
     }
 
     private static Culprit indeterminate(String reason, List<String> skipped, int builds) {
-        return Culprit.builder().fact(Fact.INDETERMINATE).reason(reason).skipped(skipped).builds(builds).build();
+        return Culprit.builder().fact(Fact.INDETERMINATE).fingerprints(List.of()).reason(reason).skipped(skipped)
+                .builds(builds).build();
+    }
+
+    /** A probe is red only with a fingerprint of the sweep; a failure without one hides what it cannot show. */
+    private static Mark mark(Probe probed, List<String> searched) {
+        return switch (probed.outcome()) {
+            case SUCCEEDED -> Mark.GREEN;
+            case FAILED -> appeared(probed, searched).isEmpty() ? Mark.OTHER_FAILURE : Mark.RED;
+            default -> Mark.UNJUDGED;
+        };
+    }
+
+    /** The fingerprints of the sweep that a probe failed with, in the order of the sweep. */
+    private static List<String> appeared(Probe probed, List<String> searched) {
+        return searched.stream().filter(probed.fingerprints()::contains).toList();
     }
 
     /** Removes the job-private worktree and settles the fact with whether the removal succeeded. */

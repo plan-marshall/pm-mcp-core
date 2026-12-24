@@ -133,6 +133,17 @@ public class ExitBarrier {
     }
 
     /**
+     * A task that is not completed, as the diagnostics of the barrier list it.
+     *
+     * @param taskId      the task
+     * @param status      its status
+     * @param disposition its disposition; {@code null} for a task that has none
+     * @since 0.1
+     */
+    public record Unfinished(String taskId, Status status, PlanTaskRecord.@Nullable Disposition disposition) {
+    }
+
+    /**
      * The result of the barrier: its route and what both gates found.
      *
      * @param route        the route
@@ -142,11 +153,13 @@ public class ExitBarrier {
      * @param tasks        the ids of the tasks the route is about: the open tasks, or the unanswered infeasible ones
      *                     when none is open
      * @param counts       the number of tasks of every status
+     * @param unfinished   every task that is not {@code completed}, with its status and its disposition, whatever
+     *                     the route
      * @since 0.1
      */
     @Builder
     public record Result(Route route, @Nullable String reason, List<String> dirtyPaths, List<String> staleReasons,
-    List<String> tasks, Map<Status, Integer> counts) {
+    List<String> tasks, Map<Status, Integer> counts, List<Unfinished> unfinished) {
 
         /** @return the remediation cause the route writes: {@code exit_barrier} for dirty, else none */
         public Optional<RemediationCause> remediationCause() {
@@ -175,7 +188,9 @@ public class ExitBarrier {
         var unanswered = ids(input.tasks(), task -> task.status() == Status.INFEASIBLE
                 && !input.answeredInfeasible().contains(task.taskId()));
         var result = Result.builder().dirtyPaths(dirty).staleReasons(fresh.staleReasons())
-                .tasks(open.isEmpty() ? unanswered : open).counts(counts(input.tasks()));
+                .tasks(open.isEmpty() ? unanswered : open).counts(counts(input.tasks()))
+                .unfinished(input.tasks().stream().filter(task -> task.status() != Status.COMPLETED)
+                        .map(task -> new Unfinished(task.taskId(), task.status(), task.disposition())).toList());
         if (porcelain.failed()) {
             return result.route(Route.GUARD_INDETERMINATE).reason(TREE_STATUS_UNREADABLE).build();
         }
@@ -249,14 +264,15 @@ public class ExitBarrier {
     private static List<String> dirtyPaths(String porcelain) {
         var paths = new ArrayList<String>();
         var entries = porcelain.split("\0");
-        for (var index = 0; index < entries.length; index++) {
+        var index = 0;
+        while (index < entries.length) {
             var entry = entries[index];
-            if (entry.length() < 4) {
-                continue;
-            }
-            paths.add(entry.substring(3));
-            if (RENAMED.indexOf(entry.charAt(0)) >= 0 || RENAMED.indexOf(entry.charAt(1)) >= 0) {
-                index++;
+            index++;
+            if (entry.length() >= 4) {
+                paths.add(entry.substring(3));
+                if (RENAMED.indexOf(entry.charAt(0)) >= 0 || RENAMED.indexOf(entry.charAt(1)) >= 0) {
+                    index++;
+                }
             }
         }
         return List.copyOf(paths);

@@ -61,7 +61,7 @@ class ExecuteTestData {
     static List<ChangeLedgerRecord> rows(ChangeLedger ledger) {
         var rows = new ArrayList<ChangeLedgerRecord>();
         for (var entry : ledger.read()) {
-            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(var _, var row)) {
+            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(_, var row)) {
                 rows.add(row);
             }
         }

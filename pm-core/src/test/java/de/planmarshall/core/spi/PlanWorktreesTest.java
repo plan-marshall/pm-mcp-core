@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.Optional;
+
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +57,9 @@ class PlanWorktreesTest {
 
         assertAll("The outcome",
                 () -> assertEquals(reason, failed.reason(), "The failure keeps its reason"),
+                () -> assertEquals(Optional.empty(), failed.done(), "A failure carries no value"),
+                () -> assertEquals(Optional.of(reason), new Outcome.Done<>(reason).done(),
+                        "A done outcome answers its value"),
                 () -> assertThrows(IllegalArgumentException.class, () -> new Outcome.Failed<String>(" "),
                         "A blank reason is refused"),
                 () -> assertThrows(NullPointerException.class, () -> new Outcome.Done<String>(null),

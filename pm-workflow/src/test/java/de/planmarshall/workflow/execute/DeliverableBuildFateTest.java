@@ -17,6 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Path;
 import java.util.List;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.Arguments;
+import java.util.stream.Stream;
+import java.util.function.BiFunction;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -62,9 +67,12 @@ class DeliverableBuildFateTest {
     // module-tests is a gate kind of the build notation
     private static final String GATE = "module-tests";
 
+    private String module;
+
     private Input.InputBuilder input(Outcome outcome) {
+        module = ExecuteTestData.text();
         return Input.builder().deliverableId("D1").jobOutcome(outcome).jobId(ExecuteTestData.buildJobId())
-                .modules(List.of(ExecuteTestData.text())).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
+                .gateKind(GATE).modules(List.of(module)).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
     }
 
     private Fate settle(Input input) {
@@ -76,25 +84,47 @@ class DeliverableBuildFateTest {
                 .filter(row -> row.kind() == Kind.BUILD).toList();
     }
 
-    @ParameterizedTest(name = "{0} is {1}")
-    // the end states of a build job and the four fates are the contract of the state catalogue
-    @CsvSource({"succeeded,GREEN", "failed,RED", "cancelled,CANCELLED", "failed_unparsed,INDETERMINATE",
-            "refused,INDETERMINATE", "timed_out,INDETERMINATE", "killed,INDETERMINATE",
-            "indeterminate,INDETERMINATE"})
-    @DisplayName("each end of the build has its fate, its one build row and its remediation cause")
-    void everyFateWritesItsRecord(String endState, Fate expected) {
-        var given = input(outcome(endState)).build();
+    private static ChangeLedgerRecord.ChangeLedgerRecordBuilder row(String worktreeSha, Outcome outcome) {
+        return ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(worktreeSha)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(GATE).outcome(outcome)
+                .recordedAt(AT);
+    }
+
+    private void append(ChangeLedgerRecord written) {
+        plan.committed(transaction -> {
+            new ChangeLedger(plan.scope()).append(transaction, written);
+            return null;
+        });
+    }
+
+    /** The fate the state catalogue gives each end of a build job. */
+    private static Fate expected(Outcome outcome) {
+        return switch (outcome) {
+            case SUCCEEDED -> Fate.GREEN;
+            case FAILED -> Fate.RED;
+            case CANCELLED -> Fate.CANCELLED;
+            case FAILED_UNPARSED, REFUSED, TIMED_OUT, KILLED, INDETERMINATE -> Fate.INDETERMINATE;
+        };
+    }
+
+    @ParameterizedTest(name = "a job that ends {0}")
+    @EnumSource(Outcome.class)
+    @DisplayName("each end of the build job has its fate and its cause, and a job that did not succeed its row")
+    void everyEndOfTheJobIsSettled(Outcome end) {
+        var given = input(end).build();
 
         var fate = settle(given);
 
         var rows = buildRows();
+        var green = end == Outcome.SUCCEEDED;
         assertAll("The settled build",
-                () -> assertEquals(expected, fate, "The end state maps to its fate"),
-                () -> assertEquals(1, rows.size(), "The build has exactly one ledger row"),
-                () -> assertEquals(outcome(endState), rows.getFirst().outcome(), "The row carries the end state"),
-                () -> assertEquals(given.jobId(), rows.getFirst().jobId(), "The row names the build job"),
-                () -> assertEquals("D1", rows.getFirst().deliverableId(), "The row names the deliverable"),
-                () -> assertEquals(expected == Fate.GREEN ? null : RemediationCause.DELIVERABLE,
+                () -> assertEquals(expected(end), fate, "The end state maps to its fate"),
+                () -> assertEquals(green ? 0 : 1, rows.size(), "Only a job that did not succeed owes a row"),
+                () -> assertEquals(green ? List.of() : List.of(end), rows.stream().map(ChangeLedgerRecord::outcome)
+                        .toList(), "The row carries the end state"),
+                () -> assertEquals(green ? List.of() : List.of(given.jobId()), rows.stream()
+                        .map(ChangeLedgerRecord::jobId).toList(), "The row names the build job"),
+                () -> assertEquals(green ? null : RemediationCause.DELIVERABLE,
                         plan.status().remediationCause(), "Only a fate that is not green sets the cause"));
     }
 
@@ -102,7 +132,7 @@ class DeliverableBuildFateTest {
     @DisplayName("the row the job runtime wrote, which carries no job id, is read and never written a second time")
     void rowOfTheJobIsNotWrittenTwice() {
         var given = input(Outcome.FAILED).build();
-        var written = row(Kind.BUILD, given.worktreeSha()).outcome(Outcome.FAILED).build();
+        var written = row(given.worktreeSha(), Outcome.FAILED).modules(List.of(module)).build();
         append(written);
 
         var fate = settle(given);
@@ -115,68 +145,95 @@ class DeliverableBuildFateTest {
     }
 
     @Test
-    @DisplayName("a baseline-red proof of the same tree stands for the failed build, and no failed row hides it")
-    void baselineRedProofIsNotOverwritten() {
-        var given = input(Outcome.FAILED).gateKind(GATE).build();
+    @DisplayName("a failed build whose red a baseline-red proof of the same tree covers is green and enters no remediation")
+    void baselineRedProofPasses() {
+        var given = input(Outcome.FAILED).build();
         append(ExecuteTestData.baselineRow(GATE, given.worktreeSha(), AT));
 
         var fate = settle(given);
 
-        assertAll("The build that is red through the baseline",
-                () -> assertEquals(Fate.RED, fate, "The failed build is still red"),
-                () -> assertEquals(List.of(), buildRows(), "No build row follows the proof"));
+        assertAll("The build that is red through the baseline alone",
+                () -> assertEquals(Fate.GREEN, fate, "The baseline-only red passes"),
+                () -> assertEquals(List.of(), buildRows(), "No failed row hides the proof"),
+                () -> assertNull(plan.status().remediationCause(), "No remediation is entered"));
     }
 
     @Test
-    @DisplayName("a row of another tree or of another end is not the build's row")
-    void otherRowsAreNotTheBuildsRow() {
+    @DisplayName("a proof of the tree does not turn an unclaimed path or a cancelled build green")
+    void proofCoversOnlyAFailedEnd() {
+        var unclaimed = input(Outcome.FAILED).scopeEndState("indeterminate").build();
+        append(ExecuteTestData.baselineRow(GATE, unclaimed.worktreeSha(), AT));
+
+        var fate = settle(unclaimed);
+        var cancelled = settle(unclaimed.toBuilder().scopeEndState(null).jobOutcome(Outcome.CANCELLED).build());
+
+        assertAll("The limits of the proof",
+                () -> assertEquals(Fate.INDETERMINATE, fate, "The unclaimed path keeps the end indeterminate"),
+                () -> assertEquals(Fate.CANCELLED, cancelled, "A cancelled build stays cancelled"),
+                () -> assertEquals(List.of(Outcome.CANCELLED), buildRows().stream().map(ChangeLedgerRecord::outcome)
+                        .toList(), "Only the cancelled job owes a row beside the proof"));
+    }
+
+    static Stream<Arguments> foreignRows() {
+        return Stream.of(
+                Arguments.of("a row of another tree", (BiFunction<Input, String, ChangeLedgerRecord>) (given,
+                        other) -> row(ExecuteTestData.worktreeSha(), Outcome.FAILED).build()),
+                Arguments.of("a row of another end", (BiFunction<Input, String, ChangeLedgerRecord>) (given,
+                        other) -> row(given.worktreeSha(), Outcome.TIMED_OUT).build()),
+                Arguments.of("a row scoped to another module", (BiFunction<Input, String, ChangeLedgerRecord>) (given,
+                        other) -> row(given.worktreeSha(), Outcome.FAILED).modules(List.of(other)).build()));
+    }
+
+    @ParameterizedTest(name = "{0} is not the build's row")
+    @MethodSource("foreignRows")
+    @DisplayName("a row of another tree, another end or another module is not the build's row")
+    void otherRowsAreNotTheBuildsRow(String name, BiFunction<Input, String, ChangeLedgerRecord> foreign) {
         var given = input(Outcome.FAILED).build();
-        append(row(Kind.BUILD, ExecuteTestData.worktreeSha()).outcome(Outcome.FAILED).build());
+        append(foreign.apply(given, ExecuteTestData.text()));
 
         settle(given);
-        settle(given.toBuilder().jobOutcome(Outcome.SUCCEEDED).build());
 
-        assertEquals(3, buildRows().size(), "Each of the two settles wrote its row");
+        assertEquals(2, buildRows().size(), "The failed job wrote its own row");
     }
 
-    private static ChangeLedgerRecord.ChangeLedgerRecordBuilder row(Kind kind, String worktreeSha) {
-        return ChangeLedgerRecord.builder().kind(kind).worktreeSha(worktreeSha)
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).recordedAt(AT);
-    }
+    @Test
+    @DisplayName("a row of the whole tree covers the modules of the build")
+    void wholeTreeRowCoversAModuleScope() {
+        var given = input(Outcome.FAILED).build();
+        append(row(given.worktreeSha(), Outcome.FAILED).build());
 
-    private void append(ChangeLedgerRecord written) {
-        plan.committed(transaction -> {
-            new ChangeLedger(plan.scope()).append(transaction, written);
-            return null;
-        });
+        settle(given);
+
+        assertEquals(1, buildRows().size(), "No second row is written");
     }
 
     @ParameterizedTest(name = "a scope that ends {0} without a build is {1}")
     // succeeded, indeterminate and refused are the end states the build scope decides without a job
     @CsvSource({"succeeded,GREEN", "indeterminate,INDETERMINATE", "refused,INDETERMINATE"})
-    @DisplayName("a scope that ends without a build job has its fate and its row too")
+    @DisplayName("a scope that ends without a build job has its fate and its cause, and no build row certifies it")
     void scopeEndWithoutAJob(String endState, Fate expected) {
         var given = Input.builder().deliverableId("D2").scopeEndState(endState)
                 .worktreeSha(ExecuteTestData.worktreeSha()).at(AT).build();
 
         var fate = settle(given);
 
-        var rows = buildRows();
         assertAll("The build that ran no job",
                 () -> assertEquals(expected, fate, "The scope's end maps to its fate"),
-                () -> assertEquals(outcome(endState), rows.getFirst().outcome(), "The row carries the end state"),
-                () -> assertNull(rows.getFirst().jobId(), "The row names no job"));
+                () -> assertEquals(List.of(), buildRows(), "No row is written for a build that did not run"),
+                () -> assertEquals(expected == Fate.GREEN ? null : RemediationCause.DELIVERABLE,
+                        plan.status().remediationCause(), "Only a fate that is not green sets the cause"));
     }
 
-    @Test
-    @DisplayName("a green build of the claimed modules stays indeterminate while a changed path is unclaimed")
-    void unclaimedPathKeepsAGreenBuildIndeterminate() {
-        var given = input(Outcome.SUCCEEDED).scopeEndState("indeterminate").build();
+    @ParameterizedTest(name = "a job that ends {0} beside an unclaimed path")
+    @EnumSource(value = Outcome.class, names = {"SUCCEEDED", "FAILED"})
+    @DisplayName("a changed path no route claims keeps the end indeterminate whatever the build answers")
+    void unclaimedPathKeepsTheEndIndeterminate(Outcome job) {
+        var given = input(job).scopeEndState("indeterminate").build();
 
         var fate = settle(given);
 
-        assertAll("The green build beside an unclaimed path",
-                () -> assertEquals(Fate.INDETERMINATE, fate, "The fate is indeterminate, not green"),
+        assertAll("The build beside an unclaimed path",
+                () -> assertEquals(Fate.INDETERMINATE, fate, "The fate is indeterminate"),
                 () -> assertEquals(RemediationCause.DELIVERABLE, plan.status().remediationCause(),
                         "The cause deliverable is set"));
     }

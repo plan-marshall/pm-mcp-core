@@ -12,6 +12,7 @@ package de.planmarshall.workflow.execute;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
@@ -38,10 +39,13 @@ import de.planmarshall.core.store.ScopeTransaction;
  * ({@code DeliverableBuildScope}): a scope that builds nothing ends without a job, and a scope that leaves a changed
  * path unclaimed ends {@code indeterminate} also when the build of the claimed modules is green.
  * <p>
- * {@link #settle} sees to it that the build has exactly one {@code kind=build} row in the change ledger. The job
- * runtime writes the row of a build job; the row of that job is read here and never written a second time. A build
- * that ran no job, or whose job left no row, gets its row here. Every fate but green then enters the remediation: the
- * status member {@code remediation_cause} is set to {@code deliverable}; a green build leaves it as it is.
+ * The job runtime writes the {@code kind=build} row of a build job, and the proof of a red that is the baseline's
+ * alone. {@link #settle} reads the latest row of the gate and writes a row only to hand in what the ledger lacks: the
+ * row of a job that did not succeed and left none. It writes none for a job that succeeded, because the runtime
+ * withholds that row on purpose where the run does not prove the gate, and none for an end without a job, because a
+ * row certifies a build and none ran. A failed build whose red a proof of the same tree covers is green. Every other
+ * fate but green then enters the remediation: the status member {@code remediation_cause} is set to
+ * {@code deliverable}; a green build leaves it as it is.
  *
  * @since 0.1
  */
@@ -79,7 +83,8 @@ public class DeliverableBuildFate {
      * @param jobId              the id of the build job; {@code null} when no job ran
      * @param scopeEndState      the end state the build scope decided on its own ({@code succeeded},
      *                           {@code indeterminate}, {@code refused}); {@code null} when the job decides alone
-     * @param gateKind           the verification verb of the build, as the ledger names gates; may be {@code null}
+     * @param gateKind           the verification verb of the build, as the ledger names gates; {@code null} when no
+     *                           job ran, and then no row can be written
      * @param modules            the modules the build was scoped to; empty for the whole tree
      * @param worktreeSha        the working-tree hash the build ran against, or {@code unavailable}
      * @param worktreeShaFailure why the hash is unavailable; {@code null} when it was measured
@@ -109,13 +114,16 @@ public class DeliverableBuildFate {
             }
         }
 
-        /** @return the end state of the build: the scope's own when it is not {@code succeeded}, else the job's */
+        /**
+         * @return the end state of the build: the scope's own when it is not {@code succeeded}, whatever the job
+         *         answers, else the job's
+         */
         Outcome end() {
             var scope = scopeEndState == null ? null : Outcome.fromWireName(scopeEndState).orElseThrow();
             if (jobOutcome == null) {
                 return Objects.requireNonNull(scope, "scopeEndState");
             }
-            return jobOutcome == Outcome.SUCCEEDED && scope != null ? scope : jobOutcome;
+            return scope != null && scope != Outcome.SUCCEEDED ? scope : jobOutcome;
         }
     }
 
@@ -134,13 +142,13 @@ public class DeliverableBuildFate {
     }
 
     /**
-     * Settles the end of a deliverable build in the transaction of its transition: the build's one ledger row and,
-     * for every fate but green, the remediation cause {@code deliverable}.
+     * Settles the end of a deliverable build in the transaction of its transition: the row the ledger lacks and, for
+     * every fate but green, the remediation cause {@code deliverable}.
      *
      * @param scope       the plan scope
      * @param transaction the scope transaction of the transition
      * @param input       the end of the build
-     * @return the fate of the build
+     * @return the fate of the build; green for a failed build whose red a baseline-red proof of the same tree covers
      * @throws NullPointerException  if an argument is {@code null}
      * @throws IllegalStateException if a fate that is not green meets a plan without a status
      */
@@ -149,12 +157,17 @@ public class DeliverableBuildFate {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
         var ledger = new ChangeLedger(scope);
-        var jobId = input.jobId();
-        if (!written(ledger, input)) {
+        var latest = latestOfTheTree(ledger, input);
+        var proven = latest.filter(row -> row.kind() == Kind.BASELINE_RED).isPresent();
+        if (proven && input.end() == Outcome.FAILED) {
+            return Fate.GREEN;
+        }
+        var jobOutcome = input.jobOutcome();
+        if (jobOutcome != null && owesRow(jobOutcome, proven, latest, input)) {
             ledger.append(transaction, ChangeLedgerRecord.builder().kind(Kind.BUILD)
                     .worktreeSha(input.worktreeSha()).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
                     .worktreeShaFailure(input.worktreeShaFailure()).gateKind(input.gateKind())
-                    .outcome(input.end()).jobId(jobId).modules(input.modules())
+                    .outcome(jobOutcome).jobId(input.jobId()).modules(input.modules())
                     .deliverableId(input.deliverableId()).recordedAt(input.at()).build());
         }
         var fate = of(input.end());
@@ -165,24 +178,45 @@ public class DeliverableBuildFate {
     }
 
     /**
-     * Whether the build has its row already: the latest row of the gate, a build row or a baseline-red proof, was
-     * recorded for the same measured tree with the same end. The row the job runtime writes carries no job id, so
-     * the tree and the end identify it; a proof of a baseline-only red stands for a failed build.
+     * Whether the ledger lacks the row of the job: the job did not succeed, the gate has a name, and the latest row
+     * of the gate for the tree is neither the job's own row (the same end, covering its modules) nor a proof that a
+     * failed row would hide.
      */
-    private static boolean written(ChangeLedger ledger, Input input) {
+    private static boolean owesRow(Outcome jobOutcome, boolean proven, Optional<ChangeLedgerRecord> latest,
+            Input input) {
+        if (jobOutcome == Outcome.SUCCEEDED || input.gateKind() == null) {
+            return false;
+        }
+        if (proven) {
+            return jobOutcome != Outcome.FAILED;
+        }
+        return latest.filter(row -> row.outcome() == jobOutcome).isEmpty();
+    }
+
+    /**
+     * The latest row of the build's gate, a build row or a baseline-red proof, when it was recorded for the same
+     * measured tree and covers the modules of the build. The row the job runtime writes carries no job id, so the
+     * gate, the tree and the modules identify it. A hash that was not measured equals no other.
+     */
+    private static Optional<ChangeLedgerRecord> latestOfTheTree(ChangeLedger ledger, Input input) {
         @Nullable ChangeLedgerRecord latest = null;
         for (var entry : ledger.read()) {
-            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(var _, var row)
+            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(_, var row)
                     && (row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
                     && Objects.equals(input.gateKind(), row.gateKind())) {
                 latest = row;
             }
         }
-        if (latest == null || !ChangeLedgerRecord.isMeasuredDigest(input.worktreeSha())
-                || !input.worktreeSha().equals(latest.worktreeSha())) {
-            return false;
+        return Optional.ofNullable(latest).filter(row -> input.gateKind() != null
+                && ChangeLedgerRecord.isMeasuredDigest(input.worktreeSha())
+                && input.worktreeSha().equals(row.worktreeSha()) && covers(row, input.modules()));
+    }
+
+    /** A row of the whole tree covers every scope; a module-scoped row covers the modules it names, never the tree. */
+    private static boolean covers(ChangeLedgerRecord row, List<String> modules) {
+        if (modules.isEmpty()) {
+            return row.modules().isEmpty();
         }
-        return latest.kind() == Kind.BASELINE_RED ? input.end() == Outcome.FAILED
-                : input.end() == latest.outcome();
+        return row.modules().isEmpty() || row.modules().containsAll(modules);
     }
 }

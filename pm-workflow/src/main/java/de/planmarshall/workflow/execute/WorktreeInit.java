@@ -154,13 +154,14 @@ public class WorktreeInit {
         return switch (worktrees.branchExists(input.branch())) {
             case PlanWorktrees.Outcome.Failed<?>(var reason) -> new Failed(reason);
             case PlanWorktrees.Outcome.Done<Boolean>(var exists) -> {
-                if (exists) {
-                    if (recorded != null) {
+                if (Boolean.TRUE.equals(exists)) {
+                    var restored = created(store, transaction, worktrees.restore(input.planId(), input.branch()),
+                            Action.RECREATED);
+                    if (recorded != null && restored instanceof Ready) {
                         LOGGER.warn(WorkflowLogMessages.WARN.WORKTREE_RECREATED, input.planId(), recorded,
                                 input.branch());
                     }
-                    yield created(store, transaction, worktrees.restore(input.planId(), input.branch()),
-                            Action.RECREATED);
+                    yield restored;
                 }
                 if (recorded != null) {
                     yield new Failed(BRANCH_MISSING);

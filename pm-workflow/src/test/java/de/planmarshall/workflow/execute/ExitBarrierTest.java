@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -38,6 +40,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.WorktreeGitRead;
+import de.planmarshall.core.build.FreshnessVerdict;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.workflow.engine.ReplanFixtures;
@@ -291,7 +294,34 @@ class ExitBarrierTest {
                 () -> assertEquals(1, result.counts().get(PlanTaskRecord.Status.INFEASIBLE), "One task is counted infeasible"),
                 () -> assertEquals(1, result.counts().get(PlanTaskRecord.Status.PENDING), "One task is counted pending"),
                 () -> assertEquals(0, result.counts().get(PlanTaskRecord.Status.REMOVED), "No task is counted removed"),
+                () -> assertEquals(List.of("TASK-002", "TASK-003"), result.unfinished().stream()
+                        .map(ExitBarrier.Unfinished::taskId).toList(), "Every task not completed is listed"),
+                () -> assertEquals(tasks.get(1).disposition(), result.unfinished().getFirst().disposition(),
+                        "The infeasible task keeps its disposition"),
                 () -> assertNotEquals(Route.PASS, result.route(), "Open work is never a pass"));
+    }
+
+    @Test
+    @DisplayName("a pass still lists the answered infeasible task with its disposition")
+    void passListsTheAnsweredTask() {
+        var answered = infeasible("TASK-002");
+
+        var result = evaluate(input(completed("TASK-001"), answered).answeredInfeasible(Set.of("TASK-002")).build(),
+                "", FRESH);
+
+        assertAll("The pass beside an answered task",
+                () -> assertEquals(Route.PASS, result.route(), "The barrier passes the plan"),
+                () -> assertEquals(List.of(new ExitBarrier.Unfinished("TASK-002", PlanTaskRecord.Status.INFEASIBLE,
+                        answered.disposition())), result.unfinished(), "The answered task is still reported"));
+    }
+
+    @Test
+    @DisplayName("every reason the barrier holds as one no sweep clears is a reason of the freshness derivation")
+    void unclearableReasonsAreFreshnessReasons() {
+        var reasons = Arrays.stream(FreshnessVerdict.Reason.values()).map(FreshnessVerdict.Reason::wireName)
+                .collect(Collectors.toSet());
+
+        assertTrue(reasons.containsAll(ExitBarrier.UNCLEARABLE), "Each unclearable reason is a derived reason");
     }
 
     @Test

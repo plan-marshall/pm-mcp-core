@@ -175,7 +175,8 @@ link:../pm-core/doc/adr/core-store/128-the-epic-ledger-resolver-confines-every-p
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/015-the-shared-epic-worktree-is-ensured-and-never-removed-by-an-operation.adoc[ADR provider-git-primitive/015]
 
 Implementation (PLAN-CL-83 deliverable 1: the worktree initialisation of a plan as a decision over the port
-`PlanWorktrees` — the worktree and the typed status member `worktree_path` made to agree after a stop at either point,
+`PlanWorktrees` — the worktree and the typed status member `worktree_path` reconciled by the next run after a stop at
+either point,
 an unrecorded worktree adopted, a deleted one created again from the plan's branch, never a second branch — and the
 typed members `worktree_path` and `remediation_cause` of the status. Not implemented here: the adapter of the port
 over the git provider and the state's unit and routes, which are the assembly's (`doc/plans/owed-outside.adoc`)):
@@ -913,10 +914,12 @@ Documentation (PLAN-CL-43): link:../pm-workflow/doc/developer/workflow-engine.ad
 link:../pm-workflow/doc/adr/workflow-engine/035-a-trigger-is-raised-once-per-evidence-by-its-key.adoc[ADR workflow-engine/035]
 
 Implementation (PLAN-CL-83 deliverables 2 to 4: the decisions that lead into a build remediation, over handed-in
-values and ports — the four fates of the per-deliverable build with its one build row and the cause `deliverable`; the
+values and ports — the four fates of the per-deliverable build, the build row of a job that did not succeed handed in
+where the ledger lacks it, a failed build under a baseline-red proof of its tree passed, and the cause `deliverable`; the
 verdict of the verify sweep with its four exits, a constituent without a verdict charged as red, the baseline-red
 proof through a port with the recorded row as fallback; and the localising bisection in a job-private detached
-worktree within its build cap, settling the fact `sweep_culprit`. Not implemented here: the builds themselves, the
+worktree within its build cap, a probe red only by a failure fingerprint of the sweep, settling the fact
+`sweep_culprit`. Not implemented here: the builds themselves, the
 mapping of the bisection's arguments into the build job, the adapters and the routes, which are the assembly's
 (`doc/plans/owed-outside.adoc`)):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/DeliverableBuildFate.java[DeliverableBuildFate],
@@ -2686,7 +2689,8 @@ link:../pm-workflow/doc/adr/workflow-plan/042-the-scope-of-a-verification-follow
 
 Implementation (PLAN-CL-83 deliverable 2: the chain-tail commit as a pure decision over the handed-in end of the
 call of `git.commit_and_push` — the link arguments of both call sites, the result `{commit?, pushed, clean, landed}`,
-the two ledger rows of a commit written in one append, and a server step-out returned as `stepped_out` with its
+the two ledger rows of a commit, both with its paths, its origin and the hash of the tree it was made on, written in
+one append, and a server step-out returned as `stepped_out` with its
 cause. Not implemented here: the call of the operation and the route to `hand_back`, which are the assembly's):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/ChainTailCommit.java[ChainTailCommit],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedger.java[ChangeLedger]

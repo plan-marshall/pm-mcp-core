@@ -138,7 +138,9 @@ public class ChainTailCommit {
      * @param message            the handed-in message; set exactly for {@link MessageMode#INTERACTIVE}
      * @param call               the end of the call of {@code git.commit_and_push}
      * @param changedPaths       the paths the commit changed, read from git by the caller; empty without a commit
-     * @param worktreeSha        the working-tree hash after the call, or {@code unavailable}
+     * @param worktreeSha        the hash of the tree the commit was made on, taken before the call, or
+     *                           {@code unavailable}; a commit moves {@code HEAD}, so a hash taken after it names
+     *                           another tree
      * @param worktreeShaFailure why the hash is unavailable; {@code null} when it was measured
      * @param at                 the instant of the transition
      * @since 0.1
@@ -249,7 +251,7 @@ public class ChainTailCommit {
                 .deliverableId(input.deliverableId()).recordedAt(input.at());
         var change = row.kind(Kind.CHANGE).changedPaths(input.changedPaths()).changeOrigin(ChangeOrigin.PLAN_CHANGE)
                 .build();
-        var committed = row.kind(Kind.COMMIT).changedPaths(List.of()).changeOrigin(null).build();
+        var committed = row.kind(Kind.COMMIT).build();
         return List.of(change, committed);
     }
 

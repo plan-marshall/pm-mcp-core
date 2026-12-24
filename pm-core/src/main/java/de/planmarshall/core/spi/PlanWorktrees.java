@@ -109,6 +109,11 @@ public interface PlanWorktrees {
      */
     sealed interface Outcome<T> permits Outcome.Done, Outcome.Failed {
 
+        /** @return the value of an operation that was carried out; empty for a failed one */
+        default Optional<T> done() {
+            return this instanceof Done<T>(var value) ? Optional.of(value) : Optional.empty();
+        }
+
         /**
          * The operation was carried out.
          *
