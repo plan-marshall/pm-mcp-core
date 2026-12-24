@@ -14,8 +14,8 @@ Accepted
 A queue row carries the display ordinal `PLAN-<plan_id>`. A plan id holds at most 64 characters, and the row's schema
 bounded the ordinal at 64 as well, so a plan id above 59 characters had no ordinal. The decomposition stages a row
 from a drafted plan id without that bound, so a slug of 60 to 64 characters passed the draft's checks and failed at
-the row; the review commit reported it as the finding `ordinal_too_long` (ADR `workflow-epic/016`). The operator's
-decision of 2026-12-11 is that every valid plan id has a row.
+the row; the review commit reported it as the finding `ordinal_too_long` (ADR `workflow-epic/016`). PLAN-CL-76
+deliverable 2 (d), added on 2026-12-24 from the landing of PLAN-CL-79, asks that the bound admit every valid slug.
 
 == Decision
 
@@ -40,5 +40,5 @@ constant. The row stays at format version 1: the bound only widens, so every row
 
 == Source
 
-PLAN-CL-76 deliverable 2 (d); operator decision of 2026-12-11 (grilling pass 3);
+PLAN-CL-76 deliverable 2 (d), added 2026-12-24 from the landing of PLAN-CL-79;
 link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc[Store Schemas, Epic and Change Ledger].

@@ -11,7 +11,6 @@ package de.planmarshall.core.role;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -22,8 +21,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The tools a chat's worker holds (PM-WF-24; Model Work § Tool Sets): of a role's tools the PM-MCP tools of the class
@@ -41,48 +44,31 @@ class ReadOnlyToolsTest {
     private static final Set<String> READING_ROWS = Set.of("|`{{tool:read_file}}`", "|`{{tool:search_code}}`",
             "|`{{tool:find_files}}`");
 
-    @Test
-    @DisplayName("a writer's Read, Grep, Write, Edit and Bash leave Read and Grep")
-    void writingHarnessToolsAreDropped() {
-        // The names are the contract: the harness tools of the claude profile.
-        var tools = List.of("Read", "Grep", "Write", "Edit", "Bash");
-
-        var kept = RoleValidation.readOnlyTools(tools);
-
-        assertEquals(List.of("Read", "Grep"), kept, "only the reading tools should stay");
-    }
-
-    @Test
-    @DisplayName("a harness tool the list does not know is dropped")
-    void unknownHarnessToolIsDropped() {
+    static Stream<Arguments> toolSets() {
         var unknown = "tool" + Generators.letterStrings(6, 12).next();
-
-        var kept = RoleValidation.readOnlyTools(List.of("read", unknown, "glob"));
-
-        assertAll(
-                () -> assertFalse(kept.contains(unknown), "the unknown harness tool should be dropped"),
-                () -> assertEquals(List.of("read", "glob"), kept, "the known reading tools should stay"));
+        // The names are the contract: the harness tools of the profiles, the PM-MCP tools of the classes, and a tool
+        // set that names each tool by its exact name, never by a pattern.
+        return Stream.of(
+                Arguments.of("a writer's Read, Grep, Write, Edit and Bash leave Read and Grep",
+                        List.of("Read", "Grep", "Write", "Edit", "Bash"), List.of("Read", "Grep")),
+                Arguments.of("a harness tool the list does not know is dropped",
+                        List.of("read", unknown, "glob"), List.of("read", "glob")),
+                Arguments.of("a name that differs from a listed one in case only is dropped",
+                        List.of("READ_FILE", "read_file", "GLOB"), List.of("read_file")),
+                Arguments.of("a name with an argument pattern is no listed name",
+                        List.of("Read(**)", "Bash(cat:*)", "Grep"), List.of("Grep")),
+                Arguments.of("the PM-MCP tools of the class read_only stay and a writer's pm_build goes",
+                        List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file", "pm_build", "pm_lsp"),
+                        List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file", "pm_lsp")));
     }
 
-    @Test
-    @DisplayName("a name that differs from a listed one in case only is dropped")
-    void namesAreMatchedExactly() {
-        // The names are the contract: a tool set names each tool by its exact name, never by a pattern.
-        var kept = RoleValidation.readOnlyTools(List.of("READ_FILE", "read_file", "GLOB"));
-
-        assertEquals(List.of("read_file"), kept, "only the exact name should stay");
-    }
-
-    @Test
-    @DisplayName("the PM-MCP tools of the class read_only stay and a writer's pm_build goes")
-    void pmToolsFollowTheReadOnlyClass() {
-        // The names are the contract of the tool sets of the classes.
-        var tools = List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file", "pm_build", "pm_lsp");
-
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("toolSets")
+    @DisplayName("a chat's worker keeps the reading tools of its role, by their exact names")
+    void onlyTheReadingToolsStay(String description, List<String> tools, List<String> expected) {
         var kept = RoleValidation.readOnlyTools(tools);
 
-        assertEquals(List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file", "pm_lsp"), kept,
-                "the read_only PM-MCP tools should stay");
+        assertEquals(expected, kept, "only the reading tools should stay");
     }
 
     @Test

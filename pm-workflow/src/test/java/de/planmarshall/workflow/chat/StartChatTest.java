@@ -91,6 +91,7 @@ class StartChatTest {
         var id = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
         return Source.builder().sourceId(id).kind(kind).reference(Generators.letterStrings(5, 20).next())
                 .origin("from-" + CoreGenerators.lowerCaseWords(3, 12).next()).trust(trust)
+                // The digest is a fixture in the manifest's form: 64 hexadecimal digits.
                 .files(List.of(new SourceFile(id + ".md", 1, "0".repeat(64)))).addedAt(NOW).verdict(verdict)
                 .verdictReason(verdict == Verdict.ACCEPTED ? Generators.letterStrings(5, 20).next() : null).build();
     }
@@ -155,17 +156,21 @@ class StartChatTest {
     }
 
     @Test
-    @DisplayName("a lesson derived from untrusted content counts as screened and stays marked untrusted")
+    @DisplayName("a derived lesson counts as screened; it and third-party documents stay marked untrusted")
     void derivedLessonCountsAsScreened() {
         var derived = manifest(source(Kind.LESSON, Trust.UNTRUSTED, Verdict.UNSCREENED));
-        var trusted = manifest(source(Kind.DOCUMENTS, Trust.THIRD_PARTY, null));
+        var thirdParty = manifest(source(Kind.DOCUMENTS, Trust.THIRD_PARTY, null));
+        var trusted = manifest(source(Kind.DOCUMENTS, Trust.TRUSTED, null));
         var entry = entry(PendingEntryRecord.Kind.PLAN, null);
 
         assertAll(
                 () -> assertEquals(new Offer.Enabled(REFINE, true), StartChat.offer(entry, derived, enabled(REFINE)),
                         "a derived lesson should offer the chat, untrusted"),
+                () -> assertEquals(new Offer.Enabled(REFINE, true),
+                        StartChat.offer(entry, thirdParty, enabled(REFINE)),
+                        "documents written by others should mark the chat"),
                 () -> assertEquals(new Offer.Enabled(REFINE, false), StartChat.offer(entry, trusted, enabled(REFINE)),
-                        "sources of the machine should not mark the chat"));
+                        "the operator's own sources should not mark the chat"));
     }
 
     @ParameterizedTest

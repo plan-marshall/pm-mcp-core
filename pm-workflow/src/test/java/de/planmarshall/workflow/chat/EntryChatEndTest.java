@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -200,6 +201,52 @@ class EntryChatEndTest {
                 () -> assertEquals(new EndResult.Ended(0), closed, "a closed chat should be left as it is"),
                 () -> assertEquals(ChatRecord.State.PROPOSED, chats.current(subject.recordSubject(),
                         subject.recordScope()).orElseThrow().state(), "the closed chat should keep its state"));
+    }
+
+    @Test
+    @DisplayName("a chat inside a decision of the entry is ended with the entry, beside the chat about its start")
+    void decisionChatOfTheEntryIsEndedToo() {
+        var start = subject(false);
+        // The decision id is the contract's form: D- and a number.
+        var decision = new ChatSubject.Decision("D-%04d".formatted(Generators.integers(1, 9999).next()), start,
+                ChatSubject.Raiser.SERVER_RULE, null);
+        var ofStart = chats.open(start.recordSubject(), start.recordScope(), REFINE);
+        var ofDecision = chats.open(decision.recordSubject(), decision.recordScope(), REFINE);
+        LiveChats live = createMock(LiveChats.class);
+        expect(live.reply(ofStart.chatId())).andReturn(Optional.empty()).once();
+        expect(live.reply(ofDecision.chatId())).andReturn(Optional.empty()).once();
+        live.dropProposal(ofStart.chatId());
+        expectLastCall().once();
+        live.dropProposal(ofDecision.chatId());
+        expectLastCall().once();
+        replay(live);
+
+        var result = new EntryChatEnd(root, live).end(new EndRequest(entryId, Event.ABANDONMENT));
+
+        verify(live);
+        assertAll(
+                () -> assertEquals(new EndResult.Ended(2), result, "both chats of the entry should be ended"),
+                () -> assertEquals(ChatRecord.State.ENDED, chats.current(decision.recordSubject(),
+                        decision.recordScope()).orElseThrow().state(), "the decision's chat should be ended"),
+                () -> assertEquals(ChatRecord.State.ENDED, chats.current(start.recordSubject(),
+                        start.recordScope()).orElseThrow().state(), "the start's chat should be ended"));
+    }
+
+    @Test
+    @DisplayName("a chat record that cannot be read is answered as a refusal with the reason, never thrown")
+    void unreadableRecordIsARefusal() throws IOException {
+        var start = subject(false);
+        var path = chats.recordPath(start.recordSubject(), start.recordScope());
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, Generators.letterStrings(5, 30).next());
+        LiveChats live = createStrictMock(LiveChats.class);
+        replay(live);
+
+        var result = new EntryChatEnd(root, live).end(new EndRequest(entryId, Event.RELEASE));
+
+        verify(live);
+        var refused = assertInstanceOf(EndResult.Refused.class, result, "the step should answer a refusal");
+        assertFalse(refused.reason().isBlank(), "the refusal should carry its reason");
     }
 
     private ChatSubject subject(boolean epic) {

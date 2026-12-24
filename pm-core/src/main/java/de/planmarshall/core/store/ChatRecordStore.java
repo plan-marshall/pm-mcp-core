@@ -16,6 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -74,6 +76,8 @@ public final class ChatRecordStore {
 
     /**
      * @param projectStoreRoot the per-project machine store root, {@code projects/<project_id>/}
+     * @throws IllegalArgumentException if the root lies inside the git-tracked tree of the ledgers, where no chat
+     *                                  record is kept
      */
     public ChatRecordStore(Path projectStoreRoot) {
         this(projectStoreRoot, SyncedFiles::forceDirectory);
@@ -84,7 +88,8 @@ public final class ChatRecordStore {
      * @param directoryForce   what forces a chat directory to disk after a record was replaced
      */
     ChatRecordStore(Path projectStoreRoot, DirectoryForce directoryForce) {
-        this.root = Objects.requireNonNull(projectStoreRoot, "projectStoreRoot").toAbsolutePath().normalize();
+        this.root = ChatTranscriptLocation.outsideLedgerTree(
+                Objects.requireNonNull(projectStoreRoot, "projectStoreRoot"));
         this.directoryForce = Objects.requireNonNull(directoryForce, "directoryForce");
     }
 
@@ -169,7 +174,9 @@ public final class ChatRecordStore {
     /**
      * @param subject a chat subject
      * @param scope   the subject's scope
-     * @return the current record of the subject; empty when none was written
+     * @return the current record of the subject; empty when none was written, and when the record is the closed
+     *         chat of a pending entry that moved here with the entry: that chat is history of the entry, and the
+     *         subject has had no chat in this scope yet
      * @throws StoreRefusal     if the record exists and cannot be read or names another subject or scope
      * @throws UncheckedIOException if the record exists and cannot be read, including a link whose target is missing
      */
@@ -182,11 +189,50 @@ public final class ChatRecordStore {
             return Optional.empty();
         }
         var stored = ChatRecordCodec.read(path, content.get());
+        if (stored.subject().equals(subject) && !stored.scope().equals(scope)
+                && stored.scope().type() == ScopeType.ENTRY && !stored.isOpen()) {
+            return Optional.empty();
+        }
         if (!stored.subject().equals(subject) || !stored.scope().equals(scope)) {
             throw StoreRefusal.unreadable(path, ChatRecord.FORMAT_VERSION,
                     "the chat record names another subject or scope: " + subject.id(), null);
         }
         return Optional.of(stored);
+    }
+
+    /**
+     * The open chats kept with a pending entry: the chat about its start and the chats inside its decisions, which
+     * all lie in {@code pending/<entry_id>/chat/} and move or go with the entry.
+     *
+     * @param entryId a pending entry
+     * @return the open chat records of the entry's chat directory, ordered by their file names; empty when the
+     *         directory does not exist
+     * @throws StoreRefusal         if a record cannot be read
+     * @throws UncheckedIOException if the directory or a record cannot be read
+     */
+    public List<ChatRecord> openOfEntry(String entryId) {
+        Objects.requireNonNull(entryId, "entryId");
+        var directory = root.resolve(PENDING + new Scope(ScopeType.ENTRY, entryId).id() + "/" + DIRECTORY);
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        List<Path> files;
+        try (var listing = Files.list(directory)) {
+            files = listing.filter(ChatRecordStore::isRecordFile).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The chat directory cannot be read: " + directory, e);
+        }
+        var open = new ArrayList<ChatRecord>();
+        for (var file : files) {
+            StoreSnapshot.read(file).content().map(content -> ChatRecordCodec.read(file, content))
+                    .filter(ChatRecord::isOpen).ifPresent(open::add);
+        }
+        return List.copyOf(open);
+    }
+
+    private static boolean isRecordFile(Path file) {
+        var name = String.valueOf(file.getFileName());
+        return name.startsWith(FILE_PREFIX) && name.endsWith(FILE_SUFFIX);
     }
 
     /**

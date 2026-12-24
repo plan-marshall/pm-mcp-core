@@ -153,7 +153,10 @@ write. `Ended` lets the order run; `Refused` stops it with an `IllegalStateExcep
 reason, and nothing is written. The engine's implementation is `workflow.chat.EntryChatEnd`
 (link:workflow-chat.adoc#_what_a_chat_may_change[The Chat Engine Developer Guide § Ending an Entry's Chat First];
 link:../../../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR
-core-spi/027]). `EntryAbandonment` is the same step before the entry's deletion.
+core-spi/027]). `EntryAbandonment` is the same step before the entry's deletion: it asks the port before it takes
+the workspace lock, because stopping a reply may take its time, and once more under the lock, so a chat opened in
+between is ended before the directory goes. Under the lock it verifies the entry, the guard
+`PendingEntryStore.discard` asks of its caller; an entry that does not verify is `Kept` with `NOT_VERIFIED`.
 
 Neither class has a caller in this repository: the states `start.create-scope` and `start.abandoned` are registered
 by the assembly, and the creation of an epic from an entry has no sequence here yet. The release of a project calls

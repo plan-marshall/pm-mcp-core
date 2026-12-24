@@ -114,7 +114,7 @@ class CreateScopeChatEndTest {
 
     @Test
     @DisplayName("an open chat with a running turn is ended first: the transcript moves complete, the entry goes")
-    void openChatIsEndedAndItsTranscriptMovesComplete() throws Exception {
+    void openChatIsEndedAndItsTranscriptMovesComplete() {
         var root = fixture.workspace.pathBase();
         var subject = new ChatSubject.StartPlan(entryId.value());
         var chats = new ChatRecordStore(root);

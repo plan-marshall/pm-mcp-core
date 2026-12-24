@@ -20,8 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -86,6 +88,7 @@ class EntryAbandonmentTest {
             assertTrue(Files.isRegularFile(transcript), "the transcript should still be there when asked");
             return new EndResult.Ended(1);
         }).once();
+        expect(port.end(new EndRequest(entryId, Event.ABANDONMENT))).andReturn(new EndResult.Ended(0)).once();
         replay(port);
 
         var outcome = abandonment(port).abandon(entryId);
@@ -118,11 +121,48 @@ class EntryAbandonmentTest {
     }
 
     @Test
+    @DisplayName("keeps the entry when a chat opened after the first end cannot be ended under the lock")
+    void keepsTheEntryWhenAChatOpenedSinceStaysOpen() throws Exception {
+        var reason = Generators.letterStrings(5, 30).next();
+        EntryChatEndPort port = createMock(EntryChatEndPort.class);
+        expect(port.end(new EndRequest(entryId, Event.ABANDONMENT))).andReturn(new EndResult.Ended(1)).once();
+        expect(port.end(new EndRequest(entryId, Event.ABANDONMENT))).andReturn(new EndResult.Refused(reason)).once();
+        replay(port);
+        var before = CreateScopeFixture.snapshot(fixture.base);
+
+        var outcome = abandonment(port).abandon(entryId);
+
+        verify(port);
+        assertAll(
+                () -> assertEquals(new Kept(reason), outcome, "the entry should be kept with the reason"),
+                () -> assertEquals(before, CreateScopeFixture.snapshot(fixture.base), "no file should change"));
+    }
+
+    @Test
+    @DisplayName("keeps an entry whose record was edited outside a transaction, and deletes nothing of it")
+    void keepsAnEntryThatDoesNotVerify() throws Exception {
+        var store = fixture.entries.store(entryId);
+        Files.write(store, Generators.letterStrings(5, 30).next().getBytes(StandardCharsets.UTF_8),
+                StandardOpenOption.APPEND);
+        EntryChatEndPort port = createMock(EntryChatEndPort.class);
+        expect(port.end(new EndRequest(entryId, Event.ABANDONMENT))).andReturn(new EndResult.Ended(0)).once();
+        replay(port);
+        var before = CreateScopeFixture.snapshot(fixture.base);
+
+        var outcome = abandonment(port).abandon(entryId);
+
+        verify(port);
+        assertAll(
+                () -> assertEquals(new Kept(EntryAbandonment.NOT_VERIFIED), outcome, "the entry should be kept"),
+                () -> assertEquals(before, CreateScopeFixture.snapshot(fixture.base), "no file should change"));
+    }
+
+    @Test
     @DisplayName("an entry that does not exist is answered as not existing")
     void absentEntryIsAnswered() {
         var absent = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
         EntryChatEndPort port = createMock(EntryChatEndPort.class);
-        expect(port.end(new EndRequest(absent, Event.ABANDONMENT))).andReturn(new EndResult.Ended(0)).once();
+        expect(port.end(new EndRequest(absent, Event.ABANDONMENT))).andReturn(new EndResult.Ended(0)).times(2);
         replay(port);
 
         var outcome = abandonment(port).abandon(absent);

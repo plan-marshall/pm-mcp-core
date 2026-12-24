@@ -34,6 +34,8 @@ import org.jspecify.annotations.Nullable;
 @UtilityClass
 public class EndedWorkChat {
 
+    private static final String SUBJECT = "subject";
+
     /** The one proposal of a chat about ended work: a follow-up plan. */
     public static final String FOLLOW_UP = "follow_up";
 
@@ -54,7 +56,7 @@ public class EndedWorkChat {
      * @return whether the subject is ended work: an ended plan or an ended epic
      */
     public static boolean isEndedWork(ChatSubject subject) {
-        Objects.requireNonNull(subject, "subject");
+        Objects.requireNonNull(subject, SUBJECT);
         return subject instanceof ChatSubject.EndedPlan || subject instanceof ChatSubject.EndedEpic;
     }
 
@@ -68,7 +70,7 @@ public class EndedWorkChat {
      * @throws IllegalArgumentException if the subject is no ended work, or a plan is named for an ended plan
      */
     public static String naming(ChatSubject subject, @Nullable String planOfEpic) {
-        Objects.requireNonNull(subject, "subject");
+        Objects.requireNonNull(subject, SUBJECT);
         return switch (subject) {
             case ChatSubject.EndedPlan plan when planOfEpic == null ->
                 "Follow-up of the ended plan %s.".formatted(plan.planId());
@@ -107,7 +109,7 @@ public class EndedWorkChat {
      * @return the finding of the refusal; empty where the follow-up may be applied
      */
     public static Optional<String> refusal(ChatSubject subject, String description) {
-        Objects.requireNonNull(subject, "subject");
+        Objects.requireNonNull(subject, SUBJECT);
         Objects.requireNonNull(description, "description");
         if (!isEndedWork(subject)) {
             return Optional.of(NOT_ENDED_WORK);
@@ -116,6 +118,19 @@ public class EndedWorkChat {
                 || description.codePointCount(0, description.length()) > StartChat.DESCRIPTION_MAX_LENGTH) {
             return Optional.of(INVALID_DESCRIPTION);
         }
-        return description.contains(subject.id()) ? Optional.empty() : Optional.of(SUBJECT_NOT_NAMED);
+        return names(subject, description) ? Optional.empty() : Optional.of(SUBJECT_NOT_NAMED);
+    }
+
+    /**
+     * Whether a description names the ended work: one of its lines is the naming line of {@link #naming}, for an
+     * ended epic with or without a plan of it. The id inside another word, or anywhere else in the text, names nothing.
+     */
+    private static boolean names(ChatSubject subject, String description) {
+        var line = naming(subject, null);
+        var stem = line.substring(0, line.length() - 1);
+        var withPlan = subject instanceof ChatSubject.EndedEpic ? stem + ", plan " : null;
+        return description.lines().map(String::strip).anyMatch(candidate -> candidate.equals(line)
+                || withPlan != null && candidate.startsWith(withPlan) && candidate.endsWith(".")
+                        && candidate.length() > withPlan.length() + 1);
     }
 }

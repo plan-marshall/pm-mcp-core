@@ -151,7 +151,7 @@ public class StartChat {
         return switch (route) {
             case ChatRouting.Route.Disabled disabled -> new Offer.Disabled(disabled.reason().wireName());
             case ChatRouting.Route.Enabled enabled -> new Offer.Enabled(enabled.role(), sources.sources().stream()
-                    .anyMatch(source -> source.trust() == SourceManifest.Trust.UNTRUSTED));
+                    .anyMatch(source -> source.trust() != SourceManifest.Trust.TRUSTED));
         };
     }
 

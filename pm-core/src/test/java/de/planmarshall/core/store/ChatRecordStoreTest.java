@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -334,6 +335,80 @@ class ChatRecordStoreTest {
                         "the entry's record should be the entry's chat"));
     }
 
+    @Test
+    @DisplayName("the open chats of an entry are its start's and its decisions', and a closed one is left out")
+    void openChatsOfAnEntryAreListed() throws Exception {
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        Files.createDirectories(root.resolve("pending").resolve(entryId));
+        var start = new Subject(SubjectKind.START_PLAN, entryId);
+        var workspaceScope = new Scope(ScopeType.WORKSPACE, null);
+        var decision = new Subject(SubjectKind.DECISION, decisionId);
+        var entryScope = new Scope(ScopeType.ENTRY, entryId);
+        var none = store.openOfEntry(entryId);
+        var ofDecision = store.open(decision, entryScope, role);
+        var ofStart = store.open(start, workspaceScope, role);
+
+        var both = store.openOfEntry(entryId);
+        store.close(start, workspaceScope, State.ENDED);
+        var one = store.openOfEntry(entryId);
+
+        assertAll(
+                () -> assertEquals(List.of(), none, "an entry without a chat directory holds no chat"),
+                () -> assertEquals(List.of(ofDecision, ofStart), both, "both open chats should be listed by name"),
+                () -> assertEquals(List.of(ofDecision), one, "a closed chat should be left out"));
+    }
+
+    @Test
+    @DisplayName("a closed chat that moved here with its entry is history: the decision opens a new chat in the plan")
+    void closedChatMovedWithItsEntryIsHistory() throws Exception {
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        Files.createDirectories(root.resolve("pending").resolve(entryId));
+        Files.createDirectories(root.resolve("plans").resolve(planId));
+        var decision = new Subject(SubjectKind.DECISION, decisionId);
+        var entryScope = new Scope(ScopeType.ENTRY, entryId);
+        var planScope = new Scope(ScopeType.PLAN, planId);
+        var inEntry = store.open(decision, entryScope, role);
+        store.close(decision, entryScope, State.ENDED);
+        Files.createDirectories(store.chatDirectory(decision, planScope));
+        Files.copy(store.recordPath(decision, entryScope), store.recordPath(decision, planScope));
+
+        var moved = store.current(decision, planScope);
+        var inPlan = store.open(decision, planScope, role);
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), moved, "the moved record should be no chat of the plan"),
+                () -> assertNotEquals(inEntry.chatId(), inPlan.chatId(), "the plan's chat should be a new chat"),
+                () -> assertEquals(planScope, store.current(decision, planScope).orElseThrow().scope(),
+                        "the plan's record should name the plan"));
+    }
+
+    @Test
+    @DisplayName("an open chat of an entry found in a plan's directory is refused: the entry's chat is ended first")
+    void openChatMovedWithItsEntryIsRefused() throws Exception {
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        Files.createDirectories(root.resolve("pending").resolve(entryId));
+        Files.createDirectories(root.resolve("plans").resolve(planId));
+        var decision = new Subject(SubjectKind.DECISION, decisionId);
+        var entryScope = new Scope(ScopeType.ENTRY, entryId);
+        var planScope = new Scope(ScopeType.PLAN, planId);
+        store.open(decision, entryScope, role);
+        Files.createDirectories(store.chatDirectory(decision, planScope));
+        Files.copy(store.recordPath(decision, entryScope), store.recordPath(decision, planScope));
+
+        assertThrows(StoreRefusal.class, () -> store.current(decision, planScope),
+                "an open record of another scope should be refused");
+    }
+
+    @Test
+    @DisplayName("a store whose root lies in the git-tracked tree of the ledgers is refused")
+    void rootInTheLedgerTreeIsRefused() {
+        // The directory name is the contract: the git-tracked tree that holds the ledgers.
+        var inLedgerTree = root.resolve(".marshall").resolve("epics");
+
+        assertThrows(IllegalArgumentException.class, () -> new ChatRecordStore(inLedgerTree),
+                "a chat record is never kept in a ledger");
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("entryScopeRefusals")
     @DisplayName("only a decision lies in the scope of an entry")
@@ -386,7 +461,7 @@ class ChatRecordStoreTest {
     }
 
     @Test
-    @DisplayName("the retry of a close whose directory force failed answers that close")
+    @DisplayName("the retry of a close whose directory force failed answers that close, whatever state it asks")
     void retryOfAnUnforcedCloseAnswersIt() throws Exception {
         var subject = new Subject(SubjectKind.PLAN, planId);
         var scope = new Scope(ScopeType.PLAN, planId);
@@ -401,11 +476,13 @@ class ChatRecordStoreTest {
         assertThrows(UncheckedIOException.class, () -> failing.close(subject, scope, State.ENDED),
                 "the close should report the failed directory force");
 
-        var retried = failing.close(subject, scope, State.ENDED);
+        var retried = failing.close(subject, scope, State.PROPOSED);
 
         assertAll(
                 () -> assertEquals(opened.chatId(), retried.chatId(), "the retry should answer the same chat"),
-                () -> assertEquals(State.ENDED, retried.state(), "the retry should answer the ended record"));
+                () -> assertEquals(State.ENDED, retried.state(), "the retry should answer the ended record"),
+                () -> assertThrows(IllegalStateException.class, () -> failing.close(subject, scope, State.PROPOSED),
+                        "a second retry finds the chat closed"));
     }
 
     static Stream<Arguments> directoryRows() {

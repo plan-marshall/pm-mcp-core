@@ -37,9 +37,13 @@ nothing else. The decomposition draft's and a register item's proposals are not 
 
 == Consequences
 
-* `chat.apply` for an epic has a typed path. The decoding of the accepted change from the primitive's `change` text
-  into `RowChange` values is the call site's, which the assembly wires; `ChatApplyPaths` holds no path of the kind
-  `epic` until then.
+* `chat.apply` for an epic reaches the path through `workflow.primitive.EpicChatApplyPath`, which reads the
+  primitive's `change` text, a JSON object `rows` whose elements carry the queue row's members `plan_id`,
+  `prerequisites` and `declared_surface`, strictly into `RowChange` values; text of another shape is refused as
+  `invalid_change`. The assembly supplies the epic's ledger, lock and workspace view (`EpicChatApplyPath.Epics`).
+* The rows of one change are written one after the other under the epic's lock, as the re-cut writes them
+  (`RecutEvaluation`): the change is checked as a whole, and a failure of the store between two rows leaves the
+  first written. A single-row change has no such window.
 * A register subject names its register: `ChatSubject.Register(epicId, register)` has the id
   `<epic_id>.<register>`, so the findings and the watches of one epic keep separate chat records.
 

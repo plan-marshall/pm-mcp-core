@@ -20,7 +20,8 @@ free text of a model, so it must not be taken for a choice of an option, and it 
 `workflow.decision.DecisionChat` holds the rule. `offersChat(scopeType, waiverRequest)` offers the chat for a decision
 of a plan, an epic, the workspace and a pending entry, and never for a waiver request or a scope that takes no
 operator decision. `carry(words)` is the carried answer, which enters `decision.interpret` as the operator's own
-words: `interpreted` builds the interpretation without the recommendation, and `readBack` shows the operator what was
+words: `facts` builds what the interpreting task is given, without the recommendation and the votes, `interpreted`
+runs the server's check of the reading, and `readBack` shows the operator what was
 understood before anything is recorded. `answered(chats, decision, answer)` closes the chat when the decision is
 answered: `proposed` where the answer came from the chat, `ended` where another channel answered it. The chat's
 transcript lies with the decision's scope; a decision of a pending entry has the record scope `entry`

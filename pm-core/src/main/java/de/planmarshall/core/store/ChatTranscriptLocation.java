@@ -139,11 +139,22 @@ public record ChatTranscriptLocation(ChatRecord.Subject subject, ChatRecord.Scop
      */
     public Path directory(Path projectStoreRoot) {
         Objects.requireNonNull(projectStoreRoot, "projectStoreRoot");
+        return outsideLedgerTree(projectStoreRoot).resolve(relativeDirectory()).normalize();
+    }
+
+    /**
+     * The check every store of a chat applies to its root: the record's as the transcript's.
+     *
+     * @param projectStoreRoot the per-project machine store root
+     * @return the root, absolute and normalized
+     * @throws IllegalArgumentException if the root lies inside the git-tracked tree {@value #LEDGER_TREE}
+     */
+    static Path outsideLedgerTree(Path projectStoreRoot) {
         var root = projectStoreRoot.toAbsolutePath().normalize();
         if (StreamSupport.stream(root.spliterator(), false).anyMatch(name -> LEDGER_TREE.equals(name.toString()))) {
             throw new IllegalArgumentException(IN_LEDGER + root);
         }
-        return root.resolve(relativeDirectory()).normalize();
+        return root;
     }
 
     /**

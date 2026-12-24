@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.start;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
@@ -435,7 +436,10 @@ final class CreateScopeFixture {
     }
 
     Stores stores(CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports) {
-        return stores(captureRefs, references, reports, request -> new EntryChatEndPort.EndResult.Ended(0));
+        EntryChatEndPort noChat = createMock(EntryChatEndPort.class);
+        expect(noChat.end(anyObject())).andReturn(new EntryChatEndPort.EndResult.Ended(0)).anyTimes();
+        replay(noChat);
+        return stores(captureRefs, references, reports, noChat);
     }
 
     Stores stores(CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports,

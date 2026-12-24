@@ -55,6 +55,18 @@ public final class ChatApplyPaths implements ChatApplyPrimitive.ApplyPort {
                 ChatRecord.SubjectKind.ENDED_EPIC, followUp));
     }
 
+    /**
+     * @param followUp the path of a chat about ended work
+     * @param epics    the path of a chat about an epic
+     * @return the paths this repository builds: the follow-up for ended work and the staged rows of an epic
+     */
+    public static ChatApplyPaths of(EndedWorkFollowUp followUp, EpicChatApplyPath epics) {
+        Objects.requireNonNull(followUp, "followUp");
+        Objects.requireNonNull(epics, "epics");
+        return new ChatApplyPaths(Map.of(ChatRecord.SubjectKind.ENDED_PLAN, followUp,
+                ChatRecord.SubjectKind.ENDED_EPIC, followUp, ChatRecord.SubjectKind.EPIC, epics));
+    }
+
     @Override
     public ApplyResult apply(ChatSubject subject, String proposalId, String change, ChatOrigin origin) {
         Objects.requireNonNull(subject, "subject");

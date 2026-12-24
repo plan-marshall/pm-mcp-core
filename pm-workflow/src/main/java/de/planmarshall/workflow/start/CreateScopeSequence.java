@@ -316,11 +316,6 @@ public final class CreateScopeSequence {
         return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get(), entryKept.get());
     }
 
-    /**
-     * The authoritative write. The step holds the workspace lock, under which the entry is verified and read, and
-     * acquires the plan lock after it, the order of the lock levels; the workspace transaction the move stages its
-     * deletions in is not committed, because the entry is deleted last.
-     */
     /** Ends a chat about the entry that is still open, before the entry's state is read and before any write. */
     private void endChat(EntryId entryId) {
         var ended = stores.chatEnd().end(new EntryChatEndPort.EndRequest(entryId, EntryChatEndPort.Event.CREATION));
@@ -330,6 +325,11 @@ public final class CreateScopeSequence {
         }
     }
 
+    /**
+     * The authoritative write. The step holds the workspace lock, under which the entry is verified and read, and
+     * acquires the plan lock after it, the order of the lock levels; the workspace transaction the move stages its
+     * deletions in is not committed, because the entry is deleted last.
+     */
     private PendingEntryCreation.Moved createScope(LockTransaction transaction, JournalScope workspace,
             JournalScope plan, Request request, AtomicReference<List<String>> taken) {
         transaction.acquire(plan.lockKey());

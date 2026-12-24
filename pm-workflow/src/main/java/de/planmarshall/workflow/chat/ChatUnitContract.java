@@ -72,8 +72,6 @@ public class ChatUnitContract {
     /** The violation of a unit whose exits are not {@code ended} and {@code proposed}. */
     public static final String EXIT_CONTRACT_MISMATCH = "exit_contract_mismatch";
 
-    private static final String SUBJECT = "subject";
-
     /**
      * @param unitId a unit identifier
      * @return whether the unit is designable and may be placed by a project or machine

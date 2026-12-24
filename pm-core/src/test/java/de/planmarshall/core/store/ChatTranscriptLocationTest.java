@@ -115,6 +115,7 @@ class ChatTranscriptLocationTest {
         var checkout = root.resolve(CoreGenerators.lowerCaseWords(4, 8).next());
         var ledger = checkout.resolve("ledgers").resolve(epicId);
         var storeAsLedger = root.resolve("epics").resolve(epicId);
+        var chatAsLedger = storeAsLedger.resolve("chat");
 
         assertAll(
                 () -> assertEquals(root.resolve("epics/" + epicId + "/chat"), location.directoryOutside(root, ledger),
@@ -123,7 +124,7 @@ class ChatTranscriptLocationTest {
                         () -> location.directoryOutside(root, storeAsLedger),
                         "a location below the ledger should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> location.directoryOutside(root, storeAsLedger.resolve("chat")),
+                        () -> location.directoryOutside(root, chatAsLedger),
                         "the ledger directory itself should be refused"));
     }
 
@@ -132,6 +133,7 @@ class ChatTranscriptLocationTest {
     @DisplayName("no location is reachable by a source file of an entry, a plan or an epic")
     void noLocationIsReadableAsASource(String description, Subject subject, Scope scope, String expected) {
         var transcript = Path.of(expected).resolve("turns-" + CoreGenerators.chatIds().next().value() + ".jsonl");
+        // The digest is a fixture in the manifest's form: 64 hexadecimal digits.
         var digest = "0".repeat(64);
 
         assertAll(Stream.of("pending/" + ENTRY_ID + "/sources", "plans/" + PLAN_ID + "/sources",

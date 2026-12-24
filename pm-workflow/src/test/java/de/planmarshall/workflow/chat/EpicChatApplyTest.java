@@ -50,6 +50,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.chat.EpicChatApply.Applied;
 import de.planmarshall.workflow.chat.EpicChatApply.Refused;
 import de.planmarshall.workflow.chat.EpicChatApply.RowChange;
+import de.planmarshall.workflow.epic.DecompositionChecks;
 import de.planmarshall.workflow.epic.WorkspaceView;
 import de.planmarshall.workflow.testing.LockDoubles;
 
@@ -208,12 +209,20 @@ class EpicChatApplyTest {
                 () -> assertEquals(EpicChatApply.UNKNOWN_PLAN,
                         cause(apply.apply(List.of(new RowChange(unknown, List.of(), surface(FILE_D))), view, origin)),
                         "an unknown plan should be refused"),
+                // The prerequisite is the contract's counter-example: no plan id has a blank or a capital.
                 () -> assertEquals(EpicChatApply.INVALID_CHANGE,
                         cause(apply.apply(List.of(new RowChange(planC, List.of("Not A Plan"), surface(FILE_C))), view,
                                 origin)),
-                        "a malformed prerequisite should be refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Refused(List.of()),
-                        "a refusal without a finding should be refused"));
+                        "a malformed prerequisite should be refused"));
+    }
+
+    @Test
+    @DisplayName("a refusal carries at least one finding")
+    void refusalWithoutAFindingIsNoRefusal() {
+        List<DecompositionChecks.Finding> none = List.of();
+
+        assertThrows(IllegalArgumentException.class, () -> new Refused(none),
+                "a refusal without a finding should be refused");
     }
 
     private static String cause(EpicChatApply.Result result) {

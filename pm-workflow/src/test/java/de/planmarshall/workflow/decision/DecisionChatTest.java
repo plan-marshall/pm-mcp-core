@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -79,6 +81,7 @@ class DecisionChatTest {
         planId = "plan-" + CoreGenerators.lowerCaseWords(4, 8).next();
         option = CoreGenerators.lowerCaseWords(3, 12).next();
         rationale = Generators.letterStrings(30, 40).next();
+        // The part key is a fixture in the key's form.
         part = DecisionPart.builder().partKey("part")
                 .questionText(Generators.letterStrings(12, 28).next()).decisionKind(DecisionKind.APPROACH)
                 .answerType(AnswerType.ONE)
@@ -108,6 +111,11 @@ class DecisionChatTest {
                         "the facts should be those of any own words"),
                 () -> assertFalse(facts.toString().contains(rationale),
                         "the facts should not hold the recommendation"),
+                // The component names are the contract: what the interpreting task is given, and nothing else, so
+                // neither the recommendation nor a vote has a member to travel in.
+                () -> assertEquals(List.of("question", "options", "words"),
+                        Arrays.stream(facts.getClass().getRecordComponents()).map(RecordComponent::getName).toList(),
+                        "the facts should have no member for a vote"),
                 () -> assertThrows(IllegalArgumentException.class, () -> DecisionChat.carry(" "),
                         "a blank proposed answer should be refused"));
     }

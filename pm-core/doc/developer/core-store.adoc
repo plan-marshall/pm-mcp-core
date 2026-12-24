@@ -4768,7 +4768,11 @@ that fails after the replacement keeps that record for the next close: the unfor
 id and cleared by the next open of the subject, so a record that was replaced since is never taken for it. The force
 is the package-private seam `DirectoryForce`, which a test replaces to make it fail. `write` writes a synced temporary file, renames
 it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
-subject or scope.
+subject or scope, with one exception: a closed record of the scope `entry` that moved into a plan or an epic with its
+entry is history there and is answered as no chat of the new scope. `openOfEntry(entryId)` lists the open records of
+`pending/<entry_id>/chat`, the chat about the entry's start and the chats of its decisions, for the step that ends
+them before the entry moves or is deleted. The store refuses a root inside the git-tracked tree `.marshall`, as the
+transcript's location does (`ChatTranscriptLocation.outsideLedgerTree`).
 
 Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule under concurrent store instances, a
 closed chat minting a new id, one record per subject and round trip, scope mismatch and dangling-link refusals),

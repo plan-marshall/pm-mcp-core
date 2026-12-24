@@ -43,7 +43,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ChatOrigin;
-import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatRecordStore;
 import de.planmarshall.core.store.ChatTranscriptStore;
 import de.planmarshall.core.store.EntryId;
@@ -141,7 +140,8 @@ class EndedWorkFollowUpTest {
         var text = EndedWorkChat.proposal(subject, planOfEpic, Generators.letterStrings(20, 200).next());
         var chats = new ChatRecordStore(workspace.pathBase());
         var open = chats.open(subject.recordSubject(), subject.recordScope(), REPLAN);
-        new ChatTranscriptStore(workspace.pathBase()).recordMessage(open.chatId(), open.subject(), open.scope(),
+        var transcripts = new ChatTranscriptStore(workspace.pathBase());
+        transcripts.recordMessage(open.chatId(), open.subject(), open.scope(),
                 Generators.letterStrings(5, 40).next(), null);
         var archiveBefore = archivedRecord("archive");
         var epicsBefore = archivedRecord("epics");
@@ -170,8 +170,15 @@ class EndedWorkFollowUpTest {
                         "the entry should name the plan of the epic"),
                 () -> assertTrue(chats.current(subject.recordSubject(), subject.recordScope()).orElseThrow().isOpen(),
                         "the chat should go on after the follow-up"),
-                () -> assertEquals(ChatRecord.ScopeType.WORKSPACE, subject.recordScope().type(),
-                        "the transcript should lie beside the archive entry"));
+                // The directories are the ones of the filesystem layout: the record in mcp/, the chat beside it.
+                () -> assertEquals(workspace.pathBase().resolve(epic ? "epics" : "archive")
+                                .resolve(epic ? epicId : planId).resolve("chat"),
+                        transcripts.transcriptPath(open.chatId(), open.subject(), open.scope()).getParent(),
+                        "the transcript should lie beside the archive entry"),
+                () -> assertFalse(transcripts.transcriptPath(open.chatId(), open.subject(), open.scope())
+                                .startsWith(workspace.pathBase().resolve(epic ? "epics" : "archive")
+                                        .resolve(epic ? epicId : planId).resolve("mcp")),
+                        "the transcript should lie outside the archived record"));
     }
 
     @Test
@@ -208,11 +215,12 @@ class EndedWorkFollowUpTest {
     }
 
     @Test
-    @DisplayName("the primitive answers applied with the fact entry_id, through the paths of ended work")
+    @DisplayName("the primitive answers applied with the fact entry_id, through the paths of this repository")
     void appliedNamesTheEntry() {
         var subject = new ChatSubject.EndedEpic(epicId);
         var text = EndedWorkChat.proposal(subject, null, Generators.letterStrings(20, 200).next());
-        var primitive = new ChatApplyPrimitive(ChatApplyPaths.ofEndedWork(followUp));
+        var primitive = new ChatApplyPrimitive(ChatApplyPaths.of(followUp,
+                new EpicChatApplyPath(createNiceMock(EpicChatApplyPath.Epics.class))));
 
         var executed = primitive.execute(null, ChatApplyPrimitive.Params.builder().subject(subject)
                 .proposalId(CoreGenerators.lowerCaseWords(2, 8).next()).change(text).origin(origin).build());
@@ -261,11 +269,25 @@ class EndedWorkFollowUpTest {
     }
 
     @Test
+    @DisplayName("a description that holds the plan's id inside another word, with no naming line, names nothing")
+    void idInsideAnotherWordNamesNothing() throws Exception {
+        var subject = new ChatSubject.EndedPlan(planId);
+        var text = Generators.letterStrings(5, 20).next() + planId + Generators.letterStrings(5, 20).next();
+
+        var result = followUp.apply(subject, CoreGenerators.lowerCaseWords(2, 8).next(), text, origin);
+
+        assertAll(
+                () -> assertEquals(ApplyResult.refused(EndedWorkChat.SUBJECT_NOT_NAMED), result,
+                        "the follow-up should be refused as not naming the work"),
+                () -> assertEquals(0, pendingEntries(), "no entry should be created"));
+    }
+
+    @Test
     @DisplayName("the chat proposes a follow-up alone: no lesson is among its proposals")
     void noLessonIsOffered() {
         assertAll(
                 // The proposal name is the contract of the apply paths' table.
-                () -> assertEquals(EndedWorkChat.PROPOSALS, Set.of("follow_up"), "a follow-up is the one proposal"),
+                () -> assertEquals(Set.of("follow_up"), EndedWorkChat.PROPOSALS, "a follow-up is the one proposal"),
                 () -> assertTrue(EndedWorkChat.isEndedWork(new ChatSubject.EndedEpic(epicId)),
                         "an ended epic should be ended work"),
                 () -> assertFalse(EndedWorkChat.isEndedWork(new ChatSubject.Epic(epicId)),

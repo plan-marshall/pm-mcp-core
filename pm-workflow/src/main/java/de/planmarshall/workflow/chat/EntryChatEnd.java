@@ -9,8 +9,8 @@
  */
 package de.planmarshall.workflow.chat;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -21,18 +21,22 @@ import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatRecordStore;
 import de.planmarshall.core.store.ChatTranscriptStore;
 import de.planmarshall.core.store.ChatTurn;
+import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * The end-first step of a pending entry's chat (State Catalogue § Starting a Plan, Creation; PM-WF-24): before the
- * entry's directory moves into a new scope or is deleted, a chat about the entry that is still open is ended. A running
+ * entry's directory moves into a new scope or is deleted, every chat kept with the entry that is still open is ended:
+ * the chat about its start and a chat inside one of its decisions, which lies in the same directory. A running
  * turn's task is withdrawn and its turn written {@code stopped}, an unaccepted proposal is dropped, and the chat's
  * record is closed {@code ended}, so the transcript that moves or goes with the entry is complete.
  * <p>
  * The step is the engine's implementation of {@link EntryChatEndPort}: the creation of a scope and the abandonment of
  * an entry call it in the engine, and the runtime calls it through the port before the release of a project deletes
  * the project's entries. A reply and a proposal live in memory, so the step reaches them through {@link LiveChats},
- * which the assembly implements over the open chats. A reply whose stop is refused leaves the chat open and the step
- * answers {@link EntryChatEndPort.EndResult.Refused}; a turn that is still marked running with no live reply, the
+ * which the assembly implements over the open chats. A reply whose stop is refused, and a record or a turn that cannot
+ * be read or written, leave that chat open and the step answers {@link EntryChatEndPort.EndResult.Refused} with the
+ * reason, never an exception of the stores; the chats it ended before stay ended, and a repeated call ends the rest. A
+ * turn that is still marked running with no live reply, the
  * residue of a stop of the daemon, is written {@code stopped} from the store.
  *
  * @since 0.1
@@ -78,37 +82,25 @@ public final class EntryChatEnd implements EntryChatEndPort {
     @Override
     public EndResult end(EndRequest request) {
         Objects.requireNonNull(request, "request");
-        var entryId = request.entryId().value();
-        var ended = 0;
-        for (var subject : List.of(new ChatSubject.StartPlan(entryId), new ChatSubject.StartEpic(entryId))) {
-            var open = chats.current(subject.recordSubject(), subject.recordScope()).filter(ChatRecord::isOpen);
-            if (open.isEmpty()) {
-                continue;
+        try {
+            var ended = 0;
+            for (var open : chats.openOfEntry(request.entryId().value())) {
+                var reply = live.reply(open.chatId());
+                if (reply.isPresent()) {
+                    reply.get().stop();
+                }
+                transcripts.streamingReply(open.chatId(), open.subject(), open.scope())
+                        .ifPresent(turn -> transcripts.writeTurn(open.chatId(), open.subject(), open.scope(),
+                                turn.toBuilder().status(ChatTurn.Status.STOPPED).reason(null).build()));
+                live.dropProposal(open.chatId());
+                chats.close(open.subject(), open.scope(), ChatRecord.State.ENDED);
+                ended++;
             }
-            var refusal = stopReply(open.get());
-            if (refusal.isPresent()) {
-                return new EndResult.Refused(refusal.get());
-            }
-            live.dropProposal(open.get().chatId());
-            chats.close(open.get().subject(), open.get().scope(), ChatRecord.State.ENDED);
-            ended++;
+            return new EndResult.Ended(ended);
+        } catch (StoreRefusal | UncheckedIOException | IllegalStateException e) {
+            // The port answers a value: its caller leaves the entry where it is and may ask again
+            var message = e.getMessage();
+            return new EndResult.Refused(message == null || message.isBlank() ? e.getClass().getSimpleName() : message);
         }
-        return new EndResult.Ended(ended);
-    }
-
-    /** Stops the chat's running reply; answers the reason where the stop is refused. */
-    private Optional<String> stopReply(ChatRecord chat) {
-        var reply = live.reply(chat.chatId());
-        if (reply.isPresent()) {
-            try {
-                reply.get().stop();
-            } catch (IllegalStateException e) {
-                return Optional.of(String.valueOf(e.getMessage()));
-            }
-        }
-        transcripts.streamingReply(chat.chatId(), chat.subject(), chat.scope())
-                .ifPresent(turn -> transcripts.writeTurn(chat.chatId(), chat.subject(), chat.scope(),
-                        turn.toBuilder().status(ChatTurn.Status.STOPPED).reason(null).build()));
-        return Optional.empty();
     }
 }

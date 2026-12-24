@@ -156,7 +156,8 @@ same snapshot instead of resolving again.
 * `offersChat(scopeType, waiverRequest)` is true for a decision of a plan, an epic, the workspace and a pending entry.
   A waiver request and a decision of the machine or the lessons scope offer no chat.
   `offer(scope, waiverRequest, routing)` answers the `ChatOffer` of `DecisionScopes` for the others: the routed role,
-  or the disabled offer with its reason.
+  or the disabled offer with its reason, one of the four closed reasons of the State Catalogue
+  (`RoleState.TOOL_SET_ADVISORY` is the fourth, `tool_set_advisory`).
 * `carry(proposedAnswer)` is the answer the chat proposed, carried to the decision. It enters at
   `decision.interpret` (`Carried.stateId()`) as the operator's own words: `facts` and `interpreted` build the
   interpretation through `OwnWordsInterpretation`, whose task facts hold neither the recommendation nor the votes,

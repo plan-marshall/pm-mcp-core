@@ -26,12 +26,18 @@ import de.planmarshall.core.store.ScopeTransaction;
  * {@link EntryChatEndPort} with the event {@code ABANDONMENT}, so the transcript that goes with the entry is complete
  * and no reply writes into a directory that is being deleted; a chat that cannot be ended keeps the entry whole.
  * <p>
+ * The chat is ended before the workspace lock is taken, because stopping a reply may take its time, and asked for
+ * once more under the lock, so a chat opened in between is ended before the directory goes. Under the lock the entry
+ * is verified, the guard {@link PendingEntryStore#discard} asks of its caller; an entry that does not verify is kept.
  * The entry's stores are deleted in one transaction of the workspace, and its directory, the transcript in it, right
  * after the commit and under the same lock ({@link PendingEntryStore#remove}, {@link PendingEntryStore#discard}).
  *
  * @since 0.1
  */
 public final class EntryAbandonment {
+
+    /** The reason of an entry kept because a store of it was edited outside a transaction. */
+    public static final String NOT_VERIFIED = "the pending entry does not verify";
 
     private final JournalScope workspace;
     private final LockManager lockManager;
@@ -57,9 +63,9 @@ public final class EntryAbandonment {
     }
 
     /**
-     * The entry is kept whole, because its chat could not be ended.
+     * The entry is kept whole, because its chat could not be ended or the entry does not verify.
      *
-     * @param reason why the chat is still open
+     * @param reason why the chat is still open, or {@link #NOT_VERIFIED}
      * @since 0.1
      */
     public record Kept(String reason) implements Outcome {
@@ -94,13 +100,20 @@ public final class EntryAbandonment {
      */
     public Outcome abandon(EntryId entryId) {
         Objects.requireNonNull(entryId, "entryId");
-        var ended = chatEnd.end(new EntryChatEndPort.EndRequest(entryId, EntryChatEndPort.Event.ABANDONMENT));
-        if (ended instanceof EntryChatEndPort.EndResult.Refused(String reason)) {
+        var request = new EntryChatEndPort.EndRequest(entryId, EntryChatEndPort.Event.ABANDONMENT);
+        if (chatEnd.end(request) instanceof EntryChatEndPort.EndResult.Refused(String reason)) {
             return new Kept(reason);
         }
         var entries = new PendingEntryStore(workspace);
         try (var lock = lockManager.openTransaction()) {
             lock.acquire(workspace.lockKey());
+            if (entries.verify(lock, entryId, auditSink) instanceof PendingEntryStore.Integrity.Tampered) {
+                return new Kept(NOT_VERIFIED);
+            }
+            // A chat opened since the first end is ended under the lock that deletes the entry
+            if (chatEnd.end(request) instanceof EntryChatEndPort.EndResult.Refused(String reason)) {
+                return new Kept(reason);
+            }
             var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
             var existed = entries.remove(transaction, entryId);
             if (existed) {

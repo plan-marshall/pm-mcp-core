@@ -50,6 +50,7 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.workflow.chat.StartChat;
 
 /**
  * The per-kind logic of a start's sources (State Catalogue § Starting from the Clients and § Source Units; Phase
@@ -123,7 +124,8 @@ public class StartSources {
     private static final String PARAM_NOW = "now";
 
     private static final StoreOutcome INVALID_DESCRIPTION = new StoreOutcome.Failed("start.store-description",
-            "invalid_description", "the description is 1 to 32768 characters", null);
+            "invalid_description", "the description is 1 to %d characters".formatted(StartChat.DESCRIPTION_MAX_LENGTH),
+            null);
     private static final String URL_NAMES_NO = "the URL names no ";
     private static final String ISSUE_WORD = "issue";
     private static final String PULL_REQUEST_WORD = "pull request";
@@ -435,7 +437,7 @@ public class StartSources {
 
     private static boolean invalidDescription(String text) {
         var length = text.codePointCount(0, text.length());
-        return length < 1 || length > 32768 || text.isBlank();
+        return length < 1 || length > StartChat.DESCRIPTION_MAX_LENGTH || text.isBlank();
     }
 
     /** The manifest entry of the next description of a manifest: trusted, never screened. */

@@ -3448,6 +3448,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/EndedWorkChat.ja
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionChat.java[DecisionChat],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/EndedWorkFollowUp.java[EndedWorkFollowUp],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatApplyPaths.java[ChatApplyPaths],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/EpicChatApplyPath.java[EpicChatApplyPath],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/CreateScopeSequence.java[CreateScopeSequence],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/EntryAbandonment.java[EntryAbandonment]
@@ -3491,6 +3492,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/spi/EntryChatEndPortTest.java
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowTest.java[EpicQueueRowTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatSubjectOneOpenChatTest.java[ChatSubjectOneOpenChatTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/EpicChatApplyTest.java[EpicChatApplyTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/EpicChatApplyPathTest.java[EpicChatApplyPathTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatTranscriptInputTest.java[ChatTranscriptInputTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/StartChatTest.java[StartChatTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/EntryChatEndTest.java[EntryChatEndTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionChatTest.java[DecisionChatTest],

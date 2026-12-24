@@ -100,8 +100,15 @@ is the chat and the turn of the accepted proposal (`Params.origin`), which a pat
 the fact `entry_id` (`ENTRY_ID_FACT`) where the result names an entry.
 
 `ChatApplyPaths` is the port the assembly hands to the primitive: a map from the subject's kind to its path, which
-refuses a kind without a path with `no_apply_path` and changes nothing. `ChatApplyPaths.ofEndedWork(followUp)` holds
-the one path of this package:
+refuses a kind without a path with `no_apply_path` and changes nothing. `ChatApplyPaths.of(followUp, epics)` holds
+the two paths of this package, `ofEndedWork(followUp)` the first alone:
+
+`EpicChatApplyPath` applies an accepted change of a chat about an epic. It reads the `change`, one JSON object
+`{"rows": [...]}` whose elements name a staged row by `plan_id` and give its `prerequisites` and `declared_surface`
+(`paths`, `modules`), strictly: an unknown or a missing member, a member of another type and text that is no JSON
+are refused as `invalid_change` with what is wrong. The rows go to the epic's `workflow.chat.EpicChatApply`, which
+its `Epics` supplies with the workspace view; `applied` and `refused(finding)` are its results
+(link:workflow-chat.adoc#_what_a_chat_may_change[The Chat Engine Developer Guide § The Epic's Path]).
 
 `EndedWorkFollowUp` applies a follow-up from a chat about an ended plan or an ended epic. After
 `EndedWorkChat.refusal` it opens one transaction of the workspace, allocates a pending entry of the kind `plan` whose
