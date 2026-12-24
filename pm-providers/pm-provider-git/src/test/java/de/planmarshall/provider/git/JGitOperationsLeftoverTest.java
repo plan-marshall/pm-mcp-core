@@ -96,7 +96,7 @@ class JGitOperationsLeftoverTest extends JGitOperationsFixtures {
         var latin = add(latinName);
         var directory = add(directoryName);
         // a reason in ISO-8859-1, which is no UTF-8: the byte of an e with an acute accent between two letters
-        Files.write(lock(latinName), new byte[] {'r', (byte) 0xE9, 's'});
+        Files.write(lock(latinName), new byte[]{'r', (byte) 0xE9, 's'});
         Files.createDirectory(lock(directoryName));
 
         var listing = git.worktreeList(repo);
