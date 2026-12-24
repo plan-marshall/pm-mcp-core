@@ -287,15 +287,17 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
                 var chatId = entry.getKey();
                 cancelIdle(entry.getValue());
                 var at = supervisor.environment().clock().instant().plus(IDLE_RELEASE);
-                var idle = supervisor.environment().timers().schedule(at, () -> releaseIdle(chatId, generationId));
-                entry.setValue(new Bound(generationId, idle, null));
+                var token = new Object();
+                var timer = supervisor.environment().timers().schedule(at, () -> releaseIdle(chatId, token));
+                entry.setValue(new Bound(generationId, new Idle(timer, token), null));
                 return;
             }
         }
     }
 
     /**
-     * Records that a chat ended: its generation is ended, and the binding keeps nothing of the chat.
+     * Records that a chat ended: its warm generation and every fresh worker that still serves a turn of it are
+     * ended, and the binding keeps nothing of the chat.
      *
      * @param chatId the ended chat
      * @throws NullPointerException if the chat is {@code null}
@@ -303,12 +305,17 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     public synchronized void chatEnded(ChatId chatId) {
         Objects.requireNonNull(chatId, "chatId");
         var entry = bound.remove(chatId);
-        if (entry == null) {
-            return;
+        if (entry != null) {
+            cancelIdle(entry);
+            turns.values().removeIf(entry.generationId()::equals);
+            live(entry.generationId()).ifPresent(generation -> ending.end(generation, EndCause.RECYCLE));
         }
-        cancelIdle(entry);
-        turns.values().removeIf(entry.generationId()::equals);
-        live(entry.generationId()).ifPresent(generation -> ending.end(generation, EndCause.RECYCLE));
+        var serving = turns.values().stream().distinct().map(this::live).flatMap(Optional::stream)
+                .filter(generation -> chatId.equals(generation.chat())).toList();
+        for (var generation : serving) {
+            turns.values().removeIf(generation.generationId()::equals);
+            ending.end(generation, EndCause.RECYCLE);
+        }
     }
 
     /**
@@ -333,13 +340,16 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         if (started.isEmpty()) {
             return new Serving.Declined();
         }
-        // a warm generation the chat was served by before (its role qualified warm then) serves it no more
-        var entry = bound.remove(turn.chat().chatId());
-        if (entry != null) {
-            cancelIdle(entry);
-        }
-        if (warm != null && !turns.containsValue(warm.generationId())) {
-            ending.end(warm, EndCause.RECYCLE);
+        // a warm generation the chat was served by before (its role qualified warm then) serves it no more; one
+        // that still writes a reply keeps its entry, so the close of that turn arms its idle release
+        if (warm == null || !turns.containsValue(warm.generationId())) {
+            var entry = bound.remove(turn.chat().chatId());
+            if (entry != null) {
+                cancelIdle(entry);
+            }
+            if (warm != null) {
+                ending.end(warm, EndCause.RECYCLE);
+            }
         }
         turns.put(turn.queueTaskId(), started.get());
         return new Serving.Fresh(started.get(), !turn.endedWork());
@@ -355,17 +365,23 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     }
 
     private static void cancelIdle(Bound entry) {
-        if (entry.idle() != null) {
-            entry.idle().cancel();
+        var idle = entry.idle();
+        if (idle != null) {
+            idle.timer().cancel();
         }
     }
 
-    private synchronized void releaseIdle(ChatId chatId, String generationId) {
+    /**
+     * The expiry of an idle timer. A timer that had already fired when a later turn cancelled it waits for the
+     * monitor and would then see that turn's idle period: only the timer armed last, told by its token, releases.
+     */
+    private synchronized void releaseIdle(ChatId chatId, Object token) {
         var entry = bound.get(chatId);
-        if (entry == null || !entry.generationId().equals(generationId) || turns.containsValue(generationId)) {
+        var idle = entry == null ? null : entry.idle();
+        if (entry == null || idle == null || idle.token() != token || turns.containsValue(entry.generationId())) {
             return;
         }
-        live(generationId).ifPresent(generation -> ending.end(generation, EndCause.RECYCLE));
+        live(entry.generationId()).ifPresent(generation -> ending.end(generation, EndCause.RECYCLE));
     }
 
     private Optional<String> start(Turn turn, ChatLaunch launch) {
@@ -413,8 +429,9 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         if (entry == null) {
             return Reprime.FIRST_TURN;
         }
-        if (entry.pending() != null) {
-            return entry.pending();
+        var pending = entry.pending();
+        if (pending != null) {
+            return pending;
         }
         var lost = ending.requestedCause(entry.generationId()).filter(EndCause.LOST::equals).isPresent()
                 || supervisor.generation(entry.generationId())
@@ -427,6 +444,10 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
      * What the binding keeps of a chat: its generation, the idle timer armed while no turn is open, and the cause
      * of a re-prime whose start was declined, so that the next turn names it.
      */
-    private record Bound(String generationId, WorkerTimers.@Nullable Cancellable idle, @Nullable Reprime pending) {
+    private record Bound(String generationId, @Nullable Idle idle, @Nullable Reprime pending) {
+    }
+
+    /** An armed idle timer with the token its expiry is told by. */
+    private record Idle(WorkerTimers.Cancellable timer, Object token) {
     }
 }

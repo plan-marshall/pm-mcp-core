@@ -10,6 +10,8 @@
 package de.planmarshall.workflow.chat;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -103,8 +105,10 @@ final class EntryCoreReader {
     private static Optional<Path> real(Path path) {
         try {
             return Optional.of(path.toRealPath());
-        } catch (IOException _) {
+        } catch (NoSuchFileException _) {
             return Optional.empty();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The sources of the chat's entry cannot be read: " + path, e);
         }
     }
 

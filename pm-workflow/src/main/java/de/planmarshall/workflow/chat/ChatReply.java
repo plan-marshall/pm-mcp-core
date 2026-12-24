@@ -222,16 +222,16 @@ public final class ChatReply implements ChatReplySink {
      * @param reply the reply the role submitted
      * @param model the model that wrote it, or {@code null} when unknown
      * @param refs  the references the submit names, beside those the sink collected
-     * @return whether the submit was accepted, or the refusal {@code invalid_arguments}
+     * @return accepted when the reply is the turn's answer, the refusal {@code invalid_arguments}, or not answered
+     *         when the reply passed the reply bound or the turn had ended
      */
     public synchronized ChatActReference.Verdict submit(String reply, @Nullable String model,
             List<ChatTurn.Ref> refs) {
         Objects.requireNonNull(reply, "reply");
         Objects.requireNonNull(refs, "refs");
         if (finished) {
-            return new ChatActReference.Verdict.Accepted();
+            return new ChatActReference.Verdict.NotAnswered(ChatActReference.Verdict.NotAnswered.TURN_ENDED);
         }
-        ensureStarted();
         var all = new ArrayList<>(named);
         all.addAll(refs);
         var verdict = ChatActReference.check(all, offered);
@@ -239,22 +239,25 @@ public final class ChatReply implements ChatReplySink {
             named.clear();
             return verdict;
         }
-        answer(reply, model, all);
-        return verdict;
+        ensureStarted();
+        return answer(reply, model, all) ? verdict
+                : new ChatActReference.Verdict.NotAnswered(ChatActReference.Verdict.NotAnswered.TOO_LONG);
     }
 
-    private void answer(String reply, @Nullable String model, List<ChatTurn.Ref> refs) {
+    /** @return whether the reply was stored as the turn's answer; {@code false} when it failed {@code too_long} */
+    private boolean answer(String reply, @Nullable String model, List<ChatTurn.Ref> refs) {
         var masked = mask(reply);
         if (masked.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
                 || reply.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES) {
             failTooLong();
-            return;
+            return false;
         }
         var next = turn.toBuilder().text(masked).status(ChatTurn.Status.ANSWERED).reason(null)
                 .refs(List.copyOf(refs)).model(model == null ? turn.model() : model).build();
         persist(next);
         finished = true;
         events.completed(chat.chatId(), next.turnId(), next);
+        return true;
     }
 
     @Override

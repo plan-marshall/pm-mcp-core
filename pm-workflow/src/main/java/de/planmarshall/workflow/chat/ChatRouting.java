@@ -82,8 +82,14 @@ public final class ChatRouting {
             return new Route.Disabled(DisabledReason.ROLE_UNQUALIFIED,
                     "no valid qualification record covers the role's qualification digest");
         }
-        if (!contract.confines()
-                && contract.readOnlyToolSet(effective.harness()).orElse(ToolSet.ADVISORY) != ToolSet.ENFORCED) {
+        var toolSet = contract.readOnlyToolSet(effective.harness()).orElse(null);
+        if (toolSet == null) {
+            // narrowed or not, a chat's worker is launched in the read_only class, which this harness does not run
+            return new Route.Disabled(DisabledReason.ROLE_UNQUALIFIED,
+                    "the harness '%s' runs no read_only class, which a chat's worker is launched in"
+                            .formatted(effective.harness()));
+        }
+        if (!contract.confines() && toolSet != ToolSet.ENFORCED) {
             return new Route.Disabled(DisabledReason.TOOL_SET_ADVISORY,
                     "the platform confines no job and the read_only tool set of '%s' is not enforced"
                             .formatted(effective.harness()));

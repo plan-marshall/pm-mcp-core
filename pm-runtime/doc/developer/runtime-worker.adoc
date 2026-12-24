@@ -291,12 +291,14 @@ is the qualification's answer and not the form of the role's artifact.
   turn's: `WorkerStartRequest.form()` is fresh for a chat's start with an envelope and warm for one without, whatever
   the artifact says.
 * *What is kept.* The binding keeps one entry per chat that has a warm generation and one per open turn. `turnClosed`
-  drops the turn, `chatEnded` ends the chat's generation and drops its entry, and every `serve` drops the turns of
+  drops the turn, `chatEnded` ends the chat's warm generation and every fresh worker that still serves a turn of it
+  and drops their entries, and every `serve` drops the turns of
   generations that live no more, so a turn whose task never closed holds nothing back.
 * *Working directory.* The plan worktree where the chat's scope is a plan and the turn names its worktree, else the
   project checkout; an epic's chat and a chat about ended work always run in the checkout.
 * *Idle.* When the last open turn of the generation closes, a timer of `IDLE_RELEASE` (600 s) is armed on the
   environment's `WorkerTimers`; the next turn cancels it, and its expiry ends the generation with `EndCause.RECYCLE`.
+  Each armed timer has its own token, so a timer that had fired before it was cancelled releases nothing of a later idle period.
   Under slot pressure `WorkerRecycling.yieldIdleSlot` takes an idle chat generation first (<<_recycling>>).
 * *The supervisor's part.* A start request with a `ChatLaunch` is always started and its generation carries the chat
   (`WorkerGeneration.chat`); it is not one of the role's `count`. Its slot comes from the slots given to

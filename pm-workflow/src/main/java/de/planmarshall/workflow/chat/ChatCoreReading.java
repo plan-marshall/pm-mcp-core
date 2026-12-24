@@ -15,7 +15,9 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -64,8 +66,14 @@ record ChatCoreReading(List<Part> parts, List<Knows> knows) {
      * @throws UncheckedIOException if the file exists and cannot be read
      */
     static Optional<String> start(Path file) {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+        try {
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
+                return Optional.empty();
+            }
+        } catch (NoSuchFileException _) {
             return Optional.empty();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The text of the chat's subject cannot be read: " + file, e);
         }
         var buffer = new char[ChatCore.TEXT_START_CHARS + 1];
         var length = 0;
@@ -204,8 +212,8 @@ record ChatCoreReading(List<Part> parts, List<Knows> knows) {
             }
             var end = Character.isHighSurrogate(text.charAt(ChatCore.TEXT_START_CHARS - 1))
                     ? ChatCore.TEXT_START_CHARS - 1 : ChatCore.TEXT_START_CHARS;
-            parts.add(new Line("%s (its first %d characters):\n%s\n(the whole text is read at %s)".formatted(label,
-                    end, text.substring(0, end), uri)));
+            parts.add(new Line(label + " (its first " + end + " characters):\n" + text.substring(0, end)
+                    + "\n(the whole text is read at " + uri + ")"));
             return this;
         }
 

@@ -74,9 +74,11 @@ workflow-model/005]):
 * `readOnlyToolSet(harness)` answers how far the routed role's effective harness holds a `read_only` worker to its
   tools (`HarnessProfile.ToolSet.ENFORCED` or `ADVISORY`), and empty when the harness runs no `read_only` class.
 
-The check runs last, after the role resolved and qualified. Where the platform confines a job the route is enabled
-whatever the tool set. Where it confines none, the route is enabled only for `ENFORCED`; `ADVISORY` and a harness
-without a `read_only` class disable the chat with `tool_set_advisory`, the detail naming the harness. The assembly
+The check runs last, after the role resolved and qualified. A harness without a `read_only` class disables the chat
+on every platform with `role_unqualified`, the detail naming the harness: a chat's worker is launched in that class,
+narrowed or not. Where the platform confines a job the route is then enabled whatever the tool set. Where it confines
+none, the route is enabled only for `ENFORCED`; `ADVISORY` disables the chat with `tool_set_advisory`, the detail
+naming the harness. The assembly
 implements the contract from the platform's `confinement` and the harness profiles
 (link:../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
 
@@ -201,10 +203,14 @@ together:
 * every act is offered: the submitted reply replaces the pieces, the references are stored on the turn, the turn ends
   `answered`, and the verdict is `Accepted`;
 * an act is not offered: nothing is written, the collected references are dropped, the turn stays `streaming` and the
-  role may submit again; the verdict is `Refused`.
+  role may submit again; the verdict is `Refused`. The check runs before the turn is begun, so a refused first
+  submit writes no turn;
+* the references pass and the reply is still not the turn's answer: the verdict is `NotAnswered` with the reason
+  `too_long` (the reply passed the reply bound and the turn failed) or `turn_ended` (the turn had ended before the
+  submit).
 
 `submitted(reply, model)` of the sink is `submit` with no further reference. A submit after the reply finished answers
-`Accepted` and changes nothing. `ChatActReference` holds no port that carries an act out, and `ChatReply` calls the
+`NotAnswered` (`turn_ended`) and changes nothing. `ChatActReference` holds no port that carries an act out, and `ChatReply` calls the
 offered-acts port and the stop port only: naming an act performs nothing.
 
 [#_what_a_chat_knows]
@@ -371,7 +377,10 @@ store does not hold is left out and never invented.
 *An unreadable store* is not a line: a store that exists and that its codec refuses is a `StoreRefusal`, and a file
 the filesystem does not deliver is an `UncheckedIOException`; both leave `prime` and `summary`. The one exception is an
 ended plan whose location `PlanLocation` answers as unreadable or faulty, which is one line that says its record cannot
-be read.
+be read. A decision is the other: where a question or decision log of its scope holds a line that was refused, the
+decision is one line that says it cannot be read, since the refused line may be its own or its closing line. A
+description file the filesystem refuses (a directory without search permission) is an `UncheckedIOException`, not an
+absent description.
 
 [#_the_context_summary]
 === The Context Summary

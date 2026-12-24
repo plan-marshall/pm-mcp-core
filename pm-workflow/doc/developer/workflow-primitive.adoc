@@ -87,7 +87,10 @@ chat is opened
 The primitive starts no worker and calls nothing of the runtime. The summary is not stored on the chat record; the
 core itself is rendered when a generation is primed (link:workflow-chat.adoc#_the_context_summary[The Chat Engine
 Developer Guide § The Context Summary]). A subject store that exists and cannot be read leaves the primitive as the
-`StoreRefusal` or `UncheckedIOException` of the reading, before a chat record is written.
+`StoreRefusal` or `UncheckedIOException` of the reading, before a chat record is written. Two readings are a line
+instead and let the chat open with a summary that knows nothing: an ended plan whose location `PlanLocation` answers as
+unreadable or faulty, and a decision of a log that holds a refused line
+(link:workflow-chat.adoc#_what_a_chat_knows[The Chat Engine Developer Guide § What a Chat Knows]).
 
 == Ports in `core.spi`
 

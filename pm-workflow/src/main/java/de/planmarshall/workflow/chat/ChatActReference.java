@@ -60,7 +60,7 @@ public class ChatActReference {
      *
      * @since 0.1
      */
-    public sealed interface Verdict permits Verdict.Accepted, Verdict.Refused {
+    public sealed interface Verdict permits Verdict.Accepted, Verdict.Refused, Verdict.NotAnswered {
 
         /**
          * Every named act is offered by its subject.
@@ -68,6 +68,29 @@ public class ChatActReference {
          * @since 0.1
          */
         record Accepted() implements Verdict {
+        }
+
+        /**
+         * The references pass, and the reply was still not stored as the turn's answer: it passed the reply bound
+         * and its turn failed {@code too_long}, or its turn had ended before the submit.
+         *
+         * @param reason why the turn holds no answer of this submit: {@link #TOO_LONG} or {@link #TURN_ENDED}
+         * @since 0.1
+         */
+        record NotAnswered(String reason) implements Verdict {
+
+            /** The submitted reply passed the reply bound. */
+            public static final String TOO_LONG = "too_long";
+
+            /** The turn had ended before the submit, as answered, stopped or failed. */
+            public static final String TURN_ENDED = "turn_ended";
+
+            /**
+             * @throws NullPointerException if the reason is {@code null}
+             */
+            public NotAnswered {
+                Objects.requireNonNull(reason, "reason");
+            }
         }
 
         /**

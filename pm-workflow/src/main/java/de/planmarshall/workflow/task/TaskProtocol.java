@@ -777,11 +777,21 @@ public final class TaskProtocol {
 
     /**
      * @param task a task
-     * @return whether the plan of the task is paused and holds the task back; a {@code chat-reply} task is never held
-     *         back by a pause, since a reply changes nothing (Model Work § Offer)
+     * @return whether the plan of the task is paused and holds the task back; a {@code chat-reply} task a chat's own
+     *         generation serves is never held back by a pause, since a reply changes nothing (Model Work § Offer)
      */
     private boolean isPaused(QueueTaskRecord task) {
-        return task.scope().type() == ScopeType.PLAN && !isChatReply(task) && pause.isPaused(task.scope().id());
+        return task.scope().type() == ScopeType.PLAN && !sparedByPause(task) && pause.isPaused(task.scope().id());
+    }
+
+    /**
+     * @param task a task
+     * @return whether a pause leaves the task: a {@code chat-reply} task where chats are bound to generations, which
+     *         is the same basis the runtime spares a chat's generation on. Where no chat is bound the task is a
+     *         task of its role, served by a worker a pause ends, and the pause holds it like the plan's other work
+     */
+    private boolean sparedByPause(QueueTaskRecord task) {
+        return isChatReply(task) && chatBinding.bindsChats();
     }
 
     /**
@@ -1544,7 +1554,7 @@ public final class TaskProtocol {
             var after = new ArrayList<QueueTaskRecord>(records.size());
             for (var task : records) {
                 if (task.lease() != null && task.scope().type() == ScopeType.PLAN
-                        && planId.equals(task.scope().id()) && !isChatReply(task)) {
+                        && planId.equals(task.scope().id()) && !sparedByPause(task)) {
                     after.add(task.withAttempts(ended(task.attempts(), AttemptEnd.PAUSED, at))
                             .withLease(null)
                             .withContinuation(null)

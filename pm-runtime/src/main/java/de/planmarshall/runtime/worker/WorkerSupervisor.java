@@ -14,10 +14,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -724,11 +724,6 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
-     * @param endedGenerationIds the generations the caller already asked to end
-     * @return the generations of the role's form that have not reached a terminal lifecycle state and that the caller did
-     *         not ask to end
-     */
-    /**
      * @return the requests of the batch that are started, in the order of the batch: a chat's worker is one of its
      *         chat and not one of the role's count, so every chat request is started (its binding asks for one per
      *         chat); every other request passes the role's admission
@@ -739,15 +734,26 @@ public final class WorkerSupervisor implements GradingWorkers {
         if (others.size() == requests.size()) {
             return admitted(role, others, endedGenerationIds);
         }
-        Set<WorkerStartRequest> admittedOthers = Collections.newSetFromMap(new IdentityHashMap<>());
-        if (!others.isEmpty()) {
-            admittedOthers.addAll(admitted(role, others, endedGenerationIds));
+        // the admitted requests are a subsequence of the others: each is taken once, at its place in the batch, so
+        // a request the batch holds twice is not started for both places when one was admitted
+        var admittedOthers = new ArrayDeque<>(others.isEmpty() ? List.<WorkerStartRequest>of()
+                : admitted(role, others, endedGenerationIds));
+        var started = new ArrayList<WorkerStartRequest>();
+        for (var request : requests) {
+            if (request.chat() != null) {
+                started.add(request);
+            } else if (admittedOthers.peekFirst() == request) {
+                started.add(admittedOthers.pollFirst());
+            }
         }
-        return requests.stream()
-                .filter(request -> request.chat() != null || admittedOthers.contains(request))
-                .toList();
+        return started;
     }
 
+    /**
+     * @param endedGenerationIds the generations the caller already asked to end
+     * @return the generations of the role's form that have not reached a terminal lifecycle state and that the caller did
+     *         not ask to end
+     */
     private List<WorkerGeneration> existing(EffectiveRole role, Collection<String> endedGenerationIds) {
         return generations.values().stream()
                 .filter(generation -> generation.role().equals(role.artifact().name()))

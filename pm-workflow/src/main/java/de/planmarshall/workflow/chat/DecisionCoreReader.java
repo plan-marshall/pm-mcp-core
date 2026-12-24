@@ -65,10 +65,18 @@ final class DecisionCoreReader {
             return missing(id);
         }
         for (var logs : logs(scope)) {
-            var questions = logs.questions().read().records();
+            var asked = logs.questions().read();
+            var taken = logs.decisions().read();
+            if (!asked.refused().isEmpty() || !taken.refused().isEmpty()) {
+                // a refused line may be the decision's own or its closing line: its state is not known
+                return ChatCoreReading.missing(
+                        "The decision %s cannot be read: a log of its scope holds a line that was refused."
+                                .formatted(id));
+            }
+            var questions = asked.records();
             var parts = parts(questions, id);
-            var records = logs.decisions().read().records();
-            if (!parts.isEmpty() || records.stream().anyMatch(taken -> taken.decisionId().equals(id))) {
+            var records = taken.records();
+            if (!parts.isEmpty() || records.stream().anyMatch(decided -> decided.decisionId().equals(id))) {
                 return decision(id, scope, new Found(questions, parts, records));
             }
         }
@@ -117,7 +125,7 @@ final class DecisionCoreReader {
                 .member("Revisits", decision.revisits());
         var evidence = new StringBuilder("Evidence (%d):".formatted(decision.evidence().size()));
         for (var piece : decision.evidence()) {
-            evidence.append("\n- %s %s".formatted(piece.kind().wireName(), piece.ref()));
+            evidence.append("\n- ").append(piece.kind().wireName()).append(' ').append(piece.ref());
             if (piece.label() != null) {
                 evidence.append(" (").append(piece.label()).append(')');
             }

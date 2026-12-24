@@ -149,8 +149,10 @@ A chat's turn is the task of the state `chat.reply` (`TaskProtocol.CHAT_REPLY_ST
 tells it by its state id. Four rules of the protocol hold for it alone (Model Work § Offer; § The Chat Worker; § The
 Chat Skill; State Catalogue § What a Chat Knows):
 
-* *Offered on a paused plan.* The pause filter of `wait` skips every task of a paused plan except a `chat-reply` task,
-  since a reply changes nothing. `pausePlan` leaves a leased `chat-reply` task as it is: its attempt is not ended
+* *Offered on a paused plan.* Where chats are bound (`ChatOfferBinding.bindsChats()`), the pause filter of `wait`
+  skips every task of a paused plan except a `chat-reply` task, since a reply changes nothing; with
+  `ChatOfferBinding.NONE` the pause holds it like the plan's other work, because a role worker a pause ends would
+  serve it. `pausePlan` leaves a leased `chat-reply` task as it is: its attempt is not ended
   `paused`, and it keeps its lease and its continuation.
 * *Offered to its chat's generation alone.* The protocol asks the port `core.spi.ChatOfferBinding`
   (link:../../../pm-core/doc/developer/core-spi.adoc#_the_chat_ports[`core.spi` § The Chat Ports];

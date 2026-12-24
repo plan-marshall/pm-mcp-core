@@ -9,6 +9,8 @@
  */
 package de.planmarshall.workflow.chat;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.createStrictMock;
 import static org.easymock.EasyMock.expect;
@@ -106,6 +108,40 @@ class ChatActReferenceTest {
                 () -> assertTrue(refused.detail().contains(CANCEL), "the refusal names the unoffered act"),
                 () -> assertEquals(List.of(), stored().refs(), "no reference of the refused submit is stored"),
                 () -> assertEquals(ChatTurn.Status.STREAMING, stored().status(), "the turn stays open for a submit"));
+    }
+
+    @Test
+    @DisplayName("a refused first submit starts no turn: the transcript stays empty")
+    void refusedFirstSubmitWritesNothing() {
+        var reply = new ChatReply(store, chat, events(), noStop(), false, _ -> Set.of(PAUSE));
+
+        var verdict = reply.submit("the plan can be cancelled", null, List.of(act(CANCEL)));
+
+        assertAll("the refused first submit",
+                () -> assertInstanceOf(Verdict.Refused.class, verdict, "the unoffered act refuses the submit"),
+                () -> assertEquals(List.of(), store.turns(chat.chatId(), chat.subject(), chat.scope()),
+                        "no turn is written for the refusal"));
+    }
+
+    @Test
+    @DisplayName("a reply over the reply bound is not answered too_long, and a later submit finds the turn ended")
+    void overLongReplyIsNotAnswered() {
+        ChatReplyStopPort stops = createMock(ChatReplyStopPort.class);
+        expect(stops.stop(anyObject(ChatReplyStopPort.StopRequest.class)))
+                .andReturn(new ChatReplyStopPort.StopResult.Stopped());
+        replay(stops);
+        var reply = new ChatReply(store, chat, events(), stops, false, _ -> Set.of(PAUSE));
+        reply.begin();
+
+        var tooLong = reply.submit("x".repeat(ChatReply.REPLY_BOUND_BYTES + 1), null, List.of(act(PAUSE)));
+        var after = reply.submit("short", null, List.of(act(PAUSE)));
+
+        assertAll("the reply that is not the answer",
+                () -> assertEquals(new Verdict.NotAnswered(Verdict.NotAnswered.TOO_LONG), tooLong,
+                        "the over-long reply is not answered"),
+                () -> assertEquals(ChatTurn.Status.FAILED, stored().status(), "the turn failed too_long"),
+                () -> assertEquals(new Verdict.NotAnswered(Verdict.NotAnswered.TURN_ENDED), after,
+                        "a submit on an ended turn is not answered"));
     }
 
     @Test

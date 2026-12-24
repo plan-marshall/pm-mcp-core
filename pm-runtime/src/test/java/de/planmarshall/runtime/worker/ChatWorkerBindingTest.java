@@ -512,6 +512,22 @@ class ChatWorkerBindingTest {
         }
 
         @Test
+        @DisplayName("an ended chat ends the fresh worker that still serves a turn of it")
+        void endedChatEndsItsFreshWorker() {
+            renders(planChat, 1);
+            var freshTurn = turn(planChat, warmRole()).form(RoleForm.FRESH).envelope(fixture.envelope()).build();
+            var fresh = assertInstanceOf(Serving.Fresh.class, binding.serve(freshTurn), "the turn is served fresh");
+
+            binding.chatEnded(planChat.chatId());
+
+            assertAll("the fresh worker of an ended chat",
+                    () -> assertEquals(Optional.of(EndCause.RECYCLE), ending.requestedCause(fresh.generationId()),
+                            "the fresh worker is ended with its chat"),
+                    () -> assertEquals(Optional.empty(), binding.generationOf(freshTurn.queueTaskId()),
+                            "the ended chat's fresh turn is bound no more"));
+        }
+
+        @Test
         @DisplayName("a generation that still writes a reply is not replaced under it")
         void openTurnHoldsTheReprimeOff() {
             renders(planChat, 2);

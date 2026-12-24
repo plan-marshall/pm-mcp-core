@@ -168,10 +168,11 @@ class ChatCoreSubjectsTest {
                             "the revisited decision should be named"),
                     () -> assertTrue(text.contains("Part %s [task, asked]: {}".formatted(FIRST_QUESTION)),
                             "the first part should be given as asked"),
-                    () -> assertTrue(text.contains("Part %s [clarification, answered]: %s\nAnswer: chosen [keep] — %s"
-                            .formatted(SECOND_QUESTION, options, words)), "the answer should carry its own words"),
-                    () -> assertTrue(text.contains("Part %s [clarification, answered]: {}\nAnswer: none_fits []\n"
-                            .formatted(THIRD_QUESTION)), "an answer without words should end its line"));
+                    () -> assertTrue(text.contains("Part %s [clarification, answered]: %s".formatted(SECOND_QUESTION,
+                            options) + "\n" + "Answer: chosen [keep] — %s".formatted(words)),
+                            "the answer should carry its own words"),
+                    () -> assertTrue(text.contains("Part %s [clarification, answered]: {}".formatted(THIRD_QUESTION)
+                            + "\nAnswer: none_fits []\n"), "an answer without words should end its line"));
         }
 
         @Test
@@ -197,8 +198,9 @@ class ChatCoreSubjectsTest {
                     () -> assertTrue(text.contains("Part %s [clarification, adjudicated]: %s".formatted(FIRST_QUESTION,
                             revised)), "the part should carry its newest envelope"),
                     () -> assertTrue(text.contains(("Decision record %s [decided] by role, role %s, choice %s, "
-                                    + "confidence %d, reason %s\nRationale: %s").formatted(DECISION_ID, taken.decider().role(),
-                                    taken.choice(), taken.confidence(), taken.reason(), taken.rationale())),
+                                    + "confidence %d, reason %s").formatted(DECISION_ID, taken.decider().role(),
+                                    taken.choice(), taken.confidence(), taken.reason())
+                                    + "\n" + "Rationale: %s".formatted(taken.rationale())),
                             "the decision record should be given in full"),
                     () -> assertFalse(text.contains("Decision record " + OTHER_DECISION_ID),
                             "another decision's record is left out"),
@@ -225,7 +227,7 @@ class ChatCoreSubjectsTest {
             assertAll(
                     () -> assertTrue(text.contains("Decision record %s [decided] by quorum, choice".formatted(
                             DECISION_ID)), "a quorum names no rule and no role"),
-                    () -> assertTrue(text.contains("\n- vote of %s (asker): %s, confidence %d, %s".formatted(
+                    () -> assertTrue(text.contains("\n" + "- vote of %s (asker): %s, confidence %d, %s".formatted(
                             ASKING_ROLE, KEEP, confidence, rationale)), "the asker's vote should be given in full"),
                     () -> assertTrue(text.contains("\n- vote of review\n"), "a vote without a choice is its role"),
                     () -> assertFalse(text.contains("Raised by"), "a record without a question names no raiser"));
@@ -243,8 +245,8 @@ class ChatCoreSubjectsTest {
 
             var text = text(decisionOf(DECISION_ID, new ChatSubject.Plan(planId)));
 
-            assertTrue(text.contains("Decision record %s [decided] by server_rule, rule %s\n".formatted(DECISION_ID,
-                    rule)), "the record should end after its rule");
+            assertTrue(text.contains("Decision record %s [decided] by server_rule, rule %s".formatted(DECISION_ID,
+                    rule) + "\n"), "the record should end after its rule");
         }
 
         @Test
@@ -263,8 +265,8 @@ class ChatCoreSubjectsTest {
                     () -> assertTrue(text.contains(decision.title()), "the decision should be given"),
                     () -> assertTrue(text.contains("Part %s [clarification, asked]: {}".formatted(SECOND_QUESTION)),
                             "a further part of the set should be given"),
-                    () -> assertTrue(text.contains("Subject: epic %s\nSubject title: %s".formatted(epicId,
-                            header.title())), "the epic should be the subject"),
+                    () -> assertTrue(text.contains("Subject: epic %s".formatted(epicId) + "\n"
+                            + "Subject title: %s".formatted(header.title())), "the epic should be the subject"),
                     () -> assertTrue(text.contains("pm://epic/%s/state".formatted(epicId)),
                             "the epic's core should be named by URI"));
         }
@@ -304,8 +306,9 @@ class ChatCoreSubjectsTest {
             var text = text(new ChatSubject.Plan(planId));
 
             assertAll(
-                    () -> assertTrue(text.contains("Deliverables (2):\n- D1 [active] %s\n- D2 [active] %s".formatted(
-                            titles.getFirst(), titles.getLast())), "every deliverable should have its line"),
+                    () -> assertTrue(text.contains(String.join("\n", "Deliverables (2):",
+                            "- D1 [active] %s".formatted(titles.getFirst()),
+                            "- D2 [active] %s".formatted(titles.getLast()))), "every deliverable should have its line"),
                     () -> assertTrue(text.contains("Footprint: 3 declared files, 0 realized files"),
                             "the footprint should be counted"));
         }
@@ -326,8 +329,9 @@ class ChatCoreSubjectsTest {
 
             var text = text(new ChatSubject.Plan(planId));
 
-            assertEquals("Open decisions (2):\n- %s %s\n- %s [clarification]".formatted(FIRST_QUESTION, open.title(),
-                    THIRD_QUESTION), listing(text, "Open decisions"), "only the open questions should be listed");
+            assertEquals(String.join("\n", "Open decisions (2):", "- %s %s".formatted(FIRST_QUESTION, open.title()),
+                    "- %s [clarification]".formatted(THIRD_QUESTION)), listing(text, "Open decisions"),
+                    "only the open questions should be listed");
         }
 
         @Test
@@ -473,12 +477,14 @@ class ChatCoreSubjectsTest {
             var text = primed.core().text();
 
             assertAll(
-                    () -> assertTrue(text.contains("Register item %s [watches, kept]\nStatement: %s".formatted(
-                            item.itemId(), item.statement())), "the item should be given with its statement"),
-                    () -> assertTrue(text.contains("Origin: landing %s\nTrigger: landing of plan %s\nOpened: "
-                            .formatted(reference, watched)), "the origin and the trigger should be given"),
-                    () -> assertTrue(text.contains("%skeep — %s\nReview decided: keep".formatted(REVIEW_PROPOSES,
-                            proposal.rationale())), "the review of the item should be given"),
+                    () -> assertTrue(text.contains("Register item %s [watches, kept]".formatted(item.itemId()) + "\n"
+                            + "Statement: %s".formatted(item.statement())),
+                            "the item should be given with its statement"),
+                    () -> assertTrue(text.contains(String.join("\n", "Origin: landing %s".formatted(reference),
+                            "Trigger: landing of plan %s".formatted(watched), "Opened: ")),
+                            "the origin and the trigger should be given"),
+                    () -> assertTrue(text.contains("%skeep — %s".formatted(REVIEW_PROPOSES, proposal.rationale())
+                            + "\nReview decided: keep"), "the review of the item should be given"),
                     () -> assertTrue(primed.context().knows().contains(Knows.items(1)),
                             "the summary should count the item"));
         }
@@ -500,8 +506,9 @@ class ChatCoreSubjectsTest {
             var text = text(new ChatSubject.RegisterItem(epicId, item.itemId()));
 
             assertAll(
-                    () -> assertTrue(text.contains("Drop reason: %s\nTrigger: base_advanced on %s\n".formatted(reason,
-                            paths)), "the reason and the paths should be given"),
+                    () -> assertTrue(text.contains("Drop reason: %s".formatted(reason) + "\n"
+                            + "Trigger: base_advanced on %s".formatted(paths) + "\n"),
+                            "the reason and the paths should be given"),
                     () -> assertTrue(text.contains("%sdrop — %s".formatted(REVIEW_PROPOSES, proposal.rationale())),
                             "the proposal should be given"),
                     () -> assertFalse(text.contains("Review decided"), "an undecided item names no disposition"));
@@ -520,8 +527,9 @@ class ChatCoreSubjectsTest {
             var text = text(new ChatSubject.RegisterItem(epicId, item.itemId()));
 
             assertAll(
-                    () -> assertTrue(text.contains("Origin: observation\nPromoted to: %s\nOpened: ".formatted(
-                            promotedTo)), "the plan the item went to should be named"),
+                    () -> assertTrue(text.contains(String.join("\n", "Origin: observation",
+                            "Promoted to: %s".formatted(promotedTo), "Opened: ")),
+                            "the plan the item went to should be named"),
                     () -> assertFalse(text.contains(REVIEW_PROPOSES), "a review without a proposal adds no line"));
         }
 
@@ -611,8 +619,8 @@ class ChatCoreSubjectsTest {
 
             var text = text(new ChatSubject.DecompositionDraft(epicId));
 
-            assertEquals("Draft rows (1):\n- %s (replaces %s) — %s".formatted(row.planId(), replaced, row.doneWhen()),
-                    listing(text, "Draft rows"), "the row should name the plan it replaces");
+            assertEquals("Draft rows (1):\n" + "- %s (replaces %s) — %s".formatted(row.planId(), replaced,
+                    row.doneWhen()), listing(text, "Draft rows"), "the row should name the plan it replaces");
         }
 
         @Test
@@ -698,7 +706,7 @@ class ChatCoreSubjectsTest {
 
             var text = text(new ChatSubject.StartPlan(entryId.value()));
 
-            assertTrue(text.contains("Description:\n%s\n\n%s\n".formatted(first, second)),
+            assertTrue(text.contains(String.join("\n", "Description:", first, "", second, "")),
                     "both descriptions should be given in order");
         }
 
@@ -754,7 +762,7 @@ class ChatCoreSubjectsTest {
             var planId = fixtures.plan(null, 450);
             var questions = 250;
             fixtures.questions(new QuestionLog(fixtures.planScope(planId)), IntStream.rangeClosed(1, questions)
-                    .mapToObj(number -> "Q-%03d".formatted(number))
+                    .mapToObj("Q-%03d"::formatted)
                     .map(id -> fixtures.asked(id, id).decision(decision(letters(110))).build()).toList());
 
             var primed = core.prime(ChatCoreFixtures.chat(new ChatSubject.Plan(planId)));
@@ -796,7 +804,7 @@ class ChatCoreSubjectsTest {
             var text = text(new ChatSubject.Plan(planId));
 
             assertAll(
-                    () -> assertTrue(text.contains(start + "\n(the whole text is read at pm://plan/%s/request)"
+                    () -> assertTrue(text.contains(start + "\n" + "(the whole text is read at pm://plan/%s/request)"
                             .formatted(planId)), "the cut should fall before the surrogate pair"),
                     () -> assertFalse(text.contains("\uD83D"), "no half of the pair should be rendered"));
         }
@@ -810,7 +818,7 @@ class ChatCoreSubjectsTest {
 
             var text = text(new ChatSubject.Plan(planId));
 
-            assertEquals("Tasks (1):\n- TASK-001 [pending] %s...".formatted(
+            assertEquals("Tasks (1):\n" + "- TASK-001 [pending] %s...".formatted(
                     title.substring(0, ChatCoreReading.LINE_CHARS - 3)), listing(text, "Tasks"),
                     "the title should be cut to its line");
         }

@@ -219,6 +219,23 @@ class WorkerSupervisorLaunchTest {
     }
 
     @Test
+    @DisplayName("a request the batch holds twice beside a chat's is started once where one is admitted")
+    void repeatedRequestIsStartedOncePerAdmission() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+        ChatCorePort port = createMock(ChatCorePort.class);
+        replay(port);
+        var repeated = fixture.warmRequest(role, fixture.workdir);
+
+        var outcomes = new WorkerSupervisor(fixture.environment(OPEN_GUARD, OPEN_GATE))
+                .start(List.of(repeated, repeated, chatRequest(role, planChat(), port)));
+
+        assertAll(
+                () -> assertEquals(2, outcomes.size(), "one of the repeated request and the chat's start"),
+                () -> assertEquals(2, fixture.starts.size(), "the second place of the request starts no worker"));
+        verify(port);
+    }
+
+    @Test
     @DisplayName("a chat's worker holds no place of the role's count: the role's own worker starts after it")
     void chatWorkerHoldsNoPlaceOfTheCount() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);

@@ -75,7 +75,7 @@ class TaskProtocolChatTest {
                 .andAnswer(() -> Optional.ofNullable(bound.get((String) getCurrentArguments()[0]))).anyTimes();
         expect(binding.isChatGeneration(anyString()))
                 .andAnswer(() -> bound.containsValue((String) getCurrentArguments()[0])).anyTimes();
-        expect(binding.bindsChats()).andAnswer(() -> !bound.isEmpty()).anyTimes();
+        expect(binding.bindsChats()).andReturn(true).anyTimes();
         replay(binding);
         return binding;
     }
@@ -92,6 +92,7 @@ class TaskProtocolChatTest {
         queue.create(TaskFixtures.queued(WORK_TASK, TaskFixtures.ROLE).build());
         queue.create(chatTask());
         paused.add(TaskFixtures.PLAN);
+        bound.put(CHAT_TASK, TaskFixtures.GENERATION);
         var protocol = protocol(queue, locks);
 
         var first = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT);
@@ -111,6 +112,7 @@ class TaskProtocolChatTest {
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(chatTask());
         queue.create(TaskFixtures.queued(WORK_TASK, TaskFixtures.REVIEWER).taskClass(TaskClass.READ_ONLY).build());
+        bound.put(CHAT_TASK, TaskFixtures.GENERATION);
         var protocol = protocol(queue, locks);
         var chat = TaskFixtures.task(protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT));
         protocol.acknowledge(TaskFixtures.call(chat), TaskFixtures.AT.plusSeconds(1));
@@ -185,11 +187,27 @@ class TaskProtocolChatTest {
     }
 
     @Test
+    @DisplayName("where no chat is bound, a pause holds the turn back like the plan's other work")
+    void withoutABindingThePauseHoldsTheTurn(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(chatTask());
+        paused.add(TaskFixtures.PLAN);
+        var protocol = TaskProtocol.builder(queue, locks).pause(TaskFixtures.pause(paused)).build();
+
+        var roleWorker = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT);
+
+        assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), roleWorker,
+                "a role worker gets no turn of a paused plan");
+    }
+
+    @Test
     @DisplayName("a chat-reply task of class read_only never waits behind the plan's leased writer")
     void neverWaitsBehindTheWriter(@TempDir Path base) {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(TaskFixtures.queued(WORK_TASK, TaskFixtures.ROLE).build());
+        bound.put(CHAT_TASK, TaskFixtures.SUCCESSOR);
         var protocol = protocol(queue, locks);
         protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT);
         queue.create(chatTask());
@@ -205,6 +223,7 @@ class TaskProtocolChatTest {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(chatTask());
+        bound.put(CHAT_TASK, TaskFixtures.GENERATION);
         var protocol = protocol(queue, locks);
         var call = TaskFixtures.call(
                 TaskFixtures.task(protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT)));

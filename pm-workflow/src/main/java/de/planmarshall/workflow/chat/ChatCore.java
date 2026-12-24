@@ -190,7 +190,7 @@ public final class ChatCore implements ChatCorePort {
         var out = new StringBuilder(heading);
         for (var part : parts) {
             out.append(PART_SEPARATOR).append(switch (part) {
-                case ChatCoreReading.Line line -> line.text();
+                case ChatCoreReading.Line(var lineText) -> lineText;
                 case Listing listing -> collapsed.contains(listing) ? listing.collapsed() : listing.open();
             });
         }

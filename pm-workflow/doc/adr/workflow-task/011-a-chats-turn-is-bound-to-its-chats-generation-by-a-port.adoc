@@ -52,7 +52,9 @@ serves which chat is known to the runtime's `ChatWorkerBinding`; `pm-workflow` m
   no lock.
 * With `NONE` a chat's turn is a task of its role, served by any worker of it. The warm binding exists only where the
   assembly hands the runtime's binding to the builder.
-* A turn whose generation the binding has not started yet is offered to a role worker. The binding's contract is
-  that its caller serves a turn before the turn's task is offered (ADR `runtime-worker/041`).
-* A `chat-reply` task of a paused plan is offered and survives a pause at once; what the reply proposes still waits
-  for the plan's start.
+* A turn whose generation the binding has not started yet stays queued until its chat's generation starts; no role
+  worker takes it. The binding's contract is that its caller serves a turn before the turn's task is offered (ADR
+  `runtime-worker/041`).
+* Where chats are bound, a `chat-reply` task of a paused plan is offered and survives a pause at once; what the reply
+  proposes still waits for the plan's start. With `NONE` the pause holds it like the plan's other work: the exemption
+  rests on the same basis as the runtime's, a generation that is the chat's, and not on the task's state id alone.

@@ -424,6 +424,24 @@ class ChatCoreTest {
     class Subjects {
 
         @Test
+        @DisplayName("a decision of a log that holds a refused line is one line that says it cannot be read")
+        void decisionOfALogWithARefusedLineIsUnreadable() {
+            var planId = fixtures.plan(null, 1);
+            var decision = decision();
+            fixtures.question(planId, QUESTION_ID, decision);
+            fixtures.refusedQuestionLine(planId);
+
+            var primed = core.prime(ChatCoreFixtures.chat(decisionOf(planId)));
+
+            assertAll(
+                    () -> assertTrue(primed.core().text().contains("The decision %s cannot be read".formatted(
+                            QUESTION_ID)), "the line should say the decision is unreadable"),
+                    () -> assertFalse(primed.core().text().contains(decision.description()),
+                            "no partial decision should be rendered"),
+                    () -> assertTrue(primed.context().knows().isEmpty(), "nothing is known of the decision"));
+        }
+
+        @Test
         @DisplayName("a decision is given in full with its subject's phase and version")
         void decisionIsGivenInFull() {
             var planId = fixtures.plan(null, 1);

@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -559,6 +560,20 @@ public final class ChatCoreFixtures {
         var sources = List.of(source(entries, entryId, SourceManifest.Kind.DESCRIPTION, SourceManifest.Trust.TRUSTED,
                 "linked/" + DESCRIPTION_FILE, description));
         return entry(entries, entryId, sources);
+    }
+
+    /**
+     * Appends a line to a plan's question log that no reader accepts, so the read reports it as refused.
+     *
+     * @param planId the plan
+     */
+    public void refusedQuestionLine(String planId) {
+        var log = new QuestionLog(JournalScope.plan(base, projectId, planId)).read().store();
+        try {
+            Files.writeString(log, "{\"not\":\"a question line\"}\n", StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
