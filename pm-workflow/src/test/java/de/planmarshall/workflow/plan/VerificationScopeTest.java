@@ -205,7 +205,31 @@ class VerificationScopeTest {
         var decision = VerificationScope.ofRealized(footprint, List.of(),
                 routing(Map.of(unclaimed, new BuildMapRouting.Unclaimed())));
 
-        assertEquals(List.of(unclaimed), decision.unclaimed(), "The unclaimed path is listed");
+        assertAll("The path no route claims",
+                () -> assertEquals(List.of(unclaimed), decision.unclaimed(), "The unclaimed path is listed"),
+                () -> assertTrue(decision.leavesUnclaimed(), "The decision says a change is left unbuilt"),
+                () -> assertFalse(decision.buildsNothing(), "An unclaimed path is no empty scope"));
+    }
+
+    @Test
+    @DisplayName("refuses with the build map's reason and scopes no module")
+    void refusedBuildMapScopesNothing() {
+        var core = "pm-core/src/main/java/" + name() + ".java";
+        var other = "pm-workflow/src/main/java/" + name() + ".java";
+        var footprint = resolved(new DiffEntry('M', core, null), new DiffEntry('M', other, null));
+
+        // build_map_invalid is the specification's refusal code
+        var decision = VerificationScope.ofRealized(footprint, List.of(), routing(Map.of(
+                core, new BuildMapRouting.Refused("build_map_invalid"),
+                other, new BuildMapRouting.Refused("build_map_invalid"))));
+
+        assertAll("The refused build map",
+                () -> assertEquals(VerificationScope.Kind.REFUSED, decision.kind(), "The scope is refused"),
+                () -> assertEquals("refused", decision.kind().wireName(), "The kind is recorded as refused"),
+                () -> assertEquals("build_map_invalid", decision.reason(), "The reason is the map's"),
+                () -> assertTrue(decision.modules().isEmpty(), "A refused map scopes no module"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new BuildMapRouting.Refused(" "),
+                        "A blank refusal reason is refused"));
     }
 
     @Test

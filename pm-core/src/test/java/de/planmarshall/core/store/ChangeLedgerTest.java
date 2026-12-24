@@ -133,6 +133,23 @@ class ChangeLedgerTest {
     class Row {
 
         @Test
+        @DisplayName("is appended with others in one transaction, in their order, and an empty append is refused")
+        void appendedTogether() {
+            var change = changeRow();
+            var committed = change.toBuilder().kind(Kind.COMMIT).changedPaths(List.of()).changeOrigin(null).build();
+
+            commit(transaction -> ledger.appendAll(transaction, List.of(change, committed)));
+
+            assertAll(
+                    () -> assertEquals(List.of(change, committed),
+                            ledger.read().stream().map(ChangeLedgerTest::value).toList(),
+                            "both rows are read back in their order"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> commit(transaction -> ledger.appendAll(transaction, List.of())),
+                            "an append without a row is refused"));
+        }
+
+        @Test
         @DisplayName("is appended and read back, in the order of the append")
         void roundTrip() {
             append(changeRow());

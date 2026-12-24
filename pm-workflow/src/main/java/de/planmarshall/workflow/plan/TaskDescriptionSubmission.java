@@ -361,7 +361,7 @@ public final class TaskDescriptionSubmission {
         if (graph instanceof TaskGraphValidator.Refused refused) {
             return new Refused(refused.detail(), refused.message());
         }
-        return verifyAndPack(described, byId, verification, packing);
+        return verifyAndPack(described, verification, packing);
     }
 
     private static Optional<Result> collectKnownIds(List<PlanTaskRecord> derivedTasks,
@@ -443,6 +443,7 @@ public final class TaskDescriptionSubmission {
                 .predictedCostTokens(estimate.predictedCostTokens())
                 .predictedCostBasis(basis)
                 .targetFiles(submission.targetFiles())
+                .declaredPaths(task.declaredOrTargetFiles())
                 .steps(submission.steps())
                 .build();
     }
@@ -469,22 +470,20 @@ public final class TaskDescriptionSubmission {
     }
 
     /**
-     * Runs {@code derive-verification} again for one described or revised task, over the paths the task declared
-     * before the submission plus the submitted {@code target_files}. It is the shared step of {@link #describe} and
+     * Runs {@code derive-verification} again for one described or revised task, over the task's declared paths plus
+     * the submitted {@code target_files} ({@link PlanTaskRecord#derivationPaths()}). The declared paths are those of
+     * the task derivation, which no description changes, so a revision after a description still derives over them
+     * and not over the earlier submission. It is the shared step of {@link #describe} and
      * {@link TaskRevision#revise}. The commands are the newly derived ones followed by the task's commands the
      * derivation does not repeat, so the deliverable's own commands stay and a command derived for an added path is
      * added.
      *
-     * @param before       the task before the submission, whose target files are its declared paths
-     * @param stamped      the task with the submission's values
+     * @param stamped      the task with the submission's values and its declared paths
      * @param verification the port of {@code derive-verification}
      * @return the task with its re-derived commands, or the build map's refusal
      */
-    static Rederivation rederive(PlanTaskRecord before, PlanTaskRecord stamped,
-            VerificationDerivation verification) {
-        var paths = new LinkedHashSet<>(before.targetFiles());
-        paths.addAll(stamped.targetFiles());
-        var outcome = Objects.requireNonNull(verification.derive(List.copyOf(paths)), "derivation");
+    static Rederivation rederive(PlanTaskRecord stamped, VerificationDerivation verification) {
+        var outcome = Objects.requireNonNull(verification.derive(stamped.derivationPaths()), "derivation");
         if (outcome instanceof VerificationDerivation.Refused(var reason)) {
             return new DerivationRefused(reason);
         }
@@ -515,17 +514,16 @@ public final class TaskDescriptionSubmission {
      * The second {@code derive-verification} and the envelope packing of an accepted description submission.
      *
      * @param described    the described tasks, in the recorded order
-     * @param derivedById  the tasks the derivation created, by id
      * @param verification the port of {@code derive-verification}
      * @param packing      the values of the envelope packing
      * @return the described and packed tasks, or the refusal of the build map or of a task without a criterion
      */
-    static Result verifyAndPack(List<PlanTaskRecord> described, Map<String, PlanTaskRecord> derivedById,
-            VerificationDerivation verification, Packing packing) {
+    static Result verifyAndPack(List<PlanTaskRecord> described, VerificationDerivation verification,
+            Packing packing) {
         var rederivedTasks = new ArrayList<PlanTaskRecord>();
         var unverified = new ArrayList<UnverifiedTargets>();
         for (var task : described) {
-            var rederivation = rederive(derivedById.get(task.taskId()), task, verification);
+            var rederivation = rederive(task, verification);
             if (rederivation instanceof DerivationRefused(var reason)) {
                 return new Refused(PRECONDITION_UNMET, "the build map refuses derive-verification: " + reason);
             }
