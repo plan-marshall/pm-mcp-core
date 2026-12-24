@@ -86,9 +86,9 @@ final class ProjectDecisionLogs implements DecisionLogs {
         var listed = stampDirectory(revision, store.directory(ProjectStore.Directory.PLANS), "plan",
                 planId -> JournalScope.plan(base, projectId, planId))
                 && stampDirectory(revision, store.directory(ProjectStore.Directory.ARCHIVE), "archive",
-                        planId -> archivedScope(store, planId))
+                planId -> archivedScope(store, planId))
                 && stampDirectory(revision, store.directory(ProjectStore.Directory.EPICS), "epic",
-                        epicId -> JournalScope.epic(base, projectId, epicId));
+                epicId -> JournalScope.epic(base, projectId, epicId));
         return listed ? Optional.of(revision.toString()) : Optional.empty();
     }
 

@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.workflow.finalize.AdrLandingNumbers;
@@ -370,7 +371,7 @@ public class AdrFiles {
             var slash = candidate.lastIndexOf('/');
             if (candidate.substring(0, slash).equals(directory)
                     && AdrLandingNumbers.fileNumber(candidate.substring(slash + 1)).filter(n -> n == number)
-                            .isPresent()) {
+                    .isPresent()) {
                 if (found != null) {
                     return Optional.empty();
                 }

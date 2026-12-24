@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 
+
 import lombok.experimental.UtilityClass;
 
 /**
@@ -105,7 +106,7 @@ class KnowledgeRanking {
      * @return the excerpt
      */
     static String excerpt(String text, Set<String> queryWords) {
-        var match = new int[] {0};
+        var match = new int[]{0};
         scan(text, (word, start) -> {
             if (queryWords.contains(word)) {
                 match[0] = start;

@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +25,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -185,7 +185,7 @@ class AdrFilesTest {
 
     @Test
     @DisplayName("a file without a title, too large, not UTF-8, missing or a link out of the checkout is reported")
-    void unreadableFilesAreReportedAndTheOthersRead() throws IOException {
+    void unreadableFilesAreReportedAndTheOthersRead() throws Exception {
         var good = fixture.adr("doc/adr/%s-%s.adoc".formatted(number, fixture.word()), fixture.words(3), "Accepted",
                 fixture.words(4));
         var untitled = fixture.file("doc/adr/901-%s.adoc".formatted(fixture.word()), "== Status\n\nAccepted\n");
@@ -193,7 +193,7 @@ class AdrFilesTest {
         var tooLarge = fixture.file("doc/adr/902-%s.adoc".formatted(fixture.word()),
                 "= ADR 902: " + fixture.word() + "\n" + "x".repeat(AdrFiles.MAX_BYTES));
         var notUtf8 = "doc/adr/903-%s.adoc".formatted(fixture.word());
-        Files.write(fixture.checkout().resolve(notUtf8), new byte[] {'=', ' ', (byte) 0xC3, (byte) 0x28});
+        Files.write(fixture.checkout().resolve(notUtf8), new byte[]{'=', ' ', (byte) 0xC3, (byte) 0x28});
         fixture.track(notUtf8);
         var outside = Files.writeString(root.resolve("outside.adoc"), "= ADR 904: " + fixture.word() + "\n", UTF_8);
         var link = "doc/adr/904-%s.adoc".formatted(fixture.word());
@@ -219,7 +219,7 @@ class AdrFilesTest {
 
     @Test
     @DisplayName("a file below a linked directory that leaves the checkout is reported")
-    void linkedDirectoryOutOfTheCheckoutIsReported() throws IOException {
+    void linkedDirectoryOutOfTheCheckoutIsReported() throws Exception {
         var outside = Files.createDirectories(root.resolve("elsewhere"));
         var name = "%s-%s.adoc".formatted(number, fixture.word());
         Files.writeString(outside.resolve(name), "= ADR " + number + ": " + fixture.word() + "\n", UTF_8);
@@ -268,7 +268,7 @@ class AdrFilesTest {
 
     @Test
     @DisplayName("the ADRs of this repository are read without a report")
-    void repositoryAdrsAreReadWithoutReport() throws IOException {
+    void repositoryAdrsAreReadWithoutReport() throws Exception {
         // The module's working directory is pm-workflow; the repository is its parent: a fixture path.
         var repository = Path.of("").toAbsolutePath().getParent();
         var tracked = new TreeSet<String>();

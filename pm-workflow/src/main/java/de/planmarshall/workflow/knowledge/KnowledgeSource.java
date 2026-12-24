@@ -12,6 +12,7 @@ package de.planmarshall.workflow.knowledge;
 import java.util.List;
 import java.util.Objects;
 
+
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.knowledge.KnowledgeAnswer.NotSearched;

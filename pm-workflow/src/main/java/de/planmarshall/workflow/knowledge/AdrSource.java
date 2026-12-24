@@ -53,7 +53,7 @@ final class AdrSource implements KnowledgeSource {
         }
         var notSearched = inventory.complete() ? List.<NotSearched>of()
                 : List.of(NotSearched.builder().kind(KnowledgeKind.ADR).source("tracked files")
-                        .reason("listing_incomplete").partial(true).build());
+                .reason("listing_incomplete").partial(true).build());
         return new Listing(units, notSearched);
     }
 

@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,7 +59,7 @@ class DecisionLogsRevisionTest {
     @ParameterizedTest
     @DisplayName("an append to a log of any scope changes the revision")
     @ValueSource(strings = {"workspace", "plans/plan-a", "archive/plan-b", "epics/epic-c"})
-    void appendChangesTheRevision(String scopeDirectory) throws IOException {
+    void appendChangesTheRevision(String scopeDirectory) throws Exception {
         var logs = DecisionLogs.project(base, PROJECT);
         append(scopeDirectory);
         var before = logs.revision();
@@ -75,7 +76,7 @@ class DecisionLogsRevisionTest {
 
     @Test
     @DisplayName("a new log and a removed log change the revision, and a project without logs has one")
-    void addedAndRemovedLogsChangeTheRevision() throws IOException {
+    void addedAndRemovedLogsChangeTheRevision() throws Exception {
         var logs = DecisionLogs.project(base, PROJECT);
         var empty = logs.revision();
         append("plans/plan-a");
@@ -95,7 +96,7 @@ class DecisionLogsRevisionTest {
 
     @Test
     @DisplayName("a store directory that is a file is no log, and a fixed port cannot tell")
-    void directoriesThatAreNoDirectory() throws IOException {
+    void directoriesThatAreNoDirectory() throws Exception {
         Files.createDirectories(base.resolve("projects").resolve(PROJECT));
         Files.createFile(base.resolve("projects").resolve(PROJECT).resolve("plans"));
 

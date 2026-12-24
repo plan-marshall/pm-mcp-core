@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -109,7 +110,7 @@ public final class KnowledgeSearch {
     public static KnowledgeSearch of(Sources sources) {
         Objects.requireNonNull(sources, "sources");
         return new KnowledgeSearch(List.of(new LessonSource(sources.lessons()),
-                new AdrSource(sources.checkout(), sources.files()), new DecisionSource(sources.decisionLogs())),
+                        new AdrSource(sources.checkout(), sources.files()), new DecisionSource(sources.decisionLogs())),
                 sources.moduleIds(), sources.factsTrust());
     }
 

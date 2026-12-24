@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -30,6 +29,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -152,7 +152,7 @@ class KnowledgeIndexTest {
 
     @Test
     @DisplayName("an appended decision, a new ADR and a removed ADR change the index before the next query")
-    void changedFilesAndLogsAreFollowed() throws IOException {
+    void changedFilesAndLogsAreFollowed() throws Exception {
         var firstWord = fixture.word();
         var secondWord = fixture.word();
         var adrWord = fixture.word();
@@ -254,7 +254,7 @@ class KnowledgeIndexTest {
 
     @Test
     @DisplayName("an unreadable lesson, an unverified lesson and a log with a torn tail are named; the rest is searched")
-    void unreadableSourcesAreNamed() throws IOException {
+    void unreadableSourcesAreNamed() throws Exception {
         var goodWord = fixture.word();
         var tamperedWord = fixture.word();
         var tornWord = fixture.word();
