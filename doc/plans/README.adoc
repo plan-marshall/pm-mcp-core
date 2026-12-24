@@ -544,6 +544,12 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |`kit-selection-data`
 |Milestone 13
 
+|`knowledge-search`
+|The knowledge search over lessons, ADRs and decision logs (PLAN-CL-103, opened and closed by it; no package file): the ADR reader, the sources and the in-memory index, the query with its bounds and order, the record in force ahead of a replaced one, the redaction and the untrusted mark, in `pm-workflow` (`workflow.knowledge`); the resource `pm://project/knowledge` and its offer to the planning roles are owed outside to `plan-marshall-mcp`
+|`done`
+|nothing
+|Milestone 12
+
 |===
 
 [#how]

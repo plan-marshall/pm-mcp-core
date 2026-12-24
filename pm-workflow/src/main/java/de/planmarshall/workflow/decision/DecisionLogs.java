@@ -12,6 +12,7 @@ package de.planmarshall.workflow.decision;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import de.planmarshall.core.store.DecisionRecord;
 
@@ -32,6 +33,17 @@ public interface DecisionLogs {
      * @return the readable records of each non-empty decision log of the project, one entry per log in a stable order
      */
     List<Log> logs();
+
+    /**
+     * A value that differs whenever a log of the project was appended to, replaced, added or removed since the value
+     * was taken, so that a reader which kept the answer of {@link #logs()} knows whether to read again. A port that
+     * cannot tell answers empty, and its reader reads the logs again.
+     *
+     * @return the revision of the logs; empty when the port cannot tell whether a log changed
+     */
+    default Optional<String> revision() {
+        return Optional.empty();
+    }
 
     /**
      * One scope's decision log.

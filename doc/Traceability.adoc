@@ -4257,6 +4257,34 @@ Documentation: link:../pm-core/doc/developer/core-discovery.adoc#_the_architectu
 link:../pm-core/doc/adr/core-discovery/009-the-queries-answer-a-closed-result-type.adoc[ADR core-discovery/009],
 link:../pm-core/doc/adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010]
 
+Implementation (the knowledge search behind `pm://project/knowledge{?q,module,kind}`, as far as the engine carries
+it: the ADR reader, the three sources, the in-memory index, the query with its bounds, the order, the record in force
+ahead of a replaced one, the redaction and the untrusted mark; the resource with its TOON form, its offer to the roles
+`refine`, `outline`, `replan` and `decompose`, the delimiters of an untrusted text, the reader behind `FactsTrust` and
+the fill of `facts.adr_index` are owed to `plan-marshall/plan-marshall-mcp`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/knowledge/KnowledgeSearch.java[KnowledgeSearch],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/knowledge/KnowledgeQuery.java[KnowledgeQuery],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/knowledge/KnowledgeAnswer.java[KnowledgeAnswer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/knowledge/KnowledgeIndex.java[KnowledgeIndex],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/knowledge/KnowledgeRanking.java[KnowledgeRanking],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/knowledge/AdrFiles.java[AdrFiles],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/knowledge/AdrRecord.java[AdrRecord],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/knowledge/FactsTrust.java[FactsTrust],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionLogs.java[DecisionLogs] (`revision()`)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/knowledge/AdrFilesTest.java[AdrFilesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/knowledge/KnowledgeIndexTest.java[KnowledgeIndexTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/knowledge/KnowledgeSearchTest.java[KnowledgeSearchTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionLogsRevisionTest.java[DecisionLogsRevisionTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-knowledge.adoc[Knowledge Search Developer Guide],
+link:../pm-workflow/doc/adr/workflow-knowledge/001-the-knowledge-search-ranks-with-compiled-weights-and-no-search-library.adoc[ADR workflow-knowledge/001],
+link:../pm-workflow/doc/adr/workflow-knowledge/002-a-lesson-names-its-component-an-adr-and-a-decision-the-modules-their-text-names.adoc[ADR workflow-knowledge/002],
+link:../pm-workflow/doc/adr/workflow-knowledge/003-the-index-keeps-a-source-unit-until-its-stamp-changes.adoc[ADR workflow-knowledge/003],
+link:../pm-workflow/doc/adr/workflow-knowledge/004-an-adr-file-is-read-by-its-first-title-line-and-replaced-only-by-superseded-by.adoc[ADR workflow-knowledge/004],
+link:../pm-workflow/doc/adr/workflow-knowledge/005-a-rationale-is-untrusted-unless-its-facts-snapshot-is-known-as-trusted.adoc[ADR workflow-knowledge/005],
+link:../pm-workflow/doc/adr/workflow-knowledge/006-the-record-in-force-stands-ahead-of-the-hit-inside-the-bound.adoc[ADR workflow-knowledge/006],
+link:implementation-watch/store-schemas.adoc#PM-WATCH-STORE-69[PM-WATCH-STORE-69]
+
 == link:../../plan-marshall-documentation/doc/requirements/06-execution.adoc[Execution]
 
 [#PM-EXEC-1]
