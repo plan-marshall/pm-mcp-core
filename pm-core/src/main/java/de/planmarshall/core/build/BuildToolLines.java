@@ -222,6 +222,17 @@ public class BuildToolLines {
         return false;
     }
 
+    /**
+     * Whether a diagnostic is Gradle's line of a failing test. A reader of a Gradle log asks this one: the text of an
+     * assertion can hold the separator of a Jest title, and Gradle files it beside the line of the test.
+     *
+     * @param diagnostic the diagnostic to classify
+     * @return whether the diagnostic names no file and is {@code <class> > <test> FAILED}
+     */
+    static boolean isFailingGradleTest(Diagnostic diagnostic) {
+        return diagnostic.file() == null && isFailingGradleTest(FailureFingerprint.normalize(diagnostic.message()));
+    }
+
     /** A normalised line has no space at its start, so the separator it holds always follows a class. */
     private static boolean isFailingGradleTest(String message) {
         return message.endsWith(GRADLE_FAILED_TEST) && message.contains(GRADLE_TEST_SEPARATOR);

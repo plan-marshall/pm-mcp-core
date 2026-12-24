@@ -201,9 +201,11 @@ carry this package's share of that contract, and the start of the job is owed ou
   `pyproject.toml` and `uv.lock`, so an enrolled job of a build system without a compiled template still runs when its
   own descriptors change) — and `decision(recordedKey)` answers `REUSE` when the recorded entry carries the same key and
   `RUN` otherwise. A settings file whose catalog import is an expression selects every `.toml` file of the listing, and one
-  whose `includeBuild` is an expression every file that ends with `.gradle`, `.kts`, `.kt`, `.java` or `.groovy`: a run too
-  many, never a stale reuse. The caller's listing has to hold these files. A file outside the set leaves the key unchanged, and a listed path that escapes the listing or is
-  absolute is no descriptor.
+  whose `includeBuild` is an expression every file that ends with `.gradle`, `.kts`, `.kt`, `.java` or `.groovy`. That
+  is a run too many for a file the build does not read. A resource of a build included by an expression, such as
+  `build-logic/src/main/resources/rules.xml`, is in no key: its change alone reuses the recorded output. The caller's
+  listing has to hold these files. A file outside the set leaves the key unchanged, and a listed path that escapes the
+  listing or is absolute is no descriptor.
 * `MavenDiscoveryOutputParser` and `GradleDiscoveryOutputParser` parse the job's text into one
   `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven
   `groupId:artifactId`, never the bare artifact id, and the Gradle project path with `:` for the root project). Both

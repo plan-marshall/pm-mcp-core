@@ -83,7 +83,9 @@ public final class GradleDiscoveryOutputParser {
     private static final Pattern SOURCE_SET_NAME = Pattern.compile("source set '([^']+)'");
     private static final Pattern FEATURE_NAME = Pattern.compile("the '([^']+)' feature");
     private static final Pattern PROPERTY_LINE = Pattern.compile("^[A-Za-z][A-Za-z0-9_.]*: .*$");
-    private static final Pattern CONFIGURATION_LINE = Pattern.compile("^[A-Za-z_][A-Za-z0-9_.-]*( \\([a-z]\\))?$");
+    private static final Pattern CONFIGURATION_LINE = Pattern.compile("^[A-Za-z_][A-Za-z0-9_.-]*$");
+    /** The mark Gradle prints behind a heading, such as {@code (n)} for a configuration that is not resolved. */
+    private static final Pattern HEADING_MARK = Pattern.compile(" \\([a-z]\\)$");
 
     /** The reporting task a section of the output belongs to. */
     private enum Section {
@@ -254,7 +256,7 @@ public final class GradleDiscoveryOutputParser {
 
     private static String configurationName(String line) {
         var end = line.indexOf(CONFIGURATION_SEPARATOR);
-        return end < 0 ? line.trim() : line.substring(0, end).trim();
+        return HEADING_MARK.matcher(line.substring(0, end < 0 ? line.length() : end).trim()).replaceFirst("");
     }
 
     private static Optional<Branch> branch(String line) {

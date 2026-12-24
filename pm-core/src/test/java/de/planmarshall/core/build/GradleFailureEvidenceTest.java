@@ -117,6 +117,14 @@ class GradleFailureEvidenceTest {
                         "a count without a failing test states nothing"));
     }
 
+    @Test
+    @DisplayName("is complete where the assertion of the failing test holds the separator of a Jest title")
+    void assertionWithAJestSeparatorIsNoTest() {
+        assertTrue(everyFailureFiled("> Task :test FAILED", FAILING_TEST,
+                "    java.lang.AssertionError: expected: <a \u203A b> but was: <a \u203A c>", "",
+                "3 tests completed, 1 failed", report(":test")), "the assertion is no second failing test");
+    }
+
     // Contract: failed tasks that state no number of failures.
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {":styleCheck", ":cleanTest", ":jacocoTestCoverageVerification", ":app:jar"})

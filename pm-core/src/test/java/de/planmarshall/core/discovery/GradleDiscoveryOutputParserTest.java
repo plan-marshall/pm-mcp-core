@@ -26,8 +26,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
@@ -455,9 +455,10 @@ class GradleDiscoveryOutputParserTest {
 
         // Contract: configuration names Gradle accepts beside plain identifiers; a build can name one in any of these.
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"_internal_tool_binary - The tool", "kotlin-extension (n)", "my-tools - Own tools. (n)"})
+        @CsvSource({"_internal_tool_binary - The tool, _internal_tool_binary", "kotlin-extension (n), kotlin-extension",
+                "my-tools - Own tools. (n), my-tools"})
         @DisplayName("does not follow from a configuration whose name holds an underscore or a hyphen")
-        void configurationOfAnyNameIsRead(String heading) {
+        void configurationOfAnyNameIsRead(String heading, String configuration) {
             var lines = List.of("> Task :app:dependencies", "", "-".repeat(60), "Project ':app'", "-".repeat(60), "",
                     heading, "\\--- org.slf4j:slf4j-api:2.0.16", "", "BUILD SUCCESSFUL in 1s");
 
@@ -465,7 +466,8 @@ class GradleDiscoveryOutputParserTest {
 
             assertAll("a configuration with another name",
                     () -> assertTrue(output.reported(), "every line of the report was read"),
-                    () -> assertEquals(1, output.externalDependencies().size(), "its dependency is stated"),
+                    () -> assertEquals(List.of(configuration), output.externalDependencies().stream()
+                            .map(ExternalDependency::scope).toList(), "the scope is the bare name"),
                     () -> assertTrue(output.diagnostics().isEmpty(), "nothing of the report is unread"));
         }
 

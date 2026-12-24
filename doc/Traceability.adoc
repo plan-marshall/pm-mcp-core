@@ -5170,7 +5170,8 @@ link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035]
 Implementation (PLAN-AR-31: a baseline diagnostic explains a red only where it names what failed —
 `BuildToolLines.namesWhatFailed`: it has a file, names a failing test or names the unresolved artifact — in place of the
 closed list of generic result lines, and only where `ParsedBuild.everyFailureFiled` says that the parser filed a
-diagnostic for every failure the log states; the Maven parser sets the member unless the log was cut, the Gradle parser
+diagnostic for every failure the log states; the Maven parser sets the member unless the log was cut or the
+deduplication dropped an error with other words, the Gradle parser
 by counting the evidence of each failed task in `GradleFailureEvidence`, the other parsers leave it `false`; the step
 asks `TestScopeDivergence.detectExclusion` with the selection of the invocation before it writes a row of a gate that
 claims tests, and `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module

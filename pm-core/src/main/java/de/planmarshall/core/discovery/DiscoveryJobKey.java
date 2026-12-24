@@ -48,8 +48,9 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * itself: every file below a {@code buildSrc/} directory and every file below a build a settings file names literally
  * with {@code includeBuild}. A catalog import or an {@code includeBuild} whose argument is an expression names a file
  * this class cannot resolve, so the first selects every {@code .toml} of the listing and the second every file that ends
- * with {@code .gradle}, {@code .kts}, {@code .kt}, {@code .java} or {@code .groovy}: a run too many, never a stale
- * reuse. A text in quotes that holds a {@code $} or a backslash is an expression as well.</li>
+ * with {@code .gradle}, {@code .kts}, {@code .kt}, {@code .java} or {@code .groovy}. That is a run too many for a file
+ * the build does not read; a resource of a build included by an expression is in no key, so its change alone reuses the
+ * recorded output. A text in quotes that holds a {@code $} or a backslash is an expression as well.</li>
  * <li>npm: {@code package.json}, {@code tsconfig.json} and the lock files.</li>
  * <li>{@code pyproject}: {@code pyproject.toml} and {@code uv.lock}, so an enrolled job of a build system without a
  * compiled template still runs when its own descriptors change.</li>
@@ -251,7 +252,7 @@ String settingsDigest) {
         private static boolean namesAll(String text, String directory, Pattern literalCall, Pattern anyCall,
                 Set<String> paths) {
             var literals = literalCall.matcher(text).results()
-                    .map(call -> call.group(1) == null ? call.group(2) : call.group(1))
+                    .map(call -> call.group(call.group(1) == null ? 2 : 1))
                     .filter(path -> !isAbsolute(path)).toList();
             literals.forEach(path -> paths.add(normalize(directory + "/" + path)));
             return literals.size() >= anyCall.matcher(text).results().count();

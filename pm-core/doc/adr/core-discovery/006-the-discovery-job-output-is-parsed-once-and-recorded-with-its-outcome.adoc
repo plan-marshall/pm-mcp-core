@@ -118,7 +118,8 @@ imports as literal paths (`from(files("catalog/deps.toml"))`, and Groovy's `from
 parser cannot resolve, every catalog file of the listing enters the set, so a catalog the parser cannot name still
 changes the key; the conservative direction is the only one that never reuses stale dependencies. An `includeBuild` whose argument is an
 expression is read the same way: every file of the listing that ends with `.gradle`, `.kts`, `.kt`, `.java` or `.groovy`
-enters the set. A text in quotes that holds a `$` or a backslash is an expression as well.
+enters the set. Another file of such a build, as a resource, does not, so its change alone reuses the recorded output,
+while a build included by a literal path enters with every file. A text in quotes that holds a `$` or a backslash is an expression as well.
 
 **What the compiled templates state, and what they do not.** The Maven template prints no list of the project's build
 plugins; the Gradle `properties` report of Gradle 9 renders `plugins: Plugin collection` and `sourceSets: SourceSet

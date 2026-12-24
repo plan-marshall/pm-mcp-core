@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * filed lines are counted against that:
  * <ul>
  * <li>A test task states its failing tests, {@code N tests completed, M failed}. It has its evidence when as many filed
- * lines of its output name a failing test ({@link BuildToolLines#isFailingTest(Diagnostic)}).</li>
+ * lines of its output name a failing test ({@link BuildToolLines#isFailingGradleTest(Diagnostic)}).</li>
  * <li>A compile task states its errors, {@code N errors} or {@code 1 error}. It has its evidence when as many filed lines
  * of its output are compile errors with a file. A compiler that prints no such line in this wording (Kotlin's, or
  * {@code javac} in another language) gives none, and neither does one that says that it did not show every error.</li>
@@ -146,48 +146,49 @@ class GradleFailureEvidence {
             }
             return DiagnosticCollector.collect(filed, GradleOutputParser::filedDiagnostic).size() == filed.size();
         }
-    }
 
-    private static Evidence evidenceOf(String taskPath, List<String> output) {
-        String name = taskPath.substring(taskPath.lastIndexOf(':') + 1);
-        if (GradleOutputParser.isTestTask(name)) {
-            return new Evidence(stated(output, GradleOutputParser.COMPLETED_TESTS, 2),
-                    output.stream().filter(GradleFailureEvidence::isFiledFailingTest).toList());
-        }
-        if (name.startsWith(GradleOutputParser.COMPILE_TASK_PREFIX)
-                && output.stream().noneMatch(line -> line.startsWith(ERRORS_NOT_SHOWN))) {
-            return new Evidence(stated(output, COMPILE_ERRORS, 1),
-                    output.stream().filter(GradleFailureEvidence::isFiledCompileError).toList());
-        }
-        return new Evidence(-1, List.of());
-    }
-
-    /** The sum of the counts the lines of one form state, or {@code -1} where one of them is no readable number. */
-    private static long stated(List<String> output, Pattern form, int group) {
-        long sum = 0;
-        for (String line : output) {
-            Matcher match = form.matcher(line);
-            if (match.matches()) {
-                long count = GradleOutputParser.parseCount(match.group(group));
-                if (count < 0 || count > Integer.MAX_VALUE) {
-                    return -1;
-                }
-                sum += count;
+        private static Evidence evidenceOf(String taskPath, List<String> output) {
+            String name = taskPath.substring(taskPath.lastIndexOf(':') + 1);
+            if (GradleOutputParser.isTestTask(name)) {
+                return new Evidence(stated(output, GradleOutputParser.COMPLETED_TESTS, 2),
+                        output.stream().filter(Log::isFiledFailingTest).toList());
             }
+            if (name.startsWith(GradleOutputParser.COMPILE_TASK_PREFIX)
+                    && output.stream().noneMatch(line -> line.startsWith(ERRORS_NOT_SHOWN))) {
+                return new Evidence(stated(output, COMPILE_ERRORS, 1),
+                        output.stream().filter(Log::isFiledCompileError).toList());
+            }
+            return new Evidence(-1, List.of());
         }
-        return sum;
-    }
 
-    private static boolean isFiledFailingTest(String line) {
-        return filedError(line).filter(BuildToolLines::isFailingTest).isPresent();
-    }
+        /** The sum of the counts the lines of one form state, or {@code -1} where one of them is no readable number. */
+        private static long stated(List<String> output, Pattern form, int group) {
+            long sum = 0;
+            for (String line : output) {
+                Matcher match = form.matcher(line);
+                if (match.matches()) {
+                    long count = GradleOutputParser.parseCount(match.group(group));
+                    if (count < 0 || count > Integer.MAX_VALUE) {
+                        return -1;
+                    }
+                    sum += count;
+                }
+            }
+            return sum;
+        }
 
-    private static boolean isFiledCompileError(String line) {
-        return filedError(line).filter(diagnostic -> diagnostic.file() != null
-                && diagnostic.category() == Category.COMPILATION_ERROR).isPresent();
-    }
+        private static boolean isFiledFailingTest(String line) {
+            return filedError(line).filter(BuildToolLines::isFailingGradleTest).isPresent();
+        }
 
-    private static Optional<Diagnostic> filedError(String line) {
-        return GradleOutputParser.filedDiagnostic(line).filter(diagnostic -> diagnostic.severity() == Severity.ERROR);
+        private static boolean isFiledCompileError(String line) {
+            return filedError(line).filter(diagnostic -> diagnostic.file() != null
+                    && diagnostic.category() == Category.COMPILATION_ERROR).isPresent();
+        }
+
+        private static Optional<Diagnostic> filedError(String line) {
+            return GradleOutputParser.filedDiagnostic(line)
+                    .filter(diagnostic -> diagnostic.severity() == Severity.ERROR);
+        }
     }
 }
