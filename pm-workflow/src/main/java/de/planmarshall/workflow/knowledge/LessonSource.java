@@ -1,0 +1,128 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.knowledge;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+
+import de.planmarshall.core.store.Lesson;
+import de.planmarshall.core.store.LessonFrontMatter;
+import de.planmarshall.core.store.LessonId;
+import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.StoreIntegrity;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.workflow.knowledge.KnowledgeAnswer.NotSearched;
+
+/**
+ * The lessons of the project as a source of the knowledge index (PM-TOOL-3): one unit per lesson file, active or
+ * retired. The listing reads the names and the attributes of the files; a lesson is read through
+ * {@link LessonStore#get(LessonId)} and no second reader. A lesson is searched only when it decodes and its digest
+ * verifies; every other lesson is named with its state.
+ *
+ * @since 0.1
+ */
+final class LessonSource implements KnowledgeSource {
+
+    /** The directory of the lesson files in a link, relative to the project's store. */
+    static final String LINK_DIRECTORY = "lessons/";
+
+    private static final String KEY_PREFIX = "lesson:";
+    private static final String UNREADABLE = "unreadable";
+
+    private final LessonStore store;
+
+    LessonSource(LessonStore store) {
+        this.store = Objects.requireNonNull(store, "store");
+    }
+
+    @Override
+    public KnowledgeKind kind() {
+        return KnowledgeKind.LESSON;
+    }
+
+    @Override
+    public Listing list() {
+        var units = new ArrayList<Unit>();
+        try (var files = Files.list(store.directoryPath())) {
+            for (var file : files.toList()) {
+                LessonId.fromFileName(file.getFileName().toString())
+                        .ifPresent(lessonId -> units.add(new Unit(lessonId.value(), FileStamps.of(file))));
+            }
+        } catch (NoSuchFileException _) {
+            return new Listing(List.of(), List.of());
+        } catch (IOException _) {
+            return new Listing(List.of(), List.of(notSearched(LINK_DIRECTORY, UNREADABLE)));
+        }
+        units.sort(Comparator.comparing(Unit::key));
+        return new Listing(units, List.of());
+    }
+
+    @Override
+    public Reading read(Unit unit, Listing listing) {
+        LessonResolution resolution;
+        try {
+            resolution = store.get(new LessonId(unit.key()));
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return unread(unit.key(), UNREADABLE);
+        }
+        return switch (resolution) {
+            case LessonResolution.Found(_, Lesson lesson, _, StoreIntegrity integrity) ->
+                searched(unit.key(), lesson, integrity);
+            case LessonResolution.EmptyShell(_, Lesson lesson, _, StoreIntegrity integrity) ->
+                searched(unit.key(), lesson, integrity);
+            case LessonResolution.PresentUnreadable unreadable ->
+                unread(unit.key(), unreadable.reason().wireName());
+            case LessonResolution.Absent _, LessonResolution.DeletedOutOfBand _, LessonResolution.StoreTampered _,
+                LessonResolution.Untracked _ -> unread(unit.key(), resolution.state().wireName());
+        };
+    }
+
+    private static Reading searched(String lessonId, Lesson lesson, StoreIntegrity integrity) {
+        if (integrity != StoreIntegrity.VERIFIED) {
+            return unread(lessonId, integrity.code());
+        }
+        var frontMatter = lesson.frontMatter();
+        var retired = frontMatter.retired();
+        var status = retired == null ? frontMatter.status().wireName()
+                : "%s (%s)".formatted(frontMatter.status().wireName(), retired.verdict().wireName());
+        var into = retired == null ? null : retired.into();
+        var entry = KnowledgeEntry.builder().key(key(lessonId)).kind(KnowledgeKind.LESSON).identifier(lessonId)
+                .title(frontMatter.title()).status(status).text(lesson.body()).component(frontMatter.component())
+                .at(lastWritten(frontMatter)).link(LINK_DIRECTORY + LessonStore.storePath(frontMatter.lessonId()))
+                .successorKey(into == null ? null : key(into.value()))
+                .trust(new KnowledgeEntry.Marked(frontMatter.derivedFromUntrusted())).build();
+        return new Reading(List.of(entry), List.of(), 1);
+    }
+
+    private static Instant lastWritten(LessonFrontMatter frontMatter) {
+        var revisions = frontMatter.revisions();
+        return revisions.isEmpty() ? frontMatter.createdAt() : revisions.getLast().at();
+    }
+
+    private static String key(String lessonId) {
+        return KEY_PREFIX + lessonId;
+    }
+
+    private static Reading unread(String lessonId, String reason) {
+        return new Reading(List.of(), List.of(notSearched(lessonId, reason)), 0);
+    }
+
+    private static NotSearched notSearched(String source, String reason) {
+        return NotSearched.builder().kind(KnowledgeKind.LESSON).source(source).reason(reason).partial(false).build();
+    }
+}

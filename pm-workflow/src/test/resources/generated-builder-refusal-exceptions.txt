@@ -94,3 +94,4 @@ de.planmarshall.workflow.chat.PlanChatApply$BoundaryInput=null
 de.planmarshall.workflow.envelope.OffTrackReport=validated
 de.planmarshall.workflow.envelope.TaskSubmitVerification$Completed=null
 de.planmarshall.workflow.envelope.TaskSubmitVerification$Submission=null
+de.planmarshall.workflow.knowledge.KnowledgeSearch$Sources=null
