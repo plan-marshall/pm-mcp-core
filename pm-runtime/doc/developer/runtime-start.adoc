@@ -1356,8 +1356,7 @@ pass reports it as done.
 project's and with no recorded live daemon, the job-private directories of ended jobs, and the disposable temporary
 files of `.marshall/local/temp/`, each by the end evidence the item itself carries, with no age window) and
 `ROTATED_AUDIT_FILES` (the whole rotated audit files older than `audit_rotation.retain_days`, their index entries kept,
-`0` keeping them). The cache kinds the specification names are not built here; they are recorded as unowned in
-`doc/plans/owed-outside.adoc` (§ Unowned) until the operator names the plan that carries them.
+`0` keeping them).
 `logs/audit-index.jsonl` is excluded by name: it is never listed, removed or reported as skipped. A removal
 never follows a link: no component of the path from the trusted root to the removed entry may be a symbolic link, and a
 link inside a removed directory is unlinked with its target untouched. The daemon-process check is the port

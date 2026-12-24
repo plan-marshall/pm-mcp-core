@@ -309,7 +309,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The commit-unit remainder
 |routing D11
-|The table of COMPILED DEFAULT values (an operator decision), the footprint checks (2) pinned build files changed and (3) the main-checkout baseline (`CommitSite` methods the assembly implements), and Rule 3 on `depends_on_config` (waits for documentation issue #71).
+|The footprint checks (2) pinned build files changed and (3) the main-checkout baseline (`CommitSite` methods the assembly implements), and Rule 3 on `depends_on_config` (waits for documentation issue #71).
 |`plan-marshall-mcp` (the assembly), `plan-marshall-documentation`, the operator
 |`commit-boundary`
 
@@ -2153,16 +2153,10 @@ Items whose recipient repository has no package for them. The operator names the
 |this repository (`PLAN-CL-73` deliverable 1)
 |`project-onboarding-unit`
 
-|The cache kinds of the filesystem residue
-|PLAN-CL-31 deliverable 8 (leftover of PLAN-CL-29 and PLAN-CL-30)
-|The periodic sweep's filesystem residue removes the daemon store directories, the job-private directories and the disposable temporary files of `.marshall/local/temp/`; the cache kinds the specification names (`01-startup-recovery-drain.adoc` § Periodic Sweep, `13-leases-integrity-testing.adoc` § Evidence-Based Removal Sweeps: "temporary files and caches") are not built and no staged plan owns them. `FilesystemResidueSweep.java`, `SweepStep.FILESYSTEM_RESIDUE`, ADR `runtime-start/027`, the `runtime.start` developer guide and `doc/plans/cleanup.adoc` name this row.
-|this repository (`pm-runtime`, `runtime.start`), `unowned` until the operator or orchestrator names the plan that carries them
-|`cleanup`
-
 |The kit's git fetch of a pin and its destination class
 |PLAN-KIT-03 (Standing Constraints; `PM-WATCH-TOOL-30`; ADR `runtime-guard/001`)
 |The git fetch of an item's source at its pin by a bounded operation of kind `git`, its destination class on the closed outbound list, the lookup of a commit of a git source on `kit check`, and the recording fixture git host half of the `PM-WATCH-TOOL-30` Guard; the archive half (`ArchiveFetcher`, `ReleaseLookup`, `SourceCredential`, `KitFetchIT`) is in this repository's `pm-runtime` package `runtime.kit`.
-|`pm-mcp-core-providers` (the providers epic; no package of this index)
+|this repository (`pm-provider-git` and `pm-runtime` `runtime.kit`), `unowned` until a plan carries it: the providers epic `pm-mcp-core-providers`, which this row named, has ended without it
 |none
 
 |The merge path's states, routes, adapters and daemon wiring
@@ -2177,9 +2171,9 @@ Items whose recipient repository has no package for them. The operator names the
 |this repository (`pm-runtime`), `unowned` until a plan carries it
 
 |The live-read verification of a store inside a transition
-|PLAN-CL-17 landing L1-1; operator decision 2026-12-18 (PLAN-CL-87 Deliverable 6)
-|The verification of every store the engine reads inside a transition against its sidecar under the scope lock, raising `store_tampered` on the scope's next read: it needs a read hook in each `pm-core` store class that opens a `ScopeTransaction` and a read method on `ScopeTransaction`, which has none; building it is a plan of its own. Today `ScopeIntegrity.verifyAll` runs at startup recovery (`JournalRollForwardStep`), the transactional read of `LessonStore` verifies its own store under the scope lock and the lock-free reads of `PendingEntryStore` do not verify the sidecar (callers invoke its separate `verify` operation under the workspace lock); `IntegrityBreachRaise.raise` reads the store, so an unparseable `status.json` cannot take the breach and raising without reading is not built; the specification sentence is corrected to state what is built.
-|this repository (`pm-core` `core.store`), recipient `pm-mcp-core` (no plan yet; a future `pm-mcp-core` plan carries the read hooks on `ScopeTransaction` and the stores)
+|PLAN-CL-17 landing L1-1; operator decision 2026-12-23 (PLAN-CL-102 deliverable 6(e)), which replaces the one of 2026-12-18
+|A later improvement by the operator's decision, not work a plan owes: the verification of every store the engine reads inside a transition against its sidecar under the scope lock. It needs a read hook in each `pm-core` store class that opens a `ScopeTransaction` and a read method on `ScopeTransaction`. Checked today: every store of a scope at its recovery at startup (`ScopeIntegrity.verifyAll` through `JournalRollForwardStep`), the lesson store at each transactional read of `LessonStore`, and a pending entry's stores where a caller asks (`PendingEntryStore.verify`). `IntegrityBreachRaise.raise` reads the store, so an unparseable `status.json` cannot take the breach.
+|this repository (`pm-core` `core.store`), only by a new decision of the operator
 |none
 
 |The composition of the event `plan` over the task list
