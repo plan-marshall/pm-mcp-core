@@ -63,7 +63,7 @@ public class AdrFiles {
     private static final String SECTION_PREFIX = "==";
     private static final String SUPERSEDED_BY = "Superseded by";
     private static final Pattern NUMBERED_TITLE = Pattern.compile(
-            "^(?:ADR\\s+)?(?:[a-z][a-z0-9-]*[ /])?\\d{1,3}\\s*[:\\u2014\\u2013-]\\s*(.*)$");
+            "^(?:ADR\\s+)?(?:[a-z][a-z0-9-]*[ /])?\\d{1,3}\\s*[:\\u2014\\u2013-](.*)$");
     private static final Pattern ISO_DATE = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})(?!\\d)");
     private static final Pattern NAMED_NUMBER = Pattern.compile(
             "^`?(?:([a-z][a-z0-9-]*)[ /])?(\\d{1,3})(?![A-Za-z0-9])");
