@@ -70,15 +70,15 @@ class GradleFailureEvidenceTest {
     void tasksWithTheirEvidence() {
         assertAll("failed tasks with their evidence",
                 () -> assertTrue(everyFailureFiled("> Task :a:compileJava FAILED", COMPILE_ERROR, "1 error", "",
-                                "> Task :b:test", FAILING_TEST, "", "3 tests completed, 1 failed", "",
-                                "> Task :b:test FAILED", report(":a:compileJava", ":b:test")),
+                        "> Task :b:test", FAILING_TEST, "", "3 tests completed, 1 failed", "",
+                        "> Task :b:test FAILED", report(":a:compileJava", ":b:test")),
                         "both tasks have as many lines as they state"),
                 () -> assertTrue(everyFailureFiled("> Task :compileJava FAILED", COMPILE_ERROR, "",
-                                "> Task :processResources", "", "> Task :compileJava", OTHER_COMPILE_ERROR, "2 errors",
-                                report(":compileJava")),
+                        "> Task :processResources", "", "> Task :compileJava", OTHER_COMPILE_ERROR, "2 errors",
+                        report(":compileJava")),
                         "the parts of one task are read together"),
                 () -> assertTrue(everyFailureFiled("> Task :compileJava", COMPILE_ERROR, "1 error",
-                                report(":compileJava")),
+                        report(":compileJava")),
                         "a task only the report names is a failed task"));
     }
 
@@ -105,7 +105,7 @@ class GradleFailureEvidenceTest {
 
     @Test
     @DisplayName("is missing where a test task states another number of failing tests than are filed")
-    void testTaskWithoutItsEvidence() {
+    void taskWithoutItsEvidence() {
         var task = "> Task :test FAILED";
 
         assertAll("a test task without its evidence",
@@ -123,7 +123,7 @@ class GradleFailureEvidenceTest {
     @DisplayName("is missing where another task failed beside one that has it")
     void otherFailedTask(String other) {
         assertFalse(everyFailureFiled("> Task :test FAILED", FAILING_TEST, "3 tests completed, 1 failed", "",
-                        "> Task " + other + " FAILED", COMPILE_ERROR, "1 error", report(":test", other)),
+                "> Task " + other + " FAILED", COMPILE_ERROR, "1 error", report(":test", other)),
                 "a task that states no number has no evidence");
     }
 
@@ -147,7 +147,7 @@ class GradleFailureEvidenceTest {
     @DisplayName("is missing where two failures are filed as one diagnostic")
     void equalLinesOfTwoModules() {
         assertFalse(everyFailureFiled("> Task :a:test FAILED", FAILING_TEST, "1 test completed, 1 failed", "",
-                        "> Task :b:test FAILED", FAILING_TEST, "1 test completed, 1 failed", report(":a:test", ":b:test")),
+                "> Task :b:test FAILED", FAILING_TEST, "1 test completed, 1 failed", report(":a:test", ":b:test")),
                 "one of two equal lines is not filed");
     }
 }
