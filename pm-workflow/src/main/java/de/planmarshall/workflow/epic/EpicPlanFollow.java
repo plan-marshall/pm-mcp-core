@@ -31,7 +31,15 @@ import de.planmarshall.core.store.WorkflowStatus;
  * row fails the test (R15 (4)).
  * <p>
  * The activity {@code pausing}, {@code paused} and back to {@code running} on start moves the row to the same status;
- * the outcome {@code released} changes no row. An orchestrated plan gets one server record in the epic's inbox of the
+ * the outcome {@code released} changes no row. Only a row of the live partition is moved, by an activity and by an
+ * outcome alike: a row that is already terminal keeps its status and its {@code updated_at}, so a late act on a plan
+ * whose row has been settled does not reopen it.
+ * <p>
+ * Every plan act calls this seam as its last step, after its own commit and outside its transaction
+ * ({@code PlanActivityActs}, {@code PlanEndActs}, and {@code PlanSettingsChange} through the transaction's
+ * after-commit actions). The epic is therefore told only of an act that is durable, and a call that fails leaves the
+ * act carried out and the epic untold; for an ended plan the reconciliation pass of {@code epic.next-work}
+ * ({@link EpicReconciliation}) then gives the row the status of this table. An orchestrated plan gets one server record in the epic's inbox of the
  * kind the act names (the activity kinds, the cancelled and abandoned outcomes, revisions and settings changes); a
  * detached or non-orchestrated plan appends nothing. The linkage read and the inbox append go through
  * {@link EpicToldPort}.
@@ -137,7 +145,11 @@ public final class EpicPlanFollow implements PlanFollow {
         Objects.requireNonNull(at, AT_ARGUMENT);
         var status = statusFor(outcome);
         if (status.isPresent()) {
-            rows.read(planId).ifPresent(row -> rows.replace(row.withStatus(status.get(), at)));
+            rows.read(planId).ifPresent(row -> {
+                if (row.status().partition() == EpicQueueRow.Partition.LIVE) {
+                    rows.replace(row.withStatus(status.get(), at));
+                }
+            });
         }
         var kind = inboxKindFor(outcome);
         if (kind.isPresent()) {

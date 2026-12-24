@@ -10,9 +10,14 @@
 package de.planmarshall.workflow.plan;
 
 import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.isNull;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -44,11 +49,19 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.role.ModelCatalogue;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.spi.EpicToldPort;
+import de.planmarshall.core.store.EpicLinkage;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.epic.EpicPlanFollow;
+import de.planmarshall.workflow.epic.PlanFollow;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.plan.PlanSettingsChange.Composed;
 import de.planmarshall.workflow.plan.PlanSettingsChange.InstanceComposition;
@@ -353,6 +366,94 @@ class PlanSettingsChangeTest {
                                         InstancePosition.at("finalize.push-barrier")),
                                 validation.project(), PlanInstanceHeader.Posture.FULL),
                         "the engine composition requires the override event"));
+    }
+
+    @Test
+    @DisplayName("a settings change appends the inbox record after the caller's commit and moves no queue row")
+    void settingsChangeTellsTheEpicAfterTheCommit() {
+        var previous = storedVersionTwo();
+        var directory = base.resolve("epics").resolve("epic-a");
+        var rows = new EpicQueueStore(createDirectories(directory), LockKey.epic(base, PROJECT, "epic-a"), locks);
+        var row = rows.create(position -> EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION).planId(PLAN).ordinal("PLAN-" + PLAN).position(position)
+                .status(EpicQueueRow.Status.RUNNING).prerequisites(List.of())
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(PLAN + ".java"), List.of()))
+                .specSection("surface-check").doneWhen("the row follows the plan to its end")
+                .stagedAt(AT).updatedAt(AT).build());
+        var revisionWhenTold = new ArrayList<Long>();
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(PLAN)).andReturn(EpicLinkage.State.ORCHESTRATED);
+        expect(port.appendMessage(eq(AT), eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, PLAN)),
+                eq(MessageEvent.Kind.SETTINGS_CHANGED), anyString(), anyString(), isNull())).andAnswer(() -> {
+                    revisionWhenTold.add(store.read().revision());
+                    return null;
+                });
+        replay(port);
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
+            PlanSettingsChange.change(store, transaction, PLAN,
+                    withAxis(PlanOverrides.Axis.ASKING, PlanFixtures.QUESTIONS_ONLY), PlanOverrides.NO_DOCUMENT, "cli",
+                    null, AT, realComposition(previous), validation, new EpicPlanFollow(rows, port));
+            transaction.commit();
+        }
+
+        assertAll("the settings change told to the epic",
+                () -> assertEquals(List.of(1L), revisionWhenTold,
+                        "the epic is told after the caller's commit"),
+                () -> assertEquals(row, rows.read(PLAN).orElseThrow(), "a settings change moves no queue row"));
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a settings change that is rolled back tells the epic nothing")
+    void rolledBackSettingsChangeTellsNothing() {
+        var previous = storedVersionTwo();
+        PlanFollow follow = createMock(PlanFollow.class);
+        replay(follow);
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
+            PlanSettingsChange.change(store, transaction, PLAN,
+                    withAxis(PlanOverrides.Axis.ASKING, PlanFixtures.QUESTIONS_ONLY), PlanOverrides.NO_DOCUMENT, "cli",
+                    null, AT, realComposition(previous), validation, follow);
+        }
+
+        assertEquals(PlanOverrides.NO_DOCUMENT, store.read().revision(), "nothing was written by the rollback");
+        verify(follow);
+    }
+
+    @Test
+    @DisplayName("a follow that fails leaves the settings change written")
+    void failingFollowLeavesTheSettingsWritten() {
+        var previous = storedVersionTwo();
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onSettingsChanged(eq(PLAN), anyString(), eq("cli"), isNull(), eq(AT));
+        expectLastCall().andThrow(new IllegalStateException("the epic could not be told"));
+        replay(follow);
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
+            PlanSettingsChange.change(store, transaction, PLAN,
+                    withAxis(PlanOverrides.Axis.ASKING, PlanFixtures.QUESTIONS_ONLY), PlanOverrides.NO_DOCUMENT, "cli",
+                    null, AT, realComposition(previous), validation, follow);
+            assertThrows(IllegalStateException.class, transaction::commit,
+                    "the failure of the follow reaches the caller");
+        }
+
+        assertEquals(1L, store.read().revision(), "the settings change is durable behind the failure");
+        verify(follow);
+    }
+
+    private static Path createDirectories(Path directory) {
+        try {
+            return Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

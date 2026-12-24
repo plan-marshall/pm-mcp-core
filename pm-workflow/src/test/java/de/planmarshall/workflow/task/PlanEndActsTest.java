@@ -47,8 +47,12 @@ import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.EpicToldPort;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.EpicLinkage;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LessonFrontMatter.Category;
@@ -58,6 +62,8 @@ import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LessonSubmission;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -70,12 +76,15 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.epic.EpicPlanFollow;
 import de.planmarshall.workflow.epic.PlanFollow;
 import de.planmarshall.workflow.task.PlanEndActs.Decision;
 import de.planmarshall.workflow.task.PlanEndActs.Ended;
 import de.planmarshall.workflow.task.PlanEndActs.Prepared;
 import de.planmarshall.workflow.task.PlanEndActs.PullRequestDisposition;
 import de.planmarshall.workflow.task.PlanEndActs.Refused;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The operator's end of a plan and the end transaction behind it (PM-WF-23; State Catalogue § Cancelling and Abandoning
@@ -92,6 +101,7 @@ class PlanEndActsTest {
 
     private static final String PROJECT = "project-a";
     private static final String PLAN = TaskFixtures.PLAN;
+    private static final String EPIC = "epic-a";
     private static final String OTHER_PLAN = "plan-other";
     private static final String DEVICE = "dev-0123456789ab";
     private static final String RUNNING_PHASE = "phase-5-execute";
@@ -121,6 +131,25 @@ class PlanEndActsTest {
         queue = QueueStore.ofProject(base, PROJECT, locks);
         protocol = TaskProtocol.builder(queue, locks).build();
         acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports);
+    }
+
+    private EpicQueueStore epicRows() {
+        var directory = base.resolve("epics").resolve(EPIC);
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new EpicQueueStore(directory, LockKey.epic(base, PROJECT, EPIC), locks);
+    }
+
+    private static EpicQueueRow runningRow(int position) {
+        return EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION).planId(PLAN).ordinal("PLAN-" + PLAN).position(position)
+                .status(EpicQueueRow.Status.RUNNING).prerequisites(List.of())
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(PLAN + ".java"), List.of()))
+                .specSection("surface-check").doneWhen("the row follows the plan to its end")
+                .stagedAt(AT).updatedAt(AT).build();
     }
 
     private static WorkerEndPort idlePort() {
@@ -233,6 +262,62 @@ class PlanEndActsTest {
 
         assertInstanceOf(Ended.Done.class, ended, "the end is carried out and told to the epic");
         verify(follow, reports);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PlanOutcome.class, names = {"CANCELLED", "ABANDONED"})
+    @DisplayName("a cancel and an abandon move the queue row and append the inbox record after the act's commit")
+    void endTellsTheEpicAfterItsCommit(PlanOutcome outcome) {
+        writeStatus(status(RUNNING_PHASE, outcome == PlanOutcome.ABANDONED ? pause(AT) : null, null, null));
+        var rows = epicRows();
+        rows.create(PlanEndActsTest::runningRow);
+        var endedWhenTold = new ArrayList<Boolean>();
+        EpicToldPort port = createMock(EpicToldPort.class);
+        EasyMock.expect(port.linkage(PLAN)).andReturn(EpicLinkage.State.ORCHESTRATED);
+        EasyMock.expect(port.appendMessage(EasyMock.eq(AT),
+                EasyMock.eq(new MessageEvent.Sender(MessageEvent.Scope.PLAN, PLAN)),
+                EasyMock.eq(EpicPlanFollow.inboxKindFor(outcome).orElseThrow()), EasyMock.eq(REASON),
+                EasyMock.anyString(), EasyMock.isNull())).andAnswer(() -> {
+                    endedWhenTold.add(!Files.exists(new WorkflowStatusStore(scope()).store()));
+                    return null;
+                });
+        expectReportOnce(outcome.wireName(), REASON);
+        replay(port, reports);
+        var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports,
+                new EpicPlanFollow(rows, port));
+
+        var ended = withFollow.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT);
+
+        assertAll("the end told to the epic",
+                () -> assertInstanceOf(Ended.Done.class, ended, "the end is carried out"),
+                () -> assertEquals(EpicPlanFollow.statusFor(outcome).orElseThrow(),
+                        rows.read(PLAN).orElseThrow().status(), "the queue row takes the outcome's status"),
+                () -> assertEquals(List.of(true), endedWhenTold,
+                        "the epic is told after the commit and the archive"));
+        verify(port, reports);
+    }
+
+    @Test
+    @DisplayName("a follow that fails leaves the end carried out: tasks withdrawn, workers ended, report handed over")
+    void failingFollowLeavesTheEndCarriedOut() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onOutcome(EasyMock.eq(PLAN), EasyMock.eq(PlanOutcome.CANCELLED), EasyMock.eq(REASON),
+                EasyMock.eq("cli"), EasyMock.isNull(), EasyMock.eq(AT));
+        expectLastCall().andThrow(new IllegalStateException("the epic could not be told"));
+        expectReportOnce("cancelled", REASON);
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(EasyMock.anyObject())).andReturn(new WorkerEndPort.EndResult.Ended(0)).once();
+        replay(follow, reports, workers);
+        var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports,
+                follow);
+
+        assertThrows(IllegalStateException.class, () -> withFollow.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
+                PullRequestDisposition.LEAVE_OPEN, AT), "the failure of the follow reaches the caller");
+
+        assertFalse(Files.exists(new WorkflowStatusStore(scope()).store()),
+                "the ended plan is archived behind the failure");
+        verify(follow, reports, workers);
     }
 
     @Test
