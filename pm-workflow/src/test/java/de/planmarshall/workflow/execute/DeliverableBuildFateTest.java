@@ -60,10 +60,6 @@ class DeliverableBuildFateTest {
         plan = new ReplanFixtures(base);
     }
 
-    private static Outcome outcome(String wireName) {
-        return Outcome.fromWireName(wireName).orElseThrow();
-    }
-
     // module-tests is a gate kind of the build notation
     private static final String GATE = "module-tests";
 

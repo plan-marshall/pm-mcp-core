@@ -46,13 +46,13 @@ import de.planmarshall.workflow.execute.FreshnessVerdictSource.State;
  * <li>{@link Route#GUARD_INDETERMINATE} when the freshness gate cannot be read: the working-tree hash is not
  * measured, the verdict is {@code undecidable} without a reason, or it carries a reason no sweep clears
  * ({@code unrecognized_build_notation}, {@code ledger_unreadable}, {@code worktree_sha_unavailable}).</li>
- * <li>{@link Route#RUNNABLE_OPEN} when a task is open and a task is runnable.</li>
+ * <li>{@link Route#RUNNABLE_OPEN} when a task is open and a task is runnable or in progress.</li>
+ * <li>{@link Route#GUARD_INDETERMINATE} with {@value #SUCCESSORS_WAITING} when tasks are open, none is runnable, an
+ * infeasible task exists and every infeasible task is answered: the tasks that still wait behind an answered task
+ * raise no trigger, so the barrier refuses and names them.</li>
  * <li>{@link Route#NONE_RUNNABLE} when a task is open and none is runnable, and when no task is open but an
  * infeasible task has not been answered by a re-planning: such a task is never a pass. The route leads to
  * {@code execute.replan}, where the trigger {@code infeasible} is raised once more.</li>
- * <li>{@link Route#GUARD_INDETERMINATE} with {@value #SUCCESSORS_WAITING} when tasks are open, none is runnable and
- * every infeasible task is answered: the tasks that still wait behind an answered task raise no trigger, so the
- * barrier refuses and names them.</li>
  * <li>{@link Route#STALE} when the evidence does not cover the tree: the verdict is {@code stale} or
  * {@code undecidable} for a reason a rebuild clears, or the working-tree hash moved after the sweep
  * ({@value #TREE_MODIFIED}).</li>
