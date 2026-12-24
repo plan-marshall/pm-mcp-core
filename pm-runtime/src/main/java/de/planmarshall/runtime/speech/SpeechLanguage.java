@@ -48,6 +48,6 @@ public class SpeechLanguage {
     static Optional<TranscriptionBounds.Refusal> violation(@Nullable String language) {
         return isValid(language) ? Optional.empty()
                 : Optional.of(new TranscriptionBounds.Refusal(TranscriptionBounds.INVALID_ARGUMENTS,
-                        "the language is no ISO 639-1 code of two lower-case letters"));
+                "the language is no ISO 639-1 code of two lower-case letters"));
     }
 }

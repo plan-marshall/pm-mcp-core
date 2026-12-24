@@ -115,7 +115,7 @@ class HeardSpeechTest {
     // the texts are the contract: the notes transcribers write and what an operator dictates in brackets
     @ParameterizedTest
     @ValueSource(strings = {"", "  \n", "[BLANK_AUDIO]", " [BLANK_AUDIO]\n [BLANK_AUDIO]", "(coughing)", "*laughs*",
-        "**music**", "[ (wind) blowing ]", "(a) [b] *c* ...", "..."})
+            "**music**", "[ (wind) blowing ]", "(a) [b] *c* ...", "..."})
     @DisplayName("a text of notes alone is empty")
     void notesAloneAreEmpty(String text) {
         assertEquals("", HeardSpeech.text(text), "a text without a word outside notes is empty");
@@ -123,7 +123,7 @@ class HeardSpeechTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"Rename the method (the old one stays)", "[BLANK_AUDIO] yes", "a * b", "open ( bracket",
-        "closing ) bracket", "(never closed", "[mixed) up", "*bold* and plain", "7", "größer", "(a) b (c)"})
+            "closing ) bracket", "(never closed", "[mixed) up", "*bold* and plain", "7", "größer", "(a) b (c)"})
     @DisplayName("a text with a word beside its passages is unchanged")
     void wordsBesidePassagesStay(String text) {
         assertEquals(text, HeardSpeech.text(text), "a text with a word returns unchanged");

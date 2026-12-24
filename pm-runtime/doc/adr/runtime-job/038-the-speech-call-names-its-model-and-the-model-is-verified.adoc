@@ -24,8 +24,7 @@ that a model knows English only as a warning on standard error, and only when it
 == Decision
 
 * *The call is an argument vector.* `SpeechStart.arguments` answers `-m <model> -f <recording> -l <language or auto> -nt`.
-  The wrapper carries the program and these arguments, each quoted by the one quoting function, and never a value as
-  shell text. A language is two lower-case letters or absent (`SpeechLanguage`), checked before anything starts, so it
+  The wrapper is a fixed script that runs the arguments it is given (`exec "$@"`), so no value is ever shell text. A language is two lower-case letters or absent (`SpeechLanguage`), checked before anything starts, so it
   cannot be read as an option.
 * *The model file is verified like the program.* `transcribe.local_model` holds `model_path` and `model_sha256`. Both
   files are compared with their digests before every run; either mismatch refuses the job with
@@ -37,7 +36,7 @@ that a model knows English only as a warning on standard error, and only when it
   most as often as it is spoken, and names the shortfall. It calls the program with `auto` by the path a dictation uses
   and records `english_only` from the program's warning, whose wording is a compiled constant with its source.
 * *Nothing heard is decided in one place.* `HeardSpeech` decides for both methods, before the transcription whether every
-  100 ms window lies below the silence level, and after it whether the text holds a letter or digit outside bracketed,
+  30 ms window lies below the silence level, and after it whether the text holds a letter or digit outside bracketed,
   parenthesised or starred passages. A recording that is no 16-bit PCM WAV cannot be measured and is never called silent.
 * *An interrupt ends the run and never its clean-up.* `SpeechJobRun` clears the flag while it cancels the job, reads and
   scrubs the log, and restores it before it returns: on an interrupted thread every file channel closes itself, so the
@@ -46,7 +45,7 @@ that a model knows English only as a warning on standard error, and only when it
 == Alternatives Considered
 
 * *A reason code of its own for a changed model.* Not taken: the operator's act is the same, the check of the local
-  method again, and the detail names the file.
+  method again, which records both files anew.
 * *Reading the model's vocabulary to decide `english_only`.* Not taken: it needs a parser of the model format, while the
   program states it.
 * *A level over the whole recording.* Not taken: one short word in a long pause counts as silence and is lost.
@@ -54,7 +53,7 @@ that a model knows English only as a warning on standard error, and only when it
 
 == Consequences
 
-* A `local_model` recorded before this change lacks the two members and is refused by the reader; no version of the
+* A `local_model` recorded before this change lacks the new members and is refused by the reader; no version of the
   runtime has recorded one, because the local method is still refused.
 * A new wording of the program's warning makes an English-only model look multilingual; the constant names its source.
 * The run of the real program under the real launcher stays owed in `doc/plans/owed-outside.adoc`.

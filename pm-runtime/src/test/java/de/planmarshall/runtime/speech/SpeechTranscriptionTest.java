@@ -451,7 +451,7 @@ class SpeechTranscriptionTest {
     // the texts are the contract: the notes a transcriber writes, and brackets the operator dictated
     @ParameterizedTest
     @CsvSource({"[BLANK_AUDIO],''", "(coughing),''", "*laughs*,''",
-        "Rename the method (the old one stays),Rename the method (the old one stays)"})
+            "Rename the method (the old one stays),Rename the method (the old one stays)"})
     @DisplayName("notes alone are an empty text, brackets beside words stay, and a short word in a long pause is sent")
     void nothingHeardIsAnAnswer(String written, String expected) throws Exception {
         install("#!/bin/sh\necho ' %s'\n".formatted(written).getBytes(UTF_8));

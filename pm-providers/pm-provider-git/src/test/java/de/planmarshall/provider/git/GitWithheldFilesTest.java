@@ -62,7 +62,7 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
 
     @ParameterizedTest
     @CsvSource({".env,true", ".env.local,true", ".envrc,true", "server.pem,true", "server.key,true", "env,false",
-        "my.env,false", "server.pem.txt,false", "keys,false", ".gitignore,false"})
+            "my.env,false", "server.pem.txt,false", "keys,false", ".gitignore,false"})
     @DisplayName("the compiled list is .env*, *.pem and *.key")
     void compiledNames(String name, boolean secret) {
         assertEquals(secret, WithheldFilesPort.isSecretName(name), "the name is matched against the list");
@@ -82,7 +82,7 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         Files.writeString(worktree.resolve(".env"), text());
 
         assertEquals(List.of("repo/.env", "repo/app/.env.local", "repo/untracked/deep/server.key",
-                "repo/worktrees/" + worktree.getFileName() + "/.env"), listed(repo),
+                        "repo/worktrees/" + worktree.getFileName() + "/.env"), listed(repo),
                 "each ignored secret file of each checkout is listed");
     }
 
@@ -97,6 +97,20 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         write("target/test.pem", text());
 
         assertEquals(List.of(), listed(repo), "the project's own files stay readable");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a directory that cannot be read is a failure and never a shorter listing")
+    void failsOnUnreadableDirectory() throws Exception {
+        write("app/.env.local", text());
+        var app = repo.resolve("app");
+        Files.setPosixFilePermissions(app, PosixFilePermissions.fromString("---------"));
+        try {
+            assertThrows(IOException.class, () -> listed(repo), "the listing of an unreadable directory fails");
+        } finally {
+            Files.setPosixFilePermissions(app, PosixFilePermissions.fromString("rwx------"));
+        }
     }
 
     @Test

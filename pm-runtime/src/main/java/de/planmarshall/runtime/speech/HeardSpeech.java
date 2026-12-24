@@ -96,7 +96,7 @@ class HeardSpeech {
                 var length = declared == 0 || declared > remaining ? remaining : (int) declared;
                 return windowValues == 0 ? Optional.empty()
                         : Optional.of(new Pcm(buffer.slice(start, length).order(ByteOrder.LITTLE_ENDIAN),
-                                windowValues));
+                        windowValues));
             }
             if (chunk == FMT && remaining >= FORMAT_BYTES) {
                 windowValues = windowValues(buffer, start);

@@ -25,7 +25,8 @@ one entry and is not entered, unless it holds a tracked file. `GitWithheldFiles`
 the list of `WithheldFilesPort`, for the checkout of each root and for every linked worktree of its repository that lies
 below it. A symbolic link is listed with the file it names where that file lies in a checkout that was read and is not
 tracked there; a tracked target and one outside the checkouts are left alone. A root without git has no ignored file; a
-repository that cannot be read is a failure.
+repository that cannot be read is a failure, and so is a directory that cannot be listed: JGit takes it for an empty
+one, so the walk opens each directory before it enters it.
 
 == Alternatives Considered
 

@@ -127,21 +127,17 @@ public class SpeechLogs {
     }
 
     /**
-     * Does file work whatever interrupt reaches the calling thread: work an interrupt closed is done again, and the
-     * interrupt is restored at the end.
+     * Does file work whatever interrupt reaches the calling thread: the interrupt is cleared first and restored at the
+     * end, and work an interrupt closed meanwhile is done again the same way.
      *
      * @return what the work answered; empty when it failed
      */
     private static <T> Optional<T> uninterrupted(FileWork<T> work) {
         var interrupted = Thread.interrupted();
         try {
-            while (true) {
-                try {
-                    return Optional.of(work.run());
-                } catch (ClosedByInterruptException _) {
-                    interrupted |= Thread.interrupted();
-                }
-            }
+            return Optional.of(work.run());
+        } catch (ClosedByInterruptException _) {
+            return uninterrupted(work);
         } catch (IOException _) {
             return Optional.empty();
         } finally {

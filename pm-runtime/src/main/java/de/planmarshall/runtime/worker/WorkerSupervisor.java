@@ -507,7 +507,7 @@ public final class WorkerSupervisor implements GradingWorkers {
     /**
      * Records a launch the runtime refused before its spawn, releases its model slot and, where the specification
      * counts the refusal, counts it into the role's start-failure guard. The refusal is recorded and the slot released
-     * FIRST, so a guard whose count throws — the audit sink or the protocol's close at the hold — neither loses the
+     * FIRST, so a guard whose count throws, as the audit sink can, neither loses the
      * refusal nor leaks the slot; the count's bounded, redacted report travels on the declined outcome, which is where
      * the assembly's clients read the operator-facing text. A refusal write that throws is the runner's own failure:
      * the slot is still released, and the refusal record and its count are lost with that failure, which is stated here

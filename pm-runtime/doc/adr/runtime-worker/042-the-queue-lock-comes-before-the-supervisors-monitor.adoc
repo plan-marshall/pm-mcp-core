@@ -43,6 +43,9 @@ or the guard's monitor never takes the queue lock.
 
 * Between the third failure and the close, another thread can see the guard hold while the role's tasks are still
   queued. A start in that time is refused by the hold.
+* The runner settles a start that was never launched on the starting thread, under the supervisor's monitor. Its step
+  `WORKER_QUEUE_TASK` is a seam and empty here. The assembly's implementation answers such a job, which served no task,
+  without the queue lock; the Javadoc of `SettlementStep` and `doc/plans/owed-outside.adoc` say so.
 * A new call from the supervisor into the task protocol belongs after the monitor is released.
 
 == Source

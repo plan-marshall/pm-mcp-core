@@ -33,8 +33,8 @@ import de.planmarshall.runtime.job.SubprocessJobRunner;
 @UtilityClass
 class SpeechJobRun {
 
-    /** How long a cancelled job may take to settle. */
-    private static final Duration CANCEL_WAIT = Duration.ofSeconds(5);
+    /** How long a cancelled job may take to settle: longer than the grace a program that ignores the signal is given. */
+    private static final Duration CANCEL_WAIT = Duration.ofSeconds(10);
 
     /** What a run ended with. */
     sealed interface Outcome permits NotStarted, NotSettled, Settled {

@@ -250,7 +250,9 @@ class TranscribeConfigurationTest {
                 () -> assertThrows(IllegalArgumentException.class, () -> localModel(path, digest, path, path, 0.5),
                         "another digest of the model is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> localModel(path, digest, path, digest, 0.0),
-                        "a factor of zero is refused"));
+                        "a factor of zero is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> localModel(path, digest, path, digest, Double.NaN), "a factor not measured is refused"));
     }
 
     private static TranscribeConfiguration.LocalModel localModel(String path, String sha256, String modelPath,

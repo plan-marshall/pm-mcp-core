@@ -114,7 +114,7 @@ public class SpeechModelCheck {
         public Result {
             Objects.requireNonNull(program, "program");
             Objects.requireNonNull(model, "model");
-            if (!(realTimeFactor > 0.0) || Double.isInfinite(realTimeFactor)) {
+            if (!Double.isFinite(realTimeFactor) || realTimeFactor <= 0.0) {
                 throw new IllegalArgumentException("The real-time factor is positive and finite: " + realTimeFactor);
             }
         }
@@ -241,7 +241,7 @@ public class SpeechModelCheck {
                 throw new IllegalArgumentException("The local speech model needs a regular file: " + file);
             }
             try (SeekableByteChannel channel = Files.newByteChannel(file, StandardOpenOption.READ,
-                    LinkOption.NOFOLLOW_LINKS)) {
+                         LinkOption.NOFOLLOW_LINKS)) {
                 var digest = MessageDigest.getInstance("SHA-256");
                 var buffer = ByteBuffer.allocate(64 * 1024);
                 while (channel.read(buffer) >= 0) {
@@ -271,7 +271,7 @@ public class SpeechModelCheck {
      */
     static Result evaluate(DigestedFile program, DigestedFile model, boolean englishOnly, long sampleMillis,
             double sampleLength) {
-        if (!(sampleLength > 0.0) || Double.isInfinite(sampleLength)) {
+        if (!Double.isFinite(sampleLength) || sampleLength <= 0.0) {
             throw new IllegalArgumentException("The sample length is positive: " + sampleLength);
         }
         if (sampleMillis <= 0) {

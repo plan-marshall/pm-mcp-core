@@ -1155,7 +1155,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var executable = request.executable();
         var refusal = Stream.of(executable, request.model())
                 .allMatch(file -> FileDigest.of(file.path()).matches(file.sha256())) ? null
-                        : "executable_digest_mismatch";
+                : "executable_digest_mismatch";
         JobRecord first;
         Optional<RunningJob> job;
         admission.lock();

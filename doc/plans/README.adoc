@@ -46,7 +46,7 @@ integration guard `UpstreamServerIT`; the assembly wiring is owed outside to `pl
 |The kit's fetches on the closed outbound list: `ArchiveFetcher`, `ArchiveFetchRefusal`, `ReleaseLookup` and
 `SourceCredential` in `pm-runtime` (`runtime.kit`) with the caller guard `KitCallersArchTest` and the integration guard
 `KitFetchIT`, and the absolute-address scan `AbsoluteAddressScan` with `IntakeVerdict`; the intake driver and kit acts
-are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
+are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |`done`
 |nothing
 |Milestone 6

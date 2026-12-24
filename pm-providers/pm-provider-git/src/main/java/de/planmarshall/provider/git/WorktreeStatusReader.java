@@ -88,6 +88,8 @@ final class WorktreeStatusReader {
      */
     static SortedSet<String> ignoredEntries(Repository repository, DirCache index) throws IOException {
         var ignored = new TreeSet<String>();
+        var root = repository.getWorkTree().toPath();
+        requireReadable(root);
         try (var walk = new TreeWalk(repository)) {
             var tracked = walk.addTree(new DirCacheIterator(index));
             var files = new FileTreeIterator(repository);
@@ -102,11 +104,17 @@ final class WorktreeStatusReader {
                 if (walk.getTree(tracked, DirCacheIterator.class) == null && file.isEntryIgnored()) {
                     ignored.add(directory ? walk.getPathString() + "/" : walk.getPathString());
                 } else if (directory) {
+                    requireReadable(root.resolve(walk.getPathString()));
                     walk.enterSubtree();
                 }
             }
         }
         return Collections.unmodifiableSortedSet(ignored);
+    }
+
+    /** Fails for a directory that cannot be listed, which the walk itself would take for an empty one. */
+    private static void requireReadable(Path directory) throws IOException {
+        Files.newDirectoryStream(directory).close();
     }
 
     /**

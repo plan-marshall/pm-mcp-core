@@ -90,7 +90,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
         public LocalModel {
             requireFile(path, "path", sha256, "sha256");
             requireFile(modelPath, "modelPath", modelSha256, "modelSha256");
-            if (realTimeFactor <= 0.0 || Double.isInfinite(realTimeFactor)) {
+            if (!Double.isFinite(realTimeFactor) || realTimeFactor <= 0.0) {
                 throw new IllegalArgumentException(
                         "The real-time factor must be a positive number: " + realTimeFactor);
             }

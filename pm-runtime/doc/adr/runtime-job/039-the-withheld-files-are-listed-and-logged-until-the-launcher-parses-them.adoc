@@ -30,7 +30,7 @@ rendering it would end every worker start with the usage exit `64`.
   `doc/plans/owed-outside.adoc` names it.
 * *No port, no listing, and it is said.* A runner built without the port starts its workers and logs `PM_RUNTIME-174` at
   each start, because the assembly does not wire the port yet and nothing is refused by the launcher either.
-* *Workers only.* Every other confinement refuses to hold a withheld path.
+* *Workers only.* `JobConfinementComposer` sets the paths for a worker and leaves them empty for every other job.
 
 == Alternatives Considered
 
@@ -43,7 +43,8 @@ rendering it would end every worker start with the usage exit `64`.
 
 * Until the launcher parses the option, a worker can read the files; the log record says which. `PM-WATCH-JOB-54` keeps
   the confined runs that prove the refusal.
-* Every worker start walks the names of its checkouts once.
+* Every worker start walks the names of its checkouts once (ADR `provider-git/025` holds the measure). The supervisor
+  starts a worker under its monitor, so an offer of the same project waits that long at most.
 
 == Source
 

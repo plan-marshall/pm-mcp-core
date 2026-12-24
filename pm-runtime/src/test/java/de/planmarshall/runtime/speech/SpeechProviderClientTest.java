@@ -184,7 +184,7 @@ class SpeechProviderClientTest {
     // the answers are the contract: an empty one, the notes a transcriber writes, and dictated brackets
     @ParameterizedTest
     @CsvSource({"'',''", "[BLANK_AUDIO],''", "(coughing),''", "*laughs*,''",
-        "Rename the method (the old one stays),Rename the method (the old one stays)"})
+            "Rename the method (the old one stays),Rename the method (the old one stays)"})
     @DisplayName("an answer without a word is an empty text and brackets beside words stay")
     void nothingHeardIsAnAnswer(String answered, String expected) throws Exception {
         var provider = word();
