@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-50",
+  "slug": "own-calls-and-change-map-read-and-judged",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-50-own-calls-and-change-map-read-and-judged",
+  "pr": "1213",
+  "landing": "landings/PLAN-CL-50.md",
+  "seq": 50
+}

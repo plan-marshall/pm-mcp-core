@@ -56,6 +56,10 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
+8. **A chat's worker is bounded and its turn is never left without a worker (leftover of PLAN-CL-79 D1, `landings/PLAN-CL-79.md` M1, M2 and M4; verify first, tests first R10).** (a) Verify first: re-read `ChatWorkerBinding` (`cause`, `serve`, `generationOf`, `turnClosed`), `WorkerRecycling` (`waitAgain`, `yieldIdleSlot`), `SupervisorCalls.answerTo`, `EffectiveRole.contextBudgetTokens`, Model Work 03 § the chat's generation and ADR `runtime-worker/041` at the head of `main`. (b) A role without `recycling` has its chat generation recycled when the context of its last turn reaches the role's `context_budget_tokens`; today only `recycling.token_budget` is read, so the chat of a `fresh` role, the form of every default role, grows without a bound. (c) The role's idle wake-ups never end a chat's generation; only the chat idle release, the yield of an idle slot and the end of its chat do. (d) A served turn that no worker has taken yet makes its generation not idle, so the yield passes over it. Where the generation ends all the same (a loss, a restart), the turn is offered again to a new generation: the binding names the served turns that have no live generation, and the row in `owed-outside.adoc` says that the assembly serves them again. (e) A re-prime for changed paths that waits for an open turn is not lost. (f) The same row gains what the assembly must also do: queue a chat's task in the narrowed class, put the chat skill among the task's required skills, and start no worker of the role for a chat's task. (g) ADR 041 and the guide say what the specification says.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
 **Done when (plan level):**
 - Re-read first at the head of `main` (the spec was written at `820d9a5c`; drop what a merge since then settled and name the commit).
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
@@ -63,9 +67,11 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 - A credential over three line ends is masked in every line in the turn and the delta; each of the six labels is held; a stop, a failure and the 64 KiB cut leave no prefix of a secret in the stored text (a Bearer value of 7 characters, a `key=value` of 3, a bare `sk-`); the stream does not freeze on a prefix that is re-masked differently, with the tail deltas asserted; an ESC the stripper does not strip does not hold the stream; `SecretRedactor.isWhiteSpace` has its own test. Each clause has a test that fails when the behaviour it names is removed, with a matched control, and ADR `workflow-chat/003` states what the code does.
 - The reply is not cut at the activity bound, or the cut is stated in an ADR and registered owed with its recipient. The README row `chat-reply-stream` is `done` with no link, its dependency cell is restored, and `doc/plans/chat-reply-stream.adoc` is deleted. `doc/plans/owed-outside.adoc` holds a row with a recipient for each item of (c). The post-terminal guard, the `Refused` stop path and the codec cases each have a test that fails when the behaviour it names is removed, with a matched control. The pull request names the behaviour-failing test of each deliverable of PLAN-CL-78.
 - each case is shown by a test that fails at the merge base: a removed asking task closes the decision with `removed_by_revision`; a held task that the revision keeps is withdrawn and its decision stays open; a commit that fails leaves no `revised` record and the retried boundary writes exactly one; an accept after the merge is refused.
+- (deliverable 8) each fails at the merge base: the chat of a role without `recycling` is primed anew when its last turn reached `context_budget_tokens`; a chat generation survives more empty waits than the role's idle wake-ups allow and ends at the chat idle release (control: a warm worker without a chat still ends at its bound); a generation with a served turn nobody has taken is not chosen by the yield; a turn whose generation was lost before the offer is named and, served again, is offered to the new generation.
 
 ## Standing Constraints
 
+- Orchestrator (2026-12-24, PLAN-CL-79 landing, `landings/PLAN-CL-79.md`): deliverable 8 changes `ChatWorkerBinding` and `WorkerRecycling`; the sentence "Not surface: the chat worker and its core" holds for deliverables 1 to 7 only. The lock order of the start path is `PLAN-CL-102` deliverable 7, the read-only tools are `PLAN-CL-76` deliverable 8.
 - **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit (`820d9a5c`, `5e1cef34e` or a landing's merge), the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - **After the landing of PLAN-CL-77 (Orchestrator, 2026-12-23, `landings/PLAN-CL-77.md`):** `PlanChatApply.boundary` already answers `Lapsed` and clears the member when the plan left the window. Deliverable 3 builds what is left: the lapse where no boundary comes (the merge, a hand-back, a cancel, the loop-back to the outline) and the restart, the pause that `ProposalWindow` holds in memory included. For deliverable 4: neither the proposal nor the accept's input carries an instance version, and `ProposalWindow` has no act for a lapse.
@@ -89,17 +95,17 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 ## Claim Labels
 
 - OBSERVED: no `chat.line.*` key, notice turn, `since_last_turn` or `lapsed` state exists in `pm-*/src/main` (path query at `820d9a5c`); the specification of the catalogue is `state-catalogue.adoc:148` and the proposal states `:140`. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — the proposal state `LAPSED` exists (`ChatReadBack.java:221`, PLAN-CL-75); the `chat.line.*` keys, the notice turn and `since_last_turn` are still missing.
-  - verdict: contradicted | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: LAPSED exists, wf/chat/ChatReadBack:221 (85140a233); no chat.line key, notice turn or since_last_turn
+  - verdict: contradicted | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: LAPSED exists, wf/chat/ChatReadBack:221 (85140a233); no chat.line key, notice turn or since_last_turn
 - OBSERVED: `CompositionEvent` carries `REPLAN("replan", Trigger.SERVER)` (`CompositionEvent.java:62`); the plan history and the epic ledger events are the sources the lines derive from.
-  - verdict: corroborated | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: wf/plan/CompositionEvent:62
+  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: wf/plan/CompositionEvent:62
 - HYPOTHESIS: PLAN-CL-77 has written the full `queued_revision` member in `WorkflowStatus`, `WorkflowStatusCodec` and `status.schema.json` (its deliverable 2, grilling pass 3, B-13), so deliverable 3 adds behaviour only and no member; a member PLAN-CL-77 left out is reported through the inbox, not added here silently (verify-first, D3(a)).
-  - verdict: unverifiable | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PLAN-CL-77 landed: QueuedRevision, WorkflowStatusCodec :240, status.schema.json:315
+  - verdict: unverifiable | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: QueuedRevision; WorkflowStatusCodec :240; status.schema.json :315
 - HYPOTHESIS: the instance version a plan's proposal is made against exists on the plan's instance header (`InstanceHeaderReader`) and moves on every accepted change (verify-first, D4(a)).
-  - verdict: unverifiable | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: instance_version status.schema.json:76 moves only when a version is composed, not on each accepted act; the proposal carries none
+  - verdict: unverifiable | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: instance_version status.schema.json:76 moves only when a version is composed, not on each accepted act; the proposal carries none
 - HYPOTHESIS: the catalogue's `chat.line.*` keys are specified in `state-catalogue.adoc` §148 onward in a table, so the code's enum follows that table row by row (verify-first, D1(a)).
-  - verdict: corroborated | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue.adoc :149-153 table
+  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue.adoc :149-153 table
 - Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
-  - verdict: corroborated | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first
+  - verdict: corroborated | checked_at: 6cb93821a81ba98fc309a55df204a6850acc88b9 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first
 
 ## Expected Surface
 
@@ -147,6 +153,15 @@ Not surface (R19): the chat worker and its core (PLAN-CL-79), `pm-core/src/main/
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/PlanChatApplyTest.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/ProposalWindowTest.java`
 - OBSERVED: `pm-workflow/doc/adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ChatWorkerBinding.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerRecycling.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/SupervisorCalls.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/worker/ChatWorkerBindingTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerRecyclingTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisorCallsTest.java`
+- OBSERVED: `pm-runtime/doc/developer/runtime-worker.adoc`
+- OBSERVED: `pm-runtime/doc/adr/runtime-worker/041-a-chat-has-one-generation-of-its-own-kept-by-a-binding.adoc`
+- OBSERVED: `doc/specification/model-work/03-supervision-and-recycling.adoc`
 
 ## Dependencies and Sequencing
 
