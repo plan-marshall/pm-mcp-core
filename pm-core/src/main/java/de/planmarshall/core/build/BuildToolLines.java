@@ -66,6 +66,9 @@ public class BuildToolLines {
 
     private static final List<String> MAVEN_CLASS_SEPARATORS = List.of(" -- in ", " - in ");
 
+    /** What surefire 3 prints between the name of a test and its run time. */
+    private static final String MAVEN_NAME_SEPARATOR = " --";
+
     private static final String MAVEN_FAILED_GOAL = "Failed to execute goal ";
 
     private static final String MAVEN_FAILED_BEFORE_A_GOAL = "Failed to execute goal on project ";
@@ -164,12 +167,18 @@ public class BuildToolLines {
     /**
      * The failing tests a list of diagnostics proves, counted by test and not by line. A failing test prints several
      * lines, so the diagnostics are read as two groups, each counted by what it names: the test failures with a file,
-     * by their place (the file with its line, or with the message where the parser found no line), and the lines that
-     * name the test ({@link #isFailingTest(Diagnostic)}), by their text without the run time. Maven prints the place
-     * of one failing test under its class and again under {@code Failures:}, which is one place. One test has at most
-     * one entry in each group, so the larger group is the count. A count summary, a generic result line and a test
-     * failure without a file that names no test in a form of the closed list prove none: where the lines do not say
-     * which test they belong to, no test is proven.
+     * by their place, and the lines that name the test ({@link #isFailingTest(Diagnostic)}), by their text without the
+     * run time. One test has at most one entry in each group, so the larger group is the count.
+     * <p>
+     * The place of a test failure is its file with its line where its message holds that line itself, as Maven's
+     * {@code <Class>.<method>:<line>} does: Maven prints that place under the class and again under
+     * {@code Failures:}, and once more for every run of a repeated test, which is one place and one test. A test
+     * failure whose message does not hold its line, or that has no line, is told from the others of its place by its
+     * message, which for Jest and pytest is the name of the test or its own error: two tests that fail in one shared
+     * line are two tests.
+     * <p>
+     * A count summary, a generic result line and a test failure without a file that names no test in a form of the
+     * closed list prove none: where the lines do not say which test they belong to, no test is proven.
      *
      * @param diagnostics the diagnostics to read, as a baseline verdict holds those of the base
      * @return the number of failing tests the diagnostics prove
@@ -185,15 +194,22 @@ public class BuildToolLines {
         return Math.max(located, named);
     }
 
-    /** The place of a located test failure: its file with its line, or with its message where it has no line. */
+    /**
+     * The place of a located test failure: its file and its line where the message holds that line, and its file, its
+     * line and its message where it does not or has no line.
+     */
     private static List<String> placeOf(Diagnostic diagnostic) {
+        String message = FailureFingerprint.normalize(diagnostic.message());
         Integer line = diagnostic.line();
-        return List.of(String.valueOf(diagnostic.file()), line != null ? "line " + line
-                : "message " + FailureFingerprint.normalize(diagnostic.message()));
+        String at = line == null ? "" : ":" + line;
+        boolean holdsItsLine = line != null && (message + " ").contains(at + " ");
+        return holdsItsLine ? List.of(String.valueOf(diagnostic.file()), at)
+                : List.of(String.valueOf(diagnostic.file()), at, message);
     }
 
+    /** A normalised line has no space at its start, so the separator it holds always follows a class. */
     private static boolean isFailingGradleTest(String message) {
-        return message.endsWith(GRADLE_FAILED_TEST) && message.indexOf(GRADLE_TEST_SEPARATOR) > 0;
+        return message.endsWith(GRADLE_FAILED_TEST) && message.contains(GRADLE_TEST_SEPARATOR);
     }
 
     private static boolean isTimedGradleBanner(String message) {
@@ -230,9 +246,17 @@ public class BuildToolLines {
                 .filter(line -> line.countLine() ? isCountLine(line) : isFailingTestLine(line));
     }
 
-    /** A line of a failing test: a name before the run time and exactly one result marker after it. */
+    /**
+     * A line of a failing test: the name of the test in one of the two forms the tool prints before the run time, and
+     * exactly one result marker after it. Surefire 3 prints {@code <test> -- Time elapsed: ...}, surefire 2
+     * {@code <method>(<class>) Time elapsed: ...}; a text that only ends like such a line, as an assertion message
+     * can, has neither name before its run time and is not read.
+     */
     private static boolean isFailingTestLine(MavenTimedLine line) {
-        return !line.head().isBlank() && MAVEN_RESULT_MARKERS.contains(line.tail());
+        String name = line.head().stripTrailing();
+        boolean separated = name.endsWith(MAVEN_NAME_SEPARATOR);
+        boolean methodOfClass = name.endsWith(")") && name.contains("(") && !name.contains(" ");
+        return (separated || methodOfClass) && MAVEN_RESULT_MARKERS.contains(line.tail());
     }
 
     /** A count line of a test class: the four counts before the run time; a marker and the class may follow it. */

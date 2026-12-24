@@ -61,12 +61,11 @@ too permissive.
   holds such lines alone stays a failed `build` row, and the step's report says so. A located baseline error beside
   them still explains the red, and the row then accepts their fingerprints with the others.
 * **The failing tests the baseline proves are counted by test.** The baseline's diagnostics are read as two groups,
-  each counted by what it names: the test failures with a file by their place (the file with its line, or with the
-  message where the parser found no line), and the lines that name the test (Maven's line of a failing test, in any
+  each counted by what it names: the test failures with a file by their place (the file with its line where the message holds that line itself, as Maven's `<Class>.<method>:<line>` does; the file, the line and the message where it does not or has no line, which for Jest and pytest is the name of the test or its own error, so two tests that fail in one shared line are two tests), and the lines that name the test (Maven's line of a failing test, in any
   category, and Gradle's `<class> > <test> FAILED`) by their text without the run time. One test has at most one entry
   in each group, so the larger group is the count. A test failure without a file that names no test in one of these
   forms proves none. A red with more failing tests than that is a failed `build`
-  row: the measured count, or the largest failing count a summary of the run states where the parser measured none.
+  row: the measured count, or, where the parser measured none, the failing tests the summaries of the run state: the summaries of test classes and those of whole runs count the same tests, so each kind is added up apart and the larger sum counts.
 * **Severity is a floor; the line is no part of the match.** A plan diagnostic is baseline only on a base occurrence at
   least as severe as it is, so a failure the base showed as a warning and the plan reports as an error is plan-caused,
   while a milder repeat is still the base's. The line stays out of the fingerprint because lines shift. The floor reads

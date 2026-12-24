@@ -95,6 +95,10 @@ class BuildToolLinesTest {
                 "probe.b.BTest.fails -- Time elapsed: 5,",
                 "probe.b.BTest.fails -- Time elapsed: 5 s",
                 "probe.b.BTest.fails -- Time elapsed: 5 s <<< FAILURE! <<< FAILURE!",
+                "FooSpec.fails:12 expected Time elapsed: 5 s <<< FAILURE!",
+                "probe.b.BTest.fails Time elapsed: 5 s <<< FAILURE!",
+                "it fails (probe.b.BTest) Time elapsed: 5 s <<< FAILURE!",
+                "fails) Time elapsed: 5 s <<< FAILURE!",
                 "Tests run: 1, Failures: 1, Errors: 0, Time elapsed: 0.031 s",
                 "Tests run: 1, Failures: 1, Errors: 0, Skipped: 0 and Time elapsed: 0.031 s",
                 "Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.031 s in probe.b.BTest",
@@ -194,6 +198,7 @@ class BuildToolLinesTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
                 "BTest.fails:10 expected: <1> but was: <2>",
+                "FooSpec.fails:12 expected Time elapsed: 5 s <<< FAILURE!",
                 "Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.031 s <<< FAILURE! -- in p.BTest",
                 "Tests run: 1, Failures: 1, Errors: 0, Skipped: 0",
                 "5 tests completed, 2 failed",
@@ -268,6 +273,30 @@ class BuildToolLinesTest {
                     () -> assertEquals(2, BuildToolLines.failingTests(twoLines), "two lines of a file are two tests"),
                     () -> assertEquals(2, BuildToolLines.failingTests(twoMessages),
                             "two messages of a file are two tests"));
+        }
+
+        // Contract: the diagnostics the Jest parser files for two tests of one suite whose first stack frame is one
+        // line of a shared helper (the form of npm-jest-failures.txt), and the lines surefire prints for one test it
+        // ran twice.
+        @Test
+        @DisplayName("are two tests for two names at one line, and one test for one place printed per run")
+        void messageTellsTwoTestsOfOneLineApart() {
+            var jest = List.of(
+                    located("src/__tests__/Button.test.tsx", 17, "Button › should call onClick when clicked",
+                            Category.TEST_FAILURE),
+                    located("src/__tests__/Button.test.tsx", 17, "Button › should render its label",
+                            Category.TEST_FAILURE));
+            var repeated = List.of(
+                    located("BTest.java", 12, "Run 1: BTest.fails:12 expected: <1> but was: <2>",
+                            Category.TEST_FAILURE),
+                    located("BTest.java", 12, "Run 2: BTest.fails:12 expected: <1> but was: <3>",
+                            Category.TEST_FAILURE),
+                    located("BTest.java", 12, "probe.b.BTest.fails:12", Category.TEST_FAILURE));
+
+            assertAll("the place of a located failure",
+                    () -> assertEquals(2, BuildToolLines.failingTests(jest), "two names at one line are two tests"),
+                    () -> assertEquals(1, BuildToolLines.failingTests(repeated),
+                            "the runs of one test are one test"));
         }
 
         // Contract: the Gradle lines of two failing tests (gradle-test-failure-real.log) beside one located failure.

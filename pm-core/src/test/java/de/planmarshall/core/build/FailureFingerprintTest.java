@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.FailureEnvelope;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -29,7 +30,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The fingerprint a build diagnostic shares with the failure envelope of the same failure (Job Runtime § Evidence
@@ -219,11 +219,11 @@ class FailureFingerprintTest {
                             "one failing test has one fingerprint"));
         }
 
-        // Contract: every failure class of the envelope but build.
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"ci", "review", "analysis", "merge_conflict", "qgate"})
+        @EnumSource(value = FailureEnvelope.FailureClass.class, mode = EnumSource.Mode.EXCLUDE, names = "BUILD")
         @DisplayName("stays part of the fingerprint of every other failure class")
-        void otherClassKeepsItsFingerprint(String failureClass) {
+        void otherClassKeepsItsFingerprint(FailureEnvelope.FailureClass envelopeClass) {
+            var failureClass = envelopeClass.wireName();
             var kind = Generators.letterStrings(3, 12).next();
             var other = RECORDED_TEST_LINE.replace("0.012", otherMavenTime());
 

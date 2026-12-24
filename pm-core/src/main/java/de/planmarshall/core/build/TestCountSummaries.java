@@ -36,7 +36,9 @@ public class TestCountSummaries {
 
     private static final Pattern GRADLE_SUMMARY = Pattern.compile(
             "^\\s*\\d+\\s+tests?\\s+completed(?:,\\s*\\d+\\s+failed)?(?:,\\s*\\d+\\s+skipped)?\\s*$");
-    private static final Set<String> PYTEST_STATUSES = Set.of("passed", "failed", "skipped", "error", "errors",
+    /** The word a summary of pytest and of Gradle puts after its failing count. */
+    private static final String FAILED = "failed";
+    private static final Set<String> PYTEST_STATUSES = Set.of("passed", FAILED, "skipped", "error", "errors",
             "warning", "warnings", "deselected", "xfailed", "xpassed");
 
     /** The shape of every Gradle summary: its line holds counts and nothing else. */
@@ -44,8 +46,6 @@ public class TestCountSummaries {
 
     /** The start of the shape of a Maven summary, before what the line holds after its counts. */
     private static final String MAVEN_SHAPE = "maven";
-
-    private static final String GRADLE_FAILED = "failed";
 
     /** A count of more digits is no count a build prints, and it is not read. */
     private static final int MAX_COUNT_DIGITS = 9;
@@ -70,6 +70,16 @@ public class TestCountSummaries {
         public Counts {
             Objects.requireNonNull(shape, "shape");
         }
+
+        /**
+         * Whether the summary counts a whole test run, of a Maven module or a Gradle task, and not one test class: its
+         * line holds its counts and nothing after them.
+         *
+         * @return whether the shape is that of a summary of a whole run
+         */
+        public boolean ofAWholeRun() {
+            return MAVEN_SHAPE.equals(shape) || GRADLE_SHAPE.equals(shape);
+        }
     }
 
     /**
@@ -89,11 +99,29 @@ public class TestCountSummaries {
         return isGradleSummary(diagnostic) ? gradleCounts(diagnostic.message()) : Optional.empty();
     }
 
+    /**
+     * The failing tests the summaries of one run state. A summary of a test class and a summary of a whole test run
+     * count the same tests, so the two kinds are added up apart and the larger sum is the answer: the classes of a run
+     * are independent of each other, and so are the runs of several modules or tasks. A run whose log holds the
+     * summaries of two classes with one failing test each states two failing tests, also where it holds no summary of
+     * the whole run.
+     *
+     * @param diagnostics the diagnostics of the run
+     * @return the failing tests its Maven and Gradle summaries state, {@code 0} where it holds none
+     */
+    public static long statedFailing(List<Diagnostic> diagnostics) {
+        Objects.requireNonNull(diagnostics, "diagnostics");
+        List<Counts> stated = diagnostics.stream().map(TestCountSummaries::counts).flatMap(Optional::stream).toList();
+        long ofRuns = stated.stream().filter(Counts::ofAWholeRun).mapToLong(Counts::failing).sum();
+        long ofClasses = stated.stream().filter(counts -> !counts.ofAWholeRun()).mapToLong(Counts::failing).sum();
+        return Math.max(ofRuns, ofClasses);
+    }
+
     /** The failing count of a Gradle summary: the figure before {@code failed}, or none where every test passed. */
     private static Optional<Counts> gradleCounts(String message) {
         var tokens = whitespaceTokens(message);
         for (int index = 1; index < tokens.size(); index++) {
-            if (tokens.get(index).startsWith(GRADLE_FAILED)) {
+            if (tokens.get(index).startsWith(FAILED)) {
                 String before = tokens.get(index - 1);
                 String figure = before.substring(before.lastIndexOf(',') + 1);
                 return figure.length() > MAX_COUNT_DIGITS ? Optional.empty()

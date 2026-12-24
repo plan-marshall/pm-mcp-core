@@ -121,7 +121,7 @@ class ChangeLedgerRowStepTest {
 
     /** Contract: the report text of a red whose summary states more failing tests than the baseline proves. */
     private static final String SUMMARY_TESTS_NOT_COVERED =
-            "the failing tests a test-count summary states are not covered by baseline diagnostics";
+            "the failing tests the test-count summaries state are not covered by baseline diagnostics";
 
     /** Recorded: the run times of the failing class and test of {@code maven-failure-epilogue.log} of pm-core. */
     private static final String RECORDED_CLASS_TIME = "0.031";
@@ -1998,6 +1998,35 @@ class ChangeLedgerRowStepTest {
                 () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
                 () -> assertTrue(report(outcome).contains(SUMMARY_TESTS_NOT_COVERED),
                         "the report names the summary's failing tests"));
+    }
+
+    // Contract: the class lines surefire prints for two test classes with one failing test each, in a log without a
+    // totals line, so the parser measures no count.
+    @Test
+    @DisplayName("without measured counts, the summaries of two classes ask for two baseline-proven tests")
+    void summariesOfTwoClassesAreAddedUp() {
+        var located = new Diagnostic("ATest.java", 10, null, "ATest.fails:10 expected: <1> but was: <2>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var later = 1 + Generators.integers(1, 40).next();
+        var input = inputBuilder(failingBuild(List.of(located, classSummary(later, "probe.a.ATest"),
+                classSummary(later, "probe.b.BTest"))))
+                .baseDiagnostics(List.of(located, classSummary(1, "probe.a.ATest"),
+                        classSummary(1, "probe.b.BTest"))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("one failing test in each of two classes beside one proven test",
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains(SUMMARY_TESTS_NOT_COVERED),
+                        "the report names the summaries' failing tests"));
+    }
+
+    private static Diagnostic classSummary(int testsRun, String testClass) {
+        return new Diagnostic(null, null, null, "Tests run: " + testsRun + ", Failures: 1, Errors: 0, Skipped: 0, "
+                + "Time elapsed: 0.031 s <<< FAILURE! -- in " + testClass, Category.TEST_FAILURE, Severity.ERROR, null);
     }
 
     @Test

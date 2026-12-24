@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -158,6 +159,33 @@ class TestCountSummariesTest {
         void failingCountIsRead(String message, long failing) {
             assertEquals(failing, TestCountSummaries.counts(unlocated(message)).orElseThrow().failing(),
                     "the summary states its failing count");
+        }
+
+        // Contract: the class lines and the totals line surefire prints, and the summary Gradle prints per test task.
+        @Test
+        @DisplayName("of one run are added up by kind: the classes apart from the whole runs, the larger sum counts")
+        void statedFailingAddsUpByKind() {
+            var classA = unlocated(ONE_FAILURE + ", Time elapsed: 0.031 s <<< FAILURE! -- in probe.a.ATest");
+            var classB = unlocated(ONE_FAILURE + RECORDED_TAIL);
+            var totals = unlocated("Tests run: 9, Failures: 1, Errors: 1, Skipped: 0");
+            var otherModule = unlocated("Tests run: 4, Failures: 3, Errors: 0, Skipped: 0");
+            var task = unlocated("5 tests completed, 2 failed");
+            var otherTask = unlocated("7 tests completed, 1 failed");
+            var noSummary = unlocated("probe.b.BTest.fails -- Time elapsed: 0.012 s <<< FAILURE!");
+
+            assertAll("the failing tests the summaries state",
+                    () -> assertEquals(2, TestCountSummaries.statedFailing(List.of(classA, classB)),
+                            "two classes without totals state two tests"),
+                    () -> assertEquals(2, TestCountSummaries.statedFailing(List.of(classA, classB, totals)),
+                            "the totals count the classes' tests again"),
+                    () -> assertEquals(5, TestCountSummaries.statedFailing(List.of(classA, totals, otherModule)),
+                            "the totals of two modules are added up"),
+                    () -> assertEquals(3, TestCountSummaries.statedFailing(List.of(task, otherTask)),
+                            "the summaries of two tasks are added up"),
+                    () -> assertEquals(0, TestCountSummaries.statedFailing(List.of(noSummary)),
+                            "a run without a summary states none"),
+                    () -> assertThrows(NullPointerException.class, () -> TestCountSummaries.statedFailing(null),
+                            "an absent list is refused"));
         }
 
         @Test

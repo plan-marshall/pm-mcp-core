@@ -761,21 +761,20 @@ public final class ChangeLedgerRowStep implements SettlementStep {
 
     /**
      * The failing tests of the run where the baseline proves fewer of them, as the report names them. The failing
-     * tests of the run are the measured count; where the parser measured none, they are the largest failing count a
-     * test-count summary of the run states, so a summary the baseline match accepted on its failing count is never the
-     * only word on them.
+     * tests of the run are the measured count; where the parser measured none, they are the failing tests its
+     * test-count summaries state ({@link TestCountSummaries#statedFailing(List)}), so a summary the baseline match
+     * accepted on its failing count is never the only word on them.
      *
      * @return what the report calls the uncovered failing tests, or empty where the baseline proves each of them
      */
     private static Optional<String> unattributedFailingTests(GateInput input, BaselineVerdict verdict) {
         boolean measured = input.parsedBuild().testCounts() instanceof TestCounts.Measured;
         long failing = input.parsedBuild().testCounts() instanceof TestCounts.Measured counts ? counts.failed()
-                : input.parsedBuild().diagnostics().stream().map(TestCountSummaries::counts).flatMap(Optional::stream)
-                .mapToLong(TestCountSummaries.Counts::failing).max().orElse(0);
+                : TestCountSummaries.statedFailing(input.parsedBuild().diagnostics());
         if (failing <= 0 || provenBaselineTests(verdict) >= failing) {
             return Optional.empty();
         }
-        return Optional.of(measured ? "measured failing tests" : "the failing tests a test-count summary states");
+        return Optional.of(measured ? "measured failing tests" : "the failing tests the test-count summaries state");
     }
 
     /**
