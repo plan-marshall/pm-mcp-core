@@ -34,7 +34,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.ChangeLedgerRecord;
-import de.planmarshall.core.store.ChangeLedgerRecord.Baseline;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.RemediationCause;
@@ -153,14 +152,20 @@ class VerifySweepVerdictTest {
     }
 
     private static ChangeLedgerRecord baselineRow(String gate, String worktreeSha) {
-        var digest = ExecuteTestData.worktreeSha();
-        return ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(worktreeSha)
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(gate)
-                .baseline(Baseline.builder().gateKind(gate).mergeBase(ExecuteTestData.commit())
-                        .baseCommit(ExecuteTestData.commit())
-                        .proofSource(Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD).diagnosticsDigest(digest)
-                        .fingerprints(List.of(digest)).build())
-                .recordedAt(AT).build();
+        return ExecuteTestData.baselineRow(gate, worktreeSha, AT);
+    }
+
+    @Test
+    @DisplayName("a build row of the gate recorded after the proof ends the fallback")
+    void laterBuildRowEndsTheProof() {
+        var sha = ExecuteTestData.worktreeSha();
+        var rebuilt = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(sha)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(TESTS)
+                .outcome(Outcome.FAILED).recordedAt(AT).build();
+        var given = sweep(step(TESTS, Outcome.FAILED, false)).worktreeSha(sha)
+                .ledger(List.of(baselineRow(TESTS, sha), rebuilt)).build();
+
+        assertEquals(Exit.RED, VerifySweepVerdict.of(given, null).exit(), "The later failed build is charged");
     }
 
     @Test

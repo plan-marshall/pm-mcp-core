@@ -109,6 +109,8 @@ class ExitBarrierTest {
                         "TASK-001")), Set.of(), Route.PASS),
                 Arguments.of("a task is runnable", List.of(completed("TASK-001"), task("TASK-002", "TASK-001")),
                         Set.of(), Route.RUNNABLE_OPEN),
+                Arguments.of("a task in progress and none pending", List.of(completed("TASK-001"),
+                        task("TASK-002", "TASK-001").start()), Set.of(), Route.RUNNABLE_OPEN),
                 Arguments.of("a pending task behind an unanswered infeasible one", List.of(infeasible("TASK-001"),
                         task("TASK-002", "TASK-001")), Set.of(), Route.NONE_RUNNABLE),
                 Arguments.of("no pending task, one unanswered infeasible task", List.of(completed("TASK-001"),
@@ -144,6 +146,19 @@ class ExitBarrierTest {
                 () -> assertEquals(Route.GUARD_INDETERMINATE, result.route(), "The barrier does not pass"),
                 () -> assertEquals(ExitBarrier.SUCCESSORS_WAITING, result.reason(), "The reason names the case"),
                 () -> assertEquals(List.of("TASK-002"), result.tasks(), "The waiting task is named"));
+    }
+
+    @Test
+    @DisplayName("a rename in the worktree column is one path, and its origin is no entry of its own")
+    void renameInTheWorktreeColumn() {
+        var renamed = ExecuteTestData.path();
+        var after = ExecuteTestData.path();
+
+        // " R" is the porcelain v1 status of a rename in the worktree column, followed by the origin path
+        var result = evaluate(input(completed("TASK-001")).build(),
+                " R " + renamed + "\0" + ExecuteTestData.path() + "\0" + modified(after), FRESH);
+
+        assertEquals(List.of(renamed, after), result.dirtyPaths(), "The origin path is skipped");
     }
 
     @Test

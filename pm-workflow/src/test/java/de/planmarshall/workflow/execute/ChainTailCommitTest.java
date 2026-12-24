@@ -70,7 +70,7 @@ class ChainTailCommitTest {
 
     private List<ChangeLedgerRecord> recorded(Decision decision) {
         plan.committed(transaction -> {
-            ChainTailCommit.record(new ChangeLedger(plan.scope()), transaction, decision);
+            ChainTailCommit.writeRows(new ChangeLedger(plan.scope()), transaction, decision);
             return null;
         });
         return ExecuteTestData.rows(new ChangeLedger(plan.scope()));

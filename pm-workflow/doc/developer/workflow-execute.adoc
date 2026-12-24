@@ -119,7 +119,7 @@ The `Decision` carries the result `{commit?, pushed, clean, landed}`, the exit a
   credential-shaped value) is the exit `stepped_out` with the cause and the reason of the call. It is a returned
   value and never an exception; the caller routes it to the phase's exit `hand_back`.
 
-`ChainTailCommit.record(ledger, transaction, decision)` appends the rows in one call of `ChangeLedger.appendAll`,
+`ChainTailCommit.writeRows(ledger, transaction, decision)` appends the rows in one call of `ChangeLedger.appendAll`,
 because a transaction takes the ledger as a target once. `Input` is a builder record: the origin of a remediation fix
 and its `{class, round}` member are additions of a later plan.
 
@@ -135,8 +135,12 @@ unclaimed ends `indeterminate` also when the build of the claimed modules is gre
 (link:workflow-plan.adoc[The Plan Package], the build scope of a deliverable).
 
 `DeliverableBuildFate.settle(scope, transaction, input)` sees to the one `kind=build` row of the build. The job
-runtime writes the row of a build job (`ChangeLedgerRowStep` of `pm-runtime`); `settle` finds it by its job id and
-writes none. A build that ran no job, or whose job left no row, gets its row from `settle`. Every fate but green then
+runtime writes the row of a build job (`ChangeLedgerRowStep` of `pm-runtime`), and that row carries no job id. So
+`settle` takes the latest row of the gate, a build row or a baseline-red proof: when it was recorded for the same
+measured tree with the same end, the build has its row and `settle` writes none. A baseline-red proof of the tree
+stands for a failed build, so no failed row is written behind it. A build that ran no job, or whose job left no row,
+gets its row from `settle`; a tree whose hash was not measured equals no other, so its row is always written. Every
+fate but green then
 writes `remediation_cause: deliverable` into the status, as the State Catalogue asks for every fate but `succeeded`;
 a green build leaves the member as it is.
 
@@ -169,10 +173,11 @@ constituent, a sweep of a stale tree
 A constituent that ended without a verdict is red and charged to the plan; it is never green and never an
 interaction. A constituent that failed with a verdict is charged to nobody when its failures are the baseline's. The
 proof enters through the port `BaselineRedSource` (`BASELINE_ONLY`, `PLAN_CAUSED`, `NOT_PROVEN`); without a source, and
-for `NOT_PROVEN`, the recorded `baseline_red` row of the same gate and the same `worktree_sha` decides. A baseline-red
+for `NOT_PROVEN`, the ledger decides: the latest row of the gate must be a `baseline_red` row of the same measured
+`worktree_sha`; a build row of the gate recorded after the proof ends it. A baseline-red
 constituent is listed in `baselineRed`, the assurance verdict is `degraded` and `triageRequired` is set. `red` and
-`cancelled` name the remediation cause `sweep`; `red_interaction` leaves it to the localisation, whose every fate
-writes it.
+`cancelled` name the remediation cause `sweep` (`Verdict.remediationCause()`); `red_interaction` names none, because
+the State Catalogue has the transition out of the localisation write it.
 
 Tests: `VerifySweepVerdictTest`.
 
@@ -180,8 +185,11 @@ Tests: `VerifySweepVerdictTest`.
 
 `LocaliseSweep.next(input, worktrees, starter)` takes one step of the bisection and keeps no state. It reads the
 plan's commits after the merge base, oldest first, and the end of every probe build finished so far, and answers a
-`Build` it has started or the settled fact `sweep_culprit`. The caller hands the end of a finished build back in with
-the next call, so a stop between two builds loses nothing and the same input always gives the same step.
+`Build` or the settled fact `sweep_culprit`. The caller records the commit and the job of a `Build` in the transaction
+that takes the step. It hands them back as `Input.running` until the build has ended and then hands in the end as
+`Input.judged`. A step for a commit whose build still runs answers that build again and starts none. A stop between
+the start of a job and the caller's record is not covered here: starting the same request once is the job runtime's
+(owed to the assembly).
 
 The head is probed first. A head that is green is `not_reproduced`. A red head is bisected between the merge base,
 taken as green, and the head; that costs at most `ceil(log2 n)` further builds for `n` commits.
@@ -193,8 +201,12 @@ commits (`fewer_than_two_commits`). A probe without a verdict is never taken as 
 Each probe builds in the job-private detached worktree `localise-<plan_id>`, which `PlanWorktrees.detachedAt` puts at
 the probed commit. The build is started through `JobStarter` with a `StartRequest` for the state
 `execute.localise-sweep` and the primitive `build.localise-sweep`, whose arguments are `worktree`, `revision` and
-`step`. The worktree is removed when the fact settles; a removal that fails is reported in the fact
-(`worktreeRemoved`). No operation of the plan's own worktree is called.
+`step`. The worktree is removed when the fact settles, on every exit; a removal that fails is reported in the fact
+(`worktreeRemoved`) and is not tried again here. A bisection that never settles, because its plan was cancelled or
+paused, the run looped back or a probe build was lost, leaves the worktree behind until its caller calls
+`LocaliseSweep.abandon(planId, worktrees)`; that call is owed to the assembly. The worktree is moved from one probed
+commit to the next, so the build of a probe can meet the outputs of the probe before it. No operation of the plan's
+own worktree is called.
 
 Owed outside this repository: the mapping of the three arguments into the build job, the build row of each probe bound
 to its commit, and the write of the fact into the facts of the remediation decision.
@@ -213,7 +225,7 @@ that applies:
 . `guard_indeterminate` when the freshness gate cannot be read: the working-tree hash is not measured, the verdict is
   `undecidable` without a reason, or a stale reason is one no sweep clears (`unrecognized_build_notation`,
   `ledger_unreadable`, `worktree_sha_unavailable`).
-. `runnable_open` when a task is open and a task is runnable (`PlanTaskRecord.runnableTasks`).
+. `runnable_open` when a task is open and a task is runnable (`PlanTaskRecord.runnableTasks`) or in progress.
 . `none_runnable` when a task is open and none is runnable, and when no task is open but an infeasible task has not
   been answered by a re-planning.
 . `guard_indeterminate` (`answered_infeasible_successors_waiting`) when tasks are open, none is runnable and every
@@ -240,8 +252,9 @@ The status member `remediation_cause` is the typed `core.store.RemediationCause`
 (link:../../../pm-core/doc/developer/core-store.adoc#_the_worktree_path_and_the_remediation_cause[Scope Stores
 Developer Guide § The Worktree Path and the Remediation Cause]). This package writes it in the transaction of the
 transition that enters a remediation: `deliverable` by `DeliverableBuildFate.settle`, `exit_barrier` by
-`ExitBarrier.settle`. The verdict of the sweep and the bisection name the cause `sweep` and leave its write to their
-caller's transition. The routers that read and clear the member are not built here.
+`ExitBarrier.settle`. The verdict of the sweep names the cause `sweep` and leaves its write to its caller's
+transition, and so does the write after a localisation. A write replaces the cause that was there. Nothing here clears
+the member: a green build and a pass leave it as it is, and the routers that read and clear it are not built here.
 
 == What Is Not Proven Here
 

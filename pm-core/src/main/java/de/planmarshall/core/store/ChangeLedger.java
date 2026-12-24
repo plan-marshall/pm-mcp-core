@@ -64,10 +64,7 @@ public final class ChangeLedger {
      * @throws IllegalStateException    if the transaction was committed
      */
     public void append(ScopeTransaction transaction, ChangeLedgerRecord row) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(row, "row");
-        WaiverLog.requireOwnScope(transaction, scope, "change ledger");
-        transaction.append(storePath, WaiverLog.line(ChangeLedgerCodec.write(row)));
+        appendAll(transaction, List.of(Objects.requireNonNull(row, "row")));
     }
 
     /**

@@ -233,7 +233,7 @@ public class ChainTailCommit {
      * @param decision    the decision
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static void record(ChangeLedger ledger, ScopeTransaction transaction, Decision decision) {
+    public static void writeRows(ChangeLedger ledger, ScopeTransaction transaction, Decision decision) {
         Objects.requireNonNull(ledger, "ledger");
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(decision, "decision");

@@ -77,10 +77,12 @@ Fixture:: five sightings, including archived PLAN-TRUTH-126 and PLAN-TRUTH-093, 
 idempotent per ref: an absent local branch reports `skipped / already_absent`, the remote-tracking ref is still
 pruned).
 Remaining:: The whole guard is open: the removal and the post-merge scenario are the finalize pipeline's and the
-assembly's. What exists is the typed member: `worktree_path` is read and written by `WorkflowStatusCodec`, a status
-whose path is `null` is written without the member (`WorkflowStatusCodecTest`), and `WorktreeInit` never follows a
-recorded path whose worktree is gone: it creates the worktree again from the plan's branch and records it
-(`WorktreeInitTest.deletedWorktreeIsRecreatedFromTheBranch`).
+assembly's. What exists is the typed member: `worktree_path` is read and written by `WorkflowStatusCodec`
+(`WorkflowStatusCodecTest.worktreePathAndRemediationCauseAreTyped`), and `WorktreeInit` never follows a recorded path
+whose worktree is gone: it creates the worktree again from the plan's branch and records it
+(`WorktreeInitTest.deletedWorktreeIsRecreatedFromTheBranch`). One case keeps a stale claim: when the worktree and the
+plan's branch are both gone, `WorktreeInit` fails with `plan_branch_missing` and leaves the recorded path, because
+clearing it would let the next run create a second branch (`WorktreeInitTest.recordWithoutBranchIsRefused`).
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-164 D0 and D2.
 
 [#PM-WATCH-FS-6]

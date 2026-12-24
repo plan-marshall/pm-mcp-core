@@ -15,6 +15,7 @@ import java.util.Objects;
 
 
 import lombok.Builder;
+import lombok.Singular;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -112,11 +113,13 @@ public class LocaliseSweep {
      * @param step    the failing step of the sweep
      * @param commits the plan's commits after the merge base, oldest first, each once
      * @param judged  the end of every probe build finished so far, by its commit
+     * @param running the job of every probe build that was started and has not ended, by its commit; a step for
+     *                such a commit answers that build again and starts none
      * @since 0.1
      */
     @Builder
     public record Input(@Nullable String scopeId, String planId, String step, List<String> commits,
-    Map<String, Outcome> judged) {
+    Map<String, Outcome> judged, @Singular("running") Map<String, String> running) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Input {
@@ -124,6 +127,7 @@ public class LocaliseSweep {
             Objects.requireNonNull(step, "step");
             commits = List.copyOf(Objects.requireNonNull(commits, "commits"));
             judged = Map.copyOf(Objects.requireNonNull(judged, "judged"));
+            running = Map.copyOf(Objects.requireNonNull(running, "running"));
         }
     }
 
@@ -132,16 +136,19 @@ public class LocaliseSweep {
     }
 
     /**
-     * A probe build was started; its end is handed in with the next call.
+     * A probe build runs; its end is handed in with the next call. The caller records the commit and the job in the
+     * transaction that takes the step and hands them back as {@link Input#running()} until the build has ended.
      *
      * @param revision the probed commit
-     * @param worktree the job-private detached worktree the build runs in
-     * @param jobId    the id of the started build job
-     * @param request  the request the build was started with
+     * @param worktree the job-private detached worktree the build runs in; {@code null} for a build that was running
+     *                 already and is answered again
+     * @param jobId    the id of the build job
+     * @param request  the request the build was started with; {@code null} for a build that was running already
      * @since 0.1
      */
     @Builder
-    public record Build(String revision, String worktree, String jobId, StartRequest request) implements Step {
+    public record Build(String revision, @Nullable String worktree, String jobId,
+    @Nullable StartRequest request) implements Step {
     }
 
     /**
@@ -193,8 +200,7 @@ public class LocaliseSweep {
         Objects.requireNonNull(starter, "starter");
         var commits = input.commits();
         if (commits.size() < VerifySweepVerdict.INTERACTION_COMMITS) {
-            return new Settled(Culprit.builder().fact(Fact.INDETERMINATE).reason(TOO_FEW_COMMITS)
-                    .skipped(List.of()).worktreeRemoved(true).build());
+            return settled(worktrees, input, indeterminate(TOO_FEW_COMMITS, List.of(), 0));
         }
         var builds = 0;
         var good = -1;
@@ -230,6 +236,10 @@ public class LocaliseSweep {
     private static Step started(Input input, PlanWorktrees worktrees, JobStarter starter, String revision,
             int builds) {
         var name = worktreeName(input.planId());
+        var running = input.running().get(revision);
+        if (running != null) {
+            return Build.builder().revision(revision).jobId(running).build();
+        }
         if (!(worktrees.detachedAt(name, revision) instanceof PlanWorktrees.Outcome.Done<String>(var worktree))) {
             return settled(worktrees, input, indeterminate(REVISION_UNREACHABLE, List.of(revision), builds));
         }
@@ -249,13 +259,26 @@ public class LocaliseSweep {
         };
     }
 
+    /**
+     * Removes the job-private worktree of a bisection that is given up before it settled: its plan was cancelled or
+     * paused, the run looped back, or a probe build was lost. A worktree that does not exist is no failure.
+     *
+     * @param planId    the plan id, which names the job-private worktree
+     * @param worktrees the worktree port
+     * @return whether the port reports the removal as done
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static boolean abandon(String planId, PlanWorktrees worktrees) {
+        Objects.requireNonNull(worktrees, "worktrees");
+        return worktrees.removeDetached(worktreeName(planId)) instanceof PlanWorktrees.Outcome.Done;
+    }
+
     private static Culprit indeterminate(String reason, List<String> skipped, int builds) {
         return Culprit.builder().fact(Fact.INDETERMINATE).reason(reason).skipped(skipped).builds(builds).build();
     }
 
     /** Removes the job-private worktree and settles the fact with whether the removal succeeded. */
     private static Settled settled(PlanWorktrees worktrees, Input input, Culprit culprit) {
-        var removed = worktrees.removeDetached(worktreeName(input.planId())) instanceof PlanWorktrees.Outcome.Done;
-        return new Settled(culprit.toBuilder().worktreeRemoved(removed).build());
+        return new Settled(culprit.toBuilder().worktreeRemoved(abandon(input.planId(), worktrees)).build());
     }
 }

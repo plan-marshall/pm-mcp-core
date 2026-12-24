@@ -86,7 +86,7 @@ public class DeliverableBuildFate {
      * @param at                 the instant of the transition
      * @since 0.1
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record Input(String deliverableId, @Nullable Outcome jobOutcome, @Nullable String jobId,
     @Nullable String scopeEndState, @Nullable String gateKind, @Nullable List<String> modules, String worktreeSha,
     @Nullable WorktreeShaFailure worktreeShaFailure, Instant at) {
@@ -150,10 +150,7 @@ public class DeliverableBuildFate {
         Objects.requireNonNull(input, "input");
         var ledger = new ChangeLedger(scope);
         var jobId = input.jobId();
-        var written = jobId != null && ledger.read().stream()
-                .anyMatch(entry -> entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(var _, var row)
-                        && row.kind() == Kind.BUILD && jobId.equals(row.jobId()));
-        if (!written) {
+        if (!written(ledger, input)) {
             ledger.append(transaction, ChangeLedgerRecord.builder().kind(Kind.BUILD)
                     .worktreeSha(input.worktreeSha()).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
                     .worktreeShaFailure(input.worktreeShaFailure()).gateKind(input.gateKind())
@@ -165,5 +162,27 @@ public class DeliverableBuildFate {
             RemediationEntry.write(scope, transaction, RemediationCause.DELIVERABLE);
         }
         return fate;
+    }
+
+    /**
+     * Whether the build has its row already: the latest row of the gate, a build row or a baseline-red proof, was
+     * recorded for the same measured tree with the same end. The row the job runtime writes carries no job id, so
+     * the tree and the end identify it; a proof of a baseline-only red stands for a failed build.
+     */
+    private static boolean written(ChangeLedger ledger, Input input) {
+        @Nullable ChangeLedgerRecord latest = null;
+        for (var entry : ledger.read()) {
+            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(var _, var row)
+                    && (row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
+                    && Objects.equals(input.gateKind(), row.gateKind())) {
+                latest = row;
+            }
+        }
+        if (latest == null || !ChangeLedgerRecord.isMeasuredDigest(input.worktreeSha())
+                || !input.worktreeSha().equals(latest.worktreeSha())) {
+            return false;
+        }
+        return latest.kind() == Kind.BASELINE_RED ? input.end() == Outcome.FAILED
+                : input.end() == latest.outcome();
     }
 }

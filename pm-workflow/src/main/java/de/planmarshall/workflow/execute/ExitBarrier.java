@@ -212,7 +212,8 @@ public class ExitBarrier {
 
     /** The route of a plan with open tasks: runnable, waiting behind an answered task, or none runnable. */
     private static Route tasksRoute(Input input, List<String> unanswered) {
-        if (!PlanTaskRecord.runnableTasks(input.tasks()).isEmpty()) {
+        var held = input.tasks().stream().anyMatch(task -> task.status() == Status.IN_PROGRESS);
+        if (held || !PlanTaskRecord.runnableTasks(input.tasks()).isEmpty()) {
             return Route.RUNNABLE_OPEN;
         }
         var answeredHolds = unanswered.isEmpty() && input.tasks().stream()
@@ -241,6 +242,9 @@ public class ExitBarrier {
         return fresh.staleReasons().stream().filter(UNCLEARABLE::contains).findFirst();
     }
 
+    /** The status letters of a rename and a copy, in either column; such an entry is followed by its origin. */
+    private static final String RENAMED = "RC";
+
     /** The paths of {@code git status --porcelain=v1 -z}: one entry per NUL, a rename followed by its origin. */
     private static List<String> dirtyPaths(String porcelain) {
         var paths = new ArrayList<String>();
@@ -251,7 +255,7 @@ public class ExitBarrier {
                 continue;
             }
             paths.add(entry.substring(3));
-            if (entry.charAt(0) == 'R' || entry.charAt(0) == 'C') {
+            if (RENAMED.indexOf(entry.charAt(0)) >= 0 || RENAMED.indexOf(entry.charAt(1)) >= 0) {
                 index++;
             }
         }

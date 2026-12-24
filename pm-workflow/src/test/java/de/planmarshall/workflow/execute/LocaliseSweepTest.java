@@ -159,6 +159,36 @@ class LocaliseSweepTest {
     }
 
     @Test
+    @DisplayName("a probe whose build still runs is answered again and no second build is started")
+    void runningProbeIsNotStartedTwice() {
+        var commits = ExecuteTestData.commits(4);
+        var job = ExecuteTestData.buildJobId();
+        replay(worktrees, starter);
+
+        var build = assertInstanceOf(Build.class, LocaliseSweep.next(Input.builder().scopeId(PLAN).planId(PLAN)
+                .step(STEP).commits(commits).judged(Map.of()).running(commits.getLast(), job).build(), worktrees,
+                starter), "The step is the running build");
+
+        verify(worktrees, starter);
+        assertAll("The build that runs already",
+                () -> assertEquals(commits.getLast(), build.revision(), "The running probe is named"),
+                () -> assertEquals(job, build.jobId(), "Its job is the one handed in"),
+                () -> assertNull(build.request(), "No request should be started"));
+    }
+
+    @Test
+    @DisplayName("a bisection that is given up removes its job-private worktree")
+    void abandonRemovesTheWorktree() {
+        expectRemoval();
+        replay(worktrees, starter);
+
+        var removed = LocaliseSweep.abandon(PLAN, worktrees);
+
+        verify(worktrees, starter);
+        assertTrue(removed, "The removal should be reported done");
+    }
+
+    @Test
     @DisplayName("each build request names the state, the primitive, the step, the worktree and the revision")
     void requestCarriesWorktreeAndRevision() {
         var commits = ExecuteTestData.commits(4);
@@ -306,8 +336,9 @@ class LocaliseSweepTest {
     }
 
     @Test
-    @DisplayName("a plan with fewer than two commits is skipped with its reason and touches no port")
+    @DisplayName("a plan with fewer than two commits is skipped with its reason, starts no build and leaves no worktree")
     void fewerThanTwoCommitsIsSkipped() {
+        expectRemoval();
         replay(worktrees, starter);
 
         var settled = assertInstanceOf(Settled.class, LocaliseSweep.next(input(ExecuteTestData.commits(1),

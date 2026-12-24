@@ -189,9 +189,24 @@ public class VerifySweepVerdict {
         return switch (proof) {
             case BASELINE_ONLY -> true;
             case PLAN_CAUSED -> false;
-            case NOT_PROVEN -> input.ledger().stream().anyMatch(row -> row.kind() == Kind.BASELINE_RED
-                    && constituent.gateKind().equals(row.gateKind())
-                    && input.worktreeSha().equals(row.worktreeSha()));
+            case NOT_PROVEN -> recordedBaselineRed(constituent, input);
         };
+    }
+
+    /**
+     * The fallback: the latest row of the gate, a build row or a proof, is a baseline-red proof of the measured tree
+     * the sweep ran against. A hash that was not measured equals no other, and a build row after the proof ends it.
+     */
+    private static boolean recordedBaselineRed(Constituent constituent, Input input) {
+        @Nullable ChangeLedgerRecord latest = null;
+        for (var row : input.ledger()) {
+            if ((row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
+                    && constituent.gateKind().equals(row.gateKind())) {
+                latest = row;
+            }
+        }
+        return latest != null && latest.kind() == Kind.BASELINE_RED
+                && ChangeLedgerRecord.isMeasuredDigest(input.worktreeSha())
+                && input.worktreeSha().equals(latest.worktreeSha());
     }
 }

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.execute;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,6 +19,7 @@ import lombok.experimental.UtilityClass;
 import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline;
 import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
@@ -64,6 +66,17 @@ class ExecuteTestData {
             }
         }
         return List.copyOf(rows);
+    }
+
+    /** A baseline-red proof of a gate for a tree, with generated commits and digests. */
+    static ChangeLedgerRecord baselineRow(String gate, String worktreeSha, Instant at) {
+        var digest = worktreeSha();
+        return ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BASELINE_RED).worktreeSha(worktreeSha)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(gate)
+                .baseline(Baseline.builder().gateKind(gate).mergeBase(commit()).baseCommit(commit())
+                        .proofSource(Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD).diagnosticsDigest(digest)
+                        .fingerprints(List.of(digest)).build())
+                .recordedAt(at).build();
     }
 
     static String path() {

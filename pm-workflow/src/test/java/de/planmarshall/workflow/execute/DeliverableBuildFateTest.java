@@ -59,6 +59,9 @@ class DeliverableBuildFateTest {
         return Outcome.fromWireName(wireName).orElseThrow();
     }
 
+    // module-tests is a gate kind of the build notation
+    private static final String GATE = "module-tests";
+
     private Input.InputBuilder input(Outcome outcome) {
         return Input.builder().deliverableId("D1").jobOutcome(outcome).jobId(ExecuteTestData.buildJobId())
                 .modules(List.of(ExecuteTestData.text())).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
@@ -96,16 +99,11 @@ class DeliverableBuildFateTest {
     }
 
     @Test
-    @DisplayName("the row the build job wrote is read, never written a second time")
+    @DisplayName("the row the job runtime wrote, which carries no job id, is read and never written a second time")
     void rowOfTheJobIsNotWrittenTwice() {
         var given = input(Outcome.FAILED).build();
-        var written = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(given.worktreeSha())
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).outcome(Outcome.FAILED)
-                .jobId(given.jobId()).recordedAt(AT).build();
-        plan.committed(transaction -> {
-            new ChangeLedger(plan.scope()).append(transaction, written);
-            return null;
-        });
+        var written = row(Kind.BUILD, given.worktreeSha()).outcome(Outcome.FAILED).build();
+        append(written);
 
         var fate = settle(given);
 
@@ -114,6 +112,43 @@ class DeliverableBuildFateTest {
                 () -> assertEquals(List.of(written), buildRows(), "The ledger holds the job's row alone"),
                 () -> assertEquals(RemediationCause.DELIVERABLE, plan.status().remediationCause(),
                         "A red build sets the cause deliverable"));
+    }
+
+    @Test
+    @DisplayName("a baseline-red proof of the same tree stands for the failed build, and no failed row hides it")
+    void baselineRedProofIsNotOverwritten() {
+        var given = input(Outcome.FAILED).gateKind(GATE).build();
+        append(ExecuteTestData.baselineRow(GATE, given.worktreeSha(), AT));
+
+        var fate = settle(given);
+
+        assertAll("The build that is red through the baseline",
+                () -> assertEquals(Fate.RED, fate, "The failed build is still red"),
+                () -> assertEquals(List.of(), buildRows(), "No build row follows the proof"));
+    }
+
+    @Test
+    @DisplayName("a row of another tree or of another end is not the build's row")
+    void otherRowsAreNotTheBuildsRow() {
+        var given = input(Outcome.FAILED).build();
+        append(row(Kind.BUILD, ExecuteTestData.worktreeSha()).outcome(Outcome.FAILED).build());
+
+        settle(given);
+        settle(given.toBuilder().jobOutcome(Outcome.SUCCEEDED).build());
+
+        assertEquals(3, buildRows().size(), "Each of the two settles wrote its row");
+    }
+
+    private static ChangeLedgerRecord.ChangeLedgerRecordBuilder row(Kind kind, String worktreeSha) {
+        return ChangeLedgerRecord.builder().kind(kind).worktreeSha(worktreeSha)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).recordedAt(AT);
+    }
+
+    private void append(ChangeLedgerRecord written) {
+        plan.committed(transaction -> {
+            new ChangeLedger(plan.scope()).append(transaction, written);
+            return null;
+        });
     }
 
     @ParameterizedTest(name = "a scope that ends {0} without a build is {1}")
