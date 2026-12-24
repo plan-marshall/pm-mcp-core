@@ -53,7 +53,10 @@ final class AdrSource implements KnowledgeSource {
         var units = new ArrayList<Unit>();
         var paths = AdrFiles.adrPaths(inventory.tracked());
         // The successor of an ADR is resolved against the listed paths, so the listing is part of every stamp.
-        var listed = AuditCodec.sha256Hex((inventory.complete() + "\n" + String.join("\n", paths)).getBytes(UTF_8));
+        // Each path stands behind its length, so no two listings give the same text.
+        var listing = new StringBuilder().append(inventory.complete());
+        paths.forEach(path -> listing.append(path.length()).append(':').append(path));
+        var listed = AuditCodec.sha256Hex(listing.toString().getBytes(UTF_8));
         for (var path : paths) {
             units.add(new Unit(path, FileStamps.of(checkout.resolve(path)) + '|' + listed));
         }
