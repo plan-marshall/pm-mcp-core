@@ -83,8 +83,8 @@ defects, found by the analysis of its landing and by two review threads opened a
   shared with the admission is not part of this decision.
 * The already-promoted replay of an item needs `promoted_from` on its row as well; a row promoted before this decision
   carries none and is read as another writer's. No epic store with an open review is kept across this change (pre-1.0).
-* The same ordinal defect exists in the decomposition path (`DecompositionChecks.toQueueRow` builds the row before any
-  length check). It is not changed here and belongs to the decomposition's owner.
+* The same ordinal defect existed in the decomposition path (`DecompositionChecks.toQueueRow` builds the row before any
+  length check). The row's bound of 69 characters closed it there as well (PLAN-CL-76 deliverable 2 (d)).
 
 == Source
 

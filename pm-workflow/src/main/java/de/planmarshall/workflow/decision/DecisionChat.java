@@ -43,6 +43,8 @@ import de.planmarshall.workflow.decision.DecisionScopes.RoleState;
 @UtilityClass
 public class DecisionChat {
 
+    private static final String CARRIED = "carried";
+
     /**
      * How the planning role of a decision's chat is found.
      *
@@ -150,7 +152,7 @@ public class DecisionChat {
      * @throws IllegalArgumentException if the recommendation's rationale occurs in the facts
      */
     public static OwnWordsInterpretation.TaskFacts facts(DecisionPart part, Carried carried) {
-        Objects.requireNonNull(carried, "carried");
+        Objects.requireNonNull(carried, CARRIED);
         return OwnWordsInterpretation.taskFacts(part, carried.words());
     }
 
@@ -166,7 +168,7 @@ public class DecisionChat {
      */
     public static OwnWordsInterpretation.Step interpreted(DecisionPart part, Carried carried,
             OwnWordsInterpretation.Result result, int clarificationsUsed) {
-        Objects.requireNonNull(carried, "carried");
+        Objects.requireNonNull(carried, CARRIED);
         var checked = OwnWordsInterpretation.check(part, carried.words(), result);
         return OwnWordsInterpretation.next(checked, clarificationsUsed, OwnWordsInterpretation.CLARIFY_MAX);
     }
@@ -179,7 +181,7 @@ public class DecisionChat {
      * @return the read-back prompt; no answer is recorded before the operator acts on it
      */
     public static ReadBack.Prompt readBack(Carried carried, OwnWordsInterpretation.ReadBack understood) {
-        Objects.requireNonNull(carried, "carried");
+        Objects.requireNonNull(carried, CARRIED);
         Objects.requireNonNull(understood, "understood");
         return ReadBack.show(carried.words(), understood.result());
     }

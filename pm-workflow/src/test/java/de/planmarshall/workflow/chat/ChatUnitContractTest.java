@@ -18,18 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.UnitOrigin;
@@ -44,20 +40,10 @@ import de.planmarshall.workflow.model.RoleUse;
  * {@code chat-reply} is of class {@code read_only}. That a subject holds one open chat is the record store's rule,
  * shown by {@code ChatSubjectOneOpenChatTest}.
  */
-@EnableGeneratorController
 @DisplayName("Chat unit contract")
 class ChatUnitContractTest {
 
     private static final String FIXTURE = "chat/chat.pmwf";
-
-    private String subjectId;
-    private ChatSubject subject;
-
-    @BeforeEach
-    void createSubject() {
-        subjectId = "plan-" + Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
-        subject = new ChatSubject.Plan(subjectId);
-    }
 
     @Test
     @DisplayName("the compiled chat fixture satisfies the unit contract")

@@ -270,7 +270,7 @@ class EndedWorkFollowUpTest {
 
     @Test
     @DisplayName("a description that holds the plan's id inside another word, with no naming line, names nothing")
-    void idInsideAnotherWordNamesNothing() throws Exception {
+    void idInsideAnotherWordNamesNothing() {
         var subject = new ChatSubject.EndedPlan(planId);
         var text = Generators.letterStrings(5, 20).next() + planId + Generators.letterStrings(5, 20).next();
 

@@ -72,12 +72,12 @@ public class EndedWorkChat {
     public static String naming(ChatSubject subject, @Nullable String planOfEpic) {
         Objects.requireNonNull(subject, SUBJECT);
         return switch (subject) {
-            case ChatSubject.EndedPlan plan when planOfEpic == null ->
-                "Follow-up of the ended plan %s.".formatted(plan.planId());
-            case ChatSubject.EndedEpic epic when planOfEpic == null ->
-                "Follow-up of the ended epic %s.".formatted(epic.epicId());
-            case ChatSubject.EndedEpic epic ->
-                "Follow-up of the ended epic %s, plan %s.".formatted(epic.epicId(), planOfEpic);
+            case ChatSubject.EndedPlan(String planId) when planOfEpic == null ->
+                "Follow-up of the ended plan %s.".formatted(planId);
+            case ChatSubject.EndedEpic(String epicId) when planOfEpic == null ->
+                "Follow-up of the ended epic %s.".formatted(epicId);
+            case ChatSubject.EndedEpic(String epicId) ->
+                "Follow-up of the ended epic %s, plan %s.".formatted(epicId, planOfEpic);
             default -> throw new IllegalArgumentException("A follow-up names an ended plan or an ended epic: "
                     + subject.kind().wireName());
         };
