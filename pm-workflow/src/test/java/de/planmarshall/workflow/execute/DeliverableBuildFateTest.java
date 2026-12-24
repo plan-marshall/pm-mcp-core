@@ -43,8 +43,8 @@ import de.planmarshall.workflow.execute.DeliverableBuildFate.Input;
 
 /**
  * The fates of the per-deliverable build ({@link DeliverableBuildFate}): every end of the build maps to one of four
- * fates, has its one {@code kind=build} row in the change ledger, and every fate but green enters the remediation
- * with the cause {@code deliverable}.
+ * fates, only a job that did not succeed and left no {@code kind=build} row gets one here, and every fate but green
+ * enters the remediation with the cause {@code deliverable}.
  */
 @EnableGeneratorController
 @DisplayName("Deliverable build fates")
