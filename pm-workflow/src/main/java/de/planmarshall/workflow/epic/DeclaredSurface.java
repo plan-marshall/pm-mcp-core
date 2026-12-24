@@ -153,6 +153,16 @@ public record DeclaredSurface(List<DeclaredPath> paths, Map<String, String> modu
         return overlap(other).size();
     }
 
+    /**
+     * @param path a path of the workspace, as git names it
+     * @return whether the surface matches the path: one of its tracked files, or a path one of its entries names or
+     *         covers by a directory or a glob
+     */
+    public boolean matchesPath(String path) {
+        Objects.requireNonNull(path, "path");
+        return trackedFiles().contains(path) || covers(path);
+    }
+
     private boolean covers(String untracked) {
         for (var path : paths) {
             var covered = switch (path.kind()) {
