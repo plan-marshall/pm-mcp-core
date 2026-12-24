@@ -87,7 +87,8 @@ List<String> componentRefs, String descriptorHash, @Nullable Set<String> ecosyst
      * @return the kit ecosystems of the module; empty for a module the detection rules have not run on
      */
     public Set<String> ecosystems() {
-        return Objects.requireNonNullElse(ecosystems, Set.of());
+        var value = ecosystems;
+        return value == null ? Set.of() : value;
     }
 
     /**
@@ -95,7 +96,8 @@ List<String> componentRefs, String descriptorHash, @Nullable Set<String> ecosyst
      *         module the detection rules have not run on
      */
     public Map<String, TechnologyEvidence> technologies() {
-        return Objects.requireNonNullElse(technologies, Map.of());
+        var value = technologies;
+        return value == null ? Map.of() : value;
     }
 
     /**
