@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -24,8 +23,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
@@ -35,10 +36,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordCodec;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.FakePmExec;
@@ -53,7 +58,8 @@ import de.planmarshall.runtime.job.TerminationProtocol;
 
 /**
  * The local model's transcription (Model Work Specification § Speech Transcription (`transcribe`)): the bounds of a
- * recording, the recording on the program's standard input and its text from standard output, the failure answered
+ * recording, the program's whole call and its text from standard output, the language, silence
+ * and a model that knows English only, the failure answered
  * with its reason, nothing of the audio or the text kept in a log, the audit or a store, and the speech confinement
  * with no socket.
  */
@@ -67,21 +73,32 @@ class SpeechTranscriptionTest {
                 Duration.ofSeconds(1));
     }
 
-    private static final byte[] ECHO = "#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then cat \"$2\"; exit 0; fi; shift; done\n"
-            .getBytes(UTF_8);
+    /** A stand-in for {@code whisper-cli}: it records its arguments, fails without a model file and echoes the recording. */
+    private static final byte[] ECHO = """
+            #!/bin/sh
+            printf '%s\\n' "$@" > "$0.arguments"
+            while [ "$#" -gt 0 ]; do
+              case "$1" in -m) model="$2" ;; -f) recording="$2" ;; esac
+              shift
+            done
+            [ -f "$model" ] || exit 3
+            cat "$recording"
+            """.getBytes(UTF_8);
     private static final byte[] FAILING = "#!/bin/sh\necho 'model error: missing file' >&2\nexit 1\n".getBytes(UTF_8);
     private static final ConsentGate.Decision CONSENT = ConsentGate.operatorAct();
 
     private JobEnrolmentFixture fixture;
     private Path program;
+    private Path modelFile;
     private SubprocessJobRunner runner;
 
     @BeforeEach
     void setUp() throws IOException {
         fixture = new JobEnrolmentFixture();
-        program = fixture.base.resolve("bin/whisper.cpp");
+        program = fixture.base.resolve("bin/whisper-cli");
         Files.createDirectories(program.getParent());
         install(ECHO);
+        modelFile = Files.writeString(fixture.base.resolve("ggml base.bin"), "the model");
         var home = FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT);
         Map<String, String> environment = Map.of("PATH", "/usr/bin:/bin");
         runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
@@ -90,7 +107,7 @@ class SpeechTranscriptionTest {
                 .environment((job, jobId) -> environment)
                 .speechEnvironment((executable, jobId) -> environment)
                 .parser((job, output, cut) -> JobEvidence.ParseResult.builder()
-                        .successMarker(!output.isBlank()).diagnostics(0).contradictingEvidence(false).build())
+                        .successMarker(true).diagnostics(0).contradictingEvidence(false).build())
                 .primitives(request -> Optional.empty()).build();
     }
 
@@ -100,7 +117,20 @@ class SpeechTranscriptionTest {
     }
 
     private SpeechModelCheck.Result model() {
-        return SpeechModelCheck.evaluate(program, SpeechModelCheck.digest(program), 8_000L, 10.0);
+        return model(false);
+    }
+
+    private SpeechModelCheck.Result model(boolean englishOnly) {
+        return SpeechModelCheck.evaluate(SpeechModelCheck.digested(program), SpeechModelCheck.digested(modelFile),
+                englishOnly, 8_000L, 10.0);
+    }
+
+    private List<String> arguments() throws IOException {
+        return Files.readAllLines(program.resolveSibling(program.getFileName() + ".arguments"));
+    }
+
+    private List<JobRecord> jobs() {
+        return JobRecordStore.ofMachine(fixture.base).records();
     }
 
     private SpeechTranscription transcription() {
@@ -138,7 +168,7 @@ class SpeechTranscriptionTest {
         var recording = new SpeechTranscription.Recording("operator dictated words".getBytes(UTF_8),
                 Duration.ofSeconds(3));
 
-        var result = transcription().transcribe(model(), recording, CONSENT);
+        var result = transcription().transcribe(model(), recording, null, CONSENT);
 
         var text = assertInstanceOf(SpeechTranscription.Text.class, result,
                 "the local model returns its text");
@@ -160,7 +190,14 @@ class SpeechTranscriptionTest {
     }
 
     private boolean anyFileContains(String text) throws IOException {
-        try (Stream<Path> files = Files.walk(fixture.base)) {
+        return anyFileContains(text, fixture.base);
+    }
+
+    private static boolean anyFileContains(String text, Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return false;
+        }
+        try (Stream<Path> files = Files.walk(directory)) {
             var regular = files.filter(Files::isRegularFile).toList();
             for (var file : regular) {
                 try {
@@ -181,7 +218,7 @@ class SpeechTranscriptionTest {
         install(FAILING);
         var recording = new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1));
 
-        var result = transcription().transcribe(model(), recording, CONSENT);
+        var result = transcription().transcribe(model(), recording, null, CONSENT);
 
         var refused = assertInstanceOf(SpeechTranscription.Refused.class, result, "the failing model is refused");
         var store = JobRecordStore.ofMachine(fixture.base);
@@ -197,7 +234,7 @@ class SpeechTranscriptionTest {
     @Test
     @DisplayName("the local method is refused with a named reason code until the launcher can refuse connections")
     void localMethodRefusedWithNamedCode() {
-        var result = transcription().transcribeLocal(model(), generatedRecording());
+        var result = transcription().transcribeLocal(model(), generatedRecording(), null);
 
         var refused = assertInstanceOf(SpeechTranscription.Refused.class, result, "the local method is refused");
         assertAll("the local method is refused with its named reason code",
@@ -216,35 +253,25 @@ class SpeechTranscriptionTest {
                 .getBytes(UTF_8));
 
         var result = transcription().transcribe(model(),
-                new SpeechTranscription.Recording(bytes, Duration.ofSeconds(1)), CONSENT);
+                new SpeechTranscription.Recording(bytes, Duration.ofSeconds(1)), null, CONSENT);
 
         var text = assertInstanceOf(SpeechTranscription.Text.class, result, "the binary recording is transcribed");
         assertEquals("ok", text.text(), "the program received every byte unchanged");
     }
 
     @Test
-    @DisplayName("stderr never becomes the transcript and an exit-zero silent run is no success")
-    void stderrNeverTranscriptAndSilentRunFails() throws Exception {
-        install("#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then pass=\"$2\"; fi; shift; done\n"
-                .getBytes(UTF_8));
-        var noisy = fixture.base.resolve("noisy.sh");
-        Files.writeString(noisy, "#!/bin/sh\necho noise >&2\necho text\n");
-        Files.setPosixFilePermissions(noisy, PosixFilePermissions.fromString("rwx------"));
-        Files.write(program, Files.readAllBytes(noisy));
+    @DisplayName("stderr never becomes the transcript and an exit-zero run without a text is an empty answer")
+    void stderrNeverTranscriptAndNoTextIsAnAnswer() throws Exception {
+        install("#!/bin/sh\necho noise >&2\necho text\n".getBytes(UTF_8));
         var withStderr = assertInstanceOf(SpeechTranscription.Text.class,
-                transcription().transcribe(model(), generatedRecording(), CONSENT),
+                transcription().transcribe(model(), generatedRecording(), null, CONSENT),
                 "the stdout text is the transcript");
         assertEquals("text", withStderr.text(), "stderr is not part of the transcript");
 
-        Files.writeString(program, "#!/bin/sh\nexit 0\n");
-        Files.setPosixFilePermissions(program, PosixFilePermissions.fromString("rwx------"));
-        var silent = transcription().transcribe(model(), generatedRecording(), CONSENT);
-        var refused = assertInstanceOf(SpeechTranscription.Refused.class, silent,
-                "exit zero with empty stdout is not a success");
-        assertAll("a silent exit-zero run is refused with a closed reason code",
-                () -> assertEquals("transcription_failed", refused.reasonCode(),
-                        "the silent run is transcription_failed"),
-                () -> assertFalse(refused.detail().contains("noise"), "the reason never carries program output"));
+        install("#!/bin/sh\necho noise >&2\nexit 0\n".getBytes(UTF_8));
+        assertEquals(new SpeechTranscription.Text(""),
+                transcription().transcribe(model(), generatedRecording(), null, CONSENT),
+                "exit zero with no text heard nothing");
     }
 
     @Test
@@ -254,7 +281,7 @@ class SpeechTranscriptionTest {
         var store = JobRecordStore.ofMachine(fixture.base);
         var result = transcription().transcribe(model(),
                 new SpeechTranscription.Recording("binary \u0080\u00ff text".getBytes(UTF_8), Duration.ofSeconds(1)),
-                CONSENT);
+                null, CONSENT);
         assertInstanceOf(SpeechTranscription.Text.class, result, "the transcribed text is returned");
         var jobId = store.records().getFirst().jobId();
         var logBytes = Files.readAllBytes(store.logPath(jobId));
@@ -264,7 +291,7 @@ class SpeechTranscriptionTest {
         Files.write(store.logPath(jobId), new byte[]{(byte) 0xFF, (byte) 0xFE, 0x00});
         var after = SpeechLogs.scrub(fixture.base, store, jobId);
         assertAll("a non-UTF-8 log with no newline is scrubbed to nothing",
-                () -> assertEquals("", after, "no output is read from the binary log"),
+                () -> assertEquals(Optional.empty(), after, "no output is read from the binary log"),
                 () -> assertEquals(0, Files.size(store.logPath(jobId)), "the binary content is removed"));
     }
 
@@ -273,7 +300,7 @@ class SpeechTranscriptionTest {
     void startupSweepRemovesCrashedTranscript() throws Exception {
         install(ECHO);
         transcription().transcribe(model(),
-                new SpeechTranscription.Recording("crash transcript".getBytes(UTF_8), Duration.ofSeconds(1)), CONSENT);
+                new SpeechTranscription.Recording("crash transcript".getBytes(UTF_8), Duration.ofSeconds(1)), null, CONSENT);
         var store = JobRecordStore.ofMachine(fixture.base);
         var jobId = store.records().getFirst().jobId();
         var launchReport = Files.readAllBytes(store.logPath(jobId));
@@ -296,7 +323,7 @@ class SpeechTranscriptionTest {
     @DisplayName("the local refusal leaves the provider path unchanged as control")
     void localRefusalLeavesProviderPathUnchanged() {
         var refused = assertInstanceOf(SpeechTranscription.Refused.class,
-                transcription().transcribeLocal(model(), generatedRecording()),
+                transcription().transcribeLocal(model(), generatedRecording(), null),
                 "the local method is refused");
         var providerUrl = SpeechProviderClient.uri("https://speech.example.test");
         assertAll("the local refusal leaves the provider path unchanged",
@@ -309,7 +336,7 @@ class SpeechTranscriptionTest {
     @Test
     @DisplayName("a denied consent opens no speech job")
     void deniedConsentOpensNoJob() {
-        var result = transcription().transcribe(model(), generatedRecording(),
+        var result = transcription().transcribe(model(), generatedRecording(), null,
                 new ConsentGate.Decision(false, null));
         var refused = assertInstanceOf(SpeechTranscription.Refused.class, result, "the denied start is refused");
         assertAll("a denied consent opens no speech job",
@@ -321,44 +348,38 @@ class SpeechTranscriptionTest {
                         "no record is written without consent"));
     }
 
-    @Test
-    @DisplayName("an interrupted wait removes the stderr file in the system temporary directory")
-    void interruptedWaitRemovesStderrFile() throws Exception {
-        install("#!/bin/sh\necho model error >&2\nsleep 30\n".getBytes(UTF_8));
-        var store = JobRecordStore.ofMachine(fixture.base);
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 4, 6, 8, 12, 16, 24, 40, 100})
+    @DisplayName("an interrupt at any moment is answered, ends the job and leaves neither transcript nor stderr file")
+    void interruptAtAnyMoment(int afterMillis) throws Exception {
+        install("#!/bin/sh\necho model error >&2\necho dictated words\nexec sleep 30\n".getBytes(UTF_8));
+        var checked = model();
         var outcome = new AtomicReference<SpeechTranscription.Result>();
-        var thread = new Thread(() -> outcome.set(transcription().transcribe(model(), generatedRecording(), CONSENT)));
-        thread.start();
-        var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        Path stderr = null;
-        while (System.nanoTime() < deadline) {
-            var records = store.records();
-            if (!records.isEmpty()) {
-                var candidate = runner.speechStderrFile(records.getFirst().jobId());
-                if (Files.exists(candidate)) {
-                    stderr = candidate;
-                    break;
-                }
-            }
-            LockSupport.parkNanos(20_000_000L);
-        }
-        if (stderr == null) {
-            thread.interrupt();
-        }
-        assertNotNull(stderr, "the wrapper writes its stderr file before the interrupt");
+        var stillInterrupted = new AtomicBoolean();
+        var thread = Thread.ofPlatform().start(() -> {
+            outcome.set(transcription().transcribe(checked, generatedRecording(), null, CONSENT));
+            stillInterrupted.set(Thread.currentThread().isInterrupted());
+        });
+
+        LockSupport.parkNanos(Duration.ofMillis(afterMillis).toNanos());
         thread.interrupt();
-        thread.join(Duration.ofSeconds(20).toMillis());
-        var finalStderr = stderr;
-        assertAll("an interrupted wait removes the stderr file",
-                () -> assertInstanceOf(SpeechTranscription.Refused.class, outcome.get(), "the wait was interrupted"),
-                () -> assertFalse(Files.exists(finalStderr), "the stderr file is removed"));
+        assertTrue(thread.join(Duration.ofSeconds(20)), "the interrupted transcription ends");
+
+        var store = JobRecordStore.ofMachine(fixture.base);
+        assertAll("an interrupted transcription",
+                () -> assertInstanceOf(SpeechTranscription.Refused.class, outcome.get(), "the interrupt is answered"),
+                () -> assertTrue(stillInterrupted.get(), "the interrupt is passed on to the caller"),
+                () -> assertTrue(runner.runningJobs().isEmpty(), "no speech job is left running"),
+                () -> assertFalse(anyFileContains("dictated words", store.directoryPath()), "no log keeps the text"),
+                () -> assertTrue(store.jobIds().stream().noneMatch(id -> Files.exists(runner.speechStderrFile(id))),
+                        "no stderr file is left"));
     }
 
     @Test
     @DisplayName("a settlement failure removes the stderr file in the system temporary directory")
     void settlementFailureRemovesStderrFile() throws Exception {
         install(FAILING);
-        var result = transcription().transcribe(model(), generatedRecording(), CONSENT);
+        var result = transcription().transcribe(model(), generatedRecording(), null, CONSENT);
         var store = JobRecordStore.ofMachine(fixture.base);
         var jobId = store.records().getFirst().jobId();
         assertAll("a settlement failure removes the stderr file",
@@ -367,32 +388,168 @@ class SpeechTranscriptionTest {
     }
 
     @Test
-    @DisplayName("the model check probes the real speech job and measures the sample")
+    @DisplayName("the call names the model file, the recording, the request's language or auto, and no timestamps")
+    void callNamesEverything() throws Exception {
+        var recorded = model();
+
+        transcription().transcribe(recorded, generatedRecording(), "de", CONSENT);
+        var named = arguments();
+        transcription().transcribe(recorded, generatedRecording(), null, CONSENT);
+        var unnamed = arguments();
+
+        // the options are the contract: the command line of whisper-cli
+        assertAll("the program chooses nothing by itself",
+                () -> assertEquals(List.of("-m", modelFile.toRealPath().toString(), "-f"), named.subList(0, 3),
+                        "the recorded model file is passed"),
+                () -> assertTrue(named.get(3).endsWith(SpeechLogs.RECORDING), "the private recording is passed"),
+                () -> assertEquals(List.of("-l", "de", "-nt"), named.subList(4, named.size()),
+                        "the request's language is passed"),
+                () -> assertEquals(List.of("-l", "auto", "-nt"), unnamed.subList(4, unnamed.size()),
+                        "without a language the program detects it"));
+    }
+
+    @Test
+    @DisplayName("a model file changed after the check refuses the job")
+    void changedModelFileRefused() throws Exception {
+        var checked = model();
+        Files.writeString(modelFile, "another model");
+
+        var refused = assertInstanceOf(SpeechTranscription.Refused.class,
+                transcription().transcribe(checked, generatedRecording(), null, CONSENT), "the changed model refuses the job");
+
+        assertAll("a changed model file starts nothing",
+                () -> assertTrue(refused.detail().contains("executable_digest_mismatch"), "the mismatch is named"),
+                () -> assertEquals(JobRecord.Status.REFUSED, jobs().getFirst().status(), "the job is recorded refused"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "DE", "deu", "de-DE", "-h", "auto"})
+    @DisplayName("a language of another form is refused and starts nothing")
+    void otherLanguageRefused(String language) {
+        var refused = assertInstanceOf(SpeechTranscription.Refused.class,
+                transcription().transcribe(model(), generatedRecording(), language, CONSENT),
+                "the language is refused");
+
+        assertAll("another form of language starts nothing",
+                () -> assertEquals("invalid_arguments", refused.reasonCode(), "the refusal is invalid_arguments"),
+                () -> assertTrue(jobs().isEmpty(), "no speech job is started"));
+    }
+
+    @Test
+    @DisplayName("a silent recording is answered with an empty text and starts no job")
+    void silentRecordingStartsNoJob() {
+        var silent = new SpeechTranscription.Recording(SpeechRecordings.silent(Duration.ofSeconds(2)),
+                Duration.ofSeconds(2));
+
+        var result = transcription().transcribe(model(), silent, null, CONSENT);
+
+        assertAll("silence is an answer",
+                () -> assertEquals(new SpeechTranscription.Text(""), result, "silence gives an empty text"),
+                () -> assertTrue(jobs().isEmpty(), "no speech job is started"));
+    }
+
+    // the texts are the contract: the notes a transcriber writes, and brackets the operator dictated
+    @ParameterizedTest
+    @CsvSource({"[BLANK_AUDIO],''", "(coughing),''", "*laughs*,''",
+        "Rename the method (the old one stays),Rename the method (the old one stays)"})
+    @DisplayName("notes alone are an empty text, brackets beside words stay, and a short word in a long pause is sent")
+    void nothingHeardIsAnAnswer(String written, String expected) throws Exception {
+        install("#!/bin/sh\necho ' %s'\n".formatted(written).getBytes(UTF_8));
+        var recording = new SpeechTranscription.Recording(SpeechRecordings.with(
+                SpeechRecordings.silent(Duration.ofSeconds(110)), Duration.ofSeconds(70), Duration.ofMillis(100),
+                SpeechRecordings.SPEECH_AMPLITUDE), Duration.ofSeconds(110));
+
+        var result = transcription().transcribe(model(), recording, null, CONSENT);
+
+        assertAll("what the program heard is answered",
+                () -> assertEquals(new SpeechTranscription.Text(expected), result, "the text is an answer"),
+                () -> assertEquals(1, jobs().size(), "the recording is transcribed"));
+    }
+
+    @Test
+    @DisplayName("the check of a program that warns records english_only; it then transcribes en alone")
+    void englishOnlyModel() throws Exception {
+        // the warning is the contract: the line whisper-cli writes for a model that knows English only
+        install("""
+                #!/bin/sh
+                echo 'main: WARNING: model is not multilingual, ignoring language and translation options' >&2
+                sleep 0.1
+                echo "%s"
+                """.formatted(SpeechSample.TEXT).getBytes(UTF_8));
+        var checked = assertInstanceOf(SpeechModelCheck.Checked.class, SpeechModelCheck.probe(runner, fixture.base,
+                SpeechModelCheck.digested(program), SpeechModelCheck.digested(modelFile), Duration.ofSeconds(30),
+                CONSENT), "the check of the sample passes").result();
+        var afterCheck = jobs().size();
+
+        var german = transcription().transcribe(checked, generatedRecording(), "de", CONSENT);
+        var unnamed = transcription().transcribe(checked, generatedRecording(), null, CONSENT);
+        var afterRefusals = jobs().size();
+        var english = transcription().transcribe(checked, generatedRecording(), "en", CONSENT);
+
+        assertAll("a model that knows English only takes no other language",
+                () -> assertTrue(checked.englishOnly(), "the warning is recorded as english_only"),
+                () -> assertEquals("transcription_not_allowed", assertInstanceOf(SpeechTranscription.Refused.class,
+                        german, "a German request is refused").reasonCode(), "the refusal names what is not allowed"),
+                () -> assertEquals("transcription_not_allowed", assertInstanceOf(SpeechTranscription.Refused.class,
+                        unnamed, "no language is refused").reasonCode(), "a detected language is not allowed"),
+                () -> assertEquals(afterCheck, afterRefusals, "a refusal starts no speech job"),
+                () -> assertEquals(new SpeechTranscription.Text(SpeechSample.TEXT), english, "English is transcribed"));
+    }
+
+    @Test
+    @DisplayName("the model check calls the program as a dictation does, with auto, and measures the sample")
     void modelProbeThroughSpeechJob() throws Exception {
         install("""
                 #!/bin/sh
-                while [ "$#" -gt 0 ]; do if [ "$1" = "-f" ]; then cat "$2"; sleep 0.1; exit 0; fi; shift; done
-                """.getBytes(UTF_8));
-        var digest = SpeechModelCheck.digest(program);
+                printf '%%s\\n' "$@" > "$0.arguments"
+                sleep 0.1
+                echo "%s"
+                """.formatted(SpeechSample.TEXT).getBytes(UTF_8));
 
-        var outcome = SpeechModelCheck.probe(runner, fixture.base, program, digest, Duration.ofSeconds(30), CONSENT);
+        var outcome = SpeechModelCheck.probe(runner, fixture.base, SpeechModelCheck.digested(program),
+                SpeechModelCheck.digested(modelFile), Duration.ofSeconds(30), CONSENT);
 
         var checked = assertInstanceOf(SpeechModelCheck.Checked.class, outcome,
-                "the probe measures the real speech job");
-        assertAll("the probe records a factor from the real job",
-                () -> assertTrue(checked.result().realTimeFactor() > 0.0, "the measured factor is positive"),
-                () -> assertEquals(program, checked.result().path(), "the result names the probed program"));
+                "the probe measures the real speech job").result();
+        assertAll("the probe records what the real job showed",
+                () -> assertTrue(checked.realTimeFactor() > 0.0, "the measured factor is positive"),
+                () -> assertEquals(program.toRealPath(), checked.program().path(), "the result names the program"),
+                () -> assertEquals(modelFile.toRealPath(), checked.model().path(), "the result names the model file"),
+                () -> assertFalse(checked.englishOnly(), "without the warning every language is taken"),
+                () -> assertEquals(List.of("-l", "auto", "-nt"), arguments().subList(4, 7),
+                        "the check leaves the language to the program"));
+    }
+
+    @Test
+    @DisplayName("the model check of a failing program, an invented text or no consent fails")
+    void modelProbeFails() throws Exception {
+        install(FAILING);
+        var failing = probe(CONSENT);
+        install("#!/bin/sh\necho 'Thank you for watching!'\nsleep 0.1\n".getBytes(UTF_8));
+        var inventing = probe(CONSENT);
+
+        assertAll("only transcribed speech passes the check",
+                () -> assertInstanceOf(SpeechModelCheck.Failed.class, failing, "a failing program fails"),
+                () -> assertInstanceOf(SpeechModelCheck.Failed.class, inventing, "an invented text fails"),
+                () -> assertInstanceOf(SpeechModelCheck.Failed.class, probe(new ConsentGate.Decision(false, null)),
+                        "a check without consent fails"));
+    }
+
+    private SpeechModelCheck.Outcome probe(ConsentGate.Decision consent) {
+        return SpeechModelCheck.probe(runner, fixture.base, SpeechModelCheck.digested(program),
+                SpeechModelCheck.digested(modelFile), Duration.ofSeconds(30), consent);
     }
 
     @Test
     @DisplayName("a speech job's confinement lists no socket, so no outbound connection is reachable")
     void speechConfinementHasNoSocket() {
         var confinement = JobConfinementComposer.standard(fixture.base)
-                .forSpeech(new JobId("s-0000000000000001"));
+                .forSpeech(new JobId("s-0000000000000001"), modelFile);
 
         assertAll("a speech job's confinement has no socket",
                 () -> assertTrue(confinement.socketPaths().isEmpty(), "the socket list is empty"),
                 () -> assertTrue(confinement.deniedPaths().contains(fixture.base.toAbsolutePath().normalize()),
-                        "the runtime base is denied"));
+                        "the runtime base is denied"),
+                () -> assertTrue(confinement.readPaths().contains(modelFile), "the model file is readable"));
     }
 }

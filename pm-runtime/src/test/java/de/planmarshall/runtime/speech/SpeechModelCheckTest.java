@@ -19,33 +19,43 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.File;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
+import de.planmarshall.runtime.job.SpeechStart;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The search for the local speech model and its check (Model Work Specification § Speech Transcription (`transcribe`)):
- * only {@code whisper.cpp} is looked for on the login {@code PATH}, and the check's real-time factor decides whether a
- * longest recording in time is recorded and how long it is.
+ * only {@code whisper-cli} is looked for on the login {@code PATH}, a link to it is resolved, the check passes on the
+ * words of its sample alone, and its real-time factor decides whether a longest recording in time is recorded and how
+ * long it is.
  */
 @EnableGeneratorController
 @DisplayName("Speech model check")
 class SpeechModelCheckTest {
 
+    private static final Duration BUDGET = Duration.ofSeconds(60);
+
     @TempDir
     Path temp;
 
     @Test
-    @DisplayName("the whisper.cpp program of the login PATH is found, another speech program is not")
+    @DisplayName("the whisper-cli program of the login PATH is found, another speech program is not")
     void findsWhisper() throws Exception {
         var empty = temp.resolve(CoreGenerators.lowerCaseWords(4, 10).next());
         var directory = temp.resolve(CoreGenerators.lowerCaseWords(4, 10).next());
@@ -65,146 +75,158 @@ class SpeechModelCheckTest {
         var found = assertInstanceOf(SpeechModelCheck.Found.class,
                 SpeechModelCheck.findOn(empty + File.pathSeparator + directory), "the program is found");
 
-        assertAll("whisper.cpp is found on the login PATH",
-                () -> assertEquals(program.toAbsolutePath().normalize(), found.path(),
-                        "the found program is whisper.cpp"));
+        assertAll("whisper-cli is found on the login PATH",
+                () -> assertEquals(program.toRealPath(), found.path(), "the found program is whisper-cli"),
+                () -> assertEquals("whisper-cli", SpeechModelCheck.PROGRAM, "the name is the one whisper.cpp installs"));
+    }
+
+    private DigestedFile file() {
+        return new DigestedFile(temp.resolve(CoreGenerators.lowerCaseWords(4, 10).next()).toAbsolutePath(),
+                RuntimeGenerators.sha256Digests().next());
+    }
+
+    private SpeechModelCheck.Outcome check(String text, boolean englishOnly, long millis) {
+        return SpeechModelCheck.probe(start -> new SpeechModelCheck.Transcribed(text, englishOnly, millis), file(),
+                file(), BUDGET);
     }
 
     @Test
-    @DisplayName("the fixed sample is a real 16 kHz mono WAV with samples, not ASCII text")
-    void fixedSampleIsRealWav() {
-        var sample = SpeechModelCheck.fixedSample();
-        var buffer = ByteBuffer.wrap(sample).order(ByteOrder.LITTLE_ENDIAN);
-        assertAll("the fixed sample is a real WAV recording",
-                () -> assertEquals("RIFF", new String(sample, 0, 4, StandardCharsets.US_ASCII),
-                        "the header starts with RIFF"),
-                () -> assertEquals("WAVE", new String(sample, 8, 4, StandardCharsets.US_ASCII),
-                        "the WAV format marker is WAVE"),
-                () -> assertEquals(1, buffer.getShort(22), "the WAV sample is mono channel"),
-                () -> assertEquals(16_000, buffer.getInt(24), "the sample rate is 16 kHz"),
-                () -> assertEquals(16, buffer.getShort(34), "the bits per sample are 16"),
-                () -> assertTrue(sample.length > 44, "the sample carries frames after the header"));
-    }
-
-    @Test
-    @DisplayName("the check is a probe through the speech job and a slower runner than the budget fails it")
+    @DisplayName("the check transcribes the fixed sample without a language and records the files and the factor")
     void probeMeasuresThroughSampleRunner() {
-        var path = temp.resolve(SpeechModelCheck.PROGRAM).toAbsolutePath().normalize();
-        var digest = "%064x".formatted(Generators.longs().next());
-        var budget = Duration.ofSeconds(30);
+        var program = file();
+        var model = file();
+        var asked = new AtomicReference<SpeechStart>();
+        var englishOnly = Generators.booleans().next();
 
-        var measured = SpeechModelCheck.probe((program, sha, sample) -> new SpeechModelCheck.Sample(true, 8_000L, null),
-                path, digest, budget);
-        var checked = assertInstanceOf(SpeechModelCheck.Checked.class, measured, "the probe measures the factor");
-        var tooSlow = SpeechModelCheck.probe((program, sha, sample) -> new SpeechModelCheck.Sample(true,
-                budget.toMillis() + 1, null), path, digest, budget);
+        var outcome = SpeechModelCheck.probe(start -> {
+            asked.set(start);
+            return new SpeechModelCheck.Transcribed(SpeechSample.TEXT, englishOnly, 24_000L);
+        }, program, model, BUDGET);
 
-        assertAll("the probe measures and enforces its budget",
-                () -> assertEquals(0.8, checked.result().realTimeFactor(), "the factor comes from the measurement"),
-                () -> assertInstanceOf(SpeechModelCheck.Failed.class, tooSlow,
-                        "a runner slower than the budget fails the check"));
+        var result = assertInstanceOf(SpeechModelCheck.Checked.class, outcome, "the check of the sample passes").result();
+        assertAll("the check runs a dictation's call on the sample",
+                () -> assertEquals(new SpeechStart(program, model, null, SpeechSample.wav()), asked.get(),
+                        "the sample is sent and no language named"),
+                () -> assertEquals(program, result.program(), "the program is recorded"),
+                () -> assertEquals(model, result.model(), "the model file is recorded"),
+                () -> assertEquals(englishOnly, result.englishOnly(), "what the program warned is recorded"),
+                () -> assertEquals(0.8, result.realTimeFactor(), "the factor is measured on the 30 s sample"));
     }
 
     @Test
-    @DisplayName("a symlinked whisper.cpp is refused at the check, never recorded as checked")
-    void symlinkedProgramRefused() throws Exception {
-        var real = temp.resolve("real-program");
+    @DisplayName("the check passes from half of the sample's words on, in any case and punctuation")
+    void halfOfTheWordsPass() {
+        var words = List.of(SpeechSample.TEXT.toUpperCase(Locale.ROOT).replaceAll("[,.]", "").split(" "));
+        var half = String.join("; ", words.subList(0, SpeechSample.WORD_COUNT / 2));
+        var fewer = String.join("; ", words.subList(0, SpeechSample.WORD_COUNT / 2 - 1));
+
+        var failed = assertInstanceOf(SpeechModelCheck.Failed.class, check(fewer, false, 1_000L),
+                "one word fewer than half fails the check");
+        assertAll("half of the words decide",
+                () -> assertInstanceOf(SpeechModelCheck.Checked.class, check(half, false, 1_000L),
+                        "half of the words pass the check"),
+                () -> assertTrue(failed.reason().contains("30 of the sample's 62 words"),
+                        "the failure names the shortfall"));
+    }
+
+    // what whisper.cpp answers to a tone, and texts a broken program invents
+    @ParameterizedTest
+    @ValueSource(strings = {"", "(crickets chirping)", "you", "Thank you for watching!", "the the the the the the"})
+    @DisplayName("a tone or an invented text fails the check")
+    void inventedTextFails(String text) {
+        assertInstanceOf(SpeechModelCheck.Failed.class, check(text, false, 1_000L), "an invented text is no speech");
+    }
+
+    @Test
+    @DisplayName("a check over its budget, without a time or without a transcription fails")
+    void failedSamplesFail() {
+        var reason = CoreGenerators.lowerCaseWords(4, 10).next();
+        var broken = SpeechModelCheck.probe(start -> new SpeechModelCheck.NotTranscribed(reason), file(), file(),
+                BUDGET);
+
+        assertAll("the check fails with its reason",
+                () -> assertInstanceOf(SpeechModelCheck.Failed.class,
+                        check(SpeechSample.TEXT, false, BUDGET.toMillis() + 1), "a check over its budget fails"),
+                () -> assertInstanceOf(SpeechModelCheck.Failed.class, check(SpeechSample.TEXT, false, 0L),
+                        "a check that measured no time fails"),
+                () -> assertTrue(assertInstanceOf(SpeechModelCheck.Failed.class, broken, "a broken program fails")
+                        .reason().contains(reason), "the failure names the reason"));
+    }
+
+    @Test
+    @DisplayName("a program or model file behind a symbolic link is recorded by the file it leads to")
+    void linkIsResolved() throws Exception {
+        var real = temp.resolve("Cellar").resolve("whisper-cli-1.8");
+        Files.createDirectories(real.getParent());
         Files.writeString(real, "#!/bin/sh\n");
         Files.setPosixFilePermissions(real, PosixFilePermissions.fromString("rwx------"));
-        var link = temp.resolve("link-directory").resolve(SpeechModelCheck.PROGRAM);
-        Files.createDirectories(link.getParent());
-        Files.createSymbolicLink(link, real);
+        var bin = Files.createDirectories(temp.resolve("bin"));
+        var link = Files.createSymbolicLink(bin.resolve(SpeechModelCheck.PROGRAM), real);
+        var dangling = Files.createDirectories(temp.resolve("dangling"));
+        Files.createSymbolicLink(dangling.resolve(SpeechModelCheck.PROGRAM), temp.resolve("nothing"));
 
-        assertAll("a symlinked install is refused at find and digest",
-                () -> {
-                    var refused = assertInstanceOf(SpeechModelCheck.Refused.class,
-                            SpeechModelCheck.findOn(link.getParent().toString()), "the symlink is refused");
-                    assertTrue(refused.reason().contains("symbolic link"), "the refusal names the symbolic link");
-                },
-                () -> assertThrows(IllegalArgumentException.class, () -> SpeechModelCheck.digest(link),
-                        "the symlink is not digested"));
+        var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(real)));
+
+        assertAll("a package manager's link is followed once, at the check",
+                () -> assertEquals(new SpeechModelCheck.Found(real.toRealPath()),
+                        SpeechModelCheck.findOn(dangling + File.pathSeparator + bin), "the file itself is found"),
+                () -> assertEquals(new DigestedFile(real.toRealPath(), digest), SpeechModelCheck.digested(link),
+                        "the path and digest are those of the file"),
+                () -> assertInstanceOf(SpeechModelCheck.NotFound.class,
+                        SpeechModelCheck.findOn(dangling.toString()), "a link to nothing is no program"));
     }
 
     @Test
-    @DisplayName("a slow sample records the factor and the longest recording in time")
-    void slowSampleRecordsLongestRecording() {
-        var path = temp.resolve(SpeechModelCheck.PROGRAM).toAbsolutePath().normalize();
-        var digest = "%064x".formatted(Generators.longs().next());
+    @DisplayName("a slow sample records the longest recording in time and a fast one none")
+    void longestRecordingFollowsFactor() {
+        var slow = SpeechModelCheck.evaluate(file(), file(), false, 8_000L, 10.0);
+        var fast = SpeechModelCheck.evaluate(file(), file(), false, 4_000L, 10.0);
 
-        var result = SpeechModelCheck.evaluate(path, digest, 8_000L, 10.0);
+        assertAll("the factor decides the longest recording",
+                () -> assertEquals(0.8, slow.realTimeFactor(), "the factor is the time over the length"),
+                () -> assertEquals(Duration.ofSeconds(75), slow.longestRecording(),
+                        "the longest recording is 60 seconds over the factor"),
+                () -> assertEquals(0.4, fast.realTimeFactor(), "a fast sample records its factor"),
+                () -> assertNull(fast.longestRecording(), "a fast sample records no longest recording"));
+    }
 
-        assertAll("the slow sample records its factor and length",
-                () -> assertEquals(0.8, result.realTimeFactor(), "the factor is the time over the length"),
-                () -> assertEquals(Duration.ofSeconds(75), result.longestRecording(),
-                        "the longest recording is 60 seconds over the factor"));
+    @ParameterizedTest
+    @ValueSource(doubles = {0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY})
+    @DisplayName("a factor or sample length that is not positive and finite is refused")
+    void invalidMeasurementsRefused(double value) {
+        var program = file();
+        var model = file();
+
+        assertAll("an invalid measurement is refused",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SpeechModelCheck.Result(program, model, false, value, null),
+                        "the real-time factor is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> SpeechModelCheck.evaluate(program, model, false, 1_000L, value),
+                        "the sample length is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> SpeechModelCheck.evaluate(program, model, false, 0L, 1.0),
+                        "a time of zero is refused"));
     }
 
     @Test
-    @DisplayName("a fast sample records the factor and no longest recording in time")
-    void fastSampleRecordsNoLongestRecording() {
-        var path = temp.resolve(SpeechModelCheck.PROGRAM).toAbsolutePath().normalize();
-        var digest = "%064x".formatted(Generators.longs().next());
+    @DisplayName("an absent PATH finds nothing; a missing file, a directory and a zero budget are refused")
+    void refusesInvalidInputs() {
+        var missing = temp.resolve("missing");
+        var program = file();
+        var model = file();
 
-        var result = SpeechModelCheck.evaluate(path, digest, 4_000L, 10.0);
-
-        assertAll("the fast sample records no shorter length",
-                () -> assertEquals(0.4, result.realTimeFactor(), "the factor is the time over the length"),
-                () -> assertNull(result.longestRecording(), "a fast sample records no longest recording"));
-    }
-
-    @Test
-    @DisplayName("the check refuses invalid results, absent PATH and failed samples")
-    void refusesInvalidResultsAndSamples() {
-        var absolute = temp.resolve(SpeechModelCheck.PROGRAM).toAbsolutePath().normalize();
-        var digest = "%064x".formatted(Generators.longs().next());
-        var relative = Path.of(SpeechModelCheck.PROGRAM);
-        var budget = Duration.ofSeconds(1);
-
-        assertAll("the check refuses invalid results and inputs",
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SpeechModelCheck.Result(relative, digest, 1.0, null),
-                        "a relative program path is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SpeechModelCheck.Result(absolute, "not-a-digest", 1.0, null),
-                        "an invalid program digest is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SpeechModelCheck.Result(absolute, digest, 0.0, null),
-                        "a zero real-time factor is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SpeechModelCheck.Result(absolute, digest, Double.POSITIVE_INFINITY, null),
-                        "an infinite real-time factor is refused"),
+        assertAll("the check refuses invalid inputs",
                 () -> assertInstanceOf(SpeechModelCheck.NotFound.class, SpeechModelCheck.findOn(null),
                         "a null login PATH finds no program"),
                 () -> assertInstanceOf(SpeechModelCheck.NotFound.class, SpeechModelCheck.findOn(""),
                         "an empty login PATH finds no program"),
-                () -> assertInstanceOf(SpeechModelCheck.Failed.class,
-                        SpeechModelCheck.probe(
-                                (program, sha, sample) -> new SpeechModelCheck.Sample(false, 0L, "broken"),
-                                absolute, digest, budget),
-                        "a failed sample fails the check"),
+                () -> assertThrows(IllegalArgumentException.class, () -> SpeechModelCheck.digested(missing),
+                        "a missing model file is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> SpeechModelCheck.digested(temp),
+                        "a directory is no model file"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> SpeechModelCheck.probe((program, sha, sample) -> new SpeechModelCheck.Sample(true, 1L,
-                                null), absolute, digest, Duration.ZERO),
-                        "a zero check budget is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> SpeechModelCheck.digest(temp),
-                        "a directory is not digested"));
-    }
-
-    @Test
-    @DisplayName("the check refuses a non-positive sample length or a negative took-time")
-    void refusesInvalidMeasurements() {
-        var value = SpeechModelCheck.evaluate(temp.resolve(SpeechModelCheck.PROGRAM).toAbsolutePath().normalize(),
-                "0".repeat(64), 1_000L, 10.0);
-        var path = value.path();
-        var sha256 = value.sha256();
-
-        assertAll("invalid measurements are refused",
-                () -> assertNull(value.longestRecording(), "the fast sample has no length"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> SpeechModelCheck.evaluate(path, sha256, 1_000L, 0.0),
-                        "a zero sample length is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> SpeechModelCheck.evaluate(path, sha256, -1L, 1.0),
-                        "a negative took-time is refused"));
+                        () -> SpeechModelCheck.probe(start -> new SpeechModelCheck.NotTranscribed("unused"), program,
+                                model, Duration.ZERO), "a zero check budget is refused"));
     }
 }

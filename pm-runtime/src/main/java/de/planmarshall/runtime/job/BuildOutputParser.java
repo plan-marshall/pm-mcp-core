@@ -57,7 +57,8 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
     @Override
     public JobEvidence.ParseResult parse(JobRecord job, String output, boolean outputCut) {
         if (job.kind() == JobId.Kind.SPEECH) {
-            return JobEvidence.ParseResult.builder().successMarker(!output.isBlank()).diagnostics(0)
+            // an empty text is an answer: the program heard nothing
+            return JobEvidence.ParseResult.builder().successMarker(true).diagnostics(0)
                     .contradictingEvidence(false).build();
         }
         if (job.kind() != JobId.Kind.BUILD) {

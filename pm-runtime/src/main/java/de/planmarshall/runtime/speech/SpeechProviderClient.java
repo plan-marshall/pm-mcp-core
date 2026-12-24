@@ -42,8 +42,9 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * The speech provider's call on the closed outbound list (Model Work Specification § Speech Transcription
  * (`transcribe`), Credentials &amp; Enrolment § Closed List of Outbound Calls): one {@code POST} of
  * {@code multipart/form-data} to its base URL's {@code /v1/audio/transcriptions} with the fields {@code file} (the WAV
- * recording), {@code model} and {@code response_format} {@code json}, answered with {@code {"text": …}}, within the 60
- * second transcription bound. The client calls through {@code cui-http} with the provider's credential; with
+ * recording), {@code model}, {@code response_format} {@code json} and, where the request names one, {@code language},
+ * answered with {@code {"text": …}}, within the 60 second transcription bound. A silent recording opens no connection,
+ * and an answer that holds no word is an empty text ({@link HeardSpeech}). The client calls through {@code cui-http} with the provider's credential; with
  * {@code transcribe_provider} off, or a consent bound to another provider, it opens no connection at all. Neither the
  * recording nor the text is logged, audited or stored, and neither prints through {@code toString}.
  *
@@ -103,13 +104,14 @@ public final class SpeechProviderClient {
      * @param credential the provider's credential; {@code null} when none
      * @param wav        the recording as WAV bytes
      * @param duration   the length of the recording
+     * @param language   the language the request names, an ISO 639-1 code; {@code null} for none
      * @since 0.1
      */
     @Builder
     // java:S6218 does not apply: the compact constructor and accessor clone the recording array on both sides.
     @SuppressWarnings("java:S6218")
     public record ProviderCall(String providerId, String baseUrl, String modelId, @Nullable String credential,
-    byte[] wav, Duration duration) {
+    byte[] wav, Duration duration, @Nullable String language) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
@@ -136,9 +138,10 @@ public final class SpeechProviderClient {
         /** @return a description that never prints the credential or the recording */
         @Override
         public String toString() {
-            return "ProviderCall[providerId=%s, baseUrl=%s, modelId=%s, credential=%s, wav=%d bytes, duration=%s]"
-                    .formatted(providerId, baseUrl, modelId, credential == null ? "none" : "redacted",
-                            wav.length, duration);
+            return """
+                    ProviderCall[providerId=%s, baseUrl=%s, modelId=%s, credential=%s, wav=%d bytes, duration=%s, \
+                    language=%s]""".formatted(providerId, baseUrl, modelId, credential == null ? "none" : "redacted",
+                    wav.length, duration, language);
         }
 
         @Override
@@ -147,17 +150,19 @@ public final class SpeechProviderClient {
                 return true;
             }
             if (!(other instanceof ProviderCall(var otherProviderId, var otherBaseUrl, var otherModelId,
-                    var otherCredential, var otherWav, var otherDuration))) {
+                    var otherCredential, var otherWav, var otherDuration, var otherLanguage))) {
                 return false;
             }
             return Objects.equals(providerId, otherProviderId) && Objects.equals(baseUrl, otherBaseUrl)
                     && Objects.equals(modelId, otherModelId) && Objects.equals(credential, otherCredential)
-                    && Arrays.equals(wav, otherWav) && Objects.equals(duration, otherDuration);
+                    && Arrays.equals(wav, otherWav) && Objects.equals(duration, otherDuration)
+                    && Objects.equals(language, otherLanguage);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(providerId, baseUrl, modelId, credential, Arrays.hashCode(wav), duration);
+            return Objects.hash(providerId, baseUrl, modelId, credential, Arrays.hashCode(wav), duration,
+                    language);
         }
     }
 
@@ -168,7 +173,7 @@ public final class SpeechProviderClient {
     /**
      * The provider's text.
      *
-     * @param text the transcription text
+     * @param text the transcription text; empty when nothing was heard
      * @since 0.1
      */
     public record Text(String text) implements Result {
@@ -213,7 +218,9 @@ public final class SpeechProviderClient {
     public Result call(ProviderCall call, Collection<Consent> remembered) {
         Objects.requireNonNull(call, "call");
         Objects.requireNonNull(remembered, "remembered");
-        var violation = TranscriptionBounds.violation(call.duration(), call.wav().length);
+        var wav = call.wav();
+        var violation = TranscriptionBounds.violation(call.duration(), wav.length)
+                .or(() -> SpeechLanguage.violation(call.language()));
         if (violation.isPresent()) {
             return new Refused(violation.get().reasonCode(), violation.get().detail());
         }
@@ -222,8 +229,11 @@ public final class SpeechProviderClient {
             return new Refused(TRANSCRIPTION_FAILED, "the provider base URL is not a valid HTTPS base URL");
         }
         if (!consentCovers(call, remembered)) {
-            return new Refused("transcription_not_allowed",
+            return new Refused(TranscriptionBounds.TRANSCRIPTION_NOT_ALLOWED,
                     "the transcribe_provider consent is not remembered for this provider");
+        }
+        if (HeardSpeech.isSilent(wav)) {
+            return new Text("");
         }
         var uri = transcriptionUri(parsed.get());
         var boundary = "pm-mcp-" + UUID.randomUUID().toString().replace("-", "");
@@ -349,7 +359,7 @@ public final class SpeechProviderClient {
             var root = JsonDocument.parse(body.getBytes(StandardCharsets.UTF_8), "speech provider response");
             var text = root.member("text").flatMap(JsonNode::text);
             if (text.isPresent()) {
-                return new Text(text.get());
+                return new Text(HeardSpeech.text(text.get()));
             }
             return new Refused(TRANSCRIPTION_FAILED, "the provider answered no text");
         } catch (ProfileRefusal _) {
@@ -361,6 +371,9 @@ public final class SpeechProviderClient {
         var out = new ByteArrayOutputStream();
         formPart(out, boundary, "model", call.modelId());
         formPart(out, boundary, "response_format", "json");
+        if (call.language() != null) {
+            formPart(out, boundary, "language", call.language());
+        }
         filePart(out, boundary, call.wav());
         out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.US_ASCII));
         return out.toByteArray();

@@ -1,0 +1,16 @@
+speech-sample-en.wav: the fixed sample of the local speech model's check
+
+Content      30 s of recorded English speech, 16 kHz mono 16-bit PCM WAV: seconds 210.1 to 240.1 of the inaugural
+             address of President John F. Kennedy, Washington, D.C., 20 January 1961.
+Words        "To those new states whom we welcome to the ranks of the free, we pledge our word that one form of
+             colonial control shall not have passed away merely to be replaced by a far more iron tyranny. We shall
+             not always expect to find them supporting our view. But we shall always hope to find them strongly
+             supporting their own freedom."
+Source       https://commons.wikimedia.org/wiki/File:JFK_inaugural_address.ogg, taken there from the John F. Kennedy
+             Presidential Library and Museum; the file as fetched on 2026-12-24 has the SHA-256
+             a257580da6eda796ed1c703e545865005753f7cb20cc042e0db3c44de82274fc
+Changed      cut, mixed to one channel and resampled to 16 kHz; nothing else
+Licence      Public domain. The source states {{PD-USGov}}: a work of an officer or employee of the United States
+             Government made as part of that person's official duties, which has no copyright in the United States
+             (17 U.S.C. section 105). No attribution is required.
+SHA-256      3831300bf36f19c2dd5c8971aeea157a5b16c14d4ee4ce06556ca8d49b208544

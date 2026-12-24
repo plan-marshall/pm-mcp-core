@@ -832,16 +832,18 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /**
      * Composes the confinement of a speech job, which is verified against the path and digest of its local model's
      * check: it writes only the system temporary directory and the device nodes, reads its job-private directory and
-     * has no socket on its list (no network).
+     * its model file, wherever the operator keeps it, and has no socket on its list (no network).
      *
-     * @param jobId the id of the speech job
+     * @param jobId     the id of the speech job
+     * @param modelFile the absolute path of the verified model file
      * @return the confinement
      */
-    public JobConfinement forSpeech(JobId jobId) {
+    public JobConfinement forSpeech(JobId jobId, Path modelFile) {
         Objects.requireNonNull(jobId, ARG_JOB_ID);
+        absolute(modelFile, "modelFile");
         var jobPrivate = jobPrivate(jobId);
-        return new JobConfinement(List.of(systemTemp, deviceRoot), List.of(jobPrivate), List.of(),
-                denied(null), false, List.of());
+        return new JobConfinement(List.of(systemTemp, deviceRoot), List.of(jobPrivate, modelFile), List.of(),
+                denied(null), false, List.of(), List.of());
     }
 
     /** Adds a probe's write path unless it equals, contains or lies inside the runtime base directory. */

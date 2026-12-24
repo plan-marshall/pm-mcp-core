@@ -1259,13 +1259,13 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The production caller of `SpeechModelCheck.probe`
 |PLAN-CL-98 deliverable 2(d)
-|The roles check state that reads the `scan_speech_model` consent from the consent gate and calls `SpeechModelCheck.probe(runner, base, program, digest, budget, consent)`; no production code in this repository calls it.
+|The roles check state that reads the `scan_speech_model` consent from the consent gate and calls `SpeechModelCheck.probe` with the program the search found and the model file the operator named; no production code in this repository calls it.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
 |The production caller of `SpeechTranscription.transcribeLocal`
 |PLAN-CL-98 deliverable 2(d)
-|The local transcription route/caller that calls the public `SpeechTranscription.transcribeLocal(model, recording)`, which returns `local_transcription_unavailable` until the launcher supports the required confinement; no production code in this repository calls it.
+|The local transcription route/caller that calls the public `SpeechTranscription.transcribeLocal` with the recording and the request's language, which returns `local_transcription_unavailable` until the launcher supports the required confinement; no production code in this repository calls it.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
@@ -1836,9 +1836,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
-|The real `pm-exec` and `whisper.cpp` runs and the program name
+|The real `pm-exec` run of a speech job
 |PLAN-CL-74 deliverable 4(c) and PLAN-CL-95 deliverable 5(d) (package `transcribe`)
-|The real launcher's speech confinement, the real `whisper.cpp` run with its model (the program name `whisper.cpp` against `whisper-cli` is decided on that run), on an operator host; the local path is proven against a scripted stand-in here.
+|The real launcher's speech confinement around `whisper-cli` with its model, on an operator host; the local path is proven against a scripted stand-in here. The program's name and its call are decided (ADR `runtime-job/038`).
 |the operator (an operator host)
 |none
 
@@ -2108,10 +2108,10 @@ Items only the operator can close, on their own host or in their own accounts.
 |the operator (a host with the harness)
 |none
 
-|The run on a real `whisper.cpp`
-|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
-|The local model is proven against a scripted stand-in program, never a real `whisper.cpp`; the run on a real program with its model is owed on an operator host.
-|the operator (a host with the real `whisper.cpp`)
+|The run on a real `whisper-cli`
+|PLAN-CL-74 deliverable 4(c); PLAN-CL-102 deliverable 2 (the rest of former `PM-WATCH-DISP-91`)
+|The run of the runtime with a real `whisper-cli` and its models: the check on the shipped sample, `english_only` recorded for an English-only model, and a German recording transcribed in German by a multilingual one. The tests here prove the call and the check against a scripted stand-in.
+|the operator (a host with the real `whisper-cli`)
 |none
 |===
 

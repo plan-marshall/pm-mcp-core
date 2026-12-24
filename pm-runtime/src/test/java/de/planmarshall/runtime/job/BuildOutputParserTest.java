@@ -14,6 +14,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -519,16 +520,19 @@ class BuildOutputParserTest {
     }
 
     @Test
-    @DisplayName("a speech job's success marker follows whether its output is blank")
-    void speechJobMarkerFollowsBlankOutput() {
+    @DisplayName("a speech job's exit 0 is its success marker, also with an empty text")
+    void speechJobMarkerIsItsExit() {
         var spoken = uncut(job(JobId.Kind.SPEECH, "speech:transcribe"), words().next() + "\n");
         var silent = uncut(job(JobId.Kind.SPEECH, "speech:transcribe"), " \n");
 
         assertAll(
-                () -> assertTrue(spoken.successMarker(), "Non-blank speech output is the success marker"),
+                () -> assertTrue(spoken.successMarker(), "Speech output is the success marker"),
                 () -> assertEquals(0, spoken.diagnostics(), "Speech output files no diagnostic"),
                 () -> assertFalse(spoken.contradictingEvidence(), "Speech output contradicts nothing"),
-                () -> assertFalse(silent.successMarker(), "Blank speech output is no success marker"));
+                () -> assertTrue(silent.successMarker(), "An empty text is an answer, no failure"),
+                () -> assertEquals(Fate.SUCCEEDED, outcome(silent, 0).fate(), "Exit 0 without a text succeeded"),
+                () -> assertNotEquals(Fate.SUCCEEDED, outcome(spoken, 1).fate(),
+                        "Another exit is no success whatever the text"));
     }
 
     private static Outcome outcome(ParseResult parse, int exitCode) {

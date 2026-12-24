@@ -296,7 +296,6 @@ The shipped `read_only` role `steward` advises the operator on the machine's cho
 === Speech Transcription (`transcribe`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-24[PM-WF-24: Chatting with the Planning Role]_
 
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-91[PM-WATCH-DISP-91], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-92[PM-WATCH-DISP-92]_
 
 Speech transcription (`transcribe`) turns what the operator dictates in the web app into text. It is no role of the role set: it has no artifact, class, harness, or task, the model caller never serves it, it is never qualified, and no harness or model of a planning role transcribes, so a choice made for speech never changes how plans are worked.
 

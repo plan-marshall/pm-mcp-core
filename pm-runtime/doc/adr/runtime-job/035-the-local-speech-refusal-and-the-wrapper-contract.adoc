@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted.
+Accepted. The call of the program, its search and its check are succeeded by
+link:038-the-speech-call-names-its-model-and-the-model-is-verified.adoc[ADR 038].
 
 == Date
 

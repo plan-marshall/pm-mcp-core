@@ -212,11 +212,14 @@
         "local_model": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["path", "sha256", "real_time_factor"],
-          "description": "The checked local whisper.cpp program; recorded by its check.",
+          "required": ["path", "sha256", "model_path", "model_sha256", "english_only", "real_time_factor"],
+          "description": "The checked local program whisper-cli of whisper.cpp with its model file; recorded by its check.",
           "properties": {
             "path": { "type": "string", "minLength": 1, "description": "The absolute path of the program its check recorded." },
             "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 digest of the program its check recorded." },
+            "model_path": { "type": "string", "minLength": 1, "description": "The absolute path of the model file the operator named." },
+            "model_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 digest of the model file its check recorded." },
+            "english_only": { "type": "boolean", "description": "Whether the model knows English only; it then transcribes a request for en alone." },
             "real_time_factor": { "type": "number", "exclusiveMinimum": 0, "description": "The time the check's sample took divided by the sample's length." }
           }
         },
