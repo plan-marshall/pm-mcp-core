@@ -39,7 +39,8 @@ link:https://github.com/plan-marshall/pm-mcp-core/blob/main/pm-core/doc/develope
   `simplify-apply` and `conflict` to `writer`; the chat's `chat-reply` kind (`RoleUse.CHAT_REPLY`) explicitly to
   `read_only`; and every other kind to `read_only`, the class of the planning, review and
   triage kinds and of `vote` and the registry's `decision`. A consultation admits every class
-  but `zero_tool`. A mismatch, or a consulted `zero_tool` role, closes the task with `class_mismatch`.
+  but `zero_tool`. A mismatch, or a consulted `zero_tool` role, closes the task with `class_mismatch`. A `writer`
+  role of a chat's reply is no mismatch: it is narrowed to `read_only` (<<_the_reply_of_a_chat>>).
 . *Qualify*: a lookup by the role's qualification digest. Without a record the task closes with `role_unqualified`; a
   warm artifact that only qualifies fresh runs fresh and the result carries `formDowngraded`. The `judge`, the
   `steward` and the `kit-labeller` skip this step. A task in the machine scope (`QueueTaskRecord.ScopeType.MACHINE`,
@@ -168,17 +169,68 @@ size bound. A record the strict codec refuses counts as no valid record, as it d
 `workflow.chat.ChatRouting` reuses the same resolution: a chat subject's planning role is resolved through the project's
 `RoleResolver` and checked through the `QualificationLookup`; an undefined role disables chat with `role_undefined`, a
 role without a valid qualification record with `role_unqualified`, and a workspace decision the setup's workflow raised
-has no planning role (`no_planning_role`). The task kind `chat-reply` is declared of class `read_only` by
-`RoleUse.classesOf`; the later chat plans build the writer-role narrowing and the chat-skill rule on it (see
-link:workflow-chat.adoc[The Chat Engine Developer Guide]).
+has no planning role (`no_planning_role`). The routing asks the lookup for the form the chat is served in (`warm`,
+and `fresh` for ended work), and it disables a chat with `tool_set_advisory` where the platform confines no job and
+the harness's `read_only` tool set is not enforced (see
+link:workflow-chat.adoc#_the_read_only_contract[The Chat Engine Developer Guide § The Read-Only Contract]).
+
+[#_the_reply_of_a_chat]
+== The Reply of a Chat
+
+The task kind `chat-reply` is declared of class `read_only` by `RoleUse.classesOf`. Two rules hold for it alone
+(Model Work § Composition Check; § The Chat Worker;
+link:../adr/workflow-model/005-a-writer-role-routed-to-a-chat-is-narrowed-and-an-advisory-tool-set-is-refused.adoc[ADR
+workflow-model/005]).
+
+*The class.* `RoleUse.classFor(roleClass)` answers the class a role runs a use with: the role's own class where the
+use admits it; `read_only` for a `writer` role where the use narrows a writer (`RoleUse.narrowsWriter`) and admits
+`read_only`; empty for every other mismatch. `RoleUse.forModelJob` sets `narrowsWriter` for the kind `chat-reply` and
+for no other kind, and a consultation never narrows. `RoleComposition.check` refuses `class_mismatch` only where
+`classFor` is empty, so a unit whose chat routes to a `writer` role composes. `ModelJob.classFor` is the same rule at
+task creation; a job narrows when it carries a chat form. `ModelCaller` closes the task `class_mismatch` where it is
+empty, and otherwise queues it with `ModelQueue.Enqueue.narrowedClass`: `read_only` where the class the task runs
+with is not the role's, `null` where it is. A `zero_tool` role of a chat is refused, and so is a `writer` role on
+another `read_only` kind.
+
+*The form.* `ModelJob.chatForm` is the form a chat's reply is asked in, whatever the form of the role's artifact;
+it is `null` for every other task.
+
+[cols="2,1,3"]
+|===
+|Job |`chatForm` |Qualify
+
+|`ModelJob.forModelJob` with the kind `chat-reply`
+|`warm`
+|the lookup is asked for `warm`; where it answers `fresh` the task is queued fresh and the result carries
+`formDowngraded` (`form_downgraded`)
+
+|`ModelJob.forEndedChat`
+|`fresh`
+|the lookup is asked for `fresh`; this is no downgrade
+
+|every other job
+|`null`
+|the lookup is asked for the form of the role's artifact, as before
+|===
+
+The caller starts no worker for a chat either: the runtime's chat binding serves the turn
+(link:../../../pm-runtime/doc/developer/runtime-worker.adoc#_the_chats_worker[`runtime.worker` § The Chat's Worker]),
+and the launch narrows the class and the tools a second time from its own request
+(link:../../../pm-runtime/doc/developer/runtime-launch.adoc#_the_launch_of_a_chats_worker[`runtime.launch` § The Launch
+of a Chat's Worker]). No class of this repository implements `ModelQueue`; what the queue task records of
+`narrowedClass` is its implementation's.
 
 == Tests
 
 `ModelCallerTest` (the order, the four closure reasons, the form downgrade, the judge, steward and kit-labeller skipping
 Qualify, the scope carried by the job, the machine lookup chosen by the task's own scope, the class mismatch, the
-unavailable role), `MachineQualificationTest` (the artifact set alone, the per-key machine levels, the absent and
+unavailable role, and for the reply of a chat the `writer` role queued narrowed and asked warm, the role that
+qualifies only fresh with `form_downgraded`, ended work asked fresh without a downgrade and the `zero_tool` role
+closed `class_mismatch`), `MachineQualificationTest` (the artifact set alone, the per-key machine levels, the absent and
 unreadable machine configuration, the refused record), `RoleCompositionTest` (`role_undefined`, `class_mismatch`, the
-matched controls of the shipped kinds and a consultation), `CompositionChecksTest` (`PM-WATCH-DISP-67`'s identity table
+matched controls of the shipped kinds and a consultation, the `writer` role of a chat's reply narrowed instead of
+refused, and the refused `zero_tool` role of a chat and `writer` role on a decision), `CompositionChecksTest`
+(`PM-WATCH-DISP-67`'s identity table
 and its matched control, over `ModelIdentity.shared`, beside Rules 13 and 14 through the composer), `RoleGraderTest`
 (the record and its tokens, the consent, the import verdicts, the judge check and its reuse, the scorer independence,
 the requested runs of every role, the checkout, the lost items and the re-grading of only the ungraded ones),
@@ -192,3 +244,4 @@ refuses counted as no valid record beside the record that stays valid).
 * link:../adr/workflow-model/002-the-grading-run-in-workflow-model.adoc[ADR workflow-model/002]
 * link:../adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003]
 * link:../adr/workflow-model/004-qualification-in-the-machine-scope.adoc[ADR workflow-model/004]
+* link:../adr/workflow-model/005-a-writer-role-routed-to-a-chat-is-narrowed-and-an-advisory-tool-set-is-refused.adoc[ADR workflow-model/005]

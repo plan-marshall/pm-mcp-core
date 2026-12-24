@@ -3363,8 +3363,15 @@ chosen pause, the accept that queues a checked revision in `queued_revision`, it
 plan's boundary with the epic told and a decision closed `withdrawn`, and the changed intent as a revision or a
 follow-up; the origin of every change a chat leads to, the chat and the turn on the queue row, the decomposition
 draft row, the review draft item, the register item's `disposition_origin`, the decision line's `after_chat`, the
-re-planning record's `chat` and the manifest entry of a description; the `chat.pmwf` unit text, the routes and
-operator endpoints, the chat skill's
+re-planning record's `chat` and the manifest entry of a description; what a chat knows: one warm generation per
+open chat kept by the runtime's binding, re-primed and released when idle, a fresh worker per turn for ended work and
+for a role in the fresh form, the chat's turn offered on a paused plan and to its chat's generation alone through
+`ChatOfferBinding`, the chat skill required at submit, a `writer` role narrowed to `read_only` and asked in the chat's
+form, the chat refused `tool_set_advisory` without confinement, the launch of a chat's worker with the `read_only`
+class and tools, the chat skill and the core, the pushed core per subject with its transcript window rendered behind
+`ChatCorePort` within the budgets, the context summary derived from the same reading and returned by `chat.open` as
+the fact `context`, and the act a reply names checked at submit and never performed; the `chat.pmwf` unit text, the
+routes and operator endpoints, the wiring of the chat worker and its ports, the chat skill's
 content and the clients' chat views are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`):
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChatOrigin.java[ChatOrigin],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChatOriginJson.java[ChatOriginJson],
@@ -3402,7 +3409,30 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatOpenPri
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatRoutePrimitive.java[ChatRoutePrimitive],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatApplyPrimitive.java[ChatApplyPrimitive],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatEndPrimitive.java[ChatEndPrimitive],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java[RoleUse]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java[RoleUse],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ChatCorePort.java[ChatCorePort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ChatOfferBinding.java[ChatOfferBinding],
+link:../pm-core/src/main/java/de/planmarshall/core/role/RoleValidation.java[RoleValidation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatCore.java[ChatCore],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatCoreReading.java[ChatCoreReading],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/PlanCoreReader.java[PlanCoreReader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/EpicCoreReader.java[EpicCoreReader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/DecisionCoreReader.java[DecisionCoreReader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/EntryCoreReader.java[EntryCoreReader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatContextSummary.java[ChatContextSummary],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatActReference.java[ChatActReference],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelJob.java[ModelJob],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelCaller.java[ModelCaller],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelQueue.java[ModelQueue],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleComposition.java[RoleComposition],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ChatWorkerBinding.java[ChatWorkerBinding],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java[WorkerSupervisor],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerRecycling.java[WorkerRecycling],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/ChatLaunch.java[ChatLaunch],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchRequest.java[LaunchRequest],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java[LaunchComposer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/PromptComposer.java[PromptComposer]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/id/ChatIdTest.java[ChatIdTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ChatRecordStoreTest.java[ChatRecordStoreTest],
@@ -3429,7 +3459,15 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ReplanRecordTest.java[R
 link:../pm-core/src/test/java/de/planmarshall/core/store/SourceManifestCodecTest.java[SourceManifestCodecTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatCoreTest.java[ChatCoreTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatContextSummaryTest.java[ChatContextSummaryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatActReferenceTest.java[ChatActReferenceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolChatTest.java[TaskProtocolChatTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/model/ModelCallerTest.java[ModelCallerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/model/RoleCompositionTest.java[RoleCompositionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ChatWorkerBindingTest.java[ChatWorkerBindingTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchComposerTest.java[LaunchComposerTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-chat.adoc[The Chat Engine Developer Guide],
 link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide],
@@ -3448,7 +3486,21 @@ link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-a
 link:../pm-core/doc/adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126],
 link:../pm-core/doc/adr/core-store/127-the-transcript-location-reuses-the-chat-record-mapping.adoc[ADR core-store/127],
 link:../pm-core/doc/developer/core-store.adoc#_the_chat_origin[§ The Chat Origin],
-link:../pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc[ADR core-store/157]
+link:../pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc[ADR core-store/157],
+link:../pm-workflow/doc/developer/workflow-chat.adoc#_what_a_chat_knows[The Chat Engine Developer Guide § What a Chat Knows],
+link:../pm-workflow/doc/developer/workflow-chat.adoc#_the_act_a_reply_names[§ The Act a Reply Names],
+link:../pm-workflow/doc/developer/workflow-task.adoc#_a_chats_turn[Task Protocol Developer Guide § A Chat's Turn],
+link:../pm-workflow/doc/developer/workflow-model.adoc#_the_reply_of_a_chat[The One Model Caller Developer Guide § The Reply of a Chat],
+link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_chat_primitives[Workflow Primitives Developer Guide § The Chat Primitives and the Fact `context`],
+link:../pm-core/doc/developer/core-spi.adoc#_the_chat_ports[`core.spi` Developer Guide § The Chat Ports],
+link:../pm-runtime/doc/developer/runtime-worker.adoc#_the_chats_worker[Worker Supervision Developer Guide § The Chat's Worker],
+link:../pm-runtime/doc/developer/runtime-launch.adoc#_the_launch_of_a_chats_worker[Worker Launch Developer Guide § The Launch of a Chat's Worker],
+link:../pm-workflow/doc/adr/workflow-chat/007-the-pushed-core-is-rendered-behind-a-port-and-its-summary-is-derived-on-read.adoc[ADR workflow-chat/007],
+link:../pm-workflow/doc/adr/workflow-chat/008-a-reply-names-an-act-as-a-reference-and-performs-none.adoc[ADR workflow-chat/008],
+link:../pm-workflow/doc/adr/workflow-task/011-a-chats-turn-is-bound-to-its-chats-generation-by-a-port.adoc[ADR workflow-task/011],
+link:../pm-workflow/doc/adr/workflow-model/005-a-writer-role-routed-to-a-chat-is-narrowed-and-an-advisory-tool-set-is-refused.adoc[ADR workflow-model/005],
+link:../pm-runtime/doc/adr/runtime-worker/041-a-chat-has-one-generation-of-its-own-kept-by-a-binding.adoc[ADR runtime-worker/041],
+link:../pm-runtime/doc/adr/runtime-launch/018-a-chats-worker-launches-read-only-and-primed-with-its-subjects-core.adoc[ADR runtime-launch/018]
 
 Implementation (speech transcription, Model Work § Speech Transcription (`transcribe`): the role's machine value
 `transcribe` with its allowed methods, local model and provider; `TranscribeMethods` narrowing the machine's methods

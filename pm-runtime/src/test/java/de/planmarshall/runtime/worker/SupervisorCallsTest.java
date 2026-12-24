@@ -854,7 +854,7 @@ class SupervisorCallsTest {
         var otherPlan = RuntimeGenerators.planIds().next();
         var requests = List.of(fixture.freshRequest(role), new WorkerStartRequest(role,
                 LaunchRequest.WorkdirKind.PLAN_WORKTREE, otherPlan, fixture.workdir, fixture.envelope(), false,
-                List.of(), List.of(), "", null));
+                List.of(), List.of(), "", null, null));
         var outcomes = supervisor.start(requests);
 
         calls.planPaused(fixture.plan);

@@ -44,6 +44,12 @@ public final class PromptComposer {
     /** The writing skill a task that writes free text requires. */
     public static final String WRITING = "skill://pm/writing/SKILL.md";
 
+    /** The chat skill, which every launch of a chat's worker delivers (Model Work § The Chat Skill). */
+    public static final String CHAT = "skill://pm/chat/SKILL.md";
+
+    /** The heading of the pushed core of a chat's subject in the launch prompt. */
+    public static final String CHAT_CORE_HEADING = "## Chat context";
+
     /**
      * @param request what to compose
      * @return the composed prompt
@@ -73,6 +79,12 @@ public final class PromptComposer {
         appendLaunchSkills(perLaunch, request, delivered);
         if (request.fresh() && request.envelope() != null) {
             perLaunch.append(request.envelope().render());
+        }
+        if (request.chatCore() != null) {
+            if (delivered.stream().noneMatch(skill -> CHAT.equals(skill.uri()))) {
+                appendSkill(perLaunch, resolve(request, CHAT), delivered);
+            }
+            perLaunch.append(CHAT_CORE_HEADING).append("\n\n").append(request.chatCore().strip()).append('\n');
         }
         text.append(perLaunch);
         return LaunchPrompt.builder()
@@ -154,12 +166,15 @@ public final class PromptComposer {
      * @param domainSkills     the project's domain skills, in delivery order
      * @param envelope         the contract envelope of a fresh worker; {@code null} for a warm worker
      * @param inBandBoundChars the in-band bound; {@code 0} for no bound
+     * @param chatCore         the pushed core of a chat's subject with its transcript window, for a chat's worker,
+     *                         warm or fresh; {@code null} for every other launch
      * @since 0.1
      */
     @Builder
     public record PromptRequest(String shimParagraph, boolean zeroTool, String zeroToolPrompt, SkillSource skills,
     List<RoleSkill> roleSkills, boolean fresh, boolean writesFreeText, List<String> stateSkills,
-    List<String> domainSkills, @Nullable ContractEnvelope envelope, int inBandBoundChars) {
+    List<String> domainSkills, @Nullable ContractEnvelope envelope, int inBandBoundChars,
+    @Nullable String chatCore) {
 
         /** Copies the lists and refuses a missing source. */
         public PromptRequest {

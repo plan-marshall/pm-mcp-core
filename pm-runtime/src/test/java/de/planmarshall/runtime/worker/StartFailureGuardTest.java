@@ -333,7 +333,7 @@ class StartFailureGuardTest {
         return new WorkerGeneration(generationId, role, harness, model, RoleForm.FRESH,
                 LaunchRequest.WorkdirKind.JOB_PRIVATE, null, Path.of("work"), "sha256:" + digest, NOW,
                 JobId.random(JobId.Kind.LLM), new ModelSlots.Lease(generationId, role), lifecycle, null,
-                List.of(), 0L, ContextTokens.NOT_MEASURED, null);
+                List.of(), 0L, ContextTokens.NOT_MEASURED, null, null);
     }
 
     private InstantSource clock() {

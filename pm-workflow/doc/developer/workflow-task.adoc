@@ -90,7 +90,7 @@ the acts that clear it are the hold's, both `PLAN-CL-17`'s (link:../adr/workflow
   another lease is offered no second task. Otherwise the first queued task of the role is offered: consultation tasks
   first, then work tasks in creation order; a task of a paused plan, a task of a scope under an integrity hold, a second
   writer task of a plan whose writer is leased, a task whose consultation is not yet delivered, and every task of an
-  outdated generation are skipped.
+  outdated generation are skipped. A chat's turn follows its own rules (<<_a_chats_turn>>).
 * `acknowledge`: `offered` → `executing`, with the instant on the lease and the attempt.
 * `submit`: callers pass the complete required-skill list through `submit(TaskCall, List<RoleSkill>, Instant)`; the
   form without the list is for a task that requires no skill. The protocol checks that every supplied skill was
@@ -114,7 +114,7 @@ the acts that clear it are the hold's, both `PLAN-CL-17`'s (link:../adr/workflow
   task's own yield (`yield:envelope-M`) belongs to the envelope execution and not to this package.
 * `agentStarted`: the `agent_started` signal, always `restart`, plus its `security` audit record.
 * `pausePlan`: ends every open attempt of the plan with `end: paused` without spending a re-offer and queues the task
-  again.
+  again; a leased `chat-reply` task is left as it is (<<_a_chats_turn>>).
 * `fence`: persists the fence, releases the generation's lease, queues its task again with `end: restart` and forgets
   the generation's skill record.
 * `deliverSkills`: records what the generation received and answers what must travel in-band.
@@ -142,6 +142,47 @@ the `activity.changed` event and the operator endpoints belong to the assembly. 
 recorded in
 link:../adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task 007].
 
+[#_a_chats_turn]
+== A Chat's Turn
+
+A chat's turn is the task of the state `chat.reply` (`TaskProtocol.CHAT_REPLY_STATE`); `TaskProtocol.isChatReply(task)`
+tells it by its state id. Four rules of the protocol hold for it alone (Model Work § Offer; § The Chat Worker; § The
+Chat Skill; State Catalogue § What a Chat Knows):
+
+* *Offered on a paused plan.* Where chats are bound (`ChatOfferBinding.bindsChats()`), the pause filter of `wait`
+  skips every task of a paused plan except a `chat-reply` task, since a reply changes nothing; with
+  `ChatOfferBinding.NONE` the pause holds it like the plan's other work, because a role worker a pause ends would
+  serve it. `pausePlan` leaves a leased `chat-reply` task as it is: its attempt is not ended
+  `paused`, and it keeps its lease and its continuation.
+* *Offered to its chat's generation alone.* The protocol asks the port `core.spi.ChatOfferBinding`
+  (link:../../../pm-core/doc/developer/core-spi.adoc#_the_chat_ports[`core.spi` § The Chat Ports];
+  link:../adr/workflow-task/011-a-chats-turn-is-bound-to-its-chats-generation-by-a-port.adoc[ADR 011]). While
+  `generationOf(queueTaskId)` answers a live generation, the task is offered to that generation and to no other worker
+  of the role. While it answers none, the task is offered to no worker and waits for its chat's generation: a worker
+  of the role that is not the chat's would answer with another task's context and, for a `writer` role, with its write
+  tools. Only where no chat is bound at all (`bindsChats()` is `false`, the default `ChatOfferBinding.NONE`) is the
+  task a task of its role.
+* *A chat generation takes no other task.* A caller for which `isChatGeneration(generationId)` is `true` is offered a
+  `chat-reply` task bound to it and nothing else.
+* *The chat skill is required.* `submit(TaskCall, List<RoleSkill>, Instant)` refuses a `chat-reply` task whose
+  required list does not hold `skill://pm/chat/SKILL.md` (`TaskProtocol.CHAT_SKILL`) with `skills_not_loaded`, naming
+  that URI, before it asks what was delivered; the task stays executing. With the skill in the list the usual check
+  holds: a skill that was not delivered to the generation refuses the submit the same way.
+
+A chat never waits behind the plan's writer, and that needs no rule of its own: the one-writer filter of `wait` holds
+back a task whose record carries the class `writer` only, and a chat's reply is queued for the class `read_only`, also
+where its routed role is a `writer` (link:workflow-model.adoc#_the_reply_of_a_chat[`workflow.model` § The Reply of a
+Chat]).
+
+The binding is set with `TaskProtocol.builder(...).chatBinding(binding)`. The default `ChatOfferBinding.NONE` binds
+nothing: every `chat-reply` task is then offered as a task of its role. The runtime's `ChatWorkerBinding` implements
+the port (link:../../../pm-runtime/doc/developer/runtime-worker.adoc#_the_chats_worker[`runtime.worker` § The Chat's
+Worker]); the assembly hands it to the builder (link:../../../doc/plans/owed-outside.adoc[Owed outside this
+repository]). `TaskProtocolChatTest` covers the offer on a paused plan beside the plan's other task, the pause that
+leaves the leased reply, the offer to the bound generation only, the chat generation that takes no other task and the
+role's worker that takes the turn without a live generation, the reply that does not wait behind the leased writer,
+and the submit without the chat skill; the binding is an EasyMock mock.
+
 == How to use and extend it
 
 Build the protocol over the queue with `TaskProtocol.builder(queue, locks)` and the ports the caller has. The pause
@@ -167,6 +208,9 @@ not own.
 * A pause spends no re-offer and is queued at once; the offer waits only for the plan to be started. A paused plan
   (`StoredPlanPause` reads `paused`) takes no offer; a pausing plan still runs to its point and its tasks stay
   offerable.
+* A `chat-reply` task is the exception to the pause: it is offered on a paused plan and a pause leaves its lease. It is
+  offered to the generation bound to it alone and waits while none is, a chat generation takes no other task, and its
+  submit is refused `skills_not_loaded` without the chat skill in the required list.
 * A scope under an integrity hold (`StoredScopeIntegrityHold` reads `integrity_breach`) takes no offer and serves no
   call: every call of its tasks is refused `integrity_held` after the fence and before the lease and every link check,
   and a refused call writes nothing. The hold outlasts a restart, because the condition is the status document's.

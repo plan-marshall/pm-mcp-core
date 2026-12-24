@@ -15,12 +15,20 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -38,6 +46,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.role.HarnessProfile.ToolSet;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
@@ -46,6 +55,8 @@ import de.planmarshall.core.spi.PrimitiveRegistry;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatRecordStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.chat.ChatCore;
+import de.planmarshall.workflow.chat.ChatCoreFixtures;
 import de.planmarshall.workflow.chat.ChatFixtures;
 import de.planmarshall.workflow.chat.ChatRouting;
 import de.planmarshall.workflow.chat.ChatSubject;
@@ -62,18 +73,26 @@ class ChatPrimitivesTest {
     private static final String REPLAN = ChatFixtures.REPLAN;
 
     @TempDir
-    Path root;
+    Path base;
 
+    private Path root;
     private String planId;
     private ChatRecordStore store;
     private ChatSubject subject;
+    private ChatCoreFixtures fixtures;
+    private Instant at;
+    private ChatCore core;
 
     @BeforeEach
     void setUp() throws Exception {
+        at = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+        fixtures = new ChatCoreFixtures(base, at);
+        root = fixtures.project().root();
         planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
         Files.createDirectories(root.resolve("plans").resolve(planId));
         store = new ChatRecordStore(root);
         subject = new ChatSubject.Plan(planId);
+        core = fixtures.core(Clock.fixed(at, ZoneOffset.UTC));
     }
 
     @Test
@@ -82,7 +101,7 @@ class ChatPrimitivesTest {
         ChatApplyPrimitive.ApplyPort port = createMock(ChatApplyPrimitive.ApplyPort.class);
         replay(port);
         var registry = new PrimitiveRegistry(List.of(
-                new ChatOpenPrimitive(routing(RoleForm.FRESH), store),
+                new ChatOpenPrimitive(routing(RoleForm.FRESH), store, core),
                 new ChatRoutePrimitive(),
                 new ChatApplyPrimitive(port),
                 new ChatEndPrimitive(store),
@@ -106,9 +125,9 @@ class ChatPrimitivesTest {
     @Test
     @DisplayName("chat.open produces opened with a minted chat and refused with its reason")
     void openProducesBothOutcomes() {
-        var qualified = new ChatOpenPrimitive(routing(RoleForm.FRESH), store);
+        var qualified = new ChatOpenPrimitive(routing(RoleForm.FRESH), store, core);
         var opened = qualified.execute(null, new ChatOpenPrimitive.Params(subject));
-        var refused = new ChatOpenPrimitive(routing(null), store)
+        var refused = new ChatOpenPrimitive(routing(null), store, core)
                 .execute(null, new ChatOpenPrimitive.Params(subject));
         var stored = store.current(subject.recordSubject(), subject.recordScope());
 
@@ -124,6 +143,46 @@ class ChatPrimitivesTest {
                         "an unqualified route should refuse the chat"),
                 () -> assertEquals("role_unqualified", refused.updatedFacts().get("reason"),
                         "the refusal should carry the disabled reason code"));
+    }
+
+    @Test
+    @DisplayName("chat.open returns the context fact from the store and writes the chat record alone")
+    void openReturnsTheContextAndWritesTheRecordAlone() throws Exception {
+        var tasks = Generators.integers(1, 5).next();
+        var stored = new ChatSubject.Plan(fixtures.plan(Generators.letterStrings(20, 40).next(), tasks));
+        var before = files();
+
+        var opened = new ChatOpenPrimitive(routing(RoleForm.FRESH), store, core)
+                .execute(null, new ChatOpenPrimitive.Params(stored));
+
+        var written = files();
+        written.removeAll(before);
+        var chatDirectory = store.chatDirectory(stored.recordSubject(), stored.recordScope());
+        var context = assertInstanceOf(Map.class, opened.updatedFacts().get(ChatOpenPrimitive.CONTEXT_FACT),
+                "the opened result should carry the context");
+        var knows = assertInstanceOf(List.class, context.get("knows"), "the context should list what is known");
+        assertAll(
+                () -> assertEquals("context", ChatOpenPrimitive.CONTEXT_FACT,
+                        "the fact name is the specification's"),
+                () -> assertEquals(Set.of("knows", "as_of"), context.keySet(),
+                        "the context should hold knows and as_of"),
+                () -> assertEquals(at.toString(), context.get("as_of"), "as_of should be the clock's instant"),
+                () -> assertTrue(knows.contains(Map.of("key", "chat.knows.tasks", "args",
+                        Map.of("count", Integer.toString(tasks)))), "the context should count the tasks"),
+                () -> assertTrue(written.contains(store.recordPath(stored.recordSubject(), stored.recordScope())),
+                        "the chat record should be written"),
+                () -> assertTrue(written.stream().allMatch(file -> file.startsWith(chatDirectory)),
+                        "nothing outside the chat directory is written"));
+    }
+
+    @Test
+    @DisplayName("chat.open refused carries no context")
+    void refusedOpenCarriesNoContext() {
+        var refused = new ChatOpenPrimitive(routing(null), store, core)
+                .execute(null, new ChatOpenPrimitive.Params(subject));
+
+        assertFalse(refused.updatedFacts().containsKey(ChatOpenPrimitive.CONTEXT_FACT),
+                "a refused chat should carry no context");
     }
 
     @Test
@@ -198,6 +257,12 @@ class ChatPrimitivesTest {
                         ChatApplyPrimitive.Outcome.REFUSED));
     }
 
+    private Set<Path> files() throws IOException {
+        try (var paths = Files.walk(base)) {
+            return paths.filter(Files::isRegularFile).collect(Collectors.toCollection(HashSet::new));
+        }
+    }
+
     private static Set<String> wireNames(PrimitiveRegistry registry, String id) {
         var primitive = registry.find(id).orElseThrow();
         return Arrays.stream(primitive.outcomeType().getEnumConstants())
@@ -210,9 +275,12 @@ class ChatPrimitivesTest {
         RoleResolver resolver = createMock(RoleResolver.class);
         expect(resolver.resolve(REPLAN)).andReturn(new RoleResolution.Defined(role));
         QualificationLookup lookup = createMock(QualificationLookup.class);
-        expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), role.form()))
+        expect(lookup.qualifiedForm(REPLAN, role.qualificationDigest(), RoleForm.WARM))
                 .andReturn(Optional.ofNullable(qualification));
-        replay(resolver, lookup);
-        return new ChatRouting(resolver, lookup);
+        ChatRouting.ReadOnlyContract contract = createMock(ChatRouting.ReadOnlyContract.class);
+        expect(contract.confines()).andReturn(true).anyTimes();
+        expect(contract.readOnlyToolSet(role.harness())).andReturn(Optional.of(ToolSet.ENFORCED)).anyTimes();
+        replay(resolver, lookup, contract);
+        return new ChatRouting(resolver, lookup, contract);
     }
 }

@@ -261,6 +261,7 @@ final class LaunchFixtures {
         skills.put(PromptComposer.CORE, "Core conduct: act deliberately.");
         skills.put(PromptComposer.TASK_PROTOCOL, "Task protocol: pm_wait, pm_state, pm_do.");
         skills.put(PromptComposer.WRITING, "Writing: use the project's model language.");
+        skills.put(PromptComposer.CHAT, "Chat: answer the operator; name an act, never perform one.");
         skills.put(ROLE_SKILL, "Role implementer: implement production code.");
         skills.put("skill://pm/state/outline/SKILL.md", "Outline state.");
         skills.put("skill://pm/ext/domain-java/SKILL.md", "Java domain.");

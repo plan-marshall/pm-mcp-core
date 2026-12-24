@@ -51,7 +51,7 @@ public final class RoleComposition {
                         undefined.detail());
             }
             var role = ((RoleResolution.Defined) resolution).role();
-            if (!use.acceptedClasses().contains(role.roleClass())) {
+            if (use.classFor(role.roleClass()).isEmpty()) {
                 throw CompositionRefusal.classMismatch(use.role(), use.stateId(), role.roleClass(),
                         use.acceptedClasses());
             }

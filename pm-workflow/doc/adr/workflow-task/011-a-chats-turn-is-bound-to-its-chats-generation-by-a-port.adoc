@@ -1,0 +1,60 @@
+= ADR workflow-task 011: A Chat's Turn Is Bound to Its Chat's Generation by a Port
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The turns of an open chat are one conversation, served by one warm generation bound to the chat (Model Work § The
+Chat Worker; § Offer). The task protocol offered a `chat-reply` task like every task of its role: the first waiting
+worker of the role took it, a paused plan offered none, and a pause at once ended its attempt. Which generation
+serves which chat is known to the runtime's `ChatWorkerBinding`; `pm-workflow` may not depend on `pm-runtime`.
+
+== Decision
+
+* The protocol asks the port `core.spi.ChatOfferBinding`: `generationOf(queueTaskId)` for the live generation of a
+  `chat-reply` task's chat, `isChatGeneration(generationId)` for whether the caller is a chat's generation, and
+  `bindsChats()` for whether chats are bound at all. The runtime's binding implements it; the builder's default
+  `ChatOfferBinding.NONE` binds nothing.
+* In the offer of `wait`, a `chat-reply` task with a live generation goes to that generation alone. Without one it
+  is offered to no worker and waits for its chat's generation: a worker of the role would answer it with another
+  task's context and, for a `writer` role, with write tools, which the read-only contract of a chat forbids. Only
+  under `ChatOfferBinding.NONE` is it a task of its role. A chat generation is offered nothing but a task bound to
+  it.
+* A `chat-reply` task is told by its state id `chat.reply`. It is not held back by its plan's pause, and `pausePlan`
+  leaves its lease and its attempt.
+* The submit of a `chat-reply` task is refused `skills_not_loaded`, naming `skill://pm/chat/SKILL.md`, unless the
+  required list holds that skill.
+* No rule is added for the plan's writer: the one-writer filter holds back tasks of class `writer`, and a chat's
+  reply is queued `read_only`.
+
+== Alternatives Considered
+
+* *Record the bound generation on the queue task.* Rejected: the generation changes with every re-prime, so the
+  record would be rewritten by the runtime for a fact the protocol only reads; the binding already holds it.
+* *A role or a queue of its own per chat.* Rejected: the routed role, its configuration and its qualification are the
+  subject's planning role; a second role would need its own.
+* *Let the runtime filter the offers after the protocol chose.* Rejected: the protocol leases in the transaction that
+  chooses, so a filtered offer would be a lease to take back.
+* *Add the chat skill inside the protocol.* Rejected: the required list is the caller's, composed with the role's
+  skills; the protocol refuses a list without it, so a caller that forgets it fails closed.
+
+== Consequences
+
+* The port is asked inside the queue transaction, like `PlanPause`: an implementation answers from memory and takes
+  no lock.
+* With `NONE` a chat's turn is a task of its role, served by any worker of it. The warm binding exists only where the
+  assembly hands the runtime's binding to the builder.
+* A turn whose generation the binding has not started yet stays queued until its chat's generation starts; no role
+  worker takes it. The binding's contract is that its caller serves a turn before the turn's task is offered (ADR
+  `runtime-worker/041`).
+* Where chats are bound, a `chat-reply` task of a paused plan is offered and survives a pause at once; what the reply
+  proposes still waits for the plan's start. With `NONE` the pause holds it like the plan's other work: the exemption
+  rests on the same basis as the runtime's, a generation that is the chat's, and not on the task's state id alone.

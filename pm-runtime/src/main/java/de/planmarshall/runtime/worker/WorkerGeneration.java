@@ -17,6 +17,7 @@ import lombok.Builder;
 import lombok.With;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.WorkerState;
@@ -49,6 +50,8 @@ import de.planmarshall.runtime.launch.LaunchRequest;
  * @param idleWakeups         the consecutive bounded waits that ended without a task
  * @param contextTokens       the context size of the last turn, or explicitly unmeasured
  * @param worktreeMark        the working directory's state at the latest close; {@code null} before any close
+ * @param chat                the chat the generation is bound to and whose turns alone it takes; {@code null} for
+ *                            every other generation
  * @since 0.1
  */
 @With
@@ -57,7 +60,7 @@ public record WorkerGeneration(String generationId, String role, String harness,
 LaunchRequest.WorkdirKind workdirKind, @Nullable String planId, Path workdir, String configurationDigest,
 Instant startedAt, JobId jobId, ModelSlots.Lease slot, WorkerLifecycle lifecycle, @Nullable String leasedTask,
 List<String> servedTasks, long idleWakeups, WorkerState.ContextTokens contextTokens,
-WorkerState.@Nullable WorktreeMark worktreeMark) {
+WorkerState.@Nullable WorktreeMark worktreeMark, @Nullable ChatId chat) {
 
     /**
      * @throws NullPointerException     if a required component is {@code null}

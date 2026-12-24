@@ -358,13 +358,13 @@ final class SupervisorTestFixture {
     WorkerStartRequest freshRequest(EffectiveRole role) {
         return new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE,
                 plan, workdir, envelope(), false, List.of(STATE_SKILL), List.of(DOMAIN_SKILL), "",
-                null);
+                null, null);
     }
 
     /** @return a warm start request in the given plan worktree */
     WorkerStartRequest warmRequest(EffectiveRole role, Path directory) {
         return new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE,
-                plan, directory, null, false, List.of(), List.of(), "", null);
+                plan, directory, null, false, List.of(), List.of(), "", null, null);
     }
 
     /** @return a supervisor over the fixture environment with an open guard and gate */
@@ -407,6 +407,7 @@ final class SupervisorTestFixture {
         skills.put(ROLE_SKILL, "Role implementer: implement production code.");
         skills.put(STATE_SKILL, "Outline state.");
         skills.put(DOMAIN_SKILL, "Java domain.");
+        skills.put(PromptComposer.CHAT, "Chat: answer the operator, change nothing.");
         var resolved = new LinkedHashMap<String, ResolvedSkill>();
         skills.forEach((uri, text) -> resolved.put(uri, ResolvedSkill.of(uri, text)));
         return uri -> Optional.ofNullable(resolved.get(uri));

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.WorkerState;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -63,10 +64,11 @@ class WorkerGenerationRecordsTest {
         var contextTokens = WorkerState.ContextTokens.NOT_MEASURED;
         var worktreeMark = new WorkerState.WorktreeMark(RuntimeGenerators.sha256Digests().next(),
                 List.of(Generators.letterStrings(1, 20).next()), startedAt);
+        var chat = CoreGenerators.chatIds().next();
 
         var constructed = new WorkerGeneration(generationId, role, harness, model, form, workdirKind, planId, workdir,
                 configurationDigest, startedAt, jobId, slot, lifecycle, leasedTask, servedTasks, idleWakeups,
-                contextTokens, worktreeMark);
+                contextTokens, worktreeMark, chat);
         var built = WorkerGeneration.builder()
                 .generationId(generationId)
                 .role(role)
@@ -86,11 +88,12 @@ class WorkerGenerationRecordsTest {
                 .idleWakeups(idleWakeups)
                 .contextTokens(contextTokens)
                 .worktreeMark(worktreeMark)
+                .chat(chat)
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same worker generation");
         var components = WorkerGeneration.class.getRecordComponents();
-        assertEquals(18, components.length, "the generation holds eighteen components");
+        assertEquals(19, components.length, "the generation holds nineteen components");
         for (var component : components) {
             assertEquals(component.getAccessor().invoke(constructed), component.getAccessor().invoke(built),
                     "the builder wires every component of the record");

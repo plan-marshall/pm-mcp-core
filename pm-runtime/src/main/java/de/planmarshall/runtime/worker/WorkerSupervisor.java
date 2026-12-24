@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -89,6 +90,7 @@ public final class WorkerSupervisor implements GradingWorkers {
     private static final String RUN = "run";
 
     private final SupervisorEnvironment environment;
+    private final ModelSlots chatSlots;
     private final Object startLock = new Object();
     private final Map<String, WorkerGeneration> generations = new LinkedHashMap<>();
     private final Map<String, WorkerEgressProxy> egressProxies = new ConcurrentHashMap<>();
@@ -102,6 +104,18 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @throws NullPointerException if the environment is {@code null}
      */
     public WorkerSupervisor(SupervisorEnvironment environment) {
+        this(environment, Objects.requireNonNull(environment, "environment").slots());
+    }
+
+    /**
+     * @param environment the collaborators of the supervisor
+     * @param chatSlots   the model slots a chat's worker claims its own slot from: a {@code read_only} claim that
+     *                    names no plan, so it never waits behind the plan's writer and a paused plan's chat still
+     *                    gets one. A lease of it is released through the environment's slots, by its generation
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public WorkerSupervisor(SupervisorEnvironment environment, ModelSlots chatSlots) {
+        this.chatSlots = Objects.requireNonNull(chatSlots, "chatSlots");
         this.environment = Objects.requireNonNull(environment, "environment");
     }
 
@@ -216,7 +230,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                         return declineAll(requests, WorkerStartRefusal.HARNESS_INELIGIBLE);
                     }
                 }
-                for (var request : admitted(role, requests, endedGenerationIds)) {
+                for (var request : startable(role, requests, endedGenerationIds)) {
                     outcomes.add(startOne(request));
                     if (environment.startGuard().holds(roleName, harness)) {
                         // the guard filled mid-batch: the remaining requests are not attempted and count nothing
@@ -404,9 +418,10 @@ public final class WorkerSupervisor implements GradingWorkers {
                 // the drain began before this request of the batch: it claims no slot, verifies, composes and counts
                 return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
             }
-            var slot = environment.slots().claim(generationId, role.artifact().name());
+            var slots = request.chat() == null ? environment.slots() : chatSlots;
+            var slot = slots.claim(generationId, role.artifact().name());
             if (slot.isEmpty()) {
-                environment.slots().withdraw(generationId);
+                slots.withdraw(generationId);
                 return new StartOutcome.Declined(WorkerStartRefusal.NO_MODEL_SLOT, null);
             }
             lease = slot.get();
@@ -591,7 +606,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .role(role.artifact().name())
                 .harness(role.harness())
                 .model(launch.model())
-                .form(role.form())
+                .form(request.form())
                 .workdirKind(request.workdirKind())
                 .planId(request.planId())
                 .workdir(launch.workingDirectory())
@@ -605,6 +620,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .idleWakeups(0L)
                 .contextTokens(WorkerState.ContextTokens.NOT_MEASURED)
                 .worktreeMark(null)
+                .chat(request.chat() == null ? null : request.chat().chat().chatId())
                 .build();
         generations.put(generation.generationId(), generation);
         return generation;
@@ -666,7 +682,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .relaySocket(environment.relaySocket())
                 .shimParagraph(environment.shimParagraph())
                 .skills(environment.skills())
-                .fresh(role.form() == RoleForm.FRESH)
+                .fresh(request.form() == RoleForm.FRESH)
+                .chat(request.chat())
                 .writesFreeText(request.writesFreeText())
                 .stateSkills(request.stateSkills())
                 .domainSkills(request.domainSkills())
@@ -707,6 +724,32 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
+     * @return the requests of the batch that are started, in the order of the batch: a chat's worker is one of its
+     *         chat and not one of the role's count, so every chat request is started (its binding asks for one per
+     *         chat); every other request passes the role's admission
+     */
+    private List<WorkerStartRequest> startable(EffectiveRole role, List<WorkerStartRequest> requests,
+            Collection<String> endedGenerationIds) {
+        var others = requests.stream().filter(request -> request.chat() == null).toList();
+        if (others.size() == requests.size()) {
+            return admitted(role, others, endedGenerationIds);
+        }
+        // the admitted requests are a subsequence of the others: each is taken once, at its place in the batch, so
+        // a request the batch holds twice is not started for both places when one was admitted
+        var admittedOthers = new ArrayDeque<>(others.isEmpty() ? List.<WorkerStartRequest>of()
+                : admitted(role, others, endedGenerationIds));
+        var started = new ArrayList<WorkerStartRequest>();
+        for (var request : requests) {
+            if (request.chat() != null) {
+                started.add(request);
+            } else if (admittedOthers.peekFirst() == request) {
+                started.add(admittedOthers.pollFirst());
+            }
+        }
+        return started;
+    }
+
+    /**
      * @param endedGenerationIds the generations the caller already asked to end
      * @return the generations of the role's form that have not reached a terminal lifecycle state and that the caller did
      *         not ask to end
@@ -715,6 +758,7 @@ public final class WorkerSupervisor implements GradingWorkers {
         return generations.values().stream()
                 .filter(generation -> generation.role().equals(role.artifact().name()))
                 .filter(generation -> generation.form() == role.form())
+                .filter(generation -> generation.chat() == null)
                 .filter(generation -> !generation.lifecycle().terminal())
                 .filter(generation -> !endedGenerationIds.contains(generation.generationId()))
                 .toList();

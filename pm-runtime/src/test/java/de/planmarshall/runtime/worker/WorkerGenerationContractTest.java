@@ -91,7 +91,7 @@ class WorkerGenerationContractTest implements ShouldHandleObjectContracts<Worker
         var other = new WorkerGeneration(otherId, role, harness, model,
                 RoleForm.FRESH, LaunchRequest.WorkdirKind.JOB_PRIVATE, null, workdir, digest, STARTED_AT,
                 JobId.random(JobId.Kind.LLM), new ModelSlots.Lease(otherId, role), WorkerLifecycle.STARTING, null,
-                List.of(), 0L, ContextTokens.NOT_MEASURED, null);
+                List.of(), 0L, ContextTokens.NOT_MEASURED, null, null);
 
         assertNotEquals(getUnderTest(), other, "a different id is a different generation");
     }
@@ -109,6 +109,6 @@ class WorkerGenerationContractTest implements ShouldHandleObjectContracts<Worker
         return new WorkerGeneration(generationId, role, harness, model, RoleForm.FRESH,
                 LaunchRequest.WorkdirKind.JOB_PRIVATE, null, workdir, digest, STARTED_AT,
                 JobId.random(JobId.Kind.LLM), new ModelSlots.Lease(generationId, role), lifecycle, leasedTask,
-                servedTasks, idleWakeups, ContextTokens.NOT_MEASURED, null);
+                servedTasks, idleWakeups, ContextTokens.NOT_MEASURED, null, null);
     }
 }

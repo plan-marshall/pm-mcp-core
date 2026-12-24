@@ -16,14 +16,16 @@ import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.core.store.ChatRecordStore;
+import de.planmarshall.workflow.chat.ChatCore;
 import de.planmarshall.workflow.chat.ChatRouting;
 import de.planmarshall.workflow.chat.ChatSubject;
 
 /**
  * {@code chat.open}: resolves the routed planning role and mints the chat, answering {@code opened} or {@code refused}
  * with the reason when the routed role does not qualify or no role exists (state-catalogue.adoc § Chatting with the
- * Planning Role, {@code chat.open}). The primitive starts no worker and renders no core; it records the chat record
- * only when the route is qualified.
+ * Planning Role, {@code chat.open}). The primitive starts no worker and calls nothing of the runtime; when the route
+ * is qualified it reads the chat's context summary from the store, what the role will be given at its first turn,
+ * and records the chat record. The core itself is rendered when a generation is primed, never kept from here.
  *
  * @since 0.1
  */
@@ -42,17 +44,26 @@ public final class ChatOpenPrimitive
     /** The fact that carries the disabled reason code of a refusal. */
     public static final String REASON_FACT = "reason";
 
+    /**
+     * The fact that carries the chat's context summary, {@code {knows: [{key, args}], as_of}}: what the role will be
+     * given at its first turn, read from the store when the chat is opened.
+     */
+    public static final String CONTEXT_FACT = "context";
+
     private final ChatRouting routing;
     private final ChatRecordStore store;
+    private final ChatCore core;
 
     /**
      * @param routing the routing of chat subjects to their planning role
      * @param store   the chat record store
+     * @param core    the reader of a subject's core, which renders the context summary from the store
      */
-    public ChatOpenPrimitive(ChatRouting routing, ChatRecordStore store) {
+    public ChatOpenPrimitive(ChatRouting routing, ChatRecordStore store, ChatCore core) {
         super(PRIMITIVE_ID, Params.class, Outcome.class);
         this.routing = Objects.requireNonNull(routing, "routing");
         this.store = Objects.requireNonNull(store, "store");
+        this.core = Objects.requireNonNull(core, "core");
     }
 
     @Override
@@ -63,10 +74,12 @@ public final class ChatOpenPrimitive
             case ChatRouting.Route.Disabled disabled -> new PrimitiveResult<>(Outcome.REFUSED,
                     Map.of(REASON_FACT, disabled.reason().wireName()), null);
             case ChatRouting.Route.Enabled enabled -> {
-                var opened = store.open(parameters.subject().recordSubject(),
-                        parameters.subject().recordScope(), enabled.role());
-                yield new PrimitiveResult<>(Outcome.OPENED,
-                        Map.of(CHAT_ID_FACT, opened.chatId().value(), ROLE_FACT, opened.role()), null);
+                var subject = parameters.subject().recordSubject();
+                var scope = parameters.subject().recordScope();
+                var summary = core.summary(subject, scope);
+                var opened = store.open(subject, scope, enabled.role());
+                yield new PrimitiveResult<>(Outcome.OPENED, Map.of(CHAT_ID_FACT, opened.chatId().value(),
+                        ROLE_FACT, opened.role(), CONTEXT_FACT, summary.toFacts()), null);
             }
         };
     }

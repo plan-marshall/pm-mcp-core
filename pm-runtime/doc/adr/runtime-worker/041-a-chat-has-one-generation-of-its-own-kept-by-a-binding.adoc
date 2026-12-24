@@ -1,0 +1,77 @@
+= ADR runtime-worker 041: A Chat Has One Generation of Its Own, Kept by a Binding
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The turns of a chat are one conversation (State Catalogue § What a Chat Knows; Model Work § The Chat Worker). Before
+PLAN-CL-79 a `chat-reply` task was a task of its role like any other: a warm worker of the role took it with whatever
+it had read for other tasks, a second turn could reach another worker, and a pause at once ended the worker that was
+writing a reply. The supervisor knew warm workers by role and working directory only, counted every one of them against
+the role's `count`, and claimed every model slot with the plan of the working directory, so a chat of a plan waited
+behind the plan's writer.
+
+== Decision
+
+* `ChatWorkerBinding` holds, per open chat, the generation that serves it. A turn is served by that generation while it
+  lives and no re-prime cause holds; otherwise the binding ends it through `WorkerEnding` (`EndCause.RECYCLE`) and starts
+  a new one for the same chat, primed through the port `core.spi.ChatCorePort`. The causes are the closed enumeration
+  `Reprime`: the first turn, a released generation, the role's token budget reached, a lost generation, a changed
+  configuration digest, and a turn whose changed paths exceed the offer bound of 200. A re-prime never leaves the
+  binding: the new generation is warm and bound to the same chat.
+* A generation carries its chat (`WorkerGeneration.chat`), set from the start request's `ChatLaunch`. The supervisor
+  starts every chat request it is given and does not count a chat's generation against the role's `count`; the binding
+  asks for one per chat.
+* The chat's worker claims its slot from slots of its own, given to the supervisor beside the environment's
+  (`WorkerSupervisor(environment, chatSlots)`): the assembly passes a `read_only` claim that names no plan, so the
+  scheduler's rule of one writer per plan does not hold a chat back. A lease of either is released by its generation.
+* A pause at once (`SupervisorCalls.planPaused`, and `PlanWorkerEnding` for the kind `pause_at_once`) spares a
+  generation that carries a chat; the plan's end ends it with the plan's other workers.
+* The idle release of 600 s is a timer of the binding, armed when the last open turn of the generation closes and
+  cancelled by the next turn. Slot pressure is not the binding's: `WorkerRecycling.yieldIdleSlot` takes an idle chat
+  generation before any other idle worker, also for a waiting task of the chat's own role, because a chat's generation
+  takes no task but its chat's turns.
+* A chat about ended work and a chat whose routed role qualifies in the fresh form alone are served by a fresh worker
+  per turn. The turn names the form its task was queued in (`Turn.form`), not the artifact's: the start request carries
+  the turn's envelope, which makes the worker fresh, and a chat's start without one is warm
+  (`WorkerStartRequest.form()`). The serving of the second says `formDowngraded`, for the turn's task to record.
+* A generation that still serves an open turn is not replaced under that reply; the re-prime waits for the next turn.
+  The binding keeps an entry per chat and per open turn and drops them at `turnClosed`, at `chatEnded`, and for
+  generations that live no more.
+* The working directory is the binding's decision from the chat's scope: the plan worktree where the scope is a plan
+  that has one, else the project checkout.
+* As `core.spi.ChatOfferBinding` the binding answers the task protocol which generation a `chat-reply` task belongs to
+  and which generations are chat generations. The caller serves a turn before its task is offered, a fresh worker's
+  turn included: a turn bound to no generation is offered to no worker.
+
+== Alternatives Considered
+
+* *Mark the chat on the queue task only and let any warm worker of the role take it.* Rejected: the worker would carry
+  the context of other tasks into the conversation and lose the conversation's context to them, which is what the
+  specification rules out.
+* *A second supervisor for chats.* Rejected: the start path (the guard, the gate, the harness verification, the start
+  spacing, the egress proxy, the registry) is one, and a second registry would hide a chat's generation from the end
+  path, the drain and the loss detection.
+* *A component for the chat's slots in `SupervisorEnvironment`.* Rejected: the record has twenty-four components and
+  three positional constructions in the tests; a second constructor of the supervisor says the same with no change to
+  the environment.
+* *Let the binding release a generation under slot pressure.* Rejected: the supervision pass already yields idle slots
+  in one place; a second caller would race it for the same generation.
+
+== Consequences
+
+* A turn whose start the supervisor declines (no slot, a held guard, a refused launch) is `Serving.Declined`; the
+  binding keeps nothing for it and the caller serves the turn again. The assembly owns that retry.
+* A generation the recycling ended (idle wake-ups, the token budget at a wait, a changed digest at a close, an idle
+  yield) is found ended at the chat's next turn and replaced with the cause `released`; the binding tells these apart
+  from a loss only.
+* The assembly wires the binding into the offer (`ChatOfferBinding`), calls `serve`, `turnClosed` and `chatEnded`, supplies the
+  chat's slots and the port's implementation `ChatCore` of `pm-workflow`. Until then no chat generation exists.

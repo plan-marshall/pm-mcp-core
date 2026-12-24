@@ -130,7 +130,7 @@ class PlanWorkerEndingTest {
         var mine = startedGeneration(supervisor.start(List.of(fixture.warmRequest(role, fixture.workdir))));
         var otherPlan = "other-" + RuntimeGenerators.planIds().next();
         var otherRequest = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE, otherPlan,
-                fixture.workdir, null, false, List.of(), List.of(), "", null);
+                fixture.workdir, null, false, List.of(), List.of(), "", null, null);
         var other = startedGeneration(supervisor.start(List.of(otherRequest)));
 
         PlanWorkerEnding.ending(supervisor, ending).end(fixture.plan, EndCause.PLAN_ENDED);

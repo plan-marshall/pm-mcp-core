@@ -82,19 +82,22 @@ public final class ModelCaller {
             return close(job, ModelCallResult.ROLE_UNDEFINED, undefined.reason(), undefined.detail());
         }
         var role = ((RoleResolution.Defined) resolution).role();
-        if (!job.accepts(role.roleClass())) {
+        var runs = job.classFor(role.roleClass());
+        if (runs.isEmpty()) {
             return close(job, ModelCallResult.CLASS_MISMATCH, null, job.requirement(role.roleClass()));
         }
-        var form = role.form();
+        var taskClass = runs.get();
+        var asked = job.chatForm() == null ? role.form() : job.chatForm();
+        var form = asked;
         var downgraded = false;
         if (!skipsQualification(job.role())) {
-            var qualified = lookup(job.scope()).qualifiedForm(job.role(), role.qualificationDigest(), role.form());
+            var qualified = lookup(job.scope()).qualifiedForm(job.role(), role.qualificationDigest(), asked);
             if (qualified.isEmpty()) {
                 return close(job, ModelCallResult.ROLE_UNQUALIFIED, null,
                         "no valid qualification record covers the role's qualification digest");
             }
             form = qualified.orElseThrow();
-            downgraded = role.form() == RoleForm.WARM && form == RoleForm.FRESH;
+            downgraded = asked == RoleForm.WARM && form == RoleForm.FRESH;
         }
         if (availability.holds(job.role(), role.harness())) {
             return close(job, ModelCallResult.ROLE_UNAVAILABLE, null,
@@ -111,6 +114,7 @@ public final class ModelCaller {
                 .model(role.model())
                 .effort(role.effort())
                 .consultation(job.consultation())
+                .narrowedClass(taskClass == role.roleClass() ? null : taskClass)
                 .build());
         return ModelCallResult.Queued.builder()
                 .queueTaskId(queued.queueTaskId())

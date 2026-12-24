@@ -246,6 +246,37 @@ class RoleCompositionTest {
         composes(composition, RoleUse.forConsultation(STATE, "architecture"));
     }
 
+    @Test
+    @DisplayName("a writer role routed to a chat's reply is narrowed to read_only instead of refused")
+    void writerRoleOfAChatIsNarrowed() {
+        var composition = composition(Map.of("replan", role(RoleClass.WRITER, RoleForm.FRESH)));
+        var use = RoleUse.forModelJob("chat.reply", RoleUse.CHAT_REPLY, "replan");
+
+        composes(composition, use);
+        assertAll("the narrowed use",
+                () -> assertEquals(Optional.of(RoleClass.READ_ONLY), use.classFor(RoleClass.WRITER),
+                        "a writer role runs the chat as read_only"),
+                () -> assertEquals(Optional.of(RoleClass.READ_ONLY), use.classFor(RoleClass.READ_ONLY),
+                        "a read_only role keeps its class"),
+                () -> assertEquals(Set.of(RoleClass.READ_ONLY), use.acceptedClasses(),
+                        "the kind's declared class is unchanged"));
+    }
+
+    @Test
+    @DisplayName("the narrowing is the chat's alone: a zero_tool role of a chat and a writer on a decision are refused")
+    void narrowingIsTheChatsAlone() {
+        var composition = composition(Map.of("judge", role(RoleClass.ZERO_TOOL, RoleForm.FRESH),
+                "implement", role(RoleClass.WRITER, RoleForm.FRESH)));
+
+        var zeroTool = refused(composition, RoleUse.forModelJob("chat.reply", RoleUse.CHAT_REPLY, "judge"));
+        var decision = refused(composition, RoleUse.forModelJob(STATE, "decision", "implement"));
+
+        assertAll("the refusals",
+                () -> assertEquals(CompositionRefusal.Reason.CLASS_MISMATCH, zeroTool.reason(), "a zero_tool role cannot serve a chat"),
+                () -> assertEquals(CompositionRefusal.Reason.CLASS_MISMATCH, decision.reason(),
+                        "a writer is not narrowed for a decision"));
+    }
+
     private static void composes(RoleComposition composition, RoleUse use) {
         var uses = List.of(use);
         assertDoesNotThrow(() -> composition.check(uses), "a composing role passes the check");

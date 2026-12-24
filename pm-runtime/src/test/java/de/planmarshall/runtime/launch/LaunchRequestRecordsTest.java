@@ -59,7 +59,7 @@ class LaunchRequestRecordsTest {
         var profileSource = "machine";
         var constructed = new LaunchRequest(role, block, profileSource, enrolment, generationId, runtimeHome,
                 jobPrivateDirectory, workdirKind, null, null, relaySocket, shimParagraph, skills, fresh, writesFreeText,
-                stateSkills, domainSkills, null, inBandBoundChars, zeroToolPrompt, resumeSessionId, clock);
+                stateSkills, domainSkills, null, inBandBoundChars, zeroToolPrompt, resumeSessionId, clock, null);
         var built = LaunchRequest.builder()
                 .role(role)
                 .block(block)

@@ -48,14 +48,17 @@ import de.planmarshall.core.role.EffectiveRole;
  * @param zeroToolPrompt      the server-fixed prompt of a {@code zero_tool} role
  * @param resumeSessionId     the stored session a resumed generation continues; {@code null} for a new session
  * @param clock               the clock of the spawn instants
+ * @param chat                the chat whose worker is launched, which runs {@code read_only} and is primed with its
+ *                            subject's core; {@code null} for every other launch
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record LaunchRequest(EffectiveRole role, HeadlessBlock block, String profileSource, HarnessEnrolment enrolment,
 String generationId, Path runtimeHome, Path jobPrivateDirectory, WorkdirKind workdirKind, @Nullable String planId,
 @Nullable Path workdir, Path relaySocket, String shimParagraph, SkillSource skills, boolean fresh,
 boolean writesFreeText, List<String> stateSkills, List<String> domainSkills, @Nullable ContractEnvelope envelope,
-int inBandBoundChars, String zeroToolPrompt, @Nullable String resumeSessionId, InstantSource clock) {
+int inBandBoundChars, String zeroToolPrompt, @Nullable String resumeSessionId, InstantSource clock,
+@Nullable ChatLaunch chat) {
 
     /** Copies the lists and validates the working-directory pair. */
     public LaunchRequest {

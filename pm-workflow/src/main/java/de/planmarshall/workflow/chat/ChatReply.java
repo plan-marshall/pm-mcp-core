@@ -43,7 +43,9 @@ import de.planmarshall.core.store.ChatTurn;
  * credential) is masked before any part of it can be announced or stored. A secret split across two pieces is
  * therefore masked in both the stored turn and the announcement. Each step the reply derives from the activity (a
  * tool call, a tool result, a changed file) is a message key of the turn and never the model's words, announced as a
- * progress; a reference the role names is recorded on the turn. At the end the submitted reply replaces the pieces.
+ * progress. A reference the role names is collected and, once the submit has checked every act against the acts its
+ * subject offers ({@link ChatActReference}), stored on the answered turn; a submit naming an unoffered act is refused
+ * {@code invalid_arguments} and writes nothing. At the end the submitted reply replaces the pieces.
  * <p>
  * The reply is bounded to {@value #REPLY_BOUND_BYTES} bytes of masked text and of raw text. A longer reply, or a
  * submitted reply over the bound, ends its job through the {@link ChatReplyStopPort} and fails the turn with the
@@ -124,6 +126,8 @@ public final class ChatReply implements ChatReplySink {
     private final Events events;
     private final ChatReplyStopPort stopPort;
     private final boolean untrusted;
+    private final ChatActReference.OfferedActs offered;
+    private final List<ChatTurn.Ref> named = new ArrayList<>();
     private final StringBuilder raw = new StringBuilder();
     private String emitted = "";
     private @Nullable ChatTurn turn;
@@ -135,9 +139,11 @@ public final class ChatReply implements ChatReplySink {
      * @param events    the announcements of the reply's progress
      * @param stopPort  the port that stops the reply's job
      * @param untrusted whether the reply's text is untrusted and stays plain
+     * @param offered   the acts the clients offer on a subject, against which the reply's act references are checked
      */
     public ChatReply(ChatTranscriptStore store, ChatRecord chat, Events events, ChatReplyStopPort stopPort,
-            boolean untrusted) {
+            boolean untrusted, ChatActReference.OfferedActs offered) {
+        this.offered = Objects.requireNonNull(offered, "offered");
         this.store = Objects.requireNonNull(store, "store");
         this.chat = Objects.requireNonNull(chat, "chat");
         this.events = Objects.requireNonNull(events, "events");
@@ -155,6 +161,7 @@ public final class ChatReply implements ChatReplySink {
         var streaming = turn != null && !finished ? store.restartReply(chat.chatId(), chat.subject(), chat.scope(),
                 turn.turnId()) : store.startReply(chat.chatId(), chat.subject(), chat.scope(), untrusted);
         turn = streaming;
+        named.clear();
         raw.setLength(0);
         emitted = "";
         finished = false;
@@ -192,29 +199,65 @@ public final class ChatReply implements ChatReplySink {
             return;
         }
         ensureStarted();
-        var refs = new ArrayList<>(turn.refs());
-        refs.add(ref);
-        persist(turn.toBuilder().refs(List.copyOf(refs)).build());
+        named.add(ref);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The references {@link #referenced(ChatTurn.Ref)} collected are checked as {@link #submit} checks them: a reply
+     * that names an act its subject does not offer is not answered and its turn stays open.
+     */
     @Override
     public synchronized void submitted(String reply, @Nullable String model) {
+        submit(reply, model, List.of());
+    }
+
+    /**
+     * The reply's submit: its act references are checked against the acts their subjects offer, and only then the
+     * submitted reply replaces the streamed pieces and the references are stored on the answered turn. A refused
+     * submit writes nothing, so the turn stays open and the role may submit again; the act itself is never carried
+     * out (State Catalogue, The Role Names an Act).
+     *
+     * @param reply the reply the role submitted
+     * @param model the model that wrote it, or {@code null} when unknown
+     * @param refs  the references the submit names, beside those the sink collected
+     * @return accepted when the reply is the turn's answer, the refusal {@code invalid_arguments}, or not answered
+     *         when the reply passed the reply bound or the turn had ended
+     */
+    public synchronized ChatActReference.Verdict submit(String reply, @Nullable String model,
+            List<ChatTurn.Ref> refs) {
         Objects.requireNonNull(reply, "reply");
+        Objects.requireNonNull(refs, "refs");
         if (finished) {
-            return;
+            return new ChatActReference.Verdict.NotAnswered(ChatActReference.Verdict.NotAnswered.TURN_ENDED);
+        }
+        var all = new ArrayList<>(named);
+        all.addAll(refs);
+        var verdict = ChatActReference.check(all, offered);
+        if (verdict instanceof ChatActReference.Verdict.Refused) {
+            named.clear();
+            return verdict;
         }
         ensureStarted();
+        return answer(reply, model, all) ? verdict
+                : new ChatActReference.Verdict.NotAnswered(ChatActReference.Verdict.NotAnswered.TOO_LONG);
+    }
+
+    /** @return whether the reply was stored as the turn's answer; {@code false} when it failed {@code too_long} */
+    private boolean answer(String reply, @Nullable String model, List<ChatTurn.Ref> refs) {
         var masked = mask(reply);
         if (masked.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
                 || reply.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES) {
             failTooLong();
-            return;
+            return false;
         }
         var next = turn.toBuilder().text(masked).status(ChatTurn.Status.ANSWERED).reason(null)
-                .model(model == null ? turn.model() : model).build();
+                .refs(List.copyOf(refs)).model(model == null ? turn.model() : model).build();
         persist(next);
         finished = true;
         events.completed(chat.chatId(), next.turnId(), next);
+        return true;
     }
 
     @Override

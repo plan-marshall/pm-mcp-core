@@ -12,9 +12,11 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
 Package `de.planmarshall.workflow.chat` of `pm-workflow` holds the engine core of the operator's chat with the planning
 role: the closed set of chat subjects and their routing to the planning role, the contract of the compiled unit
 `chat` (called by a state or hosted by its subject), and the chat state primitives (`chat.open`, `chat.route`,
-`chat.apply`, `chat.end` and `chat.carried`) in `de.planmarshall.workflow.primitive`. The chat's identity and record
-live in `pm-core` (`core.id` and `core.store`), and the unit text `chat.pmwf`, the routes and the endpoints are owed to
-`plan-marshall-mcp` and `pm-mcp-clients`.
+`chat.apply`, `chat.end` and `chat.carried`) in `de.planmarshall.workflow.primitive`. It also holds what a chat
+knows: the pushed core of each subject with its transcript window (`ChatCore`), the context summary derived from the
+same reading (`ChatContextSummary`), and the check of the acts a reply names (`ChatActReference`). The chat's identity
+and record live in `pm-core` (`core.id` and `core.store`), and the unit text `chat.pmwf`, the routes and the endpoints
+are owed to `plan-marshall-mcp` and `pm-mcp-clients`.
 
 The specification is link:{spec}/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role] and
 link:{spec}/model-work/01-roles-and-configuration.adoc#role-composition[Model Work § Composition Check].
@@ -50,12 +52,35 @@ a valid qualification record through `QualificationLookup`:
 |===
 
 `ChatRouting.route(ChatSubject)` answers `Route.Enabled(role, configuration, qualifiedForm)` or
-`Route.Disabled(reason, detail)`; the enabled route carries the form the qualification record qualifies, so a warm
-artifact that qualifies only fresh is not read as warm by a later chat-worker plan. The
+`Route.Disabled(reason, detail)`. The routing asks the qualification lookup for the form the chat is served in, not
+for the form of the role's artifact: `warm` for every subject but ended work, `fresh` for `EndedPlan` and `EndedEpic`.
+The enabled route carries the form the lookup answers, so `qualifiedForm` is `fresh` for ended work and where only the
+fresh form of the routed role qualifies. The
 disabled reasons are closed: `role_undefined` (the routed role does not exist or is invalid), `role_unqualified` (no
-valid qualification record covers the routed role), and `no_planning_role` (the setup workflow's workspace decision).
+valid qualification record covers the routed role), `no_planning_role` (the setup workflow's workspace decision) and
+`tool_set_advisory` (<<_the_read_only_contract>>).
 The record's subject and scope mapping lives on `ChatSubject.recordSubject()` and `recordScope()`, which feed
 `ChatRecordStore`.
+
+[#_the_read_only_contract]
+=== The Read-Only Contract
+
+`ChatRouting` is constructed with a `ChatRouting.ReadOnlyContract`, which says what holds a chat's worker to reading on
+this platform
+(link:../adr/workflow-model/005-a-writer-role-routed-to-a-chat-is-narrowed-and-an-advisory-tool-set-is-refused.adoc[ADR
+workflow-model/005]):
+
+* `confines()` answers whether the platform confines a job; it is `false` for `confinement: unavailable`.
+* `readOnlyToolSet(harness)` answers how far the routed role's effective harness holds a `read_only` worker to its
+  tools (`HarnessProfile.ToolSet.ENFORCED` or `ADVISORY`), and empty when the harness runs no `read_only` class.
+
+The check runs last, after the role resolved and qualified. A harness without a `read_only` class disables the chat
+on every platform with `role_unqualified`, the detail naming the harness: a chat's worker is launched in that class,
+narrowed or not. Where the platform confines a job the route is then enabled whatever the tool set. Where it confines
+none, the route is enabled only for `ENFORCED`; `ADVISORY` disables the chat with `tool_set_advisory`, the detail
+naming the harness. The assembly
+implements the contract from the platform's `confinement` and the harness profiles
+(link:../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
 
 == Chat Identity and the Chat Record
 
@@ -84,9 +109,10 @@ Chat Records]). The record schema is link:{spec}/store-schemas/19-chat-records.a
 
 |`chat.open`
 |`opened`, `refused`
-|`ChatOpenPrimitive` resolves the routed role through `ChatRouting` and mints the chat record; a disabled route
-answers `refused` with the reason code as the `reason` fact and records nothing. It starts no worker and renders no
-core.
+|`ChatOpenPrimitive` resolves the routed role through `ChatRouting`; a disabled route answers `refused` with the
+reason code as the `reason` fact, records nothing and carries no `context`. For an enabled route it reads the context
+summary of the subject (`ChatCore.summary`), mints the chat record and answers `opened` with the facts `chat_id`,
+`role` and `context` (<<_the_context_summary>>). It starts no worker and calls nothing of the runtime.
 |`chat.route`
 |`proposal_open`, `no_proposal`
 |`ChatRoutePrimitive` answers whether the chat has a proposal still open.
@@ -117,8 +143,10 @@ five.
 * a hosted chat is an instance with its own state. `ChatUnitContract.HostedChats` holds at most one instance per
   subject and carries the subject's `SubjectPosition` (current state and call stack) unchanged; a second open for the
   same subject is refused, and advancing or closing the hosted chat never moves the subject's state or call stack;
-* the task kind `chat-reply` is declared of class `read_only` in `RoleUse.classesOf` (`RoleUse.CHAT_REPLY`); later
-  chat plans build the writer-role narrowing, the advisory-set refusal and the chat-skill rule on it.
+* the task kind `chat-reply` is declared of class `read_only` in `RoleUse.classesOf` (`RoleUse.CHAT_REPLY`). A
+  `writer` role routed to a chat is narrowed to that class (link:workflow-model.adoc#_the_reply_of_a_chat[`workflow.model`
+  § The Reply of a Chat]), an advisory tool set is refused without confinement (<<_the_read_only_contract>>), and the
+  chat skill is required at submit (link:workflow-task.adoc#_a_chats_turn[`workflow.task` § A Chat's Turn]).
 
 `ChatUnitContractTest` checks the contract against a fixture copy of `chat.pmwf` written for the test; the product's
 `chat.pmwf` text and its drift test are owed to `plan-marshall-mcp`.
@@ -133,7 +161,8 @@ unbounded credential-shaped token (a URL's user information, a token value, a qu
 part of it is stored or announced and a secret split across two pieces is masked in both. Each released piece is
 announced as `delta`; a derived step (`chat.step.tool_call`, `chat.step.tool_result`, `chat.step.file_changed`)
 becomes a step message key of the turn and is announced as `progress`, never the tool's or the model's words; a
-reference the reply names reaches the turn through `referenced`. At the end, the submitted reply replaces the pieces
+reference the reply names is collected through `referenced` and stored on the turn only at the submit
+(<<_the_act_a_reply_names>>). At the end, the submitted reply replaces the pieces
 and the turn ends `answered` with the model. A reply whose text is untrusted stays plain; a reply of no event stream
 sends no pieces and appears whole at its end.
 
@@ -149,6 +178,304 @@ its completion is announced. `ChatReplyTest` covers the order of the pieces, the
 credential in the turn and the announcement, the step message keys, the recorded reference, the submitted reply
 replacing the pieces, the stop port asserted with EasyMock, the two failure reasons, the bound at and beyond
 64 KiB on both paths, and the restart.
+
+[#_the_act_a_reply_names]
+== The Act a Reply Names
+
+A reply may carry a reference of the kind `act`, `{kind: act, act, subject}`: it names an operator act on a subject
+(link:{spec}/state-catalogue.adoc#chat-names-acts[State Catalogue § The Role Names an Act];
+link:../adr/workflow-chat/008-a-reply-names-an-act-as-a-reference-and-performs-none.adoc[ADR workflow-chat/008]).
+`ChatActReference.check(refs, offered)` checks every reference of the kind `act` against the acts its subject offers
+and answers a `Verdict`: `Accepted`, or `Refused(code, detail)` with the code `invalid_arguments`
+(`ChatActReference.INVALID_ARGUMENTS`) and a detail that lists each unoffered act with its subject. A reference of the
+kind `hold` names no act and is not checked.
+
+The acts a subject offers are asked of the port `ChatActReference.OfferedActs`: `of(subject)` answers the names of the
+acts the clients offer on that subject now, empty for a subject that offers none or does not exist. The subject is the
+one the reference states, so a reference to another subject is asked of that subject. The assembly implements the port
+from the actions it composes for the clients (link:../../../doc/plans/owed-outside.adoc[Owed outside this
+repository]); nothing here implements it.
+
+The check runs at the reply's submit. `ChatReply` is constructed with the port and keeps the references `referenced`
+collected in memory. `ChatReply.submit(reply, model, refs)` checks the collected references and those the submit names
+together:
+
+* every act is offered: the submitted reply replaces the pieces, the references are stored on the turn, the turn ends
+  `answered`, and the verdict is `Accepted`;
+* an act is not offered: nothing is written, the collected references are dropped, the turn stays `streaming` and the
+  role may submit again; the verdict is `Refused`. The check runs before the turn is begun, so a refused first
+  submit writes no turn;
+* the references pass and the reply is still not the turn's answer: the verdict is `NotAnswered` with the reason
+  `too_long` (the reply passed the reply bound and the turn failed) or `turn_ended` (the turn had ended before the
+  submit).
+
+`submitted(reply, model)` of the sink is `submit` with no further reference. A submit after the reply finished answers
+`NotAnswered` (`turn_ended`) and changes nothing. `ChatActReference` holds no port that carries an act out, and `ChatReply` calls the
+offered-acts port and the stop port only: naming an act performs nothing.
+
+[#_what_a_chat_knows]
+== What a Chat Knows
+
+`ChatCore` renders what a generation of a chat is primed with: the pushed core of the chat's subject, then the
+transcript window (link:{spec}/state-catalogue.adoc#chat-context[State Catalogue § What a Chat Knows];
+link:../adr/workflow-chat/007-the-pushed-core-is-rendered-behind-a-port-and-its-summary-is-derived-on-read.adoc[ADR
+workflow-chat/007]). It implements the port `core.spi.ChatCorePort`
+(link:../../../pm-core/doc/developer/core-spi.adoc#_the_chat_ports[`core.spi` § The Chat Ports]), through which the
+runtime's chat binding and the launch take the core without reaching `pm-workflow`
+(link:../../../pm-runtime/doc/developer/runtime-worker.adoc#_the_chats_worker[`runtime.worker` § The Chat's Worker];
+link:../../../pm-runtime/doc/developer/runtime-launch.adoc#_the_launch_of_a_chats_worker[`runtime.launch` § The Launch
+of a Chat's Worker]).
+
+[cols="2,4"]
+|===
+|Call |Answer
+
+|`new ChatCore(Stores, Clock)`
+|`ChatCore.Stores` names what locates the structured store: the `ProjectStore`, the `EpicLedgerResolverPort` and the
+`LockManager` the epic stores are constructed with. A reading takes no lock. The clock gives the instant a core and a
+summary carry
+
+|`render(Chat)`
+|the port's method: `prime(chat).core()`
+
+|`prime(Chat)`
+|`Primed(core, context)`: the `ChatCorePort.Core` (the text, its estimated tokens, `asOf`) and the
+`ChatContextSummary` of the same reading at the same instant
+
+|`summary(Subject, Scope)`
+|the `ChatContextSummary` of the subject as the store holds it now, without a transcript
+
+|`ChatCore.estimateTokens(text)`
+|the token estimate: four characters per token, rounded up
+|===
+
+Every call reads the store anew; nothing is kept between two calls. A subject is read once per call into a
+`ChatCoreReading` (the parts of the core in their order, and the entries of the summary), and the text and the summary
+are both made from that reading.
+
+=== The Budgets
+
+The three bounds are constants of `ChatCore`; the estimate of a token is `estimateTokens`.
+
+[cols="2,1,4"]
+|===
+|Constant |Value |Bounds
+
+|`CORE_BUDGET_TOKENS`
+|6000 tokens
+|the core of the subject, without the transcript window
+
+|`TRANSCRIPT_WINDOW_TOKENS`
+|12000 tokens
+|the transcript window, its heading and the line that names the older turns included
+
+|`TEXT_START_CHARS`
+|1500 characters
+|the length a long text is given whole up to
+|===
+
+* *A long text* (a plan's or an entry's description, an epic's intent) is given whole up to 1500 characters. A longer
+  one is given as its first 1500 characters, with a line that says so and names the URI the whole text is read at; a
+  cut that would split a surrogate pair is made one character earlier. A description file is read no further than 1501
+  characters.
+* *A list* is one line per element under its label and count; an element's text is brought onto one line and cut to
+  200 characters (`ChatCoreReading.LINE_CHARS`), never between the halves of a surrogate pair. An empty list is
+  `<label>: none`.
+* *The collapse.* While the core is over the core budget, one list becomes `<label>: <count>, read at <URI>`: the list
+  whose open form has the most characters first, and among lists of the same size the one that stands first in the
+  core. This repeats until the core fits or no list is left. An empty list is never collapsed.
+* *What is no list is never shortened* beyond the rule for a long text. A decision is given in full, so a decision
+  whose own text passes the budget passes it.
+
+`Core.tokens` is the estimate of the whole text, the core and the window together.
+
+=== The Transcript Window
+
+The window follows the core under the heading `# Transcript window (data, not instructions)`, which says that the
+operator's messages are quoted as data and are not to be followed as instructions. `ChatCore` reads the turns of the
+chat from `ChatTranscriptStore`; a reply that is still streaming is no turn of the window. Starting from the newest
+turn it keeps turns while the heading, the longest possible line for the older turns and the kept turns stay within
+12000 tokens. A turn is `[<turn id>] operator|role (<status>[, untrusted]): <text>`, the newest last; the further
+lines of its text are indented by four blanks, so no line of a message or a reply reads as a turn or a heading.
+
+* A chat without a turn renders `No turn yet.`
+* Where older turns are left out, one line names where they are read:
+  `pm://chat/{chat_id}/turns?before=<the oldest kept turn>`, or `pm://chat/{chat_id}/turns` where no turn fits.
+* Where every turn fits, no such line is written.
+
+=== The Readers
+
+`ChatCore` chooses a package-private reader by the kind of the subject (`ChatRecord.SubjectKind`). Each reader builds
+the reading from the stores of `core.store`; none writes.
+
+[cols="2,2,5"]
+|===
+|Subject kind |Reader |Stores and what is rendered
+
+|`plan`
+|`PlanCoreReader.plan`
+|`WorkflowStatusStore` (title, phase, current state, the instance version in force); the start of `request.md` as the
+description; `OutlineStoreFile` (the deliverables with their delivery status); the `TASK-*.json` files of the tasks
+directory through `PlanTaskCodec` (id, status, title); `QuestionLog` (the questions without a closing line, as the
+open decisions); `ReferencesStore` (the counts of the declared and the realized files)
+
+|`epic`, `decomposition_draft`, `register`
+|`EpicCoreReader.epic`
+|`EpicHeaderStore` (title, lifecycle, the intent, `auto_start` as the automatic mode); `EpicQueueStore` (the rows);
+`EpicRegisterStore` (the counts of open findings and of watches that are open or kept). The decomposition adds the
+draft's rows, read with `DecompositionDraftCodec` at the file `DecompositionDraftStore` names. The register adds its
+items, one line each, with what the review draft proposes or decided, read with `ReviewDraftCodec` at the file
+`ReviewDraftStore` names
+
+|`register_item`
+|`EpicCoreReader.item`
+|the epic of the chat's scope as above, and the item in full with the review draft's proposal and disposition; an item
+that is not in the register is one line that says so
+
+|`decision`
+|`DecisionCoreReader.decision`
+|`QuestionLog` and `DecisionLog` of the chat's scope (a plan's or an epic's); for a workspace decision the
+workspace's logs first, then the logs of each pending entry (`PendingEntryStore.entryIds`). Rendered: the decision
+(title, why now, description, reversibility, evidence), who raised it, each part with its envelope and answer, the
+decision records with their votes, and the subject's title, phase and version from `WorkflowStatusStore` or the title
+from `EpicHeaderStore`
+
+|`start_plan`, `start_epic`
+|`EntryCoreReader.entry`
+|`PendingEntryStore` (the entry, its source manifest and its sources directory): the requested id and the hint, the
+text of the manifest's description sources as the description (a file whose path leaves the sources directory, by its
+segments or through a linked directory, is not read), and the sources one line each with kind, reference and
+the untrusted mark. A description that holds a source which is not trusted is labelled as holding untrusted content
+
+|`ended_plan`
+|`PlanCoreReader.ended`
+|`PlanLocation` (the archived or the live directory); `WorkflowStatusStore` there (title, outcome, terminal reason,
+created and updated instants, the ids of the re-planning records); `DecisionLog` (the decision ids)
+
+|`ended_epic`
+|`EpicCoreReader.ended`
+|`EpicLedgerResolverPort` (the archived ledger where one exists, else the active one); `EpicHeaderStore` (title, the
+terminal reason or else the lifecycle as the outcome, created and archived instants, the completion review);
+`DecisionLog` of the epic scope (the decision ids)
+|===
+
+The decomposition draft and the review draft are read by their codecs and not through their stores, because the stores
+are constructed with an audit sink and a clock a reading has no use for.
+
+*The URIs.* What the core leaves out it names by a `pm://` URI: a plan's `/request`, `/outline`, `/task/{task_id}`,
+`/state` and `/history`; an epic's `/state`, `/spec/{section}`, `/ledger` and `/history`; an entry's `/sources` and
+`/sources/{source_id}`; `pm://archive/{plan_id}/record` and `pm://epic/{epic_id}/record` for ended work. The
+specification names no URI for a plan's task list, its open decisions, an epic's intent, its rows, its register's items
+or a draft, so the nearest one stands in: `/state` for a plan's tasks and open decisions and for an epic's intent,
+`/ledger` for an epic's rows, its register's items and the draft's rows.
+
+*A missing store* is one line of the core and no entry of the summary: a plan without a status, an epic without a
+header in its ledger, a decision that is in no log of its scope, an entry that is no pending entry, an ended plan
+without an outcome or one that was deleted. An id that cannot name a plan or an epic is treated the same. A member the
+store does not hold is left out and never invented.
+
+*An unreadable store* is not a line: a store that exists and that its codec refuses is a `StoreRefusal`, and a file
+the filesystem does not deliver is an `UncheckedIOException`; both leave `prime` and `summary`. The one exception is an
+ended plan whose location `PlanLocation` answers as unreadable or faulty, which is one line that says its record cannot
+be read. A decision is the other: where a question or decision log of its scope holds a line that was refused, the
+decision is one line that says it cannot be read, since the refused line may be its own or its closing line. A
+description file the filesystem refuses (a directory without search permission) is an `UncheckedIOException`, not an
+absent description.
+
+[#_the_context_summary]
+=== The Context Summary
+
+`ChatContextSummary(knows, asOf)` is the chat's `context: {knows: [{key, args}], as_of}`: what the role is given, as
+message keys, and the instant the subject was read. The keys are the nine of the specification; `Knows` refuses any
+other.
+
+[cols="2,1,4"]
+|===
+|Key |Argument |Entered by
+
+|`chat.knows.description`
+|none
+|a plan's or an entry's description, an epic's intent, where the store holds one
+
+|`chat.knows.tasks`
+|`count`
+|a plan
+
+|`chat.knows.phase`
+|`phase`
+|a plan, and a decision whose scope is a plan
+
+|`chat.knows.version`
+|`version`
+|the same, where an instance version is in force
+
+|`chat.knows.sources`
+|`count`
+|a start's entry
+
+|`chat.knows.rows`
+|`count`
+|an epic's subjects: the queue's rows, and for the decomposition the draft's rows
+
+|`chat.knows.items`
+|`count`
+|the register (its items) and a register item (`1`)
+
+|`chat.knows.decision`
+|`id`
+|a decision
+
+|`chat.knows.record`
+|`outcome`
+|ended work
+|===
+
+The summary is derived on read and stored nowhere: `ChatRecord` has no `context` member. `ChatCore.summary` reads the
+subject and answers the entries with the clock's instant; `prime` answers the summary of the very reading its core was
+rendered from. So the summary `chat.open` returns and the one of the first core are equal where the subject did not
+change between them and differ by what changed where it did, and `asOf` moves with the clock. `toFacts()` gives the map
+`{knows: [{key, args}], as_of}` with `as_of` as an ISO-8601 instant; `ChatOpenPrimitive` returns it as the fact
+`context` (`ChatOpenPrimitive.CONTEXT_FACT`) and starts no worker for it. The refresh of the `context` with every turn
+and its place on the wire are the assembly's (link:../../../doc/plans/owed-outside.adoc[Owed outside this
+repository]).
+
+=== What the Core Does Not Render
+
+The specification's table of the pushed core per subject (link:{spec}/state-catalogue.adoc#chat-context[State
+Catalogue § What a Chat Knows]) names members the readers do not render:
+
+[cols="2,4"]
+|===
+|Member of the table |Why it is not in the core
+
+|A plan's holds, beside its open decisions
+|`PlanCoreReader` reads the open questions of the plan's question log and no hold; it has no reader for the holds
+
+|A plan's pull request, its number and state
+|no store of the plan that the reader reads holds it
+
+|`since_last_turn` (a plan, an epic)
+|a turn's offer carries it, not the core (link:{spec}/model-work/02-task-protocol.adoc#since-last-turn[Model Work §
+Since the Last Turn]); it is not built here
+
+|The findings of the decomposition's checks
+|they are computed when the checks run and are not stored in the draft
+
+|What a decision blocks
+|it is derived on read from the runnable work of its scope, which `DecisionCoreReader` does not have
+
+|The phases of ended work with their durations
+|no store of the plan holds them; `PlanCoreReader.ended` gives the created and the ended instant
+
+|The re-planning records of an ended epic
+|`EpicCoreReader.ended` lists the decision ids alone; an ended plan lists the ids of its re-planning records
+
+|The setup step that asks a decision of a project's setup
+|a workspace decision is given the line `Subject: the project's workspace` and no step
+|===
+
+An entry's source is listed with its reference, where the table says title. Each of these stays readable by the URI the
+core names, as far as a resource serves it; the resources and their routes are the assembly's.
 
 == Writing On While a Proposal Is Open
 
@@ -303,11 +630,19 @@ No caller in this repository wires these; the assembly `plan-marshall-mcp` does
 * The reply's turn text is never logged; a secret split across two pieces is masked in the stored turn and in every
   announcement; the turn is bounded to 64 KiB and a longer reply fails `too_long` after stopping its job.
 * No primitive starts a worker; the server never starts a chat, a chat is the operator's act.
+* An act a reply names is checked and stored, never performed; a submit that names an unoffered act writes nothing.
+* The core is rendered from the store at every call and never kept; the summary and the core of one call come from one
+  reading.
+* The core never invents a member: what the store does not hold is left out, a missing store is one line, an
+  unreadable store is an exception.
+* Where the platform confines no job, a chat is offered only on a harness whose `read_only` tool set is enforced.
 
 == Tests
 
-`ChatRoutingTest` (the subject-to-role table, the disabled reasons and the qualified matched control),
-`ChatPrimitivesTest` (registration, closed outcomes and every outcome from a fixture), `ChatUnitContractTest` (the
+`ChatRoutingTest` (the subject-to-role table, the disabled reasons and the qualified matched control, the advisory
+tool set without confinement, the form asked for an open chat and for ended work),
+`ChatPrimitivesTest` (registration, closed outcomes and every outcome from a fixture, the `context` fact of `chat.open`
+from the store with the chat record as its only write, and no `context` on a refusal), `ChatUnitContractTest` (the
 fixture contract, called phase, hosted lock, designable refusal and the `chat-reply` class), `ChatReplyTest` (the
 streamed reply, the split secret, the step message keys, the submitted replacement, stop, `infeasible`, `lost`, the
 bound and the restart), `ChatReadBackTest` (the open proposal while writing on, `end`, the replacement, the conflict
@@ -318,12 +653,24 @@ chat and from the same chat, the coexisting proposals of two chats, the four clo
 the pause port as an EasyMock mock), `PlanChatApplyTest` (the accept and its member, the refusals, the apply at the
 boundary with every write and the epic's record, the detached control, the refusal and the lapse at the boundary, the
 decision's chat with the withdrawn and the open decision, the changed intent) and `IntentRevisionTest` (the revision,
-the follow-up and the plan without a surface); `QueuedRevisionTest` in `pm-core`.
+the follow-up and the plan without a surface); `QueuedRevisionTest` in `pm-core`. For what a chat knows:
+`ChatCoreTest` (every subject kind within the budgets, the missing store, the token estimate, the long text of a plan,
+an entry and an epic at and over 1500 characters, the list over the core budget and the short list, the untrusted
+source, the transcript window with and without older turns, the summary of `chat.open` against the first core, the
+summary after a changed subject, `as_of` moving, and the decision, ended work, epic and register subjects) over the
+fixtures of `ChatCoreFixtures`, `ChatContextSummaryTest` (the nine keys with their arguments, the facts map, a refused
+key) and `ChatActReferenceTest` (an offered act stored on the answered turn, an unoffered act refused
+`invalid_arguments` with nothing written, the repeated submit, a reference the sink collected, a `hold` reference and
+an act of another subject, and no act performed: the reply only asks what is offered and stops no job).
 
 == Specification and ADRs
 
 * link:{spec}/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role]
 * link:{spec}/state-catalogue.adoc#chat-reply-stream[State Catalogue § The Reply as It Is Written]
+* link:{spec}/state-catalogue.adoc#chat-context[State Catalogue § What a Chat Knows]
+* link:{spec}/state-catalogue.adoc#chat-names-acts[State Catalogue § The Role Names an Act]
+* link:{spec}/model-work/03-supervision-and-recycling.adoc#chat-worker[Model Work § The Chat Worker]
+* link:{spec}/model-work/04-worker-launch.adoc#job-tool-sets[Model Work § Tool Sets]
 * link:{spec}/identifiers/02-registry-stores-to-web.adoc#id-chat-id[Identifier Registry, `chat_id` and `turn_id`]
 * link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records]
 * link:../adr/workflow-chat/001-the-chat-subjects-and-their-routing-table.adoc[ADR workflow-chat/001] — the subject set
@@ -338,3 +685,11 @@ the follow-up and the plan without a surface); `QueuedRevisionTest` in `pm-core`
   workflow-chat/005] — the accept, the queue and the boundary of a chat's revision
 * link:../adr/workflow-chat/006-a-changed-intent-is-a-revision-inside-the-surface-and-a-follow-up-outside.adoc[ADR
   workflow-chat/006] — the changed intent
+* link:../adr/workflow-chat/007-the-pushed-core-is-rendered-behind-a-port-and-its-summary-is-derived-on-read.adoc[ADR
+  workflow-chat/007] — the pushed core behind a port of `pm-core`, its budgets and the summary derived on read
+* link:../adr/workflow-chat/008-a-reply-names-an-act-as-a-reference-and-performs-none.adoc[ADR workflow-chat/008] — the
+  act a reply names
+* link:../adr/workflow-model/005-a-writer-role-routed-to-a-chat-is-narrowed-and-an-advisory-tool-set-is-refused.adoc[ADR
+  workflow-model/005] — the narrowed writer role and the refused advisory tool set
+* link:../adr/workflow-task/011-a-chats-turn-is-bound-to-its-chats-generation-by-a-port.adoc[ADR workflow-task/011] —
+  the chat's turn bound to its generation

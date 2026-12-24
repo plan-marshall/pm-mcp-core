@@ -124,7 +124,7 @@ class WorkerSupervisorStartFailureTest {
         var supervisor = new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));
         var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE, fixture.plan,
                 fixture.workdir, fixture.envelope(), false, List.of("skill://pm/state/unknown/SKILL.md"), List.of(),
-                "", null);
+                "", null, null);
 
         supervisor.start(List.of(request));
 

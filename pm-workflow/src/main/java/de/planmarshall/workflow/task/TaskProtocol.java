@@ -51,6 +51,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.spi.ChatOfferBinding;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
@@ -86,12 +87,19 @@ import de.planmarshall.workflow.question.ResumeGate;
  */
 public final class TaskProtocol {
 
+    /** The state whose task is a chat's turn (State Catalogue, {@code chat.reply}). */
+    public static final String CHAT_REPLY_STATE = "chat.reply";
+
+    /** The shipped skill every chat task requires beside its role's skills (Model Work § The Chat Skill). */
+    public static final String CHAT_SKILL = "skill://pm/chat/SKILL.md";
+
     private final QueueStore queue;
     private final FencedGenerations fences;
     private final PlanPause pause;
     private final ScopeIntegrityHold integrityHold;
     private final JobState jobState;
     private final SkillDelivery skills;
+    private final ChatOfferBinding chatBinding;
     private final SecurityAudit audit;
     private final @Nullable JournalProvider journal;
     private final Function<QueueTaskRecord, Optional<ResumeGate.Current>> resumeCurrent;
@@ -111,6 +119,7 @@ public final class TaskProtocol {
         this.fences = builder.fences;
         this.pause = builder.pause;
         this.integrityHold = builder.integrityHold;
+        this.chatBinding = builder.chatBinding;
         this.jobState = builder.jobState;
         this.skills = builder.skills;
         this.audit = builder.audit;
@@ -143,6 +152,7 @@ public final class TaskProtocol {
         private ScopeIntegrityHold integrityHold = ScopeIntegrityHold.NEVER;
         private JobState jobState = JobState.NEVER;
         private SkillDelivery skills = new SkillDelivery();
+        private ChatOfferBinding chatBinding = ChatOfferBinding.NONE;
         private SecurityAudit audit = SecurityAudit.NONE;
         private @Nullable JournalProvider journal;
         private Function<QueueTaskRecord, Optional<ResumeGate.Current>> resumeCurrent = task -> Optional.empty();
@@ -168,6 +178,15 @@ public final class TaskProtocol {
          */
         public Builder pause(PlanPause value) {
             this.pause = Objects.requireNonNull(value, "pause");
+            return this;
+        }
+
+        /**
+         * @param value which generation a chat's turn belongs to
+         * @return this builder
+         */
+        public Builder chatBinding(ChatOfferBinding value) {
+            this.chatBinding = Objects.requireNonNull(value, "chatBinding");
             return this;
         }
 
@@ -718,6 +737,7 @@ public final class TaskProtocol {
                 .filter(request::matchesRole)
                 .filter(task -> !isPaused(task))
                 .filter(task -> !isHeld(task))
+                .filter(task -> chatBound(task, request.generationId()))
                 .filter(task -> writerAllowed(records, task))
                 .filter(task -> !awaitsConsultationDelivery(task))
                 .min(OFFER_ORDER);
@@ -755,8 +775,45 @@ public final class TaskProtocol {
             .thenComparing(QueueTaskRecord::createdAt)
             .thenComparing(QueueTaskRecord::queueTaskId);
 
+    /**
+     * @param task a task
+     * @return whether the plan of the task is paused and holds the task back; a {@code chat-reply} task a chat's own
+     *         generation serves is never held back by a pause, since a reply changes nothing (Model Work § Offer)
+     */
     private boolean isPaused(QueueTaskRecord task) {
-        return task.scope().type() == ScopeType.PLAN && pause.isPaused(task.scope().id());
+        return task.scope().type() == ScopeType.PLAN && !sparedByPause(task) && pause.isPaused(task.scope().id());
+    }
+
+    /**
+     * @param task a task
+     * @return whether a pause leaves the task: a {@code chat-reply} task where chats are bound to generations, which
+     *         is the same basis the runtime spares a chat's generation on. Where no chat is bound the task is a
+     *         task of its role, served by a worker a pause ends, and the pause holds it like the plan's other work
+     */
+    private boolean sparedByPause(QueueTaskRecord task) {
+        return isChatReply(task) && chatBinding.bindsChats();
+    }
+
+    /**
+     * @param task a task
+     * @return whether the task is a chat's turn: the task of the state {@value #CHAT_REPLY_STATE}
+     */
+    public static boolean isChatReply(QueueTaskRecord task) {
+        return CHAT_REPLY_STATE.equals(task.stateId());
+    }
+
+    /**
+     * @param task         a task that could be offered
+     * @param generationId the caller's generation
+     * @return whether the binding of a chat lets the caller take the task: where chats are bound, a chat's turn goes
+     *         to the generation bound to it and waits while none is, so no other worker of the role takes it; a
+     *         generation bound to a chat takes no other task; where no chat is bound, the turn is a task of its role
+     */
+    private boolean chatBound(QueueTaskRecord task, String generationId) {
+        if (isChatReply(task) && chatBinding.bindsChats()) {
+            return chatBinding.generationOf(task.queueTaskId()).filter(generationId::equals).isPresent();
+        }
+        return !chatBinding.isChatGeneration(generationId);
     }
 
     private boolean isHeld(QueueTaskRecord task) {
@@ -860,6 +917,9 @@ public final class TaskProtocol {
             }
             if (task.kind() == QueueTaskRecord.Kind.CONSULTATION) {
                 return new CallResult.Refused(TaskRefusal.LINK_NOT_AVAILABLE, task);
+            }
+            if (isChatReply(task) && required.stream().noneMatch(skill -> CHAT_SKILL.equals(skill.uri()))) {
+                return new CallResult.Refused(TaskRefusal.SKILLS_NOT_LOADED, task, List.of(CHAT_SKILL));
             }
             var missing = skills.missing(call.generationId(), required);
             if (!missing.isEmpty()) {
@@ -1478,7 +1538,8 @@ public final class TaskProtocol {
 
     /**
      * Pauses a plan now: every open attempt of its tasks ends with {@code end: paused} without spending a re-offer, its
-     * lease is released, and the task is queued again without its stale continuation.
+     * lease is released, and the task is queued again without its stale continuation. A {@code chat-reply} task keeps
+     * its lease and its attempt: a pause leaves a reply that is being written (State Catalogue, A Paused Plan).
      *
      * @param planId the plan
      * @param at     the instant of the pause
@@ -1493,7 +1554,7 @@ public final class TaskProtocol {
             var after = new ArrayList<QueueTaskRecord>(records.size());
             for (var task : records) {
                 if (task.lease() != null && task.scope().type() == ScopeType.PLAN
-                        && planId.equals(task.scope().id())) {
+                        && planId.equals(task.scope().id()) && !sparedByPause(task)) {
                     after.add(task.withAttempts(ended(task.attempts(), AttemptEnd.PAUSED, at))
                             .withLease(null)
                             .withContinuation(null)

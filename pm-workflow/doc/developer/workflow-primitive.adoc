@@ -57,6 +57,41 @@ injected port or a caller-held transaction.
   machine sets it (through `PlanAxisLevels`), with `standard` preselected; the base branch only where no level sets it
   and never for a `pr` start.
 
+[#_the_chat_primitives]
+== The Chat Primitives and the Fact `context`
+
+The five chat primitives (`ChatOpenPrimitive`, `ChatRoutePrimitive`, `ChatApplyPrimitive`, `ChatEndPrimitive` and its
+`Carried`) are described with the chat engine (link:workflow-chat.adoc#_the_chat_state_primitives[The Chat Engine
+Developer Guide § The Chat State Primitives]).
+
+`ChatOpenPrimitive` (`chat.open`) is constructed with the `ChatRouting`, the `ChatRecordStore` and the `ChatCore`. Its
+outcomes are `opened` and `refused`.
+
+[cols="1,2,4"]
+|===
+|Outcome |Facts |When
+
+|`refused`
+|`reason`
+|the route is disabled; the fact is the disabled reason's wire name. Nothing is read from the subject's store and no
+record is written
+
+|`opened`
+|`chat_id`, `role`, `context`
+|the route is enabled. The primitive reads the context summary of the subject (`ChatCore.summary`), then opens the
+chat record. `context` (`ChatOpenPrimitive.CONTEXT_FACT`) is the map `{knows: [{key, args}], as_of}` of
+`ChatContextSummary.toFacts()`: what the role will be given at its first turn, as the store holds the subject when the
+chat is opened
+|===
+
+The primitive starts no worker and calls nothing of the runtime. The summary is not stored on the chat record; the
+core itself is rendered when a generation is primed (link:workflow-chat.adoc#_the_context_summary[The Chat Engine
+Developer Guide § The Context Summary]). A subject store that exists and cannot be read leaves the primitive as the
+`StoreRefusal` or `UncheckedIOException` of the reading, before a chat record is written. Two readings are a line
+instead and let the chat open with a summary that knows nothing: an ended plan whose location `PlanLocation` answers as
+unreadable or faulty, and a decision of a log that holds a refused line
+(link:workflow-chat.adoc#_what_a_chat_knows[The Chat Engine Developer Guide § What a Chat Knows]).
+
 == Ports in `core.spi`
 
 `PlanLocationPort` reads a plan's location (free only when absent); `EpicQueueRowPort` reads the non-terminal queue
@@ -127,7 +162,9 @@ key, parameters, derived id and title.
 `EpicQueueRowPort` and fact values for the other causes; `StartSourcesTest` and `StartSourceNetworkTest` cover the
 offers, description store and removal, URL forms, provider and grant ports, pull-request authorship and head checks,
 base-branch write and recipe binding drop; `StartSourceLessonLocalTest` covers the lesson branches, remedy reference
-and local-changes branches; `InitOptionsNeedTest` covers the asked options; `RecipeStartTest` covers the recipe plan
+and local-changes branches; `InitOptionsNeedTest` covers the asked options; `ChatPrimitivesTest` covers the chat
+primitives, among them the `context` fact of `chat.open` read from the store with the chat record as its only write
+and a refusal that carries no `context`; `RecipeStartTest` covers the recipe plan
 id grammar, the choice, parameter-schema and option validation, and the creation re-check with EasyMock for the
 location and creation ports. See also
 link:../../../pm-core/doc/developer/core-store.adoc#_epic_settings[Core Store § Epic Settings] for `EpicSettingsStore`.

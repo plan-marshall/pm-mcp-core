@@ -64,7 +64,9 @@ public final class PlanWorkerEnding implements WorkerEndPort {
 
     /**
      * The worker side over a supervisor's registry and the one end path: every non-terminal generation of the plan is
-     * force-ended for the cause, which ends and fences it through the generation's own terminal state.
+     * force-ended for the cause, which ends and fences it through the generation's own terminal state. A pause at once
+     * spares the generation bound to a chat of the plan: a reply changes nothing, so the paused plan's chat goes on
+     * and its reply is left; the plan's end ends it with the others.
      *
      * @param supervisor the supervisor whose registry holds the generations
      * @param ending     the one end path of a generation
@@ -76,7 +78,8 @@ public final class PlanWorkerEnding implements WorkerEndPort {
         Objects.requireNonNull(ending, "ending");
         return (planId, cause) -> {
             for (var generation : supervisor.generations()) {
-                if (!generation.terminal() && planId.equals(generation.planId())) {
+                var spared = cause == EndCause.PAUSE_AT_ONCE && generation.chat() != null;
+                if (!generation.terminal() && planId.equals(generation.planId()) && !spared) {
                     ending.forceEnd(generation, cause);
                 }
             }
