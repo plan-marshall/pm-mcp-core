@@ -9,14 +9,19 @@
  */
 package de.planmarshall.runtime.worker;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -28,10 +33,15 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.spi.ChatCorePort;
+import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.WorkerStart;
+import de.planmarshall.runtime.launch.ChatLaunch;
 import de.planmarshall.runtime.launch.HeadlessBlock;
 import de.planmarshall.runtime.launch.LaunchRequest;
+import de.planmarshall.runtime.launch.PromptComposer;
 import de.planmarshall.runtime.launch.SkillSource;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
 
@@ -180,6 +190,71 @@ class WorkerSupervisorLaunchTest {
                         "the launch carries the same generation id"),
                 () -> assertEquals(WorkerLifecycle.STARTING, generation.lifecycle(),
                         "a started generation begins starting"));
+    }
+
+    @Test
+    @DisplayName("a batch of a chat's request between two others starts what is admitted in the order of the batch")
+    void mixedBatchKeepsTheOrderOfTheBatch() throws IOException {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+        var chat = planChat();
+        ChatCorePort port = createMock(ChatCorePort.class);
+        replay(port);
+        var otherWorktree = Files.createDirectories(base.resolve("other-worktree"));
+
+        var outcomes = new WorkerSupervisor(fixture.environment(OPEN_GUARD, OPEN_GATE)).start(List.of(
+                fixture.warmRequest(role, fixture.workdir), chatRequest(role, chat, port),
+                fixture.warmRequest(role, otherWorktree)));
+
+        assertEquals(2, outcomes.size(), "the role's count of one admits one other request");
+        var first = assertInstanceOf(StartOutcome.Started.class, outcomes.getFirst(),
+                "the first request of the batch is started").generation();
+        var second = assertInstanceOf(StartOutcome.Started.class, outcomes.getLast(),
+                "the chat's request is started beside it").generation();
+        assertAll(
+                () -> assertNull(first.chat(), "the first outcome is the role's own worker"),
+                () -> assertEquals(fixture.workdir, first.workdir(), "the first other request is the admitted one"),
+                () -> assertEquals(chat.chatId(), second.chat(), "the second outcome is the chat's worker"),
+                () -> assertEquals(2, fixture.starts.size(), "the request over the count starts no worker"));
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a chat's worker holds no place of the role's count: the role's own worker starts after it")
+    void chatWorkerHoldsNoPlaceOfTheCount() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+        var chat = planChat();
+        ChatCorePort port = createMock(ChatCorePort.class);
+        replay(port);
+        var supervisor = new WorkerSupervisor(fixture.environment(OPEN_GUARD, OPEN_GATE));
+        var ofTheChat = supervisor.start(List.of(chatRequest(role, chat, port)));
+
+        var ofTheRole = supervisor.start(List.of(fixture.warmRequest(role, fixture.workdir)));
+
+        assertEquals(1, ofTheRole.size(), "the role's count of one still has its place");
+        var chatWorker = assertInstanceOf(StartOutcome.Started.class, ofTheChat.getFirst(),
+                "the chat's request is started").generation();
+        var roleWorker = assertInstanceOf(StartOutcome.Started.class, ofTheRole.getFirst(),
+                "the role's own request is started after it").generation();
+        assertAll(
+                () -> assertEquals(chat.chatId(), chatWorker.chat(), "the first worker is the chat's"),
+                () -> assertNull(roleWorker.chat(), "the second worker is the role's own"),
+                () -> assertEquals(2, supervisor.generations().size(), "both generations are registered"));
+        verify(port);
+    }
+
+    private ChatCorePort.Chat planChat() {
+        return new ChatCorePort.Chat(CoreGenerators.chatIds().next(),
+                new ChatRecord.Subject(ChatRecord.SubjectKind.PLAN, fixture.plan),
+                new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, fixture.plan));
+    }
+
+    /** A chat's start request as the binding builds it, primed with a core, so the port is never asked. */
+    private WorkerStartRequest chatRequest(EffectiveRole role, ChatCorePort.Chat chat, ChatCorePort port) {
+        var primed = new ChatCorePort.Core(Generators.letterStrings(20, 60).next(), 12, SupervisorTestFixture.NOW);
+        return WorkerStartRequest.builder().role(role)
+                .workdirKind(LaunchRequest.WorkdirKind.PLAN_WORKTREE).planId(fixture.plan).workdir(fixture.workdir)
+                .writesFreeText(true).stateSkills(List.of(PromptComposer.CHAT)).domainSkills(List.of())
+                .zeroToolPrompt("").chat(new ChatLaunch(chat, port, primed)).build();
     }
 
     private List<StartOutcome> start(EffectiveRole role) {

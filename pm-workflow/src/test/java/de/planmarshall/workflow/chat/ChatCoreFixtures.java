@@ -35,6 +35,7 @@ import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.spi.ChatCorePort;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
+import de.planmarshall.core.store.ArchiveTombstone;
 import de.planmarshall.core.store.ChatTranscriptStore;
 import de.planmarshall.core.store.ChatTurn;
 import de.planmarshall.core.store.DecisionLog;
@@ -55,6 +56,10 @@ import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.EpicRegisterStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.OutlineCodec;
+import de.planmarshall.core.store.OutlineRecord;
+import de.planmarshall.core.store.OutlineStore;
+import de.planmarshall.core.store.OutlineStoreFile;
 import de.planmarshall.core.store.PendingEntryCodec;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryStore;
@@ -67,6 +72,10 @@ import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecordCodec;
+import de.planmarshall.core.store.ReferencesCodec;
+import de.planmarshall.core.store.ReferencesRecord;
+import de.planmarshall.core.store.ReferencesStore;
+import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ReviewDraft;
 import de.planmarshall.core.store.ReviewDraftCodec;
@@ -97,6 +106,9 @@ public final class ChatCoreFixtures {
 
     /** The file of an entry's description below its source directory. */
     private static final String DESCRIPTION_FILE = "description.md";
+
+    /** The status of an archived plan below its archive entry, the name of the filesystem layout. */
+    private static final String ARCHIVED_STATUS = "mcp/status.json";
 
     /** The empty JSON object a raw member of a schema holds when it carries nothing. */
     private static final String EMPTY_OBJECT = "{}";
@@ -172,14 +184,64 @@ public final class ChatCoreFixtures {
     }
 
     /**
+     * Writes the accepted outline of a plan, one deliverable per title, numbered from 1.
+     *
+     * @param planId the plan
+     * @param titles the titles of the deliverables
+     */
+    public void outline(String planId, List<String> titles) {
+        var deliverables = new ArrayList<OutlineRecord.Deliverable>();
+        for (var title : titles) {
+            // AC-1 is an acceptance criterion id in the grammar of the outline schema; the path is a fixture path.
+            deliverables.add(new OutlineRecord.Deliverable(deliverables.size() + 1, title, sentence(),
+                    OutlineRecord.ChangeType.FEATURE, OutlineRecord.ExecutionMode.AUTOMATED, word(), word(), List.of(),
+                    sentence(), List.of(OutlineRecord.Profile.IMPLEMENTATION),
+                    List.of(new OutlineRecord.AffectedFile("src/main/java/%s.java".formatted(word()),
+                            OutlineRecord.FileIntent.WRITE_NEW, null)),
+                    sentence(), List.of(new OutlineRecord.Verification(sentence(), sentence())), List.of("AC-1")));
+        }
+        var revision = new OutlineStore.Revision(1, at, "TASK-001",
+                new OutlineRecord(sentence(), sentence(), deliverables));
+        write(new OutlineStoreFile(planScope(planId)).store(), OutlineCodec.write(OutlineStore.first(revision)));
+    }
+
+    /**
+     * Writes the references of a plan before any capture: declared files and no realized one.
+     *
+     * @param planId   the plan
+     * @param declared the number of declared files
+     */
+    public void references(String planId, int declared) {
+        var files = new ArrayList<String>();
+        for (var index = 0; index < declared; index++) {
+            files.add("src/main/java/%s%d.java".formatted(word(), index));
+        }
+        write(new ReferencesStore(planScope(planId)).store(), ReferencesCodec.write(ReferencesRecord.builder()
+                .declaredFiles(files).derivedFiles(ReferencesRecord.Derived.empty()).unplannedChanges(List.of())
+                .realizedFiles(List.of()).realizedRenames(List.of())
+                .realizedState(ReferencesRecord.RealizedState.notCaptured()).build()));
+    }
+
+    /**
      * Writes one task of a plan.
      *
      * @param planId the plan
      * @param number the number of the task
      */
     public void task(String planId, int number) {
+        task(planId, number, Generators.letterStrings(50, 60).next());
+    }
+
+    /**
+     * Writes one task of a plan with a given title.
+     *
+     * @param planId the plan
+     * @param number the number of the task
+     * @param title  the title of the task
+     */
+    public void task(String planId, int number, String title) {
         var task = PlanTaskRecord.builder().taskId("TASK-%03d".formatted(number)).deliverableId("D1")
-                .title(Generators.letterStrings(50, 60).next()).profile(PlanTaskRecord.Profile.IMPLEMENTATION)
+                .title(title).profile(PlanTaskRecord.Profile.IMPLEMENTATION)
                 .status(PlanTaskRecord.Status.PENDING).dependsOn(List.of()).derivationDependsOn(List.of())
                 .skills(List.of()).targetFiles(List.of())
                 .verification(new PlanTaskRecord.Verification(List.of(word()), List.of(word()), false))
@@ -197,10 +259,62 @@ public final class ChatCoreFixtures {
      * @return the plan id
      */
     public String endedPlan(PlanOutcome outcome) {
+        return endedPlan(outcome, List.of());
+    }
+
+    /**
+     * Writes an ended plan with its re-planning records into the archive.
+     *
+     * @param outcome the outcome of the plan
+     * @param replans the re-planning records of the plan
+     * @return the plan id
+     */
+    public String endedPlan(PlanOutcome outcome, List<ReplanRecord> replans) {
         var planId = planId();
-        var status = status(planId).phase(outcome.phase()).outcome(outcome).build();
-        write(project().directory(ProjectStore.Directory.ARCHIVE).resolve(planId).resolve("mcp/status.json"),
-                WorkflowStatusCodec.write(status));
+        var status = status(planId).phase(outcome.phase()).outcome(outcome).replans(replans).build();
+        write(archived(planId).resolve(ARCHIVED_STATUS), WorkflowStatusCodec.write(status));
+        return planId;
+    }
+
+    /**
+     * Writes a plan that ended and is still in its live directory, before the archive took it.
+     *
+     * @param outcome the outcome of the plan
+     * @return the plan id
+     */
+    public String endedLivePlan(PlanOutcome outcome) {
+        var planId = planId();
+        write(new WorkflowStatusStore(planScope(planId)).store(),
+                WorkflowStatusCodec.write(status(planId).phase(outcome.phase()).outcome(outcome).build()));
+        return planId;
+    }
+
+    /**
+     * Writes the tombstone of an ended plan the cleanup deleted.
+     *
+     * @param outcome the outcome the plan had
+     * @return the plan id
+     */
+    public String deletedPlan(PlanOutcome outcome) {
+        var planId = planId();
+        // The file name is the one of the filesystem layout, the job id one in the grammar of a cleanup job.
+        write(archived(planId).resolve("deleted.json"), ArchiveTombstone.write(ArchiveTombstone.plan(planId, null,
+                outcome.wireName(), at, at, "cln-%04d".formatted(Generators.integers(0, 9999).next()))));
+        return planId;
+    }
+
+    /**
+     * Creates the archive entry of a plan that holds neither a status nor a tombstone.
+     *
+     * @return the plan id
+     */
+    public String archiveEntryWithoutRecord() {
+        var planId = planId();
+        try {
+            Files.createDirectories(archived(planId));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return planId;
     }
 
@@ -223,10 +337,19 @@ public final class ChatCoreFixtures {
      */
     public void rows(String epicId, int count) {
         for (var index = 0; index < count; index++) {
-            EpicQueueRow row = CoreGenerators.epicQueueRows().next();
-            write(ledger(epicId).resolve(EpicQueueStore.DIRECTORY_NAME)
-                    .resolve(row.planId() + EpicQueueStore.FILE_SUFFIX), EpicQueueRowCodec.write(row));
+            row(epicId, CoreGenerators.epicQueueRows().next());
         }
+    }
+
+    /**
+     * Writes one queue row of an epic.
+     *
+     * @param epicId the epic
+     * @param row    the row
+     */
+    public void row(String epicId, EpicQueueRow row) {
+        write(ledger(epicId).resolve(EpicQueueStore.DIRECTORY_NAME).resolve(row.planId() + EpicQueueStore.FILE_SUFFIX),
+                EpicQueueRowCodec.write(row));
     }
 
     /**
@@ -270,13 +393,61 @@ public final class ChatCoreFixtures {
      * @param decision   what the decision carries
      */
     public void question(String planId, String questionId, QuestionRecord.Decision decision) {
+        questions(new QuestionLog(planScope(planId)),
+                List.of(asked(questionId, questionId).decision(decision).build()));
+    }
+
+    /**
+     * @param questionId  the question
+     * @param questionSet the first question of its set, which names the decision
+     * @return the asked line of a question a server state asked, with an empty envelope, to complete and build
+     */
+    public QuestionRecord.QuestionRecordBuilder asked(String questionId, String questionSet) {
         // The envelope is a JSON object as the question schema demands; its content is no subject of the core.
-        var asked = QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
+        return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
                 .questionClass(QuestionRecord.QuestionClass.CLARIFICATION).origin(QuestionRecord.Origin.SERVER)
-                .sourceEntity(word()).questionSet(questionId).revision(1).decision(decision).envelope(EMPTY_OBJECT).at(at)
-                .build();
-        write(new QuestionLog(JournalScope.plan(base, projectId, planId)).store(),
-                lines(List.of(QuestionRecordCodec.write(asked))));
+                .sourceEntity(word()).questionSet(questionSet).revision(1).envelope(EMPTY_OBJECT).at(at);
+    }
+
+    /**
+     * Writes the lines of a question log.
+     *
+     * @param log   the log of a plan, an epic, the workspace or a pending entry
+     * @param lines the lines, oldest first
+     */
+    public void questions(QuestionLog log, List<QuestionRecord> lines) {
+        write(log.store(), lines(lines.stream().map(QuestionRecordCodec::write).toList()));
+    }
+
+    /**
+     * Writes the records of a decision log.
+     *
+     * @param log   the log of a plan, an epic, the workspace or a pending entry
+     * @param taken the records, oldest first
+     */
+    public void decisions(DecisionLog log, List<DecisionRecord> taken) {
+        write(log.store(), lines(taken.stream().map(DecisionRecordCodec::write).toList()));
+    }
+
+    /**
+     * @param planId the plan
+     * @return the journal scope of the plan below the fixture's base
+     */
+    public JournalScope planScope(String planId) {
+        return JournalScope.plan(base, projectId, planId);
+    }
+
+    /**
+     * @param epicId the epic
+     * @return the journal scope of the epic below the fixture's base
+     */
+    public JournalScope epicScope(String epicId) {
+        return JournalScope.epic(base, projectId, epicId);
+    }
+
+    /** @return the journal scope of the workspace below the fixture's base */
+    public JournalScope workspaceScope() {
+        return JournalScope.workspace(base, projectId);
     }
 
     /**
@@ -286,8 +457,7 @@ public final class ChatCoreFixtures {
      * @param taken  the record
      */
     public void decision(String planId, DecisionRecord taken) {
-        write(new DecisionLog(JournalScope.plan(base, projectId, planId)).store(),
-                lines(List.of(DecisionRecordCodec.write(taken))));
+        decisions(new DecisionLog(planScope(planId)), List.of(taken));
     }
 
     /**
@@ -299,7 +469,7 @@ public final class ChatCoreFixtures {
      * @return the entry id
      */
     public EntryId entry(String description, SourceManifest.Trust trust, int further) {
-        var entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
+        var entryId = newEntryId();
         var entries = new PendingEntryStore(JournalScope.workspace(base, projectId));
         var sources = new ArrayList<SourceManifest.Source>();
         sources.add(source(entries, entryId, SourceManifest.Kind.DESCRIPTION, trust, DESCRIPTION_FILE, description));
@@ -307,14 +477,66 @@ public final class ChatCoreFixtures {
             sources.add(source(entries, entryId, SourceManifest.Kind.DOCUMENTS, SourceManifest.Trust.TRUSTED,
                     "document-%d.md".formatted(index), word()));
         }
+        return entry(entries, entryId, sources);
+    }
+
+    /**
+     * Writes a pending entry with several descriptions, each a trusted source of its own.
+     *
+     * @param descriptions the descriptions as written, in the manifest's order
+     * @return the entry id
+     */
+    public EntryId entry(List<String> descriptions) {
+        var entryId = newEntryId();
+        var entries = new PendingEntryStore(workspaceScope());
+        var sources = new ArrayList<SourceManifest.Source>();
+        for (var description : descriptions) {
+            sources.add(source(entries, entryId, SourceManifest.Kind.DESCRIPTION, SourceManifest.Trust.TRUSTED,
+                    "description-%d.md".formatted(sources.size()), description));
+        }
+        return entry(entries, entryId, sources);
+    }
+
+    /**
+     * Writes a pending entry whose manifest names a description in a directory that the sources do not hold.
+     *
+     * @return the entry id
+     */
+    public EntryId entryWithoutDescriptionFile() {
+        var entryId = newEntryId();
+        var bytes = sentence().getBytes(UTF_8);
+        var source = SourceManifest.Source.builder().sourceId("source_" + word())
+                .kind(SourceManifest.Kind.DESCRIPTION).reference(word()).origin("from-" + word())
+                .trust(SourceManifest.Trust.TRUSTED)
+                .files(List.of(new SourceManifest.SourceFile("%s/%s".formatted(word(), DESCRIPTION_FILE), bytes.length,
+                        StoreDigest.of(bytes).sha256())))
+                .addedAt(at).build();
+        return entry(new PendingEntryStore(workspaceScope()), entryId, List.of(source));
+    }
+
+    /**
+     * Writes a pending entry that has no source yet: neither a manifest nor a sources directory.
+     *
+     * @return the entry id
+     */
+    public EntryId entryWithoutSources() {
+        var entryId = newEntryId();
+        write(new PendingEntryStore(workspaceScope()).store(entryId), PendingEntryCodec.write(pending(entryId)));
+        return entryId;
+    }
+
+    private EntryId entry(PendingEntryStore entries, EntryId entryId, List<SourceManifest.Source> sources) {
+        write(entries.store(entryId), PendingEntryCodec.write(pending(entryId)));
+        write(entries.sourcesStore(entryId), SourceManifestCodec.write(new SourceManifest(1, sources)));
+        return entryId;
+    }
+
+    private PendingEntryRecord pending(EntryId entryId) {
         // The bootstrap state is a state id of the start process and its facts and options are empty JSON objects.
-        var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN).createdAt(at)
+        return PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN).createdAt(at)
                 .updatedAt(at).bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.ready")
                 .callStack(List.of()).facts(EMPTY_OBJECT).options(EMPTY_OBJECT).build())
                 .build();
-        write(entries.store(entryId), PendingEntryCodec.write(entry));
-        write(entries.sourcesStore(entryId), SourceManifestCodec.write(new SourceManifest(1, sources)));
-        return entryId;
     }
 
     /**
@@ -325,7 +547,7 @@ public final class ChatCoreFixtures {
      * @return the entry id
      */
     public EntryId entryThroughLink(String description) {
-        var entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
+        var entryId = newEntryId();
         var entries = new PendingEntryStore(JournalScope.workspace(base, projectId));
         try {
             var outside = Files.createDirectories(base.resolve("outside-" + word()));
@@ -336,13 +558,7 @@ public final class ChatCoreFixtures {
         }
         var sources = List.of(source(entries, entryId, SourceManifest.Kind.DESCRIPTION, SourceManifest.Trust.TRUSTED,
                 "linked/" + DESCRIPTION_FILE, description));
-        var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN).createdAt(at)
-                .updatedAt(at).bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.ready")
-                .callStack(List.of()).facts(EMPTY_OBJECT).options(EMPTY_OBJECT).build())
-                .build();
-        write(entries.store(entryId), PendingEntryCodec.write(entry));
-        write(entries.sourcesStore(entryId), SourceManifestCodec.write(new SourceManifest(1, sources)));
-        return entryId;
+        return entry(entries, entryId, sources);
     }
 
     /**
@@ -359,6 +575,31 @@ public final class ChatCoreFixtures {
             turns.add(transcript.recordMessage(chat.chatId(), chat.subject(), chat.scope(), text, null));
         }
         return turns;
+    }
+
+    /**
+     * Records an answered reply of the role in a chat's transcript.
+     *
+     * @param chat      the chat
+     * @param text      the reply
+     * @param untrusted whether the reply holds untrusted content
+     * @return the answered turn
+     */
+    public ChatTurn reply(ChatCorePort.Chat chat, String text, boolean untrusted) {
+        var transcript = new ChatTranscriptStore(project().root());
+        var started = transcript.startReply(chat.chatId(), chat.subject(), chat.scope(), untrusted);
+        return transcript.writeTurn(chat.chatId(), chat.subject(), chat.scope(),
+                started.toBuilder().status(ChatTurn.Status.ANSWERED).text(text).build());
+    }
+
+    /**
+     * Starts a reply of the role in a chat's transcript and leaves it streaming.
+     *
+     * @param chat the chat
+     * @return the streaming turn
+     */
+    public ChatTurn streamingReply(ChatCorePort.Chat chat) {
+        return new ChatTranscriptStore(project().root()).startReply(chat.chatId(), chat.subject(), chat.scope(), false);
     }
 
     private SourceManifest.Source source(PendingEntryStore entries, EntryId entryId, SourceManifest.Kind kind,
@@ -378,6 +619,18 @@ public final class ChatCoreFixtures {
                 .callStack(List.of()).instanceVersion(VERSION).policyCounters(Map.of()).waiverRequests(List.of())
                 .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of()).createdAt(at)
                 .phaseEnteredAt(at).updatedAt(at).retained(Map.of());
+    }
+
+    private Path archived(String planId) {
+        return project().directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
+    }
+
+    private static EntryId newEntryId() {
+        return new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
+    }
+
+    private static String sentence() {
+        return Generators.letterStrings(20, 40).next();
     }
 
     private Path ledger(String epicId) {
