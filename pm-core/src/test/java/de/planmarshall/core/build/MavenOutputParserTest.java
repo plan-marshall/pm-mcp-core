@@ -11,6 +11,8 @@ package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -70,6 +72,24 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                         "a cut text's count is unmeasured"),
                 () -> assertInstanceOf(TestCounts.Measured.class, MavenOutputParser.parse(tail, false).testCounts(),
                         "an uncut text keeps its measured count"));
+    }
+
+    @Test
+    @DisplayName("every failure of a whole log is filed, and that is not claimed for a cut one")
+    void everyFailureOfAWholeLogIsFiled() {
+        // Contract: an error line in words no category of the parser holds.
+        var log = """
+                [ERROR] /w/src/main/java/p/C.java:[7,5] missing return statement
+                [INFO] BUILD FAILURE
+                """;
+
+        var whole = MavenOutputParser.parse(log);
+
+        assertAll("the member of a Maven parse",
+                () -> assertEquals(1, whole.diagnostics().size(), "an error line in any words is filed"),
+                () -> assertTrue(whole.everyFailureFiled(), "a whole log misses no failure"),
+                () -> assertFalse(MavenOutputParser.parse(log, true).everyFailureFiled(),
+                        "a cut log can have lost a failure"));
     }
 
     @Test

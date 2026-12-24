@@ -33,6 +33,11 @@ import org.jspecify.annotations.Nullable;
  * <li>{@link #examinedPopulation()} is the set of modules the log says it compiled and tested, as {@link
  * ExaminedPopulation.Unknown} when the log named none: the gate's examined-population check reads it, and an unknown
  * population never passes that check (Job Runtime § Gate Honesty Verification, item 1; ADR {@code core-build/019}).</li>
+ * <li>{@link #everyFailureFiled()} says whether {@link #diagnostics()} holds an entry for every failure the log states.
+ * A parser files the lines its patterns know, so a failure in other words can be missing beside one that is filed. The
+ * baseline proof reads it (Job Runtime § Gate Honesty Verification, item 4): a red is never explained by a failure of the
+ * base while another one may stand unfiled beside it. A parse that does not know says {@code false}, which is also the
+ * value of a builder that does not set it.</li>
  * </ul>
  *
  * @param diagnostics        the diagnostics in log order — or, for a log that several tools wrote, grouped by tool in the
@@ -44,6 +49,8 @@ import org.jspecify.annotations.Nullable;
  * @param skippedTests       the tests that skipped themselves at run time, per module; never null, empty when the log
  *                           named none
  * @param examinedPopulation the modules the log says it compiled and tested, never null
+ * @param everyFailureFiled  whether the parse filed a diagnostic for every failure the log states; {@code false} when it
+ *                           did not or does not know
  * @since 0.1
  */
 @Builder
@@ -54,10 +61,12 @@ boolean successMarker,
 @Nullable TestCounts testCounts,
 boolean noTestsRan,
 List<SkippedTest> skippedTests,
-ExaminedPopulation examinedPopulation) {
+ExaminedPopulation examinedPopulation,
+boolean everyFailureFiled) {
 
     /**
-     * The five-member shape of a parse that recorded no skipped test and no examined population.
+     * The five-member shape of a parse that recorded no skipped test and no examined population, and that filed a
+     * diagnostic for every failure.
      *
      * @param diagnostics   the diagnostics in log order
      * @param status        the status derived from the tool's markers
@@ -67,11 +76,13 @@ ExaminedPopulation examinedPopulation) {
      */
     public ParsedBuild(List<Diagnostic> diagnostics, BuildStatus status, boolean successMarker,
             @Nullable TestCounts testCounts, boolean noTestsRan) {
-        this(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(), ExaminedPopulation.unknown());
+        this(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(), ExaminedPopulation.unknown(),
+                true);
     }
 
     /**
-     * The six-member shape of a parse that recorded skipped tests but no examined population.
+     * The six-member shape of a parse that recorded skipped tests but no examined population, and that filed a
+     * diagnostic for every failure.
      *
      * @param diagnostics   the diagnostics in log order
      * @param status        the status derived from the tool's markers
@@ -82,7 +93,25 @@ ExaminedPopulation examinedPopulation) {
      */
     public ParsedBuild(List<Diagnostic> diagnostics, BuildStatus status, boolean successMarker,
             @Nullable TestCounts testCounts, boolean noTestsRan, List<SkippedTest> skippedTests) {
-        this(diagnostics, status, successMarker, testCounts, noTestsRan, skippedTests, ExaminedPopulation.unknown());
+        this(diagnostics, status, successMarker, testCounts, noTestsRan, skippedTests, ExaminedPopulation.unknown(),
+                true);
+    }
+
+    /**
+     * The seven-member shape of a parse that filed a diagnostic for every failure.
+     *
+     * @param diagnostics        the diagnostics in log order
+     * @param status             the status derived from the tool's markers
+     * @param successMarker      whether the tool printed its positive success marker
+     * @param testCounts         the test counts, or {@code null} when the log carried none
+     * @param noTestsRan         whether the build positively reported that it ran no tests
+     * @param skippedTests       the tests that skipped themselves at run time, per module
+     * @param examinedPopulation the modules the log says it compiled and tested
+     */
+    public ParsedBuild(List<Diagnostic> diagnostics, BuildStatus status, boolean successMarker,
+            @Nullable TestCounts testCounts, boolean noTestsRan, List<SkippedTest> skippedTests,
+            ExaminedPopulation examinedPopulation) {
+        this(diagnostics, status, successMarker, testCounts, noTestsRan, skippedTests, examinedPopulation, true);
     }
 
     /**

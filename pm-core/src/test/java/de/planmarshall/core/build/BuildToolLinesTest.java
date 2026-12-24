@@ -27,8 +27,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The closed list of the lines a build tool prints itself (Job Runtime § Gate Honesty Verification, item 4): the forms
- * whose run time takes no part in the fingerprint, the generic result lines that explain no red, and the line of a
- * failing test that names it.
+ * whose run time takes no part in the fingerprint, the lines that name what failed, and the line of a failing test that
+ * names it.
  * <p>
  * The lines are the contract: each is the output format of Maven with surefire or of Gradle, so the tests state them as
  * literals. The forms recorded below {@code ported/build} are marked as recorded; the others are the forms of older or
@@ -122,58 +122,62 @@ class BuildToolLinesTest {
     }
 
     @Nested
-    @DisplayName("a generic result line")
-    class GenericResult {
+    @DisplayName("a line that names what failed")
+    class NamedFailure {
 
-        // Contract: the first, third and fourth are recorded in gradle-test-failure-real.log, the second by a run of
-        // Gradle 9.8.1, the last in maven-failure-epilogue.log.
+        // Contract: result lines of Gradle and Maven. The first, fourth and fifth are recorded in
+        // gradle-test-failure-real.log, the second and third by runs of Gradle 9.8.1 with several failed tasks, the
+        // goal line in maven-failure-epilogue.log; the last ones are lines of TAP and npm that name nothing.
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
                 "FAILURE: Build failed with an exception.",
-                "Execution failed for task ':styleCheck' (registered in build file 'build.gradle').",
+                "1: Task failed with an exception.",
+                "org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':x'.",
                 "Execution failed for task ':test'.",
                 "BUILD FAILED in 15s",
-                "BUILD FAILED in 1m 12s",
-                "BUILD FAILED",
-                "  BUILD   FAILED  in 4s ",
-                "Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) "
-                        + "on project b: There are test failures."})
-        @DisplayName("is recognised in each form of the closed list, for every category")
-        void closedFormIsGeneric(String message) {
-            assertAll("the generic line",
-                    () -> assertTrue(BuildToolLines.isGenericResult(testFailure(message)),
-                            "the line says only that the build failed"),
-                    () -> assertTrue(BuildToolLines.isGenericResult(fileLess(message, Category.UNRECOGNIZED)),
-                            "the category takes no part in the rule"));
-        }
-
-        // Contract: failures that say what failed, and lines that only resemble a generic one.
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {
-                "Compilation failed; see the compiler error output for details.",
-                "GenshinServiceTest > testCalculateDamage() FAILED",
                 "BUILD FAILED in 15 seconds",
-                "BUILD FAILED for task ':test'",
-                "The task reported: Execution failed for task ':test'.",
-                "FAILURE: Build failed with an exception. See above.",
+                "Compilation failed; see the compiler error output for details.",
                 "5 tests completed, 2 failed",
                 "BTest.fails:10 expected: <1> but was: <2>",
+                "Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) "
+                        + "on project b: There are test failures.",
+                "not ok 1 - adds two numbers",
+                "ELIFECYCLE: code ELIFECYCLE"})
+        @DisplayName("is no line without a file that only says that the build failed")
+        void lineWithoutANameNamesNothing(String message) {
+            assertAll("the line that names nothing",
+                    () -> assertFalse(BuildToolLines.namesWhatFailed(testFailure(message)),
+                            "the line says only that the build failed"),
+                    () -> assertFalse(BuildToolLines.namesWhatFailed(fileLess(message, Category.UNRECOGNIZED)),
+                            "another category makes it no evidence"));
+        }
+
+        // Contract: the line of a failing test of Maven, Gradle and Jest, and Maven's line of an unresolved artifact.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "probe.b.BTest.fails -- Time elapsed: 0.012 s  <<< FAILURE!",
+                "GenshinServiceTest > testCalculateDamage() FAILED",
+                "Calculator \u203A adds two numbers",
                 "Failed to execute goal on project b: Could not resolve dependencies for project probe:b:jar:1.0: "
                         + "Could not find artifact probe:missing:jar:1.0 in central (https://repo.maven.apache.org/maven2)"})
-        @DisplayName("is no line that says what failed")
-        void otherLineIsNotGeneric(String message) {
-            assertFalse(BuildToolLines.isGenericResult(testFailure(message)), "the line is no generic result line");
+        @DisplayName("is the line of a failing test and of an artifact that could not be resolved")
+        void lineWithANameNamesTheFailure(String message) {
+            assertTrue(BuildToolLines.namesWhatFailed(testFailure(message)), "the line names what failed");
         }
 
         @Test
-        @DisplayName("is no diagnostic that names a file, and no absent diagnostic")
-        void locatedDiagnosticIsNotGeneric() {
+        @DisplayName("is every diagnostic with a file and every dependency error, and no absent diagnostic")
+        void locatedAndDependencyErrorsNameTheFailure() {
             var located = new Diagnostic("build.gradle", 9, null, "BUILD FAILED in 4s", Category.TEST_FAILURE,
                     Severity.ERROR, null);
+            // Contract: npm's line of a package that is in no registry.
+            var unresolved = fileLess("E404: 404 Not Found - GET https://registry.npmjs.org/no-such-package",
+                    Category.DEPENDENCY_ERROR);
 
-            assertAll("the diagnostics outside the rule",
-                    () -> assertFalse(BuildToolLines.isGenericResult(located), "a located line is no generic line"),
-                    () -> assertThrows(NullPointerException.class, () -> BuildToolLines.isGenericResult(null),
+            assertAll("the diagnostics that name a place or an artifact",
+                    () -> assertTrue(BuildToolLines.namesWhatFailed(located), "a located line names its file"),
+                    () -> assertTrue(BuildToolLines.namesWhatFailed(unresolved), "a dependency error names its artifact"),
+                    () -> assertThrows(NullPointerException.class, () -> BuildToolLines.namesWhatFailed(null),
                             "an absent diagnostic is refused"));
         }
     }
@@ -188,8 +192,9 @@ class BuildToolLinesTest {
                 "probe.b.BTest.fails -- Time elapsed: 0.012 s  <<< FAILURE!",
                 "fails(probe.b.BTest)  Time elapsed: 0.05 sec  <<< FAILURE!",
                 "GenshinServiceTest > testCalculateDamage() FAILED",
-                "Suite > GenshinServiceTest > testCalculateDamage() FAILED"})
-        @DisplayName("is recognised for Maven and for Gradle")
+                "Suite > GenshinServiceTest > testCalculateDamage() FAILED",
+                "Calculator \u203A adds two numbers"})
+        @DisplayName("is recognised for Maven, for Gradle and for Jest")
         void closedFormNamesAFailingTest(String message) {
             assertTrue(BuildToolLines.isFailingTest(testFailure(message)), "the line names one failing test");
         }
@@ -378,7 +383,7 @@ class BuildToolLinesTest {
         }
 
         @Test
-        @DisplayName("hold no line with a run time of a closed form, no count that is read and no generic line")
+        @DisplayName("hold no line with a run time of a closed form and no count that is read")
         void noOtherFamilyFilesARunTimeOrACount() {
             for (String directory : DIRECTORIES) {
                 var messages = filedMessages(directory);
@@ -390,9 +395,7 @@ class BuildToolLinesTest {
                                     BuildToolLines.withoutRunTime(FailureFingerprint.normalize(message)),
                                     "the fingerprint reads the whole line"),
                             () -> assertTrue(TestCountSummaries.counts(diagnostic).isEmpty(),
-                                    "the line is no summary whose count is read"),
-                            () -> assertFalse(BuildToolLines.isGenericResult(diagnostic),
-                                    "the line is no generic result line"));
+                                    "the line is no summary whose count is read"));
                 }
             }
         }

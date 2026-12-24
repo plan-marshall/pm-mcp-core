@@ -287,8 +287,9 @@ public class MavenOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         // Surefire and Failsafe print a skipped COUNT and no skipped-test name, so the parse records none and says so
+        // Every [ERROR] and [WARNING] line is filed, so no failure of the log is missing; a cut log lost lines of its head
         return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(),
-                ExaminedPopulation.of(examinedModules(lines)));
+                ExaminedPopulation.of(examinedModules(lines)), !cut);
     }
 
     /**

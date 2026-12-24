@@ -395,9 +395,9 @@ class BaselineRedRowTest {
     }
 
     @Test
-    @DisplayName("error prose mentioning a pytest count still explains a baseline_red row")
+    @DisplayName("located error prose mentioning a pytest count still explains a baseline_red row")
     void pytestErrorProseExplainsRed() {
-        var prose = new Diagnostic(null, null, null,
+        var prose = new Diagnostic("tests/test_pool.py", null, null,
                 "Connection pool exhausted: 1 failed acquisition in 2s",
                 Category.TEST_FAILURE, Severity.ERROR, null);
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
@@ -475,21 +475,25 @@ class BaselineRedRowTest {
     }
 
     // Contract: the result lines Gradle and Maven print for every failed build, as recorded in
-    // gradle-test-failure.txt and maven-epilogue-maven3.txt and as Gradle 9.8.1 words the failed task.
+    // gradle-test-failure.txt and maven-epilogue-maven3.txt and as Gradle 9.8.1 words the failed task and one of
+    // several failed tasks; the last is a line without a file that no parser knows.
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
             "FAILURE: Build failed with an exception.",
             "Execution failed for task ':test'.",
             "Execution failed for task ':styleCheck' (registered in build file 'build.gradle').",
+            "1: Task failed with an exception.",
+            "org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':x'.",
+            "Connection pool exhausted: 1 failed acquisition in 2s",
             "BUILD FAILED in 15s",
             "BUILD FAILED",
             "Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) on project b: "
                     + "There are test failures."})
-    @DisplayName("a generic result line of the build tool on the base explains no red")
-    void genericResultLineExplainsNoRed(String message) {
+    @DisplayName("a line on the base that says only that the build failed explains no red")
+    void lineThatNamesNothingExplainsNoRed(String message) {
         var verdict = allOnTheBase(List.of(resultLine(message)));
 
-        assertAll("the generic result line",
+        assertAll("the result line",
                 () -> assertEquals(1, verdict.baseline().size(), "the result line is on the base"),
                 () -> assertFalse(BaselineRedRow.explainsRed(verdict, false), "a result line explains no red"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(
@@ -498,7 +502,7 @@ class BaselineRedRowTest {
     }
 
     @Test
-    @DisplayName("a generic result line on the baseline beside debt withholds the debt-only row and is reported")
+    @DisplayName("a result line on the baseline beside debt withholds the debt-only row and is reported")
     void genericResultLineBesideDebtWithholdsRow() {
         // Contract: the banner Gradle prints for every failed build, as recorded in gradle-test-failure-real.log.
         var banner = resultLine("BUILD FAILED in 15s");
@@ -508,26 +512,29 @@ class BaselineRedRowTest {
         var spec = spec("coverage", digest(), List.of(), commit(), commit(), ProofSource.LOCAL_MERGE_BASE_BUILD,
                 instant());
 
-        assertAll("generic result line beside debt",
+        assertAll("result line beside debt",
                 () -> assertFalse(verdict.baselineDebt().isEmpty(), "the unchanged module is baseline debt"),
                 () -> assertFalse(BaselineRedRow.explainsRed(verdict, true),
                         "an error-severity line withholds the debt"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(spec, verdict, true).isEmpty(),
                         "no row is written beside the result line"),
-                () -> assertTrue(BaselineRedRow.holdsGenericResultLine(verdict),
-                        "the verdict names the generic result line"),
-                () -> assertFalse(BaselineRedRow.holdsGenericResultLine(
+                () -> assertTrue(BaselineRedRow.holdsUnnamedFailure(verdict),
+                        "the verdict names the result line"),
+                () -> assertFalse(BaselineRedRow.holdsUnnamedFailure(
                                 allOnTheBase(List.of(diagnostic("src/App.java", "cannot find symbol")))),
-                        "a located error is no generic result line"),
-                () -> assertFalse(BaselineRedRow.holdsGenericResultLine(allOnTheBase(List.of(new Diagnostic(null,
+                        "a located error is no result line"),
+                () -> assertFalse(BaselineRedRow.holdsUnnamedFailure(allOnTheBase(List.of(new Diagnostic(null,
                                 null, null, "BUILD FAILED in 15s", Category.TEST_FAILURE, Severity.WARNING, null)))),
                         "a warning is no error-severity result line"),
-                () -> assertThrows(NullPointerException.class, () -> BaselineRedRow.holdsGenericResultLine(null),
+                () -> assertFalse(BaselineRedRow.holdsUnnamedFailure(
+                                allOnTheBase(List.of(resultLine("5 tests completed, 2 failed")))),
+                        "a test-count summary says that tests failed"),
+                () -> assertThrows(NullPointerException.class, () -> BaselineRedRow.holdsUnnamedFailure(null),
                         "an absent verdict is refused"));
     }
 
     @Test
-    @DisplayName("a located baseline error beside the generic result lines explains the red and accepts them all")
+    @DisplayName("a located baseline error beside the result lines explains the red and accepts them all")
     void locatedErrorBesideGenericResultLinesExplainsRed() {
         var located = diagnostic("src/App.java", "cannot find symbol");
         var lines = List.of(located, resultLine("FAILURE: Build failed with an exception."),

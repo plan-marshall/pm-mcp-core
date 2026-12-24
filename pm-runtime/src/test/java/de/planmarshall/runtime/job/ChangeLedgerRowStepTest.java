@@ -33,6 +33,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -114,6 +115,9 @@ class ChangeLedgerRowStepTest {
 
     /** Contract: the report text of a red whose baseline diagnostics are generic result lines alone. */
     private static final String GENERIC_RESULT_LINES_ONLY = "say that the build failed and not what failed";
+
+    /** Contract: the report text of a red whose log states a failure the parse filed no diagnostic for. */
+    private static final String NOT_EVERY_FAILURE_FILED = "did not file a diagnostic for every failure the log states";
 
     /** Contract: the report text of a red with more measured failing tests than the baseline proves. */
     private static final String FAILING_TESTS_NOT_COVERED =
@@ -2111,6 +2115,172 @@ class ChangeLedgerRowStepTest {
                                 .noneMatch(diagnostic -> diagnostic.file() != null
                                         && diagnostic.category() == Category.TEST_FAILURE),
                         "the parser filed no located test failure"),
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    /** Contract: the located compile error recorded in {@code gradle-failure-real.log} of pm-core, which is filed. */
+    private static final String OLD_COMPILE_ERROR = """
+            /Users/dev/project/src/main/java/com/example/api/GenshinService.java:45: error: cannot find symbol
+                private Logger logger = LoggerFactory.getLogger(GenshinService.class);
+                        ^
+              symbol:   class Logger
+              location: class com.example.api.GenshinService
+            """;
+
+    /** Contract: a compile error javac prints whose text is in no pattern of the Gradle parser, so it is not filed. */
+    private static final String UNFILED_COMPILE_ERROR = """
+            /Users/dev/project/src/main/java/com/example/api/Repository.java:12: error: missing return statement
+                }
+                ^
+            """;
+
+    /** Contract: the test lines recorded in {@code gradle-test-failure-real.log} of pm-core, without the frames. */
+    private static final String OLD_FAILING_TESTS = """
+            GenshinServiceTest > testGetCharacterById() FAILED
+                org.opentest4j.AssertionFailedError: expected: <Diluc> but was: <null>
+
+            GenshinServiceTest > testCalculateDamage() FAILED
+                java.lang.NullPointerException: Cannot invoke method on null object
+
+            5 tests completed, 2 failed
+            """;
+
+    /**
+     * Contract: the lines Gradle 9.8.1 prints around the output of its failed tasks, as recorded on 2026-12-24 with
+     * {@code --continue}: one section and one report block per task.
+     */
+    private static ParsedBuild failingGradleTasks(Map<String, String> outputByTask) {
+        var log = new StringBuilder();
+        outputByTask.forEach((task, output) -> log.append("> Task ").append(task).append(" FAILED\n").append(output)
+                .append('\n'));
+        log.append(outputByTask.size() == 1 ? "FAILURE: Build failed with an exception.\n\n"
+                : "FAILURE: Build completed with " + outputByTask.size() + " failures.\n\n");
+        var number = 0;
+        for (var task : outputByTask.keySet()) {
+            number++;
+            if (outputByTask.size() > 1) {
+                log.append(number).append(": Task failed with an exception.\n-----------\n");
+            }
+            log.append("* What went wrong:\nExecution failed for task '").append(task).append("'.\n\n");
+        }
+        return GradleOutputParser.parse(log.append("BUILD FAILED in 9s\n").toString());
+    }
+
+    private static Map<String, String> tasks(String... tasksAndOutputs) {
+        var tasks = new LinkedHashMap<String, String>();
+        for (var index = 0; index < tasksAndOutputs.length; index += 2) {
+            tasks.put(tasksAndOutputs[index], tasksAndOutputs[index + 1]);
+        }
+        return tasks;
+    }
+
+    private void assertFailedRowWithoutProof(Outcome outcome, String reason) {
+        var rows = rows();
+        assertAll("the failed row of a red the base does not explain",
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains(reason), "the report says why the base explains no red"));
+    }
+
+    // Contract: the two lines Gradle 9.8.1 printed on 2026-12-24 with --continue and with --stacktrace.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "1: Task failed with an exception.",
+            "org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':x'."})
+    @DisplayName("a line that names no failure explains no red, whatever its form")
+    void lineThatNamesNoFailureExplainsNoRed(String line) {
+        var unnamed = new Diagnostic(null, null, null, line, Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(unnamed))).baseDiagnostics(List.of(unnamed)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, GENERIC_RESULT_LINES_ONLY);
+    }
+
+    @Test
+    @DisplayName("an old compile error beside a new one the parser does not file gets no baseline_red row")
+    void unfiledCompileErrorBesideAnOldOneIsNoBaselineRed() {
+        var baseRun = failingGradleTasks(tasks(":compileJava", OLD_COMPILE_ERROR + "1 error\n"));
+        var plan = failingGradleTasks(tasks(":compileJava",
+                OLD_COMPILE_ERROR + UNFILED_COMPILE_ERROR + "2 errors\n"));
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    @Test
+    @DisplayName("an unfiled compile error of a second task of a --continue build gets no baseline_red row")
+    void unfiledCompileErrorOfASecondTaskIsNoBaselineRed() {
+        var baseRun = failingGradleTasks(tasks(":app:compileJava", OLD_COMPILE_ERROR + "1 error\n",
+                ":lib:compileJava", OLD_COMPILE_ERROR.replace("GenshinService.java", "Library.java") + "1 error\n"));
+        var plan = failingGradleTasks(tasks(":app:compileJava", OLD_COMPILE_ERROR + "1 error\n",
+                ":lib:compileJava", UNFILED_COMPILE_ERROR + "1 error\n"));
+        var input = gradleInputBuilder(plan).footprintModules(List.of(ModuleInput.gradle("app")))
+                .baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    @Test
+    @DisplayName("old failing tests beside a failing task whose findings are not filed get no baseline_red row")
+    void unfiledTaskBesideOldFailingTestsIsNoBaselineRed() {
+        var baseRun = failingGradleTasks(tasks(":test", OLD_FAILING_TESTS, ":styleCheck", RECORDED_FINDING + "\n"));
+        var plan = failingGradleTasks(tasks(":test", OLD_FAILING_TESTS, ":styleCheck",
+                RECORDED_FINDING.replace("Foo.java", "Bar.java") + "\n"));
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    @Test
+    @DisplayName("old compile errors and old failing tests that are all filed keep their baseline_red row")
+    void filedGradleFailuresOfTwoTasksAreBaselineRed() {
+        var failures = tasks(":compileIntegrationJava", OLD_COMPILE_ERROR + "1 error\n", ":test", OLD_FAILING_TESTS);
+        var baseRun = failingGradleTasks(failures);
+        var plan = failingGradleTasks(failures);
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("two failed tasks whose failures are all filed",
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    @Test
+    @DisplayName("the recorded Gradle compile failure with two errors on both sides keeps its baseline_red row")
+    void recordedGradleCompileFailureIsBaselineRed() {
+        // Contract: the two located errors, the warning and the count lines of gradle-failure-real.log of pm-core.
+        var output = OLD_COMPILE_ERROR + """
+
+                /Users/dev/project/src/main/java/com/example/api/GenshinService.java:50: error: incompatible types: \
+                String cannot be converted to int
+                    int count = "abc";
+                                ^
+                /Users/dev/project/src/main/java/com/example/api/Repository.java:78: warning: [deprecation] \
+                oldMethod() in BaseRepository has been deprecated
+                2 errors
+                1 warning
+                """;
+        var baseRun = failingGradleTasks(tasks(":compileJava", output));
+        var plan = failingGradleTasks(tasks(":compileJava", output));
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("the recorded compile failure on both sides",
                 () -> assertEquals(1, rows.size(), "one row is written for the red"),
                 () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
     }

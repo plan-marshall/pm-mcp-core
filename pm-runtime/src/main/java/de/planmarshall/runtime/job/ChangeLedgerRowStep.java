@@ -76,9 +76,11 @@ import de.planmarshall.core.store.StoreRefusal;
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
  * assurance verdict, and a red that is not provably baseline-only, or that holds more failing tests than the baseline
  * proves, counted by test and not by line, records its plan-caused remainder and a failed {@code build} row for the
- * same {@code worktree_sha} and gate without a baseline row. A red whose baseline diagnostics are generic result lines
- * of the build tool alone ({@code BUILD FAILED}, {@code Failed to execute goal}) is not explained either, because the
- * plan and the base can fail in one task over different findings. A red whose verdict holds coverage debt and no error-severity
+ * same {@code worktree_sha} and gate without a baseline row. A red whose baseline diagnostics say that the build failed
+ * and not what failed ({@code BUILD FAILED}, {@code Failed to execute goal}) is not explained either, because the
+ * plan and the base can fail in one task over different findings; and neither is one whose parse did not file a
+ * diagnostic for every failure the log states ({@link ParsedBuild#everyFailureFiled()}), because the failure that is
+ * missing can be the plan's. A red whose verdict holds coverage debt and no error-severity
  * baseline diagnostic is baseline-only only when {@link GateInput#coverageOnlyFailure()} says that coverage is the
  * gate's only failure; without that fact it records a failed {@code build} row and the report says so. A warning that
  * is also on the base does not change either result, because a warning is no failure of the gate: the row of such a
@@ -602,11 +604,16 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     /**
      * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, more failing
      * tests than the baseline proves, coverage debt without the supplied fact that coverage is the gate's only failure
-     * (also where a warning of the base stands beside the debt), a baseline whose error-severity diagnostics are
-     * generic result lines of the build tool, or neither debt nor an error-severity baseline diagnostic that explains
+     * (also where a warning of the base stands beside the debt), a baseline whose error-severity diagnostics say that
+     * the build failed and not what failed, or neither debt nor an error-severity baseline diagnostic that explains
      * it. An error-severity test-count summary on the baseline explains no red and withholds the row of the debt
-     * beside it, so that red is reported as the last of these cases; a generic result line withholds it too, and that
-     * red is reported as the case before it.
+     * beside it, so that red is reported as the last of these cases; a line that names nothing withholds it too, and
+     * that red is reported as the case before it.
+     * <p>
+     * A failure of the base explains the red only where the parse filed every failure of the run
+     * ({@link ParsedBuild#everyFailureFiled()}); otherwise the row is a failed {@code build} row as well. A red that
+     * rests on the coverage debt does not read that member: it holds no error-severity diagnostic, and its proof is the
+     * supplied fact that coverage is the only failure.
      *
      * @return the outcome of the failed row, or empty where the baseline explains the red
      */
@@ -628,6 +635,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + " are not covered by baseline diagnostics; failed build row ",
                     WITHOUT_BASELINE_RED_ROW + factsText));
         }
+        if (BaselineRedRow.explainsRed(verdict, false) && !input.parsedBuild().everyFailureFiled()) {
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; the parser did not file a diagnostic "
+                    + "for every failure the log states, so a failure of the baseline explains no red; failed build "
+                    + "row ", WITHOUT_BASELINE_RED_ROW + factsText));
+        }
         if (BaselineRedRow.explainsRed(verdict, input.coverageOnlyFailure())) {
             return Optional.empty();
         }
@@ -636,10 +648,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + "only failure, so the baseline debt alone explains no red; failed build row ",
                     WITHOUT_BASELINE_RED_ROW + baselineDebtReport(verdict) + "; " + factsText));
         }
-        if (BaselineRedRow.holdsGenericResultLine(verdict)) {
+        if (BaselineRedRow.holdsUnnamedFailure(verdict)) {
             return Optional.of(stampFailedGateRow(input, "gate_facts persisted; the error-severity baseline "
-                    + "diagnostics are generic result lines of the build tool, which say that the build failed and "
-                    + "not what failed, so they explain no red; failed build row ",
+                    + "diagnostics say that the build failed and not what failed, so they explain no red; failed "
+                    + "build row ",
                     WITHOUT_BASELINE_RED_ROW + factsText));
         }
         return Optional.of(stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic "
