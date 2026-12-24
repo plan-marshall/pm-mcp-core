@@ -52,7 +52,7 @@ class SimplifyStepPlanTest {
         var candidate = new CloneCandidate("new/Copy.java", new LineRange(1, 10), "old/Library.java",
                 new LineRange(2, 11), 50);
         var reviewFacts = SimplifyStep.reviewFacts(List.of(candidate));
-        var records = SimplifyStep.recordProposals(List.of(proposal()), 1);
+        var records = SimplifyStep.recordProposals(List.of(proposal()), 1, List.of());
         var applied = SimplifyStep.apply(records, List.of("SP-1"));
 
         assertAll(

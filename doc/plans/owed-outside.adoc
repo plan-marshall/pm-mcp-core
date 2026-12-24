@@ -560,10 +560,34 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`change-map`
 
 |The own-calls and change-map read
-|staged `PLAN-CL-50` (own-calls-and-change-map-read-and-judged)
+|`PLAN-CL-50` (own-calls-and-change-map-read-and-judged)
 |The unit text of the `pr-author` task and of the self-review, the routes, and the clients' rendering.
 |`plan-marshall-mcp` and `pm-mcp-clients`
-|`change-map`
+|none
+
+|The composers of the server-owned sections and the checks at the send
+|`PLAN-CL-50` D1
+|The composer of the pull-request body that calls `OwnCallsSection`, `ChangeMapSection` and `UnplannedChangesSection` (`workflow.finalize`) with the plan's task records, its change map and the `unplanned_changes[]` of its references record, and handles a `BodySection.Refused`; the three checks of an outbound text immediately before it is sent (hidden characters, the Markdown stage, the credential check), of which the renderers apply the first to their own values only. No body carries the three sections until then. The renderers are built here and called by their tests alone.
+|`plan-marshall-mcp` (`pm-mcp-server`, the `create-pr` step)
+|none
+
+|The own calls, the change map and the unplanned changes in the landing record and the completion report
+|`PLAN-CL-50` D1
+|A member of the landing envelope and a section of the completion report for the three contents: `landing-envelope.schema.json` is closed and names none, and `PlanCompletionReport` has no section for them. The contents as data are `OwnCallsSection.asFacts`, `ChangeMap.asFacts` and `UnplannedChangesSection.asFacts`; the member is stated in the specification first, then added here.
+|the operator (a specification change), then `pm-mcp-core`
+|none
+
+|The facts of the `simplify` review and of the self-review
+|`PLAN-CL-50` D2 and D3
+|The calls of `SimplifyStep.shortcuts`, `reviewFacts(candidates, shortcuts)` and `recordProposals(proposals, firstNumber, shortcuts)` from the `submit:simplify` route, with the refusal `ProposalRefused` mapped to `invalid_link_args`; the record of an ending condition that has occurred (which shortcut ids the operator or the plan recorded as ended: no store member holds it yet, the caller hands the set in); the calls of `SelfReviewFacts.of` and `SelfReviewFacts.validate` from the task `review-requirement` of `finalize.self-review`, with the plan's intent record, task records and change map read from their stores.
+|`plan-marshall-mcp` (`pm-mcp-server`, finalize unit text); the record of an ended shortcut: the operator (a specification change)
+|none
+
+|The change map's corrected inputs
+|`PLAN-CL-50` D4 and D5
+|The adapter of `WorktreeGitRead.treeAt` names the submodules and symbolic links of the tree (`RevisionTree.entriesNotRead`); the feed of `ModuleEdgeSource` states the build systems it covers (`Edges.of(edges, buildSystems)`); the caller of `ChangeMap.compute` reads the dependencies baseline at `base_ref` with `ChangeMapDelta.ThirdParty.baselineAt` and hands in `Input.logsUnreadable` when the question records or the decision log could not be read. Until then the map is computed over doubles of the ports only.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 
 |The findings seam's adapters and its filing
 |staged `PLAN-CL-51` (findings-seam-and-security-members)

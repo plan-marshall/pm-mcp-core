@@ -386,7 +386,7 @@ public final class ModuleDiscovery {
             if (exclusion.isEmpty()) {
                 paths.add(descriptor.path());
             } else {
-                diagnostics.add(new DiscoveryDiagnostic(descriptor.path(), exclusion.get()));
+                diagnostics.add(DiscoveryDiagnostic.noModule(descriptor.path(), exclusion.get()));
                 var failure = reactor.failures().get(descriptor.path());
                 if (failure != null) {
                     diagnostics.add(new DiscoveryDiagnostic(descriptor.path(), failure));

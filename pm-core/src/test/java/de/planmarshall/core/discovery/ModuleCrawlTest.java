@@ -139,8 +139,13 @@ class ModuleCrawlTest {
     }
 
     private RevisionTree treeOf(Path fixture) throws IOException {
+        return treeOf(fixture, List.of());
+    }
+
+    private RevisionTree treeOf(Path fixture, List<String> entriesNotRead) throws IOException {
         RevisionTree tree = createMock(RevisionTree.class);
         expect(tree.paths()).andReturn(filesOf(fixture)).anyTimes();
+        expect(tree.entriesNotRead()).andReturn(entriesNotRead).anyTimes();
         expect(tree.content(anyString(), anyInt())).andAnswer(() -> {
             String path = getCurrentArgument(0);
             contentRequests.add(path);
@@ -394,6 +399,146 @@ class ModuleCrawlTest {
                     () -> assertTrue(trees.head().failedDescriptors().isEmpty(),
                             "An excluded descriptor is no failed module"));
         }
+
+        @Test
+        @DisplayName("does not name an excluded descriptor whose directory holds a module of another build system")
+        void ignoresAnExcludedDescriptorBesideAModule() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                polyglot(root);
+                DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"root\" }");
+                DiscoveryFixtures.file(root, "core/package.json", "{ \"name\": \"tooling\" }");
+            }
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertAll(
+                    () -> assertTrue(trees.head().snapshot().diagnostics().stream()
+                                    .anyMatch(diagnostic -> "core/package.json".equals(diagnostic.path())
+                                            && diagnostic.kind() == DiscoveryDiagnostic.Kind.NO_MODULE),
+                            "The excluded descriptor is noted as no module"),
+                    () -> assertTrue(trees.head().failedDescriptors().isEmpty(),
+                            "A note of no module is no failed descriptor"),
+                    () -> assertTrue(trees.base().failedDescriptors().isEmpty(),
+                            "The base names no failed descriptor either"),
+                    () -> assertTrue(moduleIds(trees.head()).contains("core"), "The Maven module stays a module"));
+        }
+
+        @Test
+        @DisplayName("still names a descriptor that does not parse beside the excluded one")
+        void namesTheUnparsableDescriptorBesideAnExcludedOne() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                polyglot(root);
+                DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"root\" }");
+                DiscoveryFixtures.file(root, "core/package.json", "{ \"name\": \"tooling\" }");
+            }
+            DiscoveryFixtures.file(worktree, "core/pom.xml", BROKEN_POM);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertEquals(List.of("core/pom.xml"), trees.head().failedDescriptors().stream()
+                    .map(DiscoveryDiagnostic::path).distinct().toList(), "Only the unparsable descriptor is named");
+        }
+
+        @Test
+        @DisplayName("marks a documentation and a plugin-bundle module edges_partial for a source that covers neither")
+        void marksUncoveredBuildSystemsPartial() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                crossReferenced(root);
+            }
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertAll(
+                    () -> assertEquals(Set.of("documentation", "bundle"), trees.head().edgesPartial(),
+                            "The uncovered modules of the head are partial"),
+                    () -> assertEquals(Set.of("documentation", "bundle"), trees.base().edgesPartial(),
+                            "The uncovered modules of the base are partial"));
+        }
+
+        @Test
+        @DisplayName("takes the cross-reference edges of a source that covers documentation and plugin bundles")
+        void takesTheEdgesOfACoveringSource() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                crossReferenced(root);
+            }
+            var git = serving(Result.of(treeOf(baseFixture)));
+            var source = edges(Edges.of(List.of(new ModuleEdge("documentation", "bundle")),
+                    Set.of("npm", "pyproject", "documentation", "marshall-plugin")));
+
+            var trees = crawled(request(git).edgeSource(source).build());
+
+            assertAll(
+                    () -> assertTrue(trees.head().edgesPartial().isEmpty(), "A covered module is not partial"),
+                    () -> assertEquals(List.of(new ModuleEdge("documentation", "bundle")), trees.head().edges(),
+                            "The cross-reference edge is taken"));
+        }
+
+        @Test
+        @DisplayName("carries the submodules and symbolic links the base tree names and does not read")
+        void carriesTheEntriesTheBaseDoesNotRead() throws Exception {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture, List.of("vendor/lib", "link"))));
+
+            var trees = crawled(request(git).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("link", "vendor/lib"), trees.base().entriesNotRead(),
+                            "The base names its unread entries in order"),
+                    () -> assertTrue(trees.head().entriesNotRead().isEmpty(),
+                            "The worktree crawl reads the disk and names none"));
+        }
+
+        @Test
+        @DisplayName("names the directory of a descriptor that is a symbolic link as unread (fixture paths)")
+        void namesTheDirectoryOfAnUnreadDescriptor() throws Exception {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture, List.of("a/package.json", "docs/link"))));
+
+            var trees = crawled(request(git).build());
+
+            assertEquals(List.of("a", "a/package.json", "docs/link"), trees.base().entriesNotRead(),
+                    "The module directory of the link is unread");
+        }
+
+        @Test
+        @DisplayName("names the unread entries of a nested project relative to its root (fixture paths)")
+        void rebasesTheUnreadEntriesToTheProject() throws Exception {
+            polyglot(baseFixture.resolve("sub"));
+            polyglot(worktree.resolve("sub"));
+            var git = serving(Result.of(treeOf(baseFixture, List.of("sub/vendor", "other/link", "subx"))));
+
+            var trees = crawled(request(git).projectRoot(worktree.resolve("sub")).projectPath("sub").build());
+
+            assertEquals(List.of("vendor"), trees.base().entriesNotRead(),
+                    "Only the entries below the project are named, relative to it");
+        }
+
+        @Test
+        @DisplayName("names the project root when the project itself lies below an unread entry (fixture paths)")
+        void namesTheRootBelowAnUnreadEntry() throws Exception {
+            polyglot(worktree.resolve("ext/sub"));
+            var git = serving(Result.of(treeOf(baseFixture, List.of("ext"))));
+
+            var trees = crawled(request(git).projectRoot(worktree.resolve("ext/sub")).projectPath("ext/sub").build());
+
+            assertEquals(List.of("."), trees.base().entriesNotRead(),
+                    "A project below a submodule is unread as a whole");
+        }
+    }
+
+    private static void crossReferenced(Path root) throws IOException {
+        DiscoveryFixtures.file(root, "doc/guide.adoc", "the guide\n");
+        DiscoveryFixtures.file(root, "marketplace/.claude-plugin/marketplace.json", """
+                { "name": "plan-marshall", "plugins": [ { "name": "bundle", "source": "./bundles/b" } ] }
+                """);
+        DiscoveryFixtures.file(root, "marketplace/bundles/b/.claude-plugin/plugin.json", """
+                { "name": "bundle", "description": "the bundle" }
+                """);
     }
 
     @Nested
@@ -419,6 +564,7 @@ class ModuleCrawlTest {
             polyglot(worktree);
             RevisionTree tree = createMock(RevisionTree.class);
             expect(tree.paths()).andReturn(List.of("pom.xml")).anyTimes();
+            expect(tree.entriesNotRead()).andReturn(List.of()).anyTimes();
             expect(tree.content("pom.xml", ModuleCrawl.CONTENT_LIMIT)).andReturn(Result.failed("no such object"));
             replay(tree);
             var git = serving(Result.of(tree));
@@ -437,6 +583,7 @@ class ModuleCrawlTest {
             polyglot(worktree);
             RevisionTree tree = createMock(RevisionTree.class);
             expect(tree.paths()).andReturn(List.of(path)).anyTimes();
+            expect(tree.entriesNotRead()).andReturn(List.of()).anyTimes();
             replay(tree);
             var git = serving(Result.of(tree));
 
@@ -568,6 +715,7 @@ class ModuleCrawlTest {
             var asked = new ArrayList<Integer>();
             RevisionTree tree = createMock(RevisionTree.class);
             expect(tree.paths()).andReturn(List.of("pom.xml")).anyTimes();
+            expect(tree.entriesNotRead()).andReturn(List.of()).anyTimes();
             expect(tree.content(anyString(), anyInt())).andAnswer(() -> {
                 asked.add(getCurrentArgument(1));
                 return Result.of(new byte[ModuleCrawl.CONTENT_LIMIT + 7]);
@@ -651,14 +799,22 @@ class ModuleCrawlTest {
         @DisplayName("refuse an edge without a module and a failed read with edges")
         void refuseBrokenValues() {
             var edge = List.of(new ModuleEdge("a", "b"));
+            Set<String> none = Set.of();
+            var npm = Set.of("npm");
+            List<ModuleEdge> noEdge = List.of();
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class, () -> new ModuleEdge(" ", "b"),
                             "A blank source module is refused"),
                     () -> assertThrows(IllegalArgumentException.class, () -> new ModuleEdge("a", ""),
                             "An empty target module is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new Edges(edge, "failed"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new Edges(edge, "failed", none),
                             "A failed read with edges is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Edges(noEdge, "failed", npm),
+                            "A failed read with build systems is refused"),
+                    () -> assertEquals(ModuleEdgeSource.DESCRIPTOR_BUILD_SYSTEMS, Edges.of(edge).buildSystems(),
+                            "A plain answer covers npm and pyproject"),
                     () -> assertTrue(Edges.of(edge).readable(), "A derived read should be readable"),
                     () -> assertFalse(Edges.failed("x").readable(), "A failed read is not readable"));
         }

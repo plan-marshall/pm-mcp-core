@@ -278,10 +278,10 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |nothing
 |Milestone 9
 
-|link:change-map.adoc[`change-map`]
+|`change-map`
 |The change map: which modules a change adds or removes, which dependencies between modules it adds or removes, and which third-party dependencies it adds, removes, or replaces
-|`blocked`
-|`own-calls`; `domain-extensions-and-architecture` (the module discovery); `finalize-pipeline-and-merge` (the `dependencies` step of the phase `sanity-check`, and the finalize pipeline of Milestone 10)
+|`done`
+|nothing
 |Milestone 10
 
 |link:domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]
