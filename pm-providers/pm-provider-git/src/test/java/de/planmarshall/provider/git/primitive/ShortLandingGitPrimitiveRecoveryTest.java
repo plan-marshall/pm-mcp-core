@@ -1386,6 +1386,31 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
 
         @Test
+        @DisplayName("a person's staged edit whose file is back at the head is refused and stays in the index")
+        void aPersonsStagedEditBehindARestoredFileStays() throws Exception {
+            var path = unitPath();
+            var request = unit(MAIN, path, new UnitChange.Write(text()), null);
+            var leftover = leftoverOf(request);
+            ShortLandingRepository.write(leftover, path, text());
+            stage(leftover, path);
+            Files.delete(leftover.resolve(path));
+
+            var result = primitive.prepare(request);
+
+            try (var opened = Git.open(leftover.toFile())) {
+                var status = opened.status().call();
+                assertAll("the leftover whose index alone holds a person's edit",
+                        () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                                "the cause is worktree_failed"),
+                        () -> assertEquals(GitOutcome.WORKTREE_DIRTY.name(), result.detail(),
+                                "the detail is the refused unstage"),
+                        () -> assertTrue(status.getAdded().contains(path), "the person's staging is not undone"),
+                        () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
+                                "nothing is pushed to the remote"));
+            }
+        }
+
+        @Test
         @DisplayName("control: a leftover locked for another reason is somebody's lock: refused and unchanged")
         void aLockWithAnotherReasonStays() throws Exception {
             var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);

@@ -41,6 +41,7 @@ import org.eclipse.jgit.errors.RevWalkException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
@@ -106,7 +107,7 @@ public final class JGitOperations implements GitOperations {
 
     JGitOperations(RepositoryOperations repositories, WorktreeOperations worktrees) {
         this.repositories = Objects.requireNonNull(repositories, "repositories");
-        this.worktrees = Objects.requireNonNull(worktrees, "worktrees");
+        this.worktrees = Objects.requireNonNull(worktrees, "worktreeOperations");
     }
 
     /**
@@ -271,13 +272,29 @@ public final class JGitOperations implements GitOperations {
         if (!opened.isOk()) {
             return withoutValue(opened);
         }
+        var lock = lockFile(Objects.requireNonNull(opened.value()).commonDir(),
+                Objects.requireNonNull(entry.name(), "name"));
         try {
-            Files.deleteIfExists(lockFile(Objects.requireNonNull(opened.value()).commonDir(),
-                    Objects.requireNonNull(entry.name(), "name")));
+            if (!stillInitializing(lock)) {
+                return GitResult.of(GitOutcome.WORKTREE_LOCKED, target.toString());
+            }
+            Files.deleteIfExists(lock);
             return GitResult.ok(entry.path());
         } catch (IOException e) {
             return failure(e);
         }
+    }
+
+    /**
+     * Reads the lock again right before it is deleted, so a lock somebody wrote since the listing is not released.
+     * Git's lock file names no owner, so the read and the deletion are still two steps.
+     *
+     * @return whether the lock file is gone or still names the reason of an addition
+     * @throws IOException when the lock file cannot be read
+     */
+    private static boolean stillInitializing(Path lock) throws IOException {
+        return !Files.isRegularFile(lock, LinkOption.NOFOLLOW_LINKS) || GitOperations.LOCK_INITIALIZING
+                .equals(new String(Files.readAllBytes(lock), StandardCharsets.UTF_8).strip());
     }
 
     /** Whether a listed worktree root, which the library reports as a real path, is the asked path. */
@@ -303,6 +320,10 @@ public final class JGitOperations implements GitOperations {
             return GitResult.ok(paths);
         }
         try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
+            var onlyStaged = stagedOnly(repository, paths);
+            if (onlyStaged.isPresent()) {
+                return GitResult.of(GitOutcome.WORKTREE_DIRTY, onlyStaged.get());
+            }
             var reset = git.reset();
             paths.forEach(reset::addPath);
             reset.call();
@@ -314,6 +335,66 @@ public final class JGitOperations implements GitOperations {
         } catch (GitAPIException | IOException | JGitInternalException e) {
             return failure(e);
         }
+    }
+
+    /**
+     * The first path at or below the listed ones whose staged content is held by the index alone: an entry that is
+     * neither what {@code HEAD} holds there nor what the file of the worktree holds, or a file {@code HEAD} and the
+     * worktree hold that the index has no entry for. Putting such an entry back would lose the staged content, or the
+     * staged removal, for good.
+     *
+     * @param repository the repository
+     * @param paths      the listed paths
+     * @return the path, empty when every staged entry is also the head's or the file's
+     * @throws IOException when the index, the head tree or a file cannot be read
+     */
+    private static Optional<String> stagedOnly(Repository repository, List<String> paths) throws IOException {
+        var tree = repository.resolve(Constants.HEAD + "^{tree}");
+        var index = repository.readDirCache();
+        try (var formatter = new ObjectInserter.Formatter()) {
+            for (var path : paths) {
+                var entries = entriesAt(index, path);
+                for (var entry : entries) {
+                    var staged = entry.getObjectId();
+                    var entryPath = entry.getPathString();
+                    if (!staged.equals(headBlob(repository, tree, entryPath).orElse(null))
+                            && !staged.equals(fileBlob(repository, formatter, entryPath).orElse(null))) {
+                        return Optional.of(entryPath);
+                    }
+                }
+                if (entries.isEmpty() && headBlob(repository, tree, path).isPresent()
+                        && fileBlob(repository, formatter, path).isPresent()) {
+                    return Optional.of(path);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The index entries of a path: its own, or those below it where it names a directory. */
+    private static List<DirCacheEntry> entriesAt(DirCache index, String path) {
+        var own = index.getEntry(path);
+        return own != null ? List.of(own) : List.of(index.getEntriesWithin(path));
+    }
+
+    /** The blob {@code HEAD} holds at a path; empty for an unborn head, an absent path and a directory. */
+    private static Optional<ObjectId> headBlob(Repository repository, @Nullable ObjectId tree, String path)
+            throws IOException {
+        if (tree == null) {
+            return Optional.empty();
+        }
+        try (var walk = TreeWalk.forPath(repository, path, tree)) {
+            return walk == null || walk.isSubtree() ? Optional.empty() : Optional.of(walk.getObjectId(0));
+        }
+    }
+
+    /** The blob id of the regular file the worktree holds at a path; empty where it holds none. */
+    private static Optional<ObjectId> fileBlob(Repository repository, ObjectInserter.Formatter formatter, String path)
+            throws IOException {
+        var file = repository.getWorkTree().toPath().resolve(path);
+        return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                ? Optional.of(formatter.idFor(Constants.OBJ_BLOB, Files.readAllBytes(file)))
+                : Optional.empty();
     }
 
     @Override

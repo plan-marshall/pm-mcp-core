@@ -61,8 +61,16 @@ fifth point above no longer hold; the record is now kept until the successor has
   generation after the lease was released, before and after a restart. No second task is offered it.
 * A record bound to a task that has ended, or that no longer exists, waits again for the next task of the slot, and
   the offer of that task binds it anew. A record bound to a task whose last attempt is acknowledged, open or
-  closed, was received: the next `wait()` or `restartSweep` deletes it, which is how a deletion that failed in the acknowledging
-  transaction is made good.
+  closed, was received: the next `wait()` or `restartSweep` deletes it, which is how a deletion that failed in the
+  acknowledging transaction is made good. A `wait()` that has to delete such a record gives the task no new attempt
+  and answers `no_task`: a new attempt is unacknowledged, and with a deletion that failed once more the answer would
+  be delivered a second time. The next `wait()` offers the task.
+* Only a new offer hands a waiting answer to a task. The repeat of an offer to the generation that holds it carries
+  the answers already bound to the task and no other: the acknowledgement names the task and its generation, not the
+  answer it saw, and it deletes every record bound to the task. An answer that arrives while an offer is held waits
+  for the next new offer of its slot.
+* The closed task that asked is not removed by the retention sweep while its record is there
+  (`StoreResidueSweep.queueCandidate`): the record is read only through that task.
 * A write of the offer that fails binds nothing, because the binding is written after the task records: the answer
   is still waiting, in the same process and after a restart.
 * `carriedAnswers`, `handedOn` and the lock that guarded them are gone. Every fact they held is in the record, read

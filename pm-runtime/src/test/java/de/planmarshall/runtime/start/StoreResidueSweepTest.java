@@ -748,6 +748,29 @@ class StoreResidueSweepTest {
         }
 
         @Test
+        @DisplayName("an old closed queue task that still holds a delivered answer is kept until the answer is gone")
+        void aTaskHoldingADeliveredAnswerIsKept() throws IOException {
+            var queue = QueueStore.ofProject(base, projectId, locks);
+            Files.createDirectories(queue.directory());
+            var holdingId = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            queue.create(queueTask(holdingId, Instant.parse(old())));
+            var answer = queue.deliveredAnswerPath(holdingId);
+            Files.createDirectories(answer.getParent());
+            Files.createFile(answer);
+
+            var kept = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+            var presentWithItsAnswer = queue.read(holdingId).isPresent();
+            Files.delete(answer);
+            var removed = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            assertAll("the task whose answer waits for the next task",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, kept, "the first pass is done"),
+                    () -> assertTrue(presentWithItsAnswer, "the task is kept beside its answer record"),
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, removed, "the second pass is done"),
+                    () -> assertTrue(queue.read(holdingId).isEmpty(), "the task goes once the answer is gone"));
+        }
+
+        @Test
         @DisplayName("lists the ended task records without removing them")
         void listsCandidates() {
             var queue = QueueStore.ofProject(base, projectId, locks);

@@ -514,9 +514,12 @@ every exit.
 The worktree of a landing:: Its path is derived from the kind, the landing variant, the base branch, the branch of a
 pull-request landing, the paths and the change itself — a unit's text or removal, a removal's digests, and for a setup
 the digest or the absence of each file in the primary checkout —
-(`worktreePath`), so the next prepare of the same landing finds what a crash left: it restores the set's paths to the
-worktree's head, each confined inside the worktree first, puts the index back to the head at those paths
-(`GitOperations.unstage`), and removes the worktree, never by force. The index is part of it because a commit stages
+(`worktreePath`), so the next prepare of the same landing finds what a crash left: it puts the index back to the
+head at the set's paths (`GitOperations.unstage`), restores those paths to the worktree's head, each confined inside
+the worktree first, and removes the worktree, never by force. The index comes first, while the files still hold what
+the landing wrote: `unstage` puts back no staged content that the index alone holds, neither the head's nor the
+file's, so a person's staged edit behind a file that is back at the head stops the reset with `WORKTREE_DIRTY` and
+the worktree stays. The index is part of it because a commit stages
 before it records: a landing that stopped behind its staging, or whose commit failed there, leaves the change in the
 index, and a worktree whose index differs from its head is not clean. The `discard` at the end of a prepare does the
 same, so a failed commit leaves no worktree. A symbolic link at
@@ -542,7 +545,8 @@ that no worktree is registered at is what an addition leaves when it stops befor
 nothing but the empty `.git` file the addition claims its target with is removed and the path used; one that holds
 anything else is walked around and named the same way, and when all four directories are held the prepare is refused
 `worktree_failed` and names them. A leftover locked `initializing` whose status is clean holds nothing but the base: the prepare
-releases the lock (`GitOperations.releaseInitializingLock`, which releases no other lock) and removes the worktree as
+releases the lock (`GitOperations.releaseInitializingLock`, which releases no other lock and reads the lock again
+right before it deletes it) and removes the worktree as
 any clean one. A checkout that stopped half way is not clean and stays, locked and untouched, until a person removes
 it; every prepare names it. The reason of a lock that cannot be read as text is somebody's, never the addition's,
 and it does not fail the listing of the worktrees. A leftover that is no longer locked is cleared as the entry above says. A lock with another

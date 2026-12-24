@@ -9,6 +9,10 @@
  */
 package de.planmarshall.provider.git;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,6 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.JGitRepositoryOperations;
+import de.cuioss.git.document.core.RemotePolicy;
+import de.cuioss.git.document.core.RepositoryOperations;
+import de.cuioss.git.document.core.worktrees.JGitWorktreeOperations;
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
@@ -189,6 +197,72 @@ class JGitOperationsLeftoverTest extends JGitOperationsFixtures {
                     () -> assertEquals(fresh, Files.readString(repo.resolve(added), StandardCharsets.UTF_8),
                             "the new file keeps its bytes"));
         }
+    }
+
+    @Test
+    @DisplayName("staged content the index alone holds is not put back: WORKTREE_DIRTY names it, the index stays")
+    void unstageKeepsWhatOnlyTheIndexHolds() throws Exception {
+        var atHead = Files.readString(repo.resolve("README.md"), StandardCharsets.UTF_8);
+        var added = file();
+        write("README.md", text());
+        write(added, text());
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.add().addFilepattern("README.md").addFilepattern(added).call();
+        }
+        write("README.md", atHead);
+
+        var changed = git.unstage(new UnstageInput(repo, List.of(added, "README.md")));
+
+        try (var jgit = Git.open(repo.toFile())) {
+            var status = jgit.status().call();
+            assertAll("the unstage beside content only the index holds",
+                    () -> assertEquals(GitOutcome.WORKTREE_DIRTY, changed.outcome(), "the unstage is refused"),
+                    () -> assertEquals("README.md", changed.detail(), "the answer names the staged path"),
+                    () -> assertTrue(status.getChanged().contains("README.md"), "the staged content stays"),
+                    () -> assertTrue(status.getAdded().contains(added), "no other path is put back either"));
+        }
+    }
+
+    @Test
+    @DisplayName("a staged removal of a file the head and the worktree hold is not put back either")
+    void unstageKeepsAStagedRemoval() throws Exception {
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.rm().setCached(true).addFilepattern("README.md").call();
+        }
+
+        var removal = git.unstage(new UnstageInput(repo, List.of("README.md")));
+
+        try (var jgit = Git.open(repo.toFile())) {
+            var status = jgit.status().call();
+            assertAll("the unstage beside a staged removal",
+                    () -> assertEquals(GitOutcome.WORKTREE_DIRTY, removal.outcome(), "the unstage is refused"),
+                    () -> assertTrue(status.getRemoved().contains("README.md"), "the staged removal stays"));
+        }
+    }
+
+    @Test
+    @DisplayName("a lock somebody wrote after the listing is not released: the lock is read again")
+    void aLockReplacedBehindTheListingStays() throws Exception {
+        var name = names.next();
+        var worktree = add(name);
+        Files.writeString(lock(name), GitOperations.LOCK_INITIALIZING, StandardCharsets.UTF_8);
+        var reason = text();
+        var real = new JGitRepositoryOperations(RemotePolicy.localOnly());
+        RepositoryOperations repositories = createMock(RepositoryOperations.class);
+        expect(repositories.open(repo)).andAnswer(() -> real.open(repo)).once().andAnswer(() -> {
+            Files.writeString(lock(name), reason, StandardCharsets.UTF_8);
+            return real.open(repo);
+        }).once();
+        replay(repositories);
+        var replacedBehindTheListing = new JGitOperations(repositories, new JGitWorktreeOperations());
+
+        var released = replacedBehindTheListing.releaseInitializingLock(repo, worktree.path());
+
+        assertAll("the release beside a replaced lock",
+                () -> assertEquals(GitOutcome.WORKTREE_LOCKED, released.outcome(), "the other lock is refused"),
+                () -> assertEquals(reason, Files.readString(lock(name), StandardCharsets.UTF_8),
+                        "the lock keeps its reason text"),
+                () -> verify(repositories));
     }
 
     @Test

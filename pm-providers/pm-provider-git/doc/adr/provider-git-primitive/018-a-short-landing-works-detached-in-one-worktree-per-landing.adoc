@@ -61,6 +61,11 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
   stopped holds each of them, the prepare is refused `worktree_failed` and names them, and a person removes them. How
   an addition stops was read in the library (`LinkedWorktrees.create`: the claim of the target, the lock
   `initializing`, the checkout, the release of the lock), and the tests write those files.
+* Amended 2026-12-24 (`PLAN-CL-105`, review of pull request #1212): the reset of a leftover puts the index back
+  before the files, and `GitOperations.unstage` refuses staged content that is neither the head's nor the file's
+  (`WORKTREE_DIRTY`). A person's staged edit whose file is back at the head is so not lost: the check of the files
+  alone did not see it, and the reset of the index would have dropped it. The release of the addition's lock reads
+  the lock again right before it deletes it.
 
 == Alternatives Considered
 

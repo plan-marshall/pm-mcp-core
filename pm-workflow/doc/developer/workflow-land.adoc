@@ -37,9 +37,10 @@ The request carries the change as a value. A `unit` request names its path and i
 `UnitChange.Remove()`; a path with no change is refused at construction, so an absent text never means a removal. A
 `removal` request carries the `RemovalRequest`: each path with the SHA-256 of the content that was stored for it. The
 git half keeps a document that no longer holds that content and names it in `kept`, which every outcome carries; a
-request whose every document was kept is `nothing_to_land`. A document the base branch does not have is left out of
-the commit and is named in `kept` too while the primary checkout still holds it; a removal with no document on the
-base is `nothing_to_land`. `Landed` and `PullRequestOpened` also carry `leftover`:
+request whose every document was kept is `nothing_to_land`. Under `landing.main` and `landing.pull-request` a
+document the base branch does not have is left out of the commit and is named in `kept` too while the primary
+checkout still holds it, and a removal with no document on the base is `nothing_to_land`; `landing.files` reads no
+base branch and removes the document from the primary checkout. `Landed` and `PullRequestOpened` also carry `leftover`:
 why the short-lived worktree is still there after the push, when it could not be removed, and which directory an
 addition that stopped left behind and the prepare walked around (`leftover_initializing`); the landing stays a
 success. A `Refused` that comes after the push, `pull_request_head_mismatch`, carries `leftover` as well and `pushed`,
@@ -54,7 +55,8 @@ A `Refused` names its cause, and with a refused push also the head that was not 
 
 |`nothing_to_land`
 |The change set is empty, the commit would change nothing, the unit already is what the request wants on the base
-branch, every document of a removal was kept, or no document of a removal is on the base branch.
+branch, every document of a removal was kept, or, under `landing.main` and `landing.pull-request`, no document of a
+removal is on the base branch.
 
 |`path_outside_set`
 |A path lies outside the kind's set, or below a `.git` directory.

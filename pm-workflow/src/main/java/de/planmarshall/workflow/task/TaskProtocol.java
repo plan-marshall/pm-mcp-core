@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -276,7 +277,7 @@ public final class TaskProtocol {
                 return answerHeld(gated, held.get(), request, at, answer, pending);
             }
             var selected = select(gated, request);
-            if (selected.isEmpty()) {
+            if (selected.isEmpty() || pending.received().contains(selected.get().queueTaskId())) {
                 answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK));
                 return gated;
             }
@@ -313,6 +314,7 @@ public final class TaskProtocol {
         private final Map<String, List<PendingNext>> bound = new HashMap<>();
         private final List<DeliveredAnswerRecord> binds = new ArrayList<>();
         private final List<String> deletes = new ArrayList<>();
+        private final Set<String> received = new HashSet<>();
 
         /** @return the answers that wait for a next task, handed to none or to a task that has ended */
         List<PendingNext> fallen() {
@@ -332,6 +334,17 @@ public final class TaskProtocol {
         /** @return the task ids whose delivered-answer record the transaction deletes */
         List<String> deletes() {
             return deletes;
+        }
+
+        /**
+         * The tasks whose acknowledged attempt is the only evidence that they received an answer whose record is
+         * still there. No transaction that has to delete such a record gives the task another attempt: the new
+         * attempt is unacknowledged, and with a deletion that failed once more the answer would be delivered again.
+         *
+         * @return the ids of those tasks
+         */
+        Set<String> received() {
+            return received;
         }
     }
 
@@ -387,6 +400,7 @@ public final class TaskProtocol {
             pending.fallen().add(next);
         } else if (offerAcknowledged(receiver)) {
             pending.deletes().add(closed.queueTaskId());
+            pending.received().add(receiver.queueTaskId());
         } else if (receiver.isClosed()) {
             pending.fallen().add(next);
         } else {
@@ -462,12 +476,12 @@ public final class TaskProtocol {
     }
 
     /**
-     * The answers an offer of a task carries from closed, fallen-back tasks: those already handed to this task, which
-     * every offer of it carries until it acknowledges one, and those that wait for the next task of its slot, which
-     * this offer hands to it. A handed-over record is bound to the task after the offer is written, so no second task
-     * is ever offered the answer while this one is open.
+     * The answers a new offer of a task carries from closed, fallen-back tasks: those already handed to this task,
+     * which every offer of it carries until it acknowledges one, and those that wait for the next task of its slot,
+     * which this offer hands to it. A handed-over record is bound to the task after the offer is written, so no
+     * second task is ever offered the answer while this one is open.
      *
-     * @param task    the task about to be offered, or offered again
+     * @param task    the task about to be offered to a generation
      * @param pending the delivered-answer records as the transaction read them
      * @return the answers, in the order of their plan task and then of the closed task that asked
      */
@@ -477,6 +491,22 @@ public final class TaskProtocol {
         matched.forEach(taken -> pending.binds().add(taken.sidecar().withBoundTo(task.queueTaskId())));
         var carried = new ArrayList<>(pending.bound().getOrDefault(task.queueTaskId(), List.of()));
         carried.addAll(matched);
+        carried.sort(NEXT_ANSWER_ORDER);
+        return merged(carried);
+    }
+
+    /**
+     * The answers the repeat of an offer carries: those already handed to the task, and no other. An acknowledgement
+     * names the task and its generation, not the answer it saw, and it deletes every record bound to the task; an
+     * answer handed over by a repeat could so be deleted on the acknowledgement of the first answer, which did not
+     * carry it. An answer that arrives while the offer is held waits for the next new offer of its slot.
+     *
+     * @param task    the task whose offer the generation that holds it asks for again
+     * @param pending the delivered-answer records as the transaction read them
+     * @return the answers, in the order of their plan task and then of the closed task that asked
+     */
+    private static Answers boundAnswers(QueueTaskRecord task, PendingAnswers pending) {
+        var carried = new ArrayList<>(pending.bound().getOrDefault(task.queueTaskId(), List.of()));
         carried.sort(NEXT_ANSWER_ORDER);
         return merged(carried);
     }
@@ -644,7 +674,7 @@ public final class TaskProtocol {
                 if (delivered.isPresent()) {
                     answer.set(new WaitAnswer.Answered(held, answersOf(delivered.get())));
                 } else {
-                    answer.set(new WaitAnswer.Offered(held, nextAnswers(held, pending)));
+                    answer.set(new WaitAnswer.Offered(held, boundAnswers(held, pending)));
                 }
             }
             case CONSULTING -> answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.CONSULTING));
@@ -657,6 +687,10 @@ public final class TaskProtocol {
                 }
             }
             case EXECUTING -> {
+                if (pending.received().contains(held.queueTaskId())) {
+                    answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK));
+                    return records;
+                }
                 var returned = endAttempt(held, AttemptEnd.WAITED_AGAIN, request.reOfferBudget(), at);
                 if (returned.isClosed()) {
                     answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.ATTEMPTS_SPENT));

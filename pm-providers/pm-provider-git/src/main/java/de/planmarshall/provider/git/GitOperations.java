@@ -121,7 +121,8 @@ public interface GitOperations {
      * <p>
      * The lock is git's {@code locked} file of the worktree's administration directory, and only one whose reason reads
      * {@link #LOCK_INITIALIZING} is deleted: a lock with another reason, or with none, is somebody's lock and stays.
-     * The lock carries no owner process identifier, so invoking this while a {@link #worktreeAdd} of the same
+     * The lock is read again right before it is deleted, and a lock that names another reason by then stays. The
+     * lock carries no owner process identifier, so invoking this while a {@link #worktreeAdd} of the same
      * worktree is running drops a live lock. Callers must ensure no addition of that worktree is active.
      *
      * @param root     the main worktree root
@@ -134,10 +135,16 @@ public interface GitOperations {
 
     /**
      * {@code git.unstage}: puts the index entries at the listed paths back to what {@code HEAD} holds there, so a path
-     * {@code HEAD} does not hold leaves the index. No file of the worktree is read or written.
+     * {@code HEAD} does not hold leaves the index. No file of the worktree is written.
+     * <p>
+     * Staged content that the index alone holds is not put back: an entry that is neither what {@code HEAD} holds at
+     * its path nor what the file of the worktree holds there, or a staged removal of a file both still hold. The call
+     * then changes no entry and answers {@code WORKTREE_DIRTY} with that path, so a caller that discards its own
+     * staging calls this while its files are still in the worktree.
      *
      * @param input the worktree root and the repository-relative paths
      * @return {@code OK} with the paths, {@code PATH_REFUSED} for a path the commit would refuse,
+     *         {@code WORKTREE_DIRTY} with the path of staged content the index alone holds,
      *         {@code NOT_A_REPOSITORY}, {@code REFUSED_BY_POLICY} or {@code FAILED}
      */
     GitResult<List<String>> unstage(UnstageInput input);

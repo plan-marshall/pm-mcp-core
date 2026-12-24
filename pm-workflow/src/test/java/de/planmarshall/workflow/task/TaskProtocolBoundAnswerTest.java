@@ -267,6 +267,81 @@ class TaskProtocolBoundAnswerTest {
     }
 
     @Test
+    @DisplayName("an answer that arrives while an offer is held is not added to it: the next new offer carries it")
+    void anAnswerArrivingBehindAnOfferWaitsForTheNextOffer() throws Exception {
+        var waiting = Files.readAllBytes(queue.deliveredAnswerPath(ASKED));
+        Files.delete(queue.deliveredAnswerPath(ASKED));
+        queueTask(NEXT);
+        var protocol = protocol();
+        var first = waitAt(protocol, TaskFixtures.SUCCESSOR, 3);
+        Files.write(queue.deliveredAnswerPath(ASKED), waiting);
+
+        var repeated = waitAt(protocol, TaskFixtures.SUCCESSOR, 4);
+        var boundAfterTheRepeat = boundTo();
+        protocol.acknowledge(TaskFixtures.call(TaskFixtures.task(first), TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+        var keptByTheAcknowledgement = queue.readDeliveredAnswer(ASKED).isPresent();
+        queueTask(LATER);
+        var next = waitAt(protocol, TaskFixtures.THIRD, 6);
+
+        assertAll("The answer that arrived behind the offer",
+                () -> assertEquals(Answers.empty(), answersOf(first), "the first offer carries no answer"),
+                () -> assertEquals(Answers.empty(), answersOf(repeated), "its repeat is not given the answer"),
+                () -> assertNull(boundAfterTheRepeat, "the repeat binds the record to no task"),
+                () -> assertTrue(keptByTheAcknowledgement, "the acknowledgement deletes no unseen answer"),
+                () -> assertEquals(LATER, TaskFixtures.task(next).queueTaskId(), "the next task is offered"),
+                () -> assertEquals(delivered, answersOf(next), "the next new offer carries the answer"),
+                () -> assertEquals(LATER, boundTo(), "the record is bound to the task it was handed to"));
+    }
+
+    @Test
+    @DisplayName("a received answer whose record stayed: the task waits again once, then is offered without it")
+    void aReceivedAnswerIsNotDeliveredWithALaterAttempt() throws Exception {
+        queueTask(NEXT);
+        var protocol = protocol();
+        var offered = waitAt(protocol, TaskFixtures.SUCCESSOR, 3);
+        var bound = Files.readAllBytes(queue.deliveredAnswerPath(ASKED));
+        protocol.acknowledge(TaskFixtures.call(TaskFixtures.task(offered), TaskFixtures.SUCCESSOR),
+                AT.plusSeconds(4));
+        Files.write(queue.deliveredAnswerPath(ASKED), bound);
+
+        var held = waitAt(protocol, TaskFixtures.SUCCESSOR, 5);
+        var attemptsWhileTheRecordStayed = queue.read(NEXT).orElseThrow().attempts().size();
+        var droppedByThatWait = queue.readDeliveredAnswer(ASKED).isEmpty();
+        var again = waitAt(protocol, TaskFixtures.SUCCESSOR, 6);
+
+        assertAll("The task that received the answer and waits again",
+                () -> assertInstanceOf(WaitAnswer.WaitAgain.class, held, "no new attempt beside the record"),
+                () -> assertEquals(1, attemptsWhileTheRecordStayed, "the acknowledged attempt is the last one"),
+                () -> assertTrue(droppedByThatWait, "that wait drops the received answer's record"),
+                () -> assertEquals(NEXT, TaskFixtures.task(again).queueTaskId(), "the task is offered again"),
+                () -> assertEquals(Answers.empty(), answersOf(again), "the later attempt carries no answer"));
+    }
+
+    @Test
+    @DisplayName("a received answer whose record stayed is not delivered when another worker takes the task")
+    void aReceivedAnswerIsNotDeliveredToAnotherGeneration() throws Exception {
+        queueTask(NEXT);
+        var protocol = protocol();
+        var offered = waitAt(protocol, TaskFixtures.SUCCESSOR, 3);
+        var bound = Files.readAllBytes(queue.deliveredAnswerPath(ASKED));
+        var call = TaskFixtures.call(TaskFixtures.task(offered), TaskFixtures.SUCCESSOR);
+        protocol.acknowledge(call, AT.plusSeconds(4));
+        protocol.report(call, AttemptEnd.WORKER_LOST, 3, AT.plusSeconds(5));
+        Files.write(queue.deliveredAnswerPath(ASKED), bound);
+
+        var first = waitAt(protocol, TaskFixtures.THIRD, 6);
+        var droppedByThatWait = queue.readDeliveredAnswer(ASKED).isEmpty();
+        var second = waitAt(protocol, TaskFixtures.THIRD, 7);
+
+        assertAll("The task another worker takes after the answer was received",
+                () -> assertFalse(queue.read(NEXT).orElseThrow().isClosed(), "the task is still open"),
+                () -> assertInstanceOf(WaitAnswer.WaitAgain.class, first, "no offer beside the record"),
+                () -> assertTrue(droppedByThatWait, "that wait drops the received answer's record"),
+                () -> assertEquals(NEXT, TaskFixtures.task(second).queueTaskId(), "the task is offered then"),
+                () -> assertEquals(Answers.empty(), answersOf(second), "the other worker gets no answer"));
+    }
+
+    @Test
     @DisplayName("two open tasks of the slot: only the task the answer was handed to ever holds it")
     void noTwoOpenTasksHoldTheAnswer() {
         queueTask(NEXT);

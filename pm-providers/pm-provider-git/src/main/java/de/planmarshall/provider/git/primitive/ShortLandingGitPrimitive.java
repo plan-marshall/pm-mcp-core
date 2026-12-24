@@ -155,6 +155,9 @@ public final class ShortLandingGitPrimitive
     /** How many directories a landing has: the first, and those it moves on to past an addition that stopped. */
     private static final int DIRECTORIES = 4;
 
+    /** The name of the request's unit change in the message of a missing one. */
+    private static final String ARG_UNIT_CHANGE = "unitChange";
+
     /** Git's file of a linked worktree, which an addition writes first into the directory it claims. */
     private static final String GIT_FILE = ".git";
 
@@ -411,7 +414,7 @@ public final class ShortLandingGitPrimitive
                     .collect(Collectors.joining("\n"));
             case REMOVAL -> request.paths().stream().map(request.removalDigests()::get)
                     .collect(Collectors.joining("\n"));
-            case UNIT -> switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
+            case UNIT -> switch (Objects.requireNonNull(request.unitChange(), ARG_UNIT_CHANGE)) {
                 case UnitChange.Remove _ -> "remove";
                 case UnitChange.Write(var text) -> "write:"
                         + StoreDigest.of(text.getBytes(StandardCharsets.UTF_8)).sha256();
@@ -752,8 +755,10 @@ public final class ShortLandingGitPrimitive
 
     /**
      * Removes the landing's worktree. A worktree the change left dirty is never forced away: the set's paths are put
-     * back to the content of the worktree's own head first, in the files and in the index, where a commit that
-     * stopped or failed behind its staging leaves them, then the removal is asked again.
+     * back to the content of the worktree's own head first, in the index, where a commit that stopped or failed
+     * behind its staging leaves them, and then in the files, and the removal is asked again. The index comes first,
+     * while the files still hold what the landing wrote: the unstage refuses staged content that is neither the
+     * head's nor the file's, which is somebody's and stays.
      *
      * @return the reason the worktree is still there, or empty when it is gone
      */
@@ -765,13 +770,13 @@ public final class ShortLandingGitPrimitive
         if (!Files.isDirectory(worktree)) {
             return Optional.of(removed.outcome().name());
         }
-        var restored = restore(worktree, paths);
-        if (restored.isPresent()) {
-            return restored;
-        }
         var unstaged = git.unstage(new UnstageInput(worktree, paths));
         if (!unstaged.isOk()) {
             return Optional.of(unstaged.outcome().name());
+        }
+        var restored = restore(worktree, paths);
+        if (restored.isPresent()) {
+            return restored;
         }
         var retried = git.worktreeRemove(primary, worktree);
         return retried.isOk() ? Optional.empty() : Optional.of(retried.outcome().name());
@@ -884,7 +889,7 @@ public final class ShortLandingGitPrimitive
         var path = request.paths().getFirst();
         var target = confined(root, path);
         try {
-            switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
+            switch (Objects.requireNonNull(request.unitChange(), ARG_UNIT_CHANGE)) {
                 case UnitChange.Remove _ -> Files.deleteIfExists(target);
                 case UnitChange.Write(var text) -> replace(target, text);
             }
@@ -986,7 +991,7 @@ public final class ShortLandingGitPrimitive
      */
     private static boolean unitInPlace(Path root, PrepareRequest request) {
         var target = confined(root, request.paths().getFirst());
-        return switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
+        return switch (Objects.requireNonNull(request.unitChange(), ARG_UNIT_CHANGE)) {
             case UnitChange.Remove _ -> !Files.exists(target, LinkOption.NOFOLLOW_LINKS);
             case UnitChange.Write(var text) -> Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
                     && !differs(target, StoreDigest.of(text.getBytes(StandardCharsets.UTF_8)).sha256());

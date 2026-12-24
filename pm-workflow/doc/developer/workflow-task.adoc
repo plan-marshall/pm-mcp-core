@@ -214,8 +214,14 @@ transitions.
   alone: every offer of it carries the answer in `facts.answers`, the repeated answer to the generation that holds
   the offer as well as the offer to another generation after a released lease, before and after a restart, and no
   second task is offered it. A record bound to a task that ended without acknowledging waits again for the next task
-  of the slot; one bound to a task whose last attempt is acknowledged, open or closed, was received and is deleted by the next
-  `wait()` or `restartSweep`. A write of the offer that fails binds nothing, so the answer is still waiting. A
+  of the slot; one bound to a task whose last attempt is acknowledged, open or closed, was received and is deleted by
+  the next `wait()` or `restartSweep`. Only a new offer of a task hands a waiting answer to it: the repeat of an
+  offer to the generation that holds it carries the answers already bound to the task and no other, because the
+  acknowledgement names the task and not the answer it saw. A `wait()` that has to delete the record of a received
+  answer gives that task no new attempt and answers `no_task`; the acknowledged attempt is the only evidence that
+  the answer was received, and the next `wait()` offers the task. The closed task that asked is kept by the
+  retention sweep of `runtime.start` as long as its record is there. A write of the offer that fails binds nothing,
+  so the answer is still waiting. A
   `wait()` without a matching task and a `restartSweep` keep a waiting record. No process-local map holds an answer:
   what was handed to whom is read from the records inside the queue transaction. `endScope` deletes the answer
   records of the ended scope after
