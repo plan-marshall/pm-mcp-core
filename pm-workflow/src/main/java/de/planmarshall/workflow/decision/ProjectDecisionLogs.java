@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
@@ -70,6 +71,54 @@ final class ProjectDecisionLogs implements DecisionLogs {
         readDirectory(logs, store.directory(ProjectStore.Directory.EPICS), "epic",
                 epicId -> JournalScope.epic(base, projectId, epicId), new HashSet<>());
         return List.copyOf(logs);
+    }
+
+    /**
+     * The revision is the size, the modification time and the file key of every decision-log file below the
+     * workspace, {@code plans/}, {@code archive/} and {@code epics/}, read from the file attributes alone: a log is
+     * only appended to, so its size differs after every write. A directory that cannot be listed answers empty.
+     */
+    @Override
+    public Optional<String> revision() {
+        var store = new ProjectStore(base, projectId);
+        var revision = new StringBuilder();
+        stamp(revision, WORKSPACE, new DecisionLog(JournalScope.workspace(base, projectId)));
+        var listed = stampDirectory(revision, store.directory(ProjectStore.Directory.PLANS), "plan",
+                planId -> JournalScope.plan(base, projectId, planId))
+                && stampDirectory(revision, store.directory(ProjectStore.Directory.ARCHIVE), "archive",
+                        planId -> archivedScope(store, planId))
+                && stampDirectory(revision, store.directory(ProjectStore.Directory.EPICS), "epic",
+                        epicId -> JournalScope.epic(base, projectId, epicId));
+        return listed ? Optional.of(revision.toString()) : Optional.empty();
+    }
+
+    private static boolean stampDirectory(StringBuilder revision, Path root, String prefix,
+            Function<String, JournalScope> scopes) {
+        try (var entries = Files.list(root)) {
+            var children = entries.map(path -> path.getFileName().toString()).sorted().toList();
+            for (var id : children) {
+                if (Files.isDirectory(root.resolve(id))) {
+                    stamp(revision, prefix + ":" + id, new DecisionLog(scopes.apply(id)));
+                }
+            }
+            return true;
+        } catch (NoSuchFileException | NotDirectoryException _) {
+            return true;
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    private static void stamp(StringBuilder revision, String scope, DecisionLog decisionLog) {
+        revision.append(scope).append('=');
+        try {
+            var attributes = Files.readAttributes(decisionLog.store(), BasicFileAttributes.class);
+            revision.append(attributes.size()).append('@').append(attributes.lastModifiedTime()).append('#')
+                    .append(attributes.fileKey());
+        } catch (IOException _) {
+            revision.append("none");
+        }
+        revision.append(';');
     }
 
     private static Optional<Log> readIfPresent(String scope, DecisionLog decisionLog) {
