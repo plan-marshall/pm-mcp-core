@@ -36,9 +36,12 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
  * accepted diagnostics.
  * <p>
  * A row is written only for a red whose every failure is baseline-only and which a baseline failure explains — an
- * error-severity, non-summary baseline diagnostic, or an unchanged-module coverage debt where the caller supplies the
- * fact that coverage is the gate's only failure ({@link #explainsRed(BaselineVerdict, boolean)}): a mixed or
- * plan-caused red returns no row, and a warnings-only baseline without debt returns none. The verdict cannot establish
+ * error-severity baseline diagnostic that is neither a test-count summary nor a generic result line of the build tool,
+ * or an unchanged-module coverage debt where the caller supplies the fact that coverage is the gate's only failure
+ * ({@link #explainsRed(BaselineVerdict, boolean)}): a mixed or plan-caused red returns no row, and a warnings-only
+ * baseline without debt returns none. A generic result line ({@link BuildToolLines#isGenericResult(Diagnostic)}) says
+ * that the build failed and not what failed, so a red whose baseline holds such lines alone is not explained: the plan
+ * and the base can fail in one task over different findings the parser did not file. The verdict cannot establish
  * that fact itself: an error the parser did not file leaves the baseline and plan-caused lists as empty as a build
  * whose only failure is the coverage threshold, and only the caller knows which failure of the gate is the coverage
  * one. Without the supplied fact no row rests on debt alone. Beside the fact, a warning that is also on the base does
@@ -155,13 +158,15 @@ public class BaselineRedRow {
     }
 
     /**
-     * Whether the verdict carries a failure that explains the red: at least one error-severity, non-summary baseline
-     * diagnostic, or an unchanged-module coverage debt beside the supplied fact that coverage is the gate's only
-     * failure. Debt explains the red only when the verdict holds no plan-caused diagnostic, no plan-caused coverage
+     * Whether the verdict carries a failure that explains the red: at least one error-severity baseline diagnostic that
+     * is neither a test-count summary nor a generic result line of the build tool
+     * ({@link BuildToolLines#isGenericResult(Diagnostic)}), or an unchanged-module coverage debt beside the supplied
+     * fact that coverage is the gate's only failure. Debt explains the red only when the verdict holds no plan-caused diagnostic, no plan-caused coverage
      * failure and no error-severity baseline diagnostic. A warning that is also on the base does not matter, because a
      * warning is no failure of the gate, while an error-severity test-count summary on the baseline withholds the
-     * explanation, because a failed test count contradicts the fact. A warnings-only baseline without debt explains
-     * nothing, and neither does an empty baseline. Debt alone explains nothing: parsed diagnostics or measured test
+     * explanation, because a failed test count contradicts the fact, and so does an error-severity generic result line.
+     * A warnings-only baseline without debt explains nothing, and neither does an empty baseline or one of generic
+     * result lines alone. Debt alone explains nothing: parsed diagnostics or measured test
      * counts say that the build ran, not why it failed, so the fact is the caller's to supply and its absence fails
      * closed. A red that an error-severity baseline diagnostic explains does not need the fact.
      *
@@ -175,10 +180,23 @@ public class BaselineRedRow {
         return explainedByBaselineError(verdict) || explainedByDebt(verdict, coverageOnlyFailure);
     }
 
+    /**
+     * Whether the baseline of a verdict holds an error-severity generic result line of the build tool. A caller that
+     * found the red unexplained reads it to say why: the base failed too, but its lines do not say over what.
+     *
+     * @param verdict the baseline verdict of the red gate
+     * @return whether a baseline diagnostic is an error-severity generic result line
+     */
+    public static boolean holdsGenericResultLine(BaselineVerdict verdict) {
+        return verdict.baseline().stream().anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR
+                && BuildToolLines.isGenericResult(diagnostic));
+    }
+
     private static boolean explainedByBaselineError(BaselineVerdict verdict) {
         return verdict.baseline().stream()
                 .anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR
-                        && !TestCountSummaries.isSummary(diagnostic));
+                        && !TestCountSummaries.isSummary(diagnostic)
+                        && !BuildToolLines.isGenericResult(diagnostic));
     }
 
     private static boolean explainedByDebt(BaselineVerdict verdict, boolean coverageOnlyFailure) {

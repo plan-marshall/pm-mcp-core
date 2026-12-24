@@ -29,6 +29,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.queue.SecretRedactor;
@@ -240,4 +241,31 @@ class FailureEnvelopeFingerprintParityTest {
                         "reloaded redacted envelope fields reproduce fingerprint"));
     }
 
+    // Contract: the lines Maven and Gradle print with a run time, recorded in maven-failure-epilogue.log and
+    // gradle-test-failure-real.log, and the same line as a second run prints it.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            probe.b.BTest.fails -- Time elapsed: 0.012 s  <<< FAILURE! | probe.b.BTest.fails -- Time elapsed: 3.4 s  <<< FAILURE!
+            BUILD FAILED in 15s | BUILD FAILED in 2m 7s
+            """)
+    @DisplayName("an envelope of a line with a run time keeps the run time in its message and shares the fingerprint")
+    void timedLineKeepsItsRunTimeInTheStoredMessage(String line, String secondRun) {
+        var diagnostic = new Diagnostic(null, null, null, line, Category.TEST_FAILURE, Severity.ERROR, null);
+        var later = new Diagnostic(null, null, null, secondRun, Category.TEST_FAILURE, Severity.ERROR, null);
+        var build = new ParsedBuild(List.of(diagnostic), BuildStatus.FAILURE, false, null, false);
+
+        var gathered = FailureGathering.fromBuild(context(), build, null, excerpt -> false);
+        var reloaded = FailureEnvelopeCodec.read(Path.of("failures.jsonl"),
+                FailureEnvelopeCodec.write(gathered.envelopes().getFirst()));
+
+        assertAll("the envelope of a timed line",
+                () -> assertEquals(line, reloaded.message(), "the stored message keeps its run time"),
+                () -> assertEquals(FailureFingerprint.of(diagnostic), reloaded.fingerprint(),
+                        "the envelope and its diagnostic share one value"),
+                () -> assertEquals(reloaded.fingerprint(), FailureFingerprint.of(reloaded.failureClass().wireName(),
+                                reloaded.kind(), reloaded.file(), reloaded.message()),
+                        "the stored fields give the stored fingerprint"),
+                () -> assertEquals(FailureFingerprint.of(later), reloaded.fingerprint(),
+                        "a second run of the line has the same value"));
+    }
 }

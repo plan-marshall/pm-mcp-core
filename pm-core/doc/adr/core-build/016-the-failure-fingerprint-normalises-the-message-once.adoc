@@ -9,6 +9,10 @@ the diagnostic's kind is the failure envelope's build kind, not the category nam
 envelope's 400 code points before it is normalised, and the baseline match counts the base's occurrences under a severity
 floor instead of asking set membership. The framing, the normalisation and the "one function" rule stand.
 
+Amended in place on 2026-12-24 (PLAN-AR-30 deliverable 3): the run time of a line the build tool prints itself takes no
+part in the fingerprint of a `build` failure that names no file. The Decision, the Alternatives and the Consequences
+below state the amended rule, and the section _Amendment of 2026-12-24_ says what changed and why.
+
 == Date
 
 2026-12-12
@@ -29,8 +33,19 @@ parser names a category.
   hex. The line framing keeps one component from running into another; the normalised message never contains a line
   feed, and the class, kind and file are the producers' own single-line values.
 * The normalisation is: put the message in Unicode NFC, replace every run of Unicode whitespace (a Unicode-aware `\s`)
-  with one space, and strip the ends. Nothing else is normalised: case, punctuation and every visible character are part
-  of the value, so a message that differs by one visible character is a different failure.
+  with one space, and strip the ends. Case, punctuation, every number and every other visible character are part of the
+  value, so a message that differs by one of them is a different failure.
+* One more thing takes no part in the value, for a failure of the class `build` that names no file: the run time of a
+  line the build tool prints itself. The forms are a closed list, stated once in `BuildToolLines`: Maven's
+  `Time elapsed: N s` (unit `s` or `sec`) in the line of a failing test (`<test> -- Time elapsed: N s <<< FAILURE!` or
+  `<<< ERROR!`, with or without the `--`) and in the count line of a test class
+  (`Tests run: N, Failures: N, Errors: N, Skipped: N, Time elapsed: N s`, with its result marker and `-- in <class>`
+  where surefire prints them), and Gradle's `BUILD FAILED in <duration>`, the duration being one or more of `Nh`, `Nm`,
+  `Ns` and `Nms`. A form is matched on the whole normalised line; a line that is none of them keeps its run time, so a
+  run time inside an assertion message is part of the value. The rule is applied in
+  `FailureFingerprint.of(class, kind, file, message)`, after the bound and the normalisation, so it is still one
+  function for the envelope and the diagnostic; the `message` an envelope stores keeps its run time, and a failure of
+  another class or with a file keeps every character of its normalised message.
 * `FailureFingerprint` states the rule once. `of(Diagnostic)` uses the diagnostic's category name as the kind and
   `build` as the class; a producer of a failure envelope passes the envelope's own (closed) kind to
   `of(class, kind, file, message)`. The two are one function: the envelope's value and a build diagnostic's value differ
@@ -48,7 +63,16 @@ parser names a category.
   failure into a new one, and the base proof would fail on formatting alone.
 * *Normalise more aggressively (lower-case, strip punctuation, remove numbers).* Not taken: it would make two genuinely
   different failures share a fingerprint, and the specification's "differs by one normalised character is plan-caused"
-  control would stop being true.
+  control would stop being true. The amendment of 2026-12-24 does not take this alternative: it leaves out one figure
+  of three closed line forms and no other number.
+* *Remove every `Time elapsed: N s` wherever it stands.* Not taken: an assertion message can hold the words, and a run
+  time a test compares is part of what failed. Only a line that is one of the tool's own forms from its first to its
+  last character loses its run time.
+* *Leave the run time out in the parsers, before the diagnostic is filed.* Not taken: what the parsers file and its text
+  are fixed by their recorded outputs below `ported/build`, the stored message is read by people, and a fingerprint
+  computed from stored envelope fields must still be the stored fingerprint.
+* *Recognise the forms with a regular expression.* Not taken: the forms are read by hand-written scanning, linear in
+  the line's length, as `TestCountSummaries` reads its summaries, so no pattern can backtrack on a hostile line.
 * *Frame the components with a NUL byte.* Not taken: the value is stored and written as text, and a line-framed value is
   inspectable in a fixture and in a log without an escape.
 * *Let every producer normalise its own way.* Not taken: the envelope's value and the baseline proof's must be one
@@ -61,7 +85,31 @@ parser names a category.
   overload maps its category to that same closed kind (ADR `core-build/017`). A re-worded failure is plan-caused unless
   the wording normalises to the same text; that is the intended fail-closed direction.
 * `baseline-verdict-cases.json` pins the digest of three precomputed messages, so a change to the normalisation or the
-  framing fails the suite.
+  framing fails the suite. None of the three is a line of the closed list, so the amendment of 2026-12-24 leaves the
+  three digests as they are.
+* A failing test of a second run of one build has the fingerprint of the first run, and so has Gradle's banner. A
+  fingerprint stored before the amendment for one of the closed forms differs from the one computed now; no stored value
+  is migrated, because a `baseline_red` row is bound to its `worktree_sha` and the freshness gate reads it for that
+  commit alone.
+* A new form of a tool line with a run time is plan-caused until the closed list names it; that is the fail-closed
+  direction, and `BuildToolLines` is the one place to add it.
+
+== Amendment of 2026-12-24
+
+The rule of 2026-12-12 normalised whitespace and nothing else. Maven prints `Time elapsed: N s` on the line of every
+failing test and on the count line of its class, and Gradle prints `BUILD FAILED in <duration>`; the parsers file these
+lines as error-severity diagnostics. Two runs of one failing build therefore never had the same fingerprints: the base
+run and the plan run of the same failing test differed in their run times, the plan's lines were plan-caused, and no
+`baseline_red` row was written for a red that stood on the base already (the landing analysis of PLAN-AR-29, finding
+L3-1; the landing analysis of PLAN-AR-04 had named the volatile detail as L3-6). `BaselineVerdictRecordedLogTest` shows
+it with a recorded failing Maven log and a recorded failing Gradle log, each parsed twice, the second time with other
+run times: before the amendment the second run held plan-caused diagnostics although no failure was new. The fingerprint now leaves out the run time of the closed list of tool lines above. This
+ADR is amended in place, because the framing, the normalisation and the "one function" rule stand. No format version
+changes and no stored fingerprint is migrated.
+
+The other parser families were read for the same thing against their recorded outputs below `ported/build`: pytest,
+Jest, TAP, ESLint, TypeScript and npm file no run time and no test count in a diagnostic, so the rule names no form of
+theirs (`BuildToolLinesTest`).
 
 == Source
 
@@ -69,3 +117,5 @@ parser names a category.
 * Schema: link:../../../src/main/resources/de/planmarshall/core/store/failure-envelope.schema.json[`failure-envelope.schema.json` § `fingerprint`]
 * Developer guide: link:../../developer/core-build.adoc[`core.build` § The failure fingerprint and the baseline verdict]
 * Work package: link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package], task 1
+* Amendment of 2026-12-24: PLAN-AR-30 deliverables 1 and 3 (the landing analysis of PLAN-AR-29, finding L3-1); tests `FailureFingerprintTest`,
+  `BuildToolLinesTest`, `BaselineVerdictRecordedLogTest`, `FailureEnvelopeFingerprintParityTest`
