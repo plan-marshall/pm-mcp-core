@@ -39,6 +39,7 @@ import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.findings.Finding.Screen;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.core.testing.generators.GoldenFindings;
 
 /**
  * The strict finding codec and its schema pin (PM-IMPL-2, Store Schemas § Findings Ledger Record): every document it
@@ -327,6 +328,19 @@ class FindingCodecTest {
                 () -> assertTrue(finding.filePath() == null && finding.ruleId() == null
                         && finding.raisedAtHead() == null,
                         "the mutation-shaped finding has no path, rule id or head"));
+    }
+
+    @Test
+    @DisplayName("the golden finding of the mutation step validates against the schema and is what the codec writes")
+    void goldenMutationFindingIsValid() {
+        var golden = GoldenFindings.MUTATION;
+
+        assertAll(
+                () -> assertEquals(List.of(), violations(schema, golden), "the golden finding is valid"),
+                () -> assertEquals(golden, new String(FindingCodec.write(FindingCodec.read(golden.getBytes(UTF_8))),
+                        UTF_8), "the codec writes the golden finding unchanged"),
+                () -> assertFalse(violations(schema, golden.replaceFirst("\\{", "{\"mutator\":\"MATH\",")).isEmpty(),
+                        "a member the schema lacks is refused"));
     }
 
     @Test

@@ -80,7 +80,8 @@ public final class MarkersStep implements SanityStep {
                 if (input.markers().accepts(marker) || !occurs(marker, line.text())) {
                     continue;
                 }
-                var baseIdentity = "marker:" + pathDigest + ":" + marker + ":" + SanityRun.digest(line.text());
+                var baseIdentity = "marker:" + pathDigest + ":" + marker + ":"
+                        + AddedLinesStep.redactedDigest(line, input);
                 var count = occurrences.merge(baseIdentity, 1, Integer::sum);
                 var identity = count == 1 ? baseIdentity : baseIdentity + "#" + count;
                 var item = SanityItem.of(STEP_ID, identity, KIND,

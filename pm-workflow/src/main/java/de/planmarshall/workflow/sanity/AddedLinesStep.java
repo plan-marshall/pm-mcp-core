@@ -48,6 +48,10 @@ import de.planmarshall.core.text.LedgerTextCheck;
  * the documented {@link #DOCUMENTED_EXAMPLES} set are no item.</li>
  * </ul>
  * A scan of every commit rather than only the final tree keeps a value one commit adds and a later one removes visible.
+ * <p>
+ * The key of every item digests the redacted line and never carries a line number, which a later commit shifts; equal
+ * lines of one file are told apart by their occurrence.
+ * <p>
  * An unreadable git input, or an untrusted-text plan with no instruction-rule port, is {@code indeterminate}.
  *
  * @since 0.1
@@ -196,7 +200,7 @@ public final class AddedLinesStep implements SanityStep {
             var pathDigest = SanityRun.digest(file.path());
             var displayPath = redactedDisplayPath(file.path(), input);
             for (var line : file.lines()) {
-                addHiddenCharacters(items, occurrences, pathDigest, displayPath, line);
+                addHiddenCharacters(items, occurrences, input, pathDigest, displayPath, line);
                 if (input.readUntrustedText()) {
                     addInstructions(items, occurrences, input, pathDigest, displayPath, line);
                 }
@@ -213,12 +217,10 @@ public final class AddedLinesStep implements SanityStep {
                 var displayPath = redactedDisplayPath(file.path(), input);
                 var pathDigest = SanityRun.digest(file.path());
                 for (var line : file.lines()) {
-                    // the key holds no commit id and no digest of the credential-bearing text: it hashes the redacted
-                    // line text and its position, so a rebase keeping the line position and redacted text keeps the
-                    // key while a changed redacted line changes it
-                    var redacted = redactedDisplayPath(line.text(), input);
+                    // the key holds no commit id, no line number and no digest of the credential-bearing text: a
+                    // rebase and lines inserted above keep it, a changed redacted line changes it
                     var identity = distinguish(occurrences,
-                            "line:" + pathDigest + ":" + line.line() + ":" + SanityRun.digest(redacted));
+                            "line:" + pathDigest + ":" + redactedDigest(line, input));
                     addCredentialShaped(items, input, line.text(),
                             displayPath + ":" + line.line() + " (commit " + commit.commit() + ")", identity);
                 }
@@ -229,6 +231,11 @@ public final class AddedLinesStep implements SanityStep {
             addCredentialShaped(items, input, commit.message(), "commit message of " + commit.commit(),
                     messageIdentity);
         }
+    }
+
+    /** The digest a key carries of a line: over the redacted text, because a digest of a weak secret can be guessed. */
+    static String redactedDigest(SanityRun.AddedLine line, SanityRun.Input input) {
+        return SanityRun.digest(redactedDisplayPath(line.text(), input));
     }
 
     private static String distinguish(Map<String, Integer> occurrences, String baseIdentity) {
@@ -304,7 +311,7 @@ public final class AddedLinesStep implements SanityStep {
     private static final int ZERO_WIDTH_JOINER = 0x200D;
 
     private static void addHiddenCharacters(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
-            String pathDigest, String displayPath, SanityRun.AddedLine line) {
+            SanityRun.Input input, String pathDigest, String displayPath, SanityRun.AddedLine line) {
         var codePoints = line.text().codePoints().toArray();
         var hidden = LedgerTextCheck.hiddenOccurrences(line.text()).stream()
                 .filter(occurrence -> !insideEmojiSequence(codePoints, occurrence))
@@ -318,7 +325,7 @@ public final class AddedLinesStep implements SanityStep {
                     occurrence.position()));
         }
         var identity = distinguish(occurrences,
-                "hidden-characters:" + pathDigest + ":" + SanityRun.digest(line.text()));
+                "hidden-characters:" + pathDigest + ":" + redactedDigest(line, input));
         var item = SanityItem.of(STEP_ID, identity, KIND_HIDDEN_CHARACTERS,
                 LedgerTextCheck.INVALID_LINK_ARGS + ": " + LedgerTextCheck.HIDDEN_CHARACTERS + " "
                         + displayPath + ":" + line.line() + " " + String.join(", ", named),
@@ -383,13 +390,14 @@ public final class AddedLinesStep implements SanityStep {
 
     private static void addInstructions(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
             SanityRun.Input input, String pathDigest, String displayPath, SanityRun.AddedLine line) {
+        var lineDigest = redactedDigest(line, input);
         var nfkc = Normalizer.normalize(line.text(), Normalizer.Form.NFKC);
         for (var rule : input.instructionRules().match(nfkc)) {
             if (rule == null) {
                 continue;
             }
             var identity = distinguish(occurrences,
-                    "model-instruction:" + pathDigest + ":" + SanityRun.digest(line.text()) + ":" + rule);
+                    "model-instruction:" + pathDigest + ":" + lineDigest + ":" + rule);
             var item = SanityItem.of(STEP_ID, identity,
                     KIND_MODEL_INSTRUCTION, rule + " in " + displayPath + ":" + line.line(), false);
             items.putIfAbsent(item.key(), item);

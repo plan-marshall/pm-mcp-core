@@ -29,12 +29,11 @@ stage 4), which `pm-workflow` may not depend on.
 * `SanityStepResult` is `clean`, `items` or `indeterminate`. A step that cannot read its input returns `indeterminate`
   with its cause, never `clean`. `SanityRun` re-runs the indeterminate steps within the compiled server-rule retry
   budget of `2` retries and returns an indeterminate run with the retries spent.
-* An item's key is the step id plus the item's identity (`<step>:<identity>`); marker, hidden-character and
-  credential identities use the SHA-256 digest of the file's path and, for markers/hidden characters, of the line's
-  text, while the credential key uses the path, the line's number and the digest of its redacted text (never a commit
-  id and never a digest of the credential-bearing text), so it is stable across a rebase that keeps the line position
-  and changes when the redacted
-  line changes; displayed paths replace redaction values and provider-shaped tokens with `[redacted]`. An item never carries a
+* An item's key is the step id plus the item's identity (`<step>:<identity>`); the identities use the SHA-256 digest of the file's
+  path and of the redacted line, because a digest over a line that holds a weak secret can be guessed (corrected by
+  PLAN-CL-88: the marker, hidden-character and model-instruction identities digested the raw line, and the credential
+  identity held the line's number, which a later commit shifts). No
+  identity holds a commit id or a line number; equal lines of one file are told apart by their occurrence; displayed paths replace redaction values and provider-shaped tokens with `[redacted]`. An item never carries a
   credential's value. A transitive dependency item carries the direct dependency that brings it in its `group`.
 * The `added-lines` step applies the `HiddenCharacters` table with the sanity check's own exceptions (an emoji
   variation selector `U+FE0E`/`U+FE0F` after an emoji base, a joiner between emoji components, the file-start

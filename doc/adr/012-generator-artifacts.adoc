@@ -92,6 +92,10 @@ it labels a group whose assertions carry their own messages, which are measured.
 first pull request, #451, changed 45 message literals (measured at `19b0ae6b`); its merge message sums its table to 44
 and its text to 29 plus 15, and neither figure is the measured one.
 
+`GoldenFindings` of the generator package holds golden documents of the findings ledger (PLAN-CL-88): `pm-core` validates
+each against `finding-record.schema.json`, and `pm-workflow`, which has no schema validator, compares what its mutation
+step files with the same document, so a member the schema refuses is noticed there too.
+
 The rule for later work: **a test that needs a generator for a type of another module takes it from that module's
 artifact; a new generator for a type of this module goes into this module's artifact, not into a test class.**
 
