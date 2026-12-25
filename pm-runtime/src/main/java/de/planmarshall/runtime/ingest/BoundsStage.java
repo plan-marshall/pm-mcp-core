@@ -14,10 +14,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 
 /**
- * Stage 3 (Bounds) of the level-1 ingestion validator (Job Runtime § Ingestion Validator): the per-field length, line
- * and item bounds of the record's closed schema. An over-long value is clamped to its bound and the clamp is reported
+ * Stage 3 (Bounds) of the level-1 ingestion validator (Job Runtime § Ingestion Validator): the per-field length and
+ * line bounds of the record's closed schema. An over-long value is clamped to its bound and the clamp is reported
  * with the field, the bound and the original length; it is never truncated silently and never refused.
  * <p>
  * The bounds are passed in from the record's schema as values; this stage guesses none. A value already within its
@@ -25,10 +26,8 @@ import lombok.Builder;
  *
  * @since 0.1
  */
-public final class BoundsStage {
-
-    private BoundsStage() {
-    }
+@UtilityClass
+public class BoundsStage {
 
     /**
      * The bounds of one field.
@@ -36,20 +35,17 @@ public final class BoundsStage {
      * @param maxLength      the greatest number of code points of the value, at least 1
      * @param maxLines       the greatest number of lines, at least 1
      * @param maxLineLength  the greatest number of code points of one line, at least 1
-     * @param maxItems       the greatest number of items, at least 1
      * @since 0.1
      */
-    @Builder
-    public record Bounds(int maxLength, int maxLines, int maxLineLength, int maxItems) {
+    public record Bounds(int maxLength, int maxLines, int maxLineLength) {
 
         /**
          * @throws IllegalArgumentException if a bound is below 1
          */
         public Bounds {
-            if (maxLength < 1 || maxLines < 1 || maxLineLength < 1 || maxItems < 1) {
+            if (maxLength < 1 || maxLines < 1 || maxLineLength < 1) {
                 throw new IllegalArgumentException(
-                        "Every bound is at least 1: %d/%d/%d/%d".formatted(maxLength, maxLines, maxLineLength,
-                                maxItems));
+                        "Every bound is at least 1: %d/%d/%d".formatted(maxLength, maxLines, maxLineLength));
             }
         }
     }
@@ -58,11 +54,11 @@ public final class BoundsStage {
      * One clamp applied to a value.
      *
      * @param field          the field whose value was clamped
-     * @param bound          which bound clamped it ({@code max_length}, {@code max_lines}, {@code max_line_length}
-     *                       or {@code max_items})
+     * @param bound          which bound clamped it ({@code max_length}, {@code max_lines} or
+     *                       {@code max_line_length})
      * @param boundValue     the bound's value
-     * @param originalLength the original length: code points for a text bound, item count for {@code max_items}
-     * @param clampedLength  the clamped length: code points for a text bound, item count for {@code max_items}
+     * @param originalLength the original length in code points
+     * @param clampedLength  the clamped length in code points
      * @since 0.1
      */
     @Builder
@@ -88,24 +84,6 @@ public final class BoundsStage {
     }
 
     /**
-     * The result of clamping the items of a field.
-     *
-     * @param items  the clamped items
-     * @param clamps the clamps applied, empty when the items were within their bounds
-     * @since 0.1
-     */
-    public record ItemsResult(List<String> items, List<Clamp> clamps) {
-
-        /**
-         * @throws NullPointerException if a component is {@code null}
-         */
-        public ItemsResult {
-            items = List.copyOf(Objects.requireNonNull(items, "items"));
-            clamps = List.copyOf(Objects.requireNonNull(clamps, "clamps"));
-        }
-    }
-
-    /**
      * Clamps one text field to its length, line and line-length bounds.
      *
      * @param field  the field
@@ -122,33 +100,6 @@ public final class BoundsStage {
         var maxLines = clampLines(field, bounded, bounds.maxLines(), clamps);
         var lineBounded = clampLineLengths(field, maxLines, bounds.maxLineLength(), clamps);
         return new TextResult(lineBounded, clamps);
-    }
-
-    /**
-     * Clamps the number of items of a list field.
-     *
-     * @param field  the field
-     * @param items  the items
-     * @param bounds the field's bounds
-     * @return the clamped items and the clamps applied
-     */
-    public static ItemsResult clampItems(String field, List<String> items, Bounds bounds) {
-        Objects.requireNonNull(field, "field");
-        Objects.requireNonNull(items, "items");
-        Objects.requireNonNull(bounds, "bounds");
-        var clamps = new ArrayList<Clamp>();
-        var bounded = items;
-        if (items.size() > bounds.maxItems()) {
-            bounded = List.copyOf(items.subList(0, bounds.maxItems()));
-            clamps.add(new Clamp(field, "max_items", bounds.maxItems(), items.size(), bounded.size()));
-        }
-        var clampedItems = new ArrayList<String>();
-        for (var item : bounded) {
-            var itemResult = clampText(field, item, bounds);
-            clampedItems.add(itemResult.text());
-            clamps.addAll(itemResult.clamps());
-        }
-        return new ItemsResult(clampedItems, clamps);
     }
 
     private static String clampLines(String field, String value, int maxLines, List<Clamp> clamps) {

@@ -282,7 +282,8 @@ final class KitLevelOne {
         if (description.lines().count() > 1) {
             findings.add(bounds(tool.name(), "description_single_line"));
         }
-        var validation = validator.validate(description, IngestionValidator.Mode.REFUSING, null);
+        var validation = validator.validate(description, IngestionValidator.Mode.REFUSING, null,
+                IngestionValidator.Context.closed());
         validation.findings().forEach(found -> findings.add(finding(tool.name(),
                 KitLevelOneReport.CONTENT_REFUSED, found.kind(), found.detail())));
         if (validation.unicode().changed()) {
@@ -292,7 +293,8 @@ final class KitLevelOne {
 
     /** Stages 1 to 3 in refusing mode, and the rule that a link names a file of the skill. */
     private String content(String file, String text, Map<String, String> texts, List<Finding> findings) {
-        var validation = validator.validate(text, IngestionValidator.Mode.REFUSING, null);
+        var validation = validator.validate(text, IngestionValidator.Mode.REFUSING, null,
+                IngestionValidator.Context.closed());
         validation.findings().forEach(found -> findings.add(finding(file, KitLevelOneReport.CONTENT_REFUSED,
                 found.kind(), found.detail())));
         if (validation.unicode().changed()) {

@@ -1,0 +1,63 @@
+= ADR runtime-ingest/002: Cleaning Changes the Tree and Renders It Back
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+Cleaning mode of the ingestion validator rewrote the source text with regular expressions. An expression and the parser
+disagree about what is code and what is markup: a `<script>` between two backticks of different paragraphs, an image or a
+link with a bracket in its label, an autolink with the scheme `javascript`, a comment that is never closed and a nested
+collapsed section passed uncleaned. The specification asked for the text to be rendered back from the tree before that
+part of it was condensed. Any `https` host passed as a link, and two footer phrases and the names of the bots stood in the
+code, while the review-bot catalogue already holds them.
+
+== Decision
+
+`MarkdownCleaner` parses the text with `commonmark`, takes the refused shapes out of the tree and renders the text back. A
+text that needs no change is delivered as it came, so rendering alone changes nothing. What a rendered text shows a second
+parser can differ from the tree it came from, so the cleaner parses again until a pass changes nothing; a text that has not
+settled after eight passes is withheld whole, with the finding `markup_withheld`. The same bound holds between a clamp of
+stage 3 and the cleaning of what the clamp left.
+
+What a `<details>` tag opens or closes is counted over all raw HTML of the document by `HtmlTags`, which reads tags as a
+browser does; everything inside an open section goes, up to the end of the text when it is never closed.
+
+`IngestionValidator.Context` carries what the server knows about a text: the allowed origins, whether a registered review
+bot wrote it, and the footer phrases of the bot's record. `LinkRules` holds a destination against the origins and names the
+shape of a URL that carries data out (`UrlFlag`). A footer phrase is literal text; the line that holds it is removed.
+
+The seven rule patterns of `RuleTableStage` are the specification's first list (operator decision, 2026-12-23), and a test
+compares both.
+
+== Alternatives Considered
+
+* *Better expressions over the source text.* Rejected: each has to repeat the parser's decision about code spans, fences and
+  bracket nesting, and every difference is a hole.
+* *Escaping markup instead of removing it.* Rejected: the specification removes it, and an escaped comment still shows its
+  instruction to a model.
+* *Delivering the last pass of a text that does not settle.* Rejected: it is the one text known to hold live markup.
+* *A length for long segments and a table of tunnel hosts of our own.* Rejected by the operator (2026-12-23): the
+  specification gives no value, so both are owed.
+
+== Consequences
+
+A changed text is written in the renderer's form: list markers, escapes and blank lines can differ from the source. A
+caller that needs the original keeps it beside the cleaned text. A caller names the origins and the bot's record; with
+`Context.closed()` no absolute link stays, which is what the intake of a kit asks for. A file of a kit is refused by every
+finding, so it is never rendered.
+
+The recursion of `commonmark` over deeply nested blocks is not bounded here; the length bound of the field a text is read
+for is the caller's.
+
+== Source
+
+* plan `PLAN-CL-60-source-intake-external-sources` (pm-mcp-core-closure), deliverable 6
+* link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#ingestion-validator[Job Runtime § Ingestion
+  Validator]; requirement PM-SEC-1
