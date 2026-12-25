@@ -10,8 +10,8 @@
 == Purpose
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7], link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_
 
-Package `de.planmarshall.workflow.screening` holds the pure in-repo evidence gathering of the five remediation facts
-classes and the screening verdicts of external text (link:{dsl}/08-remediation-units.adoc#unit-template[Workflow DSL §
+Package `de.planmarshall.workflow.screening` holds the screening of a start's stored sources, the pure in-repo evidence
+gathering of the five remediation facts classes and the screening verdicts of external text (link:{dsl}/08-remediation-units.adoc#unit-template[Workflow DSL §
 Unit Template] items 1 to 3). The server's job registration and the fill of the inputs from the provider reads are the
 assembly's (`plan-marshall-mcp`); this package names no provider type.
 
@@ -32,21 +32,95 @@ assembly's (`plan-marshall-mcp`); this package names no provider type.
   never cached; a cached verdict is reused by digest, never re-decided
   (link:../adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]).
 
+[#_the_screening_of_a_stored_source]
+== The Screening of a Stored Source
+
+An external source is stored `unscreened` by `workflow.primitive.StartSources`, cleaned by the level-1 validator
+through `core.spi.IngestionValidationPort`. `SourceScreening` does the rest
+(link:../adr/workflow-screening/002-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/002];
+link:{spec}/model-work/07-untrusted-text-screening.adoc#screen-stored[Model Work § Screened Once Stored]):
+
+. `open(entryId, sourceId)` verifies the stored files against the manifest and answers `ToScreen` with a `SourceBatch`,
+  or at once where the source stands. Files with a cached verdict are not in the batch.
+. The caller runs one screener task per `SourceBatch.parts()`. A part holds at most `SPLIT_BOUND_BYTES` of item text; a
+  longer text is a part of its own.
+. `ScreenerAnswer.read` validates the output of a task that succeeded, strictly; `ScreenerAnswer.closed` takes the
+  close of a task that never started; every other fate is a `Lost` with its cause.
+. `settle(entryId, sourceId, batch, answers)` caches what came back and writes the verdict.
+
+[cols="1,3"]
+|===
+|Outcome |When
+
+|`Clean`
+|Every file has a returned verdict `clean` and the server's rule holds nothing.
+
+|`Flagged`
+|A file is `suspicious`, an answer did not judge each item exactly once, or the server's rule holds a changed file.
+The report `source.flagged` is written after the commit. The spans and the flags are for the operator.
+
+|`Unscreened`
+|A task was `Lost`, a stored file is gone or changed (`stored_file_changed`), or a file has no verdict
+(`verdict_missing`). The cause is in the outcome; the manifest stays as it was, and `open` starts the retry.
+
+|`Undisturbed`
+|The source needs no screening, has its verdict already, or was removed.
+|===
+
+`accept(entryId, sourceId, reason)` records the operator's word on a flagged or an unscreened source: the verdict
+`accepted` with the reason, and the audit event `screen_accepted`. `StartSources.removeSource` is the other way out.
+
+`read(entryId, sourceId)` is the one way a model gets the text: `Delivered` between the spotlighting delimiters after
+`clean` or `accepted`, `Withheld` with the reason otherwise, and `NotGuarded` for a source of this machine.
+
+=== The Changed Files of a Foreign Pull Request
+
+`PullRequestFlags.flags(change, diffs, accepted)` is the server's own rule over a pull request the operator did not
+author. `InstructionFiles` matches the instruction-file column of `core`'s `HarnessIntegrationTable`, the union over the
+harnesses, at any depth, ignoring case and after NFC normalisation; `ProtectedPaths` gives the protected families, the
+project's hooks directory among them. A list of changed files that the forge cut is a flag of its own.
+
+`StartSources.storePullRequest` reads the diffs of `pathsToShow` where the rule hits and stores the flags in
+`flagged-changes.json` (`FlaggedChanges`) beside the pull request. The file is never part of a batch and never delivered
+by `read`. An acceptance covers each path with exactly the shown diff; `recheck` compares a later head with it and
+returns what waits again. A path whose diff the forge did not answer is covered by no acceptance.
+
 == Invariants
 
+* A source is never changed by its screening; only its verdict in the manifest is.
+* No path writes `clean` without a returned verdict on every file, and none writes `suspicious` for a failure.
+* No transaction is open while a screener runs, and the report is written outside every transaction.
 * The gather is pure: the same inputs and instant yield the same envelopes and fingerprints.
 * The fingerprint of every envelope is `FailureFingerprint.of` over the class, kind, file and prepared message.
 * A withheld item carries no text; a missing verdict writes nothing to the cache.
 
 == Failure Modes
 
+* A screener that fails leaves the source `unscreened` with the cause; a retry screens what has no cached verdict.
+* A flagged-changes file that is gone or edited holds the source as `stored_file_changed`.
 * A missing or invalid screener verdict is withheld fail-closed, never read as `clean`.
 * A base verdict the caller hands in decides only `baseline_red` routing; this package computes and fetches no base
   result.
+
+== Tests
+
+`SourceScreeningTest` (the flow, each cause, the retry over the cache, the report after the commit, the guarded
+reading, the acceptance and its audit, the flags whatever the screener says, `recheck`), `PullRequestFlagsTest` (the
+instruction files of every harness, the protected families, the cut list, the accepted diff), `ScreenerAnswerTest` (the
+strict reader) and `StartSourceFetchTest` of `workflow.primitive` (cleaning, rate limit, the diffs). The doubles are in
+`IngestionDoubles`.
+
+== Owed Outside
+
+The units with their waits, the screener job and its supervision, the port adapters over `IngestionValidator` and the
+forge, and the calls of `recheck` before a worker launch and an adopt are `plan-marshall-mcp`'s
+(link:../../../doc/plans/owed-outside.adoc[the owed-outside register]). The files an instruction file imports are not
+resolved, and the verdict cache has no persistent store.
 
 == Specification Tracing
 
 * Specification: link:{dsl}/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template],
   link:{spec}/model-work/07-untrusted-text-screening.adoc#screener[Model Work § Screener],
   link:{spec}/store-schemas/14-plan-instance-waivers-questions.adoc#evidence-directory[Store Schemas § Evidence Directory]
-* Decisions: link:../adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]
+* Decisions: link:../adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001],
+  link:../adr/workflow-screening/002-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/002]

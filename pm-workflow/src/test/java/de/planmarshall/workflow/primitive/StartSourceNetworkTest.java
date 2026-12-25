@@ -62,6 +62,7 @@ import de.planmarshall.workflow.primitive.StartSources.Repository;
 import de.planmarshall.workflow.primitive.StartSources.Resolved;
 import de.planmarshall.workflow.primitive.StartSources.SourceRequest;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
+import de.planmarshall.workflow.screening.IngestionDoubles;
 import de.planmarshall.workflow.task.TestLocks;
 
 /**
@@ -363,7 +364,7 @@ class StartSourceNetworkTest {
 
         var own = new Repository("gitlab.com", "team/sub", "repo");
         var stored = assertInstanceOf(StoreOutcome.Stored.class, inWorkspace(tx -> StartSources.storeIssue(tx,
-                entries, entryId, new SourceRequest(url, own, null, GrantCheckPort.none(), provider), NOW)),
+                entries, entryId, new SourceRequest(url, own, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW)),
                 "The GitLab subgroup issue should store");
         var json = stored.source().files().stream().filter(file -> file.path().endsWith(".json"))
                 .findFirst().orElseThrow();
@@ -381,7 +382,7 @@ class StartSourceNetworkTest {
         replay(grants);
 
         var foreign = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(tx,
-                entries, entryId, new SourceRequest(otherUrl, OWN, null, grants, provider), NOW)),
+                entries, entryId, new SourceRequest(otherUrl, OWN, null, grants, provider, IngestionDoubles.validator(), null), NOW)),
                 "A foreign pull request should be refused");
 
         assertEquals("not_readable", foreign.cause(), "The foreign pull request should be not_readable");
@@ -404,17 +405,17 @@ class StartSourceNetworkTest {
         replay(provider);
 
         var bounded = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
-                        entries, entryId, new SourceRequest(longUrl, longOwn, null, GrantCheckPort.none(), provider), NOW),
+                        entries, entryId, new SourceRequest(longUrl, longOwn, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
                 "The long GitLab names should store"));
         var first = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
                         entries, entryId,
                         new SourceRequest("https://gitlab.com/a-b/c/-/issues/22",
-                                new Repository("gitlab.com", "a-b", "c"), null, GrantCheckPort.none(), provider), NOW),
+                                new Repository("gitlab.com", "a-b", "c"), null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
                 "The first ambiguous repository should store"));
         var second = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
                         entries, entryId,
                         new SourceRequest("https://gitlab.com/a/b-c/-/issues/22",
-                                new Repository("gitlab.com", "a", "b-c"), null, GrantCheckPort.none(), provider), NOW),
+                                new Repository("gitlab.com", "a", "b-c"), null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
                 "The second ambiguous repository should store"));
 
         var json = bounded.source().files().stream().filter(file -> file.path().endsWith(".json"))
@@ -437,10 +438,10 @@ class StartSourceNetworkTest {
         replay(provider);
 
         inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx, entries, entryId,
-                        new SourceRequest(firstUrl, own, null, GrantCheckPort.none(), provider), NOW),
+                        new SourceRequest(firstUrl, own, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
                 "The first issue should store"));
         var duplicate = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storeIssue(tx,
-                entries, entryId, new SourceRequest(secondUrl, own, null, GrantCheckPort.none(), provider), NOW)),
+                entries, entryId, new SourceRequest(secondUrl, own, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW)),
                 "The case-equivalent issue should be refused");
 
         assertEquals("duplicate_source", duplicate.cause(), "The duplicate should be duplicate_source");
@@ -468,15 +469,16 @@ class StartSourceNetworkTest {
                 .findFirst().orElseThrow();
         var text = Files.readString(jsonPath.resolve(
                 issueFile.path().substring("issues/".length())));
-        assertTrue(text.contains("\\r\\n\\t"), "The stored JSON should escape control characters");
+        assertFalse(text.contains("\\r") || text.contains("\\n"), "A line break should not stay in a title of one line");
+        assertTrue(text.contains("\\t"), "The stored JSON should escape control characters");
         assertTrue(text.contains("\\\"b"), "The stored JSON should escape quotes");
-        assertTrue(text.contains("\\\\\\b\\f\\u0001"), "The stored JSON should escape other controls");
+        assertTrue(text.contains("\\\\\\b \\u0001"), "The stored JSON should escape other controls");
         var parsed = JsonDocument.parse(text.getBytes(StandardCharsets.UTF_8), "issue.json");
         assertTrue(parsed.isObject(), "The stored issue JSON should parse as an object");
     }
 
     private static SourceRequest request(String reference, ProviderReadPort provider) {
-        return new SourceRequest(reference, OWN, null, GrantCheckPort.none(), provider);
+        return new SourceRequest(reference, OWN, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null);
     }
 
     private static IssueView issueView(String url) {

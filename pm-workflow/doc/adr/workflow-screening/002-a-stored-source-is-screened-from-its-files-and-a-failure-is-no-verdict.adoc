@@ -1,0 +1,58 @@
+= ADR 002: A Stored Source Is Screened from Its Files, and a Failure Is No Verdict
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+An external source of a start is stored `unscreened` and then judged by the screener. The flow between the two had no
+class. Four points were open: what the screener reads, what a failed screener leaves behind, how the server's own rule
+over a foreign pull request's changed files meets the screener's verdict, and what an acceptance covers.
+
+== Decision
+
+* *The stored copy is the input.* `SourceScreening.open` builds the batch from the files the manifest names, verified
+  against their digests; nothing is fetched. A restart and a retry call `open` again, and only the files without a
+  cached verdict are in the new batch. A source of this machine never enters a batch; a lesson derived from untrusted
+  text does, with the kind `lesson` that `batch-v1` now has.
+* *A failure is no verdict.* A screener that failed, whose output does not validate, or that was never started
+  (`role_unqualified`, `role_undefined`, `role_unavailable`) leaves the source `unscreened`, with the cause as a fact of
+  the wait. Only a valid answer that does not judge each item exactly once makes the source `suspicious`, as the
+  specification says; nothing of it is cached.
+* *`clean` needs a verdict on every file.* What a screener returned is cached before anything is decided, so a retry
+  after a failed part screens the rest.
+* *One reading.* `read` is the way a model gets an external source. It answers nothing before `clean` or `accepted`,
+  and the text always comes between the spotlighting delimiters.
+* *The server's rule needs no model.* `PullRequestFlags` flags a changed instruction file, a changed protected path and
+  a list of changed files the forge cut. The names come from `HarnessIntegrationTable` and `ProtectedPaths`; the rule
+  has no list of its own. The flags with their diffs are stored with the source (`flagged-changes.json`) and hold it
+  `suspicious` whatever the screener says. The diffs are for the operator and go to no model.
+* *An acceptance covers what was shown.* It covers a path with the SHA-256 of the shown diff. `recheck` compares a
+  later head with it: another diff, a further file, or a file whose diff the forge did not answer waits again.
+* *The acceptance is audited* as `screen_accepted` with the source's digest, the verdict it had and the reason. The
+  report `source.flagged` is written after the commit and outside it.
+
+== Alternatives Considered
+
+* *`suspicious` for a failed screener.* Rejected by the specification: a failure would look like a finding.
+* *The cause in the manifest.* Rejected: it describes one attempt, and the manifest the source.
+* *Reading the diffs for every pull request.* Rejected: one more forge call for the common case without a flag.
+
+== Consequences
+
+* The files an instruction file imports are not resolved, and a change of `.marshall/**` is not flagged (the open
+  question `foreign-pr-team-configuration`).
+* The verdict cache lives in memory; its persistent store has no owner yet.
+* The waits, the screener job, the forge adapter of the diffs and the calls of `recheck` before a launch and an adopt
+  are owed to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+PLAN-CL-60 deliverables 2, 3 and 5;
+link:../../../../doc/specification/model-work/07-untrusted-text-screening.adoc#screen-stored[Model Work § Screened Once Stored].

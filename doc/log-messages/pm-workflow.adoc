@@ -24,6 +24,7 @@
 |PM_WORKFLOW-106 |The pending entry %s changed after plan '%s' took it and is kept, not deleted
 |PM_WORKFLOW-107 |The delivered answer of task %s is unreadable; the task is kept and its close refused
 |PM_WORKFLOW-108 |The worktree of plan '%s' recorded at %s is gone and is recreated from its branch '%s'
+|PM_WORKFLOW-109 |The forge refused to read %s for its rate limit, which resets at %s; it is not tried again
 |===
 
 === ERROR Level (200-299)

@@ -52,6 +52,7 @@ import de.planmarshall.workflow.primitive.StartSources.LessonUnavailable;
 import de.planmarshall.workflow.primitive.StartSources.PremiseAnswer;
 import de.planmarshall.workflow.primitive.StartSources.PremiseTargets;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
+import de.planmarshall.workflow.screening.IngestionDoubles;
 import de.planmarshall.workflow.task.TestLocks;
 
 /**
@@ -114,7 +115,7 @@ class StartSourceLessonLocalTest {
 
     private PremiseTargets targets(ScopeTransaction lessonTx, LessonId lessonId, ScopeTransaction entryTx) {
         return PremiseTargets.builder().lessonStore(lessonStore).lessonTx(lessonTx).lessonId(lessonId)
-                .entryTx(entryTx).entries(entries).entryId(entryId).build();
+                .entryTx(entryTx).entries(entries).entryId(entryId).validation(IngestionDoubles.validator()).build();
     }
 
     private Lesson createLesson(boolean untrusted) {
@@ -215,7 +216,7 @@ class StartSourceLessonLocalTest {
         var lesson = createLesson(true);
 
         var stored = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
-                StartSources.storeLesson(tx, entries, entryId, lesson, null, NOW), "The lesson should be stored"));
+                StartSources.storeLesson(tx, entries, entryId, lesson, null, IngestionDoubles.validator(), NOW), "The lesson should be stored"));
 
         assertEquals(Trust.UNTRUSTED, stored.source().trust(), "A derived lesson should be untrusted");
         assertEquals(Verdict.UNSCREENED, stored.source().verdict(), "An untrusted lesson should be unscreened");

@@ -52,7 +52,7 @@ public record SourceManifest(long revision, List<Source> sources) {
     public static final int MAX_ORIGIN = 512;
 
     /** The longest verdict reason the schema admits. */
-    public static final int MAX_VERDICT_REASON = 512;
+    public static final int MAX_VERDICT_REASON = 2000;
 
     private static final Pattern SOURCE_ID = Pattern.compile("[a-z][a-z0-9_]{0,63}");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
@@ -196,6 +196,25 @@ public record SourceManifest(long revision, List<Source> sources) {
     }
 
     /**
+     * The manifest with the verdict of one source changed. Its files, its reference and its trust stay as they are: a
+     * stored source is never rewritten, only its verdict moves.
+     *
+     * @param sourceId the source, one from outside the machine
+     * @param verdict  its new verdict
+     * @param reason   the operator's reason; required for {@link Verdict#ACCEPTED} and {@code null} for every other
+     * @return the manifest with the next revision
+     * @throws IllegalArgumentException if the manifest has no such source, or if the source takes no such verdict
+     */
+    public SourceManifest withVerdict(String sourceId, Verdict verdict, @Nullable String reason) {
+        Objects.requireNonNull(verdict, "verdict");
+        var changed = source(sourceId)
+                .orElseThrow(() -> new IllegalArgumentException("The manifest has no source '%s'".formatted(sourceId)))
+                .toBuilder().verdict(verdict).verdictReason(reason).build();
+        return new SourceManifest(revision + 1, sources.stream()
+                .map(source -> source.sourceId().equals(sourceId) ? changed : source).toList());
+    }
+
+    /**
      * What a source is.
      *
      * @since 0.1
@@ -325,7 +344,7 @@ public record SourceManifest(long revision, List<Source> sources) {
      *                      for every other source
      * @since 0.1
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record Source(String sourceId, Kind kind, String reference, String origin, Trust trust,
     List<SourceFile> files, Instant addedAt, @Nullable Verdict verdict, @Nullable String verdictReason,
     @Nullable ChatOrigin chatOrigin) {

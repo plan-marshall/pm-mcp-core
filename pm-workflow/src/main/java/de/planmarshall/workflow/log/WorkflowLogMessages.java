@@ -190,6 +190,17 @@ public final class WorkflowLogMessages {
                 .identifier(108)
                 .template("The worktree of plan '%s' recorded at %s is gone and is recreated from its branch '%s'")
                 .build();
+
+        /**
+         * Logged when a forge refuses the fetch of an issue or a pull request of a start for its rate limit; names the
+         * URL and the reset instant the forge reported. The source fails and is not fetched again by itself. The
+         * component is {@code StartSources}.
+         */
+        public static final LogRecord SOURCE_RATE_LIMITED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(109)
+                .template("The forge refused to read %s for its rate limit, which resets at %s; it is not tried again")
+                .build();
     }
 
     /** ERROR level messages. */

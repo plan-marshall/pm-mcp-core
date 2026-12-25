@@ -1,0 +1,653 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.screening;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.capture;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.eq;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.isNull;
+import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.reset;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.CredentialIdentity;
+import de.planmarshall.core.spi.GrantCheckPort;
+import de.planmarshall.core.spi.IssueView;
+import de.planmarshall.core.spi.ProviderReadPort;
+import de.planmarshall.core.spi.ProviderReadResult;
+import de.planmarshall.core.spi.PullRequestView;
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PendingEntryRecord;
+import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
+import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.SourceManifest;
+import de.planmarshall.core.store.SourceManifest.Kind;
+import de.planmarshall.core.store.SourceManifest.Source;
+import de.planmarshall.core.store.SourceManifest.SourceFile;
+import de.planmarshall.core.store.SourceManifest.Trust;
+import de.planmarshall.core.store.SourceManifest.Verdict;
+import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.model.ModelCallResult;
+import de.planmarshall.workflow.primitive.StartSources;
+import de.planmarshall.workflow.primitive.StartSources.Repository;
+import de.planmarshall.workflow.primitive.StartSources.SourceRequest;
+import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
+import de.planmarshall.workflow.screening.PullRequestFlags.Reason;
+import de.planmarshall.workflow.screening.ScreenerAnswer.ItemVerdict;
+import de.planmarshall.workflow.screening.ScreenerAnswer.Lost;
+import de.planmarshall.workflow.screening.ScreenerAnswer.Returned;
+import de.planmarshall.workflow.screening.ScreeningVerdicts.Span;
+import de.planmarshall.workflow.screening.SourceScreening.Clean;
+import de.planmarshall.workflow.screening.SourceScreening.Delivered;
+import de.planmarshall.workflow.screening.SourceScreening.Flagged;
+import de.planmarshall.workflow.screening.SourceScreening.NotGuarded;
+import de.planmarshall.workflow.screening.SourceScreening.Settled;
+import de.planmarshall.workflow.screening.SourceScreening.ToScreen;
+import de.planmarshall.workflow.screening.SourceScreening.Undisturbed;
+import de.planmarshall.workflow.screening.SourceScreening.Unscreened;
+import de.planmarshall.workflow.screening.SourceScreening.Withheld;
+import de.planmarshall.workflow.task.TestLocks;
+
+/**
+ * The screening of a stored source of a start (Model Work § Screened Once Stored; PM-SEC-1). The verdicts, causes and
+ * reasons are the contract's own words; the repository and the paths are the ones the sources are stored under.
+ */
+@EnableGeneratorController
+@DisplayName("Screening of a stored source")
+class SourceScreeningTest {
+
+    private static final String PROJECT = "pm-mcp-core";
+    private static final Instant NOW = Instant.parse("2026-12-17T10:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+    private static final Repository OWN = new Repository("github.com", "plan-marshall", "pm-mcp-core");
+    private static final String ISSUE = "issue_7";
+    private static final String PULL_REQUEST = "pr_7";
+    private static final String PR_URL = "https://github.com/plan-marshall/pm-mcp-core/pull/7";
+    private static final String WORKFLOW = ".github/workflows/build.yml";
+    private static final EntryId ENTRY = new EntryId("ent-%016x".formatted(0x1abcL));
+
+    @TempDir
+    Path base;
+
+    private String body;
+    private JournalScope workspace;
+    private PendingEntryStore entries;
+    private ScreeningVerdicts verdicts;
+    private Capture<AuditEvent> audited;
+    private AuditSink audit;
+    private ReportSink reports;
+    private SourceScreening screening;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        body = Generators.letterStrings(20, 60).next();
+        workspace = JournalScope.workspace(base, PROJECT);
+        Files.createDirectories(workspace.journalFile().getParent());
+        Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
+        entries = new PendingEntryStore(workspace);
+        audited = newCapture(CaptureType.ALL);
+        audit = createNiceMock(AuditSink.class);
+        audit.append(capture(audited));
+        expectLastCall().anyTimes();
+        replay(audit);
+        reports = createMock(ReportSink.class);
+        replay(reports);
+        verdicts = new ScreeningVerdicts();
+        screening = screening();
+        inWorkspace(write -> {
+            new WorkflowStatusStore(workspace).write(write, WorkflowStatus.builder()
+                    .scopeType(JournalScopeType.WORKSPACE).phase("workspace").state("workspace.idle").callStack(List.of())
+                    .policyCounters(Map.of()).waiverRequests(List.of()).retryCounters(RetryCounters.empty())
+                    .activeJobs(Map.of()).activeTasks(Map.of()).createdAt(NOW).phaseEnteredAt(NOW).updatedAt(NOW)
+                    .retained(Map.of()).build());
+            entries.create(write, PendingEntryRecord.builder().entryId(ENTRY).kind(PendingEntryRecord.Kind.PLAN)
+                    .createdAt(NOW).updatedAt(NOW).bootstrap(Bootstrap.builder().state("start.sources")
+                            .callStack(List.of()).facts("{}").options("{}").build())
+                    .build());
+        });
+    }
+
+    /** A new flow over the same stores, as after a restart. */
+    private SourceScreening screening() {
+        return new SourceScreening(SourceScreening.Ports.builder().projectId(PROJECT).workspace(workspace)
+                .entries(entries).validation(IngestionDoubles.validator()).verdicts(verdicts).reports(reports)
+                .locks(new TestLocks()).audit(audit).clock(CLOCK).build());
+    }
+
+    private void inWorkspace(Consumer<ScopeTransaction> work) {
+        try (var lock = new TestLocks().openTransaction()) {
+            lock.acquire(workspace.lockKey());
+            var write = ScopeTransaction.open(lock, workspace, audit, CLOCK);
+            work.accept(write);
+            write.commit();
+        }
+    }
+
+    private SourceRequest request(ProviderReadPort provider) {
+        return SourceRequest.builder().reference("7").own(OWN).grants(GrantCheckPort.none()).provider(provider)
+                .validation(IngestionDoubles.validator()).build();
+    }
+
+    private void storeIssue() {
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(anyObject(String.class))).andReturn(ProviderReadResult.ok(IssueView.builder()
+                .url("https://github.com/plan-marshall/pm-mcp-core/issues/7").title("Title")
+                .body(body + IngestionDoubles.REMOVED).state("open").labels(List.of()).assignees(List.of())
+                .publicIssue(true).build()));
+        replay(provider);
+        inWorkspace(write -> assertInstanceOf(StoreOutcome.Stored.class,
+                StartSources.storeIssue(write, entries, ENTRY, request(provider), NOW), "the issue should store"));
+    }
+
+    private void storePullRequest(String author, List<String> changed, Map<String, String> diffs) {
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readPullRequest(PR_URL)).andReturn(ProviderReadResult.ok(PullRequestView.builder().url(PR_URL)
+                .state(PullRequestView.State.OPEN).title("Title").body(body).author(author).baseBranch("main")
+                .headBranch("feature").headSha("abc123").headWritable(true).changedPaths(changed)
+                .changedPathsComplete(true).build()));
+        expect(provider.credentialIdentity("github"))
+                .andReturn(Optional.of(new CredentialIdentity("github", "operator", null)));
+        if (!diffs.isEmpty()) {
+            expect(provider.readPullRequestDiffs(eq(PR_URL), eq("abc123"), anyObject()))
+                    .andReturn(ProviderReadResult.ok(diffs));
+        }
+        replay(provider);
+        inWorkspace(write -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storePullRequest(write, entries,
+                ENTRY, request(provider), NOW), "the pull request should store"));
+        verify(provider);
+    }
+
+    private void storeText(String sourceId, Kind kind, Trust trust, String text) {
+        var content = text.getBytes(StandardCharsets.UTF_8);
+        var path = sourceId + ".md";
+        inWorkspace(write -> {
+            entries.createSourceParent(ENTRY, path);
+            entries.replaceSources(write, ENTRY, entries.readSources(ENTRY).orElseThrow().withSource(Source.builder()
+                    .sourceId(sourceId).kind(kind).reference("lesson").origin("lesson-store").trust(trust)
+                    .files(List.of(new SourceFile(path, content.length, StoreDigest.of(content).sha256())))
+                    .addedAt(NOW).verdict(trust == Trust.UNTRUSTED ? Verdict.UNSCREENED : null).build()));
+            write.create(PendingEntryStore.entryPath(ENTRY, PendingEntryStore.SOURCES + "/" + path), content);
+        });
+    }
+
+    private Source source(String sourceId) {
+        return entries.readSources(ENTRY).orElseThrow().source(sourceId).orElseThrow();
+    }
+
+    private SourceBatch batch(String sourceId) {
+        return assertInstanceOf(ToScreen.class, screening.open(ENTRY, sourceId), "a batch should wait").batch();
+    }
+
+    private static Returned answer(SourceBatch part, ScreeningVerdicts.Verdict verdict) {
+        return new Returned(part.items().stream().map(item -> new ItemVerdict(item.itemId(), verdict,
+                verdict == ScreeningVerdicts.Verdict.CLEAN ? List.of() : List.of(new Span(0, 4, "override")))).toList());
+    }
+
+    private Settled settleAll(String sourceId, ScreeningVerdicts.Verdict verdict) {
+        var batch = batch(sourceId);
+        return screening.settle(ENTRY, sourceId, batch,
+                batch.parts().stream().<ScreenerAnswer>map(part -> answer(part, verdict)).toList());
+    }
+
+    private void expectOneReport(String sourceId) {
+        reset(reports);
+        expect(reports.report(eq(ReportKind.SOURCE_FLAGGED), eq(ReportFrom.project(PROJECT)),
+                eq(Map.of("source_id", sourceId)), eq(Map.of("entry_id", ENTRY.value(), "source_id", sourceId)),
+                isNull())).andAnswer(() -> {
+                    assertEquals(Verdict.SUSPICIOUS, source(sourceId).verdict(), "the verdict is committed by now");
+                    return null;
+                }).once();
+        replay(reports);
+    }
+
+    private List<AuditEvent> acceptances() {
+        return audited.getValues().stream().filter(event -> event.event().equals("screen_accepted")).toList();
+    }
+
+    @Nested
+    @DisplayName("once it is stored")
+    class OnceStored {
+
+        @Test
+        @DisplayName("builds the batch from the cleaned, stored files, each between its delimiters")
+        void batchFromTheStoredFiles() throws IOException {
+            storeIssue();
+
+            var batch = batch(ISSUE);
+
+            var files = source(ISSUE).files();
+            var first = batch.items().getFirst();
+            var stored = Files.readString(entries.sourcesDirectory(ENTRY).resolve(files.getFirst().path()));
+            assertAll("the batch",
+                    () -> assertEquals("BT-1", batch.batchId(), "the batch should be counted"),
+                    () -> assertEquals(files.stream().map(SourceFile::sha256).toList(),
+                            batch.items().stream().map(SourceBatch.Item::sha256).toList(), "one item per file"),
+                    () -> assertEquals(IngestionDoubles.enclosed(stored), first.text(), "the stored text is enclosed"),
+                    () -> assertTrue(stored.contains(body), "the text of the issue should be stored"),
+                    () -> assertFalse(stored.contains(IngestionDoubles.REMOVED), "the stored text is the cleaned one"),
+                    () -> assertEquals("issue", first.kind(), "the kind should be the schema's"),
+                    () -> assertEquals("github.com", first.source(), "the forge should be named"));
+        }
+
+        @Test
+        @DisplayName("withholds the text until every file is clean, then delivers it marked untrusted, and reports nothing")
+        void cleanIsReadable() {
+            storeIssue();
+            var before = screening.read(ENTRY, ISSUE);
+
+            var settled = settleAll(ISSUE, ScreeningVerdicts.Verdict.CLEAN);
+
+            var texts = assertInstanceOf(Delivered.class, screening.read(ENTRY, ISSUE), "a clean source is readable")
+                    .texts();
+            assertAll("a clean source",
+                    () -> assertEquals(new Withheld("unscreened"), before, "nothing is read before the verdict"),
+                    () -> assertEquals(new Clean(), settled, "the flow should say so"),
+                    () -> assertEquals(Verdict.CLEAN, source(ISSUE).verdict(), "the manifest should say so"),
+                    () -> assertEquals(2, texts.size(), "both files should be delivered"),
+                    () -> assertTrue(texts.values().stream().allMatch(text -> text.startsWith("[untrusted]")),
+                            "each text should stay marked untrusted"));
+            verify(reports);
+        }
+
+        @Test
+        @DisplayName("withholds a flagged source, reports it once after the commit, and delivers it once accepted")
+        void flaggedThenAccepted() {
+            storeIssue();
+            expectOneReport(ISSUE);
+            var batch = batch(ISSUE);
+            var answers = batch.parts().stream()
+                    .<ScreenerAnswer>map(part -> answer(part, ScreeningVerdicts.Verdict.SUSPICIOUS)).toList();
+
+            var flagged = assertInstanceOf(Flagged.class, screening.settle(ENTRY, ISSUE, batch, answers),
+                    "the source should be flagged");
+            var again = screening.settle(ENTRY, ISSUE, batch, answers);
+            var withheld = screening.read(ENTRY, ISSUE);
+            var reason = Generators.letterStrings(5, 60).next();
+            var accepted = screening.accept(ENTRY, ISSUE, reason);
+
+            assertAll("a flagged source",
+                    () -> assertEquals(List.of(new Span(0, 4, "override")),
+                            flagged.spans().get(source(ISSUE).files().getFirst().path()), "the spans are shown"),
+                    () -> assertEquals(new Undisturbed(Verdict.SUSPICIOUS), again, "a second settle changes nothing"),
+                    () -> assertEquals(new Withheld("suspicious"), withheld, "no model should read it"),
+                    () -> assertEquals(Optional.of(Verdict.SUSPICIOUS), accepted, "the acceptance should be taken"),
+                    () -> assertEquals(Verdict.ACCEPTED, source(ISSUE).verdict(), "the manifest should say so"),
+                    () -> assertEquals(reason, source(ISSUE).verdictReason(), "the reason should be kept"),
+                    () -> assertInstanceOf(Delivered.class, screening.read(ENTRY, ISSUE), "it is readable now"));
+            verify(reports);
+        }
+
+        @Test
+        @DisplayName("sends the files again after a restart, from the stored copy")
+        void resumesFromTheStoredCopy() {
+            storeIssue();
+            var first = batch(ISSUE);
+            verdicts = new ScreeningVerdicts();
+            screening = screening();
+
+            assertEquals(first.items(), batch(ISSUE).items(), "the same items should wait for the screener");
+        }
+
+        @Test
+        @DisplayName("never puts a trusted description or lesson in a batch, but a lesson derived from untrusted text")
+        void onlyUntrustedSourcesAreScreened() {
+            storeText("description_1", Kind.DESCRIPTION, Trust.TRUSTED, body);
+            storeText("lesson_1", Kind.LESSON, Trust.TRUSTED, body);
+            storeText("lesson_2", Kind.LESSON, Trust.UNTRUSTED, body);
+
+            assertAll("what is screened",
+                    () -> assertEquals(new Undisturbed(null), screening.open(ENTRY, "description_1"),
+                            "the operator's text is never screened"),
+                    () -> assertEquals(new Undisturbed(null), screening.open(ENTRY, "lesson_1"),
+                            "a trusted lesson is never screened"),
+                    () -> assertEquals(new NotGuarded(Trust.TRUSTED), screening.read(ENTRY, "lesson_1"),
+                            "a trusted lesson is not guarded"),
+                    () -> assertEquals("lesson", batch("lesson_2").items().getFirst().kind(),
+                            "the derived lesson should be screened"));
+        }
+
+        @Test
+        @DisplayName("takes a cached verdict and asks no screener for the same text again")
+        void cachedVerdict() {
+            storeText("lesson_1", Kind.LESSON, Trust.UNTRUSTED, body);
+            storeText("lesson_2", Kind.LESSON, Trust.UNTRUSTED, body);
+            settleAll("lesson_1", ScreeningVerdicts.Verdict.CLEAN);
+
+            assertEquals(new Clean(), screening.open(ENTRY, "lesson_2"), "the cached verdict should settle it");
+        }
+
+        @Test
+        @DisplayName("withholds and never clears a source whose stored file was changed")
+        void changedFile() throws IOException {
+            storeIssue();
+            var batch = batch(ISSUE);
+            var file = entries.sourcesDirectory(ENTRY).resolve(source(ISSUE).files().getFirst().path());
+            Files.writeString(file, body + "x");
+            var opened = screening.open(ENTRY, ISSUE);
+            screening.settle(ENTRY, ISSUE, batch, batch.parts().stream()
+                    .<ScreenerAnswer>map(part -> answer(part, ScreeningVerdicts.Verdict.CLEAN)).toList());
+
+            assertAll("a changed file",
+                    () -> assertEquals(new Unscreened("stored_file_changed", null, List.of()), opened,
+                            "the change should be the cause"),
+                    () -> assertEquals(new Withheld("stored_file_changed"), screening.read(ENTRY, ISSUE),
+                            "the changed text should not be delivered"));
+        }
+
+        @Test
+        @DisplayName("answers for a source that is not there")
+        void unknownSource() {
+            assertAll("no such source",
+                    () -> assertEquals(new Undisturbed(null), screening.open(ENTRY, ISSUE), "nothing to screen"),
+                    () -> assertEquals(new Withheld("unknown_source"), screening.read(ENTRY, ISSUE), "nothing to read"),
+                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, "reason"),
+                            "nothing should be accepted"));
+        }
+    }
+
+    static Stream<ScreenerAnswer> failures() {
+        var closes = Stream.of(ModelCallResult.ROLE_UNQUALIFIED, ModelCallResult.ROLE_UNDEFINED,
+                ModelCallResult.ROLE_UNAVAILABLE).map(reason -> new Lost(reason, null));
+        return Stream.concat(closes, Stream.of(new Lost("timed_out", null), ScreenerAnswer.read("no verdict")));
+    }
+
+    @Nested
+    @DisplayName("fails closed")
+    class FailsClosed {
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.workflow.screening.SourceScreeningTest#failures")
+        @DisplayName("a close of the role or a failed screener leaves the source unscreened with the cause")
+        void staysUnscreened(ScreenerAnswer failure) {
+            storeIssue();
+            var before = entries.readSources(ENTRY).orElseThrow();
+            var batch = batch(ISSUE);
+
+            var settled = screening.settle(ENTRY, ISSUE, batch, List.of(failure));
+
+            assertAll("a failure",
+                    () -> assertEquals(((Lost) failure).cause(), assertInstanceOf(Unscreened.class, settled,
+                            "the source should stay unscreened").cause(), "the cause should be named"),
+                    () -> assertEquals(before, entries.readSources(ENTRY).orElseThrow(), "the manifest is unchanged"),
+                    () -> assertEquals(new Withheld("unscreened"), screening.read(ENTRY, ISSUE), "no model reads it"));
+            verify(reports);
+        }
+
+        @Test
+        @DisplayName("a retry screens only what has no verdict yet")
+        void retryScreensTheRest() {
+            storeText("lesson_1", Kind.LESSON, Trust.UNTRUSTED, body);
+            storeIssue();
+            var batch = batch(ISSUE);
+            var firstItem = batch.items().getFirst();
+            verdicts.keep(firstItem.sha256(),
+                    new ScreeningVerdicts.Decision(ScreeningVerdicts.Verdict.CLEAN, List.of()));
+            screening.settle(ENTRY, ISSUE, batch, List.of(new Lost("timed_out", null)));
+
+            var retry = batch(ISSUE);
+
+            assertAll("the retry",
+                    () -> assertEquals(List.of(batch.items().getLast().sha256()),
+                            retry.items().stream().map(SourceBatch.Item::sha256).toList(), "only the rest is sent"),
+                    () -> assertEquals(new Clean(), screening.settle(ENTRY, ISSUE, retry,
+                            List.of(answer(retry, ScreeningVerdicts.Verdict.CLEAN))), "the retry should settle it"));
+        }
+
+        @Test
+        @DisplayName("a failed part keeps the source unscreened while the other part's verdicts are kept")
+        void onePartFails() {
+            body = "x".repeat(SourceBatch.SPLIT_BOUND_BYTES);
+            storeIssue();
+            var batch = batch(ISSUE);
+            var parts = batch.parts();
+
+            var settled = screening.settle(ENTRY, ISSUE, batch,
+                    List.of(answer(parts.getFirst(), ScreeningVerdicts.Verdict.CLEAN), new Lost("timed_out", null)));
+
+            assertAll("one part of two",
+                    () -> assertEquals(2, parts.size(), "the oversized text should be its own part"),
+                    () -> assertInstanceOf(Unscreened.class, settled, "the source should stay unscreened"),
+                    () -> assertEquals(parts.getLast().items().stream().map(SourceBatch.Item::sha256).toList(),
+                            batch(ISSUE).items().stream().map(SourceBatch.Item::sha256).toList(),
+                            "only the failed part should be sent again"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> screening.settle(ENTRY, ISSUE, batch, List.of()), "each part needs its answer"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(Disorder.class)
+        @DisplayName("an answer that misses, repeats or adds an item is suspicious, and nothing of it is cached")
+        void disorderedAnswer(Disorder disorder) {
+            storeIssue();
+            expectOneReport(ISSUE);
+            var batch = batch(ISSUE);
+            var items = new ArrayList<>(answer(batch, ScreeningVerdicts.Verdict.CLEAN).items());
+            switch (disorder) {
+                case MISSING -> items.removeLast();
+                case REPEATED -> items.add(items.getFirst());
+                case EXTRA -> items.add(new ItemVerdict("other", ScreeningVerdicts.Verdict.CLEAN, List.of()));
+            }
+
+            var settled = screening.settle(ENTRY, ISSUE, batch, List.of(new Returned(items)));
+
+            assertAll("a disordered answer",
+                    () -> assertInstanceOf(Flagged.class, settled, "the source should be flagged"),
+                    () -> assertEquals(0, verdicts.cachedCount(), "no verdict of it should be cached"));
+        }
+
+        @Test
+        @DisplayName("a verdict on other files clears nothing")
+        void answerForAnotherBatch() {
+            storeIssue();
+            storeText("lesson_1", Kind.LESSON, Trust.UNTRUSTED, "other " + body);
+            var other = batch("lesson_1");
+
+            var settled = screening.settle(ENTRY, ISSUE, other,
+                    List.of(answer(other, ScreeningVerdicts.Verdict.CLEAN)));
+
+            assertEquals("verdict_missing", assertInstanceOf(Unscreened.class, settled,
+                    "the source should stay unscreened").cause(), "the missing verdict should be the cause");
+        }
+
+        @Test
+        @DisplayName("the operator accepts an unscreened source explicitly, recorded and audited with the reason")
+        void acceptUnscreened() {
+            storeIssue();
+            var reason = Generators.letterStrings(5, 60).next();
+
+            var accepted = screening.accept(ENTRY, ISSUE, reason);
+
+            var event = acceptances().getFirst();
+            assertAll("the acceptance",
+                    () -> assertEquals(Optional.of(Verdict.UNSCREENED), accepted, "the acceptance should be taken"),
+                    () -> assertEquals(1, acceptances().size(), "one record should be audited"),
+                    () -> assertEquals("security", event.category(), "it is a security record"),
+                    () -> assertEquals(Set.of("entry_id", "source_id", "sha256", "verdict", "reason",
+                            "transaction_id"), event.details().keySet(), "the details are the schema's"),
+                    () -> assertEquals("unscreened", event.details().get("verdict"), "the verdict should be named"),
+                    () -> assertEquals(reason, event.details().get("reason"), "the reason should be audited"),
+                    () -> assertEquals(reason, source(ISSUE).verdictReason(), "the reason should be recorded"),
+                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, reason),
+                            "a second acceptance changes nothing"));
+        }
+
+        @Test
+        @DisplayName("refuses an acceptance without a reason and one that is too long, and changes nothing")
+        void acceptNeedsAReason() {
+            storeIssue();
+            var longest = "r".repeat(SourceManifest.MAX_VERDICT_REASON);
+
+            assertAll("the reason",
+                    () -> assertThrows(IllegalArgumentException.class, () -> screening.accept(ENTRY, ISSUE, " "),
+                            "a blank reason should be refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> screening.accept(ENTRY, ISSUE, longest + "r"), "2001 characters are refused"),
+                    () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "the verdict is unchanged"),
+                    () -> assertTrue(screening.accept(ENTRY, ISSUE, longest).isPresent(), "2000 are accepted"));
+        }
+
+        @Test
+        @DisplayName("the operator removes the source: its manifest entry and files go, and nothing is audited")
+        void removeUnscreened() {
+            storeIssue();
+            var file = entries.sourcesDirectory(ENTRY).resolve(source(ISSUE).files().getFirst().path());
+
+            inWorkspace(write -> StartSources.removeSource(write, entries, ENTRY, ISSUE));
+
+            assertAll("the removal",
+                    () -> assertTrue(entries.readSources(ENTRY).orElseThrow().sources().isEmpty(), "the entry is gone"),
+                    () -> assertFalse(Files.exists(file), "the stored file should be gone"),
+                    () -> assertTrue(acceptances().isEmpty(), "no acceptance should be audited"));
+        }
+    }
+
+    enum Disorder {
+        MISSING, REPEATED, EXTRA
+    }
+
+    @Nested
+    @DisplayName("of a pull request that changes a flagged file")
+    class FlaggedPullRequest {
+
+        @Test
+        @DisplayName("flags it with the files and diffs although the screener finds its text clean")
+        void flaggedWhateverTheScreenerSays() {
+            var diff = Generators.letterStrings(10, 40).next();
+            storePullRequest("other", List.of("src/A.java", "sub/CLAUDE.md", WORKFLOW),
+                    Map.of("sub/CLAUDE.md", diff, WORKFLOW, diff));
+            expectOneReport(PULL_REQUEST);
+            var sent = batch(PULL_REQUEST);
+
+            var flagged = assertInstanceOf(Flagged.class, settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN),
+                    "the pull request should be flagged");
+
+            assertAll("the flags",
+                    () -> assertEquals(List.of("sub/CLAUDE.md", WORKFLOW),
+                            flagged.flags().stream().map(PullRequestFlags.Flag::path).toList(), "both files are named"),
+                    () -> assertEquals(List.of(Reason.INSTRUCTION_FILE, Reason.PROTECTED_PATH),
+                            flagged.flags().stream().map(PullRequestFlags.Flag::reason).toList(), "with their reasons"),
+                    () -> assertTrue(flagged.flags().stream().allMatch(flag -> diff.equals(flag.diff())),
+                            "each with its diff"),
+                    () -> assertEquals(2, sent.items().size(), "the diffs should not go to the screener"),
+                    () -> assertEquals(new Withheld("suspicious"), screening.read(ENTRY, PULL_REQUEST),
+                            "no model should read it"));
+            verify(reports);
+        }
+
+        @Test
+        @DisplayName("clears a pull request that changes none, and one the operator authored (the matched controls)")
+        void notFlagged() {
+            storePullRequest("other", List.of("src/A.java"), Map.of());
+            var foreign = settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
+            inWorkspace(write -> StartSources.removeSource(write, entries, ENTRY, PULL_REQUEST));
+            body = body + "x";
+            storePullRequest("Operator", List.of("CLAUDE.md", WORKFLOW), Map.of());
+
+            assertAll("nothing to flag",
+                    () -> assertEquals(new Clean(), foreign, "an ordinary pull request should be clean"),
+                    () -> assertEquals(new Clean(), settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN),
+                            "the operator's own should be clean"));
+        }
+
+        @Test
+        @DisplayName("an acceptance covers the shown diff at a later head and flags a changed one again")
+        void acceptanceCoversTheShownDiff() {
+            var diff = Generators.letterStrings(10, 40).next();
+            var change = new PullRequestChange(List.of(WORKFLOW), true, null);
+            storePullRequest("other", List.of(WORKFLOW), Map.of(WORKFLOW, diff));
+            expectOneReport(PULL_REQUEST);
+            settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
+            var beforeAcceptance = screening.recheck(ENTRY, PULL_REQUEST, "abc123", change, Map.of(WORKFLOW, diff));
+            screening.accept(ENTRY, PULL_REQUEST, "reviewed");
+
+            assertAll("the recheck",
+                    () -> assertEquals(1, beforeAcceptance.size(), "nothing is covered before the acceptance"),
+                    () -> assertEquals(List.of(), screening.recheck(ENTRY, PULL_REQUEST, "abc123", change, Map.of()),
+                            "the accepted head itself is covered"),
+                    () -> assertEquals(List.of(), screening.recheck(ENTRY, PULL_REQUEST, "def456", change,
+                            Map.of(WORKFLOW, diff)), "a later head with the shown diff is covered"),
+                    () -> assertEquals(1, screening.recheck(ENTRY, PULL_REQUEST, "def456", change,
+                            Map.of(WORKFLOW, diff + "+")).size(), "a changed diff is flagged again"));
+        }
+
+        @Test
+        @DisplayName("a failed screener leaves it unscreened with the cause and shows the flagged files too")
+        void failedScreener() {
+            storePullRequest("other", List.of(WORKFLOW), Map.of(WORKFLOW, "+x"));
+
+            var settled = assertInstanceOf(Unscreened.class, screening.settle(ENTRY, PULL_REQUEST,
+                    batch(PULL_REQUEST), List.of(new Lost("role_unavailable", null))), "it should stay unscreened");
+
+            assertAll("the wait",
+                    () -> assertEquals("role_unavailable", settled.cause(), "the cause should be named"),
+                    () -> assertEquals(1, settled.flags().size(), "the flagged file should be shown"));
+        }
+
+        @Test
+        @DisplayName("a changed file of the diffs never clears the pull request")
+        void changedDiffFile() throws IOException {
+            storePullRequest("other", List.of(WORKFLOW), Map.of(WORKFLOW, "+x"));
+            var stored = source(PULL_REQUEST).files().getLast().path();
+            Files.writeString(entries.sourcesDirectory(ENTRY).resolve(stored), "{}");
+
+            assertInstanceOf(Unscreened.class, settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN),
+                    "the pull request should stay unscreened");
+        }
+    }
+}

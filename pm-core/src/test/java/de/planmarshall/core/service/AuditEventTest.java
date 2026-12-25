@@ -819,4 +819,23 @@ class AuditEventTest {
                         () -> AuditEvent.cleanupDeleted(kind, id, null, "cln-0001", null, 1),
                         "a cleanup deletion needs a channel"));
     }
+
+    @Test
+    @DisplayName("an accepted screening names the entry, the source, its digest, the verdict it had and the reason")
+    void screenAcceptedNamesWhatWasAccepted() {
+        var entry = "ent-" + Generators.strings("0123456789abcdef", 16, 16).next();
+        var source = CoreGenerators.lowerCaseWords(3, 8).next();
+        var sha = "%064x".formatted(Generators.longs().next());
+        var reason = CoreGenerators.lowerCaseWords(3, 20).next();
+
+        var event = AuditEvent.screenAccepted(entry, source, sha, "suspicious", reason, TRANSACTION_ID);
+
+        assertAll(
+                () -> assertEquals("screen_accepted", event.event(), "accepted screening event name"),
+                () -> assertEquals("security", event.category(), "accepted screening category is security"),
+                () -> assertEquals("succeeded", event.outcome(), "accepted screening outcome is succeeded"),
+                () -> assertEquals(Map.of("entry_id", entry, "source_id", source, "sha256", sha, "verdict",
+                                "suspicious", "reason", reason, "transaction_id", TRANSACTION_ID), event.details(),
+                        "accepted screening details name what it covers"));
+    }
 }
