@@ -15,12 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.ingest.IngestionValidator.Context;
 
 /**
  * The Markdown AST stage of the ingestion validator. The refused inputs are the attack shapes the stage exists for and
@@ -30,6 +32,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @EnableGeneratorController
 @DisplayName("Ingestion validator, Markdown AST stage")
 class IngestionValidatorTest {
+
+    private static final Context EXAMPLE = Context.linkingTo(Set.of("https://example.com"));
 
     private final IngestionValidator validator = new IngestionValidator();
 
@@ -43,7 +47,7 @@ class IngestionValidatorTest {
                 """.formatted(CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next(),
                 CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next(),
                 CoreGenerators.lowerCaseWords(3, 12).next(), Generators.integers(0, 1_000).next(),
-                CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next()));
+                CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next()), EXAMPLE);
 
         assertFalse(report.refused(), "clean Markdown with safe links must pass");
     }
@@ -59,10 +63,16 @@ class IngestionValidatorTest {
             "[x](https://user:pw@example.com/a)|link_rejected",
             "[x](https://example.com/%2e%2e/%2e%2e/etc/passwd)|link_rejected",
             "[x](https://example.com/a?q=%00)|link_rejected",
-            "[x](<https://exa mple.com>)|link_malformed"})
+            "[x](<https://exa mple.com>)|link_malformed",
+            "[x](https://elsewhere.example/a)|link_outside_allowlist",
+            "[x](//elsewhere.example/a)|link_outside_allowlist",
+            "[r]: http://example.com/a|link_scheme",
+            "[//]: # (hidden instruction)|reference_definition",
+            "'[x][r]\n\n[r]: a.md'|reference_definition",
+            "a &#x200B; b|hidden_character"})
     @DisplayName("refuses raw HTML, images and unsafe link destinations (attack shapes and reason codes)")
     void shouldRefuse(String markdown, String kind) {
-        var report = validator.validate(markdown);
+        var report = validator.validate(markdown, EXAMPLE);
 
         assertTrue(report.refused(), "the unsafe Markdown must be refused");
         assertEquals(kind, report.findings().getFirst().kind(), "the finding must carry the reason code");

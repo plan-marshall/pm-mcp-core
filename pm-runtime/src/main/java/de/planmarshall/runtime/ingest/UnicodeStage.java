@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.text.HiddenCharacters;
 
@@ -27,10 +28,8 @@ import de.planmarshall.core.text.HiddenCharacters;
  *
  * @since 0.1
  */
-public final class UnicodeStage {
-
-    private UnicodeStage() {
-    }
+@UtilityClass
+public class UnicodeStage {
 
     /**
      * One removed hidden character.

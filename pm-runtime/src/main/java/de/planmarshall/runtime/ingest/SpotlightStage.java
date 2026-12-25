@@ -13,6 +13,7 @@ import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.function.Supplier;
+import lombok.experimental.UtilityClass;
 
 /**
  * Stage 5 (Spotlighting at delivery) of the level-1 ingestion validator (Job Runtime § Ingestion Validator): wherever
@@ -21,7 +22,8 @@ import java.util.function.Supplier;
  *
  * @since 0.1
  */
-public final class SpotlightStage {
+@UtilityClass
+public class SpotlightStage {
 
     /**
      * The name of the nonce member of a delivery and of its delimiters.
@@ -31,9 +33,6 @@ public final class SpotlightStage {
     private static final int SUPPLIER_ATTEMPTS = 10_000;
 
     private static final SecureRandom RANDOM = new SecureRandom();
-
-    private SpotlightStage() {
-    }
 
     /**
      * One delivery of cleaned text to a model.
