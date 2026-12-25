@@ -268,12 +268,7 @@ public final class DocumentsIntake {
             return new Failed(refusals.getFirst().cause(), refusals);
         }
         var directory = DIRECTORY + nextIndex(manifest) + "/";
-        var files = new ArrayList<SourceFile>();
-        for (var index = 0; index < read.size(); index++) {
-            var digest = StoreDigest.of(Objects.requireNonNull(read.get(index), "content"));
-            files.add(new SourceFile(directory + admitted.documents().get(index).storedPath(), digest.size(),
-                    digest.sha256()));
-        }
+        var files = files(admitted, directory, read);
         SourceManifest updated;
         Source source;
         try {
@@ -297,6 +292,29 @@ public final class DocumentsIntake {
                     DocumentsCheck.NOT_READABLE)));
         }
         entries.replaceSources(transaction, entryId, updated);
+        stage(transaction, entryId, files, read);
+        if (!originals.moved().isEmpty()) {
+            entries.recordMovedDocuments(transaction, entryId, originals.moved());
+        }
+        return new Stored(source, updated, originals.kept());
+    }
+
+    /** The originals of a move: those the creation completes, and those another repository holds. */
+    private record Originals(List<MovedDocuments.Document> moved, List<Path> kept) {
+    }
+
+    private static List<SourceFile> files(Admitted admitted, String directory, List<byte @Nullable []> read) {
+        var files = new ArrayList<SourceFile>();
+        for (var index = 0; index < read.size(); index++) {
+            var digest = StoreDigest.of(Objects.requireNonNull(read.get(index), "content"));
+            files.add(new SourceFile(directory + admitted.documents().get(index).storedPath(), digest.size(),
+                    digest.sha256()));
+        }
+        return files;
+    }
+
+    private void stage(ScopeTransaction transaction, EntryId entryId, List<SourceFile> files,
+            List<byte @Nullable []> read) {
         var parents = new HashSet<Path>();
         for (var index = 0; index < read.size(); index++) {
             var path = files.get(index).path();
@@ -306,14 +324,6 @@ public final class DocumentsIntake {
             transaction.create(PendingEntryStore.entryPath(entryId, PendingEntryStore.SOURCES + "/" + path),
                     Objects.requireNonNull(read.get(index), "content"));
         }
-        if (!originals.moved().isEmpty()) {
-            entries.recordMovedDocuments(transaction, entryId, originals.moved());
-        }
-        return new Stored(source, updated, originals.kept());
-    }
-
-    /** The originals of a move: those the creation completes, and those another repository holds. */
-    private record Originals(List<MovedDocuments.Document> moved, List<Path> kept) {
     }
 
     /**

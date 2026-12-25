@@ -34,6 +34,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.store.JournalScope;
@@ -52,6 +56,7 @@ import de.planmarshall.workflow.start.CreateScopeSequence.Created;
  * The checkout path of the tracked document and the reconciliation's name are the contract.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("The moved documents of a creation")
 class CreateScopeMovedDocumentsTest {
 
@@ -101,7 +106,7 @@ class CreateScopeMovedDocumentsTest {
                 "The plan should be created");
 
         assertAll(
-                () -> assertEquals(new Completed(removal, List.of()), created.documents(),
+                () -> assertEquals(new Completed(removal, List.of(untracked.toString()), List.of()), created.documents(),
                         "The outcome should carry the removal"),
                 () -> assertFalse(Files.exists(untracked), "The untracked original should be deleted"),
                 () -> assertTrue(Files.exists(tracked), "The tracked original is the landing's"),
@@ -132,6 +137,22 @@ class CreateScopeMovedDocumentsTest {
                 () -> assertTrue(Files.exists(tracked), "The tracked original should still exist"),
                 () -> assertEquals(removal, recorded().orElseThrow().removal(),
                         "The removal should be readable from the plan"));
+    }
+
+    @Test
+    @DisplayName("a broken record is logged, keeps the originals, and the reconciliation goes on")
+    void brokenRecord() throws Exception {
+        var stopped = fixture.stoppedAfter(stores(), 4);
+        assertThrows(Stopped.class, () -> stopped.run(start.request), "The order should stop before the originals");
+        Files.writeString(fixture.planDirectory(start.planId).resolve(MovedDocuments.FILE_NAME), "{");
+
+        var applied = fixture.restart(CreateScopeFixture.refsIn(new HashMap<>()), start.planId);
+
+        assertAll(
+                () -> assertFalse(applied.contains(CreateScopeFixture.movedDocuments()), "No move should be completed"),
+                () -> assertTrue(Files.exists(untracked), "The original should stay where it was"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
     }
 
     @Test

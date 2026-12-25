@@ -56,6 +56,7 @@ import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.text.HiddenCharacters;
 import de.planmarshall.workflow.chat.StartChat;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.screening.FlaggedChanges;
@@ -695,12 +696,18 @@ public class StartSources {
     private static Optional<byte[]> flaggedChanges(PullRequestView pullRequest, SourceRequest request) {
         var change = PullRequestChange.of(pullRequest, request.hooksDirectory());
         var paths = List.copyOf(PullRequestFlags.pathsToShow(change));
-        Map<String, String> diffs = paths.isEmpty() ? Map.of()
-                : request.provider().readPullRequestDiffs(pullRequest.url(), pullRequest.headSha(), paths)
-                        .valueIfPresent().orElse(Map.of());
+        var diffs = paths.isEmpty() ? Map.<String, String>of() : diffs(pullRequest, request, paths);
         var flags = PullRequestFlags.flags(change, diffs, List.of());
         return flags.isEmpty() ? Optional.empty()
                 : Optional.of(new FlaggedChanges(pullRequest.headSha(), flags).write());
+    }
+
+    private static Map<String, String> diffs(PullRequestView pullRequest, SourceRequest request, List<String> paths) {
+        var read = request.provider().readPullRequestDiffs(pullRequest.url(), pullRequest.headSha(), paths);
+        if (read instanceof ProviderReadResult.Failed<?> failed) {
+            LOGGER.warn(WorkflowLogMessages.WARN.FLAGGED_DIFFS_UNREAD, pullRequest.url(), failed.reason());
+        }
+        return read.valueIfPresent().orElse(Map.of());
     }
 
     /**
@@ -923,9 +930,10 @@ public class StartSources {
 
     /**
      * Stores a lesson as a source: {@code lesson-<id>.md}, trusted and never screened unless the lesson is
-     * {@code derived_from_untrusted}, in which case it is stored untrusted and unscreened. The lesson's remedy travels
-     * in the manifest source: a remedy of kind {@code check} stores its statement as the reference; evidence from a
-     * failed premise travels in the origin.
+     * {@code derived_from_untrusted}, in which case it is stored untrusted and unscreened. The remedy of a trusted
+     * lesson travels as the reference of the manifest source, and the evidence of a failed premise as its origin. Both
+     * become part of {@code request.md}, which models read, so those of an untrusted lesson are written into its file
+     * instead, where the screener sees them and the verdict holds them back.
      *
      * @param transaction the workspace transaction
      * @param entries     the pending entry store
@@ -955,14 +963,15 @@ public class StartSources {
         }
         var untrusted = frontMatter.derivedFromUntrusted();
         var cleaning = new Cleaning(validation, null);
-        var body = untrusted ? cleaning.text(lesson.body()) : lesson.body();
         var remedy = frontMatter.remedy();
-        var reference = "remedy " + remedy.kind().wireName() + ": " + remedy.statement()
-                + (remedy.check() != null ? " (check: " + remedy.check() + ")" : "");
-        var origin = evidence != null ? evidence : "lesson-store";
+        var statement = remedy.statement() + (remedy.check() != null ? " (check: " + remedy.check() + ")" : "");
+        var kind = "remedy " + remedy.kind().wireName() + ": ";
+        var body = untrusted ? untrustedLesson(cleaning, lesson.body(), kind + statement, evidence) : lesson.body();
+        var reference = kind + (untrusted ? "in the stored lesson" : statement);
+        var origin = evidence == null || untrusted ? "lesson-store" : evidence;
         var bytes = body.getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "lesson_" + slug(lessonId.value()).replace('-', '_'));
-        var builder = Source.builder().sourceId(sourceId).kind(Kind.LESSON).reference(truncate(untrusted ? cleaning.line(reference) : reference, 2048))
+        var builder = Source.builder().sourceId(sourceId).kind(Kind.LESSON).reference(truncate(reference, 2048))
                 .origin(truncate(origin, 512)).trust(untrusted ? Trust.UNTRUSTED : Trust.TRUSTED)
                 .files(List.of(file(bytes, fileName))).addedAt(now);
         if (untrusted) {
@@ -974,6 +983,11 @@ public class StartSources {
         entries.replaceSources(transaction, entryId, updated);
         transaction.create(entryTarget(entryId, fileName), bytes);
         return new StoreOutcome.Stored(source, updated, cleaning.reports());
+    }
+
+    private static String untrustedLesson(Cleaning cleaning, String body, String remedy, @Nullable String evidence) {
+        var text = cleaning.text(body).stripTrailing() + "\n\n" + cleaning.text(remedy).strip() + "\n";
+        return evidence == null ? text : text + "\n" + cleaning.text("premise " + evidence).strip() + "\n";
     }
 
     /**
@@ -1083,7 +1097,8 @@ public class StartSources {
     /** The failure of a fetch with the provider's cause. Nothing here fetches again: the operator does, or nobody. */
     private static StoreOutcome readFailed(String stage, ProviderReadResult.Failed<?> failed, ResolvedReference ref) {
         if (RATE_LIMITED.equals(failed.reason())) {
-            LOGGER.warn(WorkflowLogMessages.WARN.SOURCE_RATE_LIMITED, ref.url(), failed.resetsAt());
+            LOGGER.warn(WorkflowLogMessages.WARN.SOURCE_RATE_LIMITED, ref.url(),
+                    failed.resetsAt() == null ? "an instant the forge does not name" : failed.resetsAt());
         }
         return new StoreOutcome.Failed(stage, failed.reason(), issueFailureDetail(failed, ref.forge()),
                 failed.resetsAt());
@@ -1173,10 +1188,13 @@ public class StartSources {
         return out.isEmpty() ? "source" : out.toString();
     }
 
+    /**
+     * A JSON string of a value as the forge names it. A hidden character of an identifier is written as its escape: it
+     * names the same thing, and whoever reads the file sees it.
+     */
     private static String escape(String value) {
         var out = new StringBuilder(value.length() + 16);
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
+        value.codePoints().forEach(character -> {
             switch (character) {
                 case '"' -> out.append("\\\"");
                 case '\\' -> out.append("\\\\");
@@ -1186,14 +1204,15 @@ public class StartSources {
                 case '\r' -> out.append("\\r");
                 case '\t' -> out.append("\\t");
                 default -> {
-                    if (character < 0x20) {
-                        out.append(String.format(Locale.ROOT, "\\u%04x", (int) character));
+                    var text = Character.toString(character);
+                    if (character < 0x20 || HiddenCharacters.isHidden(text)) {
+                        text.chars().forEach(unit -> out.append(String.format(Locale.ROOT, "\\u%04x", unit)));
                     } else {
-                        out.append(character);
+                        out.append(text);
                     }
                 }
             }
-        }
+        });
         return out.toString();
     }
 

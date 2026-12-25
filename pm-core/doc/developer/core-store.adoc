@@ -4483,13 +4483,13 @@ written through the store. A file of `pending/` that is no entry directory (a st
 never an entry, and a name that is not an id is never listed.
 
 *Never expires*: an entry has no time limit, so no sweep reads its age. The periodic sweep removes only the directory
-of an entry whose removal is its evidence: the entry's four stores are absent from the workspace's digest sidecar and
+of an entry whose removal is its evidence: the entry's stores are absent from the workspace's digest sidecar and
 from the filesystem (`Integrity.Absent`), decided under the workspace lock, so a removal a creation or an abandon cut
 off and a crash before the creating transaction committed both leave exactly that state
 (link:../../../pm-runtime/doc/developer/runtime-start.adoc[Runtime Start Developer Guide], ADR
 `runtime-start/016`).
 
-*Integrity*: `verify` reads the entry's four stores against the workspace digest sidecar under the lock and answers
+*Integrity*: `verify` reads the entry's stores against the workspace digest sidecar under the lock and answers
 `Verified`, `Absent` or `Tampered` with the store that differs. A tampered entry therefore holds that entry alone: the
 operator's `accept-edit entry <entry_id>` re-baselines the store through `ScopeIntegrity.rebaseline`, and abandoning the
 entry deletes its directory. Neither another entry nor the workspace workflow is affected.
@@ -4537,7 +4537,7 @@ the assembly's `start.create-scope`, link:../adr/core-store/086-the-cross-commit
 `finish` deletes the entry's directory as the last act. A directory a concurrent sweep removed first is no error: the
 `discard` the finish calls reports that nothing was there, and a recursive delete that finds a directory gone stops
 there instead of failing. The record is deleted last here and first by `remove`, and the orders differ on purpose:
-`remove` deletes all four stores in one transaction the journal completes, while in the move the record is the durable
+`remove` deletes all its stores in one transaction the journal completes, while in the move the record is the durable
 evidence that the creation passed, so a stop before the workspace's commit must leave it in place
 (`PendingEntryStore.stores`).
 
@@ -4575,7 +4575,7 @@ directory the resolver answers, inside the shared epic worktree, and never below
 [#_moved_documents]
 *Moved documents* (link:../adr/core-store/160-a-document-move-becomes-final-with-the-creation.adoc[ADR 160]). A move
 deletes nothing while the entry exists. `PendingEntryStore.recordMovedDocuments` writes the originals into the entry's
-sixth store `moved-documents.json` (`MovedDocuments`: the original path, the stored path, its SHA-256, and the path in
+store `moved-documents.json` (`MovedDocuments`: the original path, the stored path, its SHA-256, and the path in
 the checkout where git tracks it); `replaceSources` drops the documents of a source that is removed. `move` carries the
 record into the plan's or the epic's machine scope, never into the git-tracked ledger.
 `MovedDocumentsCompletion.complete(transaction, scope, sources)` runs under the workspace lock and the scope's lock
@@ -4589,12 +4589,15 @@ once the entry is gone:
 |The scope has no record.
 
 |`Held`
-|The entry still exists, the record was edited outside a transaction, or the stored copies cannot be forced to disk.
-Nothing is deleted and the record stays; the last two are logged (`PM_CORE-106`).
+|The entry still exists, the record was edited outside a transaction, the stored copies cannot be forced to disk up to
+the directory that holds the scope, or a store cannot be read or written. The record stays, and all but the first are
+logged (`PM_CORE-106`). Nothing is deleted, unless it is the write of the record after the deletions that failed: the
+next run finds those originals gone. No outcome is an exception, because the new scope is committed by then.
 
 |`Completed`
-|The untracked originals are deleted, the changed, linked, unreachable and undeletable ones are kept, named and logged
-(`PM_CORE-105`), and `removal` names the tracked ones for `git.land-removal`, which stay recorded until `removalEnded`.
+|The untracked originals are gone (`gone`), the changed, linked, unreachable and undeletable ones are kept, named and logged
+(`PM_CORE-105`), and `removal` names the tracked ones for `git.land-removal`, which stay recorded until `removalEnded`. What git tracks
+is what the intake recorded; an unchanged original committed since then is deleted, and git holds it.
 |===
 
 `createSourceParent` forces every directory from the new file's parent up to the workspace to disk before the caller
@@ -4602,7 +4605,8 @@ commits. Tested by `MovedDocumentsCompletionTest`.
 
 *Third-party content* (link:../adr/core-store/151-a-third-party-source-carries-no-verdict.adoc[ADR 151]). `Trust` has
 three values: `trusted`, `third_party` for documents the operator marked as written by others, and `untrusted`. A
-third-party source carries no verdict and is never screened; `SourceManifest.holdsThirdPartyContent()` answers whether
+third-party source carries no verdict and is never screened. The reason of an acceptance (`verdict_reason`) holds up to
+`SourceManifest.MAX_VERDICT_REASON` characters, 2000; `SourceManifest.holdsThirdPartyContent()` answers whether
 a manifest holds one, which makes its plan a plan that read text marked untrusted. The manifest has no schema file: the
 closed values are the enum's, read strictly by `SourceManifestCodec`.
 
@@ -4715,7 +4719,7 @@ try (var transaction = locks.openTransaction()) {
   scope's lock gets the `InternalFaultException` of the transaction.
 * A record the audit sink refuses stays owed in the journal and is handed over by `JournalRecovery`.
 
-The entry's store is the fifth path of `PendingEntryStore.storePaths` and is created by the first grant, so an entry
+The entry's store is one path of `PendingEntryStore.storePaths` and is created by the first grant, so an entry
 without a grant has none.
 
 Tests: `GrantCodecTest`, `GrantSchemaParityTest`, `GrantLogTest`, `GrantActTest`, `PendingEntryCreationTest` (the move

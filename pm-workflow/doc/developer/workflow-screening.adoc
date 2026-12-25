@@ -73,6 +73,10 @@ The report `source.flagged` is written after the commit. The spans and the flags
 `read(entryId, sourceId)` is the one way a model gets the text: `Delivered` between the spotlighting delimiters after
 `clean` or `accepted`, `Withheld` with the reason otherwise, and `NotGuarded` for a source of this machine.
 
+Every method verifies the entry against the digest sidecar first, because the verdicts stand in its manifest. An entry
+edited by hand is withheld (`entry_changed`) by `read` and refused with an exception by the others, until the operator
+accepts the edit or abandons the entry.
+
 === The Changed Files of a Foreign Pull Request
 
 `PullRequestFlags.flags(change, diffs, accepted)` is the server's own rule over a pull request the operator did not
@@ -83,7 +87,8 @@ project's hooks directory among them. A list of changed files that the forge cut
 `StartSources.storePullRequest` reads the diffs of `pathsToShow` where the rule hits and stores the flags in
 `flagged-changes.json` (`FlaggedChanges`) beside the pull request. The file is never part of a batch and never delivered
 by `read`. An acceptance covers each path with exactly the shown diff; `recheck` compares a later head with it and
-returns what waits again. A path whose diff the forge did not answer is covered by no acceptance.
+returns what waits again. A path whose diff the forge did not answer is covered by no acceptance;
+a failed read of the diffs is logged (`PM_WORKFLOW-110`).
 
 == Invariants
 

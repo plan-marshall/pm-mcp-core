@@ -188,6 +188,18 @@ class StartSourceFetchTest {
         }
 
         @Test
+        @DisplayName("a rate limit without a reset instant is logged in words")
+        void withoutReset() {
+            expect(provider.readIssue(ISSUE)).andReturn(ProviderReadResult.failed("rate_limited")).once();
+            replay(provider);
+
+            var failed = assertInstanceOf(StoreOutcome.Failed.class, storeIssue(), "The rate-limited source should fail");
+
+            assertNull(failed.resetsAt(), "No reset instant should be invented");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "does not name");
+        }
+
+        @Test
         @DisplayName("matched control: an unreadable issue keeps its own cause without a reset and logs no rate limit")
         void ordinaryFailure() {
             expect(provider.readIssue(ISSUE)).andReturn(ProviderReadResult.failed("not_found")).once();
@@ -269,11 +281,37 @@ class StartSourceFetchTest {
             assertAll(
                     () -> assertEquals("CLAUDE.md", flag.path(), "The instruction file should be flagged"),
                     () -> assertNull(flag.diff(), "The flag should say that no diff was read"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    WorkflowLogMessages.WARN.FLAGGED_DIFFS_UNREAD.resolveIdentifierString());
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "provider_unavailable");
+        }
+
+        @Test
+        @DisplayName("a hidden character in a branch name is stored as its escape, so the file shows it")
+        void hiddenInAnIdentifier() throws Exception {
+            var zeroWidth = Character.toString(0x200B);
+            var tag = Character.toString(0xE0041);
+            var branch = "feature" + zeroWidth + tag;
+            var view = pullRequest(List.of("src/A.java"), branch);
+            expect(provider.readPullRequest(PULL_REQUEST)).andReturn(ProviderReadResult.ok(view));
+            expect(provider.credentialIdentity("github")).andReturn(Optional.<CredentialIdentity>empty());
+            replay(provider);
+
+            var outcome = assertInstanceOf(StoreOutcome.Stored.class, storePullRequest(), "The pr should be stored");
+
+            var text = stored(outcome, "pull-request.json");
+            assertAll(
+                    () -> assertFalse(text.contains(zeroWidth), "No hidden character should be stored"),
+                    () -> assertTrue(text.contains("feature\\u200b\\udb40\\udc41"), "The name should be kept as escapes"));
         }
 
         private PullRequestView pullRequest(List<String> paths) {
+            return pullRequest(paths, "feature");
+        }
+
+        private PullRequestView pullRequest(List<String> paths, String headBranch) {
             return PullRequestView.builder().url(PULL_REQUEST).state(PullRequestView.State.OPEN).title(hidden())
-                    .body(hidden()).author("someone").baseBranch("main").headBranch("feature")
+                    .body(hidden()).author("someone").baseBranch("main").headBranch(headBranch)
                     .headSha(Generators.strings("0123456789abcdef", 40, 40).next()).headWritable(true)
                     .changedPaths(paths).changedPathsComplete(true).build();
         }

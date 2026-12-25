@@ -733,7 +733,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The document intake and its ports
 |staged `PLAN-CL-61` (source-intake-documents-and-ledger)
-|`source-documents.pmwf` and its states; the unit text of the `git-land-removal` short landing; the git adapter of the tracked-path port; the hand-over of the removal request to `ShortLanding`; the `Origin` of the request, built once per request from its listener, handed to `DocumentsCheck.check`, `DocumentsIntake.mode`, `.answer` and `.store` alike; the routes `/api/v1/projects/{project_id}/entries`, `/api/v1/entries/{entry_id}` and the file-listing route; the machine-settings link of `documents_mode`.
+|`source-documents.pmwf` and its states; the unit text of the `git-land-removal` short landing; the git adapter of the tracked-path port; the hand-over of the removal request to `ShortLanding`; the `Origin` of the request, built once per request from its listener, handed to `DocumentsCheck.check`, `DocumentsIntake.mode`, `.answer` and `.store` alike; the routes `/api/v1/projects/{project_id}/entries`, `/api/v1/entries/{entry_id}` and the file-listing route; the machine-settings link of `documents_mode`; the completion of an epic's move that a stop cut off: `MovedDocumentsReconciler` reads the live plans only, so the epic bootstrap calls `MovedDocumentsCompletion.complete` again at the next start for an epic whose `moved-documents.json` still names untracked originals, and until it does they stay where they are.
 |`plan-marshall-mcp`
 |`start-source-intake`
 

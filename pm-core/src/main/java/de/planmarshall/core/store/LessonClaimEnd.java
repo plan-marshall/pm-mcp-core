@@ -100,7 +100,8 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
      *
      * @param planId  the plan
      * @param outcome the {@code outcome} of the plan's status, by its wire name: {@code merged} retires its lessons,
-     *                every other one releases them
+     *                and so does every other one of a plan whose record says that it was merged before; any other end
+     *                releases them
      * @return one outcome per claimed lesson; empty for a plan that claims none
      * @throws IllegalArgumentException if the outcome is outside the closed list of the status
      */
@@ -121,7 +122,9 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
         Objects.requireNonNull(planId, PLAN_ID);
         var end = PlanOutcome.of(outcome)
                 .orElseThrow(() -> new IllegalArgumentException("Not the outcome of a plan: " + outcome));
-        return end == PlanOutcome.MERGED ? landed(planId, lessonIds)
+        // A plan can end cancelled after its merge, when a stop kept the land step from ending the claim
+        var landed = end == PlanOutcome.MERGED || recordedEnd(planId).filter(PlanOutcome.MERGED::equals).isPresent();
+        return landed ? landed(planId, lessonIds)
                 : end(lessonIds, write -> lessonId -> store.release(write, lessonId, planId));
     }
 
@@ -186,7 +189,8 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
         var ended = outcome == PlanOutcome.MERGED
                 ? store.endClaimApplied(write, lessonId, planId, clock.instant())
                 : store.release(write, lessonId, planId);
-        if (ended instanceof LessonResolution.Unavailable) {
+        if (ended instanceof LessonResolution.Unavailable || !write.hasTarget()) {
+            // Another plan's by now, or ended between the search and the lock
             return Optional.empty();
         }
         var reconciliation = new Reconciliation(RECONCILIATION, LessonStore.storePath(lessonId));

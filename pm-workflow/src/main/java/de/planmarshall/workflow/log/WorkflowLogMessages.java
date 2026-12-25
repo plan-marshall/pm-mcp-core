@@ -201,6 +201,17 @@ public final class WorkflowLogMessages {
                 .identifier(109)
                 .template("The forge refused to read %s for its rate limit, which resets at %s; it is not tried again")
                 .build();
+
+        /**
+         * Logged when the diffs of the changed files that hold a foreign pull request cannot be read; names its URL and
+         * the provider's cause. The files stay flagged without a diff, so an acceptance covers no later head of them.
+         * The component is {@code StartSources}.
+         */
+        public static final LogRecord FLAGGED_DIFFS_UNREAD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(110)
+                .template("The diffs of the flagged files of %s could not be read (%s), they are shown without one")
+                .build();
     }
 
     /** ERROR level messages. */

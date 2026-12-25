@@ -19,7 +19,7 @@ constructs the types and calls them from its `StartupEvent` observer, its signal
 also covers:
 
 * the step of the periodic sweep, `PendingEntryRecordsSweep`, which removes the directory of a pending entry whose
-  removal a stop cut off, by the evidence of its four stores absent from the workspace's digest sidecar and from the
+  removal a stop cut off, by the evidence of its stores absent from the workspace's digest sidecar and from the
   filesystem, and never by its age
   (<<_the_pending_record_step>>);
 * the stalled-scope detection (<<_the_stalled_scope_detection>>);
@@ -77,11 +77,11 @@ PeriodicSweep.runOnce(now)
     │    read each entry's record                          (absent = candidate of a cut-off removal)
     │    workspace lock ─► ScopeTransaction of the workspace
     │      for each candidate, verify under the lock:
-    │        PendingEntryStore.verify                       (four stores absent from the sidecar and the filesystem = residue)
+    │        PendingEntryStore.verify                       (every store absent from the sidecar and the filesystem = residue)
     │        a record that exists now keeps its entry        (an entry opened since the listing)
     │        a tampered entry is kept and reported
     │        a store path through a symbolic link holds that entry and is reported
-    │        PendingEntryStore.remove(transaction, id)       (the four stores as delete targets)
+    │        PendingEntryStore.remove(transaction, id)       (its stores as delete targets)
     │        transaction.owe(pending_entry_removed)          (one audit record per directory)
     │      commit (journal, apply, digests, close: owed records handed over)
     │    PendingEntryStore.discard(id)                       (the directory, last)
@@ -102,13 +102,13 @@ behind. The step lists the entries without a lock, reads each record, then opens
 lock and one `ScopeTransaction` of the workspace, and verifies every candidate under that lock before it removes it, so
 an entry opened between the listing and the lock is kept.
 
-The evidence is `PendingEntryStore.verify`'s `Absent` and nothing weaker: the entry's four stores are absent from the
+The evidence is `PendingEntryStore.verify`'s `Absent` and nothing weaker: the entry's stores are absent from the
 workspace's digest sidecar *and* from the filesystem, re-judged under the workspace lock. That is the state a removal a
 stop cut off leaves, and it is also the state a crash before the creating transaction committed leaves — the entry's
 directories exist because they are created before the stores are staged, and no store was ever written — so the step
 sweeps both.
 
-* A directory whose stores are absent is removed: its four stores again as delete targets of that transaction (they are
+* A directory whose stores are absent is removed: its stores again as delete targets of that transaction (they are
   absent), and the transaction owes one `pending_entry_removed` record (category `store`, details `entry_id`, `store`
   and `removed_at`) for it
   (link:../adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR 016]). The
@@ -1364,8 +1364,8 @@ link inside a removed directory is unlinked with its target untouched. The daemo
 and the caller wires the port when a registry exists.
 
 `PendingEntryRecordsSweep` implements both `SweepStep` and `ResidueLister`, so `SweepRun.list` includes its residue
-directories too; its one `selectResidue` selection function checks the four stores and sidecar entries read-only for
-the listing, while the removal selects an entry whose record is absent and then verifies the four stores and sidecar
+directories too; its one `selectResidue` selection function checks its stores and sidecar entries read-only for
+the listing, while the removal selects an entry whose record is absent and then verifies its stores and sidecar
 entries under the workspace lock. Every lister step has one selection function for its listing
 and its removal: the four `StoreResidueSweep` selections (workspace rows, decisions, ended queue tasks, ended jobs), the
 one filesystem selection (daemon stores, job directories, temporary files, rotated audit files) and the pending-entry

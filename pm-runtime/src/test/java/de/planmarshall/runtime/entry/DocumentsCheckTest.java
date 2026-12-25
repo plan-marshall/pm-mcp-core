@@ -492,6 +492,18 @@ class DocumentsCheckTest {
                             "home names the git directory it holds"));
         }
 
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("the git directory a linked .git leads to is refused wherever it lies")
+        void linkedDirectoryOfTheCheckout() throws Exception {
+            var own = Files.createDirectory(home.resolve(name("g")));
+            Files.createSymbolicLink(checkout.resolve(".git"), own);
+            var inOwn = write(own.resolve("HEAD"));
+
+            assertEquals(List.of(new Refusal(inOwn.toString(), "outside_allowed")), refusals(inOwn),
+                    "the linked git directory is refused");
+        }
+
         private Admitted chosenHome() throws IOException {
             write(home.resolve(name("a")));
             return admitted(home);
@@ -533,6 +545,15 @@ class DocumentsCheckTest {
 
             assertEquals(List.of(new Refusal(path.toString(), "loopback_only")), refused(path),
                     "the answer does not tell whether it exists");
+        }
+
+        @Test
+        @DisplayName("a relative path out of the checkout is refused by the name the device gave")
+        void relativePathOutOfTheCheckout() {
+            var picked = Path.of("..", "..", name("a"));
+
+            assertEquals(List.of(new Refusal(picked.toString(), "loopback_only")), refused(picked),
+                    "the refusal does not tell where the checkout lies");
         }
 
         @ParameterizedTest(name = "the target exists: {0}")

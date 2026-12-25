@@ -231,7 +231,7 @@ class SourceScreeningTest {
     }
 
     private SourceBatch batch(String sourceId) {
-        return assertInstanceOf(ToScreen.class, screening.open(ENTRY, sourceId), "a batch should wait").batch();
+        return assertInstanceOf(ToScreen.class, screening.open(ENTRY, sourceId), "a batch should be waiting").batch();
     }
 
     private static Returned answer(SourceBatch part, ScreeningVerdicts.Verdict verdict) {
@@ -265,6 +265,25 @@ class SourceScreeningTest {
     class OnceStored {
 
         @Test
+        @DisplayName("a manifest edited by hand releases nothing, and no verdict is written over it")
+        void editedManifest() throws IOException {
+            storeIssue();
+            var file = entries.sourcesDirectory(ENTRY).resolve("sources.json");
+            var edited = Files.readString(file).replace("\"unscreened\"", "\"clean\"");
+            Files.writeString(file, edited);
+
+            assertAll("the edited entry",
+                    () -> assertEquals(Verdict.CLEAN, source(ISSUE).verdict(), "the edit names another verdict"),
+                    () -> assertEquals(new Withheld(SourceScreening.ENTRY_CHANGED), screening.read(ENTRY, ISSUE),
+                            "no model reads the source"),
+                    () -> assertThrows(IllegalStateException.class, () -> screening.accept(ENTRY, ISSUE, "reason"),
+                            "an acceptance does not cover the edit"),
+                    () -> assertThrows(IllegalStateException.class, () -> screening.open(ENTRY, ISSUE),
+                            "a screening does not start over the edit"),
+                    () -> assertEquals(edited, Files.readString(file), "the edited manifest is not signed"));
+        }
+
+        @Test
         @DisplayName("builds the batch from the cleaned, stored files, each between its delimiters")
         void batchFromTheStoredFiles() throws IOException {
             storeIssue();
@@ -277,7 +296,7 @@ class SourceScreeningTest {
             assertAll("the batch",
                     () -> assertEquals("BT-1", batch.batchId(), "the batch should be counted"),
                     () -> assertEquals(files.stream().map(SourceFile::sha256).toList(),
-                            batch.items().stream().map(SourceBatch.Item::sha256).toList(), "one item per file"),
+                            batch.items().stream().map(SourceBatch.Item::sha256).toList(), "each file is one item"),
                     () -> assertEquals(IngestionDoubles.enclosed(stored), first.text(), "the stored text is enclosed"),
                     () -> assertTrue(stored.contains(body), "the text of the issue should be stored"),
                     () -> assertFalse(stored.contains(IngestionDoubles.REMOVED), "the stored text is the cleaned one"),
@@ -323,13 +342,13 @@ class SourceScreeningTest {
 
             assertAll("a flagged source",
                     () -> assertEquals(List.of(new Span(0, 4, "override")),
-                            flagged.spans().get(source(ISSUE).files().getFirst().path()), "the spans are shown"),
+                            flagged.spans().get(source(ISSUE).files().getFirst().path()), "the flagged spans are shown"),
                     () -> assertEquals(new Undisturbed(Verdict.SUSPICIOUS), again, "a second settle changes nothing"),
                     () -> assertEquals(new Withheld("suspicious"), withheld, "no model should read it"),
                     () -> assertEquals(Optional.of(Verdict.SUSPICIOUS), accepted, "the acceptance should be taken"),
                     () -> assertEquals(Verdict.ACCEPTED, source(ISSUE).verdict(), "the manifest should say so"),
                     () -> assertEquals(reason, source(ISSUE).verdictReason(), "the reason should be kept"),
-                    () -> assertInstanceOf(Delivered.class, screening.read(ENTRY, ISSUE), "it is readable now"));
+                    () -> assertInstanceOf(Delivered.class, screening.read(ENTRY, ISSUE), "the source is readable now"));
             verify(reports);
         }
 
@@ -394,8 +413,8 @@ class SourceScreeningTest {
         @DisplayName("answers for a source that is not there")
         void unknownSource() {
             assertAll("no such source",
-                    () -> assertEquals(new Undisturbed(null), screening.open(ENTRY, ISSUE), "nothing to screen"),
-                    () -> assertEquals(new Withheld("unknown_source"), screening.read(ENTRY, ISSUE), "nothing to read"),
+                    () -> assertEquals(new Undisturbed(null), screening.open(ENTRY, ISSUE), "there is nothing to screen"),
+                    () -> assertEquals(new Withheld("unknown_source"), screening.read(ENTRY, ISSUE), "there is nothing to read"),
                     () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, "reason"),
                             "nothing should be accepted"));
         }
@@ -425,7 +444,7 @@ class SourceScreeningTest {
                     () -> assertEquals(((Lost) failure).cause(), assertInstanceOf(Unscreened.class, settled,
                             "the source should stay unscreened").cause(), "the cause should be named"),
                     () -> assertEquals(before, entries.readSources(ENTRY).orElseThrow(), "the manifest is unchanged"),
-                    () -> assertEquals(new Withheld("unscreened"), screening.read(ENTRY, ISSUE), "no model reads it"));
+                    () -> assertEquals(new Withheld("unscreened"), screening.read(ENTRY, ISSUE), "no model reads the source"));
             verify(reports);
         }
 
@@ -460,6 +479,7 @@ class SourceScreeningTest {
             var settled = screening.settle(ENTRY, ISSUE, batch,
                     List.of(answer(parts.getFirst(), ScreeningVerdicts.Verdict.CLEAN), new Lost("timed_out", null)));
 
+            var none = List.<ScreenerAnswer>of();
             assertAll("one part of two",
                     () -> assertEquals(2, parts.size(), "the oversized text should be its own part"),
                     () -> assertInstanceOf(Unscreened.class, settled, "the source should stay unscreened"),
@@ -467,7 +487,7 @@ class SourceScreeningTest {
                             batch(ISSUE).items().stream().map(SourceBatch.Item::sha256).toList(),
                             "only the failed part should be sent again"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> screening.settle(ENTRY, ISSUE, batch, List.of()), "each part needs its answer"));
+                            () -> screening.settle(ENTRY, ISSUE, batch, none), "each part needs its answer"));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -539,7 +559,7 @@ class SourceScreeningTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> screening.accept(ENTRY, ISSUE, longest + "r"), "2001 characters are refused"),
                     () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "the verdict is unchanged"),
-                    () -> assertTrue(screening.accept(ENTRY, ISSUE, longest).isPresent(), "2000 are accepted"));
+                    () -> assertTrue(screening.accept(ENTRY, ISSUE, longest).isPresent(), "2000 characters are accepted"));
         }
 
         @Test
@@ -551,7 +571,7 @@ class SourceScreeningTest {
             inWorkspace(write -> StartSources.removeSource(write, entries, ENTRY, ISSUE));
 
             assertAll("the removal",
-                    () -> assertTrue(entries.readSources(ENTRY).orElseThrow().sources().isEmpty(), "the entry is gone"),
+                    () -> assertTrue(entries.readSources(ENTRY).orElseThrow().sources().isEmpty(), "the source is gone from the entry"),
                     () -> assertFalse(Files.exists(file), "the stored file should be gone"),
                     () -> assertTrue(acceptances().isEmpty(), "no acceptance should be audited"));
         }
@@ -581,9 +601,9 @@ class SourceScreeningTest {
                     () -> assertEquals(List.of("sub/CLAUDE.md", WORKFLOW),
                             flagged.flags().stream().map(PullRequestFlags.Flag::path).toList(), "both files are named"),
                     () -> assertEquals(List.of(Reason.INSTRUCTION_FILE, Reason.PROTECTED_PATH),
-                            flagged.flags().stream().map(PullRequestFlags.Flag::reason).toList(), "with their reasons"),
+                            flagged.flags().stream().map(PullRequestFlags.Flag::reason).toList(), "each file has its reason"),
                     () -> assertTrue(flagged.flags().stream().allMatch(flag -> diff.equals(flag.diff())),
-                            "each with its diff"),
+                            "each file has its diff"),
                     () -> assertEquals(2, sent.items().size(), "the diffs should not go to the screener"),
                     () -> assertEquals(new Withheld("suspicious"), screening.read(ENTRY, PULL_REQUEST),
                             "no model should read it"));

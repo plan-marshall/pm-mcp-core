@@ -735,7 +735,7 @@ class DocumentsIntakeTest {
 
             assertAll(
                     () -> assertTrue(Files.exists(file), "a move that never commits deletes nothing"),
-                    () -> assertEquals(Optional.empty(), store.readMovedDocuments(entryId), "nothing is recorded"));
+                    () -> assertEquals(Optional.empty(), store.readMovedDocuments(entryId), "no move is recorded yet"));
             verify(tracked);
         }
 
@@ -891,9 +891,9 @@ class DocumentsIntakeTest {
             var unknown = new EntryId(entryId.value() + "0");
             replay(tracked);
 
-            assertThrows(IllegalArgumentException.class,
-                    () -> inWorkspace(transaction -> intake.store(transaction, unknown, admitted, DocumentsMode.COPY,
-                            Origin.TERMINAL_CLIENT, now)),
+            Function<ScopeTransaction, DocumentsIntake.Outcome> work = transaction -> intake.store(transaction, unknown,
+                    admitted, DocumentsMode.COPY, Origin.TERMINAL_CLIENT, now);
+            assertThrows(IllegalArgumentException.class, () -> inWorkspace(work),
                     "the store names an existing pending entry");
             assertNothingStored();
             verify(tracked);

@@ -121,6 +121,7 @@ public sealed interface ScreenerAnswer permits ScreenerAnswer.Returned, Screener
     /** The strict reader of the {@code screen-verdict-v1} document. */
     final class Reader {
 
+        private static final String DOCUMENT = "document";
         private static final String FIELD_ITEMS = "items";
         private static final String FIELD_ITEM_ID = "item_id";
         private static final String FIELD_VERDICT = "verdict";
@@ -138,12 +139,12 @@ public sealed interface ScreenerAnswer permits ScreenerAnswer.Returned, Screener
         private static List<ItemVerdict> document(JsonParser parser) throws IOException {
             var seen = new HashSet<String>();
             List<ItemVerdict> items = List.of();
-            StrictJson.requireObject(parser, "document");
+            StrictJson.requireObject(parser, DOCUMENT);
             while (parser.nextToken() != JsonToken.END_OBJECT) {
                 var field = field(parser, seen, FIELD_ITEMS);
                 items = StrictJson.array(parser, field, Reader::item);
             }
-            StrictJson.requireFields(seen, "document", FIELD_ITEMS);
+            StrictJson.requireFields(seen, DOCUMENT, FIELD_ITEMS);
             return items;
         }
 

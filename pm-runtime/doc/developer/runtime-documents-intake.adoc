@@ -153,7 +153,8 @@ here opens a connection.
   of a directory above the file on the platforms that have one and is left for a follow-up.
 * The deletion of a moved original is a comparison followed by a delete, two calls: an original that is changed between
   the two is deleted with its change. No file API here makes the two one.
-* No tracked file is deleted by the runtime itself, under any landing. The removal request names each tracked path with
+* No file git tracked when it was stored is deleted by the runtime itself, under any landing; one the operator committed
+  while the start was open is, unchanged, and git holds it. The removal request names each tracked path with
   the SHA-256 of the content the intake stored for it, and the short landing's prepare deletes a file only while it still
   holds that content
   (link:../../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/019-a-removal-deletes-a-document-only-while-it-holds-the-stored-digest.adoc[ADR provider-git-primitive/019]).

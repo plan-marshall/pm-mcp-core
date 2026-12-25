@@ -25,7 +25,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Git's own metadata, which is no document of the operator: a {@code .git} directory or file at any depth, and the git
- * directory of the checkout wherever it lies (a worktree's, or one {@code .git} names in a file).
+ * directory of the checkout wherever it lies (a worktree's, or one {@code .git} names in a file or as a link).
  */
 @UtilityClass
 class GitMetadata {
@@ -39,18 +39,19 @@ class GitMetadata {
 
     /**
      * @param checkout the checkout
-     * @return the real paths of the checkout's git directory and of the one it shares with its other worktrees, where
-     *         {@code .git} is a file that names them; empty for an ordinary checkout, whose {@code .git} its name tells
+     * @return the real paths of the checkout's git directory and of the one it shares with its other worktrees; empty
+     *         for a checkout without a {@code .git}
      */
     static Set<Path> directoriesOf(Path checkout) {
         var directories = new HashSet<Path>();
-        pointer(checkout.resolve(NAME)).filter(line -> line.startsWith(GITDIR))
-                .flatMap(line -> directory(checkout, line.substring(GITDIR.length()).strip()))
-                .ifPresent(own -> {
-                    directories.add(own);
-                    pointer(own.resolve(COMMON_DIR)).flatMap(line -> directory(own, line))
-                            .ifPresent(directories::add);
-                });
+        var named = checkout.resolve(NAME);
+        var git = Files.isDirectory(named) ? directory(checkout, NAME)
+                : pointer(named).filter(line -> line.startsWith(GITDIR))
+                        .flatMap(line -> directory(checkout, line.substring(GITDIR.length()).strip()));
+        git.ifPresent(own -> {
+            directories.add(own);
+            pointer(own.resolve(COMMON_DIR)).flatMap(line -> directory(own, line)).ifPresent(directories::add);
+        });
         return Set.copyOf(directories);
     }
 

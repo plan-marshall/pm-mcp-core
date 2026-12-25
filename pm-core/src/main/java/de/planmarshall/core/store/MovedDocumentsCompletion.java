@@ -39,9 +39,13 @@ import de.planmarshall.core.spi.RemovalRequest;
  * <li>Nothing is deleted while the pending entry of the move exists, nor by a record edited outside a transaction.</li>
  * <li>An original git does not track is deleted only while it is a regular file with the recorded digest and the new
  * scope holds its copy, whose directories are forced to disk before the first deletion.</li>
- * <li>An original git tracks is never deleted here. It stays in the record and is answered as the request of the short
- * landing {@code git.land-removal}, until {@link #removalEnded} takes it out.</li>
+ * <li>An original git tracked when it was stored is never deleted here. It stays in the record and is answered as the
+ * request of the short landing {@code git.land-removal}, until {@link #removalEnded} takes it out.</li>
  * </ul>
+ * Whether git tracks a file is what the intake recorded. An untracked original the operator committed while the start
+ * was open is deleted like any other: its content is unchanged, so git and the new scope both hold it, and git shows the
+ * deletion.
+ * <p>
  * A stop before the record is written again leaves the originals, or some of them, and the record: the completion runs
  * again and finds the deleted ones gone. An original that is kept is logged and leaves the record as well, so that a
  * later start never deletes a file the operator went on working with.
@@ -108,7 +112,9 @@ public final class MovedDocumentsCompletion {
             /** The record differs from the digest its transaction wrote; it is logged. */
             RECORD_EDITED,
             /** The copies could not be forced to disk; it is logged. */
-            NOT_DURABLE
+            NOT_DURABLE,
+            /** A store could not be read or written; it is logged, and the new scope exists all the same. */
+            FAILED
         }
 
         /** @throws NullPointerException if the cause is {@code null} */
@@ -121,14 +127,16 @@ public final class MovedDocumentsCompletion {
      * The untracked originals are deleted.
      *
      * @param removal the originals git tracks, for the short landing {@code git.land-removal}; empty when there is none
+     * @param gone    the untracked originals that are gone, deleted now or by someone else before
      * @param kept    the untracked originals that were kept, each logged
      * @since 0.1
      */
-    public record Completed(RemovalRequest removal, List<String> kept) implements Outcome {
+    public record Completed(RemovalRequest removal, List<String> gone, List<String> kept) implements Outcome {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Completed {
             Objects.requireNonNull(removal, "removal");
+            gone = List.copyOf(Objects.requireNonNull(gone, "gone"));
             kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
         }
     }
@@ -141,14 +149,23 @@ public final class MovedDocumentsCompletion {
      * @param scope       the plan or the epic the start created
      * @param sources     the directory that holds the scope's sources: {@code sources/} of a plan, of an epic the one
      *                    of its ledger
-     * @return what was done
-     * @throws StoreRefusal         if the record or the manifest of the sources is unreadable
-     * @throws UncheckedIOException if a store cannot be read or written
+     * @return what was done; a store that cannot be read or written holds the move and fails no caller, because the new
+     *         scope is committed by then
      */
     public Outcome complete(LockTransaction transaction, JournalScope scope, Path sources) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(sources, "sources");
+        try {
+            return completeRecorded(transaction, scope, sources);
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.warn(e, CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
+                    "a store could not be read or written");
+            return new Held(Held.Cause.FAILED);
+        }
+    }
+
+    private Outcome completeRecorded(LockTransaction transaction, JournalScope scope, Path sources) {
         if (!Files.exists(scope.resolve(MovedDocuments.FILE_NAME), LinkOption.NOFOLLOW_LINKS)) {
             return new NothingMoved();
         }
@@ -164,7 +181,7 @@ public final class MovedDocumentsCompletion {
         }
         var untracked = moved.untracked();
         if (untracked.isEmpty()) {
-            return new Completed(moved.removal(), List.of());
+            return new Completed(moved.removal(), List.of(), List.of());
         }
         try {
             forceDirectories(sources);
@@ -174,14 +191,13 @@ public final class MovedDocumentsCompletion {
             return new Held(Held.Cause.NOT_DURABLE);
         }
         var manifest = manifest(sources);
+        var gone = new ArrayList<String>();
         var kept = new ArrayList<String>();
         for (var document : untracked) {
-            if (!delete(document, sources, manifest)) {
-                kept.add(document.original());
-            }
+            (delete(document, sources, manifest) ? gone : kept).add(document.original());
         }
         rewrite(transaction, scope, new MovedDocuments(moved.entryId(), moved.tracked()));
-        return new Completed(moved.removal(), kept);
+        return new Completed(moved.removal(), gone, kept);
     }
 
     /**
@@ -224,7 +240,12 @@ public final class MovedDocumentsCompletion {
                 return FileVisitResult.CONTINUE;
             }
         });
-        SyncedFiles.forceAbove(sources, force);
+        // The directory of the scope holds the entry of sources/, and the one above it the entry of the scope: a failure
+        // there is no directory of somebody else, so it holds the move
+        var scopeDirectory = sources.toAbsolutePath().getParent();
+        force.force(scopeDirectory);
+        force.force(scopeDirectory.getParent());
+        SyncedFiles.forceAbove(scopeDirectory.getParent(), force);
     }
 
     private static SourceManifest manifest(Path sources) {

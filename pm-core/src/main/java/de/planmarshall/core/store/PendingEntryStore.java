@@ -94,6 +94,7 @@ public final class PendingEntryStore {
 
     /** The name of the entry argument, shared by the null checks. */
     private static final String ENTRY_ID_ARGUMENT = "entryId";
+    private static final String ENTRY_MISSING = "The pending entry %s does not exist";
 
     private final JournalScope scope;
     private final DirectoryForce force;
@@ -352,7 +353,7 @@ public final class PendingEntryStore {
         prepareDirectories(entry.entryId());
         var contents = List.of(PendingEntryCodec.write(entry), SourceManifestCodec.write(sources), EMPTY, EMPTY);
         var paths = storePaths(entry.entryId());
-        // The grant store, the last path, is written by the first grant and not with the entry
+        // The grant store and the record of the moved documents are written by their first use and not with the entry
         for (var index = 0; index < contents.size(); index++) {
             transaction.create(paths.get(index), contents.get(index));
         }
@@ -371,7 +372,7 @@ public final class PendingEntryStore {
         requireOwnScope(transaction);
         Objects.requireNonNull(entry, "entry");
         if (!exists(entry.entryId())) {
-            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entry.entryId()));
+            throw new IllegalArgumentException(ENTRY_MISSING.formatted(entry.entryId()));
         }
         transaction.replace(storePath(entry.entryId()), PendingEntryCodec.write(entry));
     }
@@ -394,7 +395,7 @@ public final class PendingEntryStore {
         Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
         Objects.requireNonNull(sources, SOURCES);
         if (!exists(entryId)) {
-            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
+            throw new IllegalArgumentException(ENTRY_MISSING.formatted(entryId));
         }
         transaction.replace(directoryPath(entryId) + "/" + SOURCE_MANIFEST, SourceManifestCodec.write(sources));
         var moved = readMovedDocuments(entryId);
@@ -408,7 +409,8 @@ public final class PendingEntryStore {
 
     /**
      * Records documents the start takes by move, in the transaction that stores their copies. Nothing is deleted here:
-     * {@link MovedDocumentsCompletion} does, after the creation.
+     * {@link MovedDocumentsCompletion} does, after the creation. The record is added to as it was committed, so it is
+     * called once in a transaction, with every document of the source.
      *
      * @param transaction an open transaction of the workspace scope, which holds the workspace lock
      * @param entryId     the entry
@@ -420,7 +422,7 @@ public final class PendingEntryStore {
         requireOwnScope(transaction);
         Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
         if (!exists(entryId)) {
-            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
+            throw new IllegalArgumentException(ENTRY_MISSING.formatted(entryId));
         }
         var recorded = readMovedDocuments(entryId).orElseGet(() -> new MovedDocuments(entryId, List.of()));
         writeMovedDocuments(transaction, recorded.with(documents));

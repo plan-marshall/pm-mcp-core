@@ -326,6 +326,18 @@ class LessonClaimEndTest {
             assertRetiredBy(plan, LESSON);
         }
 
+        @Test
+        @DisplayName("the plan's own end retires as well when the record says that the plan was merged")
+        void endedCancelledAfterItsMerge() throws IOException {
+            claimed(LESSON, plan);
+            writeStatus("aborted", "cancelled", Map.of("merge_outcome", "\"merged\""));
+            archive();
+
+            claimEnd.ended(plan, "cancelled");
+
+            assertRetiredBy(plan, LESSON);
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"merged", "returned"})
         @DisplayName("reads the outcome of a plan the cleanup deleted from its tombstone")

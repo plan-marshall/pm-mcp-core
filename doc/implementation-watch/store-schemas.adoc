@@ -779,6 +779,8 @@ to watch is the caller, link:../plans/owed-outside.adoc[owed to `plan-marshall-m
 writing task was really given, so a plan whose findings hold one `github_pr` comment screened `clean` writes a lesson with
 `derived_from_untrusted: true`, and `source-lesson` enters `source-lesson.flagged` on `suspicious`. Matched control: a
 lesson of a plan whose facts held no untrusted text is `false`.
+Source:: Article analysis `context-collapse` of plan-marshall-documentation (Copilot memory written from a summarized
+web page and reused in every later session).
 
 == Project Enrolment Store (`<PM_MCP_BASE>/enrolments/<project_id>.json`)
 

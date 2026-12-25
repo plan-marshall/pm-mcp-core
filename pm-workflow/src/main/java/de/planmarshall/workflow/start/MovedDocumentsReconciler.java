@@ -25,8 +25,9 @@ import de.planmarshall.core.store.PendingEntryStore;
 
 /**
  * Completes the document moves of a start that stopped between the commit of the new plan and the deletion of the
- * originals: the record moved with the sources, so the plan itself says what is left to delete. A plan that ended
- * meanwhile is completed as well, because it holds the documents all the same.
+ * originals: the record moved with the sources, so the plan itself says what is left to delete. A plan that ended and was
+ * archived before that is not completed: its originals stay where they are, beside the copies the archive holds. A record
+ * that was edited or cannot be read is logged and holds up no other plan.
  * <p>
  * The originals git tracks are not this reconciler's: they stay in the plan's record, whose
  * {@link MovedDocuments#removal()} the caller of the short landing reads.
@@ -62,9 +63,9 @@ public final class MovedDocumentsReconciler implements CrossScopeReconciler {
             try (var transaction = lockManager.openTransaction()) {
                 transaction.acquire(workspace.lockKey());
                 transaction.acquire(scope.lockKey());
-                var moved = MovedDocuments.of(scope).filter(found -> !found.untracked().isEmpty());
-                if (moved.isPresent() && completion.complete(transaction, scope, scope.resolve(
-                        PendingEntryStore.SOURCES)) instanceof MovedDocumentsCompletion.Completed) {
+                var outcome = completion.complete(transaction, scope, scope.resolve(PendingEntryStore.SOURCES));
+                if (outcome instanceof MovedDocumentsCompletion.Completed completed
+                        && !(completed.gone().isEmpty() && completed.kept().isEmpty())) {
                     var reconciliation = new Reconciliation(CreateScopeFacts.MOVED_DOCUMENTS,
                             MovedDocuments.FILE_NAME);
                     CreateScopeFacts.appendRecord(auditSink, clock, reconciliation);

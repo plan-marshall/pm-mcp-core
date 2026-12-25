@@ -26,7 +26,10 @@ landing began turned the move of a tracked file into a copy without a word.
   exists, or when the record was edited outside a transaction, it deletes nothing. It forces the directories of the
   stored copies and those above them to disk before the first deletion, and deletes an untracked original only while
   it is a regular file with the recorded digest and the stored copy is there.
-* *A tracked original is never deleted here.* It stays in the record as the removal request of `git.land-removal` until
+  A directory of the scope that cannot be forced holds the move, and so does a store that cannot be read or written; the
+  creation succeeded by then, so neither is an exception.
+* *A tracked original is never deleted here.* What git tracks is recorded at the intake and not asked again: an original
+  committed since then is deleted unchanged, and git and the scope both hold it. A tracked one stays in the record as the removal request of `git.land-removal` until
   `removalEnded` takes it out, so a restart finds it.
 * *A kept original is final.* It is logged (`PM_CORE-105`) and leaves the record, so that no later start deletes a file
   the operator went on working with. A move that is held as a whole keeps its record (`PM_CORE-106`).

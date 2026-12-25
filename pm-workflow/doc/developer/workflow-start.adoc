@@ -92,7 +92,8 @@ plan being live when its `mcp/status.json` exists, each under its plan lock, and
 store does not show it. A reconciler reads only the stores its own predicate needs (`references.json` for the capture
 ref, the source manifest for the lesson), so it is not stopped by a store it does not read. The recovery itself is
 fail-fast: a reconciler that meets a refused or unreadable store of its own fails, and the runner
-(`CrossScopeReconciliationStep`, as `OrderedWrite.reconcile`) runs none after it. Each write is made under the
+(`CrossScopeReconciliationStep`, as `OrderedWrite.reconcile`) runs none after it. The document moves are the
+exception: a record that is edited or unreadable is logged (`PM_CORE-106`) and holds up no other plan. Each write is made under the
 plan lock, taken before the lock of the store that is written (the order of the lock levels), and the plan's status is
 read again under it: a plan that became terminal since the live plans were listed is left.
 
@@ -117,7 +118,8 @@ read again under it: a plan that became terminal since the live plans were liste
 |the deletion of the originals, then the record without them, under the workspace lock and the plan lock
 |===
 
-* A terminal plan is never reconciled, except for its document moves, which the operator chose. A row with `started_at` set is left alone, whatever its status.
+* A terminal plan is never reconciled, except for its document moves, which the operator chose, and those only until the
+  plan is archived: the originals of an archived one stay where they are, beside the copies in the archive. A row with `started_at` set is left alone, whatever its status.
 * A lesson another plan claimed is left and logged (`PM_WORKFLOW-105`), never taken.
 * Each applied write is one `Reconciliation` with one `cross_scope_reconciled` audit record. The lesson claim owes it in
   its transaction; the capture ref and the row are no journaled stores, so their record is appended before the write.

@@ -44,7 +44,7 @@ the epic queue row is a file of the git-tracked ledger and the capture ref a git
   stores its predicate needs, so it is not stopped by a store it does not read; the recovery is fail-fast all the same:
   a reconciler that meets a refused store of its own fails, and the runner runs none after it.
 * The workspace lock is released between the new scope and the entry's deletion, so the last step deletes the entry
-  only while its four stores and its transcript files have the digests the first step read; a changed entry is kept and logged
+  only while its stores and its transcript files have the digests the first step read; a changed entry is kept and logged
   (`PM_WORKFLOW-106`), never deleted with what it gained.
 * The recovery of the entry's deletion stays owed to the assembly (ADR core-store/086): a repeated creation is refused
   by the create targets of the new scope.
@@ -74,7 +74,8 @@ plan's own record `mcp/status.json` are the assembly's (`doc/plans/owed-outside.
   still runs, as the row and the claim are.
 * The document moves are the last step, after the entry's deletion, and `MovedDocumentsReconciler` is the fourth
   reconciler (link:../../../../pm-core/doc/adr/core-store/160-a-document-move-becomes-final-with-the-creation.adoc[ADR core-store/160]).
-  Unlike the other three it also completes the move of a terminal plan: the operator asked for the move, not the plan.
+  Unlike the other three it also completes the move of a terminal plan: the operator asked for the move, not the plan. An
+  archived plan is no live plan and is not completed: its originals stay, which loses nothing.
 * The comparison of the entry before its deletion walks the transcript directory, so a file added below `chat/` keeps
   the entry as a changed one does.
 

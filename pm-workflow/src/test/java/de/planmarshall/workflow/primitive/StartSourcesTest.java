@@ -347,9 +347,10 @@ class StartSourcesTest {
                 .publicIssue(true).build())).anyTimes();
         replay(provider);
 
-        assertThrows(JournalScope.SymbolicLinkRefusal.class,
-                () -> withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId,
-                        request("15", null, GrantCheckPort.none(), provider), NOW)),
+        var request = request("15", null, GrantCheckPort.none(), provider);
+        Function<ScopeTransaction, StoreOutcome> work = tx -> StartSources.storeIssue(tx, entries, entryId, request, NOW);
+
+        assertThrows(JournalScope.SymbolicLinkRefusal.class, () -> withoutCommit(work),
                 "A symbolic link in the source path should be refused");
         try (var outsideEntries = Files.list(outside)) {
             assertTrue(outsideEntries.findAny().isEmpty(),

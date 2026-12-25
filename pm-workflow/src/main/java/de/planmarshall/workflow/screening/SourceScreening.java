@@ -22,6 +22,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ReportSink;
@@ -58,6 +59,9 @@ import de.planmarshall.workflow.screening.ScreeningVerdicts.Span;
  * {@code suspicious}, and no path writes {@code clean} without a returned verdict on every file. The cause is not in
  * the manifest; it is a fact of the wait the caller enters.
  * <p>
+ * The verdicts stand in the entry's manifest, so an entry whose stores were edited by hand is not worked with: every
+ * method verifies it first, and refuses with an {@link IllegalStateException}, {@link #read} with a withheld source.
+ * <p>
  * Every method opens its own transaction of the workspace scope, so none is called inside one.
  *
  * @since 0.1
@@ -69,6 +73,9 @@ public final class SourceScreening {
 
     /** The cause of a source one of whose files was in no answer, for example after a settle of another batch. */
     public static final String VERDICT_MISSING = "verdict_missing";
+
+    /** The reason of an entry one of whose stores was edited outside a transaction, its manifest included. */
+    public static final String ENTRY_CHANGED = "entry_changed";
 
     private static final String PARAM_ENTRY_ID = "entryId";
     private static final String PARAM_SOURCE_ID = "sourceId";
@@ -210,7 +217,8 @@ public final class SourceScreening {
     /**
      * The model gets nothing.
      *
-     * @param reason the verdict that withholds the source, {@link #STORED_FILE_CHANGED}, or {@code unknown_source}
+     * @param reason the verdict that withholds the source, {@link #STORED_FILE_CHANGED}, {@link #ENTRY_CHANGED}, or
+     *               {@code unknown_source}
      * @since 0.1
      */
     public record Withheld(String reason) implements Reading {
@@ -336,7 +344,16 @@ public final class SourceScreening {
      * @return its texts, or why there are none for a model
      */
     public Reading read(EntryId entryId, String sourceId) {
-        var found = source(entryId, sourceId);
+        Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
+        Objects.requireNonNull(sourceId, PARAM_SOURCE_ID);
+        final Optional<Source> found;
+        try (var lock = ports.locks().openTransaction()) {
+            lock.acquire(workspace.lockKey());
+            if (edited(lock, entryId)) {
+                return new Withheld(ENTRY_CHANGED);
+            }
+            found = ports.entries().readSources(entryId).flatMap(manifest -> manifest.source(sourceId));
+        }
         if (found.isEmpty()) {
             return new Withheld("unknown_source");
         }
@@ -367,7 +384,8 @@ public final class SourceScreening {
      * @param change   the changed files of that head
      * @param diffs    the diffs of {@link PullRequestFlags#pathsToShow} at that head, by path
      * @return the changed files that wait for the operator; empty for the accepted head itself and for a head whose
-     *         flagged files all have exactly the accepted diff
+     *         flagged files all have exactly the accepted diff. It speaks of the changed files alone: whether the source
+     *         is released at all is the answer of {@link #read}
      */
     public List<Flag> recheck(EntryId entryId, String sourceId, String headSha, PullRequestChange change,
             Map<String, String> diffs) {
@@ -424,6 +442,7 @@ public final class SourceScreening {
         if (!decide(entryId, sourceId, Verdict.SUSPICIOUS)) {
             return undisturbed(entryId, sourceId);
         }
+        // After the commit and at most once: a stop in between leaves the wait, which the entry's verdict shows
         ports.reports().report(ReportKind.SOURCE_FLAGGED, ReportFrom.project(ports.projectId()),
                 Map.of("source_id", sourceId), Map.of("entry_id", entryId.value(), "source_id", sourceId), null);
         var source = source(entryId, sourceId);
@@ -470,7 +489,21 @@ public final class SourceScreening {
     private Optional<Source> source(EntryId entryId, String sourceId) {
         Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
         Objects.requireNonNull(sourceId, PARAM_SOURCE_ID);
-        return ports.entries().readSources(entryId).flatMap(manifest -> manifest.source(sourceId));
+        try (var lock = ports.locks().openTransaction()) {
+            lock.acquire(workspace.lockKey());
+            return manifest(lock, entryId).flatMap(manifest -> manifest.source(sourceId));
+        }
+    }
+
+    private boolean edited(LockTransaction lock, EntryId entryId) {
+        return ports.entries().verify(lock, entryId, ports.audit()) instanceof PendingEntryStore.Integrity.Tampered;
+    }
+
+    private Optional<SourceManifest> manifest(LockTransaction lock, EntryId entryId) {
+        if (edited(lock, entryId)) {
+            throw new IllegalStateException("The pending entry %s does not verify".formatted(entryId));
+        }
+        return ports.entries().readSources(entryId);
     }
 
     private Optional<Source> unscreened(EntryId entryId, String sourceId) {
@@ -545,8 +578,11 @@ public final class SourceScreening {
     }
 
     private static String author(Source source) {
-        return source.kind() == SourceManifest.Kind.LESSON ? LESSON_STORE
-                : Objects.requireNonNull(URI.create(source.reference()).getHost(), "the reference names its forge");
+        if (source.kind() == SourceManifest.Kind.LESSON) {
+            return LESSON_STORE;
+        }
+        // The authority and not the host: a name with an underscore is an authority, and no host to java.net.URI
+        return Objects.requireNonNull(URI.create(source.reference()).getAuthority(), "the reference names its forge");
     }
 
     private long nextBatchNumber() {
@@ -571,7 +607,7 @@ public final class SourceScreening {
         Objects.requireNonNull(sourceId, PARAM_SOURCE_ID);
         try (var lock = ports.locks().openTransaction()) {
             lock.acquire(workspace.lockKey());
-            var manifest = ports.entries().readSources(entryId);
+            var manifest = manifest(lock, entryId);
             var source = manifest.flatMap(found -> found.source(sourceId));
             if (source.isEmpty()) {
                 return Optional.empty();

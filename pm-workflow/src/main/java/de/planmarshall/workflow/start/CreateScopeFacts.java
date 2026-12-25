@@ -73,7 +73,7 @@ class CreateScopeFacts {
      * One live plan, read under its lock.
      *
      * @param planId      the plan
-     * @param terminal    whether the plan's phase is terminal; a terminal plan is never reconciled
+     * @param terminal    whether the plan's phase is terminal; its ref, row and claim are then not reconciled
      * @param createdAt   the plan's creation instant
      * @param epicId      {@code origin.epic_id} of the plan; {@code null} for a plan of no epic
      */

@@ -10,10 +10,13 @@
 package de.planmarshall.workflow.primitive;
 
 import static org.easymock.EasyMock.createNiceMock;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -39,6 +42,7 @@ import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LessonSubmission;
+import de.planmarshall.core.store.PendingEntryCreation;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
@@ -220,6 +224,26 @@ class StartSourceLessonLocalTest {
 
         assertEquals(Trust.UNTRUSTED, stored.source().trust(), "A derived lesson should be untrusted");
         assertEquals(Verdict.UNSCREENED, stored.source().verdict(), "An untrusted lesson should be unscreened");
+    }
+
+    @Test
+    @DisplayName("Should write the remedy and the evidence of an untrusted lesson into its screened file alone")
+    void untrustedRemedyIsScreened() throws IOException {
+        var lesson = createLesson(true);
+        var statement = lesson.frontMatter().remedy().statement();
+        var evidence = "missing: src/" + CoreGenerators.lowerCaseWords(3, 12).next();
+
+        var source = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeLesson(tx, entries,
+                entryId, lesson, evidence, IngestionDoubles.validator(), NOW), "The lesson should be stored")).source();
+
+        var sources = entries.sourcesDirectory(entryId);
+        var text = Files.readString(sources.resolve(source.files().getFirst().path()));
+        var request = PendingEntryCreation.composeRequest(sources, entries.readSources(entryId).orElseThrow());
+        assertAll("the untrusted lesson",
+                () -> assertTrue(text.contains(statement), "The screened file should hold the remedy"),
+                () -> assertTrue(text.contains(evidence), "The screened file should hold the evidence"),
+                () -> assertFalse(request.contains(statement), "The request should not hold the remedy"),
+                () -> assertFalse(request.contains(evidence), "The request should not hold the evidence"));
     }
 
     @Test

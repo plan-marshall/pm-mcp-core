@@ -290,7 +290,8 @@ class MovedDocumentsCompletionTest {
             assertAll(
                     () -> assertFalse(Files.exists(untracked), "The untracked original should be deleted"),
                     () -> assertTrue(Files.exists(tracked), "The tracked original is the landing's"),
-                    () -> assertEquals(new Completed(request, List.of()), outcome, "The removal names the tracked"),
+                    () -> assertEquals(new Completed(request, List.of(untracked.toString()), List.of()), outcome,
+                            "The removal names the tracked"),
                     () -> assertArrayEquals(content, Files.readAllBytes(plan.resolve("sources/"
                             + moved.getFirst().storedPath())), "The plan should hold the deleted document"),
                     () -> assertEquals(request, MovedDocuments.of(plan).orElseThrow().removal(),
@@ -383,6 +384,42 @@ class MovedDocumentsCompletionTest {
                     () -> assertEquals(new Held(Held.Cause.RECORD_EDITED), outcome, "The move should be held"),
                     () -> assertTrue(Files.exists(foreign), "The file an edit named should be kept"),
                     () -> assertTrue(Files.exists(original), "The original should be kept as well"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
+        }
+
+        @Test
+        @DisplayName("deletes nothing while the directory that holds sources/, or the one above it, is not on disk")
+        void scopeDirectoryNotDurable() throws Exception {
+            var original = document(1, null);
+            createPlan(true);
+            var planDirectory = plan.resolve("sources").getParent();
+
+            for (var failing : List.of(planDirectory, planDirectory.getParent())) {
+                var outcome = complete(directory -> {
+                    if (directory.equals(failing)) {
+                        throw new IOException("not forced");
+                    }
+                });
+
+                assertEquals(new Held(Held.Cause.NOT_DURABLE), outcome, "The move should be held");
+            }
+            assertTrue(Files.exists(original), "The original should be kept while held");
+        }
+
+        @Test
+        @DisplayName("an unreadable manifest holds the move, logged, and fails no caller")
+        void unreadableManifest() throws Exception {
+            var original = document(1, null);
+            createPlan(true);
+            Files.writeString(plan.resolve("sources/sources.json"), "{");
+
+            var outcome = complete();
+
+            assertAll(
+                    () -> assertEquals(new Held(Held.Cause.FAILED), outcome, "The move should be held"),
+                    () -> assertTrue(Files.exists(original), "The original should be kept while held"),
+                    () -> assertTrue(MovedDocuments.of(plan).isPresent(), "The record should stay for a retry"));
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                     CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
         }
@@ -493,10 +530,12 @@ class MovedDocumentsCompletionTest {
                             "a digest that is none", document -> document.sha256("abc"),
                             "a tracked path that leaves", document -> document.trackedPath("../a.md"));
 
-            assertAll(broken.values().stream().map(breaks -> () -> assertThrows(IllegalArgumentException.class,
-                    () -> breaks.apply(MovedDocuments.Document.builder().original(originals.resolve("a").toString())
-                            .storedPath("documents/1/a").sha256(sha)).build(),
-                    "A broken value should be refused")));
+            assertAll(broken.values().stream().map(breaks -> {
+                var document = breaks.apply(MovedDocuments.Document.builder()
+                        .original(originals.resolve("a").toString()).storedPath("documents/1/a").sha256(sha));
+                return () -> assertThrows(IllegalArgumentException.class, document::build,
+                        "A broken value should be refused");
+            }));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -508,8 +547,9 @@ class MovedDocumentsCompletionTest {
         @DisplayName("refuses a document with a missing, an undeclared or a broken field")
         void refusesDocuments(String document) {
             var file = Path.of(MovedDocuments.FILE_NAME);
+            var content = document.getBytes(UTF_8);
 
-            assertThrows(StoreRefusal.class, () -> MovedDocuments.read(file, document.getBytes(UTF_8)),
+            assertThrows(StoreRefusal.class, () -> MovedDocuments.read(file, content),
                     "The broken record should be refused");
         }
     }

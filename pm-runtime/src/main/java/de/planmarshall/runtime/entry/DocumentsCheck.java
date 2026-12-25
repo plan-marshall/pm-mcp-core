@@ -231,7 +231,8 @@ public class DocumentsCheck {
      * Checks a pick.
      * <p>
      * A device on the network learns nothing of what lies outside the checkout: a path it names there, or that a link
-     * of the checkout leads there, is refused before anything of it is read, with the same answer whether it exists.
+     * of the checkout leads there, is refused before anything of it is read, with the same answer whether it exists, and
+     * by the name the device gave, which a relative path would otherwise learn the place of the checkout from.
      *
      * @param roots  the checkout and the home directory
      * @param pick   what the operator picked
@@ -245,7 +246,12 @@ public class DocumentsCheck {
         var gathering = new Gathering(roots, origin);
         var single = pick.paths().size() == 1;
         for (var picked : pick.paths()) {
-            gathering.gather(roots.checkout().resolve(picked).normalize(), single);
+            var path = roots.checkout().resolve(picked).normalize();
+            if (gathering.fromNetwork && gathering.leavesCheckout(path)) {
+                gathering.refuse(picked, LoopbackOnly.REFUSAL);
+            } else {
+                gathering.gather(path, single);
+            }
         }
         var refusals = gathering.refusals;
         var candidates = gathering.candidates;
@@ -298,10 +304,6 @@ public class DocumentsCheck {
          * paths are refused here.
          */
         private void gather(Path path, boolean single) {
-            if (fromNetwork && leavesCheckout(path)) {
-                refuse(path, LoopbackOnly.REFUSAL);
-                return;
-            }
             if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
                 refuse(path, NOT_FOUND);
                 return;
