@@ -32,7 +32,7 @@ import lombok.experimental.UtilityClass;
  * A count line without filed lines, and filed lines without a count line, are two numbers that differ. Two failures that
  * leave one diagnostic are one filed line too few. A line that starts as a count of errors and has the form of neither
  * mypy nor ruff counts for nobody, and a failure that no count includes (an internal error of pytest, a run a test or
- * the user ended, a run that found no test or deselected all, an unreached coverage threshold, a file or a
+ * the user ended, a run that found no test, deselected all or states only skips, an unreached coverage threshold, a file or a
  * configuration a tool could not read, a file to reformat, a finding of unittest, pylint or pyright) leaves the log
  * without evidence. A tool whose output has none of these forms is not seen.
  *
@@ -58,9 +58,12 @@ class PythonFailureEvidence {
     /** How a pytest count line starts, which keeps the message of a failing test from being read as one. */
     private static final Pattern PYTEST_COUNT_START = Pattern.compile("^=*+ *+(?:\\d|no tests ran\\b)");
 
-    /** The counts of the tests a pytest run found; one without any of them ends with an error. */
+    /**
+     * The counts that show that a pytest run found a test. One that found none ends with an error, also where its only
+     * module skips itself, which prints {@code 1 skipped} as a skipped test does.
+     */
     private static final Pattern PYTEST_FOUND =
-            Pattern.compile("\\b(?:passed|failed|skipped|xfailed|xpassed|errors?)\\b");
+            Pattern.compile("\\b(?:passed|failed|xfailed|xpassed|errors?)\\b");
 
     /** A failing count of a pytest count line; the number is missing where the word belongs to another count. */
     private static final Pattern PYTEST_FAILING = Pattern.compile("(?:\\b(\\d+) )?\\b(failed|errors?)\\b");

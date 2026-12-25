@@ -43,9 +43,11 @@ class MavenFailureEvidence {
     /** What Maven and its daemon print, after the name of the builder, where a build has more than one thread. */
     private static final String SEVERAL_THREADS = " implementation with a thread count of ";
 
-    /** The line with which Maven starts a goal in a project. */
+    private static final String GOAL_HEADER_START = "[INFO] --- ";
+
+    /** The line with which Maven starts a goal in a project; the name of an execution can hold a parenthesis. */
     private static final Pattern GOAL_HEADER =
-            Pattern.compile("^\\[INFO] --- (\\S++) \\([^)]*+\\) @ (\\S++) ---$");
+            Pattern.compile("^\\[INFO] --- (\\S++) \\(.*\\) @ (\\S++) ---$");
 
     /** The plugin of a goal, the third part from the end of its coordinates. */
     private static final Pattern PLUGIN = Pattern.compile("^(?:[^:\\s]++:)??([^:\\s]++):[^:\\s]++:[^:\\s]++(?:\\s|$)");
@@ -92,9 +94,10 @@ class MavenFailureEvidence {
         var printed = new HashSet<TestRun>();
         var current = Optional.<TestRun>empty();
         for (var line : lines) {
-            Matcher header = GOAL_HEADER.matcher(line.strip());
-            if (header.find()) {
-                current = TestRun.of(header.group(2), header.group(1));
+            var stripped = line.strip();
+            if (stripped.startsWith(GOAL_HEADER_START)) {
+                Matcher header = GOAL_HEADER.matcher(stripped);
+                current = header.find() ? TestRun.of(header.group(2), header.group(1)) : Optional.empty();
             } else if (error(line).filter(message -> FAILED_RUN.matcher(message).matches()).isPresent()) {
                 current.ifPresent(printed::add);
             }

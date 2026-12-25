@@ -1092,7 +1092,8 @@ parser does not know can stand beside the old one the base explains. A builder t
   too, because the log does not say where captured output ends: such a red stays a failed `build` row.
   Failures no count includes are `INTERNALERROR`, a pytest run ended early (`!!! KeyboardInterrupt !!!`,
   `!!! _pytest.outcomes.Exit: … !!!`), a pytest or unittest run that found no test (`no tests ran in 0.03s`,
-  `2 deselected in 0.19s`, `NO TESTS RAN`), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,
+  `2 deselected in 0.19s`, `NO TESTS RAN`; `1 skipped in 0.04s` counts as one, because a module that skips itself prints the
+  same), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,
   `ruff failed`, a directory without a file for mypy, a file to reformat, and a finding of unittest, pylint or pyright.
   The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
   without filed lines.

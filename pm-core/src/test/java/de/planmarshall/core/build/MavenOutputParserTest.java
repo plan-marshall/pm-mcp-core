@@ -215,6 +215,7 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
     static Stream<Arguments> logsWithoutTheTestsOfAModule() {
         var moduleA = "[INFO] --- failsafe:3.7.0:integration-test (integration-test-of-the-module) @ a ---";
         var secondRunOfModuleA = "[INFO] --- failsafe:3.7.0:integration-test (second-run-of-the-module) @ a ---";
+        var integrationTestOfModuleB = "[INFO] --- failsafe:3.7.0:integration-test (integration-test-of-the-module) @ b ---";
         var verifyOfModuleB = "[INFO] --- failsafe:3.7.0:verify (integration-test-of-the-module) @ b ---";
         var run = "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0";
         var tests = String.join("\n", "[ERROR] probe.a.AIT.fails -- Time elapsed: 0.087 s <<< FAILURE!",
@@ -227,6 +228,11 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                 Arguments.of("two runs without the header of their module", String.join("\n", tests, run)),
                 Arguments.of("the unit tests of the other one", String.join("\n", moduleA, tests,
                         "[INFO] --- surefire:3.7.0:test (default-test) @ b ---", run, verifyOfModuleB)),
+                Arguments.of("the unit tests of the other one, whose execution has a parenthesis in its name",
+                        String.join("\n", moduleA, tests, integrationTestOfModuleB,
+                                "[INFO] --- surefire:3.7.0:test (unit)tests) @ b ---", run, verifyOfModuleB)),
+                Arguments.of("tests below a header in no known form", String.join("\n", moduleA, tests,
+                        integrationTestOfModuleB, "[INFO] --- surefire:3.7.0:test @ b ---", run, verifyOfModuleB)),
                 Arguments.of("two runs of one module, the second below the header of the other one",
                         String.join("\n", "[INFO] Using the MultiThreadedBuilder implementation with a thread count of 4",
                                 moduleA, tests, secondRunOfModuleA, verifyOfModuleB, run)));

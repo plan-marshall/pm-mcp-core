@@ -109,7 +109,8 @@ class PythonFailureEvidenceTest {
                 Arguments.of("a collection that stopped at its error", STOPPED_COLLECTION),
                 Arguments.of("a run that stopped at the first failure", STOPPED_AT_THE_FIRST),
                 Arguments.of("a run of several workers that stopped at the first failure", STOPPED_WORKERS),
-                Arguments.of("a failing mypy beside a pytest that skipped", MYPY + MYPY_COUNT + "1 skipped in 0.04s\n"),
+                Arguments.of("a failing mypy beside a pytest that skipped a test", MYPY + MYPY_COUNT
+                        + "5 passed, 1 skipped in 0.04s\n"),
                 Arguments.of("a failing mypy beside a passing pytest", MYPY + MYPY_COUNT + SESSION
                         + "======= 5 passed in 1.00s =======\n"));
     }
@@ -154,6 +155,8 @@ class PythonFailureEvidenceTest {
                 Arguments.of("a pytest that found no test", complete + "no tests ran in 0.03s\n"),
                 Arguments.of("a pytest that ran none of the tests it found", complete + SESSION
                         + "======= 2 deselected in 0.19s =======\n"),
+                Arguments.of("a pytest that skipped alone, as one whose only module skips itself",
+                        complete + "1 skipped in 0.04s\n"),
                 Arguments.of("a unittest that found no test", complete + "Ran 0 tests in 0.000s\n\nNO TESTS RAN\n"),
                 Arguments.of("a count line in the form of neither tool", RUFF + RUFF_COUNT
                         + "Found 3 errors (1 fixed, 2 remaining).\n"),
