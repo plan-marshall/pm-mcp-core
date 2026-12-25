@@ -320,8 +320,8 @@ class EpicReconciliationTest {
                             "the damaged lesson stays as it is"),
                     () -> assertEquals(2, result.landingsWritten().size(), "both landings are derived"),
                     () -> assertEquals(List.of(new EpicReconciliation.LessonLeft(planId,
-                                    new LessonResolution.Unavailable(damaged, LessonResolution.Refusal.STORE_TAMPERED,
-                                            null))), result.lessonsLeft(), "the damaged lesson is named with its state"));
+                            new LessonResolution.Unavailable(damaged, LessonResolution.Refusal.STORE_TAMPERED,
+                                    null))), result.lessonsLeft(), "the damaged lesson is named with its state"));
         }
 
         @Test
@@ -438,7 +438,7 @@ class EpicReconciliationTest {
                     () -> assertEquals(messageId, annotations.getFirst().messageId(),
                             "it annotates the plan's landing message"),
                     () -> assertEquals("%s pull_request=7 merge_commit=%s head=%s".formatted(
-                                    EpicReconciliation.MERGED_NOTE, mergeCommit, pushedHead),
+                            EpicReconciliation.MERGED_NOTE, mergeCommit, pushedHead),
                             annotations.getFirst().note(), "the note holds the three merge facts"),
                     () -> assertEquals(before, landings.list().records(), "the one landing is unchanged"),
                     () -> assertEquals(List.of(planId), first.mergesAnnotated(), "the first pass names it"),
