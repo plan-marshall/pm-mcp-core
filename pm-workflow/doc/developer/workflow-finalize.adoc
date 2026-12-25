@@ -589,8 +589,8 @@ and the self-review facts are described below.
 
 == The Server-Owned Sections
 
-Three sections of the pull-request body, which the landing record and the completion report carry as well, are pure
-functions over the plan's records, without a model and without a store read of their own
+Four sections of the pull-request body, of which the landing record and the completion report carry the own calls, the
+change map and the unplanned changes as well, are pure functions over the plan's records, without a model and without a store read of their own
 (link:../adr/workflow-finalize/025-a-server-owned-section-is-a-pure-renderer-the-composers-call.adoc[ADR
 workflow-finalize/025]). Each answers a `BodySection`: `Rendered` with its heading and text, `Omitted` when the
 records hold nothing to list, or `Refused` (`hidden_characters`) naming the field and the position of the first
@@ -609,10 +609,14 @@ path with its provenance: the task and its deliverable (`deliverables(tasks)`), 
 commit. The realized footprint comes from `FootprintResolver`; where it is not `measured`, the section says that the
 list may not be all.
 
+`UnaskedChangesSection`:: `## Unasked Changes`. The behaviours of the self-review's accepted submission that no
+criterion claims and that are no finding (`SelfReviewSubmission.listedUnclaimed`), each with its file, severity and
+effect; `asFacts` is the same content as data.
+
 No composer of the body, the landing record or the completion report calls them here: the body's composer and the
 send-time checks are owed to `plan-marshall-mcp`, and the closed landing envelope and the completion report hold no
-member for the three contents yet (link:../../../doc/plans/owed-outside.adoc[owed outside]). `OwnCallsSectionTest`,
-`ChangeMapSectionTest` and `UnplannedChangesSectionTest` call the renderers directly.
+member for their three contents yet (link:../../../doc/plans/owed-outside.adoc[owed outside]). `OwnCallsSectionTest`,
+`ChangeMapSectionTest`, `UnplannedChangesSectionTest` and `UnaskedChangesSectionTest` call the renderers directly.
 
 == The Self-Review Facts
 

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.findings.Severity;
@@ -39,9 +42,11 @@ import de.planmarshall.core.spi.validation.SelfReviewSubmission.Outcome;
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.Refused;
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.RoundOutcome;
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.UnclaimedItem;
+import de.planmarshall.core.spi.validation.SelfReviewSubmission.UnclaimedKind;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 @EnableGeneratorController
 @DisplayName("The self-review's submission of criteria, unclaimed and conflicts")
@@ -137,6 +142,38 @@ class SelfReviewSubmissionTest {
             assertTrue(refused.detail().contains("AC-1"), "the refusal names the reason-less AC-1");
         }
 
+        @ParameterizedTest(name = "{0}, reason ''{1}''")
+        // the reason code is the contract; its text follows a separator
+        @CsvSource({"MET,two_readings", "UNMET,two_readings", "MET,two_readings: strict or lenient",
+                "UNMET,' two_readings (strict or lenient)'"})
+        @DisplayName("a met or unmet criterion with the reason two_readings is refused, naming it")
+        void twoReadingsAreNeverJudged(CriterionResult result, String reason) {
+            var refused = assertInstanceOf(Refused.class, validate(withCriteria(
+                    new CriterionItem("AC-1", result, EVIDENCE, reason), met("AC-2"))),
+                    "a judged criterion with two readings is refused");
+
+            assertAll("the refusal of the judged criterion",
+                    () -> assertEquals("invalid_link_args", refused.code(), "the refusal carries its code"),
+                    () -> assertTrue(refused.detail().contains("AC-1"), "the refusal names the criterion"),
+                    () -> assertTrue(refused.detail().contains("two_readings"), "the refusal names the reason"));
+        }
+
+        @Test
+        @DisplayName("the reason two_readings on not_verified is accepted, and another reason on unmet too")
+        void twoReadingsOnNotVerified() {
+            var unverified = assertInstanceOf(Accepted.class, validate(withCriteria(new CriterionItem("AC-1",
+                    CriterionResult.NOT_VERIFIED, null, "two_readings: " + REASON), met("AC-2"))),
+                    "two readings leave a criterion not verified");
+            var unmet = assertInstanceOf(Accepted.class, validate(withCriteria(new CriterionItem("AC-1",
+                    CriterionResult.UNMET, null, "two_readings_were_checked"), met("AC-2"))),
+                    "another reason that starts alike is accepted");
+
+            assertAll("the outcomes",
+                    () -> assertEquals(RoundOutcome.CLEAN_UNVERIFIED, unverified.outcome(),
+                            "the round is clean but unverified"),
+                    () -> assertEquals(RoundOutcome.FINDINGS, unmet.outcome(), "the unmet criterion is a finding"));
+        }
+
         @Test
         @DisplayName("a submission without the criteria list is refused")
         void absentCriteriaIsRefused() {
@@ -191,7 +228,7 @@ class SelfReviewSubmissionTest {
             var file = "pm-core/src/main/java/de/planmarshall/core/Example.java";
             var refused = assertInstanceOf(Refused.class, validate(new SelfReviewSubmission(
                     List.of(met("AC-1"), met("AC-2")),
-                    List.of(new UnclaimedItem(file, "changes a default", null)), null)),
+                    List.of(new UnclaimedItem(file, "changes a default", UnclaimedKind.CHANGES_DEFAULT, null)), null)),
                     "an unclaimed behaviour without a severity is refused");
 
             assertTrue(refused.detail().contains(file), "the refusal names the severity-less file");
@@ -202,7 +239,8 @@ class SelfReviewSubmissionTest {
         void unclaimedWithoutFileIsRefused() {
             var refused = assertInstanceOf(Refused.class, validate(new SelfReviewSubmission(
                     List.of(met("AC-1"), met("AC-2")),
-                    List.of(new UnclaimedItem(" ", "changes a default", Severity.MINOR)), null)),
+                    List.of(new UnclaimedItem(" ", "changes a default", UnclaimedKind.CHANGES_DEFAULT,
+                            Severity.MINOR)), null)),
                     "an unclaimed behaviour without a file is refused");
 
             assertTrue(refused.detail().contains("file"), "the refusal says the unclaimed item has no file");
@@ -214,24 +252,72 @@ class SelfReviewSubmissionTest {
             var file = "pm-core/src/main/java/de/planmarshall/core/Example.java";
             var refused = assertInstanceOf(Refused.class, validate(new SelfReviewSubmission(
                     List.of(met("AC-1"), met("AC-2")),
-                    List.of(new UnclaimedItem(file, " ", Severity.MINOR)), null)),
+                    List.of(new UnclaimedItem(file, " ", UnclaimedKind.OTHER, Severity.MINOR)), null)),
                     "an unclaimed behaviour without an effect is refused");
 
             assertTrue(refused.detail().contains(file), "the refusal names the effect-less file");
         }
 
+        private static SelfReviewSubmission unclaimed(UnclaimedKind kind, Severity severity) {
+            return new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")), List.of(new UnclaimedItem(
+                    CoreGenerators.lowerCaseWords(3, 12).next() + ".java", EVIDENCE, kind, severity)), null);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = UnclaimedKind.class, names = "OTHER", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("an effect on data, a default or existing callers is a finding at every severity")
+        void blockingEffectIsAFinding(UnclaimedKind kind) {
+            for (var severity : Severity.values()) {
+                var submission = unclaimed(kind, severity);
+
+                var accepted = assertInstanceOf(Accepted.class, validate(submission),
+                        "an unclaimed behaviour with its kind is accepted");
+
+                assertAll("the blocking effect at " + severity,
+                        () -> assertEquals(RoundOutcome.FINDINGS, accepted.outcome(),
+                                "the effect makes the round findings"),
+                        () -> assertEquals(List.of(), submission.listedUnclaimed(),
+                                "a finding is not listed a second time"),
+                        () -> assertEquals(severity, submission.unclaimed().getFirst().severity(),
+                                "the finding keeps the submitted severity"));
+            }
+        }
+
         @Test
-        @DisplayName("an unclaimed behaviour with its severity is accepted and makes the round findings")
-        void unclaimedBehaviourCarriesItsSeverity() {
-            var file = "pm-core/src/main/java/de/planmarshall/core/Example.java";
-            var submission = new SelfReviewSubmission(List.of(met("AC-1"), met("AC-2")),
-                    List.of(new UnclaimedItem(file, "deletes existing rows", Severity.BLOCKER)), null);
+        @DisplayName("every other effect is no finding, keeps the round clean and is listed")
+        void otherEffectIsListed() {
+            var submission = unclaimed(UnclaimedKind.OTHER, Severity.BLOCKER);
 
             var accepted = assertInstanceOf(Accepted.class, validate(submission),
-                    "an unclaimed behaviour with its severity is accepted");
+                    "an unclaimed behaviour of another effect is accepted");
 
-            assertEquals(RoundOutcome.FINDINGS, accepted.outcome(),
-                    "an unclaimed behaviour makes the round findings");
+            assertAll("the other effect",
+                    () -> assertEquals(RoundOutcome.CLEAN, accepted.outcome(), "the round stays clean"),
+                    () -> assertEquals(submission.unclaimed(), submission.listedUnclaimed(),
+                            "the behaviour is listed for the body"));
+        }
+
+        @Test
+        @DisplayName("an unclaimed behaviour without a kind is refused, naming its file")
+        void unclaimedWithoutKindIsRefused() {
+            var submission = unclaimed(null, Severity.MINOR);
+
+            var refused = assertInstanceOf(Refused.class, validate(submission),
+                    "an unclaimed behaviour without a kind is refused");
+
+            assertAll("the refusal of the missing kind",
+                    () -> assertEquals("invalid_link_args", refused.code(), "the refusal carries its code"),
+                    () -> assertTrue(refused.detail().contains(submission.unclaimed().getFirst().file()),
+                            "the refusal names the file"),
+                    () -> assertTrue(refused.detail().contains("kind"), "the refusal names the missing kind"));
+        }
+
+        @Test
+        @DisplayName("the kinds carry their names of the specification (wire names)")
+        void wireNames() {
+            assertEquals(List.of("rewrites_data", "changes_default", "changes_callers", "other"),
+                    Arrays.stream(UnclaimedKind.values()).map(UnclaimedKind::wireName).toList(),
+                    "the kinds are the closed set of the submission");
         }
     }
 

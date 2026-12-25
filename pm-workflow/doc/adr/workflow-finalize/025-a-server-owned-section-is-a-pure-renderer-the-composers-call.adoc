@@ -21,8 +21,8 @@ sent (hidden characters, the Markdown stage, the credential check); the operator
 
 == Decision
 
-Each section is a utility class with a pure function over record values, `OwnCallsSection`, `ChangeMapSection` and
-`UnplannedChangesSection` of `workflow.finalize`. It reads no store and sends nothing; the caller reads the records
+Each section is a utility class with a pure function over record values, `OwnCallsSection`, `ChangeMapSection`,
+`UnplannedChangesSection` and, since `PLAN-CL-109`, `UnaskedChangesSection` of `workflow.finalize`. It reads no store and sends nothing; the caller reads the records
 (the task records, the references record, the change map) and calls it. The answer is the sealed `BodySection`:
 `Rendered(heading, text)`, `Omitted` for records with nothing to list, so no body carries an empty section, or
 `Refused(field, position, kind)` with the code `hidden_characters` for a value that holds a hidden character. The
