@@ -5857,10 +5857,17 @@ Verified by (the hidden-character table's share): link:../pm-core/src/test/java/
 (every class with its position, the line feed and tab exception, the whole ANSI sequence and the stability of a second
 removal)
 
-Implementation (the level-1 validator's share: stage 1 `UnicodeStage`, stage 2 refusing and cleaning mode of
-`IngestionValidator`, stage 3 `BoundsStage`, stage 4 `RuleTableStage` and stage 5 `SpotlightStage` composed in the
-specification's order; the assembly's corpus, fuzz and bot-catalogue footer wiring is owed):
+Implementation (the level-1 validator's share: stage 1 `UnicodeStage`; stage 2 of
+`IngestionValidator`, refusing mode and the cleaning mode of `MarkdownCleaner`, which changes the parsed tree and renders the
+text back, with the link allowlist and the bot's footer phrases as inputs and the URL flags of `LinkRules`; stage 3
+`BoundsStage`, stage 4 `RuleTableStage` with the rules the specification lists and stage 5 `SpotlightStage`, composed in the
+specification's order; owed are the corpus and fuzz tests, the matched pairs of the detection pack, the item bound of a
+list field, the long-segment length, the tunnel-host table and the assembly's hand-over of the origins and the bot's
+record):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/IngestionValidator.java[IngestionValidator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/MarkdownCleaner.java[MarkdownCleaner],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/HtmlTags.java[HtmlTags],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/LinkRules.java[LinkRules],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/UnicodeStage.java[UnicodeStage],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/BoundsStage.java[BoundsStage],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/RuleTableStage.java[RuleTableStage],
@@ -5868,12 +5875,15 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/SpotlightStage.j
 
 Verified by (the level-1 validator's share):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorTest.java[IngestionValidatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/HostileMarkdownTest.java[HostileMarkdownTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/LinkRulesTest.java[LinkRulesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[IngestionValidatorStagesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[RuleTableStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/SpotlightStageTest.java[SpotlightStageTest]
 
 Documentation (the level-1 validator's share): link:../pm-runtime/doc/developer/runtime-ingest.adoc[The Ingestion Validator Developer Guide],
-link:../pm-runtime/doc/adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001]
+link:../pm-runtime/doc/adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001],
+link:../pm-runtime/doc/adr/runtime-ingest/002-cleaning-changes-the-tree-and-renders-it-back.adoc[ADR runtime-ingest/002]
 
 Implementation (the protected-path hold's share: the matcher covers every protected family with case-insensitive NFC
 matching and the one admitted server-written sanity team file, and the footprint check of `git.stage-and-commit` holds a
