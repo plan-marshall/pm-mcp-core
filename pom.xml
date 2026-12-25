@@ -452,3 +452,4 @@
         </plugins>
     </build>
 </project>
+<!-- temporary probe: makes CI run the build matrix; removed before the merge -->
