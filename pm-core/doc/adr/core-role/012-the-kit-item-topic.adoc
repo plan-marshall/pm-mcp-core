@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted.
+Accepted. Amended by link:014-a-kit-item-item-of-a-role-that-is-not-zero-tool-is-refused-at-corpus-load.adoc[ADR 014]: an item of the topic `kit-item` that names a role that is not `zero_tool` is
+refused at corpus load.
 
 == Date
 

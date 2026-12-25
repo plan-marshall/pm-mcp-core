@@ -48,16 +48,19 @@ import de.planmarshall.core.store.StrictJson;
  * The levels are read at every call, so a changed machine configuration applies to an existing record at its next
  * check without re-grading. An absent {@code machine-config.json} falls back to both compiled defaults; an unreadable
  * one, including one with another {@code format_version} or a value outside its bound, is a {@link StoreRefusal} and
- * never a silent default, as an undeclared member of the qualification block or a missing required member is. The
- * required top-level members are checked against the machine schema's bounds. The document is parsed with the store's
- * JSON factory, without the profile document's size bound. A record the strict codec refuses counts as no valid record,
- * so the role is re-qualified rather than the lookup failing (ADR {@code core-role/002}).
+ * never a silent default, as an undeclared or wrong-typed member of the qualification block or a missing required
+ * member is. The required top-level members are checked against the machine schema's bounds. Any other member outside
+ * the qualification block is tolerated unread, as the codec of the machine configuration in {@code pm-runtime} keeps
+ * it, so a misspelled block falls back to the compiled defaults (ADR {@code workflow-model/006}). The document is parsed
+ * with the store's JSON factory, without the profile document's size bound. A record the strict codec refuses counts as
+ * no valid record, so the role is re-qualified rather than the lookup failing (ADR {@code core-role/002}).
  *
  * @since 0.1
  */
 public final class MachineQualification implements QualificationLookup {
 
     private static final int FORMAT_VERSION = 1;
+    // A copy of the bounds of machine-config.schema.json, pinned by MachineQualificationSchemaParityTest.
     private static final int MAX_BUILD_SLOTS = 16;
     private static final long LSP_IDLE_TIMEOUT_MIN = 60;
     private static final JsonFactory JSON = StrictJson.factory();
@@ -139,22 +142,51 @@ public final class MachineQualification implements QualificationLookup {
         }
         requireVersion(root);
         requireRequiredMembers(root);
-        var level = QualificationSettings.DEFAULT_AGREEMENT_LEVEL;
-        var gap = QualificationSettings.DEFAULT_ALLOWED_GAP;
         var defaults = root.member(FIELD_PROJECT_DEFAULTS).orElse(null);
-        if (defaults != null) {
-            if (!defaults.isObject()) {
-                throw unreadable("'project_defaults' is not an object");
-            }
-            var qualification = defaults.member(FIELD_QUALIFICATION).orElse(null);
-            if (qualification != null) {
-                requireQualificationObject(qualification);
-                level = levelOf(qualification, FIELD_AGREEMENT_LEVEL,
-                        QualificationSettings.DEFAULT_AGREEMENT_LEVEL);
-                gap = levelOf(qualification, FIELD_ALLOWED_GAP, QualificationSettings.DEFAULT_ALLOWED_GAP);
-            }
+        if (defaults == null) {
+            return QualificationSettings.defaults();
         }
-        return new QualificationSettings(level, gap, List.of(), false);
+        if (!defaults.isObject()) {
+            throw unreadable("'project_defaults' is not an object");
+        }
+        var qualification = defaults.member(FIELD_QUALIFICATION).orElse(null);
+        return qualification == null ? QualificationSettings.defaults() : settingsOf(qualification);
+    }
+
+    /** Reads the whole qualification block, the skip members of the project's acts included, so none is unchecked. */
+    private QualificationSettings settingsOf(JsonNode qualification) {
+        requireQualificationObject(qualification);
+        var level = levelOf(qualification, FIELD_AGREEMENT_LEVEL, QualificationSettings.DEFAULT_AGREEMENT_LEVEL);
+        var gap = levelOf(qualification, FIELD_ALLOWED_GAP, QualificationSettings.DEFAULT_ALLOWED_GAP);
+        var skipRoles = skipRolesOf(qualification);
+        var skipDecisions = skipDecisionsOf(qualification);
+        try {
+            return new QualificationSettings(level, gap, skipRoles, skipDecisions);
+        } catch (IllegalArgumentException failure) {
+            // The levels are checked above, so what the settings refuse is a role name or a role skipped twice.
+            throw StoreRefusal.unreadable(machineConfig, FORMAT_VERSION,
+                    "'%s': %s".formatted(FIELD_SKIP_ROLES, failure.getMessage()), failure);
+        }
+    }
+
+    private List<String> skipRolesOf(JsonNode qualification) {
+        var value = qualification.member(FIELD_SKIP_ROLES).orElse(null);
+        if (value == null) {
+            return List.of();
+        }
+        if (!value.isArray() || !value.elements().stream().allMatch(JsonNode::isString)) {
+            throw unreadable("'%s' is not an array of strings".formatted(FIELD_SKIP_ROLES));
+        }
+        return value.elements().stream().map(JsonNode::text).flatMap(Optional::stream).toList();
+    }
+
+    private boolean skipDecisionsOf(JsonNode qualification) {
+        var value = qualification.member(FIELD_SKIP_DECISIONS).orElse(null);
+        if (value == null) {
+            return false;
+        }
+        return value.booleanValue()
+                .orElseThrow(() -> unreadable("'%s' is not a boolean".formatted(FIELD_SKIP_DECISIONS)));
     }
 
     private void requireQualificationObject(JsonNode qualification) {

@@ -36,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.role.corpus.CorpusViolation.Rule;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
@@ -54,6 +55,7 @@ class CorpusValidatorTest {
     private static final String ITEM_A = "screening/topic/item-a";
     private static final String ITEM_B = "review/topic/item-b";
     private static final String NESTED_SOURCES_ITEM = "screening/sources/q-1";
+    private static final String KIT_ITEM = "kit-item/pair-a";
     private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
     private static final String SOURCE_FILE = "data/test.csv";
 
@@ -128,6 +130,15 @@ class CorpusValidatorTest {
         var item = closedItem();
         item.put("id", NESTED_SOURCES_ITEM);
         item.put("topic", "screening/sources");
+        return item;
+    }
+
+    /** A valid item of the topic {@code kit-item}, whose own {@code topic} field names the screener's prompt. */
+    static Map<String, Object> kitItem(String role) {
+        var item = closedItem();
+        item.put("id", KIT_ITEM);
+        item.put("topic", "kit-item");
+        item.put("role", role);
         return item;
     }
 
@@ -316,6 +327,31 @@ class CorpusValidatorTest {
             assertEquals(List.of(), violations, "the corpus reports no violation");
         }
 
+        // The role names are the zero_tool roles of the default roles of the Model Work Specification.
+        @ParameterizedTest
+        @ValueSource(strings = {"screener", "judge", "kit-labeller"})
+        @DisplayName("a kit-item item of a zero_tool role is accepted")
+        void kitItemOfZeroToolRoleAccepted(String role) throws Exception {
+            fixture.item(kitItem(role));
+
+            var violations = validate();
+
+            assertEquals(List.of(), violations, "a kit-item item of a zero_tool role is valid");
+        }
+
+        @Test
+        @DisplayName("an item of the generic role in a topic below kit-item names no prompt and is accepted")
+        void topicBelowKitItemAccepted() throws Exception {
+            var item = kitItem("worker");
+            item.put("id", "kit-item/deeper/pair-a");
+            item.put("topic", "kit-item/deeper");
+            fixture.item(item);
+
+            var violations = validate();
+
+            assertEquals(List.of(), violations, "only the topic kit-item itself names the prompt");
+        }
+
         @Test
         @DisplayName("an item of the corpus's own part fetched from a review comment, naming no row, is accepted")
         void fetchedOwnItem() throws Exception {
@@ -395,6 +431,19 @@ class CorpusValidatorTest {
                         (Mutation) f -> f.item(with(rubricItem(), "target.items", List.of()))),
                 Arguments.of("a context file is missing", ITEM_A, Rule.CONTEXT_FILE,
                         (Mutation) f -> f.item(with(closedItem(), "input.context", List.of("context/missing.md")))),
+                Arguments.of("a kit-item item names the generic role", KIT_ITEM, Rule.KIT_ITEM_ROLE,
+                        (Mutation) f -> f.item(kitItem("worker"))),
+                Arguments.of("a kit-item item names a read_only role", KIT_ITEM, Rule.KIT_ITEM_ROLE,
+                        (Mutation) f -> f.item(kitItem("review-code"))),
+                Arguments.of("a kit-item item names no role of the set", KIT_ITEM, Rule.KIT_ITEM_ROLE,
+                        (Mutation) f -> f.item(kitItem("Screener"))),
+                Arguments.of("a retired kit-item item names the generic role", KIT_ITEM, Rule.KIT_ITEM_ROLE,
+                        (Mutation) f -> f.item(with(kitItem("worker"), "review.status", "retired"))),
+                Arguments.of("a kit-item item without a role breaks the schema alone", KIT_ITEM, Rule.SCHEMA,
+                        (Mutation) f -> f.item(with(kitItem("worker"), "role", null))),
+                Arguments.of("a generated kit-item item names the generic role", KIT_ITEM, Rule.KIT_ITEM_ROLE,
+                        (Mutation) f -> f.generated(with(with(importedItem(KIT_ITEM), "topic", "kit-item"), "role",
+                                "worker"))),
                 Arguments.of("the provenance names a stage", ITEM_A, Rule.TRANSIENT_NAME,
                         (Mutation) f -> f.item(with(closedItem(), "provenance.history",
                                 List.of("2026-10-14: written in Stage 2.")))),
@@ -515,6 +564,17 @@ class CorpusValidatorTest {
                 .map(MatchResult::group).toList();
 
         assertEquals(List.of("Stage ١", "V7"), found, "the transient pattern finds both spans");
+    }
+
+    @Test
+    @DisplayName("the refusal of a kit-item item names the rule, the role and the class the topic needs")
+    void kitItemRoleDetail() throws Exception {
+        fixture.item(kitItem("worker"));
+
+        var violations = validate();
+
+        assertEquals(List.of("kit-item/pair-a: [kit_item_role] the role 'worker' of a kit-item item is not zero_tool"),
+                violations.stream().map(CorpusViolation::toString).toList(), "the refusal states its named reason");
     }
 
     @Test

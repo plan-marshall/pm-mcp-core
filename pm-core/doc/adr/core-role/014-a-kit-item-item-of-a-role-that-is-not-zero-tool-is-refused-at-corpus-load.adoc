@@ -1,0 +1,70 @@
+= ADR 014: A kit-item item of a role that is not zero_tool is refused at corpus load
+:nofooter:
+
+== Status
+
+Accepted. Amends link:012-the-kit-item-topic.adoc[ADR 012].
+
+== Date
+
+2026-12-25
+
+== Context
+
+ADR 012 gives the topic `kit-item` to a `zero_tool` role alone and says nothing of a corpus item whose own `topic`
+field is `kit-item` and whose `role` is another one. `RoleTopics` treats such an item in two ways, neither reported:
+
+* An item of a named `writer` or `read_only` role is no `own` item and gives no `kit-item` topic, so it grades nothing.
+* An item of the generic role `worker` counts as `generic`, so it grades every `writer` and `read_only` role on a text
+  written for the screener's prompt.
+
+A test of `pm-corpus` refused such an item with a role list of its own, so the rule held for the shipped corpus alone and
+not for a further items directory, which the same validator reads.
+
+== Decision
+
+The corpus load refuses the item (operator decision of 2026-12-21). `CorpusValidator`, the one class that reads the own
+and the further items as a corpus, reports the violation `kit_item_role` (`CorpusViolation.Rule.KIT_ITEM_ROLE`) for
+every item whose `topic` is exactly `kit-item` and whose `role` is not in `RoleCatalog.SHIPPED_ZERO_TOOL_ROLES`
+(`screener`, `judge`, `kit-labeller`), whatever its `review.status`. An item of a `zero_tool` role is unchanged, and
+`RoleTopics` still gives the topic by class.
+
+What this repository holds is the rule and its check in the build of `pm-corpus`, which refuses such an item before it
+ships. The loader that hands the own items to the grading at run time belongs to the assembly: it must run the validator
+first and load no item with a violation (`doc/plans/owed-outside.adoc`). `RoleTopics` and `RoleGrader` do not repeat the
+check, so an item that reaches them unvalidated is graded as the Context describes.
+
+The class is that of the shipped default roles. The corpus is one for all projects and is checked before any role set is
+read, so an artifact of a project that sets a shipped `read_only` role to `zero_tool` does not change which items load, and a `zero_tool` role a project defines itself is not in the set.
+
+The rule compares the whole topic. A topic below it (`kit-item/deeper`) does not name the prompt, and `RoleTopics` does
+not take it for one, so its items follow the rules of any other topic.
+
+== Alternatives Considered
+
+* *Refuse in `RoleTopics`.* Rejected: it derives the topics of one role from items already loaded, at every
+  qualification check; a refusal there would name a role instead of the item and come long after the load.
+* *Count the item as `own` or `generic`.* Rejected: it would grade a role on a prompt the role never runs.
+* *Pass the effective role classes to the validator.* Rejected: the validity of a shipped item would depend on the
+  project that reads it.
+* *Keep the check in the test of `pm-corpus`.* Rejected: it covers the shipped items alone.
+
+== Consequences
+
+* An item of the role `judge` loads and grades nothing, because the judge has no items of its own. One of `kit-labeller`
+  loads and is graded under `kit-item` beside the role's own items, as a measurement: the exemption skips the *Qualify*
+  step of the model caller, not the grading.
+* A new shipped `zero_tool` role is added to `RoleCatalog.SHIPPED_ZERO_TOOL_ROLES` with its row of the default roles. The
+  set cannot be derived here, because the role artifacts are content of the assembly; the test that compares both is owed
+  there.
+* An item without a `role`, or with one that is no string, is reported by the rules of its schemas (`schema`, and
+  `imported_item` for a further item) and not by this one.
+* The rule reads the item as JSON, so it applies to the items of `corpus/kit-labelling/` as well, whose `target.answer`
+  is an object; their topic is not `kit-item`, so it never refuses them. `ImportedItem.Target.answer` is a string and
+  cannot hold such an answer: the loader that turns own items into `ImportedItem` is owed outside
+  (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+Plan `PLAN-KIT-17` (`PLAN-KIT-17-kit-model-work-leftovers.md`), deliverable 1;
+link:../../../../doc/specification/model-work/01-roles-and-configuration.adoc#qualification-topics[Model Work Specification § Corpus Topics of a Role].
