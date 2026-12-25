@@ -26,6 +26,10 @@ Standing rule R22 point 7: every minor without a carrier is dispositioned here b
   - PLAN-CL-84: the generator half of (f). PLAN-CL-62: one assertion of `RecipeRegistryTest` that cannot fail.
   - The leads of the providers epic: Forgejo answers `CONFLICT` for an unchanged head (`ForgejoCiProvider.java:259-267`), the code scanning's call of `ci.prObserve`, the fail-closed `blockedRefusal`, a refusal without a reason in `Finding`, `EpicWorktreeTest.deletedWorktreeRecreated` on one host, the branch coverage of `pm-runtime` on lane hosts (not re-measured).
 
+- **Rests of PLAN-CL-76** (orchestrator, 2026-12-25; `landings/PLAN-CL-76.md`):
+  - The rows of one epic change are written one by one, so a failure in the middle leaves a part of it. The ledger has no journal by ADR `core-store/095`, its history is git, and a repeated apply converges.
+  - The lock map of `ChatRecordStore` is never emptied: one lock per record path, no functional effect, as in `ChatTranscriptStore`.
+
 ## Folded into a staged plan
 
 - **The fix balance (`net_worse`) of the completion report** (operator, 2026-12-11, grilling G2): built by PLAN-CL-85, which waits on the diff-hunk read of PLAN-PV-09 and the round records of PLAN-CL-41.
