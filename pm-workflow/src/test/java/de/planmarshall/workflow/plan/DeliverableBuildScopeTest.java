@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -250,7 +251,7 @@ class DeliverableBuildScopeTest {
         private final String stray = stray();
 
         /** The chain-tail commit brought the stray file, the remediation commit deleted it. */
-        private DeliverableBuildScope.Scope scope(List<String> differing) {
+        private DeliverableBuildScope.Scope scope(@Nullable List<String> differing) {
             var ledger = List.of(row(Kind.CHANGE, "D1", List.of(claimed, stray)),
                     row(Kind.CHANGE, "D1", List.of(stray)));
             return DeliverableBuildScope.of("D1", ledger, List.of(stray), differing, routing(Map.of(

@@ -39,6 +39,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
@@ -126,7 +127,7 @@ final class SupervisorTestFixture {
     final List<JobRunner.CancelCause> cancels = new CopyOnWriteArrayList<>();
 
     /** The failure the starter raises instead of answering; a test drives a start path that throws. */
-    RuntimeException startFailure;
+    @Nullable RuntimeException startFailure;
 
     /** The failure the starter's refusal write raises; a test drives a refusal the runner cannot record. */
     RuntimeException refusalFailure;
@@ -237,7 +238,7 @@ final class SupervisorTestFixture {
     boolean refuseStart;
 
     /** Runs inside the start and makes the starter refuse it; a test that meets another thread there sets it. */
-    Consumer<WorkerStart> refuseHook;
+    @Nullable Consumer<WorkerStart> refuseHook;
 
     /** The reason a refusing starter answers with; a lower-case snake-case word, as the runner's refusal requires. */
     String refusalReason = "draining";

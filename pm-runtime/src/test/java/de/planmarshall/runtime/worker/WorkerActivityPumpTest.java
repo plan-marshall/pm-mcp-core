@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.ToIntFunction;
 import org.easymock.EasyMock;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -140,7 +141,8 @@ class WorkerActivityPumpTest {
      * @param observer the runtime's file-change observation; {@code null} when the attempt is not observed
      */
     private static WorkerActivityPump pump(ActivityJournal journal, Map<String, String> usagePointers,
-            ServedModelWatch watch, WorkerProtocol protocol, RoleArtifact role, FileChangeObserver observer) {
+            ServedModelWatch watch, WorkerProtocol protocol, RoleArtifact role,
+            @Nullable FileChangeObserver observer) {
         var mapping = ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
         var mapper = new ActivityEventMapper(mapping, usagePointers);
@@ -149,7 +151,8 @@ class WorkerActivityPumpTest {
 
     /** @param attempts the attempt the facts of a task name; {@code 0} for a task that is not open */
     private static WorkerActivityPump pump(ActivityJournal journal, ActivityEventMapper mapper, ServedModelWatch watch,
-            WorkerProtocol protocol, RoleArtifact role, FileChangeObserver observer, ToIntFunction<String> attempts) {
+            WorkerProtocol protocol, RoleArtifact role, @Nullable FileChangeObserver observer,
+            ToIntFunction<String> attempts) {
         WorkerTaskActivity tasks = queueTaskId -> facts(attempts.applyAsInt(queueTaskId), role);
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(),
                 InstantSource.fixed(AT));

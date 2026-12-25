@@ -9100,10 +9100,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/queue/ActivityEntryTest.java[
 link:../pm-core/src/test/java/de/planmarshall/core/queue/ActivityEntryValidationTest.java[ActivityEntryValidationTest]
 (the `egress` entry round-trips, a destination of 260 characters or a line break is refused, and the member is held to
 its kind),
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPumpTest.java[WorkerActivityPumpTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPumpTest.java[WorkerActivityPumpTest]
+(the stream read while the worker runs, the lines of two tasks separated by the length of the log at the hand-over),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityRecorderTest.java[ActivityRecorderTest]
-(the stream read while the worker runs, the lines of two tasks separated by the length of the log at the hand-over, one
-action per attempt),
+(one action per attempt),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackDetectorTest.java[OffTrackDetectorTest]
 (each signal at its threshold and not below it, a lowered threshold applied and a raised one refused; `failing_again`
 fires on one signature at different digests and a succeeded build, an `expect: red` run, another signature, the same
