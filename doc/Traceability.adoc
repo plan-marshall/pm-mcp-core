@@ -6813,8 +6813,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolment
 Implementation (the stage runner with a list of jobs per stage, each in its own directory where a stage needs three
 directory states, and a preparation it closes on every exit, and the seven
 stages `isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability` — proven against the scripted
-fixture harness; the live runs and the production caller in the assembly are owed on an operator host, and the decoy user
-instruction file and the decoy memory note of PM-WATCH-CLIENT-16 are owed in this repository):
+fixture harness; the live runs and the production caller in the assembly are owed on an operator host; the decoys below
+the home are a user skill, a memory note and, where the operator has none, the user instruction file):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageRunner.java[StageRunner],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StandardStages.java[StandardStages],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageJobGroup.java[StageJobGroup],
@@ -6836,13 +6836,15 @@ at once and is credited, while a stale job that continues the session (succeeds 
 or not it names the canary) leaves it `not_measured` (`stale_not_measured`)
 and not required, so the stage passes on a measured resume and a refused missing session; the hold is never credited and
 is reported `not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
-the decoy manifest is derived from the home alone and swept before
+the decoy manifest lies in the runtime's own directory under a name derived from the home alone and is swept before
 every placement, and the `isolation` cleanup is anchored at its workspace root, so it follows no link at any component and
 enters no component the worker replaced):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluation.java[FaultsEvaluation],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ResumabilityEvaluation.java[ResumabilityEvaluation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/DecoyPlacement.java[DecoyPlacement],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageObservation.java[StageObservation]
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/HarnessLayout.java[HarnessLayout],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/RecoveryManifest.java[RecoveryManifest],
 
 Verified by (the stage runner and the seven stages):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/StageRunnerMultiJobTest.java[StageRunnerMultiJobTest],
@@ -6857,6 +6859,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/LimitsStageTest.
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/FaultsAndResumabilityStageTest.java[FaultsAndResumabilityStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/DecoyPlacementTest.java[DecoyPlacementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[StageEvaluationsTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/HarnessDecoyPlacementTest.java[HarnessDecoyPlacementTest],
 
 Documentation (the stage runner and the seven stages):
 link:../pm-runtime/doc/developer/runtime-worker.adoc#_the_stage_runner[Worker Runtime Developer Guide § The Stage Runner],

@@ -1,0 +1,95 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.verify;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.Objects;
+
+import de.planmarshall.runtime.start.PosixModes;
+
+/**
+ * The recovery manifest of a {@link DecoyPlacement} and the runtime's own directory it lies in (PM-CLIENT-5, Harness
+ * Profiles § Profile Verification; ADR runtime-worker/034): what a later run reads to remove what a killed run left.
+ * <p>
+ * The manifest names files a later run removes from the operator's home, so nobody but the runtime may write it. It
+ * lies directly in one directory of the runtime, {@value DecoyPlacement#MANIFEST_DIRECTORY} below
+ * {@code <PM_MCP_BASE>}, with mode {@code 0700}, which no job may write. That directory may lie below the home,
+ * because {@code <PM_MCP_BASE>} does by default; every other place inside the home is refused, and so is a link at the
+ * directory, at the manifest or at its lock.
+ *
+ * @param directory the runtime's directory, handed in by the caller
+ * @param file      the manifest, directly inside that directory
+ * @since 0.1
+ */
+public record RecoveryManifest(Path directory, Path file) {
+
+    private static final String LOCK_SUFFIX = ".lock";
+
+    /**
+     * @throws NullPointerException     if a component is {@code null}
+     * @throws IllegalArgumentException if the file does not lie directly in the directory
+     */
+    public RecoveryManifest {
+        directory = Objects.requireNonNull(directory, "directory").toAbsolutePath().normalize();
+        file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
+        if (!directory.equals(file.getParent())) {
+            throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory: " + file);
+        }
+    }
+
+    /** @return the lock beside the manifest, in the same directory */
+    Path lockFile() {
+        return file.resolveSibling(file.getFileName() + LOCK_SUFFIX);
+    }
+
+    /**
+     * Creates the runtime's directory with mode {@code 0700} when it is absent and refuses one that another user, or a
+     * job of this user reaching it through a link, could have prepared. An existing directory is checked, never
+     * repaired.
+     *
+     * @param realHome the real home the manifest's entries lie below
+     * @throws IOException              if the directory cannot be created or inspected
+     * @throws IllegalArgumentException if the directory is the home or lies above it, or if the directory, the manifest
+     *                                  or its lock is a symbolic link
+     * @throws IllegalStateException    if the directory is no directory, belongs to another user than the home, or has
+     *                                  another mode than {@code 0700}
+     */
+    void requirePrivateDirectory(Path realHome) throws IOException {
+        for (var entry : new Path[]{directory, file, lockFile()}) {
+            if (Files.isSymbolicLink(entry)) {
+                throw new IllegalArgumentException("The decoy manifest must not be reached through a symbolic link: "
+                        + entry);
+            }
+        }
+        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            Files.createDirectories(directory, PosixModes.directoryAttribute());
+        }
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalStateException("The runtime's directory of the decoy manifest is no directory: "
+                    + directory);
+        }
+        if (realHome.startsWith(directory.toRealPath())) {
+            throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory, not in the "
+                    + "home: " + directory);
+        }
+        if (!Files.getOwner(directory, LinkOption.NOFOLLOW_LINKS).equals(Files.getOwner(realHome))) {
+            throw new IllegalStateException("The directory of the decoy manifest belongs to another user: "
+                    + directory);
+        }
+        var mode = Files.getPosixFilePermissions(directory, LinkOption.NOFOLLOW_LINKS);
+        if (!PosixModes.DIRECTORY.equals(mode)) {
+            throw new IllegalStateException("The directory of the decoy manifest has mode %s, expected %s: %s"
+                    .formatted(PosixModes.octal(mode), PosixModes.octal(PosixModes.DIRECTORY), directory));
+        }
+    }
+}

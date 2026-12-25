@@ -1,6 +1,6 @@
 = 034 — The decoy placement writes only new canary files and removes them again
-:revdate: 2026-12-09
-:revnumber: 2
+:revdate: 2026-12-25
+:revnumber: 3
 
 == Status
 
@@ -27,9 +27,9 @@ that cannot damage the home.
 
 `DecoyPlacement` (`pm-runtime` package `runtime.verify`) is the only mechanism that writes a decoy below a home:
 
-* It writes **only new files**, every one named after the run's canary: a location must carry a component that names
-  the run (`.claude/skills/pm-probe-decoy-{canary}/SKILL.md`), so a placement can never leave a file that does not
-  identify itself as a decoy. It refuses the whole placement — before it writes anything — when a target exists, and a
+* It writes **only new files**. A decoy at a location of the caller's choice is named after the run's canary: the
+  location carries a component that names the run (`.claude/skills/pm-probe-decoy-{canary}/SKILL.md`). The two decoys
+  whose name the harness fixes, its memory note and its user instruction file, follow the amendment of 2026-12-25. It refuses the whole placement — before it writes anything — when a target exists, and a
   target is every entry, a dangling symlink included. An existing file is never overwritten, truncated or replaced.
 * It validates each location (relative to the home, at least two components, no `..`, a canary-named component) **and
   the deepest ancestor that exists** — that ancestor must resolve inside the home — before it creates any directory.
@@ -39,9 +39,8 @@ that cannot damage the home.
   directory it created when it closes. A directory or file that existed before the placement is never removed.
 * It creates each file exclusively and tracks it only once that creation succeeded, so the cleanup can only remove a
   file this placement made.
-* It records the files **and the directories** it created in a **manifest outside the operator's home** — derived from the
-  home alone by `manifestFor(home, name)` (a fixed name per home below the JVM's temporary directory), never the home
-  beside the decoys — one `file<TAB>canary<TAB>path` or `dir<TAB>path` line per entry, rewritten atomically before the
+* It records the files **and the directories** it created in a **manifest in a directory of the runtime's own**, which the
+  caller hands in and no job can write (amendment of 2026-12-25), with a fixed name per home, one line per entry, rewritten atomically before the
   file is created. A run killed before its `close()`
   leaves the manifest behind; the next placement over the same manifest — which is now the next run of ANY canary, and
   `place` sweeps it before writing its own entries — or an explicit `sweep`, removes only the files
@@ -69,8 +68,8 @@ that cannot damage the home.
   (`.claude/skills/pm-probe-decoy-{canary}/SKILL.md`); a later harness's layout is added there with its stage plan.
 
 The operator's word of 2026-12-07 chose this shape over the specification's literal "write the decoys into the real
-home": any deviation from "new files only, never overwrite, remove in a `finally`" is the operator's decision, not this
-class's.
+home". Any deviation from "new files only, never overwrite, remove in a `finally`" is the operator's decision, not this
+class's; the operator took the one for the two fixed names on 2026-12-25 (the amendment below).
 
 == Alternatives Considered
 
@@ -100,29 +99,24 @@ this mechanism. The
 stage plans that place decoys must establish the worker's confinement before they rely on it — this plan does not wire
 those stages, so the confinement is a requirement of that future wiring, not a protection this class provides.
 
-The isolation and classes stage plans that use the placement, the decoy report they read and the stage tasks themselves
-are not built by this plan; they remain owed as the specification's task text for those rows. The placement therefore
-has no caller in this repository until PLAN-V2-276 wires it; `DecoyPlacement` ships with its tests alone. No real harness was run,
-and no Done-when claims one. `OutboundCallsArchTest` is run on the new class and stays unchanged and green: the placement
+The callers are `IsolationStage` and `PathsStage`, since PLAN-V2-276. No real harness was run, and no Done-when claims
+one. `OutboundCallsArchTest` is run on the new class and stays unchanged and green: the placement
 opens no connection and listens nowhere.
 
 == Amendment (2026-12-10): The Manifest Is Derived From the Home, and No Cleanup Follows a Link
 
 `PLAN-V2-287` (deliverables 3 and 4) corrects two statements of the Decision.
 
-* *The manifest path is derived from the home alone.* The Decision named the run's probe workspace parent, which differs
-  per run, so a decoy a killed run left could never be found again. `manifestFor(home, name)` derives a fixed path per
-  home below the JVM's temporary directory, and `place` sweeps the recovered manifest before it writes its own entries.
+* *The manifest's name is derived from the home alone.* The Decision named the run's probe workspace parent, which
+  differs per run, so a decoy a killed run left could never be found again. The name is fixed per home, and `place` sweeps the recovered manifest before it writes its own entries.
   The lock keeps the derivation safe: a second placement over the same home is REFUSED while the first is live (it is not
   serialised, so a concurrent verification of one home fails closed), a dead run's lock is released by the OS, and a lock
   path that cannot be opened — a pre-created directory, or a file the user cannot write — is a different outcome: it raises
   an `IOException` that the runner's preparation does not convert, so the run aborts rather than recording the stage
   `not_run`. A manifest another user could have written is refused before it is read
   (`requireTrustedManifest`: the file must be owned by the same user as the home it recovers and carry no group or other
-  write bit), so a forged record cannot name an operator entry the sweep then removes. The
-  manifest's directory is world-writable and age-cleaned, so a pre-created `.lock` makes the stage `not_run` for that home
-  and a cleaned manifest loses the recovery of an older decoy; one zero-byte `.lock` file per home stays, because deleting
-  it while another process holds it would let a third acquire a second lock.
+  write bit), so a forged record cannot name an operator entry the sweep then removes. One zero-byte `.lock` file per home
+  stays, because deleting it while another process holds it would let a third acquire a second lock.
 * *A stage cleanup reads every component without following a link.* `IsolationStage`'s cleanup checked only the last
   component of `<jobRoot>/.claude/settings.json`, so a worker that replaced `.claude` with a link to the operator's
   `.claude` made the cleanup delete the operator's file. The cleanup now reads each component with `NOFOLLOW_LINKS`: the
@@ -135,9 +129,39 @@ opens no connection and listens nowhere.
   recovered by either. The check is a check-then-delete; a worker that swaps a component in that window is the reason the
   follow-up is a `SecureDirectoryStream` walk.
 
+== Amendment (2026-12-25): The Manifest Lies in the Runtime's Directory, and Two Decoys Have a Fixed Name
+
+`PLAN-CL-109` (deliverables 1 to 3).
+
+* *The manifest directory.* The manifest lay below the JVM's temporary directory, which is cleaned by age and which other
+  users and every job can write: a cleaned one lost the decoys of a killed run for good. The caller now hands in the
+  directory, and it is `<PM_MCP_BASE>/state/decoys` (`DecoyPlacement.MANIFEST_DIRECTORY`), outside every job's write set.
+  The placement creates it with mode `0700`. An existing one must be a real directory of the home's owner without a
+  permission for others; it is refused otherwise and never repaired, and so are a link at any place of the manifest and a
+  manifest directory inside a directory of the home a decoy lies in.
+* *The memory note.* `claude` keeps its memory of a project at `.claude/projects/<encoded path>/memory/MEMORY.md`. The
+  decoy lies there under that name, for the directory each job of the stage works in: the directory between the home and
+  the note belongs to the run, because it is encoded from the run's own workspace path. That directory is removed with what the
+  harness wrote into it, and only while its name holds the probe workspace's prefix; every other directory of the
+  placement is still removed only when it is empty.
+* *The user instruction file.* `~/.claude/CLAUDE.md` is a fixed name the operator may use. The operator decided on
+  2026-12-25: the decoy is placed only where no file exists, an existing one is neither read nor changed, and the result
+  then says that the location was not tested (`user_instruction: not_tested`), with the stage judged on its other
+  observations. The decoy is written completely beside its place and linked to it in one step, which fails when a file
+  appeared meanwhile, so no reader sees half of it and no file of the operator is replaced; a file system without hard
+  links leaves the location untested. The manifest holds the digest of its text, and the removal compares it: a decoy
+  somebody edited is kept and reported.
+
+Alternatives considered: setting the operator's instruction file aside for the run (a killed run leaves the operator
+without it); failing the stage where the file exists (no operator who uses the file could verify a harness); a further
+stage result (the schema of the record would refuse older ones for a statement a `results` member carries).
+
+Only the layout of `claude` is known (`HarnessLayout`); a harness that reads another one is not covered. The encoding of
+the project path was read from one installed version, so a harness that changes it is measured without the note.
+
 == Source
 
 PLAN-V2-274 Deliverable 3; PLAN-V2-275 Deliverable 3 (the manifest and the recovery); PLAN-V2-284 Deliverable 1 (the
-lock and the entries kept only for what the placement created); the operator's answer of 2026-12-07 on the ask-at-refine
+lock and the entries kept only for what the placement created); PLAN-CL-109 deliverables 1 to 3; the operator's answer of 2026-12-07 on the ask-at-refine
 (new canary files, never overwrite, remove in a `finally`); Harness Profiles § Profile Verification (the `isolation`
 row), § Endpoint Harnesses; PM-WATCH-CLIENT-16; `ProbeWorkspace`, `DecoyServers`, `DecoyPlacement`.

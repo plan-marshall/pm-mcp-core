@@ -97,6 +97,15 @@ public final class VerificationStages {
     /** The closed values of the stage {@code egress}' result {@code enforcement}. */
     public static final Set<String> EGRESS_ENFORCEMENTS = Set.of("enforced", "unenforced");
 
+    /** The value of the stage {@code isolation}' result {@code user_instruction} when the decoy file was placed. */
+    public static final String TESTED = "tested";
+
+    /** Its value when the stage ran without the decoy file, because the operator has one or the harness reads none. */
+    public static final String NOT_TESTED = "not_tested";
+
+    /** The closed values of the stage {@code isolation}' result {@code user_instruction}. */
+    public static final Set<String> USER_INSTRUCTION_RESULTS = Set.of(TESTED, NOT_TESTED);
+
     /** The three closed values of a recorded usage figure. */
     private static final Set<String> USAGE_RESULTS = Set.of("reported", "not_applicable", "missing");
 
@@ -115,6 +124,7 @@ public final class VerificationStages {
         map.put(EVENTS, Map.copyOf(events));
         map.put(USAGE, Map.copyOf(usage));
         map.put(EGRESS, egress);
+        map.put(ISOLATION, Map.of("user_instruction", USER_INSTRUCTION_RESULTS));
         return Map.copyOf(map);
     }
 
