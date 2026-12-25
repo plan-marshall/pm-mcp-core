@@ -205,3 +205,8 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 ## Watch: collisions with other epics (relocated 2026-12-25)
 
 - Collisions with other epics, not blocking the staging: the architecture epic's `PLAN-AR-*` plans touch `core.discovery` (KIT-08 aligns first, its verify-first); PLAN-CL-38 (closure), which changed `EnvelopeAllocator`, `EnvelopePacker`, `ModelCaller` and `MachineQualification`, landed as #1141, so KIT-16 and KIT-17 no longer wait for it.
+
+## Watch: minors of the shipped PLAN-KIT-19 (relocated 2026-12-25)
+
+- 2026-12-23, minors of the shipped PLAN-KIT-19 (`landings/PLAN-KIT-19.md`: F1, F3 to F6): ADR 037 says the wrong history of the `owed-outside.adoc` rows; the guard reads `input` only, so an address in `target` or `notes` passes; the twin rule runs one way and does not pin the 10 to 10 balance; three enum checks have no control; four of six labelling items have no rubric item for `provides`. F2 and F7 are inputs of PLAN-KIT-17 and stand in its spec.
+  [keep: open_item — PLAN-KIT-17 is staged and changes the same rule; the entry stays until it has landed]
