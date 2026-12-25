@@ -8126,10 +8126,12 @@ revision materialised from git objects into a scratch directory and the worktree
 `edges_partial` modules and the failed descriptors of each side; enrolled discovery jobs are not run for it, and the
 adapter of the tree read and the feed of the edge port are not implemented here):
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleCrawl.java[ModuleCrawl],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/LinkedFolders.java[LinkedFolders],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleEdgeSource.java[ModuleEdgeSource],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleEdge.java[ModuleEdge]
 
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest]
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery Developer Guide § The Crawl Over Two Trees], link:../pm-core/doc/adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR core-discovery/012]
 

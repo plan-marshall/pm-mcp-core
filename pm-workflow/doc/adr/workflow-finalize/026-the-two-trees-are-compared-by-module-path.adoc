@@ -32,9 +32,18 @@ two build systems answered "no edge" for a module of a third.
 * `WorktreeGitRead.RevisionTree.entriesNotRead()` names the submodules and symbolic links of the tree, and
   `ModuleCrawl` adds the directory of each that is a descriptor. A module only the head holds at or below one is
   listed in `modulesNotComparable` and is neither added nor removed, and no edge of it is stated. The map stays
-  `complete`: the list says what was not compared. Neither crawl follows a link to a directory, so a module behind
-  one is in neither tree, and the worktree side names no unread entry: a directory with a module that the head
-  replaces by a link is a removed module.
+  `complete`: the list says what was not compared. The descriptor walk of neither crawl follows a link to a
+  directory, so a module with a descriptor behind one is in neither tree, and the worktree side names no unread
+  entry: a directory with such a module that the head replaces by a link is a removed module.
+* Amended 2026-12-25 (`PLAN-CL-106`, deliverable 4): the documentation folder and a bundle folder of a marketplace
+  are followed by the scans of the worktree when they are links. `ModuleCrawl` finds the modules either side reaches
+  only through a linked directory after both crawls (`LinkedFolders`) and names them in `TwoTrees.linked()`, with the
+  paths they have in either tree; the delta leaves those paths out and lists each such module once in
+  `modulesNotComparable`. A link the plan adds, removes or replaces by a folder is said the same way. The module of a
+  root `README.adoc`, which stands in only where no documentation folder is seen, is left out with it. Module
+  discovery itself is unchanged. For a bundle whose source lies at or below an unread entry the crawl creates the
+  empty directory in the scratch tree: without it the scan reported the marketplace manifest of the base as failed,
+  and every map of a project with one linked bundle was `partial` with no module compared.
 * The answer of `ModuleEdgeSource` states the build systems it covers (`Edges.buildSystems()`). A module with a build
   system outside them is `edgesPartial`, like a module whose edges only an enrolled discovery job knows.
 
@@ -48,6 +57,10 @@ two build systems answered "no edge" for a module of a third.
    objects, which the read port does not open.
 4. **Treat a module of an uncovered build system as having no edges.** *Rejected*: an edge the source never looked
    for is not an absent edge.
+5. **Follow a linked folder on the base side too.** *Rejected*: the port does not name the target of a link, and a
+   resolver of links over git objects would be a second discovery with rules of its own.
+6. **Let discovery not follow a linked documentation folder.** *Rejected*: a project may keep its documentation
+   behind a link, and every other caller of the crawl needs it.
 
 == Consequences
 
@@ -57,8 +70,8 @@ two build systems answered "no edge" for a module of a third.
   (Change Map, items 1 and 7).
 * The port names an unread entry by its path alone. Two limits follow, both stated in the Module Discovery guide: a
   submodule mounted under the name of a descriptor is taken for a linked descriptor (the one-sided modules of its
-  directory are reported as not comparable), and a documentation or bundle directory that is a link is followed by the
-  scans of the worktree, so its module is reported as added or removed. Both end when the port names the kind of an
+  directory are reported as not comparable), and a whole marketplace behind a link that the head no longer holds
+  leaves no bundle to name. Both end when the port names the kind of an
   entry and the target of a link.
 * The adapter of `treeAt` has to name the submodules and symbolic links, and the feed of the edge port its coverage;
   both are owed to `plan-marshall-mcp`.

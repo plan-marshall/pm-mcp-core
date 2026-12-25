@@ -53,12 +53,15 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * are carried in {@link CrawledTree#entriesNotRead()}, with the directory of each that is a descriptor, because the
  * crawl of the worktree reads the checkout of a submodule and a descriptor through a link and so sees a module there.
  * <p>
+ * The documentation folder ({@code doc}, {@code docs}) and a bundle folder of a marketplace that is a link is followed
+ * by the scans of the worktree to its target, which the base tree does not name. A module that either side reaches
+ * only through such a link is named in {@link TwoTrees#linked()}, so a reader does not compare it; the discovery
+ * itself is the same as for every other caller.
+ * <p>
  * Two known limits follow from the port, whose {@code entriesNotRead()} names a path without its kind and without the
  * target of a link. A submodule mounted under the name of a descriptor is taken for a linked descriptor, so the
- * modules only one side holds in its directory are reported as not comparable although they are. And the
- * documentation directory ({@code doc}, {@code docs}) or a bundle directory of a marketplace that is a link is followed
- * by the scans of the worktree to its target, which the base tree does not name: the module of such a directory is
- * reported as added, or as removed, although only the link is what one side does not read.
+ * modules only one side holds in its directory are reported as not comparable although they are. And a whole
+ * marketplace behind a link of the base that the worktree no longer holds leaves no bundle to name.
  *
  * @since 0.1
  */
@@ -143,7 +146,7 @@ public final class ModuleCrawl {
      *                          Empty for the worktree: its crawl reads the content of a submodule and a descriptor
      *                          through a link from the disk. Its descriptor walk follows no link to a
      *                          directory; the documentation scan and the bundle scan do follow one inside the
-     *                          project, and such a module is the known limit {@link ModuleCrawl} names
+     *                          project, and such a module is in {@link TwoTrees#linked()}
      * @since 0.1
      */
     @Builder
@@ -171,20 +174,53 @@ public final class ModuleCrawl {
     }
 
     /**
-     * Both trees were crawled.
+     * A documentation module or a plugin bundle that one of the two trees reaches only through a linked directory.
      *
-     * @param base the tree at the base revision
-     * @param head the worktree at {@code HEAD}
+     * @param name  the name it is shown with: its id at the head, else the id it has without a link
+     * @param paths the paths of the modules that stand for it in either tree; empty when neither tree shows one, as
+     *              for a link the head no longer holds
      * @since 0.1
      */
-    public record TwoTrees(CrawledTree base, CrawledTree head) implements Outcome {
+    public record LinkedModule(String name, Set<String> paths) {
 
         /**
-         * @throws NullPointerException if a tree is {@code null}
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public LinkedModule {
+            Objects.requireNonNull(name, "name");
+            paths = Set.copyOf(Objects.requireNonNull(paths, "paths"));
+        }
+    }
+
+    /**
+     * Both trees were crawled.
+     *
+     * @param base   the tree at the base revision
+     * @param head   the worktree at {@code HEAD}
+     * @param linked the modules a side reaches only through a linked directory: the trees do not say whether the plan
+     *               changed them
+     * @since 0.1
+     */
+    public record TwoTrees(CrawledTree base, CrawledTree head, List<LinkedModule> linked) implements Outcome {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
          */
         public TwoTrees {
             Objects.requireNonNull(base, "base");
             Objects.requireNonNull(head, "head");
+            linked = List.copyOf(Objects.requireNonNull(linked, "linked"));
+        }
+
+        /**
+         * Two trees without a module behind a linked directory.
+         *
+         * @param base the tree at the base revision
+         * @param head the worktree at {@code HEAD}
+         * @throws NullPointerException if a tree is {@code null}
+         */
+        public TwoTrees(CrawledTree base, CrawledTree head) {
+            this(base, head, List.of());
         }
     }
 
@@ -230,6 +266,7 @@ public final class ModuleCrawl {
         if (treeRead.failed()) {
             return new Unreadable(BASE_SIDE, treeRead.failure());
         }
+        var notRead = entriesNotRead(treeRead.value(), projectPath);
         Path baseRoot;
         try {
             var failure = materialise(treeRead.value(), scratch);
@@ -238,6 +275,7 @@ public final class ModuleCrawl {
             }
             baseRoot = projectPath.isEmpty() ? scratch : scratch.resolve(projectPath);
             Files.createDirectories(baseRoot);
+            LinkedFolders.createUnreadBundles(baseRoot, notRead);
         } catch (IOException | InvalidPathException e) {
             return new Unreadable(BASE_SIDE, "the base tree cannot be written to the scratch directory: " + e);
         }
@@ -249,9 +287,14 @@ public final class ModuleCrawl {
         if (!(head instanceof DiscoveryOutcome.Discovered(var headSnapshot))) {
             return new Unreadable(HEAD_SIDE, "the project root is refused: " + request.projectRoot());
         }
-        return new TwoTrees(
-                tree(baseSnapshot, request.edgeSource(), entriesNotRead(treeRead.value(), projectPath)),
-                tree(headSnapshot, request.edgeSource(), List.of()));
+        var headRoot = request.roots().enrolledRoot().resolve(request.projectRoot());
+        var linked = LinkedFolders.of(
+                LinkedFolders.Side.builder().root(baseRoot).snapshot(baseSnapshot)
+                        .bundles(MarshallPluginScan.sources(baseRoot)).notRead(notRead).build(),
+                LinkedFolders.Side.builder().root(headRoot).snapshot(headSnapshot)
+                        .bundles(MarshallPluginScan.sources(headRoot)).notRead(List.of()).build());
+        return new TwoTrees(tree(baseSnapshot, request.edgeSource(), notRead),
+                tree(headSnapshot, request.edgeSource(), List.of()), linked);
     }
 
     /**

@@ -44,7 +44,8 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * either side is named in {@link #failedDescriptors()} with its diagnostic and is left out of the added and removed
  * modules and edges. A module only one side holds at or below a submodule or a symbolic link that the other side
  * names and does not read is named in {@link #modulesNotComparable()} and is neither added nor removed, and no edge
- * that starts or ends at it is stated. A crawl-level
+ * that starts or ends at it is stated. The same holds for a documentation module or a plugin bundle that either side
+ * reaches only through a linked directory ({@link ModuleCrawl.TwoTrees#linked()}). A crawl-level
  * diagnostic leaves every module out. When the edge source failed on either side no edge is stated as added or
  * removed. Each of these makes the map {@code partial} ({@link #partialCause()}).
  * <p>
@@ -64,7 +65,8 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * @param modulesAdded      the ids of the modules only the head holds, ordered
  * @param modulesRemoved    the ids of the modules only the base holds, ordered
  * @param modulesNotComparable the ids of the modules one side holds at or below a submodule or a symbolic link that
- *                          the other side names and does not read, ordered; none of them is added or removed
+ *                          the other side names and does not read, and of the modules either side reaches only
+ *                          through a linked directory, ordered; none of them is added or removed
  * @param edgesAdded        the edges only the head holds, ordered
  * @param edgesRemoved      the edges only the base holds, ordered
  * @param thirdPartyAdded   the added third-party coordinates that replace none, ordered
@@ -355,18 +357,27 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         var notComparable = notComparablePaths(sides, base.entriesNotRead(), head.entriesNotRead());
         var left = new TreeSet<>(unreliable);
         left.addAll(notComparable);
+        var linkedPaths = new TreeSet<String>();
+        trees.linked().forEach(module -> linkedPaths.addAll(module.paths()));
+        left.addAll(linkedPaths);
+        var notComparableNames = new TreeSet<String>();
+        trees.linked().forEach(module -> notComparableNames.add(module.name()));
+        notComparable.removeAll(linkedPaths);
+        notComparableNames.addAll(sides.ids(notComparable));
         var edgeFailure = edgeFailure(base, head);
         var partial = new TreeSet<>(sides.paths(base.edgesPartial(), sides.base()));
         partial.addAll(sides.paths(head.edgesPartial(), sides.head()));
         var unknownSources = new TreeSet<>(left);
         unknownSources.addAll(partial);
+        // The base shows a linked module at the path of the link: only the module the head holds has a name there.
+        partial.removeIf(path -> linkedPaths.contains(path) && !sides.head().containsKey(path));
         var baseEdges = sides.pathEdges(base.edges(), sides.base());
         var headEdges = sides.pathEdges(head.edges(), sides.head());
         var edgesKnown = edgeFailure.isEmpty();
         return withoutTrees(thirdParty).toBuilder()
                 .modulesAdded(sides.ids(difference(sides.head().keySet(), sides.base().keySet(), left)))
                 .modulesRemoved(sides.ids(difference(sides.base().keySet(), sides.head().keySet(), left)))
-                .modulesNotComparable(sides.ids(notComparable))
+                .modulesNotComparable(List.copyOf(notComparableNames))
                 .edgesAdded(edgesKnown ? sides.edges(edgeDifference(headEdges, baseEdges, left, unknownSources))
                         : List.of())
                 .edgesRemoved(edgesKnown ? sides.edges(edgeDifference(baseEdges, headEdges, left, unknownSources))

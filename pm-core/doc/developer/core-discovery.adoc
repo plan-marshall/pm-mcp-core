@@ -468,6 +468,8 @@ another one is refused with an `IllegalArgumentException` before the port is cal
 the modules whose edges are not all known (`edgesPartial`), the descriptors that failed to parse
 (`failedDescriptors`), the failure of the edge source, when it failed, and the entries the tree read does not follow
 (`entriesNotRead`, project-relative, with the directory of each entry that is a descriptor; the base side only).
+Beside the two trees stands `linked()`: the documentation module and the bundles that either side reaches only through
+a linked directory, each with its name and the paths it has in the trees.
 
 A diagnostic of the snapshot is of one of two kinds (`DiscoveryDiagnostic.Kind`): `NOT_READ` for a descriptor that
 could not be read or parsed, and `NO_MODULE` for a descriptor the module-set rule excludes, such as a `package.json`
@@ -479,9 +481,19 @@ module at or below one of them. The descriptor walk of the worktree follows no l
 descriptor behind one is in neither tree. Two limits remain, because the port names an unread entry by its path alone,
 without its kind and without the target of a link: a submodule mounted under the name of a descriptor (`pom.xml` as a
 gitlink) is taken for a linked descriptor, and the modules only one side holds in its directory are then reported as
-not comparable; and the documentation scan (`doc`, `docs`) and the bundle scan of a marketplace do follow a directory
-link inside the project (`DocumentationScan`, `MarshallPluginScan`), so the module of such a directory, which the base
-tree cannot show, is reported as added or as removed.
+not comparable; and a whole marketplace behind a link of the base that the worktree no longer holds leaves no bundle
+to name.
+
+The documentation scan (`doc`, `docs`) and the bundle scan of a marketplace do follow a directory link inside the
+project (`DocumentationScan`, `MarshallPluginScan`) and name the module by its target, which the base tree cannot show.
+`LinkedFolders` finds those modules after both crawls: a folder the worktree reaches through a link, and one that is an
+unread entry of the base, unless the link still stands in the worktree and leads to no documentation. A real `docs`
+folder that both sides show at that path stays comparable beside a `doc` link to it. For a bundle whose source is at or
+below an unread entry the crawl creates the empty directory in the scratch tree first, because the scan reports a
+missing bundle directory as a failed marketplace manifest. The discovery is the same for every caller
+(link:../../../pm-workflow/doc/adr/workflow-finalize/026-the-two-trees-are-compared-by-module-path.adoc[ADR
+workflow-finalize/026]).
+
 `Unreadable`:: The side (`base_ref` or `head`) and the reason: the tree read failed, a path of the tree or the
 project path of the request is no plain relative path, or a blob could not be read.
 
