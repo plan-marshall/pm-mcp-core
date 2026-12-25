@@ -1,0 +1,44 @@
+= 010: An addition outside the choices is refused, and one without a file is a finding
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+The role `outline` adds concerns and introduced technologies from an `enum` with a reason; it never sets an ecosystem or
+an activity and never removes a derived label. The outline gate records a finding for an introduced technology without
+the module's build file or a file of the technology's globs. The engine sees both kinds of mistake and must not mix
+them: one breaks the submission's schema, the other is a judgement the role can repair.
+
+== Decision
+
+`LabelChoices` is the data of the two ``enum``s: every concern, and the technologies of the module's ecosystems and of
+`general` within the machine's. `AddedLabel` has no value for an ecosystem or an activity and none without a reason.
+An addition outside the choices is refused with an exception, because the submission's schema already excludes it.
+
+An added technology that is neither derived nor a parent of a derived one, and for which no changed file is a build file of the module or
+matches the technology's own globs, is the finding `IntroductionWithoutFile`. The label is kept: the finding stops the
+gate, and a label that disappeared would hide what the role stated. The globs of a parent do not count here, because a
+`*.svelte` file says nothing about `sveltekit` being new.
+
+Additions join a set and are never subtracted from it, so no input can remove a derived label.
+
+== Alternatives considered
+
+* A finding for an addition outside the choices: the gate would report what the schema refuses before.
+* Dropping the label with the finding: the kit shown at the gate would not be the one the role asked for.
+
+== Consequences
+
+* A caller builds the submission's `enum` from `choices(module)` and never from a list of its own.
+
+== Source
+
+PLAN-KIT-13 deliverable 1; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-task[Kits § Plan and Task: Automatic Selection].

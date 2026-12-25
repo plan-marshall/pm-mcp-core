@@ -214,3 +214,4 @@ de.planmarshall.core.store.ChangeAttribution=validated
 de.planmarshall.core.store.QueuedRevision=null
 de.planmarshall.core.store.OwnCall=validated
 de.planmarshall.core.store.TaskSubmit=validated
+de.planmarshall.core.kit.BoundSkill=validated

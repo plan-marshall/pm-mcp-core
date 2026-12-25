@@ -1,0 +1,45 @@
+= 011: A tool passes its server and itself, and a verification gets no item
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+Kits § The Match Rule lets a tool inherit its server's labels and narrow them, and puts an item of `general` without
+another label into every task's kit. Kits § Plan and Task gives a `verification` task the worker-protocol skills only.
+The two sentences meet on a universal item, and the first leaves open what a tool's label does that its server lacks.
+
+== Decision
+
+`TaskKitResolver` selects a tool when its server matches the task and the tool's own labels pass every axis. A tool can
+only take away: a label its server lacks narrows it further and never reaches a task the server does not. A tool with an
+empty label set has its server's labels, and does not count as an unlabelled item. A server is never in a task's kit;
+one without a selected tool leaves no trace in it.
+
+A verification resolves to an empty kit before any match, so a universal item is not in it either.
+
+`BoundSet` refuses two items of one id or one `provides`, and `BoundServer` two tools of one upstream name: the levels
+decide those when they change, and a selection must not choose. The rule of the upstream name moved from the intake of
+`pm-runtime` to `UpstreamToolName` in this package, so that the intake's collision check and the kit use one mapping.
+
+== Alternatives considered
+
+* A tool's labels replacing the server's: a tool could reach tasks the operator did not enable the server for.
+* Matching the verification with no activity: every item without an activity label, such as `java-core`, would match.
+* A second copy of the name mapping: the two could diverge, and a kit would name a tool the gateway does not offer.
+
+== Consequences
+
+* A caller asks for the kit of a verification like for any other task and gets an empty one.
+* The digest of a server covers its tool list; the narrowed tools a plan uses are named beside it in `PlanKit`.
+
+== Source
+
+PLAN-KIT-13 deliverable 2; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-task[Kits § Plan and Task: Automatic Selection].

@@ -297,7 +297,7 @@ through the link. A Markdown link must name a file of the skill, also with a lea
 (`link_outside_skill`). The
 port `SkillRules` adds the rule checker's findings with their refused lines, and reads the skill's declared purpose and
 the labels of its frontmatter. For a server, each tool's name is held against the tool name pattern and the upstream name
-`pm_up_<server_id>_<tool>` against its 64 characters, the description against `ToolBounds` and the validator, and the
+`pm_up_<server_id>_<tool>` (`UpstreamToolName` of `pm-core`) against its 64 characters, the description against `ToolBounds` and the validator, and the
 schema against `ToolBounds`; two tools that map to one upstream name are `tool_name_collision`.
 
 The `KitLevelOneReport` names each finding with its file or tool, its reason (`bounds_exceeded`, `file_unreadable`,

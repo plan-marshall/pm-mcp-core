@@ -1,0 +1,43 @@
+= 013: Every label carries its source, and a match its trace
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+`kit explain --task` shows per item which label matched and, for a technology, the evidence of the module record, so that
+a wrongly detected technology leads to the coordinate or file that caused it. The label that matched is often not the
+detected one: `svelte` matches as the parent of `sveltekit`, and `ui` as a concern `svelte` implies.
+
+== Decision
+
+`SourcedLabel` pairs a label with one `LabelSource`, a closed set: the module record, the detection with its
+`TechnologyEvidence`, a changed file, an implying technology, a child technology, the reason of the role `outline`, the
+task's activity, and the ecosystem `general`. A label with two sources is two values. `DeliverableLabels` keeps them
+all, as the outline record does.
+
+A `LabelMatch` names one label an item and the task share, with its trace: the sources of the label, followed by those
+of every technology a source names, until the evidence, a file or a reason is reached. A tool is explained by its own
+label on an axis it narrows and by its server's on every other; the ecosystem
+`general` narrows nothing, so the server's ecosystem is named there. An axis the item names no label of has no match.
+
+== Alternatives considered
+
+* Recording the matched label alone: the reader would have to repeat the closure to find the cause.
+* Computing the explanation later from the stored kit: the module record can have changed by then.
+
+== Consequences
+
+* The explanation is computed with the kit, and the caller stores both together.
+* An explanation is for the operator; nothing in the selection reads it.
+
+== Source
+
+PLAN-KIT-13 deliverable 4; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-task[Kits § Plan and Task: Automatic Selection].

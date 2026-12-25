@@ -137,7 +137,7 @@ class TaskLabelsTest {
                         Set.of("java"), Set.of("quarkus", "junit"), Set.of(), Set.of("review"),
                         Set.of("java-core", "java-security")),
                 Arguments.of("implementation in service that also changes README.md",
-                        Set.of("java", "docs"), Set.of("quarkus", "markdown"), Set.of(), Set.of("implementation"),
+                        Set.of("java", "docs"), Set.of("quarkus", "junit", "markdown"), Set.of(), Set.of("implementation"),
                         Set.of("java-core", "java-security", "markdown-standards")),
                 Arguments.of("user guide in doc",
                         Set.of("docs"), Set.of("asciidoc"), Set.of(), Set.of("documentation"),
