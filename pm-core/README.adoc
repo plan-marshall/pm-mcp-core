@@ -16,24 +16,27 @@ sentence of its `package-info.java`.
 * `build`: the build output parsers, the evaluation of a gate, and the compiled artifact pattern table.
 * `buildsystem`: the build-system records of the build-system catalogue and their validators, registries and shipped catalogue.
 * `catalogue`: the one catalogue mechanism: the levels, the shallow merge, the switch-off, the retired keys, the member provenance, the owner classes, the sealed-level-file sidecar and the digest.
-* `config`: the configuration: its split into team, local and machine files, the derived facts, and the keys of job budgets and retention.
+* `config`: the configuration: its split into team, local and machine files, the derived facts, the keys of job budgets and retention, the consent store, the model catalogue and the role assignments.
 * `discovery`: the discovery of the modules of a project and of their facts.
 * `domain`: the domain extensions: the four axes of a domain and the descriptors that declare them.
 * `domain.documentation`: the compiled documentation domain verbs: the AsciiDoc link checker, the house-rule
   formatter and the enrolled `asciidoctor` invocation and diagnostics parser.
 * `findings`: the provider-neutral findings contract, implemented by the provider modules.
 * `id`: the identifier types and their validation.
-* `kit`: the kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule, the layer order, the `provides` check, the technology detection, the labels of a deliverable, and the kit of a task with its bound and explanation.
+* `kit`: the kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule, the layer order, the `provides` check, the technology detection with its evidence, the file attribution, the detected kit of a project, the labels of a deliverable, and the kit of a task with its bound and explanation.
 * `log`: the log messages of the module, `CoreLogMessages` with the prefix `PM_CORE`; the one holder of another module that a module may log through.
 * `profile`: the client profiles: the loader of the profile documents of `pm-api`, their validation, the placeholders and the vocabulary translation.
+* `profile.stage`: the evaluators of the stages of the profile verification.
 * `queue`: the task queue store of a project below `projects/<project_id>/queue/` and of the machine below `machine/queue/`, with the generation fence and the activity journal of a task.
 * `recipe`: the recipes and the extension points a domain contributes to.
 * `role`: the role sets: the schema of a role artifact, the shipped, machine and project sets with their override and validation against the client profiles, and the qualification records.
 * `role.corpus`: the model verification corpus as a shipped module reads it: the format of a corpus item and its codec, and the validation of the corpus's own items.
+* `role.qualification`: the qualification records of the role sets and whether they qualify a role's configuration.
 * `service`: the service interfaces the foundation declares and `pm-runtime` implements: the job runner, the secret source and plan locking.
 * `spi`: the primitive SPI and the engine ports: the interface every deterministic server operation implements, and the interfaces through which the workflow engine causes and observes what lies outside the status store.
 * `spi.validation`: the content validators: the checks a text passes before the server stores it.
 * `store`: the JSON and JSONL state stores: how a store is read, written, recovered and verified, the store layout of workspace, project and machine, and the global lock order.
+* `text`: the one code of the hidden-character table of the ingestion validator: detect with positions, and remove.
 * `toon`: the deterministic, reflection-free TOON encoder of PM-MCP.
 
 == Build and Test
@@ -51,11 +54,9 @@ projects below `src/guard-controls`. The commands for the whole repository are i
 The test scope is published as the `pm-core:tests` test JAR (the `tests` classifier, built by `verify` and deployed
 with the `SNAPSHOT`). It holds the package `de.planmarshall.core.testing.generators` with one
 `TypedGenerator<T>` per foundation type that another module builds by hand (`ProjectEnrolment`, `EndpointProfile`,
-`LeaseRecord`, `RoleSkill`) and the `CoreGenerators` factory that registers them, the package
-`de.planmarshall.core.testing.assertions` with the assertion-message scanner (`AssertionMessages`, ADR 012 as amended
-by PLAN-V2-103) that a module's thin guard reads its own test tree through, the package
-`de.planmarshall.core.testing.routing` with the shared routing helper `Routing` of the HTTP tests (ADR 017 as amended
-by PLAN-V2-204), and beside them the class
+`LeaseRecord` and `RoleSkill` among them) and the `CoreGenerators` factory that registers them, the package
+`de.planmarshall.core.testing.assertions` with the assertion-message scanner (`AssertionMessages`, ADR 012) that a module's thin guard reads its own test tree through, the package
+`de.planmarshall.core.testing.routing` with the shared routing helper `Routing` of the HTTP tests (ADR 017), and beside them the class
 `de.planmarshall.core.SchemaResource`, the loader of the schema files. The `test-jar` goal includes only these four,
 so the tests and fixtures of `pm-core` itself are not published. `pm-workflow`, `pm-runtime` and
 every provider module may consume it as a test-scope dependency of type `test-jar`; its version comes from the root
@@ -72,7 +73,7 @@ absolute and without a leading slash (for example `de/planmarshall/core/role/cor
 resource, a file that is not JSON or not a JSON object fails the test, it is never skipped. The decision is
 link:../doc/adr/016-schemas-are-files-of-the-implementing-module.adoc[ADR 016].
 
-No test reads the specification of this repository any more: the schema parity tests load their schema files from
+No test reads the specification of this repository: the schema parity tests load their schema files from
 the class path. The corpus is validated in the module `pm-corpus`, which holds it as resources.
 
 == Developer Documentation
@@ -84,12 +85,14 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
 * link:doc/developer/core-catalogue.adoc[The One Catalogue Mechanism (`core.catalogue`)]
 * link:doc/developer/core-config.adoc[Consents, Model Catalogue and Role Assignments (`core.config`)]
 * link:doc/developer/core-discovery.adoc[Module Discovery (`core.discovery`)]
+* link:doc/developer/core-domain.adoc[Domain Descriptors, the Four Axes and the Documentation Verbs (`core.domain`)]
 * link:doc/developer/core-findings.adoc[Findings (`core.findings`)]
 * link:doc/developer/core-id.adoc[Identifier Types (`core.id`)]
 * link:doc/developer/core-kit.adoc[The Kit Selection Engine (`core.kit`)]
 * link:doc/developer/core-log.adoc[Log Messages (`core.log`)]
 * link:doc/developer/core-profile.adoc[Harness Profiles (`core.profile`)]
 * link:doc/developer/core-queue.adoc[Task Queue (`core.queue`)]
+* link:doc/developer/core-recipe.adoc[Recipes (`core.recipe`)]
 * link:doc/developer/core-role.adoc[Role Artifacts, Role Sets and the Effective Configuration (`core.role`)]
 * link:doc/developer/core-role-corpus.adoc[The Verification Corpus (`core.role.corpus`)]
 * link:doc/developer/core-service.adoc[Service Interfaces (`core.service`)]
@@ -114,6 +117,8 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
   current value.
 * link:doc/adr/core-discovery/[`doc/adr/core-discovery/`]: the live crawl and its descriptor hash, the strict TOML subset
   reader, the malformed descriptor as a diagnostic, the snapshot shape, and the kit facts of the module record.
+* link:doc/adr/core-domain/[`doc/adr/core-domain/`]: the module record's build systems, the fail-closed validation of a
+  descriptor, the four axes over it, the edge derivation, the detector's input and the documentation verbs.
 * link:doc/adr/core-findings/[`doc/adr/core-findings/`]: the findings contract.
 * link:doc/adr/core-id/[`doc/adr/core-id/`]: the identifier types; ADR 001 the one definition of the short-name grammar
   and its source-scan guard.
@@ -141,10 +146,12 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
   margin;
   link:doc/adr/core-profile/016-the-long-context-thresholds-sit-beside-the-harness-profile.adoc[ADR 016] the long-context
   thresholds sit beside `HarnessProfile`.
-* link:doc/adr/core-queue/[`doc/adr/core-queue/`]: the task queue; ADRs 001 and 003 are superseded, ADR 002 stands, ADRs 004 to 008 and 010 record the generation fence, the record's combinations at the write boundary, the journal's sibling lock, the projected events mapping, the journal's masking and the refused destination.
+* link:doc/adr/core-queue/[`doc/adr/core-queue/`]: the task queue; ADRs 001 and 003 are superseded; the others record the shared codec helpers, the generation fence, the record's combinations at the write boundary, the journal's sibling lock, its projected events mapping, its masking and its server entries, the signal set, the runtime source of an observed file change, the delivered-answer record and the optional call id.
+* link:doc/adr/core-recipe/[`doc/adr/core-recipe/`]: the recipe descriptor as a closed record and the registry's three
+  fail-closed sources.
 * link:doc/adr/core-role/[`doc/adr/core-role/`]: the role sets, the digests of the effective configuration, the
   qualification and grading records and where the grading adapter lives.
-* link:doc/adr/core-role-corpus/[`doc/adr/core-role-corpus/`]: the corpus formats, the corpus validator and the Python meaning of its patterns; numbers 002, 003 and 006 moved with the import to the repository `pm-mcp-verification`.
+* link:doc/adr/core-role-corpus/[`doc/adr/core-role-corpus/`]: the corpus formats, the corpus validator and the Python meaning of its patterns; numbers 002, 003 and 006 are those of the import, in the repository `pm-mcp-verification`.
 * link:doc/adr/core-service/[`doc/adr/core-service/`]: the service interfaces:
   link:doc/adr/core-service/001-job-runner-service-interface-beside-the-engine-port.adoc[ADR 001] the job runner beside
   the engine port.
@@ -154,5 +161,6 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
   and the verbatim `worker` and `gate_facts`, and
   link:doc/adr/core-store/031-job-record-locks-of-machine-queue-and-onboarding-entry.adoc[ADR 031] the locks of the
   machine queue and of an onboarding entry.
+* link:doc/adr/core-text/[`doc/adr/core-text/`]: the hidden-character check of the ledger's text.
 
 The index of all ADRs of the repository is link:../doc/adr/README.adoc[`doc/adr/README.adoc`].

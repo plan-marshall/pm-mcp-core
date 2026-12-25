@@ -7,7 +7,7 @@ https://github.com/plan-marshall/plan-marshall-documentation/blob/main/doc/speci
 
 == Package
 
-The line is the first sentence of the package's `package-info.java`.
+The line is a summary of the package's purpose, drawn from the first sentence of its `package-info.java`.
 
 * `de.planmarshall.provider.github`: the native GitHub client and the `gh` CLI command vectors of PM-MCP, GitHub App authentication, fixed GraphQL documents for review threads and the merge queue, and REST calls, all over the shared HTTP base of `pm-provider-http`.
 
@@ -28,9 +28,9 @@ The commands for the whole repository are in `CLAUDE.md`.
 
 == Test artifact
 
-The module consumes `pm-provider-http:tests` as a test-scope dependency of type `test-jar`: the endpoint of the mock
-web server in `GitHubClientTest` comes from the `Endpoint` generator of the shared HTTP base. The module publishes no
-generator artifact of its own.
+The module publishes no generator artifact of its own. It consumes `pm-provider-http:tests` (the endpoint of the mock
+web server), `pm-provider-ci:tests` (the pull-request fixture and observation rows) and `pm-core:tests` (the routing
+helper and the assertion-message scanner).
 
 == Developer Documentation and ADRs
 

@@ -91,34 +91,25 @@ class KitSpecificationTest {
     }
 
     @Test
-    @DisplayName("the package index row names PLAN-KIT-12 and is no longer wholly done")
-    void packageIndexRowNamesPlanKit12() throws Exception {
+    @DisplayName("the package index keeps the selection data open and carries the levels engine")
+    void packageIndexKeepsTheSelectionDataOpen() throws Exception {
         var index = read("plans/README.adoc");
         var row = between(index, "|`kit-selection-data`", "\n\n");
 
         assertAll("the package index row",
                 () -> assertFalse(row.contains("`done`"),
-                        "The kit-selection-data row no longer reads as done"),
-                () -> assertTrue(row.contains("PLAN-KIT-12"),
-                        "The row names PLAN-KIT-12 as the owner of deliverable 3"),
-                () -> assertTrue(row.contains("kit-levels-engine"),
-                        "The row names the kit-levels-engine row"),
+                        "The kit-selection-data row does not read as done"),
                 () -> assertTrue(index.contains("|`kit-levels-engine`"),
                         "The index carries the kit-levels-engine row"));
     }
 
     @Test
-    @DisplayName("the owed-outside register carries the cross-repository cells and the assembly row")
-    void owedOutsideRecordsTheCrossRepositoryCells() throws Exception {
+    @DisplayName("the owed-outside register carries the assembly row of the shipped plain-name rule")
+    void owedOutsideRecordsTheAssemblyRow() throws Exception {
         var owed = read("plans/owed-outside.adoc");
 
-        assertAll("the owed-outside register",
-                () -> assertTrue(owed.contains("shipped_name_not_an_id"),
-                        "The register names the new shipped plain-name rule"),
-                () -> assertTrue(owed.contains("cross-repository specification cells"),
-                        "The register carries the cross-repository cells"),
-                () -> assertTrue(owed.contains("PLAN-KIT-06 deliverable 1"),
-                        "The register row names the plan deliverable"));
+        assertTrue(owed.contains("shipped_name_not_an_id"),
+                "The register names the shipped plain-name rule");
     }
 
     @Test

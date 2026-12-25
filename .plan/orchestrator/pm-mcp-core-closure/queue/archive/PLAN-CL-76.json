@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-76",
+  "slug": "chat-subjects-and-transcripts",
+  "workstream": "WS-12",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "cl-76-chat-subjects-and-transcripts",
+  "pr": "#1224",
+  "landing": "landings/PLAN-CL-76.md",
+  "seq": 76
+}

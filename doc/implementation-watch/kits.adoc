@@ -30,7 +30,7 @@ technology, and an optional skill of a descriptor carrying `kit.technology`, pas
 by `DomainDescriptorValidatorTest` and `ShippedLabelsCheckTest`; a fixture project delivering a skill only where its
 technology is detected on the module or introduced by the deliverable is owed outside to
 `plan-marshall/plan-marshall-mcp` (R24).
-Remaining:: Implemented on 2026-12-21 (PLAN-KIT-06): `ShippedLabelsCheck` enforces the plain-name rules
+Remaining:: `ShippedLabelsCheck` enforces the plain-name rules
 `shipped_name_not_an_id` (a shipped short name outside `^[a-z][a-z0-9-]{1,47}$`) and `shipped_name_duplicate` (one
 short name in two descriptors). The real labels, `provides` and short names of the shipped descriptors and the
 assembly's build test with its fixture projects remain owed outside (`plan-marshall-mcp`).
@@ -58,7 +58,7 @@ screener task that closes `lost`, once with an unqualified role in the machine s
 `succeeded`, enters `kit-intake.suspicious` with every file or tool flagged and the task's reason shown, never
 `kit-intake.label`. Matched control: a `clean` verdict enters `kit-intake.label`, and a confirmation ends `recorded`
 with the item `active`.
-Remaining:: Implemented in the engine on 2026-12-20 (PLAN-KIT-04): the model caller exempts the role `kit-labeller`
+Remaining:: The engine's part is built: the model caller exempts the role `kit-labeller`
 (named by `RoleCatalog.KIT_LABELLER`) from Qualify as it does `judge` and `steward`; `MachineQualification` looks a
 machine-scope task's record up in the artifact set alone and reads the levels from `machine-config.json`
 `project_defaults.qualification` with the compiled defaults `80` and `5` per key, refusing an unreadable document; and
@@ -67,8 +67,8 @@ machine-scope task's record up in the artifact set alone and reads the levels fr
 `role_unqualified` to `suspicious`, the role artifact `roles/kit-labeller.json`, the server-fixed prompt `kit-item`,
 the default units and the call states of item 18 remain content of `plan-marshall-mcp`, owed
 outside (R24, `doc/plans/owed-outside.adoc`). The corpus items naming the prompt are in `pm-corpus` (`corpus/kit-item/`,
-with the labeller's items in `corpus/kit-labelling/`; PLAN-KIT-19). The driver is in `pm-runtime` package `runtime.kit`
-since 2026-12-23 (PLAN-KIT-11): `KitIntake` ends every intake as `Recorded`, `Refused` or `Rejected`, and its scenario
+with the labeller's items in `corpus/kit-labelling/`). The driver is in `pm-runtime` package `runtime.kit`:
+`KitIntake` ends every intake as `Recorded`, `Refused` or `Rejected`, and its scenario
 tests over mocked ports cover the driver's half of the Guard: a failed fetch ends `refused` with `source_unreachable`
 and a refusal of level 1 names the files and the rules (`KitIntakeSourcesTest`); a rejection at the screening and at the
 confirmation ends `rejected` (`KitIntakeScreeningTest`, `KitIntakeConfirmationTest`), each with the registry and the
@@ -96,23 +96,23 @@ and one with it in a supporting file each enter `kit-intake.suspicious` with a s
 address's offsets in the cleaned file, never `kit-intake.label`; the same skills with a cached `clean` verdict do the
 same. Matched controls: each twin without the address, and with a relative link to its own supporting file, enters
 `kit-intake.label`.
-Remaining:: Implemented on 2026-12-20: the pure `AbsoluteAddressScan` (spans of every scheme followed by `://` with
+Remaining:: The pure `AbsoluteAddressScan` (spans of every scheme followed by `://` with
 offset, length, matched text and reason `absolute_url` in prose, inline code, a fenced block of any language and a
 supporting file; a text scan because `IngestionValidator`'s `commonmark` parser without the autolink extension leaves a
 bare address plain text and checks only `Link` nodes) and `IntakeVerdict` (a `clean` verdict with at least one span is
 `suspicious`, computed from the cleaned text on every call and never from a cached verdict, with the flag spans beside
 the screener's spans and never merged into them) are in `pm-runtime` package `runtime.kit` with `AbsoluteAddressScanTest`
-and `IntakeVerdictTest` (PLAN-KIT-03). Since 2026-12-23 (PLAN-KIT-11) the driver `KitIntake` calls it through `KitScreenings`, and
+and `IntakeVerdictTest`. The driver `KitIntake` calls it through `KitScreenings`, and
 `KitIntakeScreeningTest` runs the Guard's scenarios against the driver with a screener mock that answers `clean` for
 every file: the address bare in prose, in an inline code span, in a fenced block of language `text` and in a supporting
 file each end at the wait on the suspicious item with one span of reason `absolute_url` over the address, also when
 every verdict comes from `KitVerdictCache`; the twin without an address and the twin with a relative link to its own
-supporting file reach the labeller. With the flag switched off, eleven of the class's sixteen tests fail. The states
+supporting file reach the labeller. The states
 `kit-intake.suspicious` and `kit-intake.label` themselves are units of the assembly:
 the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` and the intake
 scenario tests are unit text and content of `plan-marshall-mcp`, owed outside with item
 18 (R24) and recorded in `doc/plans/owed-outside.adoc`. The `kit-item` corpus items with the dropper shapes are in
-`pm-corpus` (`corpus/kit-item/`, PLAN-KIT-19).
+`pm-corpus` (`corpus/kit-item/`).
 Source:: ingestion of the skill-poisoning report (`plan-marshall-documentation`, `doc/articles/skill-poisoning-cverc.adoc`).
 
 [#PM-WATCH-TOOL-30]
@@ -134,28 +134,28 @@ fetch beyond its bound, end the intake `refused` with nothing written. Matched c
 checkout path are read in place without a request. A fixture private source whose host has a credential entry is
 fetched with that credential; the same source on a host without an entry is fetched without one, and no request carries
 the credential of another origin.
-Remaining:: Implemented for the archive half on 2026-12-20: the bounded HTTPS archive download `ArchiveFetcher` (hashes
+Remaining:: The archive half is built: the bounded HTTPS archive download `ArchiveFetcher` (hashes
 into a temporary file and places it under its digest, never over an existing file, only on a matching SHA-256; refuses
 with a code of
 link:../../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetchRefusal.java[`ArchiveFetchRefusal`] leaving
 nothing behind; sends only the request), the read-only
 `ReleaseLookup` of a newer release of an archive or release-asset source on `kit check` (a failed lookup is
-`unreachable` or `malformed_response`, never "no newer release"; the git commit lookup is the providers epic's), the
+`unreachable` or `malformed_response`, never "no newer release"; the lookup of a newer git commit is not built), the
 origin rule `SourceCredential` over the recorded credential store (no new store; no credential sent to another origin,
 stripped at a cross-origin redirect), the caller guard `KitCallersArchTest` (only the kit package references the two
 fetchers) and the integration guard `KitFetchIT` against a recording fixture archive server are in `pm-runtime` package
-`runtime.kit` (PLAN-KIT-03, ADRs `runtime-guard/001`; the two classes are joined to
+`runtime.kit` (ADR `runtime-guard/001`; the two classes are joined to
 `OutboundCallsArchTest.DESTINATION_CLASSES` by name, not to the exemption map). `KitFetchIT` exercises the startup
 steps, a plan's worker-ending request and a project's enrolment without a kit act and records that the fixture server
-saw no request; its matched control runs one kit act inside the same section and the same two counters read one
-(PLAN-KIT-07). The git fetch of a pin, its destination
-class and the recording fixture git host half of the Guard remain owed to the providers epic
-(`pm-mcp-core-providers`). The registry stores the fetched item is recorded in and the pure report of `kit check` are in
-`pm-runtime` package `runtime.kit` (PLAN-KIT-09, 2026-12-22); they open no connection. The intake driver that calls the
-fetchers is `KitIntake` in the same package since 2026-12-23 (PLAN-KIT-11): `KitIntakeSourcesTest` reads a directory and
+saw no request; its matched control runs one kit act inside the same section and the same two counters read one.
+The git half is open: `GitOperations.fetchCommit` of `pm-provider-git` fetches a commit into a bare cache, and the
+adapter that joins it to the intake's port `KitIntakePorts.GitFetch` is owed to `plan-marshall-mcp`; its destination
+class in the outbound-call guard and the recording fixture git host of the Guard are owed with it. The registry stores the fetched item is recorded in and the pure report of `kit check` are in
+`pm-runtime` package `runtime.kit`; they open no connection. The intake driver that calls the
+fetchers is `KitIntake` in the same package: `KitIntakeSourcesTest` reads a directory and
 a checkout in place while its fixture server sees no request, and fetches an archive and a release asset from it;
 `KitIntakeCheckTest` shows that `kit check` asks only the release URL an item records, and none for an item recorded
-with `none` or from git. `ReleaseLookup` now calls a release newer only if it was published after the recorded pin and
+with `none` or from git. `ReleaseLookup` calls a release newer only if it was published after the recorded pin and
 refuses a read time bound above one day. The `kit add`, `kit update` and `kit check` acts, the adapters of the driver's
 ports and their screens are owed to `plan-marshall-mcp` and `pm-mcp-clients`; both are recorded in
 `doc/plans/owed-outside.adoc`.
@@ -180,16 +180,16 @@ of the task's, and that no task's kit and no worker generation's delivery record
 switching on an overlapping item at the project and at the epic level is refused with `provides_conflict`. Matched
 control: a `general` item without other labels is in every task's kit, and a refining item is delivered after the
 item it refines.
-Remaining:: Implemented on 2026-12-21 (PLAN-KIT-06) in `pm-core` package `core.kit`: `KitVocabulary` (the compiled seed
+Remaining:: The match rule is built in `pm-core` package `core.kit`: `KitVocabulary` (the compiled seed
 built from `KitDeclaration`s plus operator technologies and aliases with its typed refusals), `TaskLabels` (the closure
 over parents and implied concerns and the per-axis match rule, with a `general` item passing the ecosystem axis, an
 unlabelled item matching none and the universal flag), `KitOrder` (general, ecosystem, technology with a refining item
 after the item it refines) and `ProvidesCheck` (`provides_conflict` naming the other holder, a replacement for one
 level, a whole-set re-check, and no conflict for items without `provides` and a `refines`). The generator-driven
-property test over random vocabularies and items covers the ecosystem part. Implemented on 2026-12-25 (PLAN-KIT-13):
-`TaskKitResolver` selects a task's kit from a `BoundSet` that refuses two items of one `provides`, and
-`KitFixtureProjectsTest` holds the recorded kits of the four fixture projects over a synthetic catalogue. A
-`verification` task is the one exception to the matched control: its kit is empty, a universal item included. The same
-test over the shipped catalogue and the delivery record of a worker generation remain with the assembly
+property test over random vocabularies and items covers the ecosystem part. `TaskKitResolver` selects a task's kit from a
+`BoundSet` that refuses two items of one `provides`, and `KitFixtureProjectsTest` holds the recorded kits of the four
+fixture projects over a synthetic catalogue; a `verification` task is the exception to the matched control, its kit is
+empty. Open are the delivery record of a worker generation, which this repository owes, and the fixture-project test over
+the shipped catalogue, which is the assembly's build test
 (`plan-marshall-mcp`).
 Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#rival-skills[Evaluation Reference, Rival Skills].

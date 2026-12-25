@@ -12,12 +12,12 @@ The modules of this repository are listed only in the link:../../../plan-marshal
 
 The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` row names its reason. Dependencies are named by package id, a package of another repository as `<repository>` / `<id>`. The work packages of the other repositories: link:../../../pm-mcp-clients/doc/plans/README.adoc[`pm-mcp-clients`] and link:../../../plan-marshall-mcp/doc/plans/README.adoc[`plan-marshall-mcp`].
 
-The register of everything this repository owes to, or waits for from, another repository, the operator or a package without a plan is link:owed-outside.adoc[`owed-outside`]. Every plan may append its own lines to it and changes no other (R08).
+The register of everything this repository owes to, or waits for from, another repository, the operator or a package without a plan is link:owed-outside.adoc[`owed-outside`].
 
 [cols="3,4,1,3,2",options="header"]
 |===
 |Package |Deliverable |Status |Depends on |Serves
-|link:catalogues.adoc[`catalogues`]
+|`catalogues`
 |Catalogues as data: the one mechanism in `core.catalogue`, the review-bot records and their reader, the provider records, the profile index and the `upstream_mcp` removal; the served `catalogues[]` and operator acts are owed outside
 |`done`
 |nothing
@@ -41,65 +41,65 @@ outside to `plan-marshall-mcp`
 integration guard `UpstreamServerIT`; the assembly wiring is owed outside to `plan-marshall-mcp`
 |`done`
 |`server-template-catalogue`
-|Milestone 6
+|Milestone 13
 |`kit-fetches`
 |The kit's fetches on the closed outbound list: `ArchiveFetcher`, `ArchiveFetchRefusal`, `ReleaseLookup` and
 `SourceCredential` in `pm-runtime` (`runtime.kit`) with the caller guard `KitCallersArchTest` and the integration guard
-`KitFetchIT`, and the absolute-address scan `AbsoluteAddressScan` with `IntakeVerdict`; the intake driver and kit acts
-are owed outside to `plan-marshall-mcp`, the git fetch is unowned
+`KitFetchIT`, and the absolute-address scan `AbsoluteAddressScan` with `IntakeVerdict`; the kit acts and the
+adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `plan-marshall-mcp`
 |`done`
 |nothing
-|Milestone 6
+|Milestone 13
 |`z3-deferred-code-removal`
-|The code of the deferred mechanisms removed (capability specs and EARS, interfaces and key links, the protocol `system_one` and the judgment vote, the qualification and decision members beyond the baseline, the navigation figures; link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36] to link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-41[L-41]), and stale class documentation corrected
+|The code without the deferred mechanisms: no capability specs and EARS, interfaces and key links, no protocol `system_one` and judgment vote, no qualification and decision members beyond the baseline, no navigation figures (link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36] to link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-41[L-41])
 |`done`
 |
 |
 
 |`corpus-import-out-of-the-release`
-|No shipped module imports or fetches a public dataset of the verification corpus: the import and its three fetch implementations move to the local verification, then to the repository `pm-mcp-verification`, which holds the public sets too, and the module `pm-corpus` holds the corpus's own items; the corpus destinations leave the outbound-call guard, and the qualification record loses `missed_sources`
+|No shipped module imports or fetches a public dataset of the verification corpus: the import, its fetch implementations and the public sets are in the repository `pm-mcp-verification`, the module `pm-corpus` holds the corpus's own items, and the outbound-call guard names no corpus destination
 |`done`
 |nothing
-|Milestone 4 (correction of code already built)
+|Milestone 4
 
 |`harness-names-in-code`
-|The harness named harness in the engine's refusal messages, Javadoc and tests; no stored or wire name changes (the harness detection and the wire names are renamed in `pm-mcp-clients` and `plan-marshall-mcp`)
+|The word _harness_ for the program that runs a model, in the engine's refusal messages, Javadoc and tests; no stored or wire name changes with it
 |`done`
 |nothing
-|Milestone 4 (rename of code already built)
+|Milestone 4
 
 |`decision-log-renames`
-|The amendment sources take the one enum of decider kinds; a record with an old name or value is refused, not read (the intent record's `choices[]` and decider `role` were delivered by #427; the decision log, the decider kinds and the amendment source are delivered by PLAN-CL-32; Task 3's names `integrity_hold` and `integrity_held` are built by PLAN-CL-17 and PLAN-CL-14 deliverable 5)
+|One enum of decider kinds for the intent record, the decision log and the amendment sources, and the names `integrity_hold` and `integrity_held`; a record with another name or value is refused, not read
 |`done`
 |nothing
-|Milestone 8 (rename of code already built: the intent record)
+|Milestone 8
 
 |link:job-confinement-and-environment.adoc[`job-confinement-and-environment`]
-|Job confinement and job environment in the daemon: the write and read sets with the narrower worker write set, and Build Egress and Build Read Set
+|Job confinement and job environment in the daemon: the write and read sets, the narrower worker write set, the job environment, the socket list, the worker and build egress proxies and the build read set. Open: the withheld files on the launch vector and the enforced egress of the job record, which wait on the launcher
 |`blocked` — recipient `pm-mcp-clients` / `exec-hardening`
-|`pm-mcp-clients` / `exec-read-denied-paths`; `pm-mcp-clients` / `exec-listed-read-set`; `pm-mcp-clients` / `exec-socket-list`; `pm-mcp-clients` / `exec-hardening`
+|`pm-mcp-clients` / `exec-socket-list`; `pm-mcp-clients` / `exec-hardening`
 |Milestone 4; Milestone 6 (Build Egress and Build Read Set)
 
 |`worker-activity`
-|What a worker does: the activity of a task mapped per harness, the activity journal, the off-track signals and their actions (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]). Built, task by task: (1) the activity kinds and the mapping `headless.events`, read while the worker runs — `ActivityEventMapping` (`pm-core`), `ActivityEventMapper` (`pm-runtime`), tests `ActivityEventMappingTest`, `ActivityEventMapperTest`; (2) the activity journal — `ActivityJournal` with `ActivityEntryCodec` (`pm-core`), tests `ActivityJournalTest`, `ActivityJournalMaskingTest`, `ActivityEntryTest`, `ActivityEntryValidationTest`; (3) the file changes the runtime observes itself — `FileChangeObserver` (`pm-runtime`), test `FileChangeObserverTest`; (4) the off-track signals and their actions with `agent_started` recorded like the others — `ActivitySignal`, `ActivityRecorder`, `WorkerActivityPump` and `AgentStartedDetector` (`pm-runtime`), tests `ActivitySignalRecordsTest`, `ActivityRecorderTest`, `WorkerActivityPumpTest`, `OffTrackScenarioTest`, `SupervisionPassTest`, `TaskProtocolReOfferTest`; (5) `failing_again` and `edit_churn` with their compiled thresholds and the role artifact's `off_track` members — `OffTrackDetector` (`pm-runtime`), tests `OffTrackDetectorTest`, `EditChurnGuardScenarioTest`; (6) the activity served to the clients from a cursor and as a live stream — `ActivityService`, `ActivityPage` and `ActivityStream` (`pm-runtime`), test `ActivityServiceTest`, the HTTP routes that expose them being `pm-mcp-server`'s and a register entry; (7) the stage `events` — `StandardStages` and `EventsEvaluation`, test `HarnessEventVerificationTest`, whose recorded output is written for the test in the test itself (the synthetic fixtures of the profile verification and their rule are `pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc`, which also records that the event verification takes a recorded fixture only when the runner lands)
+|What a worker does: the activity of a task mapped per harness (`headless.events`), the activity journal, the file changes the runtime observes itself, the off-track signals with their thresholds and actions, the activity served from a cursor and as a live stream, and the stage `events` of the profile verification (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]); the HTTP routes are owed outside to `plan-marshall-mcp`
 |`done`
 |
 |Milestone 4
 
-|link:question-continuation.adoc[`question-continuation`]
-|Continuation after a question: hold, suspend and resume, the answer acknowledgement, the answer in the next task, the question bound, the stage `resumability` of the profile verification
-|`blocked` — recipient `plan-marshall-mcp` (the assembly's hold transport and adapter) and the operator host (live resume), as `owed-outside.adoc` records
-|`plan-marshall-mcp` (the assembly); the operator host
+|`question-continuation`
+|Continuation after a question: hold, suspend and resume, the answer acknowledgement, the answer in the next task, the question bound, the stage `resumability` of the profile verification; the hold transport and its adapter are owed outside to `plan-marshall-mcp`, the live resume to an operator host
+|`done`
+|nothing
 |Milestone 4
 
 |link:client-profile-measured-values.adoc[`client-profile-measured-values`]
-|The harness-profile values the question-loop follow-up measures: the `headless.resumability` values of the shipped profiles, the `headless.inline_settings` member and its provisional values, and the stage `resumability` checked against the measured harnesses
-|`blocked` — recipient `plan-marshall-mcp` / `question-loop-follow-up` and `pm-mcp-clients` / `pm-api`, as `owed-outside.adoc` records
-|`plan-marshall-mcp` / `question-loop-follow-up`; `pm-mcp-clients` / `pm-api`
+|The harness-profile values the question-loop follow-up measures: the `headless.resumability` values of the shipped profiles, the place in the schema of each finding, the roles' `questions` values, and the values handed to `pm-api`
+|`blocked` — recipient `pm-mcp-verification` / `question-loop-follow-up` and `pm-mcp-clients` / `pm-api`
+|`pm-mcp-verification` / `question-loop-follow-up`; `pm-mcp-clients` / `pm-api`
 |Milestones 4 and 14
 
 |`supervision-scenarios`
-|Deterministic supervision scenarios. The deterministic half is built: the `pm-scenario` harness in the test scope of `pm-workflow`, package `workflow.scenario` — `ScenarioScript`, `ScenarioDirective`, `ScenarioReplayRunner`, `ScenarioFixtures`, `ScriptedFixtureWorker`, `ScriptedProtocolWorker` and `WorkerFaultScenarios` — with the fault matrix of regression scenario 12 and the runtime restart replay, in process, without a live model or a real process; tests `ScenarioScriptTest`, `ScenarioReplayRunnerTest`, `ScenarioDeterminismTest`. D6 and D7 (the runs and baselines of the behavioural conformance harness and its comparison footprint) are `plan-marshall-mcp` `pm-conformance`'s and are in link:owed-outside.adoc[the owed-outside register]
+|Deterministic supervision scenarios: the `pm-scenario` harness in the test scope of `pm-workflow` (package `workflow.scenario`) with the fault matrix of regression scenario 12 and the runtime restart replay, in process, without a live model or a real process; the runs and baselines of the behavioural conformance harness and its comparison footprint are `plan-marshall-mcp` `pm-conformance`'s, a row of link:owed-outside.adoc[`owed-outside`]
 |`done`
 |
 |Milestone 4
@@ -111,33 +111,33 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:phase-sub-workflows.adoc[`phase-sub-workflows`]
-|The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), and the plan's history
+|The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), the plan's history and the builder check. Open: the remediation states of Phase 5
 |`open`
 |
 |Milestones 3, 7, 8, 9 and 10, per task; the client work of `pm-mcp-clients`
 
-|link:process-and-overview.adoc[`process-and-overview`]
-|The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, and ended work as resources — built in this repository by PLAN-CL-23 and PLAN-CL-24; PLAN-CL-99 corrected the workspace setup count once per project, the paused-plan contribution and the reset sequence; PLAN-CL-100 kept a paused plan's items in the summary and recorded the workspace-scope `NeedsOperatorSource` in link:owed-outside.adoc[`owed-outside`]; the package stays `open` with the remainder named there and in link:owed-outside.adoc[`owed-outside`]: the routes, transport, event catalogue types and machine-wide `needs-operator` list (`plan-marshall-mcp` / `pm-mcp-clients`), the `credential` and `bundle_drift` producers and the cleanup due-check and engine wiring (`plan-marshall-mcp`), the client renderings (`pm-mcp-clients`) and the `roadmap.adoc:706` correction (`plan-marshall-documentation`)
-|`open`
+|`process-and-overview`
+|The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, the tokens of a plan and an epic, and ended work as resources; the routes, the transport, the machine-wide `needs-operator` list and the client renderings are owed outside
+|`done`
 |`phase-sub-workflows` (the plan's history)
-|Milestones 7 and 10; the client work of `pm-mcp-clients`
+|Milestones 7, 10 and 11; the client work of `pm-mcp-clients`
 
 |link:project-onboarding-unit.adoc[`project-onboarding-unit`]
-|The onboarding of a project as one process (the recording build with its egress hosts and credential files), the project's values over the machine's, and the projects of the machine
+|The onboarding of a project as one process, the project's values over the machine's, and the projects of the machine. Open: the unit with its detection and its entry endpoint, the proposals of the recording build, the setup in its order with the merge-queue probe, and the seed of the build map
 |`open`
 |`job-confinement-and-environment` (the Build Egress and Build Read Set task)
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:start-source-intake.adoc[`start-source-intake`]
-|The entry as a directory with its decision logs and transcript, the source directory and the move at creation, screened once stored and failing closed, rate limits, documents copied or moved, a claimed lesson ending with the landing; built by `PLAN-CL-61`: documents copied or moved and written by others, an epic's sources in its ledger, entries addressed like plans and epics, the loopback-only acts and the write order of `start.create-scope` (their units, routes and adapters are link:owed-outside.adoc[owed outside])
+|The sources of a start: the entry as a directory, the source directory with its manifest and move at creation, documents copied or moved and written by others, an epic's sources in its ledger, and the write order of `start.create-scope`. Open: rate limits, screening once stored and failing closed, the flag of a pull request that changes an instruction file or a protected path, and a claimed lesson ending with the landing
 |`open`
 |`project-onboarding-unit`
 |Milestones 3, 10, and 12; the client work of `pm-mcp-clients`
 
 |link:start-from-clients.adoc[`start-from-clients`]
-|Starting work from the clients: the bootstraps of a plan and an epic driven by the clients, the setup gate, sources as a list and the other sources, options asked when needed. Built by PLAN-CL-59 in this repository and, for the chat room of `start.sources` and `start-epic.sources` (task 7), by PLAN-CL-76; the units, routes and primitive registration are owed to `plan-marshall-mcp`. Open for the package's own completion conditions, which no plan has checked as a whole
+|Starting work from the clients: the start gate, sources as a list, the sources description, issue, pull request, lesson and local changes, options asked when needed, and the chat while starting; the units, routes and primitive registration are owed outside to `plan-marshall-mcp`. Open: the creation of an epic from an entry
 |`open`
-|`project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
+|`project-onboarding-unit`; `start-source-intake`
 |Milestones 7, 10, and 12; the client work of `pm-mcp-clients`
 
 |`recipe-workflows`
@@ -147,18 +147,18 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:chat.adoc[`chat`]
-|Chatting with the planning role: one sub-workflow for a plan, an epic, a decision, a start, and ended work, routed to its role, every change through read-back
+|Chatting with the planning role: one sub-workflow for a plan, an epic, a decision, a start, and ended work, routed to its role, every change through read-back. Open: the hosted chat as an instance of the engine, the act _chat_ as an operator endpoint, and the reason of a refused turn
 |`open`
 |`phase-sub-workflows` (the default units as phase sub-workflows); `decision-engine`; `start-from-clients` (chat while starting); `start-source-intake` (the entry's `chat/` and its move); `process-and-overview` (ended work)
 |Milestone 8; the client work of `pm-mcp-clients`
 
 |link:chat-plan-revision.adoc[`chat-plan-revision`]
-|A plan's revision from a chat, applied through the re-planning path. The proposal window, the accept with its queue (`queued_revision`), the apply at the boundary with the record, the report and the epic told, the decision closed `withdrawn` and the changed intent are built by PLAN-CL-77 as functions over the caller's transaction, their callers and ports owed to `plan-marshall-mcp`; the conflict of an accept with an older instance version remains (PLAN-CL-80)
+|A plan's revision from a chat, applied through the re-planning path: the proposal window, the accept with its queue (`queued_revision`), the apply at the boundary with the record, the report and the epic told, the decision closed `withdrawn` and the changed intent, as functions over the caller's transaction; their callers and ports are owed outside to `plan-marshall-mcp`. Open: the conflict of an accept with an older instance version, and the closing of a decision and the release of a held task at the boundary
 |`open`
 |`chat`; `re-planning` (the re-planning of a running plan, its unit `replan` and its guards)
 |Milestone 9; the client work of `pm-mcp-clients`
 
-|link:chat-reply-stream.adoc[`chat-reply-stream`]
+|`chat-reply-stream`
 |The chat's reply as it is written: the operator's message recorded at once, the reply's pieces and steps, its stop, the turns read in pages
 |`done`
 |`chat`
@@ -171,15 +171,15 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 9; the client work of `pm-mcp-clients`
 
 |link:chat-narrative.adoc[`chat-narrative`]
-|The subject's narrative in the chat: the closed lines derived from its events, written as notice turns between replies, offered as `since_last_turn`, and read from a point on; the queued revision, `lapsed`, and the accept of an outdated proposal refused
+|The subject's narrative in the chat: the closed lines derived from its events, written as notice turns between replies, offered as `since_last_turn`, and read from a point on; the states `lapsed`, `refused` and `conflict` of a proposal; the reply kept uncut and masked
 |`open`
 |`chat-context`; `chat-plan-revision` (the revision window and its boundary); `re-planning` (the re-planning record and the apply path of a revision from a chat)
 |Milestone 9; the client work of `pm-mcp-clients`
 
 |`transcribe`
-|The speech role `transcribe`: its methods and consents in the roles step, a project's narrowing, the local model's check, and a transcription of which the runtime keeps nothing. Open until the launcher refuses an outbound connection (`local` is refused `local_transcription_unavailable`), the `ssh -G` enrolment producer is wired in the assembly, the daemon serves `POST /api/v1/transcriptions` and the real `pm-exec` and `whisper-cli` runs are taken on an operator host
-|`open`
-|
+|The speech role `transcribe`: its methods and consents in the roles step, a project's narrowing, the local model's check, and a transcription of which the runtime keeps nothing. Open: the method `local`, refused `local_transcription_unavailable` until the launcher refuses an outbound connection of a speech job
+|`blocked` — recipient `pm-mcp-clients` / `exec-hardening`
+|`pm-mcp-clients` / `exec-hardening`
 |Milestone 11; the client work of `pm-mcp-clients`
 
 |`epic-ledger-records`
@@ -195,20 +195,20 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-resource-and-release.adoc[`epic-resource-and-release`]
-|The epic as a resource and its actions: next plan, archive check, cancel; the release of a project
+|The epic's actions: next plan, archive with its check, cancel; and the release of a project. Open: the release of a project
 |`open`
 |nothing
 |Milestones 6 and 12; the client work of `pm-mcp-clients`
 
-|link:epic-decomposition.adoc[`epic-decomposition`]
-|The decomposition of an epic, reviewed by the operator; the epic's intent
-|`open`
+|`epic-decomposition`
+|The decomposition of an epic, reviewed by the operator: the draft apart from the ledger, the submits, the checks, the agreement commit, the re-cut evaluation, and the epic's intent with its source claims; the unit `decomposition`, its routes and the client views are owed outside
+|`done`
 |`chat`; `epic-resource-and-release` (the archive check, next plan)
 |Milestone 12; the client work of `pm-mcp-clients`
 
-|link:epic-review.adoc[`epic-review`]
-|An epic's findings and watches, and their review
-|`open`
+|`epic-review`
+|An epic's findings and watches: the registers, the watch re-check, the review draft with its read-back guard and the commit with a promotion staged under the decomposition's checks; the unit `review`, its routes and the client views are owed outside
+|`done`
 |`chat`; `epic-resource-and-release` (the archive check reads its registers)
 |Milestone 12; the client work of `pm-mcp-clients`
 
@@ -219,25 +219,25 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:operator-reports.adoc[`operator-reports`]
-|Reports to the operator: the record, its catalogue and store, read per machine, the endpoints, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40])
+|Reports to the operator: the record, its catalogue and store, read per machine, the list and its events, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]). Open: the sources of the kinds `project.released` and `source.flagged`, and the completion report's own calls, change map and fix balance
 |`open`
 |`epic-resource-and-release` (the end of an epic, the release of a project); `decision-engine`; `start-source-intake` (a screened source flagged)
 |Milestone 7; the client work of `pm-mcp-clients`
 
-|link:runtime-control.adoc[`runtime-control`]
+|`runtime-control`
 |Controlling the runtime from the clients: stop now or after a drain, the withdrawable drain, restart, and a runtime reported "not responding"
-|`open`
+|`done`
 |nothing
 |Milestone 2; the client work of `pm-mcp-clients`
 
-|`runtime-update`
-|The update check and the upgrade of the runtime from the clients (the tasks _Update check_ and _Upgrade_ of link:runtime-control.adoc[`runtime-control`])
+|link:runtime-update.adoc[`runtime-update`]
+|The update check and the upgrade of the runtime from the clients
 |`blocked`
 |the operator's answer to the open question of the registry credential, for the update check and the fetch (no work package); `runtime-control`
-|Milestone 2; the client work of `pm-mcp-clients`
+|the roadmap's _Open Items Outside the Milestones_; the client work of `pm-mcp-clients`
 
 |link:runtime-metrics.adoc[`runtime-metrics`]
-|What the runtime is doing: the metrics registry maintained where things happen, the closed catalogue, the snapshot endpoints and the stream
+|What the runtime is doing: the metrics registry maintained where things happen, the closed catalogue, the snapshot and the change feed; the Micrometer adapter, the endpoints and the stream are owed outside to `plan-marshall-mcp`. Open: the held and paused states of `work.scopes`
 |`open`
 |nothing
 |Milestone 2; the client work of `pm-mcp-clients`
@@ -249,18 +249,18 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
 |`process-designer`
-|Designing a plan's process: the catalogue of building blocks, validation with its composition dry-run and the size cap of the level's loader, the placing and removing decisions (PLAN-CL-64) over the designable set, the installed-units read model and `UnitNames` confinement (PLAN-CL-63); the verdict when a project unit is in force and the glue from a project-level placing or removal to the short landing `git.land-unit` (PLAN-CL-66). The designer endpoints, the unit text of `git-land-unit` and the raise of `config_drift` are owed outside (link:owed-outside.adoc[`owed-outside`])
+|Designing a plan's process: the catalogue of building blocks over the designable set, the validation with its composition dry-run and the size cap of the level's loader, the placing and removing decisions, the installed-units read model with the `UnitNames` confinement, the verdict when a project unit is in force, and the glue from a project-level placing or removal to the short landing `git.land-unit`. The designer endpoints, the unit text of `git-land-unit` and the raise of `config_drift` are owed outside (link:owed-outside.adoc[`owed-outside`])
 |`done`
 |nothing
 |Milestone 11; the client work of `pm-mcp-clients`
 
-|link:cleanup.adoc[`cleanup`]
-|One cleanup of the machine: the durations per kind of work history, the daily check with its report, the cleanup job with its summary and details, delete with its audit, remind, and the kept list; the retention of work history replaced, the technical residue left to the sweeps with its figures shown
-|`blocked`
+|`cleanup`
+|One cleanup of the machine: the durations per kind of work history, the daily check with its report, the cleanup job, delete with its audit, remind, and the kept list; the technical residue removed by the sweeps; the endpoints, the verbs and the clients' views are owed outside
+|`done`
 |`operator-reports`; `epic-resource-and-release` (the archives of epics, the release; the unenrolment); `chat` (ended work, read-only); `runtime-metrics` (the token figures kept); `project-onboarding-unit` (the project's values)
 |Milestone 10; the client work of `pm-mcp-clients`
 
-|link:task-envelope-execution.adoc[`task-envelope-execution`]
+|`task-envelope-execution`
 |Serial task envelopes of the writer role `implement`: the plan-task record and its statuses, the envelope entity unit with its states and links, the early ends and the closed `yield_reason`, the return evaluation `execute.evaluate-envelope-return`, the allocation of the next envelope at `execute.envelope-ready`, and the durable delivered answer with the plan-task-keyed carried answer and the fail-closed resume gate
 |`done`
 |`phase-sub-workflows` (the execute unit); `decision-engine` (the question record of `ask:TASK-NNN`)
@@ -276,17 +276,17 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Own calls of a writer: the choices a task settled that the plan left open, submitted with the task, checked by the server, and recorded as decisions; with them the held submit of a task and its ends
 |`done`
 |nothing
-|Milestone 9
+|Milestones 9 and 10
 
 |`change-map`
 |The change map: which modules a change adds or removes, which dependencies between modules it adds or removes, and which third-party dependencies it adds, removes, or replaces
 |`done`
 |nothing
-|Milestone 10
+|Milestones 10 and 11
 
-|link:domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]
-|The four-axis domain descriptors, the provenance-preserving edge and path merges, module discovery with the build map and the `pm://architecture/*` resources, the `documentation` domain verbs, and the `domain-detect` detector
-|`open`
+|`domain-extensions-and-architecture`
+|The four-axis domain descriptors, the provenance-preserving edge and path merges, module discovery with the discovery jobs' templates and parsers, the build map and `derive-verification`, the queries behind the `pm://architecture/*` resources, the `documentation` domain verbs, and the `domain-detect` detector; the registrations, the resource routing and the jobs' start are owed outside to `plan-marshall-mcp`
+|`done`
 |nothing
 |Milestone 6
 
@@ -297,13 +297,13 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 14
 
 |`build-parsers-and-gate-honesty`
-|The native build output and coverage parsers, `failed_unparsed`, the gate honesty checks with their coverage facts, examined population, side state and baseline separation with the settlement step `ChangeLedgerRowStep` that persists the gate facts and stamps the fresh or `baseline_red` row, the baseline proof sources and worktree lifecycle, the build-neutral derivation of the freshness gate and the build row's members including its module scope, and the adaptive timeout and failure evidence. Closed by PLAN-AR-11, annotated by PLAN-AR-19 with what is owed named and placed: the `GateInputs` adapter, the registration of `ChangeLedgerRowStep`, the failure-gathering wiring and the `changed_lines` capture at job start are owed to `plan-marshall-mcp`; the git worktree and `git.status` ports to PLAN-PV-01 and the CI base-result port to PLAN-PV-04 (assembled by `plan-marshall-mcp`); the completion-report listing to the closure epic. Each item is a row of link:owed-outside.adoc[the owed-outside register].
+|The native build output and coverage parsers, `failed_unparsed`, the gate honesty checks with their coverage facts, examined population, side state and baseline separation with the settlement step `ChangeLedgerRowStep` that persists the gate facts and stamps the fresh or `baseline_red` row, the baseline proof sources and worktree lifecycle, the build-neutral derivation of the freshness gate and the build row's members including its module scope, and the adaptive timeout and failure evidence. The adapters, the registrations and the job-start capture that feed them are owed outside to `plan-marshall-mcp` (link:owed-outside.adoc[`owed-outside`]).
 |`done`
 |
-|Milestone 6
+|Milestones 6 and 9
 
 |`configuration-model`
-|The configuration model: the compiled default table, the closed readers of the three configuration files, the resolver over each chain, `config_hash` and the read model of `pm://project/config`, the per-module format-version pins and the engine side of the check of a checkout (the resource, the local-API routes and the client verb are owed outside). Its leftover deliverables M1–M8 were met by PLAN-CL-59 deliverables 6 to 8 (per-kind format-version pins, the open `params` object and the tests that name a guarantee, and the documentation)
+|The configuration model: the compiled default table, the closed readers of the three configuration files, the resolver over each chain, `config_hash` and the read model of `pm://project/config`, the per-module format-version pins and the engine side of the check of a checkout (the resource, the local-API routes and the client verb are owed outside).
 |`done`
 |
 |Milestone 6
@@ -315,13 +315,13 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 8
 
 |link:remediation-units.adoc[`remediation-units`]
-|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam. Tasks 1 to 4 and the per-round record are built by PLAN-CL-41; task 5 (the compiled invariants) was already present; task 6's seam was built in part by PLAN-CL-51, its adapters and wiring remain owed to `plan-marshall-mcp`
+|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam; the gather jobs, the unit text and the seam's adapters are owed outside to `plan-marshall-mcp`. Open: the evidence gathering against the closed kinds of the failure envelope, and the choice checked against the offered set
 |`open`
 |`decision-engine`
-|Milestones 8 and 10
+|Milestones 8, 9 and 10
 
 |link:re-planning.adoc[`re-planning`]
-|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, and the budgets and fallback. The record, the trigger detection, the engine's reading of the unit, the actions and guards with the apply, and the budget and fallback are built by PLAN-CL-43 as functions over the caller's transaction, their wiring owed to `plan-marshall-mcp`; the apply path of a revision from a chat, the re-integration of an infeasible task and the submit that refuses what its apply would refuse are built by PLAN-CL-77
+|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, the budgets and fallback, and the apply path of a revision from a chat, as functions over the caller's transaction; their wiring is owed outside to `plan-marshall-mcp`. Open: the typed gap records of a fallback, and an answer for every infeasible task
 |`open`
 |
 |Milestones 9 and 10
@@ -333,43 +333,43 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 9
 
 |link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
-|The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path's states with the gate entry's observation of the pull request and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes of that path, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` in the landing, the Pre-Merge Review Barrier and its waivable gates, the composite wait, the pull-request author's title, the compiled-in review-bot records, and the phase `sanity-check`. Tasks 1, 2, 6, 7, 8 and 9 are built by PLAN-CL-54; task 4's barrier predicates, waivable gates, waiver lookup and ADR number at landing are built by PLAN-CL-56, with task 11's late-`ACCEPT` figure in the barrier's findings figures; task 3 (the merge mutex, the sync decision and probe, the refusal routing, the gate entry and adoption, the waits' writer and the stall deadline) and task 5's in-repo share, together with the PLAN-CL-54 leftovers and the operator-path directory rule, are built by PLAN-CL-55; task 11's landing record writer stays owed, and task 10 remains
+|The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path with the gate entry and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` figure, the Pre-Merge Review Barrier with its waivable gates, the composite wait, the compiled-in review-bot records, and the phase `sanity-check`; the unit text, the adapters and the routes are owed outside to `plan-marshall-mcp`. Open: the keys of the sanity items
 |`open`
 |`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes)
 |Milestone 10
 
-|link:security-audit-and-code-scanning.adoc[`security-audit-and-code-scanning`]
+|`security-audit-and-code-scanning`
 |The security audit's calibration (ingress, calibration facts, severity cap, threat model, security history, removed security guards), the grounding of a located finding at filing, and the code analysis provider `github-code-scanning`
-|`open`
+|`done`
 |`finalize-pipeline-and-merge`
 |Milestone 10
 
 |`self-review-submission-shape`
-|The self-review's submission as specified: `criteria`, `unclaimed`, and the optional `conflicts`; outside the window: starts when its milestone is planned
+|The self-review's submission as specified: `criteria`, `unclaimed`, and the optional `conflicts`
 |`done`
 |
 |Milestone 10
 
 |`initial-lane-router`
-|The initial planning-lane router with its `lane_route` record, the bound of the clarification batch, the builder check's overflow, the outline review's revisions of a light plan and the evidence class of the refine score (PLAN-CL-42); the light gate `outline.light-gate` and the caller side of the tie rule of `init.classify` (PLAN-CL-44)
+|The initial planning-lane router with its `lane_route` record, the bound of the clarification batch, the builder check's overflow, the outline review's revisions of a light plan, the evidence class of the refine score, the light gate `outline.light-gate` and the caller side of the tie rule of `init.classify`
 |`done`
 |
 |Milestone 8
 
-|link:finalize-prune-and-land-files.adoc[`finalize-prune-and-land-files`]
-|The `no_production_delta` prune of the mutation step on the event `realized` (the event composed by `phase-sub-workflows`; the `no_code_delta` prune is built by `workflow.plan`), the hand-over `default:land-files` in the default roster, and rule 1 of the pipeline validator per composed instance; outside the window: starts when its milestone is planned
-|`blocked` — recipient `plan-marshall-mcp` (the default roster entry `default:land-files` and the unit text of the state `finalize.land-files`), as `owed-outside.adoc` records
-|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`finalize-prune-and-land-files`
+|The `no_production_delta` prune of the mutation step on the event `realized`, the hand-over `default:land-files` against `default:branch-cleanup` by the plan's landing, and rule 1 of the pipeline validator per composed instance; the roster entry `default:land-files` and the unit text of `finalize.land-files` are owed outside to `plan-marshall-mcp`
+|`done`
+|nothing
 |Milestone 10
 
-|link:commit-boundary.adoc[`commit-boundary`]
+|`commit-boundary`
 |The commit boundary: the protected-path decision at the commit check (every protected family in `ProtectedPaths`, the compiled and pinned `HarnessIntegrationTable`, `ProtectedDiffAcceptance`, and the footprint check's hold of a plan's commit) and the lift removal (a path the outline declares lifts no protection); the operator's `accept`/`refuse` route, the `fix` task, the question's text and the `CommitSite` implementation are owed outside
 |`done`
 |nothing
 |Milestone 10
 
-|link:epic-surface-and-ended-acts.adoc[`epic-surface-and-ended-acts`]
-|The declared surface of an epic's row with untracked paths, the staging check and its overlap, and the acts refused on an ended epic; outside the window: starts when its milestone is planned
+|`epic-surface-and-ended-acts`
+|The declared surface of an epic's row with untracked paths, the staging check and its overlap, and the acts refused on an ended epic
 |`done`
 |`epic-resource-and-release` (the epic's acts)
 |Milestone 12
@@ -381,13 +381,13 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 12
 
 |`profile-verification-stages`
-|The stage runner and every stage of the profile verification — `identity`, `launch`, `detection`, `events`, `usage`, `settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability` and `faults`; outside the window: starts when its milestone is planned
+|The stage runner and every stage of the profile verification: `identity`, `launch`, `detection`, `events`, `usage`, `settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability` and `faults`
 |`done`
 |nothing
 |Milestone 14
 
 |`lesson-lifecycle`
-|The lesson store's remainder after PLAN-CL-67: the lesson maintenance submits, the retention sweeps, the operator acts on a lesson and the `stalled_lessons` population
+|The life of a lesson beyond its record: the submits with their audience, the lesson maintenance submits, the retention sweeps, the operator acts on a lesson and the `stalled_lessons` population
 |`done`
 |nothing
 |Milestones 5 and 10
@@ -404,8 +404,6 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |
 |
 
-// The `diagram-generator` row stands `done` with no package file and is left as it is (R08): no plan owns a package
-// row, so no plan changes it (decision of PLAN-V2-159, recorded here by PLAN-V2-163).
 |`diagram-generator`
 |Diagram and table generators
 |`done`
@@ -485,13 +483,13 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |
 
 |`removed-concepts`
-|The code of the concepts the specification dropped removed (the scope session log and the session generation record among them), and stalled scopes detected
+|The code without the concepts the specification does not hold (a scope session log, a session generation record), and stalled scopes detected
 |`done`
 |
 |
 
 |`spend-removal`
-|The spend limits removed from the code: no policy class `spend`, no remediation unit `remediation.spend`, no `spend_overrun` route of the pre-merge barrier; the package `workflow.spend` keeps the completion of a task and its usage
+|The code without spend limits: no policy class `spend`, no remediation unit `remediation.spend`, no `spend_overrun` route of the pre-merge barrier; the package `workflow.spend` keeps the completion of a task and its usage
 |`done`
 |
 |
@@ -509,19 +507,25 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |
 
 |`kit-model-work`
-|The qualification work of the kit's intake and the envelope's `tools[]`: the role `kit-labeller` exempt from `Qualify`, the machine-scope qualification lookup on the artifact set alone and the machine's levels, the corpus topic `kit-item` on `Topic` and the qualification record schema, and the envelope that closes on a different `tools[]`; the role artifact, the server-fixed prompt and the intake units are owed outside to `plan-marshall-mcp`; the `kit-item` corpus items are in `pm-corpus` (PLAN-KIT-19)
+|The qualification work of the kit's intake and the envelope's `tools[]`: the role `kit-labeller` exempt from `Qualify`, the machine-scope qualification lookup on the artifact set alone and the machine's levels, the corpus topic `kit-item` on `Topic` and the qualification record schema, and the envelope that closes on a different `tools[]`; the role artifact, the server-fixed prompt and the intake units are owed outside to `plan-marshall-mcp`; the `kit-item` corpus items are in `pm-corpus`
 |`done`
 |nothing
 |Milestone 13
 
 |`kit-selection-data`
-|The data of the kit's selection: `ecosystems` in `machine-config.json` with its codec, and `kit` in `local-config.json` with its closed schema and typed `ProjectKit` reader; deliverable 3 (the default whitelist of a project without `kit`, cut at the verify-first) is built by the `kit-levels-engine` row of PLAN-KIT-12
+|The data of the kit's selection: `ecosystems` in `machine-config.json` with its codec, and `kit` in `local-config.json` with its closed schema and typed `ProjectKit` reader. Open: the refusals of the two readers, and the ecosystems and file rules of the detected kit
 |`open`
 |nothing
 |Milestone 13
 
+|`kit-labels-and-detection`
+|The labels of the kit and the technology detection in `pm-core` (`core.kit`): the label vocabulary with its match rule and order (`KitVocabulary`, `TaskLabels`, `KitOrder`), the `provides` check (`ProvidesCheck`), and the detected technologies of a module with the attribution of its files (`TechnologyDetector`, `FileAttributor`, `ModuleKit`, `DetectedKit`); the callers are owed outside to `plan-marshall-mcp`
+|`done`
+|nothing
+|Milestone 13
+
 |`kit-registry-stores`
-|The machine's kit stores (PLAN-KIT-09): the registry `kit/registry.json` and the vocabulary `kit/vocabulary.json` under `locks/kit.lock` with their closed schemas, the pure `kit check` report and `kit update` diff, and the import of a `skills-lock.json` and an agent-skills index; the acts, endpoints and screens are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`
+|The machine's kit stores: the registry `kit/registry.json` and the vocabulary `kit/vocabulary.json` under `locks/kit.lock` with their closed schemas, the pure `kit check` report and `kit update` diff, and the import of a `skills-lock.json` and an agent-skills index; the acts, endpoints and screens are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`
 |`done`
 |nothing
 |Milestone 13
@@ -533,25 +537,25 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestone 11
 
 |`kit-intake-driver`
-|The kit's intake driver on ports (PLAN-KIT-11): `KitIntake` in `pm-runtime` (`runtime.kit`) runs fetch, digests, level 1, the unscreened storage, level 2 with the server's flag and the verdict cache, the labeller's proposal and the operator's confirmation, for skills and servers and for an update; the release source recorded with the item and "newer" as published after the pin; the adapters of its ports and its call states are owed outside to `plan-marshall-mcp`
+|The kit's intake driver on ports: `KitIntake` in `pm-runtime` (`runtime.kit`) runs fetch, digests, level 1, the unscreened storage, level 2 with the server's flag and the verdict cache, the labeller's proposal and the operator's confirmation, for skills and servers and for an update; the release source recorded with the item and "newer" as published after the pin; the adapters of its ports and its call states are owed outside to `plan-marshall-mcp`
 |`done`
 |`kit-registry-stores`
 |Milestone 13
 
 |`kit-levels-engine`
-|The levels of the kit's selection (PLAN-KIT-12): the default whitelist of a project without `kit` (deliverable 3 of `kit-selection-data`), the level operations with their refusals and the `provides` check at every level, checkout skill discovery and adoption, and the epic's selection store
+|The levels of the kit's selection: the default whitelist of a project without `kit`, the level operations with their refusals and the `provides` check at every level, checkout skill discovery and adoption, and the epic's selection store
 |`open`
 |`kit-selection-data`
 |Milestone 13
 
 |`kit-task-selection`
-|The labels of a deliverable and the kit of a task as pure functions (PLAN-KIT-13, opened and closed by it; no package file): the derived labels with their sources, the additions of the role `outline` and the finding for an introduced technology without a file, the match against the plan's bound set with the narrowing of a tool, the task kit bound, the dry-run, the explanation of every item, and the recorded kits of four fixture projects; the callers and the shipped catalogue's test are owed outside to `plan-marshall-mcp`, `kit explain` to `pm-mcp-clients`
+|The labels of a deliverable and the kit of a task as pure functions (no package file): the derived labels with their sources, the additions of the role `outline` and the finding for an introduced technology without a file, the match against the plan's bound set with the narrowing of a tool, the task kit bound, the dry-run, the explanation of every item, and the recorded kits of four fixture projects; the callers and the shipped catalogue's test are owed outside to `plan-marshall-mcp`, `kit explain` to `pm-mcp-clients`
 |`done`
 |nothing
 |Milestone 13
 
 |`knowledge-search`
-|The knowledge search over lessons, ADRs and decision logs (PLAN-CL-103, opened and closed by it; no package file): the ADR reader, the sources and the in-memory index, the query with its bounds and order, the record in force ahead of a replaced one, the redaction and the untrusted mark, in `pm-workflow` (`workflow.knowledge`); the resource `pm://project/knowledge` and its offer to the planning roles are owed outside to `plan-marshall-mcp`
+|The knowledge search over lessons, ADRs and decision logs: the ADR reader, the sources and the in-memory index, the query with its bounds and order, the record in force ahead of a replaced one, the redaction and the untrusted mark, in `pm-workflow` (`workflow.knowledge`); the resource `pm://project/knowledge` and its offer to the planning roles are owed outside to `plan-marshall-mcp`
 |`done`
 |nothing
 |Milestone 12
