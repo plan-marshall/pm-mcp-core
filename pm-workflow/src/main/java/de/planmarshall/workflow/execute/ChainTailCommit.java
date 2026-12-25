@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
@@ -194,7 +195,7 @@ public class ChainTailCommit {
      * @param call               the end of the call of {@code git.commit_and_push}
      * @param changedPaths       the paths the commit changed, read from git by the caller; empty without a commit
      * @param earlier            the commit of an earlier attempt; its rows are owed also when the call made another
-     *                           commit, {@code null} when there is none
+     *                           commit or stepped out, {@code null} when there is none
      * @param fix                the fix round of a remediation commit; {@code null} for a commit that is no fix, and
      *                           always for {@link MessageMode#AUTO_DELIVERABLE}
      * @param ledger             the rows of the change ledger, read under the lock of the transition
@@ -239,7 +240,7 @@ public class ChainTailCommit {
      * rows the commit owes.
      *
      * @param exit   how the state ends
-     * @param commit the commit, also one an earlier attempt made; {@code null} when none was made
+     * @param commit the commit, also one an earlier attempt made; {@code null} when none was made and for a step-out
      * @param pushed whether the remote branch holds {@code HEAD}
      * @param clean  whether nothing was committed
      * @param landed whether the remote branch is gone because its pull request merged
@@ -248,7 +249,7 @@ public class ChainTailCommit {
      * @param recovered the commit of an earlier attempt whose rows are among the owed ones; {@code null} for none
      * @param fix    the handed-in fix round of the commit; {@code null} for a commit that is no fix
      * @param rows   the rows of the change ledger the commit owes, in the order they are written; empty without a
-     *               commit, and when the ledger holds them already
+     *               commit, also an earlier one, and when the ledger holds them already
      * @since 0.1
      */
     @Builder
@@ -292,8 +293,12 @@ public class ChainTailCommit {
     public static Decision decide(Input input) {
         Objects.requireNonNull(input, "input");
         return switch (input.call()) {
-            case CommitCall.SteppedOut(var cause, var reason) -> Decision.builder().exit(Exit.STEPPED_OUT)
-                    .cause(cause).reason(reason).rows(List.of()).build();
+            case CommitCall.SteppedOut(var cause, var reason) -> {
+                var unrecorded = unrecordedEarlier(input, null);
+                yield Decision.builder().exit(Exit.STEPPED_OUT).cause(cause).reason(reason)
+                        .recovered(unrecorded.map(EarlierCommit::commit).orElse(null))
+                        .rows(unrecorded.map(earlier -> rows(input, earlier)).orElse(List.of())).build();
+            }
             case CommitCall.Done done -> done(input, done);
         };
     }
@@ -305,17 +310,21 @@ public class ChainTailCommit {
             return Decision.builder().exit(Exit.DONE).pushed(done.pushed()).clean(done.clean()).landed(done.landed())
                     .rows(List.of()).build();
         }
+        var unrecorded = unrecordedEarlier(input, made);
         var owed = new ArrayList<ChangeLedgerRecord>();
-        String recovered = null;
-        if (earlier != null && !earlier.commit().equals(made) && !recorded(input, earlier.commit())) {
-            owed.addAll(rows(input, earlier));
-            recovered = earlier.commit();
-        }
+        unrecorded.ifPresent(commit -> owed.addAll(rows(input, commit)));
         if (made != null && !recorded(input, made)) {
             owed.addAll(rows(input, new EarlierCommit(made, input.changedPaths())));
         }
         return Decision.builder().exit(Exit.DONE).commit(made != null ? made : earlier.commit()).pushed(done.pushed())
-                .clean(false).landed(done.landed()).recovered(recovered).fix(input.fix()).rows(owed).build();
+                .clean(false).landed(done.landed())
+                .recovered(unrecorded.map(EarlierCommit::commit).orElse(null)).fix(input.fix()).rows(owed).build();
+    }
+
+    /** The commit of an earlier attempt the ledger has no row of, whatever the repeated call ended with. */
+    private static Optional<EarlierCommit> unrecordedEarlier(Input input, @Nullable String made) {
+        return Optional.ofNullable(input.earlier()).filter(earlier -> !earlier.commit().equals(made))
+                .filter(earlier -> !recorded(input, earlier.commit()));
     }
 
     private static boolean recorded(Input input, String commit) {

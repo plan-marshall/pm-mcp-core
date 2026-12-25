@@ -246,6 +246,22 @@ class RemediationCommitTest {
     }
 
     @Test
+    @DisplayName("a repeated state that steps out still writes the rows of the earlier commit")
+    void stepOutKeepsTheEarlierCommit() {
+        entered(RemediationCause.SWEEP);
+        // push_failed is a cause of a server step-out of git.commit_and_push
+        var settled = settle(repeating().call(new CommitCall.SteppedOut("push_failed", ExecuteTestData.text()))
+                .build());
+
+        assertAll("The step-out after an earlier commit",
+                () -> assertEquals(RemediateBuildExit.HAND_BACK, settled.target(), "The phase ends at hand_back"),
+                () -> assertEquals("push_failed", settled.decision().cause(), "The cause is returned"),
+                () -> assertEquals(commit, settled.decision().recovered(), "The earlier commit is recovered"),
+                () -> assertEquals(List.of(commit, commit), rows().stream().map(ChangeLedgerRecord::commitSha)
+                        .toList(), "The ledger holds its two rows"));
+    }
+
+    @Test
     @DisplayName("after a stop between the commit and its transition the rows are written exactly once")
     void rowsOfAnEarlierCommitAreWrittenOnce() {
         entered(RemediationCause.SWEEP);

@@ -137,7 +137,8 @@ The `Decision` carries the result `{commit?, pushed, clean, landed}`, the exit a
   tells the two apart: it hands the commit `HEAD` names before the call in as `earlier` when that commit carries the
   call's message. When the ledger has no row of it, the decision owes both rows and names the commit in `recovered`;
   when it has them, none is written again. This holds also when the repeated call makes a commit of its own: then the
-  rows of both are owed, the earlier ones first. The message of an interactive commit is written by a model, so the
+  rows of both are owed, the earlier ones first. It holds for a repeated call that steps out as well: the commit is
+  there, so its rows are written with the hand-back. The message of an interactive commit is written by a model, so the
   caller stores it before the commit; a message composed again would not recognise the first commit. The
   recovered rows carry the hash of the tree the repeated call found. Without them the build of the deliverable would
   end `succeeded` over an empty scope.

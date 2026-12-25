@@ -334,6 +334,22 @@ class AddedLinesStepTest {
     }
 
     @Test
+    @DisplayName("a line another pattern matches does not change the key of a credential-shaped line")
+    void keyIsCountedPerPattern() {
+        var path = WorkflowGenerators.repoPaths().next();
+        // the prefixes and lengths are entries of the pattern table; both lines are equal once redacted
+        var github = new AddedLine(2, "TOKEN=ghp_" + "D".repeat(36));
+        var aws = new AddedLine(1, "TOKEN=AKIA" + "D".repeat(16));
+
+        var beside = keys(input(commit(path, aws, github), false, null, List.of()));
+        var alone = keys(input(commit(path, github), false, null, List.of()));
+
+        assertAll("The key of the second line",
+                () -> assertEquals(2, beside.size(), "each pattern gives its item"),
+                () -> assertTrue(beside.containsAll(alone), "the other pattern leaves the key as it is"));
+    }
+
+    @Test
     @DisplayName("lines that differ only in the redacted part have the same key in all three stages")
     void keysDigestTheRedactedLine() {
         var path = WorkflowGenerators.repoPaths().next();

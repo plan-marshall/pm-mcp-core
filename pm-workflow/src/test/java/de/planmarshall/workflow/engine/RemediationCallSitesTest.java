@@ -167,15 +167,10 @@ class RemediationCallSitesTest {
                 () -> assertFalse(second.policyCounters().isEmpty(), "the counter is persisted in the status"));
     }
 
-    /** The six remediation units of Workflow DSL § Remediation Units; the names are the contract. */
-    private static final Set<String> UNITS = Set.of("remediation.ci-failure", "remediation.review-findings",
-            "remediation.analysis", "remediation.build-failure", "remediation.merge-conflict",
-            "remediation.qgate-findings");
-
     @Test
     @DisplayName("the call sites of the budget check cover every remediation unit")
     void callSitesCoverEveryUnit() {
-        assertEquals(UNITS, RemediationCallSites.callSites().stream().map(CallSite::unit).collect(Collectors.toSet()),
+        assertEquals(RemediationAction.units(), RemediationCallSites.callSites().stream().map(CallSite::unit).collect(Collectors.toSet()),
                 "every remediation unit has a call site");
     }
 

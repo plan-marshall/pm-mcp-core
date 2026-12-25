@@ -160,6 +160,8 @@ class GapAppenderTest {
             store.update(transaction, status -> status.withState("finalize.other"));
             assertThrows(IllegalArgumentException.class, () -> store.writeTransition(transaction, before, reached),
                     "another staged position should be refused");
+            assertThrows(IllegalArgumentException.class, () -> store.writeTransition(transaction, before, before),
+                    "a transition that moved nothing is no exception");
         });
         inTransaction(false, transaction -> {
             store.update(transaction, status -> status.withWorktreePath(theirs));

@@ -181,15 +181,17 @@ public final class WorkflowStatusStore {
     public WorkflowStatus writeTransition(ScopeTransaction transaction, WorkflowStatus before, WorkflowStatus status) {
         Objects.requireNonNull(before, "before");
         Objects.requireNonNull(status, "status");
-        var staged = transaction.isTarget(store())
-                ? read(transaction).filter(current -> withRecordsOf(current, before).equals(before)).orElse(null)
-                : null;
-        if (status == before) {
-            return staged == null ? status : staged;
-        }
-        if (staged == null) {
-            write(transaction, status);
+        if (!transaction.isTarget(store())) {
+            if (status != before) {
+                write(transaction, status);
+            }
             return status;
+        }
+        var staged = read(transaction).filter(current -> withRecordsOf(current, before).equals(before))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "The transaction holds a change of the status the transition was not computed from"));
+        if (status == before) {
+            return staged;
         }
         return update(transaction, _ -> status.toBuilder()
                 .counters(kept(before, staged, status, WorkflowStatus::counters))
