@@ -43,16 +43,19 @@ final class LinkRules {
     /** The flag of a destination whose host is an IP address. */
     static final String FLAG_IP_ADDRESS = "ip_address";
 
-    /** The flag of a destination whose path or query holds a placeholder for the data to be sent. */
+    /**
+     * The flag of a destination whose path or query holds a placeholder for the data to be sent. A fragment is not
+     * looked at: no browser sends it.
+     */
     static final String FLAG_PLACEHOLDER = "placeholder";
 
     private static final String REJECTED = "link_rejected";
     private static final String HTTPS = "https";
     private static final int HTTPS_PORT = 443;
 
-    /** The scheme, the authority and the rest of a URI reference (RFC 3986, appendix B). */
+    /** The scheme, the authority, and the path with the query of a URI reference (RFC 3986, appendix B). */
     private static final Pattern PARTS =
-            Pattern.compile("^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?(.*)$", Pattern.DOTALL);
+            Pattern.compile("^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?([^#]*)(?:#.*)?$", Pattern.DOTALL);
 
     /** The two forms the specification gives: {@code [DATA]} and {@code {{secret}}}. */
     private static final Pattern PLACEHOLDER = Pattern.compile("\\[[A-Z][A-Z0-9_]*]|\\{\\{[^{}]*}}");

@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.Builder;
+import org.commonmark.node.Block;
 import org.commonmark.node.Code;
 import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.HardLineBreak;
@@ -313,26 +314,50 @@ final class MarkdownCleaner {
         }
 
         private void footerLines(Node block) {
-            var before = changes;
+            var leaves = new ArrayList<Node>();
+            leaves(block, leaves);
             var line = new ArrayList<Node>();
-            for (var node = block.getFirstChild(); node != null; node = node.getNext()) {
-                if (isBreak(node)) {
-                    footerLine(line);
+            for (var leaf : leaves) {
+                if (isBreak(leaf)) {
+                    footerLine(block, line);
                     line.clear();
                 }
-                line.add(node);
+                line.add(leaf);
             }
-            footerLine(line);
-            if (changes != before) {
+            footerLine(block, line);
+        }
+
+        /** The nodes without children in their order: a line can begin or end inside an emphasis or a link. */
+        private static void leaves(Node parent, List<Node> leaves) {
+            for (var node = parent.getFirstChild(); node != null; node = node.getNext()) {
+                if (node.getFirstChild() == null) {
+                    leaves.add(node);
+                } else {
+                    leaves(node, leaves);
+                }
+            }
+        }
+
+        private void footerLine(Node block, List<Node> line) {
+            var text = line.stream().map(MarkdownCleaner::literal).collect(Collectors.joining());
+            if (context.footerPatterns().stream().anyMatch(text::contains)) {
+                report("footer", text);
+                line.forEach(leaf -> takeOffLine(block, leaf));
                 tidy(block);
             }
         }
 
-        private void footerLine(List<Node> line) {
-            var text = line.stream().map(MarkdownCleaner::plainText).collect(Collectors.joining());
-            if (context.footerPatterns().stream().anyMatch(text::contains)) {
-                report("footer", text);
-                line.forEach(this::unlink);
+        private void takeOffLine(Node block, Node leaf) {
+            var parent = leaf.getParent();
+            unlink(leaf);
+            while (parent != block) {
+                var next = parent.getParent();
+                if (parent.getFirstChild() == null) {
+                    unlink(parent);
+                } else {
+                    tidy(parent);
+                }
+                parent = next;
             }
         }
 
@@ -341,7 +366,7 @@ final class MarkdownCleaner {
             changes++;
         }
 
-        /** Takes the breaks and spaces off the ends of a changed line block, and the block away when nothing is left. */
+        /** Takes the breaks off the ends of a changed node, with the spaces of a line block, and an empty node away. */
         private static void tidy(Node block) {
             if (block instanceof Paragraph || block instanceof Heading) {
                 while (isBlank(block.getFirstChild())) {
@@ -356,8 +381,21 @@ final class MarkdownCleaner {
                     }
                 }
             }
+            if (!(block instanceof Block)) {
+                moveBreaksOut(block);
+            }
             if (block.getFirstChild() == null && block.getParent() != null && !(block instanceof Link)) {
                 block.unlink();
+            }
+        }
+
+        /** An emphasis that begins or ends with a line break would be written as marks no parser reads as one. */
+        private static void moveBreaksOut(Node inline) {
+            while (inline.getFirstChild() != null && isBreak(inline.getFirstChild())) {
+                inline.insertBefore(inline.getFirstChild());
+            }
+            while (inline.getLastChild() != null && isBreak(inline.getLastChild())) {
+                inline.insertAfter(inline.getLastChild());
             }
         }
 

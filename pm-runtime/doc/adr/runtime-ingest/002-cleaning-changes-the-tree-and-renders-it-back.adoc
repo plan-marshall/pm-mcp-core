@@ -61,7 +61,8 @@ caller that needs the original keeps it beside the cleaned text. A caller names 
 finding, so it is never rendered.
 
 The parser bounds the nesting itself: `commonmark` opens at most 100 blocks and 100 inline nodes within each other and
-reads what is nested deeper as text. Stage 2 runs before the length bound of stage 3, so the length of a text that is read
+reads what is nested deeper as text, by its defaults; `HostileMarkdownTest` nests ten thousand times to notice a version
+without them. Stage 2 runs before the length bound of stage 3, so the length of a text that is read
 at all is the caller's.
 
 == Source

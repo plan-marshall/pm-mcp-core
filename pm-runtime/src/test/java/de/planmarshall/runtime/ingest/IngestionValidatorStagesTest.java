@@ -27,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.text.HiddenCharacters;
@@ -350,6 +351,22 @@ class IngestionValidatorStagesTest {
                 () -> assertTrue(withoutRecord.cleaned().contains("more useful"),
                         "a record without footer phrases cuts nothing"),
                 () -> assertEquals(unregistered, kept.cleaned(), "a line no phrase names is kept"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "'keep\n*more useful\nkeep too*' | 'keep\n*keep too*'",
+            "'*keep\nmore useful*\nkeep too' | '*keep*\nkeep too'",
+            "'*keep\n**more useful**\nkeep too*' | '*keep\nkeep too*'",
+            "'keep\n[more useful](https://ok.example/a)' | keep"})
+    @DisplayName("a footer line that begins or ends inside an emphasis or a link goes without its neighbours")
+    void footerLineInsideAnInline(String markdown, String expected) {
+        var cleaned = validator.validate(markdown, Mode.CLEANING, null,
+                new Context(Set.of("https://ok.example"), true, List.of("more useful")));
+
+        assertAll("the footer line",
+                () -> assertEquals(expected, cleaned.cleaned(), "only the line of the phrase is removed"),
+                () -> assertEquals(1, cleaned.findings().size(), "the footer is one reported change"));
     }
 
     @Test

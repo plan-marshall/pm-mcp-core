@@ -79,14 +79,17 @@ the renderer's form.
 
 Both modes flag the URL of an image like that of a link (`UrlFlag`), also inside a removed section.
 
-A relative link stays in both modes. A destination that begins with `//` names a host and is held against the allowlist.
+A relative link stays in both modes unless another rule speaks against it, such as a placeholder in its path or query; a
+fragment is not looked at, because no browser sends it. A destination that begins with `//` names a host and is held against the allowlist.
 
 == Invariants and Failure Modes
 
 * *A second run changes nothing.* The cleaner parses its own output again until a pass changes nothing. A text that does
   not settle within the compiled passes is withheld: the delivered text is empty and the finding `markup_withheld` says so.
-* *Nothing disappears silently.* What was removed is in the findings, and the rule table scans it, unless a registered
-  review bot wrote the text.
+* *Nothing disappears silently.* Each stage reports in an output of its own. A hidden character that stage 1 removed is
+  in `unicode().removals()`, and `unicode().changed()` says that there is one; it is no finding. What stage 2 removed or
+  neutralised is in `findings()`. What stage 3 cut is in `clamps()`. The rule table scans the content stages 1 and 2 took
+  out, unless a registered review bot wrote the text.
 * *Hidden text is not delivered.* A section that is misread can only hide too much: an unclosed `<td>` in a section takes
   the rest of the text with it, reported. Text hidden by a style or an attribute of another element is delivered without
   its tags, so it is visible to the screener.

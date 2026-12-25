@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.ingest;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -249,6 +250,19 @@ class HostileMarkdownTest {
                         "the text settles and is not withheld"),
                 () -> assertFalse(validator.validate(first.cleaned(), context).refused(),
                         "refusing mode has nothing against the text"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"> ", "- ", "*a ", "[", "![", "<details>"})
+    @DisplayName("a construct nested ten thousand times deep is answered in both modes")
+    void deepNestingIsAnswered(String opening) {
+        var markdown = opening.repeat(10_000) + "end";
+
+        assertAll("the nested text",
+                () -> assertDoesNotThrow(() -> validator.validate(markdown, Mode.CLEANING, null, Context.closed()),
+                        "cleaning mode answers the nested text"),
+                () -> assertDoesNotThrow(() -> validator.validate(markdown, Mode.REFUSING, null, Context.closed()),
+                        "refusing mode answers the nested text"));
     }
 
     @Test

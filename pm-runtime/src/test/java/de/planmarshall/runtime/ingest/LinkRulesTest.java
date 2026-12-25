@@ -63,6 +63,7 @@ class LinkRulesTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"https://ok.example/a?q=data", "https://OK.example/a", "https://ok.example:443/a",
             "https://ok.example:8443/a", "//ok.example/a", "docs/a.md", "#section",
+            "#%5BDATA%5D", "https://ok.example/a#%7B%7Bpart%7D%7D",
             "https://ok.example/v1.2/0x1"})
     @DisplayName("has nothing against a URL of an allowed origin or a relative one")
     void admitsTheControl(String url) {
