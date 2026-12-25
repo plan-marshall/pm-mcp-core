@@ -393,7 +393,9 @@ so it is never counted; the supervisor consults the guard for a role that has a 
   `WORKER_START_GUARD_HELD`. The supervisor calls `closeHeld` once its start holds no lock, and the guard closes the
   role's queued and new tasks through `WorkerProtocol.closeUnavailable`, once per hold, as `lost` with the reason
   `role_unavailable`, with their conservative fallback (PM-WORK-6;
-  link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]).
+  link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]). A close the task store
+  refuses is logged as `WORKER_TASKS_NOT_CLOSED` and made good by the next start; the start keeps its result. The
+  implementation asks `stillHeld` inside its queue transaction, so a hold cleared meanwhile closes nothing.
 * *Probe* — after `PROBE_BACKOFF` (1,800 seconds) the next start of the role on that harness is admitted as one probe
   instead of a hold. A probe that failed restarts the backoff; a probe that never produced a started worker — the caller
   declined it, the gate's decline included, or the start threw before the worker started — restarts it too
@@ -401,7 +403,8 @@ so it is never counted; the supervisor consults the guard for a role that has a 
 * *Clear* — `firstCall(role, harness)` clears the count on the first call of any worker of the role on the harness.
   `clear` does the same when the role's configuration changes or the harness is enrolled again, and retires the role's
   failed generations from the registry the count is rebuilt from, so a guard constructed later over that registry does
-  not recreate the hold.
+  not recreate the hold. The retirement comes first and outside the guard's monitor, because a start counts under the
+  supervisor's: the order is supervisor before guard.
 
 The count lives in a link:{src}/StartFailureState.java[`StartFailureState`] per role and harness. It is rebuilt from the
 supervisor's generation registry when the guard is constructed, so a guard built beside a supervisor that already
@@ -905,13 +908,6 @@ Gaps of the package itself:
   pass's completion. The registry's only removal is `forgetStartFailures`, which takes terminal `START_FAILED`
   generations — a state only the pass's end path produces, and that path has already cleaned its entries. No map entry
   can therefore outlive a retirement at the head; a removal path added later must clean them itself.
-* The monitor order is a cycle: `SupervisorCalls.harnessEnrolled` holds the calls monitor, `StartFailureGuard.clear` is
-  `synchronized` and calls `retireFailures` (the supervisor monitor) from inside it, while the start path takes the
-  supervisor monitor and calls `StartFailureGuard.holds` and `startFailed` (the guard monitor) under it. The cycle
-  would close only by releasing the guard's monitor before its callback, which changes the clear-versus-failure
-  race — `clear` would no longer remove the state and retire the failed generations as one critical section. This
-  residue plan records the analysis rather than taking that concurrency decision; the guard's own design owns it, and
-  ADR `runtime-worker/024` records the cycle from the start path's side.
 
 The four follow-ups the end path's lane named, each with its outcome; none is built:
 

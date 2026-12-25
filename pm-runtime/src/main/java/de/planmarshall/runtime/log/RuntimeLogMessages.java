@@ -1584,6 +1584,18 @@ public final class RuntimeLogMessages {
                 .identifier(174)
                 .template("No listing of ignored secret files is wired, worker job '%s' has none listed")
                 .build();
+
+        /**
+         * Logged when the queued tasks of a role whose start-failure guard holds could not be closed; the next start of
+         * the role on that harness tries again; names the role, the harness and the cause.
+         * <p>
+         * The component is {@code StartFailureGuard}.
+         */
+        public static final LogRecord WORKER_TASKS_NOT_CLOSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(175)
+                .template("Tasks of role '%s' on harness '%s' are not closed yet, the next start tries again: %s")
+                .build();
     }
 
     /** ERROR level messages. */

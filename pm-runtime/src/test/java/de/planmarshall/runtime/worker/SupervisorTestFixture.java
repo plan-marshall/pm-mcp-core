@@ -236,6 +236,9 @@ final class SupervisorTestFixture {
     /** Whether the starter refuses the start; a test that drives a refused spawn turns it on. */
     boolean refuseStart;
 
+    /** Runs inside the start and makes the starter refuse it; a test that meets another thread there sets it. */
+    Consumer<WorkerStart> refuseHook;
+
     /** The reason a refusing starter answers with; a lower-case snake-case word, as the runner's refusal requires. */
     String refusalReason = "draining";
 
@@ -421,6 +424,10 @@ final class SupervisorTestFixture {
             if (startFailure != null) {
                 throw startFailure;
             }
+            if (refuseHook != null) {
+                refuseHook.accept(request);
+                return new JobRunner.StartResult.Refused(refusalReason);
+            }
             if (refuseStart) {
                 return new JobRunner.StartResult.Refused(refusalReason);
             }
@@ -516,7 +523,7 @@ final class SupervisorTestFixture {
             order.add("off_track");
             return null;
         }).anyTimes();
-        mock.closeUnavailable(anyObject(String.class), anyObject(String.class));
+        mock.closeUnavailable(anyObject(String.class), anyObject(String.class), anyObject());
         expectLastCall().andAnswer(() -> {
             closedUnavailable.add(getCurrentArguments()[0] + "/" + getCurrentArguments()[1]);
             return null;

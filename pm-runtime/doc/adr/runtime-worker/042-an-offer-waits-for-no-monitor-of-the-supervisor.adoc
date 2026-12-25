@@ -5,6 +5,7 @@
 
 Accepted. Completes the lock order of
 link:024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR 024], which does not name the queue lock.
+Amended 2026-12-25 (PLAN-CL-107): the clear of the guard, a close that fails, and a hold cleared while its close waits.
 
 == Date
 
@@ -36,11 +37,25 @@ transaction takes it.
 * `WorkerSupervisor.chatGeneration` reads a set of its own, which a chat's generation enters before its spawn and leaves
   when the spawn did not happen. The registry could not answer it without the monitor: a worker can make its first call
   between its spawn and its registration, and would then be offered another role's task.
-* The role's tasks are closed outside every monitor. `StartFailureGuard.startFailed` counts, reports and marks the hold.
-  `closeHeld` takes the mark and closes, and `WorkerSupervisor` calls it after a start released its monitor and the
-  start lock, on every way out of the start, an exception included. The answer of the start is unchanged.
-* The mark is taken once, so the tasks are closed once per hold. A second caller that finds the close begun returns when
-  it is done.
+* The role's tasks are closed outside the supervisor's monitor, the start lock and the guard's monitor.
+  `StartFailureGuard.startFailed` counts, reports and marks the hold. `WorkerSupervisor` calls `closeHeld` after a start
+  released its own locks, on every way out of the start, an exception included.
+* One monitor is held during the close: the guard's `closing`, which nothing but `closeHeld` takes, so a second caller
+  that finds the close begun returns when it is done. The caller of the start can hold two more, the chat binding's for a
+  chat's turn and the supervision pass's for a successor. `closeUnavailable` therefore calls neither the guard nor the
+  chat binding.
+* The mark leaves with a close that succeeded, so the tasks are closed once per hold. A close the store or its lock
+  refuses is logged (`PM_RUNTIME-175`) and keeps the mark: the start keeps its result and the next one closes the tasks. A
+  fault outside the contract of `closeUnavailable` keeps the mark too and is passed on. A failure counted during a close
+  has a mark of its own and is closed after it.
+* A hold can be cleared while its close waits for the queue lock. `closeUnavailable` takes the question `stillHeld` and
+  asks it inside its transaction, before the first task: the tasks of an opened role stay. The answer reads a concurrent
+  map and no monitor.
+* `clear` retires the failed generations in the supervisor's registry first and forgets the guard's state after it, with
+  no monitor of the guard around the retirement. What lies between the two steps: a retirement that throws forgets
+  nothing, so the hold stays in force and the clear is repeated; a failure counted there is forgotten as one from before
+  the clear. In no case does the registry hold failures the guard has forgotten, so a cleared hold never comes back from
+  a rebuild.
 * The rule stands in the Javadoc of `WorkerProtocol.closeUnavailable` and of `ChatOfferBinding`.
 
 == Alternatives Considered
@@ -50,6 +65,12 @@ transaction takes it.
   generation. The offer needs neither guarantee.
 * *Read the whole registry without the monitor.* Not taken: the calls of a worker rely on waiting for its registration.
 * *A timeout on the queue's thread lock.* Not taken: it turns a deadlock into a failure of an unrelated task.
+* *Forget the guard's state first and retire afterwards.* Not taken: a failure between the steps leaves the generations
+  in the registry, and a rebuilt guard holds again.
+* *Run the whole clear under the supervisor's monitor.* Not taken: the guard would need the supervisor and not only its
+  retirement, and the order above leaves nothing behind that the wider section would prevent.
+* *Catch every runtime exception of the close.* Not taken: the contract names what a store and its lock throw, and
+  another fault is a defect to be seen.
 * *Close the tasks on a thread of its own.* Not taken: the caller could no longer rely on the tasks being closed when the
   start answers.
 
@@ -58,17 +79,13 @@ transaction takes it.
 * An offer no longer waits for a start of the same project that is in its launch.
 * Between the third failure and the close, another thread can see the guard hold while the role's tasks are still
   queued. A start in that time is refused by the hold.
-* A hold that is cleared before its mark was taken closes nothing. A first call or a new configuration has opened the role
-  by then, so its waiting tasks are served and not closed as lost. Before this decision they were closed first.
-* A hold that is cleared after its mark was taken, while the close waits for the queue lock, still has its tasks closed,
-  and with them a task queued in that moment. Before this decision the clear waited for the close, so only the task
-  queued in between is new. Excluding it needs a check of the hold inside the queue transaction of
-  `closeUnavailable`, whose contract names the role and the harness alone.
+* A hold that is cleared before or during its close closes nothing. A first call or a new configuration has opened the
+  role by then, so its waiting tasks are served and not closed as lost.
 * A new question an offer asks the runtime has to be answered without the supervisor's monitor.
 
 == Source
 
-* PLAN-CL-102 deliverable 7 (landing of PLAN-CL-79, M3)
+* PLAN-CL-102 deliverable 7 (landing of PLAN-CL-79, M3); PLAN-CL-107 deliverable 3 (landing of PLAN-CL-102, M1)
 * link:../../../../doc/specification/model-work/03-supervision-and-recycling.adoc#start-failure-guard[Model Work §
   Start-Failure Guard]
 * `WorkerSupervisor.java`, `StartFailureGuard.java`, `ChatWorkerBinding.java`, `WorkerEnding.java`,

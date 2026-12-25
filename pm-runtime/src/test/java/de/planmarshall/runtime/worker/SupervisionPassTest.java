@@ -1523,7 +1523,7 @@ class SupervisionPassTest {
         expectLastCall().andAnswer(() -> null).anyTimes();
         mock.agentStarted(anyString(), anyString(), anyInt(), anyString(), anyObject(Instant.class));
         expectLastCall().andAnswer(() -> null).anyTimes();
-        mock.closeUnavailable(anyString(), anyString());
+        mock.closeUnavailable(anyString(), anyString(), anyObject());
         expectLastCall().andAnswer(() -> null).anyTimes();
         replay(mock);
         return mock;

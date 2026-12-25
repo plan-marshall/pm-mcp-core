@@ -44,7 +44,8 @@ rendering it would end every worker start with the usage exit `64`.
 * Until the launcher parses the option, a worker can read the files; the log record says which. `PM-WATCH-JOB-54` keeps
   the confined runs that prove the refusal.
 * Every worker start walks the names of its checkouts once (ADR `provider-git/025` holds the measure). The supervisor
-  starts a worker under its monitor, so an offer of the same project waits that long at most.
+  starts a worker under its monitor, so the calls of the project's other workers wait that long at most. An offer does
+  not: it takes no monitor of the supervisor (ADR `runtime-worker/042`).
 
 == Source
 
