@@ -173,6 +173,7 @@ public final class ActivityEventMapper {
                 .truncated(false)
                 .tool(new ActivityEntry.Tool(tool, target))
                 .result(null)
+                .callId(callId(root, declaration).orElse(null))
                 .path(null)
                 .stopReason(null)
                 .usage(null)
@@ -198,10 +199,24 @@ public final class ActivityEventMapper {
                 .truncated(false)
                 .tool(null)
                 .result(new ActivityEntry.Result((int) size, failed))
+                .callId(callId(root, declaration).orElse(null))
                 .path(null)
                 .stopReason(null)
                 .usage(null)
                 .build());
+    }
+
+    /**
+     * Reads the harness's own id of a call. It is optional on the line as in the profile: an id that is absent, no text,
+     * empty or longer than its bound leaves the entry without one and never drops the entry. A longer id is not cut,
+     * because two cut ids could name one call.
+     */
+    private static Optional<String> callId(JsonNode root, KindMapping declaration) {
+        if (declaration.callIdPointer() == null) {
+            return Optional.empty();
+        }
+        return resolve(root, declaration.callIdPointer()).flatMap(JsonNode::text)
+                .filter(ActivityEntry::isCallId);
     }
 
     private Optional<Mapped> fileChanged(JsonNode root, KindMapping declaration) {
@@ -355,6 +370,8 @@ public final class ActivityEventMapper {
      * @param truncated whether the text was cut
      * @param tool      the tool call; {@code tool_call} only
      * @param result    the tool result; {@code tool_result} only
+     * @param callId    the harness's id of the call; {@code tool_call} and {@code tool_result} only, {@code null} where
+     *                  the harness reports none
      * @param path      the changed path; {@code file_changed} only
      * @param stopReason the stop reason; {@code turn} only
      * @param usage     the usage object as raw JSON text; {@code turn} only
@@ -362,7 +379,7 @@ public final class ActivityEventMapper {
      */
     @Builder
     public record Mapped(ActivityEntry.Kind kind, @Nullable String text, boolean truncated,
-    ActivityEntry.@Nullable Tool tool, ActivityEntry.@Nullable Result result, @Nullable String path,
+    ActivityEntry.@Nullable Tool tool, ActivityEntry.@Nullable Result result, @Nullable String callId, @Nullable String path,
     ActivityEntry.@Nullable StopReason stopReason, @Nullable String usage) {
     }
 }

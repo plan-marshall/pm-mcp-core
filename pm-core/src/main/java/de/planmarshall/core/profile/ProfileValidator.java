@@ -132,6 +132,11 @@ public class ProfileValidator {
     private static final String NAME_SCHEMA_RESIDENCY = "schema_residency";
     private static final String NAME_LOAD_DIRECTIVE_TEMPLATE = "load_directive_template";
     private static final String NAME_TOOL_CALL = "tool_call";
+    private static final String NAME_TOOL_RESULT = "tool_result";
+    private static final String NAME_CALL_ID = "call_id";
+
+    /** The activity kinds of a tool call, which alone may point to the harness's id of the call. */
+    private static final Set<String> CALL_KINDS = Set.of(NAME_TOOL_CALL, NAME_TOOL_RESULT);
     private static final String NAME_LOGIN_COMMAND = "login_command";
     private static final String NAME_LOGGED_IN_EXIT_CODES = "logged_in_exit_codes";
     private static final String NAME_LOGGED_OUT_EXIT_CODES = "logged_out_exit_codes";
@@ -1085,7 +1090,7 @@ public class ProfileValidator {
             var fields = Map.of(
                     "text", Set.of(NAME_MATCH, "text"),
                     NAME_TOOL_CALL, Set.of(NAME_MATCH, "tool", NAME_TARGET),
-                    "tool_result", Set.of(NAME_MATCH, "size", "is_error"),
+                    NAME_TOOL_RESULT, Set.of(NAME_MATCH, "size", "is_error"),
                     "file_changed", Set.of(NAME_MATCH, "path"),
                     "turn", Set.of(NAME_MATCH, "stop_reason"));
             var members = fields.keySet();
@@ -1096,8 +1101,12 @@ public class ProfileValidator {
                     continue;
                 }
                 var kindPointerPath = pointer + "/kinds/" + member;
-                var allowed = fields.get(member);
-                object(value, kindPointerPath, member, allowed, allowed);
+                var requiredFields = fields.get(member);
+                var allowed = new HashSet<>(requiredFields);
+                if (CALL_KINDS.contains(member)) {
+                    allowed.add(NAME_CALL_ID);
+                }
+                object(value, kindPointerPath, member, requiredFields, allowed);
                 stringArray(required(value, kindPointerPath, NAME_MATCH), kindPointerPath + "/match", NAME_MATCH, 0, 64,
                         false);
                 for (var field : value.members().keySet()) {
@@ -1110,7 +1119,9 @@ public class ProfileValidator {
             if (NAME_MATCH.equals(field)) {
                 return;
             }
-            if (NAME_TARGET.equals(field)) {
+            if (NAME_CALL_ID.equals(field)) {
+                requirePointer(text(fieldValue, fieldPointer, field, 256), fieldPointer);
+            } else if (NAME_TARGET.equals(field)) {
                 stringArray(fieldValue, fieldPointer, NAME_TARGET, 0, 4, false);
             } else if (!isNullOptionalField(field, fieldValue)) {
                 text(fieldValue, fieldPointer, field, 256);

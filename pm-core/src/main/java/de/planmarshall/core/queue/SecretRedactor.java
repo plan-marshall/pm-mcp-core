@@ -654,6 +654,9 @@ public class SecretRedactor {
      * redacted, so an escape sequence that splits a label from its value ({@code ESC[1mpassword ESC[0m=value}) cannot
      * hide the value from the label patterns. The stored journal text therefore carries no escape sequence. The bound of
      * each part is applied after the redaction.
+     * <p>
+     * The call id is the exception: it is kept as it is or left out. An id that the same treatment would change is
+     * removed from the entry, because a client pairs entries by its equality.
      *
      * @param entry an activity entry as the runtime read it
      * @return the entry with its text, tool target, link target and egress destination stripped of escape sequences and
@@ -668,6 +671,10 @@ public class SecretRedactor {
         if (entry.tool() != null && entry.tool().target() != null) {
             masked = masked.withTool(new ActivityEntry.Tool(entry.tool().name(),
                     cutUtf16(stripAndRedact(entry.tool().target()), 1000).value()));
+        }
+        if (entry.callId() != null && !entry.callId().equals(stripAndRedact(entry.callId()))) {
+            // masking is not injective: two ids masked to one text would pair a result with another call
+            masked = masked.withCallId(null);
         }
         if (entry.link() != null && entry.link().target() != null) {
             masked = masked.withLink(new ActivityEntry.Link(entry.link().rel(),
