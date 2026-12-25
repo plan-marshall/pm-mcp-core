@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.build;
 
-import de.planmarshall.core.build.BuildToolLines.MavenGoalLine;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +16,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.build.BuildToolLines.MavenGoalLine;
 
 /**
  * Whether a Maven log holds the failing tests of every project it names as one with failing tests.
@@ -87,7 +88,7 @@ class MavenFailureEvidence {
 
     private static Set<TestRun> printedFailingRuns(List<String> lines) {
         var printed = new HashSet<TestRun>();
-        var current = Optional.<TestRun> empty();
+        var current = Optional.<TestRun>empty();
         for (var line : lines) {
             Matcher header = GOAL_HEADER.matcher(line.strip());
             if (header.find()) {
