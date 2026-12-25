@@ -9,7 +9,6 @@
  */
 package de.planmarshall.provider.git;
 
-import java.io.IOException;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -27,6 +26,7 @@ import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.git.document.core.RepositoryOperations;
 import de.cuioss.git.document.core.worktrees.JGitWorktreeOperations;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;

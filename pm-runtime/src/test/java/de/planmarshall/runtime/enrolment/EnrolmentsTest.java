@@ -64,9 +64,9 @@ import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.GrantAct;
 import de.planmarshall.core.store.GrantLog;
+import de.planmarshall.core.store.GrantRecord;
 import de.planmarshall.core.store.GrantRecord.Access;
 import de.planmarshall.core.store.GrantRecord.RepoTarget;
-import de.planmarshall.core.store.GrantRecord;
 import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.IdentityGlyph;
 import de.planmarshall.core.store.JournalRecovery;
@@ -890,12 +890,18 @@ class EnrolmentsTest {
                     .entryId(new EntryId("ent-0123456789abcdef")).build()) instanceof AccessGrantCheck.Granted;
         }
 
-        @Test
+        @ParameterizedTest(name = "a directory in the place of the record: {0}")
+        @ValueSource(booleans = {false, true})
         @DisplayName("removes the enrolment and warns when the store's identity is unreadable")
-        void removesDespiteAnUnreadableStoreIdentity() throws Exception {
+        void removesDespiteAnUnreadableStoreIdentity(boolean directory) throws Exception {
             enrolments.enrol(enrolment(false, null), false);
             var root = Files.createDirectories(base.resolve("projects").resolve(PROJECT));
-            Files.writeString(root.resolve(ProjectStore.IDENTITY_FILE), "{\"project_root\":\"/r\"}");
+            var identity = root.resolve(ProjectStore.IDENTITY_FILE);
+            if (directory) {
+                Files.createDirectory(identity);
+            } else {
+                Files.writeString(identity, "{\"project_root\":\"/r\"}");
+            }
 
             var removed = enrolments.unenrol(PROJECT);
 

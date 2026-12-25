@@ -222,9 +222,9 @@ public final class AccessGrantCheck implements GrantCheckPort {
         var entryId = question.entryId();
         return entryId == null ? decided(question, () -> ofPlan(question))
                 : Stream.of(
-                        decided(question, () -> verified(GrantLog.ofEntry(JournalScope.workspace(base, projectId),
-                                entryId), question).records()),
-                        decided(question, () -> ofProject(question))).flatMap(List::stream).toList();
+                decided(question, () -> verified(GrantLog.ofEntry(JournalScope.workspace(base, projectId),
+                        entryId), question).records()),
+                decided(question, () -> ofProject(question))).flatMap(List::stream).toList();
     }
 
     private List<GrantRecord> ofPlan(Question question) {
