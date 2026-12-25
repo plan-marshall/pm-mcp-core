@@ -1004,28 +1004,29 @@ class ReviewCommitTest {
     }
 
     @Test
-    @DisplayName("a plan id whose ordinal PLAN-<id> exceeds 64 characters is a finding, never an exception")
-    void planIdWhoseOrdinalIsTooLongIsAFinding() {
+    @DisplayName("a plan id of the longest valid length, 64 characters, is promoted to a row with its ordinal")
+    void longestValidPlanIdIsPromoted() {
         var finding = openFinding(text(10, 60));
-        // 60 characters: the longest plan id is 64, and the ordinal bound of the queue row schema is 64.
-        var longPlan = "p" + Generators.letterStrings(58, 58).next().toLowerCase(Locale.ROOT) + "z";
+        // 64 characters: the longest plan id. Its ordinal PLAN-<id> holds 69, the bound of the queue row schema.
+        var longPlan = "p" + Generators.letterStrings(62, 62).next().toLowerCase(Locale.ROOT) + "z";
         var draft = draft(decided(finding.itemId(), Disposition.promote(draftedRow(longPlan, FILE_A))));
         drafts.write(draft);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
 
         var findings = commit.promotionFindings(draft, view);
         var offered = commit.doneOffered(draft, view);
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
-                "the commit answers the not-ready refusal");
+        commit.commit(draft, view);
 
-        assertAll("the ordinal bound",
-                () -> assertTrue(findings.stream().anyMatch(item -> "ordinal_too_long".equals(item.cause())),
-                        "the finding names the ordinal bound"),
-                () -> assertFalse(offered, "done is not offered for the long plan id"),
-                () -> assertTrue(refusal.getMessage().startsWith(ReviewCommit.NOT_READY),
-                        "the refusal is the documented not-ready one"),
-                () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
-                        "the item stays open after the refusal"));
+        var row = queue.list().rows().stream().filter(staged -> longPlan.equals(staged.planId())).findFirst()
+                .orElseThrow();
+        assertAll("the longest plan id",
+                () -> assertEquals(List.of(), findings, "the longest plan id should be no finding"),
+                () -> assertTrue(offered, "done should be offered for the longest plan id"),
+                () -> assertEquals("PLAN-" + longPlan, row.ordinal(), "the row should carry the full ordinal"),
+                () -> assertEquals(EpicQueueRow.ORDINAL_MAX_LENGTH, row.ordinal().length(),
+                        "the ordinal should sit at the row's bound"),
+                () -> assertEquals(State.PROMOTED, registerStore.item(finding.itemId()).orElseThrow().state(),
+                        "the item should be promoted to the row"));
     }
 
     @Test

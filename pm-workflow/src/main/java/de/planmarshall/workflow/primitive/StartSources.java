@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.primitive;
 
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -50,6 +51,8 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.workflow.chat.StartChat;
 
 /**
  * The per-kind logic of a start's sources (State Catalogue § Starting from the Clients and § Source Units; Phase
@@ -117,6 +120,14 @@ public class StartSources {
     private static final String PARAM_ENTRY_ID = "entryId";
     private static final String PARAM_REFERENCE = "reference";
     private static final String PENDING_ENTRY_MISSING = "The pending entry %s does not exist";
+
+    private static final String PARAM_TEXT = "text";
+
+    private static final String PARAM_NOW = "now";
+
+    private static final StoreOutcome INVALID_DESCRIPTION = new StoreOutcome.Failed("start.store-description",
+            "invalid_description", "the description is 1 to %d characters".formatted(StartChat.DESCRIPTION_MAX_LENGTH),
+            null);
     private static final String URL_NAMES_NO = "the URL names no ";
     private static final String ISSUE_WORD = "issue";
     private static final String PULL_REQUEST_WORD = "pull request";
@@ -380,27 +391,91 @@ public class StartSources {
         Objects.requireNonNull(transaction, PARAM_TRANSACTION);
         Objects.requireNonNull(entries, PARAM_ENTRIES);
         Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
-        Objects.requireNonNull(text, "text");
-        Objects.requireNonNull(now, "now");
-        var length = text.codePointCount(0, text.length());
-        if (length < 1 || length > 32768 || text.isBlank()) {
-            return new StoreOutcome.Failed("start.store-description", "invalid_description",
-                    "the description is 1 to 32768 characters", null);
+        Objects.requireNonNull(text, PARAM_TEXT);
+        Objects.requireNonNull(now, PARAM_NOW);
+        if (invalidDescription(text)) {
+            return INVALID_DESCRIPTION;
         }
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
                         .formatted(entryId)));
-        var index = nextIndex(manifest, Kind.DESCRIPTION, DESCRIPTION_PREFIX, ".md");
-        var fileName = DESCRIPTION_PREFIX + index + ".md";
-        var sourceId = nextSourceId(manifest, "description_" + index);
-        var bytes = text.getBytes(StandardCharsets.UTF_8);
-        var source = Source.builder().sourceId(sourceId).kind(Kind.DESCRIPTION).reference(fileName)
-                .origin(origin == null ? "operator" : ChatOrigin.KIND).chatOrigin(origin).trust(Trust.TRUSTED)
-                .files(List.of(file(bytes, fileName))).addedAt(now).build();
+        var source = description(manifest, text, origin, now);
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);
-        transaction.create(entryTarget(entryId, fileName), bytes);
+        transaction.create(entryTarget(entryId, source.reference()), text.getBytes(StandardCharsets.UTF_8));
         return new StoreOutcome.Stored(source, updated);
+    }
+
+    /**
+     * Creates a pending entry with its first description stored, in the one transaction: the entry a follow-up from
+     * a chat about ended work opens ({@code start.open}, {@code follow_up}), which exists only with its description.
+     *
+     * @param transaction the workspace transaction
+     * @param entries     the pending entry store
+     * @param entry       the new entry's record
+     * @param text        the description text
+     * @param origin      the chat and the turn of the proposal the operator accepted
+     * @param now         the instant the source is added
+     * @return the stored source, or the failure of a description outside its bounds, which creates nothing
+     * @throws IllegalArgumentException if an entry of the id exists already
+     */
+    public static StoreOutcome createWithDescription(ScopeTransaction transaction, PendingEntryStore entries,
+            PendingEntryRecord entry, String text, ChatOrigin origin, Instant now) {
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
+        Objects.requireNonNull(entries, PARAM_ENTRIES);
+        Objects.requireNonNull(entry, "entry");
+        Objects.requireNonNull(text, PARAM_TEXT);
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(now, PARAM_NOW);
+        if (invalidDescription(text)) {
+            return INVALID_DESCRIPTION;
+        }
+        var source = description(SourceManifest.empty(), text, origin, now);
+        var manifest = SourceManifest.empty().withSource(source);
+        entries.create(transaction, entry, manifest);
+        transaction.create(entryTarget(entry.entryId(), source.reference()), text.getBytes(StandardCharsets.UTF_8));
+        return new StoreOutcome.Stored(source, manifest);
+    }
+
+    /**
+     * The pending entry {@link #createWithDescription} opened for one accepted proposal: its first description is the
+     * text and names the chat and the turn. An entry without its record, or whose record or manifest cannot be read, is
+     * passed over: it is no start a caller could go on with.
+     *
+     * @param entries the pending entry store; the caller holds the workspace lock and has recovered the workspace
+     * @param text    the accepted description text
+     * @param origin  the chat and the turn of the accepted proposal
+     * @return the entry; empty when none is pending, also when its start was created or abandoned since
+     */
+    static Optional<EntryId> entryDescribedBy(PendingEntryStore entries, String text, ChatOrigin origin) {
+        var files = List.of(file(text.getBytes(StandardCharsets.UTF_8), DESCRIPTION_PREFIX + "1.md"));
+        return entries.entryIds().stream().filter(entryId -> readableSources(entries, entryId).stream()
+                .anyMatch(source -> origin.equals(source.chatOrigin()) && files.equals(source.files()))).findFirst();
+    }
+
+    private static List<Source> readableSources(PendingEntryStore entries, EntryId entryId) {
+        try {
+            return entries.read(entryId).flatMap(_ -> entries.readSources(entryId)).map(SourceManifest::sources)
+                    .orElse(List.of());
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return List.of();
+        }
+    }
+
+    private static boolean invalidDescription(String text) {
+        var length = text.codePointCount(0, text.length());
+        return length < 1 || length > StartChat.DESCRIPTION_MAX_LENGTH || text.isBlank();
+    }
+
+    /** The manifest entry of the next description of a manifest: trusted, never screened. */
+    private static Source description(SourceManifest manifest, String text, @Nullable ChatOrigin origin,
+            Instant now) {
+        var index = nextIndex(manifest, Kind.DESCRIPTION, DESCRIPTION_PREFIX, ".md");
+        var fileName = DESCRIPTION_PREFIX + index + ".md";
+        return Source.builder().sourceId(nextSourceId(manifest, "description_" + index)).kind(Kind.DESCRIPTION)
+                .reference(fileName).origin(origin == null ? "operator" : ChatOrigin.KIND).chatOrigin(origin)
+                .trust(Trust.TRUSTED).files(List.of(file(text.getBytes(StandardCharsets.UTF_8), fileName)))
+                .addedAt(now).build();
     }
 
     /**

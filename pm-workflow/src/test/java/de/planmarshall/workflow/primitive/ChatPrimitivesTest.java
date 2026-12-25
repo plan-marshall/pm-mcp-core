@@ -208,17 +208,20 @@ class ChatPrimitivesTest {
         var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
         var change = CoreGenerators.lowerCaseWords(2, 8).next();
         ChatApplyPrimitive.ApplyPort port = createMock(ChatApplyPrimitive.ApplyPort.class);
-        expect(port.apply(subject, proposalId, change)).andReturn(result);
+        var origin = CoreGenerators.chatOrigins().next();
+        expect(port.apply(subject, proposalId, change, origin)).andReturn(result);
         replay(port);
 
         var executed = new ChatApplyPrimitive(port)
-                .execute(null, new ChatApplyPrimitive.Params(subject, proposalId, change));
+                .execute(null, new ChatApplyPrimitive.Params(subject, proposalId, change, origin));
 
         assertAll(
                 () -> assertEquals(expected, executed.outcome(),
                         "the port result should map to its primitive outcome"),
                 () -> assertEquals(result.finding(), executed.updatedFacts().get(ChatApplyPrimitive.FINDING_FACT),
-                        "the refusal should carry the finding of the result"));
+                        "the refusal should carry the finding of the result"),
+                () -> assertEquals(result.entryId(), executed.updatedFacts().get(ChatApplyPrimitive.ENTRY_ID_FACT),
+                        "an applied follow-up should name its entry"));
         verify(port);
     }
 
@@ -248,11 +251,57 @@ class ChatPrimitivesTest {
                         "the carried chat should keep its own id"));
     }
 
+    static Stream<Arguments> carriedSubjects() {
+        var epicId = CoreGenerators.epicHeaders().next().epicId();
+        return Stream.of(
+                Arguments.of("the decomposition's draft", new ChatSubject.DecompositionDraft(epicId)),
+                Arguments.of("a register item", new ChatSubject.RegisterItem(epicId,
+                        CoreGenerators.epicRegisterItems().next().itemId())));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("carriedSubjects")
+    @DisplayName("a called chat's proposal exits proposed through chat.carried to its caller, whose path applies it")
+    void proposalIsCarriedToTheCaller(String description, ChatSubject called) throws Exception {
+        Files.createDirectories(root.resolve("epics").resolve(called.recordScope().id()));
+        var open = store.open(called.recordSubject(), called.recordScope(), REPLAN);
+        var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var change = CoreGenerators.lowerCaseWords(2, 8).next();
+        var origin = CoreGenerators.chatOrigins().next();
+        ChatApplyPrimitive.ApplyPort callerPath = createMock(ChatApplyPrimitive.ApplyPort.class);
+        expect(callerPath.apply(called, proposalId, change, origin))
+                .andReturn(ChatApplyPrimitive.ApplyResult.applied()).once();
+        replay(callerPath);
+
+        var carried = new ChatEndPrimitive.Carried(store)
+                .execute(null, new ChatEndPrimitive.Carried.Params(called));
+        var byTheCaller = carried.outcome() == ChatEndPrimitive.Carried.Outcome.PROPOSED
+                ? callerPath.apply(called, proposalId, change, origin)
+                : ChatApplyPrimitive.ApplyResult.refused(ChatApplyPaths.NO_APPLY_PATH);
+        var byChatApply = new ChatApplyPaths(Map.of()).apply(called, proposalId, change, origin);
+
+        verify(callerPath);
+        var closed = store.current(called.recordSubject(), called.recordScope()).orElseThrow();
+        assertAll(
+                () -> assertEquals(ChatEndPrimitive.Carried.Outcome.PROPOSED, carried.outcome(),
+                        "the called chat should exit proposed"),
+                () -> assertEquals(ChatRecord.State.PROPOSED, closed.state(), "the chat should close proposed"),
+                () -> assertEquals(open.chatId().value(), carried.updatedFacts().get(ChatEndPrimitive.CHAT_ID_FACT),
+                        "the exit should name the chat it closed"),
+                () -> assertEquals(ChatApplyPrimitive.ApplyResult.applied(), byTheCaller,
+                        "the caller's own path should apply it"),
+                () -> assertEquals(ChatApplyPrimitive.ApplyResult.refused(ChatApplyPaths.NO_APPLY_PATH), byChatApply,
+                        "chat.apply should hold no path for it"));
+    }
+
     static Stream<Arguments> applyCases() {
         var finding = Generators.nonBlankStrings().next();
         return Stream.of(
                 Arguments.of("queued", ChatApplyPrimitive.ApplyResult.queued(), ChatApplyPrimitive.Outcome.QUEUED),
                 Arguments.of("applied", ChatApplyPrimitive.ApplyResult.applied(), ChatApplyPrimitive.Outcome.APPLIED),
+                Arguments.of("applied with the entry a follow-up opened",
+                        ChatApplyPrimitive.ApplyResult.applied("ent-%016x".formatted(Generators.longs(0,
+                                Long.MAX_VALUE).next())), ChatApplyPrimitive.Outcome.APPLIED),
                 Arguments.of("refused", ChatApplyPrimitive.ApplyResult.refused(finding),
                         ChatApplyPrimitive.Outcome.REFUSED));
     }

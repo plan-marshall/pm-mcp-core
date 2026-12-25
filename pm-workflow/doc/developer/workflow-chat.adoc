@@ -60,7 +60,10 @@ disabled reasons are closed: `role_undefined` (the routed role does not exist or
 valid qualification record covers the routed role), `no_planning_role` (the setup workflow's workspace decision) and
 `tool_set_advisory` (<<_the_read_only_contract>>).
 The record's subject and scope mapping lives on `ChatSubject.recordSubject()` and `recordScope()`, which feed
-`ChatRecordStore`.
+`ChatRecordStore`. A register subject names its register, `Register(epicId, register)`, with the id
+`<epic_id>.<register>`: the findings and the watches of one epic are two subjects with a record each. A decision has
+the scope of its subject; a decision about a start (`StartPlan`, `StartEpic`) has the scope `entry` of its pending
+entry, so its transcript lies in the entry and moves with it.
 
 [#_the_read_only_contract]
 === The Read-Only Contract
@@ -101,6 +104,14 @@ subject-to-directory mapping is stated once in `ChatRecordStore` and is reused b
 the later chat plans (link:../../../pm-core/doc/developer/core-store.adoc#_chat_records[`core.store` Developer Guide §
 Chat Records]). The record schema is link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records].
 
+[#_one_open_chat_per_subject]
+=== One Open Chat per Subject
+
+A subject is the pair of its kind and its id within its scope. `ChatRecordStore.open` answers the chat that is open
+for that pair and mints none; equal ids of two scopes are two subjects, so the decision `D-0001` of two plans and one
+register item id of two epics each open a chat of their own. `ChatSubjectOneOpenChatTest` shows the three cases and
+the separate records of an epic's two registers.
+
 == The Chat State Primitives
 
 [cols="1,2,4"]
@@ -118,8 +129,11 @@ summary of the subject (`ChatCore.summary`), mints the chat record and answers `
 |`ChatRoutePrimitive` answers whether the chat has a proposal still open.
 |`chat.apply`
 |`queued`, `applied`, `refused`
-|`ChatApplyPrimitive` hands an accepted change to the subject's apply path through `ApplyPort`; a refusal carries the
-finding as the `finding` fact. Nothing changes without an accepted proposal and no operator message is interpreted.
+|`ChatApplyPrimitive` hands an accepted change to the subject's apply path through `ApplyPort`, with the chat and the
+turn of the accepted proposal (`origin`), which the path records on what it writes; a refusal carries the finding as
+the `finding` fact, and an applied follow-up from ended work names the start it opened as the `entry_id` fact. Nothing
+changes without an accepted proposal and no operator message is interpreted. `ChatApplyPaths` sends the change to the
+path of its subject's kind and refuses a kind without one with `no_apply_path` (<<_what_a_chat_may_change>>).
 |`chat.end`
 |`ended`
 |`ChatEndPrimitive` closes an open chat record as `ended` through the store's atomic close.
@@ -131,6 +145,117 @@ finding as the `finding` fact. Nothing changes without an accepted proposal and 
 Every primitive is stateless and declares its outcome enumeration; `PrimitiveRegistry` checks the declarations of all
 five.
 
+[#_what_a_chat_may_change]
+== What a Chat May Change
+
+Every change is one the operator accepted in a read-back, applied by the path of the chat's subject and by no other.
+
+[cols="2,3,3"]
+|===
+|Subject |Path |What it changes
+
+|A plan
+|`PlanChatApply` (<<_the_chat_on_a_plan>>)
+|a queued revision of the plan
+
+|An epic
+|`EpicChatApply.apply(List<RowChange>, WorkspaceView, ChatOrigin)`
+|the prerequisites and the declared surface of staged rows
+
+|The decomposition's draft, a register item or the register
+|the caller's own path, after the called chat exits `proposed` through `chat.carried`
+|what the decomposition or the review applies
+
+|A decision
+|`DecisionChat` in `workflow.decision`
+(link:workflow-decision.adoc#_the_chat_inside_a_decision[`workflow.decision` § The Chat inside a Decision])
+|nothing by itself: a proposed answer enters `decision.interpret` as own words
+
+|A start's entry
+|`StartChat.carried` stored by `StartSources.storeDescription`
+|one new description source
+
+|An ended plan or epic
+|`EndedWorkFollowUp` in `workflow.primitive`
+|nothing of the archive: it opens the start of a new plan
+|===
+
+=== The Epic's Path
+
+`EpicChatApply` takes the epic's lock and reads the queue as it is then. It refuses a change that names a row twice or
+no row (`invalid_change`), a plan the epic does not hold (`unknown_plan`) and a row that is not staged, a plan that
+runs or ended (`not_staged`). While a row of the epic cannot be read it refuses every change
+(`unreadable_queue_row`, with the file), since the checks would not see that row's surface. It then asks
+`DecompositionChecks.recutFindings` with a re-cut draft of the changed rows and the unchanged staged ones, because a
+changed prerequisite can take the order from two rows the change does not name, and with the epic's whole population.
+The checks hold the surfaces disjoint and the dependencies without a cycle; any
+finding refuses the change with all of them, and nothing is written. An applied row carries the new prerequisites and surface, the
+chat's `origin` and `updatedAt`. A change that adds, drops or re-scopes a plan is the decomposition's, which a called
+chat carries. The rows of a change are written one after the other under the epic's lock, so a failure of the store
+between two rows leaves the first written; the same change applied again is checked as a whole again and completes it.
+
+`workflow.primitive.EpicChatApplyPath` is the path `chat.apply` reaches it by: it reads the primitive's `change`, one
+JSON object `{"rows": [{"plan_id", "prerequisites", "declared_surface": {"paths", "modules"}}]}` with the member names
+of the queue row, strictly into `RowChange` values, and refuses text of another shape as `invalid_change` with what
+is wrong. Its `Epics` gives it the epic's `EpicChatApply` and workspace view, which the assembly supplies (link:../adr/workflow-chat/009-an-epics-chat-amends-staged-rows-through-the-re-cut-checks.adoc[ADR
+workflow-chat/009]).
+
+=== The Chat While Starting
+
+`StartChat.offer(entry, manifest, route)` is the rule of `start.sources` and `start-epic.sources`:
+
+* `None` for an entry a recipe is bound to, which has no chat;
+* `Disabled("sources_not_stored")` while the manifest holds no source;
+* `Disabled("sources_not_screened")` while the verdict of an untrusted source, a lesson derived from untrusted text
+  among them, is neither `clean` nor `accepted`: no model but the screener reads such a source;
+* `Disabled` with the routing's reason where the role does not qualify;
+* `Enabled(role, untrusted)` otherwise, `untrusted` where any source is untrusted: a screened source keeps its mark.
+
+The chat's one change is a description: `StartChat.carried(text, origin)`, 1 to 32768 characters, stored as a new
+source `description-<n>.md` whose `origin` is the chat and the turn. A stored description is never rewritten
+(link:../adr/workflow-chat/010-a-start-offers-its-chat-once-its-sources-are-stored-and-screened.adoc[ADR
+workflow-chat/010]).
+
+=== Ending an Entry's Chat First
+
+An entry's transcript lies in `pending/<entry_id>/chat/`. The creation moves it into the new scope and the abandonment
+and the release of the project delete it, so a chat that is still open is ended before any of them:
+`EntryChatEnd` implements `core.spi.EntryChatEndPort`. For the entry's `StartPlan` and `StartEpic` subject it
+
+. stops the running reply through `LiveChats.reply(chatId)`; a stop that fails answers `Refused` with the reason and
+  leaves the chat open;
+. writes a turn a stopped daemon left `streaming`, with no live reply, as `stopped` from the store;
+. drops the unaccepted proposal (`LiveChats.dropProposal`);
+. closes the record `ended`.
+
+It answers `Ended(count)`. `CreateScopeSequence` calls the port with `CREATION` after the re-check and before its
+first write, and stops with an `IllegalStateException` on `Refused`; `EntryAbandonment` calls it with `ABANDONMENT`
+and keeps the entry whole on `Refused` (link:workflow-start.adoc[`workflow.start` Developer Guide]). The release of a
+project calls it with `RELEASE` from `pm-runtime` once PLAN-CL-13 lands. The step ends every open chat kept with the
+entry (`ChatRecordStore.openOfEntry`): the chat about its start and a chat inside one of its decisions, which lies
+in the same directory. A record or a turn it cannot read or write, and a record that is a link, no
+regular file or another entry's, is answered `Refused` with the reason, never thrown; the chats ended before stay ended. A closed chat that moved into a plan or an epic with its entry is history
+there: the record store answers it as no chat of the new scope, so the decision opens a new chat. The step ends
+the chats that are open when it runs; that no chat of the entry opens from then until the entry has moved or is
+deleted is the caller's to hold, since an open takes the record's lock alone (link:../../../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR
+core-spi/027]).
+
+=== The Chat about Ended Work
+
+`EndedWorkChat` holds the rules of a chat about an ended plan or an ended epic: it is read-only over the archived
+record, its proposals are `follow_up` alone and no lesson, and `proposal(subject, planOfEpic, draft)` appends the line
+that names the ended plan, or the ended epic and the plan of it the chat was about, so the read-back shows the text
+that is stored. `EndedWorkFollowUp` applies an accepted follow-up: `EndedWorkChat.refusal` refuses a subject that is
+no ended work (`not_ended_work`), a description outside its bounds (`invalid_description`) and one that does not name
+its subject (`subject_not_named`); otherwise one transaction of the workspace allocates a pending entry of the kind
+`plan` at `start.sources` and stores the description as `description-1.md` with the chat's origin
+(`StartSources.createWithDescription`). The result is `applied` with the entry's id, and `StartGate.openFollowUp`
+answers `FollowUp(entryId)`, the outcome `follow_up` of `start.open`, where the start's gate holds. The chat stays
+open. The transcript lies in the chat directory beside the archive entry (`archive/<plan_id>/chat/`,
+`epics/<epic_id>/chat/`), which is no member of the archived record
+(link:../adr/workflow-chat/011-a-follow-up-from-ended-work-opens-a-start-and-leaves-the-archive-untouched.adoc[ADR
+workflow-chat/011]).
+
 == The Unit Contract: Called or Hosted
 
 `ChatUnitContract` states the contract of the compiled unit `chat`:
@@ -140,9 +265,9 @@ five.
 * a chat called by one of the calling states (`decision.chat`, `start.chat`, `start-epic.chat`, `decomposition.chat`,
   `review.chat`) stands on the call stack, carries the caller's phase (`ChatUnitContract.calledChatPhase` mirrors the
   engine's call-graph phase carry of `CallGraphExpansion`) and exits `ended` or `proposed`;
-* a hosted chat is an instance with its own state. `ChatUnitContract.HostedChats` holds at most one instance per
-  subject and carries the subject's `SubjectPosition` (current state and call stack) unchanged; a second open for the
-  same subject is refused, and advancing or closing the hosted chat never moves the subject's state or call stack;
+* a hosted chat's own state is not built in this package: the in-memory holder `HostedChats` that no state used is
+  removed (link:../adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002],
+  amendment). That a subject holds one open chat is the record store's rule (<<_one_open_chat_per_subject>>);
 * the task kind `chat-reply` is declared of class `read_only` in `RoleUse.classesOf` (`RoleUse.CHAT_REPLY`). A
   `writer` role routed to a chat is narrowed to that class (link:workflow-model.adoc#_the_reply_of_a_chat[`workflow.model`
   § The Reply of a Chat]), an advisory tool set is refused without confinement (<<_the_read_only_contract>>), and the
@@ -419,7 +544,7 @@ other.
 
 |`chat.knows.items`
 |`count`
-|the register (its items) and a register item (`1`)
+|a register (its own items, not those of the epic's other register) and a register item (`1`)
 
 |`chat.knows.decision`
 |`id`
@@ -636,6 +761,10 @@ No caller in this repository wires these; the assembly `plan-marshall-mcp` does
 * The core never invents a member: what the store does not hold is left out, a missing store is one line, an
   unreadable store is an exception.
 * Where the platform confines no job, a chat is offered only on a harness whose `read_only` tool set is enforced.
+* An epic's chat never changes a row that is not staged, and writes nothing where a check has a finding.
+* A follow-up from ended work opens no store of the archive.
+* An entry is not moved and not deleted under a chat that is still open; a chat that cannot be ended keeps the entry
+  whole.
 
 == Tests
 
@@ -643,7 +772,13 @@ No caller in this repository wires these; the assembly `plan-marshall-mcp` does
 tool set without confinement, the form asked for an open chat and for ended work),
 `ChatPrimitivesTest` (registration, closed outcomes and every outcome from a fixture, the `context` fact of `chat.open`
 from the store with the chat record as its only write, and no `context` on a refusal), `ChatUnitContractTest` (the
-fixture contract, called phase, hosted lock, designable refusal and the `chat-reply` class), `ChatReplyTest` (the
+fixture contract, called phase, designable refusal and the `chat-reply` class), `ChatSubjectOneOpenChatTest` (one open
+chat per kind and id within a scope), `EpicChatApplyTest` (an applied staged row, the overlap and the cycle refused
+with their findings, the running plan's row, the unknown plan), `StartChatTest` (the offer's guards and the stored
+description), `EntryChatEndTest` (the three events, the stopped running turn, the refused stop),
+`EndedWorkFollowUpTest` in `workflow.primitive` (the entry with its description and the named work, the archive
+byte-identical, `follow_up`, the refusals), `CreateScopeChatEndTest` and `EntryAbandonmentTest` in `workflow.start`,
+`DecisionChatTest` in `workflow.decision`, `ChatReplyTest` (the
 streamed reply, the split secret, the step message keys, the submitted replacement, stop, `infeasible`, `lost`, the
 bound and the restart), `ChatReadBackTest` (the open proposal while writing on, `end`, the replacement, the conflict
 accept and the taken reject for a plan and an epic), `ChatIdTest`, `ChatRecordStoreTest`,
@@ -689,6 +824,16 @@ an act of another subject, and no act performed: the reply only asks what is off
   workflow-chat/007] — the pushed core behind a port of `pm-core`, its budgets and the summary derived on read
 * link:../adr/workflow-chat/008-a-reply-names-an-act-as-a-reference-and-performs-none.adoc[ADR workflow-chat/008] — the
   act a reply names
+* link:../adr/workflow-chat/009-an-epics-chat-amends-staged-rows-through-the-re-cut-checks.adoc[ADR
+  workflow-chat/009] — the epic's apply path
+* link:../adr/workflow-chat/010-a-start-offers-its-chat-once-its-sources-are-stored-and-screened.adoc[ADR
+  workflow-chat/010] — the chat while starting
+* link:../adr/workflow-chat/011-a-follow-up-from-ended-work-opens-a-start-and-leaves-the-archive-untouched.adoc[ADR
+  workflow-chat/011] — the follow-up from ended work
+* link:../adr/workflow-decision/012-a-decisions-chat-proposes-an-answer-that-enters-the-interpretation-as-own-words.adoc[ADR
+  workflow-decision/012] — the chat inside a decision
+* link:../../../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR
+  core-spi/027] — the end-first port of an entry's chat
 * link:../adr/workflow-model/005-a-writer-role-routed-to-a-chat-is-narrowed-and-an-advisory-tool-set-is-refused.adoc[ADR
   workflow-model/005] — the narrowed writer role and the refused advisory tool set
 * link:../adr/workflow-task/011-a-chats-turn-is-bound-to-its-chats-generation-by-a-port.adoc[ADR workflow-task/011] —

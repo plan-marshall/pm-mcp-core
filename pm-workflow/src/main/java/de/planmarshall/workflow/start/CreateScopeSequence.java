@@ -34,6 +34,7 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
+import de.planmarshall.core.spi.EntryChatEndPort;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
 import de.planmarshall.core.spi.ReferencesCreatePort;
 import de.planmarshall.core.spi.ReferencesCreatePort.InitialReferences;
@@ -64,6 +65,11 @@ import de.planmarshall.workflow.primitive.StartSources;
  * <ol>
  * <li>The re-checks of the start ({@link StartGate#recheck}) run before any write; a refusal writes nothing and
  * reports nothing. They carry the lifecycle admission, so the sequence calls no gate of its own.</li>
+ * <li>The end of a chat about the entry that is still open, through {@link EntryChatEndPort} with the event
+ * {@code CREATION}, before the entry's state is read and before any write: a running turn's task is withdrawn, an
+ * unaccepted proposal dropped and the transcript written complete, so the transcript that moves is whole and the last
+ * step finds the entry as the first step read it. A chat that cannot be ended stops the creation before its first
+ * write.</li>
  * <li>The new scope: the caller's own stores of the plan, the entry's source directory, transcript, question log and
  * decision store moved in by {@link PendingEntryCreation#move} as it is, the base branch of a start from a pull
  * request in {@code overrides.json}, and the initial {@code references.json} through its factory port. They are the
@@ -115,11 +121,13 @@ public final class CreateScopeSequence {
      * @param captureRefs the capture-ref git port
      * @param references  the factory port of {@code references.json}
      * @param reports     the sink of the operator reports
+     * @param chatEnd     the port that ends a chat about the entry before the entry moves
      * @since 0.1
      */
     @Builder
     public record Stores(Path base, String projectId, LockManager lockManager, AuditSink auditSink, Clock clock,
-    EpicLedgerResolverPort ledgers, CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports) {
+    EpicLedgerResolverPort ledgers, CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports,
+    EntryChatEndPort chatEnd) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Stores {
@@ -132,6 +140,7 @@ public final class CreateScopeSequence {
             Objects.requireNonNull(captureRefs, "captureRefs");
             Objects.requireNonNull(references, "references");
             Objects.requireNonNull(reports, "reports");
+            Objects.requireNonNull(chatEnd, "chatEnd");
         }
     }
 
@@ -245,6 +254,7 @@ public final class CreateScopeSequence {
      * @return the created plan, or the refusal of a re-check
      * @throws IllegalArgumentException if the entry does not exist
      * @throws IllegalStateException    if the epic holds no row of the plan, which is found before the first write;
+     *                                  if a chat about the entry is open and cannot be ended, likewise;
      *                                  if the entry does not verify; or if a store the new scope creates exists
      *                                  already, as it does for a repeated creation: the commit of the new scope
      *                                  refuses it and nothing is written
@@ -261,6 +271,7 @@ public final class CreateScopeSequence {
             throw new IllegalStateException("The epic '%s' holds no queue row of plan '%s'".formatted(epicId,
                     request.planId()));
         }
+        endChat(request.entryId());
         var moved = new AtomicReference<PendingEntryCreation.Moved>();
         var lessonRefusal = new AtomicReference<LessonResolution.Unavailable>();
         var taken = new AtomicReference<List<String>>();
@@ -303,6 +314,15 @@ public final class CreateScopeSequence {
         }
         report(request);
         return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get(), entryKept.get());
+    }
+
+    /** Ends a chat about the entry that is still open, before the entry's state is read and before any write. */
+    private void endChat(EntryId entryId) {
+        var ended = stores.chatEnd().end(new EntryChatEndPort.EndRequest(entryId, EntryChatEndPort.Event.CREATION));
+        if (ended instanceof EntryChatEndPort.EndResult.Refused(String reason)) {
+            throw new IllegalStateException("The chat about the pending entry %s is still open: %s".formatted(entryId,
+                    reason));
+        }
     }
 
     /**

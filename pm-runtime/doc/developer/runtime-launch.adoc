@@ -129,8 +129,13 @@ Chat Skill; link:../adr/runtime-launch/018-a-chats-worker-launches-read-only-and
   argument vector, the job token and the `class` of the `worker` block follow.
 * *The tools.* Of the tools the role's artifact names, the launch takes those `RoleValidation.readOnlyTools` keeps: a
   tool whose name starts with `pm_` stays only if the `read_only` class allows it, and every other name, a harness
-  tool, stays as the artifact names it. The harness's resource tools are added as for every launch. The filter runs
-  for every chat launch, also where the role is `read_only` already.
+  tool, stays only if it is on the closed list `RoleValidation.READING_HARNESS_TOOLS`: the file-reading and search
+  tools by their names on the supported harnesses (`Read`, `Grep`, `Glob`; `read`, `grep`, `glob`; `view_file`,
+  `grep_search`, `find_by_name`; `read_file`, `grep_files`, `list_dir`), the names the placeholders `read_file`,
+  `search_code` and `find_files` render to. A name that is not on the list is dropped, a writing tool and an unknown
+  one alike, so a writer role's `Write`, `Edit` and `Bash` never reach a chat. The harness's resource tools are
+  added as for every launch. The filter runs for every chat launch, also where the role is `read_only` already; a
+  role's own launch outside a chat keeps every tool its artifact names.
 * *The prompt.* The composer hands `ChatLaunch.prime().text()` to the prompt as `PromptRequest.chatCore`. `prime()`
   answers the core that was handed in (`ChatLaunch.primed`), and where none was, asks the port once
   (`ChatCorePort.render`). A generation the chat's binding primes hands its core in, so the port is not asked a second

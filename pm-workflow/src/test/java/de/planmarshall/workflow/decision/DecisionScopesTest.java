@@ -189,6 +189,23 @@ class DecisionScopesTest {
     }
 
     @Test
+    @DisplayName("a decision's chat on a harness that takes its tool set as advice is disabled with that reason")
+    void advisoryToolSetDisablesTheDecisionsChat() {
+        var asked = plan().chat("implement", null, RoleState.TOOL_SET_ADVISORY);
+        var raised = epic().chat(null, null, RoleState.TOOL_SET_ADVISORY);
+
+        assertAll("The fourth closed reason reaches a decision's chat",
+                () -> assertFalse(asked.offered(), "a worker-asked decision should offer no chat"),
+                () -> assertEquals(DecisionScopes.TOOL_SET_ADVISORY, asked.disabledReason(),
+                        "the asked decision should name the reason"),
+                () -> assertEquals(DecisionScopes.TOOL_SET_ADVISORY, raised.disabledReason(),
+                        "the raised decision should name the reason"),
+                // The literal is the State Catalogue's closed value.
+                () -> assertEquals("tool_set_advisory", DecisionScopes.TOOL_SET_ADVISORY,
+                        "the reason should be the catalogue's"));
+    }
+
+    @Test
     @DisplayName("only a plan answer in phases 3 to 6 or a task question changes the plan's intent")
     void onlyPlanIntentAnswersRecordAmendments() {
         assertAll("Intent amendments belong to later plan answers alone",

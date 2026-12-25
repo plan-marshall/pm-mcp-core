@@ -40,9 +40,11 @@ defects, found by the analysis of its landing and by two review threads opened a
   it and leaves the promotion its row. A row another writer staged, and a row of this item with other content or
   another origin, is a finding of the readiness check, so the commit answers `review_not_ready` with it and the
   operator changes the plan id.
-* *An ordinal above the bound is a finding.* `promotionFindings` reports `ordinal_too_long` for a plan id whose
-  `PLAN-<id>` exceeds `EpicQueueRow.ORDINAL_MAX_LENGTH`, before any row is built; `doneOffered` is false and the
-  commit refuses `review_not_ready`.
+* *Every valid plan id has an ordinal.* The row's bound `EpicQueueRow.ORDINAL_MAX_LENGTH` is 69, the prefix `PLAN-`
+  and the longest plan id of 64 characters (PLAN-CL-76;
+  link:../../../../pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc[ADR
+  core-store/158]). The finding `ordinal_too_long`, which the commit reported while the bound was 64, is removed: no
+  plan id that passes the plan id's own check can reach it.
 * *The chat origin travels.* An item's `origin` is written as the register record's `disposition_origin` through
   `EpicRegisters.dispositionsFrom(origin)` and as the promoted row's `origin`
   (link:../../../../pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc[ADR
@@ -81,8 +83,8 @@ defects, found by the analysis of its landing and by two review threads opened a
   shared with the admission is not part of this decision.
 * The already-promoted replay of an item needs `promoted_from` on its row as well; a row promoted before this decision
   carries none and is read as another writer's. No epic store with an open review is kept across this change (pre-1.0).
-* The same ordinal defect exists in the decomposition path (`DecompositionChecks.toQueueRow` builds the row before any
-  length check). It is not changed here and belongs to the decomposition's owner.
+* The same ordinal defect existed in the decomposition path (`DecompositionChecks.toQueueRow` builds the row before any
+  length check). The row's bound of 69 characters closed it there as well (PLAN-CL-76 deliverable 2 (d)).
 
 == Source
 
