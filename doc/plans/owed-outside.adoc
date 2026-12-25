@@ -1883,11 +1883,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`pm-mcp-clients` (`pm-exec`, `exec-hardening`)
 |`job-confinement-and-environment`
 
-|The call id in the shipped harness profiles
-|PLAN-CL-102 deliverable 8(e) (message `ui-improvements-orchestrator-008`)
-|The optional pointer `call_id` in `headless.events.kinds.tool_call` and `tool_result` of each shipped profile whose harness reports an id, and the member in the clients' copy of the profile schema and of the activity entry; without the pointer an entry has no `call_id` and a client pairs by order.
-|`pm-mcp-clients` (`pm-api`, `src/main/resources/profiles`)
-|none
 |===
 
 == To `plan-marshall-documentation`
