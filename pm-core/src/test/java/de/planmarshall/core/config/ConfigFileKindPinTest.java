@@ -200,7 +200,7 @@ class ConfigFileKindPinTest {
                         "f33975b626eee209ce4729d6f36d740f9a3c5d740c964d3b979dbf7be4b6e2aa"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
                 n("the registry is a shipped reference list, a type plus codec without format_version",
-                        "e0b1262ad4aa3e37a2b0516816dff9b8d849a07dd71c51f68891ef991707cc66"));
+                        "c47ade5bd7d1ce4e18846ed4e722d4e39cc87a0a67af3e68005eab8d85be8643"));
         pins.put("de/planmarshall/core/findings/review-participation.schema.json",
                 p("196694fc2f919dd62340d76b78c00f7a7072493954a5be36ffd4bf32745edd63"));
         pins.put("de/planmarshall/core/profile/endpoint-profile.schema.json",
