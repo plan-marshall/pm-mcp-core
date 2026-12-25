@@ -17,10 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.JobId;
@@ -93,6 +96,19 @@ class SpeechLogsTest {
         var read = SpeechLogs.scrub(base, store, speechJob());
 
         assertEquals(Optional.empty(), read, "a missing log yields no output");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("an output that cannot be removed from the log is not returned")
+    void scrubUnremovableOutput() throws Exception {
+        var jobId = speechJob();
+        var log = store.logPath(jobId);
+        Files.createDirectories(log.getParent());
+        Files.writeString(log, "launch\nthe transcript " + word());
+        Files.setPosixFilePermissions(log, PosixFilePermissions.fromString("r--------"));
+
+        assertEquals(Optional.empty(), SpeechLogs.scrub(base, store, jobId), "a transcript left in the log is none");
     }
 
     @Test

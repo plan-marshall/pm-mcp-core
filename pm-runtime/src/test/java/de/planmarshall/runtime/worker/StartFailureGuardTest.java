@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -29,7 +30,11 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -126,6 +131,34 @@ class StartFailureGuardTest {
                         WARN.WORKER_START_GUARD_HELD.resolveIdentifierString()),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         "holds after 3 consecutive failures"));
+    }
+
+    @Test
+    @DisplayName("a second caller returns only once the close another caller began is done")
+    void aSecondCallerWaitsForTheClose() throws Exception {
+        var closing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        WorkerProtocol slow = createNiceMock(WorkerProtocol.class);
+        slow.closeUnavailable(role, harness);
+        expectLastCall().andAnswer(() -> {
+            closing.countDown();
+            assertTrue(release.await(10, TimeUnit.SECONDS), "the test releases the close");
+            return null;
+        }).once();
+        replay(slow);
+        var guard = new StartFailureGuard(project, List::of, slow, audits::add, clock());
+        for (var count = 0; count < StartFailureGuard.HOLD_THRESHOLD; count++) {
+            guard.startFailed(role, harness, failure);
+        }
+
+        var first = CompletableFuture.runAsync(() -> guard.closeHeld(role, harness), Thread::startVirtualThread);
+        assertTrue(closing.await(10, TimeUnit.SECONDS), "the first caller is closing the tasks");
+        var second = CompletableFuture.runAsync(() -> guard.closeHeld(role, harness), Thread::startVirtualThread);
+
+        assertThrows(TimeoutException.class, () -> second.get(200, TimeUnit.MILLISECONDS),
+                "the second caller waits for the close");
+        release.countDown();
+        CompletableFuture.allOf(first, second).get(10, TimeUnit.SECONDS);
     }
 
     @Test

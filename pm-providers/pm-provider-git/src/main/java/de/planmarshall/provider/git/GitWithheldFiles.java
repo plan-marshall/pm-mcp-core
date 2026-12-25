@@ -10,10 +10,13 @@
 package de.planmarshall.provider.git;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -95,7 +98,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         var checkouts = new ArrayList<Path>();
         checkouts.add(root);
         for (var worktree : Objects.requireNonNull(listed.value())) {
-            if (!worktree.prunable() && Files.isDirectory(worktree.path())) {
+            if (!worktree.prunable() && isPresent(worktree.path(), root)) {
                 var path = worktree.path().toRealPath();
                 if (path.startsWith(root) && !path.equals(root)) {
                     checkouts.add(path);
@@ -105,10 +108,25 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         return checkouts;
     }
 
+    /** Whether a linked worktree is there; one below the root that cannot be reached is a failure. */
+    private static boolean isPresent(Path worktree, Path root) throws IOException {
+        return Files.isDirectory(worktree) || worktree.startsWith(root) && exists(worktree);
+    }
+
+    /** Whether the path exists; one that cannot be reached is a failure and never an absent one. */
+    private static boolean exists(Path path) throws IOException {
+        try {
+            Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return true;
+        } catch (NoSuchFileException _) {
+            return false;
+        }
+    }
+
     /** Whether git holds the directory: its own {@code .git} or that of a directory above it, readable or not. */
-    private static boolean hasGit(Path root) {
+    private static boolean hasGit(Path root) throws IOException {
         for (@Nullable Path directory = root; directory != null; directory = directory.getParent()) {
-            if (Files.exists(directory.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
+            if (exists(directory.resolve(".git"))) {
                 return true;
             }
         }
@@ -133,10 +151,12 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         }
     }
 
-    /** The file a symbolic link leads to; empty for one that leads nowhere or to no regular file. */
+    /** The file a symbolic link leads to; empty for one that leads nowhere or to no regular file, never for one denied. */
     private static Optional<Path> target(Path link) throws IOException {
         try {
             return Optional.of(link.toRealPath()).filter(Files::isRegularFile);
+        } catch (AccessDeniedException e) {
+            throw e;
         } catch (FileSystemException _) {
             return Optional.empty();
         }

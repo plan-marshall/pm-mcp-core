@@ -8640,7 +8640,7 @@ link:../pm-runtime/doc/adr/runtime-worker/022-the-end-is-recorded-onto-the-regis
 link:../pm-runtime/doc/adr/runtime-worker/024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR runtime-worker/024],
 link:../pm-runtime/doc/adr/runtime-worker/025-a-launch-refused-before-its-spawn-counts-except-the-update-evidence.adoc[ADR runtime-worker/025],
 link:../pm-runtime/doc/adr/runtime-worker/026-the-attempt-end-is-appended-once-across-a-retried-completion.adoc[ADR runtime-worker/026],
-link:../pm-runtime/doc/adr/runtime-worker/042-the-queue-lock-comes-before-the-supervisors-monitor.adoc[ADR runtime-worker/042]
+link:../pm-runtime/doc/adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR runtime-worker/042]
 
 [#PM-WORK-4]
 === PM-WORK-4: Consultation through the Server
@@ -8874,7 +8874,6 @@ link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.a
 link:../pm-core/doc/adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR core-queue/010],
 link:../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR core-queue/012],
 link:../pm-core/doc/adr/core-queue/013-the-observed-file-change-carries-the-runtime-source.adoc[ADR core-queue/013],
-link:../pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc[ADR core-queue/015],
 link:../pm-runtime/doc/adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR runtime-worker/010],
 link:../pm-runtime/doc/adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR runtime-worker/028],
 link:../pm-runtime/doc/adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR runtime-worker/029],

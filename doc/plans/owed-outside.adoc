@@ -1707,12 +1707,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
-|The queue lock and the settlement step of a worker
-|PLAN-CL-102 deliverable 7 (ADR `runtime-worker/042`)
-|The assembly's `WORKER_QUEUE_TASK` step answers a worker that was never launched, whose record has no process start, without the queue lock: that settlement runs under the supervisor's monitor, and an offer takes the two in the other order.
-|`plan-marshall-mcp` (`pm-mcp-server`)
-|none
-
 |The listing of the withheld secret files
 |PLAN-CL-102 deliverable 5 (package `job-confinement-and-environment`)
 |The assembly gives `GitWithheldFiles` of `pm-provider-git` to the job runner (`SubprocessJobRunner` builder, `withheldFiles`); without it every worker start logs `PM_RUNTIME-174` and withholds nothing.

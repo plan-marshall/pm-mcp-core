@@ -62,11 +62,7 @@ public interface SettlementStep {
          * recorded the fate.
          */
         FATE,
-        /**
-         * For a worker, the queue task record: the attempt end and the task lease release. A start that was never
-         * launched settles on the thread of the supervisor's start, under the supervisor's monitor; such a worker
-         * served no task, and an implementation answers it without the queue lock (ADR {@code runtime-worker/042}).
-         */
+        /** For a worker, the queue task record: the attempt end and the task lease release. */
         WORKER_QUEUE_TASK,
         /** The metrics row of the attempt that ended with the job, with its usage parsed. */
         METRICS_ROW,

@@ -138,9 +138,8 @@ public interface WorkerProtocol {
      * Closes the queued tasks of one role on one harness as lost with the reason {@code role_unavailable}, with their
      * conservative fallback, when the start-failure guard holds.
      * <p>
-     * The implementation takes the queue lock, and that lock comes before the supervisor's monitor: an offer holds it
-     * while it asks the chat binding for a generation. The caller therefore holds neither the supervisor's monitor nor
-     * the guard's (ADR {@code runtime-worker/042}).
+     * The implementation takes the queue lock and may wait for it. The caller therefore holds neither the supervisor's
+     * monitor nor the guard's, and is in no queue transaction (ADR {@code runtime-worker/042}).
      *
      * @param role    the role
      * @param harness the harness id of the harness

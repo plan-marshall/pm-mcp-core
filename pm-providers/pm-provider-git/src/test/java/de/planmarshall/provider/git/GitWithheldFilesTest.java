@@ -115,6 +115,34 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
 
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a project root that cannot be entered is a failure and never one without git")
+    void failsOnUnreadableRoot() throws Exception {
+        var root = Files.createDirectories(temp.resolve("closed"));
+        Files.setPosixFilePermissions(root, PosixFilePermissions.fromString("---------"));
+        try {
+            assertThrows(IOException.class, () -> listed(root), "the listing of an unreadable root fails");
+        } finally {
+            Files.setPosixFilePermissions(root, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a link whose target cannot be reached is a failure and never a link to nothing")
+    void failsOnUnreachableTarget() throws Exception {
+        write("target/secret.txt", text());
+        Files.createSymbolicLink(repo.resolve(".env"), Path.of("target/secret.txt"));
+        var target = repo.resolve("target");
+        Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("---------"));
+        try {
+            assertThrows(IOException.class, () -> listed(repo), "the listing of an unreachable target fails");
+        } finally {
+            Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a directory ignored as a whole is not read")
     void ignoredDirectoryIsNotRead() throws Exception {
         write("target/test.pem", text());

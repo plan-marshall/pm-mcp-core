@@ -321,25 +321,26 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     /**
      * {@inheritDoc}
      * <p>
-     * The answer takes no lock of the binding, so an offer waits for no re-prime or release of a chat. It reads the
-     * supervisor's registry under the supervisor's monitor, so it does wait for the part of a start that holds that
-     * monitor: the verification and composition, and the spawn and registration, never the harness's start spacing.
+     * The answer takes no monitor, neither the binding's nor the supervisor's nor the ending's: an offer asks inside its
+     * queue transaction, and a start waits for the queue lock under the supervisor's monitor. So an offer waits for no
+     * re-prime, no release and no start of a chat (ADR {@code runtime-worker/042}).
      */
     @Override
     public Optional<String> generationOf(String queueTaskId) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ID);
-        return Optional.ofNullable(turns.get(queueTaskId)).filter(generationId -> live(generationId).isPresent());
+        return Optional.ofNullable(turns.get(queueTaskId)).filter(supervisor::liveGeneration)
+                .filter(generationId -> !ending.endRequested(generationId));
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * Like {@link #generationOf} it takes no lock of the binding and the supervisor's monitor for the registry read.
+     * Like {@link #generationOf} it takes no monitor. A generation of a chat is one from before its spawn on.
      */
     @Override
     public boolean isChatGeneration(String generationId) {
         Objects.requireNonNull(generationId, ModelSlots.GENERATION_ID);
-        return supervisor.generation(generationId).map(generation -> generation.chat() != null).orElse(false);
+        return supervisor.chatGeneration(generationId);
     }
 
     private Serving serveFresh(Turn turn, @Nullable WorkerGeneration warm) {

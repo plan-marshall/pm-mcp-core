@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -32,6 +33,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -39,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.profile.WorkerParameters;
+import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.role.RoleClass;
@@ -50,6 +56,7 @@ import de.planmarshall.core.store.WorkerState.ContextTokens;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.launch.PromptComposer;
+import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.worker.ChatWorkerBinding.Reprime;
 import de.planmarshall.runtime.worker.ChatWorkerBinding.Serving;
@@ -60,6 +67,9 @@ class ChatWorkerBindingTest {
 
     /** The token budget of the fixture's warm role. */
     private static final int TOKEN_BUDGET = 20_000;
+
+    /** The bound of a wait for another thread, in seconds. */
+    private static final long BOUND_SECONDS = 10;
 
     private static final WorkerParameters PARAMETERS = new WorkerParameters(true, 270, false, 600, 3, 300, false);
 
@@ -267,6 +277,74 @@ class ChatWorkerBindingTest {
                     () -> assertFalse(binding.isChatGeneration(otherId), "another worker is no chat generation"),
                     () -> assertEquals(Optional.empty(), binding.generationOf(chatTurn.queueTaskId()),
                             "a lost generation binds no turn"));
+        }
+
+        @Test
+        @DisplayName("an offer is answered while a chat's start writes its record, and knows the starting generation")
+        void offerDuringTheRecordWriteOfAStart() {
+            var secondChat = epicChat();
+            rendersEither(planChat, secondChat);
+            var firstTurn = turn(planChat, warmRole()).build();
+            var first = warm(firstTurn);
+            var queue = QueueStore.ofProject(base, fixture.project, new FileLockManager(_ -> {
+            }));
+            var offering = new CountDownLatch(1);
+            var spawning = new CountDownLatch(1);
+            var starting = new AtomicReference<String>();
+            // the job runner writes the record of a project's worker under the queue lock of the project
+            fixture.startHook = start -> {
+                starting.set(start.launch().generationId());
+                spawning.countDown();
+                queue.updateAll(records -> records);
+            };
+
+            // virtual threads: a blocked pair fails the bound and holds back neither the test nor the JVM
+            var offer = CompletableFuture.supplyAsync(() -> {
+                var answers = new AtomicReference<Answers>();
+                queue.updateAll(records -> {
+                    offering.countDown();
+                    await(spawning);
+                    answers.set(new Answers(binding.generationOf(firstTurn.queueTaskId()),
+                            binding.isChatGeneration(starting.get())));
+                    return records;
+                });
+                return answers.get();
+            }, Thread::startVirtualThread);
+            await(offering);
+            var start = CompletableFuture.supplyAsync(() -> binding.serve(turn(secondChat, warmRole()).build()),
+                    Thread::startVirtualThread);
+
+            assertAll("neither thread waits for the other",
+                    () -> assertEquals(new Answers(Optional.of(first.generationId()), true),
+                            assertDoesNotThrow(() -> offer.get(BOUND_SECONDS, TimeUnit.SECONDS),
+                                    "the offer ends within its bound"),
+                            "the offer knows the bound and the starting chat"),
+                    () -> assertInstanceOf(Serving.Warm.class,
+                            assertDoesNotThrow(() -> start.get(BOUND_SECONDS, TimeUnit.SECONDS),
+                                    "the start ends within its bound"), "the second chat is served"));
+        }
+
+        @Test
+        @DisplayName("a generation whose start was refused is no chat's")
+        void refusedStartIsNoChatGeneration() {
+            renders(planChat, 1);
+            fixture.refuseStart = true;
+
+            var serving = binding.serve(turn(planChat, warmRole()).build());
+
+            assertAll("a refused start",
+                    () -> assertInstanceOf(Serving.Declined.class, serving, "the turn is declined"),
+                    () -> assertFalse(binding.isChatGeneration(fixture.starts.getFirst().launch().generationId()),
+                            "the refused generation is no chat's"));
+        }
+
+        private static void await(CountDownLatch latch) {
+            assertTrue(assertDoesNotThrow(() -> latch.await(BOUND_SECONDS, TimeUnit.SECONDS),
+                    "the wait is not interrupted here"), "the other thread arrives in time");
+        }
+
+        /** What the binding answered inside the queue transaction of an offer. */
+        private record Answers(Optional<String> generationOfTurn, boolean startingIsChat) {
         }
     }
 

@@ -89,6 +89,9 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
     /** The holds whose tasks are not closed yet: entered by the failure that made the guard hold. */
     private final Set<StartFailureState.Key> unclosed = new HashSet<>();
 
+    /** Held while a hold's tasks are closed, so a second caller returns after the close; taken by {@link #closeHeld} alone. */
+    private final Object closing = new Object();
+
     private final BiConsumer<String, String> retireFailures;
 
     /**
@@ -255,16 +258,20 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * {@inheritDoc}
      * <p>
      * The hold is taken under this guard's monitor and its tasks are closed outside it, so two callers close them once
-     * and neither holds a monitor while it waits for the queue lock. A hold that was cleared meanwhile closes nothing.
+     * and no count or read of the guard waits for the queue lock. A caller that finds the close begun by another returns
+     * once it is done. A hold that was cleared before it was taken closes nothing.
      */
     @Override
     public void closeHeld(String role, String harness) {
-        synchronized (this) {
-            if (!unclosed.remove(new StartFailureState.Key(role, harness))) {
-                return;
+        synchronized (closing) {
+            if (takeUnclosed(new StartFailureState.Key(role, harness))) {
+                protocol.closeUnavailable(role, harness);
             }
         }
-        protocol.closeUnavailable(role, harness);
+    }
+
+    private synchronized boolean takeUnclosed(StartFailureState.Key key) {
+        return unclosed.remove(key);
     }
 
     /**

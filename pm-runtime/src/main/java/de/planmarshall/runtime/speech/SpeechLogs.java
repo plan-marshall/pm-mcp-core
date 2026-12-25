@@ -74,7 +74,7 @@ public class SpeechLogs {
      * @param store the machine job store of the speech job
      * @param jobId the speech job
      * @return the output after the first line, as UTF-8 text and possibly the empty text; empty when the log cannot be
-     *         read or holds no complete first line
+     *         read, holds no complete first line or keeps the output because it cannot be written
      */
     public static Optional<String> scrub(Path base, JobRecordStore store, JobId jobId) {
         return scrub(base, store, jobId, JobConfinementComposer.standard(base).systemTemp());
@@ -89,17 +89,17 @@ public class SpeechLogs {
      * @param jobId      the speech job
      * @param systemTemp the system temporary directory the speech job may write
      * @return the output after the first line, as UTF-8 text and possibly the empty text; empty when the log cannot be
-     *         read or holds no complete first line
+     *         read, holds no complete first line or keeps the output because it cannot be written
      */
     public static Optional<String> scrub(Path base, JobRecordStore store, JobId jobId, Path systemTemp) {
         var log = store.logPath(jobId);
         var output = uninterrupted(() -> outputAfterFirstLine(log)).flatMap(found -> found);
-        uninterrupted(() -> {
+        var removed = uninterrupted(() -> {
             truncateToFirstLine(log);
             return true;
         });
         cleanup(base, jobId, log, systemTemp);
-        return output;
+        return removed.isPresent() ? output : Optional.empty();
     }
 
     /**

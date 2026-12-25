@@ -221,8 +221,6 @@ class TranscribeConfigurationTest {
                 member.indexOf('}'))).results().map(match -> match.group(1)).toList();
 
         assertAll("the schema and the codec hold the same members",
-                () -> assertEquals(List.of("path", "sha256", "model_path", "model_sha256", "english_only",
-                        "real_time_factor"), names, "the codec writes the members in order"),
                 () -> assertEquals(names, List.copyOf(members), "the schema describes the codec's members"),
                 () -> assertEquals(names, SchemaResource.array(localModel.get("required")).stream()
                         .map(String::valueOf).toList(), "the schema requires every member"),

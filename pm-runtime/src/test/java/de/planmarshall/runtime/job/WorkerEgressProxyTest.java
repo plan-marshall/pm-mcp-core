@@ -38,6 +38,7 @@ import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -261,10 +262,11 @@ class WorkerEgressProxyTest {
         var admitted = endpoint();
         var resolving = new CountDownLatch(1);
         var closing = new CountDownLatch(1);
+        var closedWhilePending = new AtomicBoolean();
         WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
         expect(resolver.resolve(anyString())).andAnswer(() -> {
             resolving.countDown();
-            assertTrue(closing.await(5, TimeUnit.SECONDS), "the proxy closes while the CONNECT is pending");
+            closedWhilePending.set(closing.await(5, TimeUnit.SECONDS));
             return List.of(InetAddress.getByName(PUBLIC_IP));
         }).once();
         // no connect is expected: a tunnel opened after the close would have no owner that closes it
@@ -287,6 +289,7 @@ class WorkerEgressProxyTest {
             close.join();
 
             assertAll(
+                    () -> assertTrue(closedWhilePending.get(), "the proxy closes while the CONNECT is pending"),
                     () -> assertEquals(-1, client.getInputStream().read(), "the client's connection ends closed"),
                     () -> verify(resolver, connector));
         }
