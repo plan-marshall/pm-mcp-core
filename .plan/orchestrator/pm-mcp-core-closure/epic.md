@@ -34,6 +34,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-25 — **Operator: the deferral of the decoys ends** (handle-open question 5 of 5, option 1 of 4, recommended at 62 %; replaces the deferral of 2026-12-10). The recovery manifest of `DecoyPlacement` leaves `java.io.tmpdir` for the runtime's own directory. The decoy memory note is built. The decoy instruction file is placed at its fixed name only where no file exists, never overwrites one and is removed in a `finally`; where one exists the result says that this part was not tested. That is a narrow exception to the operator's word of 2026-12-07 in ADR `runtime-worker/034`. Follow-up: a new shared leftover plan, because PLAN-CL-108 is full.
 - 2026-12-25 — **Operator: the answer to the clients goes by paste** (handle-open question 4 of 5, option 1 of 4, recommended at 75 %). The text on `call_id`, the landing of PLAN-CL-76 and P-1 was handed over in the chat; the operator pastes it into the session of `ui-improvements-2`.
 - 2026-12-25 — **Operator: the verb of a pairing code, P-1 of the clients** (handle-open question 3 of 5, option 1 of 4, recommended at 82 %). The request carries `verb` with `pair` or `open`; the terminal client's entry sends `open` on the desktop and `pair` in an SSH session. PLAN-CL-108 D6 (f) corrects the schema's sentence. Owed outside: the pull request in plan-marshall-documentation that answers P-1 and names the member in the web server specification.
 - 2026-12-25 — **Operator: the four row statuses nobody writes are dropped** (handle-open question 2 of 5, option 1 of 4, recommended at 72 %): `parked`, `superseded`, `split` and `resolved`; no act to set a single plan aside is built. PLAN-CL-108 D8 does it and has reached its limit of eight deliverables; the next leftover opens a new shared plan.
@@ -198,14 +199,14 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
 
 - **Acceptance of unenforced egress** is decided (operator, 2026-12-25, ## Decisions) and carried by PLAN-CL-108 D7; until then the engine takes the acceptance as a value that is `false` (`ProfileWorkerEligibility.java:146`). (history.md:997-997)
   [keep: open_item — closes when PLAN-CL-108 lands and the documentation's question is closed]
-- **`DecoyPlacement` recovery manifest in `java.io.tmpdir`** and the two decoys of `PM-WATCH-CLIENT-16`: the operator's deferral of 2026-12-10 stands. (history.md:998-999)
+- **`DecoyPlacement` recovery manifest in `java.io.tmpdir`** and the two decoys of `PM-WATCH-CLIENT-16`: decided by the operator on 2026-12-25 (## Decisions); the deferral of 2026-12-10 has ended. (history.md:998-999)
   [keep: open_item — until the operator reopens it]
 - **Operator decisions owed** (handle-open of 2026-12-25, put one per turn): (history.md:1000-1001)
   1. Answered 2026-12-25: the act that accepts unenforced egress is a consent of the machine.
   2. Answered 2026-12-25: the four row statuses nobody writes are dropped.
   3. Answered 2026-12-25: the clients' proposal for the verb of a pairing code is accepted; the documentation's pull request is owed.
   4. Answered 2026-12-25: the operator pastes the answer on `call_id`, with the landing of PLAN-CL-76 and P-1, into the clients' session.
-  5. Whether the deferral of the `DecoyPlacement` manifest and the two decoys ends before the epic closes.
+  5. Answered 2026-12-25: the deferral ends; all three points are built, the instruction file with a narrow exception.
   [keep: open_item — the next question a landing raises goes here]
 - **Carried from the predecessor:** the points on ADR 011, `/tmp` and the symlink lead are decided (## Decisions, 2026-12-25). The compiled defaults shipped with PLAN-CL-86; unknown `total_tokens` is no defect (operator, 2026-12-21). (history.md:1002-1003)
   [decided 2026-12-25 — nothing is left of it here; the symlink lead is PLAN-CL-108 D5]
