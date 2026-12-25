@@ -145,8 +145,8 @@ public interface WorkerProtocol {
      * <p>
      * The implementation takes the queue lock and may wait for it. The guard can be cleared meanwhile, and the tasks of
      * the opened role are then served and not closed: the implementation asks {@code stillHeld} inside its queue
-     * transaction, before it closes the first task, and closes none when the answer is {@code false}. The question takes
-     * no monitor, so it is safe under the queue lock.
+     * transaction, before it closes the first task, and closes none when the answer is {@code false}. The question
+     * takes no monitor, so it is safe under the queue lock.
      * <p>
      * The caller holds neither the supervisor's monitor nor the guard's, and is in no queue transaction. It does hold
      * the monitor the guard serializes its closes with, and it can hold the monitor of the chat binding, when the start

@@ -276,8 +276,8 @@ class SpeechTranscriptionTest {
 
     /**
      * The two texts are the contract with {@code whisper-cli}, read on 2026-12-25 in {@code cli.cpp} of
-     * {@code https://github.com/ggml-org/whisper.cpp}: the first is written by v1.7.5 to v1.9.6, the second by v1.7.2 to
-     * v1.7.4. Up to v1.9.4 the program then ends with 0, from v1.9.5 on with 11.
+     * {@code https://github.com/ggml-org/whisper.cpp}: the first is written by v1.7.5 to v1.9.6, the second by v1.7.2
+     * to v1.7.4. Up to v1.9.4 the program then ends with 0, from v1.9.5 on with 11.
      */
     @ParameterizedTest
     @ValueSource(strings = {"error: failed to read audio file", "error: failed to read WAV file"})

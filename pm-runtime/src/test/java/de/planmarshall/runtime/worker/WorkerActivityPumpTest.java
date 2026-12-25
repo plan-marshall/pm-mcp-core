@@ -140,8 +140,12 @@ class WorkerActivityPumpTest {
         var mapping = ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
         var mapper = new ActivityEventMapper(mapping, usagePointers);
-        WorkerTaskActivity tasks = queueTaskId -> Optional.of(
-                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of()));
+        return pump(journal, mapper, watch, protocol, observer, queueTaskId -> Optional.of(
+                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of())));
+    }
+
+    private static WorkerActivityPump pump(ActivityJournal journal, ActivityEventMapper mapper, ServedModelWatch watch,
+            WorkerProtocol protocol, FileChangeObserver observer, WorkerTaskActivity tasks) {
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(),
                 InstantSource.fixed(AT));
         return new WorkerActivityPump(mapper, recorder, watch, observer);
@@ -356,7 +360,7 @@ class WorkerActivityPumpTest {
                 () -> assertEquals(2, journal.entries(task).size(), "the healed attempt carries its line and end"));
     }
 
-    /** A task handed over while the log of the worker cannot be read (Model Work § Output Read While the Worker Runs). */
+    /** A hand-over while the log cannot be read (Model Work § Output Read While the Worker Runs). */
     @Nested
     @DisplayName("Hand-over with an unreadable log")
     class UnreadableHandover {
@@ -463,6 +467,45 @@ class WorkerActivityPumpTest {
                     () -> assertEquals(1, attemptEnds(journal.entries(task)).size(), "the old attempt ends once"),
                     () -> assertEquals(List.of("reply"), texts(next), "the new task keeps its line"),
                     () -> assertEquals(1, attemptEnds(journal.entries(next)).size(), "the new attempt ends once"));
+        }
+
+        @Test
+        @DisplayName("a new task whose first append is refused is still closed with its lines and its end")
+        void aRefusedAppendKeepsTheNewTask() throws Exception {
+            var mapper = new ActivityEventMapper(ActivityEventMapping.of(
+                    JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), Map.of());
+            WorkerTaskActivity closedMeanwhile = queueTaskId -> queueTaskId.equals(next) ? Optional.empty()
+                    : Optional.of(new WorkerTaskActivity.TaskActivity(1, OffTrackDetectorTest.role(Map.of()), Set.of(),
+                            List.of()));
+            var refused = pump(journal, mapper, ServedModelWatch.recordingNothing(), noSignals(), null,
+                    closedMeanwhile);
+            var jobLog = new JobLog(log);
+            refused.pump(task, generation, 1, jobLog);
+            lock();
+            refused.begin(next, generation, 1, jobLog);
+            unlock();
+            line("reply");
+
+            assertThrows(TaskNotOpenException.class, () -> refused.pump(next, generation, 1, jobLog),
+                    "the task that closed meanwhile refuses the append");
+            refused.close(generation, jobLog);
+
+            assertAll("the refused append loses neither the line nor the end",
+                    () -> assertEquals(List.of("reply"), texts(next), "the line stays with its task"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(next)).size(), "the attempt ends once"));
+        }
+
+        @Test
+        @DisplayName("the end of a second attempt does not count the unmatched lines of the first")
+        void theUnmatchedLinesStayWithTheirAttempt() throws Exception {
+            append(log, "{\"type\":\"unknown\"}");
+            pump.pump(task, generation, 1, new JobLog(log));
+            lock();
+            pump.begin(task, generation, 2, new JobLog(log));
+
+            var end = pump.finish(task, generation, QueueTaskRecord.AttemptEnd.CLOSED);
+
+            assertEquals(0, end.unmappedLines(), "the second attempt had no unmatched line");
         }
 
         @Test

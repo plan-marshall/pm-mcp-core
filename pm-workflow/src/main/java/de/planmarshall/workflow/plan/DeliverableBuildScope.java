@@ -35,8 +35,8 @@ import de.planmarshall.core.store.ChangeLedgerRecord;
  * the path is named in the decision, and the state ends {@value #INDETERMINATE} whatever the build answers, because a
  * change nobody can build is not built. The change entries are the history of the deliverable, so a path a remediation
  * commit took back is still among them: an unclaimed path that no longer differs from the plan's base at {@code HEAD}
- * is dropped from the unclaimed ones, where the caller can read that. Deleted and renamed paths the caller cannot read end the same way, and a build
- * map that is absent or invalid ends {@value #REFUSED} with the map's reason.
+ * is dropped from the unclaimed ones, where the caller can read that. Deleted and renamed paths the caller cannot read
+ * end the same way, and a build map that is absent or invalid ends {@value #REFUSED} with the map's reason.
  *
  * @since 0.1
  */

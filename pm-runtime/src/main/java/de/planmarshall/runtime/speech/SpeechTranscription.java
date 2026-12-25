@@ -27,9 +27,10 @@ import de.planmarshall.runtime.job.SubprocessJobRunner;
  * through {@code pm-exec} in the machine scope under the fixed budget, the recording reaches it as a private 16 kHz
  * mono WAV file and its text is read from standard output and kept nowhere. A silent recording starts no job, and a text
  * that holds only a transcriber's notes for sounds is empty: nothing heard is an answer and no failure
- * ({@link HeardSpeech}). An empty text is a failure where the program says that it could not read the recording, and so is
- * a run whose error output cannot be read. A model that knows English only transcribes a request for {@code en} and no other. The job record holds the outcome and
- * the duration, never the audio or the text; the job log keeps no text after the transcription is read.
+ * ({@link HeardSpeech}). An empty text is a failure where the program says that it could not read the recording, and so
+ * is a run whose error output cannot be read. A model that knows English only transcribes a request for {@code en} and
+ * no other. The job record holds the outcome and the duration, never the audio or the text; the job log keeps no text
+ * after the transcription is read.
  * <p>
  * Operator decision of 2026-12-19 (handle-open, answer "2"): the local speech method does not run before the launcher
  * can refuse an outbound connection, so {@link #transcribeLocal} refuses with
@@ -47,8 +48,8 @@ public final class SpeechTranscription {
             "the local speech method is unavailable until the launcher can refuse an outbound connection";
 
     /**
-     * What {@code whisper-cli} writes to its standard error when it cannot read the recording; up to v1.9.4 it then ends
-     * with 0 and an empty output, as for a recording without speech. Source: {@code examples/cli/cli.cpp} of
+     * What {@code whisper-cli} writes to its standard error when it cannot read the recording; up to v1.9.4 it then
+     * ends with 0 and an empty output, as for a recording without speech. Source: {@code examples/cli/cli.cpp} of
      * {@code https://github.com/ggml-org/whisper.cpp}, the first text in v1.7.5 to v1.9.6, the second in v1.7.2 to
      * v1.7.4, read on 2026-12-25.
      */

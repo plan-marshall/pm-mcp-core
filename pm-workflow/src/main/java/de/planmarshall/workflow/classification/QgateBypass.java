@@ -35,10 +35,10 @@ import de.planmarshall.core.store.OutlineRecord;
  * {@code bug_fix}, {@code tech_debt} or {@code verification}. An affected file written as a glob or as a directory
  * names an unknown number of files: it counts as {@value #UNEXPANDED_FORM_FILES}, more than the limit, unless the
  * caller hands in its expansion, whose paths are then counted. A directory written without a trailing slash looks like
- * one file; it is recognised by the expansion the caller hands in for it, with or without the slash. A deliverable that names no affected file is no
- * surgical change and does not bypass. A bypass is recorded as the
- * {@value #AUDIT_EVENT} record of {@code audit.jsonl}, through the {@link AuditSink} port the caller holds. The
- * predicate reads no store: the outline and the derived type arrive as values.
+ * one file; it is recognised by the expansion the caller hands in for it, with or without the slash. A deliverable that
+ * names no affected file is no surgical change and does not bypass. A bypass is recorded as the {@value #AUDIT_EVENT}
+ * record of {@code audit.jsonl}, through the {@link AuditSink} port the caller holds. The predicate reads no store: the
+ * outline and the derived type arrive as values.
  *
  * @since 0.1
  */

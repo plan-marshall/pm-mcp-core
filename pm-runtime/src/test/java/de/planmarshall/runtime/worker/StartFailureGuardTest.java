@@ -464,11 +464,15 @@ class StartFailureGuardTest {
                         generation(RuntimeGenerators.jobIds(JobId.Kind.LLM).next(), WorkerLifecycle.START_FAILED)),
                 protocol, audits::add, clock());
 
+        var closedBefore = closed.size();
+        atThreshold.closeHeld(role, harness);
+
         assertAll(
                 () -> assertFalse(heldBeforeTheThird, "two resumed failures do not hold yet"),
                 () -> assertTrue(heldOnTheThird, "the third consecutive failure holds"),
                 () -> assertTrue(atThreshold.holds(role, harness), "three recorded failures hold on the rebuild"),
-                () -> assertEquals(1, closed.size(), "only the hold closes the role's tasks"),
+                () -> assertEquals(1, closedBefore, "only the hold closes the role's tasks"),
+                () -> assertEquals(2, closed.size(), "a rebuilt hold closes the role's tasks too"),
                 () -> assertEquals(1, audits.size(), "the resumed failures are not reported again"));
     }
 

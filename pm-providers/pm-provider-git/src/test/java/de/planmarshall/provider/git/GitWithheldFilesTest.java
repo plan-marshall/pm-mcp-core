@@ -52,9 +52,9 @@ import de.planmarshall.core.spi.WithheldFilesPort;
 /**
  * The ignored secret files of a real repository (Job Runtime Specification § Worker Read Set, _Ignored secret files are
  * withheld_): listed in the main checkout, in every linked worktree below it and in every further root; never a tracked
- * file, never the content of a directory ignored as a whole; a link with the untracked file it names; a repository within
- * a checkout by its own rules; and a listing that cannot be read is a failure, while a root without git and a directory
- * that is gone have none. The file names are the contract: the compiled list.
+ * file, never the content of a directory ignored as a whole; a link with the untracked file it names; a repository
+ * within a checkout by its own rules; and a listing that cannot be read is a failure, while a root without git and a
+ * directory that is gone have none. The file names are the contract: the compiled list.
  */
 @EnableGeneratorController
 @DisplayName("Withheld files of a git project")
@@ -170,13 +170,17 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"gitdir: ../nowhere", "no pointer", "gitdir: \u0000", "directory"})
+    @ValueSource(strings = {"gitdir: ../nowhere", "no pointer", "gitdir: \u0000", "directory",
+            "HEAD alone"})
     @DisplayName("a directory whose .git is no repository is searched by the outer rules, as git does")
     void searchesADirectoryWithoutARepository(String content) throws Exception {
         write("fixture/.env", text());
         var dotGit = repo.resolve("fixture/.git");
         if ("directory".equals(content)) {
             Files.createDirectories(dotGit);
+        } else if ("HEAD alone".equals(content)) {
+            Files.createDirectories(dotGit);
+            Files.writeString(dotGit.resolve("HEAD"), "ref: refs/heads/main\n");
         } else {
             Files.writeString(dotGit, content);
         }

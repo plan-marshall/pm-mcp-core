@@ -436,6 +436,65 @@ class SupervisionPassTest {
     }
 
     @Test
+    @DisplayName("the lines a warm worker writes while it holds no task are given to no task")
+    void linesBetweenTwoTasksBelongToNone() throws Exception {
+        writeRunning(generation);
+        var journal = journal("between");
+        var pass = pass(journal);
+        lease();
+        append(text("first"));
+        calls.taskClosed(generation.generationId(), task);
+        pass.run();
+        append(text("idle"));
+        var next = offerAnother(true);
+        append(text("reply"));
+
+        pass.run();
+
+        assertAll("each task holds the lines written while the worker held it",
+                () -> assertEquals(List.of("first"), texts(journal, task), "the closed task gains no line"),
+                () -> assertEquals(List.of("reply"), texts(journal, next), "the next task gets its own line only"));
+    }
+
+    @Test
+    @DisplayName("the length at the hand-over is kept when the facts of the new task cannot be read yet")
+    void lateFactsMoveNoLine() throws Exception {
+        writeRunning(generation);
+        var journal = journal("late-facts");
+        var pass = pass(journal);
+        lease();
+        append(text("first"));
+        calls.taskClosed(generation.generationId(), task);
+        var next = offerAnother(false);
+        append(text("reply"));
+        openTasks.put(next, 1);
+
+        pass.run();
+
+        assertAll("the later begin uses the length of the hand-over",
+                () -> assertEquals(List.of("first"), texts(journal, task), "the old task gets no line of the new one"),
+                () -> assertEquals(List.of("reply"), texts(journal, next), "the new task gets its first line"));
+    }
+
+    /** Hands another task to the worker, whose facts can be read when {@code open} is set. */
+    private String offerAnother(boolean open) {
+        var next = RuntimeGenerators.queueTaskIds().next();
+        while (next.equals(task)) {
+            next = RuntimeGenerators.queueTaskIds().next();
+        }
+        if (open) {
+            openTasks.put(next, 1);
+        }
+        calls.waitOpened(generation.generationId(), next, generation.configurationDigest());
+        return next;
+    }
+
+    private static List<String> texts(ActivityJournal journal, String queueTask) {
+        return journal.entries(queueTask).stream().filter(entry -> entry.kind() == ActivityEntry.Kind.TEXT)
+                .map(ActivityEntry::text).toList();
+    }
+
+    @Test
     @DisplayName("a begin that keeps failing logs one warning per generation")
     void aFailingBeginLogsOncePerGeneration() {
         writeRunning(generation);

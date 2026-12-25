@@ -54,8 +54,10 @@ transaction takes it.
 * `clear` retires the failed generations in the supervisor's registry first and forgets the guard's state after it, with
   no monitor of the guard around the retirement. What lies between the two steps: a retirement that throws forgets
   nothing, so the hold stays in force and the clear is repeated; a failure counted there is forgotten as one from before
-  the clear. In no case does the registry hold failures the guard has forgotten, so a cleared hold never comes back from
-  a rebuild.
+  the clear. The failures a clear retired are gone from the registry before the guard forgets them, so the hold it cleared
+  does not come back from a rebuild; a failure the registry records after the retirement counts as a new one there.
+* A hold a rebuild enters carries a mark as well: the registry does not say whether its tasks were closed, so the next
+  caller closes them.
 * The rule stands in the Javadoc of `WorkerProtocol.closeUnavailable` and of `ChatOfferBinding`.
 
 == Alternatives Considered

@@ -37,9 +37,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * <p>
  * A log that cannot be read when a warm worker takes its next task delays that close and moves no line: the pump keeps
  * the length the log had at the hand-over, and once the log can be read it closes the old attempt with the lines up to
- * there and reads the new task from there on (ADR {@code runtime-worker/043}). Where the length cannot be had either, the
- * lines up to the first length the pump learns afterwards are in doubt: they are given to neither task and are named, by
- * their number alone, in the runtime's log.
+ * there and reads the new task from there on (ADR {@code runtime-worker/043}). Where the length cannot be had either,
+ * the lines up to the first length the pump learns afterwards are in doubt: they are given to neither task and are
+ * named, by their number alone, in the runtime's log.
  * <p>
  * A take of the file-change observation that keeps failing does not leave the log unread (PLAN-V2-270 D6): the pump
  * reads the lines regardless, and a missing baseline switches off only the file-change signals, logged once per attempt
@@ -69,6 +69,9 @@ public final class WorkerActivityPump {
     private long batchOffset = -1;
     private @Nullable Ended ended;
     private boolean baselineWarned;
+
+    /** The hand-over the supervisor told last, until the attempt of its task is begun. */
+    private @Nullable Offer offer;
 
     /** The tasks handed over since the tracked attempt could last be closed, in their order. */
     private final List<Handover> handovers = new ArrayList<>();
@@ -106,6 +109,17 @@ public final class WorkerActivityPump {
     }
 
     /**
+     * Notes the length of the log at the moment the worker is handed a task, before it can write a line for it. The
+     * attempt may be begun later, when the task's facts can be read; it still starts at this length.
+     *
+     * @param queueTaskId the task the worker is handed
+     * @param log         the worker's job log
+     */
+    synchronized void offered(String queueTaskId, JobLog log) {
+        offer = Offer.now(Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT), log);
+    }
+
+    /**
      * Begins the attempt when the task is handed to the worker: closes the attempt this pump read before, starts the
      * model watch over and takes the observation's baseline before the worker can write, so a write that precedes the
      * attempt's first output line is observed instead of being folded into the baseline. The pump reads no line here;
@@ -126,6 +140,9 @@ public final class WorkerActivityPump {
             return false;
         }
         var fresh = task == null;
+        // Tracked before anything below can throw: the hand-over is used up, and a later one has to find this attempt.
+        task = queueTaskId;
+        this.attempt = attempt;
         if (fresh) {
             baselineWarned = false;
             // The watch restarts when an attempt begins, never on a baseline retry.
@@ -134,8 +151,6 @@ public final class WorkerActivityPump {
         if (observer != null && (fresh || !observer.hasBaseline())) {
             observer.beginAttempt();
         }
-        task = queueTaskId;
-        this.attempt = attempt;
         return true;
     }
 
@@ -158,7 +173,11 @@ public final class WorkerActivityPump {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
             return 0;
         }
-        if (task == null) {
+        var fresh = task == null;
+        // Tracked before the append can throw: the hand-over is used up, and the close has to find this attempt.
+        task = queueTaskId;
+        this.attempt = attempt;
+        if (fresh) {
             baselineWarned = false;
             // The closing attempt's served models stay readable until the next attempt begins, when the watch starts
             // over from the launch model (ADR 023, amended 2026-12-04). A baseline retry is no new attempt.
@@ -174,19 +193,15 @@ public final class WorkerActivityPump {
             baselineWarned = true;
         }
         var read = log.readLines(offset);
-        var appended = read instanceof JobLog.Lines lines ? appendLines(queueTaskId, generationId, attempt, lines, false)
-                : 0;
-        task = queueTaskId;
-        this.attempt = attempt;
-        return appended;
+        return read instanceof JobLog.Lines lines ? appendLines(queueTaskId, generationId, attempt, lines, false) : 0;
     }
 
     /**
      * Appends the tail of the attempt the pump read and its end, for a task whose lease ended without an end path (a
      * warm worker whose task closed). The task's facts are gone by then, so the entries carry the attempt the pump
      * read and no off-track signal is evaluated on a closed attempt. A tail that cannot be read leaves the attempt
-     * open, so its lines are never appended to a later task. A task that was handed over while the tail of the one before
-     * could not be read is closed the same way, after that one.
+     * open, so its lines are never appended to a later task. A task that was handed over while the tail of the one
+     * before could not be read is closed the same way, after that one.
      *
      * @param generationId the worker's generation
      * @param log          the worker's job log
@@ -204,18 +219,24 @@ public final class WorkerActivityPump {
     }
 
     /**
-     * Notes that a task was handed to the worker while the pump still tracks another attempt, with the length of the log
-     * at this moment. The hand-over noted last is not noted again.
+     * Notes that a task was handed to the worker while the pump still tracks another attempt, with the length of the
+     * log at this moment, or the one the supervisor told for this task. The hand-over noted last is not noted again. A
+     * task handed over while the pump tracks none is noted as well once the log was read: what the worker wrote in
+     * between belongs to no task.
      */
     private void noteHandover(String queueTaskId, int attempt, JobLog log) {
         var last = lastHandover();
+        var told = offer != null && offer.queueTaskId().equals(queueTaskId) ? offer : null;
+        if (told != null) {
+            offer = null;
+        }
         var known = last.map(handover -> handover.names(queueTaskId, attempt))
-                .orElseGet(() -> task == null || (task.equals(queueTaskId) && this.attempt == attempt));
+                .orElseGet(() -> task == null ? told == null || offset == 0
+                        : task.equals(queueTaskId) && this.attempt == attempt);
         if (!known) {
             learnLengths(log);
-            var handover = Handover.builder().queueTaskId(queueTaskId).attempt(attempt).exact(true);
-            log.length().ifPresent(handover::length);
-            handovers.add(handover.build());
+            handovers.add(Handover.builder().queueTaskId(queueTaskId).attempt(attempt).exact(true)
+                    .length((told == null ? Offer.now(queueTaskId, log) : told).length()).build());
         }
     }
 
@@ -265,8 +286,8 @@ public final class WorkerActivityPump {
     /**
      * Closes the tracked attempt: its tail, its end and the recorder's state for the task. A read of the tail that can
      * heal ({@code UNREADABLE}) answers no switch, because the lines it would leave behind are the next task's if the
-     * pump moved on; a log that does not exist and one that shrank close the attempt with the lines they offered. So does
-     * a hand-over whose length is not known as long as the log is there.
+     * pump moved on; a log that does not exist and one that shrank close the attempt with the lines they offered. So
+     * does a hand-over whose length is not known as long as the log is there.
      * <p>
      * An end a finish of the same task committed before it threw is the attempt's end, of any end reason: the close
      * reads the tail as
@@ -274,27 +295,20 @@ public final class WorkerActivityPump {
      *
      * @param generationId the worker's generation
      * @param log          the worker's job log
-     * @param handover     the hand-over that ended the attempt; {@code null} when none did, and the log is read to its end
+     * @param handover     the hand-over that ended the attempt; {@code null} when none did and the log is read to its
+     *                     end
      * @return whether the pump may move on, and the entry written when it closed an attempt
      */
     private Closed closeTracked(String generationId, JobLog log, @Nullable Handover handover) {
         var closed = task;
-        if (closed == null) {
+        if (closed == null && handover == null) {
             return new Closed(true, null);
         }
-        var until = handover == null ? Long.valueOf(Long.MAX_VALUE) : handover.length();
-        var read = until == null ? log.readLines(offset) : log.readLines(offset, until);
-        var state = read instanceof JobLog.Unavailable unavailable ? unavailable.state() : LogState.READABLE;
-        if (state == LogState.UNREADABLE || (until == null && state != LogState.MISSING)) {
-            // Without the length of a log that is there the close waits too: the next call learns it.
+        if (!readTail(closed, generationId, log, handover)) {
             return new Closed(false, null);
         }
-        if (read instanceof JobLog.Lines lines) {
-            if (handover == null || handover.exact()) {
-                appendLines(closed, generationId, attempt, lines, true);
-            } else {
-                passOver(closed, handover, lines);
-            }
+        if (closed == null) {
+            return new Closed(true, null);
         }
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(closed) ? kept.entry()
@@ -316,6 +330,29 @@ public final class WorkerActivityPump {
     }
 
     /**
+     * Reads the log up to the hand-over, or to its end without one: the lines go to the tracked attempt, or to no task.
+     *
+     * @return whether the log could be read as far as the close needs it
+     */
+    private boolean readTail(@Nullable String closed, String generationId, JobLog log, @Nullable Handover handover) {
+        var until = handover == null ? Long.valueOf(Long.MAX_VALUE) : handover.length();
+        var read = until == null ? log.readLines(offset) : log.readLines(offset, until);
+        var state = read instanceof JobLog.Unavailable unavailable ? unavailable.state() : LogState.READABLE;
+        if (state == LogState.UNREADABLE || (until == null && state != LogState.MISSING)) {
+            // Without the length of a log that is there the close waits too: the next call learns it.
+            return false;
+        }
+        if (read instanceof JobLog.Lines lines) {
+            if (closed != null && (handover == null || handover.exact())) {
+                appendLines(closed, generationId, attempt, lines, true);
+            } else {
+                passOver(closed, handover, lines);
+            }
+        }
+        return true;
+    }
+
+    /**
      * Appends the attempt's end with the count of the lines that matched no mapping, once per end reason.
      * <p>
      * The pump keeps the end the journal committed before anything later in the call can throw — the report of an
@@ -332,8 +369,8 @@ public final class WorkerActivityPump {
     public synchronized ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(end, "end");
-        // The lines counted so far are those of an attempt before, whose tail could not be read until now.
-        var ofAnotherTask = task != null && !task.equals(queueTaskId);
+        // With a hand-over open the lines counted so far are those of an attempt before, whose tail is not read yet.
+        var ofAnotherAttempt = !handovers.isEmpty();
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(queueTaskId)
                 && kept.entry().end().equals(end.wireName()) ? kept.entry()
@@ -341,7 +378,7 @@ public final class WorkerActivityPump {
                 .source(ActivityEntry.Source.SERVER)
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(end.wireName())
-                .unmappedLines(ofAnotherTask ? 0 : unmapped), entry -> ended = new Ended(queueTaskId, entry));
+                .unmappedLines(ofAnotherAttempt ? 0 : unmapped), entry -> ended = new Ended(queueTaskId, entry));
         unmapped = 0;
         task = null;
         handovers.clear();
@@ -360,13 +397,15 @@ public final class WorkerActivityPump {
     }
 
     /**
-     * Passes over the lines nobody can attribute, those between the last line read for the old task and the first length
-     * known after the hand-over, and names their number; their content is never logged.
+     * Passes over lines that are given to no task. Those between the last line read and the first length known after a
+     * hand-over nobody can attribute, and their number is named; their content is never logged. Those a worker wrote
+     * while it held no task are known to belong to none, and nothing is named.
      */
-    private void passOver(String closed, Handover handover, JobLog.Lines lines) {
+    private void passOver(@Nullable String closed, @Nullable Handover handover, JobLog.Lines lines) {
         var count = lines.lines().size() - (batchOffset == offset ? batchSkipped : 0);
-        if (count > 0) {
-            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE, count, closed, handover.queueTaskId());
+        if (count > 0 && handover != null && !handover.exact()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE, count,
+                    closed == null ? "none" : closed, handover.queueTaskId());
         }
         nextBatch(lines);
     }
@@ -536,6 +575,20 @@ public final class WorkerActivityPump {
      * @param entry    the written end entry; {@code null} when nothing was closed
      */
     private record Closed(boolean switched, @Nullable ActivityEntry entry) {
+    }
+
+    /**
+     * What the supervisor told about a hand-over.
+     *
+     * @param queueTaskId the task handed over
+     * @param length      the length of the log at that moment; {@code null} when it could not be had
+     */
+    private record Offer(String queueTaskId, @Nullable Long length) {
+
+        static Offer now(String queueTaskId, JobLog log) {
+            var length = log.length();
+            return new Offer(queueTaskId, length.isPresent() ? length.getAsLong() : null);
+        }
     }
 
     /**

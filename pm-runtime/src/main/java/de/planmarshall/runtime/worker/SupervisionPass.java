@@ -97,7 +97,21 @@ public final class SupervisionPass {
         this.pumps = Objects.requireNonNull(pumps, "pumps");
         // The observation's baseline is taken when a task is handed over, not at the first log read: the supervisor
         // tells this pass, and the pass begins the generation's attempt through its own pump.
-        this.supervisor.onTaskOffered(this::begin);
+        this.supervisor.onTaskOffered(this::offered);
+    }
+
+    /**
+     * Notes the length of the worker's log at the hand-over and begins the attempt. The length is noted first and needs
+     * nothing of the task, so it is kept when the attempt can only be begun by a later pass.
+     */
+    private void offered(WorkerGeneration generation) {
+        reported(generation, () -> {
+            var task = generation.leasedTask();
+            if (task != null) {
+                pumpOf(generation).offered(task, logOf(generation));
+            }
+            beginAttempt(generation);
+        });
     }
 
     /**
@@ -112,8 +126,12 @@ public final class SupervisionPass {
      * @param generation the generation the task was handed to
      */
     void begin(WorkerGeneration generation) {
+        reported(generation, () -> beginAttempt(generation));
+    }
+
+    private void reported(WorkerGeneration generation, Runnable step) {
         try {
-            beginAttempt(generation);
+            step.run();
             beginFailed.remove(generation.generationId());
         } catch (StoreRefusal | UncheckedIOException | IllegalStateException | IllegalArgumentException failure) {
             // One line per generation while the failure persists: the next pass retries silently, so a dead observation
@@ -128,9 +146,7 @@ public final class SupervisionPass {
         if (generation.leasedTask() == null) {
             return;
         }
-        var environment = supervisor.environment();
-        var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
-        var pump = active.computeIfAbsent(generation.generationId(), ignored -> pumps.apply(generation));
+        var pump = pumpOf(generation);
         // The register may have moved on while this step read the task: a stale begin would close the task the worker
         // now holds. Re-read the lease and repeat with what is current.
         for (var attempt = 0; attempt < 3; attempt++) {
@@ -143,13 +159,22 @@ public final class SupervisionPass {
             if (currentFacts == null) {
                 return;
             }
-            pump.begin(leased, generation.generationId(), currentFacts.attempt(),
-                    new JobLog(jobs.logPath(generation.jobId())));
+            pump.begin(leased, generation.generationId(), currentFacts.attempt(), logOf(generation));
             var after = supervisor.generation(generation.generationId()).orElse(null);
             if (after != null && leased.equals(after.leasedTask())) {
                 return;
             }
         }
+    }
+
+    private WorkerActivityPump pumpOf(WorkerGeneration generation) {
+        return active.computeIfAbsent(generation.generationId(), ignored -> pumps.apply(generation));
+    }
+
+    private JobLog logOf(WorkerGeneration generation) {
+        var environment = supervisor.environment();
+        return new JobLog(JobRecordStore.ofProject(environment.base(), environment.projectId())
+                .logPath(generation.jobId()));
     }
 
     /**
@@ -253,7 +278,7 @@ public final class SupervisionPass {
         if (facts == null) {
             return;
         }
-        var pump = active.computeIfAbsent(generation.generationId(), ignored -> pumps.apply(generation));
+        var pump = pumpOf(generation);
         try {
             pump.pump(task, generation.generationId(), facts.attempt(),
                     new JobLog(jobs.logPath(generation.jobId())));

@@ -96,8 +96,8 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
 
     /**
      * The holds whose tasks are not closed yet, each with the mark of the failure that entered it last. A close removes
-     * the mark it began with, so a failure counted meanwhile leaves its own. Concurrent, because the close asks inside a
-     * queue transaction, where no monitor of the guard may be waited for.
+     * the mark it began with, so a failure counted meanwhile leaves its own. Concurrent, because the close asks inside
+     * a queue transaction, where no monitor of the guard may be waited for.
      */
     private final Map<StartFailureState.Key, Object> unclosed = new ConcurrentHashMap<>();
 
@@ -195,7 +195,8 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * <p>
      * The retirement takes the supervisor's monitor and runs before this guard's is taken, because a start counts its
      * failure under the supervisor's. A failure counted between the two steps belongs to the time before the clear and
-     * is forgotten with it. A retirement that throws forgets nothing: the hold stays in force and the clear is repeated.
+     * is forgotten with it. A retirement that throws forgets nothing: the hold stays in force and the clear is
+     * repeated.
      */
     @Override
     public void clear(String role, String harness) {
@@ -302,7 +303,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * the one end path enters for {@link EndCause#START_FAILURE} — counts one failure, any generation that reached
      * another lifecycle state resets the count, and one that is still starting neither counts nor resets. A rebuilt
      * count at or past the hold holds, with its probe due one backoff from now and no failure text, because the
-     * registry keeps none.
+     * registry keeps none; whether its tasks were closed is not known, so the next {@link #closeHeld} closes them.
      */
     private void rebuild() {
         var now = clock.instant();
@@ -317,7 +318,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                 continue;
             }
             if (counted == 0) {
-                states.remove(key);
+                forget(key);
             } else if (counted >= HOLD_THRESHOLD) {
                 states.put(key, StartFailureState.builder()
                         .consecutiveFailures(counted)
@@ -326,6 +327,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                         .probeInFlight(false)
                         .lastFailure(null)
                         .build());
+                unclosed.put(key, new Object());
             } else {
                 states.put(key, StartFailureState.builder()
                         .consecutiveFailures(counted)

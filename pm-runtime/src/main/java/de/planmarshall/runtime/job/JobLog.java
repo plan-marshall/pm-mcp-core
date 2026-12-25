@@ -192,7 +192,8 @@ public record JobLog(Path path) {
      * log. A line that is not complete at the second offset is not among them.
      *
      * @param offset the byte offset to start at
-     * @param until  the byte offset to end at, a {@link #length()} read before; one below {@code offset} answers no line
+     * @param until  the byte offset to end at, a {@link #length()} read before; one below {@code offset} answers no
+     *               line
      * @return the complete lines between the offsets and the offset to continue from, or why the log cannot be read
      * @throws IllegalArgumentException if the offset is negative
      */
@@ -225,8 +226,8 @@ public record JobLog(Path path) {
     }
 
     /**
-     * The length of the log now. It needs no permission to read the log, so it can answer while {@link #readLines(long)}
-     * is {@link LogState#UNREADABLE}.
+     * The length of the log now. It needs no permission to read the log, so it can answer while
+     * {@link #readLines(long)} is {@link LogState#UNREADABLE}.
      *
      * @return the length in bytes; empty when no regular file is there or its attributes cannot be read
      */

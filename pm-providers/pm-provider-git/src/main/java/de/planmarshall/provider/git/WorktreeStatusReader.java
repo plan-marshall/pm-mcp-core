@@ -104,9 +104,10 @@ final class WorktreeStatusReader {
      * Lists the ignored entries of an opened repository's worktree without a status: every file and directory git
      * ignores and does not track. A directory ignored as a whole is one entry with a trailing {@code /} and is not
      * entered, unless it holds a tracked file. A directory that is a repository of its own, a submodule or an untracked
-     * clone, is not entered either and is named apart, because its own rules and its own index decide about its files. The
-     * walk compares the names of the worktree with the index and reads the content of no file but an ignore file and a
-     * {@code .git} pointer, so neither a large change nor a filter driver, which this module refuses to run, can fail it.
+     * clone, is not entered either and is named apart, because its own rules and its own index decide about its files.
+     * The walk compares the names of the worktree with the index and reads the content of no file but an ignore file
+     * and a {@code .git} pointer, so neither a large change nor a filter driver, which this module refuses to run, can
+     * fail it.
      * <p>
      * A directory that is gone when the walk reaches it, as a build deletes one, holds no file and fails nothing.
      *
@@ -120,8 +121,8 @@ final class WorktreeStatusReader {
     }
 
     /**
-     * As {@link #ignoredEntries(Repository, DirCache)}, over the given check of a directory, which a test uses to change
-     * the worktree in the middle of the walk.
+     * As {@link #ignoredEntries(Repository, DirCache)}, over the given check of a directory, which a test uses to
+     * change the worktree in the middle of the walk.
      */
     static IgnoredEntries ignoredEntries(Repository repository, DirCache index, DirectoryAccess access)
             throws IOException {
@@ -147,15 +148,20 @@ final class WorktreeStatusReader {
                 if (!known && isIgnored(file, root.resolve(path))) {
                     ignored.add(directory ? path + "/" : path);
                 } else if (directory && isThere(root.resolve(path), access)) {
-                    if (isRepository(root.resolve(path))) {
-                        repositories.add(path);
-                    } else {
-                        walk.enterSubtree();
-                    }
+                    enterOrName(walk, root.resolve(path), repositories);
                 }
             }
         }
         return new IgnoredEntries(ignored, repositories);
+    }
+
+    /** Lets the walk enter a directory, or names the one that is a repository of its own. */
+    private static void enterOrName(TreeWalk walk, Path directory, SortedSet<String> repositories) throws IOException {
+        if (isRepository(directory)) {
+            repositories.add(walk.getPathString());
+        } else {
+            walk.enterSubtree();
+        }
     }
 
     /** Opens a directory before the walk lists it, because the walk would take one it cannot list for an empty one. */
@@ -180,8 +186,8 @@ final class WorktreeStatusReader {
     }
 
     /**
-     * Whether git ignores an entry. The rules of its directory are read with the first question, so a directory that was
-     * deleted between its listing and that question has none to read, and its entries are gone with it.
+     * Whether git ignores an entry. The rules of its directory are read with the first question, so a directory that
+     * was deleted between its listing and that question has none to read, and its entries are gone with it.
      */
     static boolean isIgnored(WorkingTreeIterator entry, Path path) throws IOException {
         try {
@@ -196,26 +202,44 @@ final class WorktreeStatusReader {
 
     /**
      * Whether a directory is a repository of its own: its {@code .git} is a git directory or the pointer to one. As for
-     * git, a {@code .git} that leads to no {@code HEAD} makes none, and the directory belongs to the outer repository. A
-     * git directory that cannot be read counts as one, so that opening it reports the failure.
+     * git, a {@code .git} that leads to no {@code HEAD}, object store and references makes none, and the directory
+     * belongs to the outer repository. A git directory that is there and cannot be read is a failure.
      */
     private static boolean isRepository(Path directory) throws IOException {
         var dotGit = directory.resolve(Constants.DOT_GIT);
         try {
-            if (!Files.readAttributes(dotGit, BasicFileAttributes.class).isRegularFile()) {
-                return !Files.notExists(dotGit.resolve(Constants.HEAD));
+            var attributes = Files.readAttributes(dotGit, BasicFileAttributes.class);
+            if (!attributes.isRegularFile()) {
+                return attributes.isDirectory() && isGitDirectory(dotGit);
             }
-            var pointer = pointer(dotGit);
+            var pointer = head(dotGit);
             return pointer.startsWith(Constants.GITDIR)
-                    && !Files.notExists(directory.resolve(pointer.substring(Constants.GITDIR.length()).strip())
-                            .resolve(Constants.HEAD));
+                    && isGitDirectory(directory.resolve(pointer.substring(Constants.GITDIR.length()).strip()));
         } catch (NoSuchFileException | InvalidPathException _) {
             return false;
         }
     }
 
-    private static String pointer(Path dotGit) throws IOException {
-        try (var content = Files.newInputStream(dotGit)) {
+    private static boolean isGitDirectory(Path gitDirectory) throws IOException {
+        if (Files.notExists(gitDirectory.resolve(Constants.HEAD))) {
+            return false;
+        }
+        var common = commonDirectory(gitDirectory);
+        return !Files.notExists(common.resolve(Constants.OBJECTS)) && !Files.notExists(common.resolve("refs"));
+    }
+
+    /** The directory that holds the objects and references: another one for a linked worktree, else the given one. */
+    private static Path commonDirectory(Path gitDirectory) throws IOException {
+        try {
+            return gitDirectory.resolve(head(gitDirectory.resolve("commondir")).strip());
+        } catch (NoSuchFileException _) {
+            return gitDirectory;
+        }
+    }
+
+    /** The first bytes of a file git writes a path into. */
+    private static String head(Path file) throws IOException {
+        try (var content = Files.newInputStream(file)) {
             return new String(content.readNBytes(MAX_POINTER_BYTES), StandardCharsets.UTF_8);
         }
     }
