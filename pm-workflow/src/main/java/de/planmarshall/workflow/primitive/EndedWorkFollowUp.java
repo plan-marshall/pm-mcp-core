@@ -15,12 +15,17 @@ import java.util.Objects;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.ChatOrigin;
+import de.planmarshall.core.store.JournalRecovery;
+import de.planmarshall.core.store.JournalRecovery.InvariantViolation;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.TransactionJournal;
 import de.planmarshall.workflow.chat.ChatSubject;
 import de.planmarshall.workflow.chat.EndedWorkChat;
 import de.planmarshall.workflow.primitive.ChatApplyPrimitive.ApplyResult;
@@ -70,6 +75,7 @@ public final class EndedWorkFollowUp implements ChatApplyPrimitive.ApplyPort {
         var entries = new PendingEntryStore(workspace);
         try (var lock = lockManager.openTransaction()) {
             lock.acquire(workspace.lockKey());
+            recover(lock);
             var opened = StartSources.entryDescribedBy(entries, change, origin);
             if (opened.isPresent()) {
                 return ApplyResult.applied(opened.get().value());
@@ -88,6 +94,17 @@ public final class EndedWorkFollowUp implements ChatApplyPrimitive.ApplyPort {
             }
             transaction.commit();
             return ApplyResult.applied(entryId.value());
+        }
+    }
+
+    /**
+     * Rolls a write of the workspace that stopped forward before the entries are read: a start the write opened is
+     * answered with its description in place, and one it was removing is gone.
+     */
+    private void recover(LockTransaction lock) {
+        if (JournalRecovery.recover(lock, workspace, auditSink) instanceof InvariantViolation violation) {
+            throw StoreRefusal.unreadable(workspace.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the workspace could not be rolled forward: " + violation.stores(), null);
         }
     }
 }

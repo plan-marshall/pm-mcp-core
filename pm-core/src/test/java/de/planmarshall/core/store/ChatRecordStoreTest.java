@@ -376,6 +376,10 @@ class ChatRecordStoreTest {
         var foreign = store.recordPath(decision, new Scope(ScopeType.ENTRY, other));
         var path = store.recordPath(decision, new Scope(ScopeType.ENTRY, entryId));
         switch (misplaced) {
+            case ENTRY_IS_A_DANGLING_LINK -> {
+                Files.delete(path.getParent().getParent());
+                Files.createSymbolicLink(path.getParent().getParent(), root.resolve("missing"));
+            }
             case CHAT_IS_A_FILE -> Files.createFile(path.getParent());
             case CHAT_IS_A_DANGLING_LINK -> Files.createSymbolicLink(path.getParent(), root.resolve("missing"));
             case RECORD_IS_A_DIRECTORY -> Files.createDirectories(path);
@@ -422,8 +426,8 @@ class ChatRecordStoreTest {
 
     /** What a chat directory of an entry can hold in the place of the entry's own record. */
     enum Misplaced {
-        CHAT_IS_A_FILE, CHAT_IS_A_DANGLING_LINK, RECORD_IS_A_DIRECTORY, RECORD_IS_A_LINK, RECORD_OF_ANOTHER_ENTRY,
-        RECORD_UNDER_ANOTHER_NAME, SUBJECT_AND_SCOPE_ARE_NO_PAIR
+        ENTRY_IS_A_DANGLING_LINK, CHAT_IS_A_FILE, CHAT_IS_A_DANGLING_LINK, RECORD_IS_A_DIRECTORY, RECORD_IS_A_LINK,
+        RECORD_OF_ANOTHER_ENTRY, RECORD_UNDER_ANOTHER_NAME, SUBJECT_AND_SCOPE_ARE_NO_PAIR
     }
 
     @EnabledOnOs({OS.LINUX, OS.MAC})

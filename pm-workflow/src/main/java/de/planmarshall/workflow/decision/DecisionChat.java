@@ -190,6 +190,10 @@ public class DecisionChat {
      * Ends the decision's chat when the decision is answered. An answer that followed the open chat is the chat's
      * own carried proposal, and the chat is closed {@code proposed}; an answer in another channel ends the chat. The
      * chat that was compared is the one that is closed; one opened in its place meanwhile is compared again.
+     * <p>
+     * It closes the record and nothing else, as {@code chat.end} does: the caller stops a reply that is still running
+     * and drops the chat's open proposal first, because {@code EntryChatEnd} looks at open records only and a reply
+     * left running would go on writing beside an entry that moves.
      *
      * @param chats    the chat record store of the project
      * @param decision the decision as the chat's subject

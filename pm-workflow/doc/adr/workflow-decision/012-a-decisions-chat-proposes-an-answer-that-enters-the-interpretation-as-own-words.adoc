@@ -23,7 +23,8 @@ operator decision. `carry(words)` is the carried answer, which enters `decision.
 words: `facts` builds what the interpreting task is given, without the recommendation and the votes, `interpreted`
 runs the server's check of the reading, and `readBack` shows the operator what was
 understood before anything is recorded. `answered(chats, decision, answer)` closes the chat when the decision is
-answered: `proposed` where the answer came from the chat, `ended` where another channel answered it. The chat's
+answered: `proposed` where the answer came from the chat, `ended` where another channel answered it. It closes the
+record alone; the answer path stops a running reply and drops an open proposal before it calls it. The chat's
 transcript lies with the decision's scope; a decision of a pending entry has the record scope `entry`
 (link:../../../../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR
 core-store/112]).

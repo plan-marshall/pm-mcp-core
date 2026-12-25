@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -39,9 +40,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
@@ -54,7 +58,9 @@ import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.chat.ChatSubject;
 import de.planmarshall.workflow.chat.EndedWorkChat;
@@ -307,14 +313,91 @@ class EndedWorkFollowUpTest {
                 () -> assertNotEquals(first.entryId(), otherText.entryId(), "another text should open its own start"));
     }
 
+    /** Creates the start of a follow-up and stops after its record and manifest are applied, its description not. */
+    private EntryId stoppedStart(String text) {
+        var stopped = new IllegalStateException(Generators.letterStrings(5, 20).next());
+        try (var lock = new TestLocks().openTransaction()) {
+            lock.acquire(workspace.lockKey());
+            var transaction = ScopeTransaction.open(lock, workspace, createNiceMock(AuditSink.class),
+                    Clock.fixed(now, ZoneOffset.UTC), (step, target) -> {
+                        if (step == ScopeTransaction.Step.APPLY && target == 1) {
+                            throw stopped;
+                        }
+                    });
+            var entryId = entries.allocate(transaction);
+            var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN).createdAt(now)
+                    .updatedAt(now).bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.sources")
+                            .callStack(List.of()).facts("{}").options("{}").build())
+                    .build();
+            StartSources.createWithDescription(transaction, entries, entry, text, origin, now);
+            assertThrows(IllegalStateException.class, transaction::commit, "the write should stop half way");
+            return entryId;
+        }
+    }
+
     @Test
-    @DisplayName("an unreadable manifest of another entry does not keep a follow-up from being applied")
-    void unreadableNeighbourKeepsNothing() throws Exception {
+    @DisplayName("an apply repeated after a write that stopped completes the first start before it answers it")
+    void stoppedWriteIsCompletedBeforeItIsAnswered() {
+        var subject = new ChatSubject.EndedPlan(planId);
+        var text = EndedWorkChat.proposal(subject, null, Generators.letterStrings(20, 200).next());
+        var entryId = stoppedStart(text);
+        var description = entries.sourcesDirectory(entryId).resolve("description-1.md");
+        var before = Files.exists(description);
+
+        var repeated = followUp.apply(subject, CoreGenerators.lowerCaseWords(2, 8).next(), text, origin);
+
+        assertAll(
+                () -> assertFalse(before, "the stopped write should lack the description"),
+                () -> assertEquals(ApplyResult.applied(entryId.value()), repeated, "the first start should be answered"),
+                () -> assertEquals(text, Files.readString(description), "the description should be there by then"),
+                () -> assertFalse(Files.exists(workspace.journalFile()), "the stopped write should be completed"));
+    }
+
+    @Test
+    @DisplayName("a stopped write that cannot be completed is refused and answers no start")
+    void brokenWriteIsRefused() throws Exception {
+        var subject = new ChatSubject.EndedPlan(planId);
+        var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var text = EndedWorkChat.proposal(subject, null, Generators.letterStrings(20, 200).next());
+        var entryId = stoppedStart(text);
+        var manifest = entries.sourcesStore(entryId);
+        // The staged file of the description lies beside its target; without it the write cannot go on.
+        try (var files = Files.list(entries.sourcesDirectory(entryId))) {
+            for (var staged : files.filter(file -> !file.equals(manifest)).toList()) {
+                Files.delete(staged);
+            }
+        }
+
+        assertAll(
+                () -> assertThrows(StoreRefusal.class, () -> followUp.apply(subject, proposalId, text, origin),
+                        "a broken write should be refused"),
+                () -> assertEquals(1, pendingEntries(), "no second start should be opened"));
+    }
+
+    /** What makes an entry no start a repeated apply could answer. */
+    enum Damage {
+        MANIFEST_IS_NO_JSON, MANIFEST_IS_A_DANGLING_LINK, RECORD_IS_MISSING
+    }
+
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @ParameterizedTest
+    @EnumSource(Damage.class)
+    @DisplayName("an entry that is damaged is not answered and does not keep a follow-up from being applied")
+    void damagedEntryKeepsNothing(Damage damage) throws Exception {
         var subject = new ChatSubject.EndedPlan(planId);
         var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
         var text = EndedWorkChat.proposal(subject, null, Generators.letterStrings(20, 200).next());
         var first = followUp.apply(subject, proposalId, text, origin);
-        Files.writeString(entries.sourcesStore(new EntryId(first.entryId())), Generators.letterStrings(5, 20).next());
+        var damaged = new EntryId(first.entryId());
+        var manifest = entries.sourcesStore(damaged);
+        switch (damage) {
+            case MANIFEST_IS_NO_JSON -> Files.writeString(manifest, Generators.letterStrings(5, 20).next());
+            case MANIFEST_IS_A_DANGLING_LINK -> {
+                Files.delete(manifest);
+                Files.createSymbolicLink(manifest, base.resolve("missing"));
+            }
+            case RECORD_IS_MISSING -> Files.delete(entries.store(damaged));
+        }
 
         var second = followUp.apply(subject, proposalId, text, origin);
 

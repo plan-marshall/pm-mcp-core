@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.primitive;
 
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -438,10 +439,10 @@ public class StartSources {
 
     /**
      * The pending entry {@link #createWithDescription} opened for one accepted proposal: its first description is the
-     * text and names the chat and the turn. An entry whose manifest is unreadable is passed over: it is no start a
-     * caller could go on with.
+     * text and names the chat and the turn. An entry without its record, or whose record or manifest cannot be read, is
+     * passed over: it is no start a caller could go on with.
      *
-     * @param entries the pending entry store; the caller holds the workspace lock
+     * @param entries the pending entry store; the caller holds the workspace lock and has recovered the workspace
      * @param text    the accepted description text
      * @param origin  the chat and the turn of the accepted proposal
      * @return the entry; empty when none is pending, also when its start was created or abandoned since
@@ -454,8 +455,9 @@ public class StartSources {
 
     private static List<Source> readableSources(PendingEntryStore entries, EntryId entryId) {
         try {
-            return entries.readSources(entryId).map(SourceManifest::sources).orElse(List.of());
-        } catch (StoreRefusal _) {
+            return entries.read(entryId).flatMap(_ -> entries.readSources(entryId)).map(SourceManifest::sources)
+                    .orElse(List.of());
+        } catch (StoreRefusal | UncheckedIOException _) {
             return List.of();
         }
     }

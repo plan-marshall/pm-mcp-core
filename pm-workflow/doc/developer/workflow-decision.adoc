@@ -165,7 +165,7 @@ same snapshot instead of resolving again.
 * `answered(chats, decision, answer)` closes the decision's chat when the question record holds an answer and
   answers the `Ending`: `NO_CHAT` where none was open, `CARRIED` (the record closes `proposed`) where the answer
   followed the chat, which the question record's `afterChat` and `chat` pair says, and `ENDED` where another channel
-  answered.
+  answered. It closes the record alone: the caller stops a running reply and drops an open proposal first.
 
 The chat's record and transcript lie with the decision's scope; a decision of a pending entry has the record scope
 `entry` (`ChatTranscriptLocation.ofDecision`), so they move with the entry into the plan or the epic. The class lives

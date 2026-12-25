@@ -28,9 +28,9 @@ with the chat's origin (`StartSources.createWithDescription`). `ChatApplyPrimiti
 holds. The path opens no store of the archive.
 
 An apply of the same accepted proposal that runs again, because its first answer was lost, opens no second start: under
-the workspace lock the path looks for a pending entry whose first description is this text with this chat and turn
-(`StartSources.entryDescribedBy`) and answers `applied` with that entry. An entry whose manifest cannot be read is
-passed over.
+the workspace lock the path rolls a stopped write of the workspace forward and then looks for a pending entry whose first description is this text with this chat and turn
+(`StartSources.entryDescribedBy`) and answers `applied` with that entry. An entry without its record, or
+whose record or manifest cannot be read, is passed over.
 
 == Alternatives Considered
 

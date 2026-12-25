@@ -216,14 +216,14 @@ public final class ChatRecordStore {
      * @param entryId a pending entry
      * @return the open chat records of the entry's chat directory, ordered by their file names; empty when the
      *         directory does not exist
-     * @throws StoreRefusal         if the chat directory is a link or no directory, or a record is a link, no regular
-     *                              file, unreadable, or not the record of its file name in this entry
+     * @throws StoreRefusal         if the entry's or its chat directory is a link or no directory, or a record is a
+     *                              link, no regular file, unreadable, or not the record of its file name in this entry
      * @throws UncheckedIOException if the directory or a record cannot be read
      */
     public List<ChatRecord> openOfEntry(String entryId) {
         Objects.requireNonNull(entryId, "entryId");
         var directory = root.resolve(PENDING + new Scope(ScopeType.ENTRY, entryId).id() + "/" + DIRECTORY);
-        if (!holdsChats(directory)) {
+        if (!isDirectory(directory.getParent()) || !isDirectory(directory)) {
             return List.of();
         }
         List<Path> files;
@@ -244,13 +244,13 @@ public final class ChatRecordStore {
         return List.copyOf(open);
     }
 
-    /** @return whether the chat directory is there; only a confirmed absence is a {@code false} */
-    private static boolean holdsChats(Path directory) {
+    /** @return whether the entry's or its chat directory is there; only a confirmed absence is a {@code false} */
+    private static boolean isDirectory(Path directory) {
         try {
             var attributes = Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!attributes.isDirectory()) {
                 throw StoreRefusal.unreadable(directory, ChatRecord.FORMAT_VERSION,
-                        "the chat directory is a link or no directory", null);
+                        "the directory of the entry's chats is a link or no directory", null);
             }
             return true;
         } catch (NoSuchFileException _) {

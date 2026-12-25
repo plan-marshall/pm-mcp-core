@@ -4789,8 +4789,8 @@ it atomically and forces the directory; `current` reads through `StoreSnapshot` 
 subject or scope, with one exception: a closed record of the scope `entry` that moved into a plan or an epic with its
 entry is history there and is answered as no chat of the new scope; in an entry or the workspace it is refused. `openOfEntry(entryId)` lists the open records of
 `pending/<entry_id>/chat`, the chat about the entry's start and the chats of its decisions, for the step that ends
-them before the entry moves or is deleted. It opens regular files only and refuses a chat directory or a record that
-is a link or of another kind, and a record whose subject and scope name another file than the one it was read from.
+them before the entry moves or is deleted. It opens regular files only and refuses an entry's directory, its chat directory
+or a record that is a link or of another kind, and a record whose subject and scope name another file than the one it was read from.
 The store refuses a root and a chat directory inside the git-tracked tree `.marshall`, by its name or through a link,
 as the transcript's location does (`ChatTranscriptLocation.outsideLedgerTree`).
 
