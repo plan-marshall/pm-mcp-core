@@ -353,6 +353,32 @@ class MachineQualificationTest {
     }
 
     @Test
+    @DisplayName("project defaults that are no object are a refusal that names them")
+    void projectDefaultsOfAnotherTypeAreRefused() {
+        var lookup = lookup(artifactsWith(freshOnly(90)), writeConfig(withProjectDefaults("[]")));
+        var digest = digest();
+
+        var refused = assertThrows(StoreRefusal.class,
+                () -> lookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "project defaults of another type are refused");
+
+        assertTrue(refused.getMessage().contains("'project_defaults' is not an object"),
+                "the refusal names the project defaults");
+    }
+
+    // 80 is the compiled agreement level of the specification.
+    @ParameterizedTest
+    @CsvSource({"80, true", "79, false"})
+    @DisplayName("project defaults without a qualification block leave the compiled level in force")
+    void projectDefaultsWithoutQualification(int agreement, boolean qualifies) {
+        var lookup = lookup(artifactsWith(freshOnly(agreement)), writeConfig(withProjectDefaults("{}")));
+
+        var form = lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH);
+
+        assertEquals(qualifies, form.isPresent(), "the compiled agreement level decides");
+    }
+
+    @Test
     @DisplayName("an unreadable machine configuration is refused even without a record")
     void unreadableConfigurationWithoutRecord() {
         var artifacts = GraderFixtures.store(artifactDirectory());
@@ -468,8 +494,12 @@ class MachineQualificationTest {
     }
 
     private static String validConfig(String qualification) {
+        return withProjectDefaults("{\"qualification\":" + qualification + "}");
+    }
+
+    private static String withProjectDefaults(String projectDefaults) {
         return "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900,"
-                + "\"project_defaults\":{\"qualification\":" + qualification + "}}";
+                + "\"project_defaults\":" + projectDefaults + "}";
     }
 
     private Path writeConfig(String document) {
