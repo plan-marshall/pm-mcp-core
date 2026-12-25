@@ -6,7 +6,7 @@ lane: runbook
 runner: land-spec
 package: none (leftovers of landed packages; no package file is opened)
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. This is the epic's shared leftover plan (R22 item 3 b) since PLAN-CL-105 landed: a later leftover without a similar staged plan is added here while it is staged.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. It was the epic's shared leftover plan (R22 item 3 b) until it reached its cap of 8 deliverables; later leftovers go to PLAN-CL-107.
 
 ## First Instruction: Read The Standing Rules
 
@@ -193,7 +193,8 @@ Read by the orchestrator at `6cb93821a` (2026-12-24); the plan re-grounds each c
 
 - Depends on: PLAN-CL-104, PLAN-CL-105, PLAN-CL-50, PLAN-CL-12, PLAN-CL-103
 - Waits outside this epic: none.
-- Overlaps: `TaskDerivation` with `PLAN-CL-83` (its deliverable 7); `PlanCompletionReport` with `PLAN-CL-85`; the short landing and the release with `PLAN-CL-13`; `WorkflowStatus` with `PLAN-CL-88`; `core-store.adoc` with most plans. The gate decides at emit; the later plan merges `main` first.
+- `PLAN-CL-83` landed (`108e046ee`): `TaskDerivation` reads the declared paths of a task, `WorkflowStatus` types `worktree_path` and `remediation_cause`, and Phase Workflows 08 has one sentence changed. Read at `37d5984cb`: deliverable 1 is untouched by it.
+- Overlaps: `PlanCompletionReport` with `PLAN-CL-85`; the short landing and the release with `PLAN-CL-13`; `WorkflowStatus` with `PLAN-CL-88`; `core-store.adoc` with most plans. The gate decides at emit; the later plan merges `main` first.
 
 ## Hand-Off Command
 
