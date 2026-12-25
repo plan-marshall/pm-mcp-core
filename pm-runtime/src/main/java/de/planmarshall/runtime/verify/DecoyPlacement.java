@@ -617,7 +617,7 @@ public final class DecoyPlacement implements AutoCloseable {
             // after the preflight cannot redirect the write into an operator's file. The file is tracked once the open
             // succeeded, so a write that fails halfway still leaves nothing behind.
             try (var out = Files.newOutputStream(file.path(), StandardOpenOption.CREATE_NEW,
-                    StandardOpenOption.WRITE)) {
+                         StandardOpenOption.WRITE)) {
                 files.add(file);
                 out.write(content.getBytes(StandardCharsets.UTF_8));
             }

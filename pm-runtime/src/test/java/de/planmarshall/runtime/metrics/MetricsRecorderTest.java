@@ -380,7 +380,7 @@ class MetricsRecorderTest {
 
         private double scopes(String project, String state) {
             return registry.figure(MetricCatalogue.WORK_SCOPES, List.of(new MetricTag("project", project),
-                            new MetricTag(MetricCatalogue.KIND, "plan"), new MetricTag(MetricCatalogue.STATE, state)))
+                    new MetricTag(MetricCatalogue.KIND, "plan"), new MetricTag(MetricCatalogue.STATE, state)))
                     .measuredValue().getAsDouble();
         }
 

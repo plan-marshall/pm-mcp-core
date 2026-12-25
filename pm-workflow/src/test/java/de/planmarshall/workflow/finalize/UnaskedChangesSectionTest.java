@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import java.util.List;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,14 +64,14 @@ class UnaskedChangesSectionTest {
         assertAll("The section and its data",
                 () -> assertEquals("## Unasked Changes", rendered.heading(), "The section carries its heading"),
                 () -> assertEquals(String.join("\n", "## Unasked Changes", "",
-                        "- `%s` (%s): %s".formatted(first.file(), first.severity().wireName(), first.effect()),
-                        "- `%s` (%s): one line".formatted(second.file(), second.severity().wireName())),
+                                "- `%s` (%s): %s".formatted(first.file(), first.severity().wireName(), first.effect()),
+                                "- `%s` (%s): one line".formatted(second.file(), second.severity().wireName())),
                         rendered.text(), "Each other effect is one line of the section"),
                 () -> assertEquals(List.of(
-                        Map.of("file", first.file(), "effect", first.effect(), "severity",
-                                first.severity().wireName()),
-                        Map.of("file", second.file(), "effect", "one\nline", "severity",
-                                second.severity().wireName())),
+                                Map.of("file", first.file(), "effect", first.effect(), "severity",
+                                        first.severity().wireName()),
+                                Map.of("file", second.file(), "effect", "one\nline", "severity",
+                                        second.severity().wireName())),
                         UnaskedChangesSection.asFacts(submission), "The facts carry the same behaviours"));
     }
 

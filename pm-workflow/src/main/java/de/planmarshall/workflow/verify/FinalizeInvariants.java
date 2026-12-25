@@ -270,7 +270,7 @@ final class FinalizeInvariants {
                 }
                 Context.transitionsOn(state, PR_MERGED).forEach(transition -> context.reportTransition(id, state,
                         transition, "a path reaches the observed merge in '%s' without passing '%s'"
-                                .formatted(state.id(), MERGE_GATE)));
+                        .formatted(state.id(), MERGE_GATE)));
             }
         }
     }
