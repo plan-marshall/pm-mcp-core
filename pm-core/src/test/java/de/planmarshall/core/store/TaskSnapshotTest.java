@@ -280,7 +280,7 @@ class TaskSnapshotTest {
                     .predictedCostTokens(60_000L)
                     .predictedCostBasis(PlanTaskRecord.PredictedCostBasis.UNCALIBRATED)
                     .envelopeId("envelope-1")
-                    .declaredPaths(List.of(pathA))
+                    .declaredPaths(List.of(pathA)).replaces("TASK-002")
                     .verification(PlanTaskRecord.Verification.builder()
                             .commands(List.of(Generators.letterStrings(5, 20).next()))
                             .criteria(List.of(Generators.letterStrings(5, 20).next())).manual(false).build())
@@ -294,8 +294,8 @@ class TaskSnapshotTest {
             assertAll("The record with its snapshot",
                     () -> assertTrue(violations.isEmpty(), "The written record passes its schema"),
                     () -> assertEquals(completed, readBack, "The snapshot round-trips through the codec"),
-                    () -> assertEquals(19, SchemaParity.members(document).size(),
-                            "The full record writes all nineteen members"),
+                    () -> assertEquals(20, SchemaParity.members(document).size(),
+                            "The full record writes all twenty members"),
                     () -> assertEquals(SchemaParity.properties(SchemaResource.load(SCHEMA)).stream()
                                     .filter(member -> !SUBMIT_MEMBERS.contains(member)).toList(),
                             SchemaParity.members(document), "The members follow the schema's order"),

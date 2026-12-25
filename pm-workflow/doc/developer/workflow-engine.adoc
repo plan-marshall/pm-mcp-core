@@ -696,14 +696,16 @@ refused.
 |`<base commit>..<head commit>`; both are refused unless they are 40 lower-case hex digits.
 |===
 
-* The task ids of `infeasible` are taken without the tasks a re-planning has answered
-  (<<_re_planning_infeasible>>); a return that names answered tasks only raises nothing.
+* The task ids of `infeasible` are taken without the settled ones (<<_re_planning_infeasible>>), which the caller
+  hands in as `Infeasible.settled`; a return that names settled tasks only raises nothing.
 * A trigger of `infeasible` or `merge_conflict` is not raised when a re-planning record of the plan carries the same
-  kind and key (`WorkflowStatus.replanJudged`). For `infeasible` one record does not count
-  (`WorkflowStatus.infeasibleJudged`): a `wait_for_prerequisite` that ended `done` or `reentered`. Its prerequisite
-  has landed, it answered no task, and the trigger is raised and judged once more, charged like any other. When
+  kind and key (`WorkflowStatus.replanJudged`). For `infeasible` two records do not count
+  (`WorkflowStatus.infeasibleJudged`): a `wait_for_prerequisite` that ended `done` or `reentered`, whose prerequisite
+  has landed and which answered no task, and a re-entry at the outline (`reauthor`), whose tasks the derivation has to
+  settle and which a named task without a successor still needs judged. The trigger is raised and judged once more,
+  charged like any other. When
   nothing is runnable after the wait, the unit routes to the verify sweep and the exit barrier raises the trigger: it
-  routes `none_runnable` for an unanswered infeasible task also with no task open
+  routes `none_runnable` for an unsettled infeasible task also with no task open
   (link:workflow-execute.adoc#_the_exit_barrier[Execute Phase Developer Guide § The Exit Barrier]). `ceiling` is raised for every exhausted call, also for a judged key;
   the unit then takes the fallback (<<_re_planning_unit>>).
 * One checkpoint raises at most one trigger, in the order `infeasible`, `ceiling`, `merge_conflict`. A trial merge is
@@ -886,7 +888,8 @@ of the submit replace
 
 |`infeasible_task_unanswered`
 |a revision of the re-planning task under the trigger `infeasible` that leaves an infeasible task the trigger names
-untouched: no new task `replaces` it and its deliverable is neither `amended` nor `deferred` nor `removed`. The detail
+untouched: no new task `replaces` it and its deliverable is neither `amended` nor `deferred` nor `removed`. A named
+task whose deliverable an earlier revision deferred or removed needs no answer. The detail
 names every task left out. `RevisionGuards.unanswered` is the check; `ReplanApply.precheck` asks it, because it knows
 the pending trigger
 
@@ -904,7 +907,8 @@ over the deliverables that stay active against the intent record in force (the r
 one), with the `Satisfies` coverage and the derivation dry-run it is wired with; `TaskGraphValidator` over the
 existing tasks, the removed ones in their new status, and the new tasks; and the blocking mechanical findings of
 `PlanQGateVerdict` over the new tasks. A re-entry at the outline is not held to the task graph: it writes no plan
-task, and the plan phase derives the graph anew (<<_re_planning_infeasible>>).
+task, and the plan phase derives the graph anew; what that derivation cannot repair is refused
+`task_dependency_unresolved` (<<_re_planning_infeasible>>).
 
 The plan tasks set `removed` are the tasks of the moved deliverables and their transitive dependents that have not
 ended; a task that ended keeps its status. Their disposition names the model, or the operator for a chat revision, and
@@ -935,19 +939,24 @@ revision does is answer it (link:../adr/workflow-engine/038-an-answered-infeasib
   `RevisionGuards.unrepairedAtTheOutline` reads the stored tasks, because the re-entry writes none, and refuses it
   `task_dependency_unresolved` when a task that stays depends by an edge of its own on a task that is infeasible,
   removed or of a deliverable the revision drops; the derivation does not point such an edge to a successor.
+  `RevisionGuards.waitsForUnanswered`, asked by `ReplanApply.precheck`, refuses it with the same check when a task
+  that stays waits for an infeasible task that no re-planning has answered and the pending trigger does not name:
+  that task gets no successor, so the derivation would refuse the graph after the loop-back budget is spent.
 * A re-planning of the trigger `infeasible` with a revision (`reintegrate_in_plan`, `split_change`,
-  `defer_to_follow_up_plan`) that ended with the exit `done`, `reentered` or `reauthor` answers every task its
-  evidence key names. `WorkflowStatus.answeredInfeasibleTasks()` reads these ids from the action and the exit of the
-  re-planning records; nothing else is stored.
-* A re-entry at the outline (`reauthor`) settles the task with the tasks the plan phase writes:
-  `TaskDerivation.deriveAfterLoopBack` leaves an infeasible task out of its deliverable's chain like a removed one, so
-  the profile it held is derived anew as its successor and a pending task that waited for it through a
-  derivation-owned edge waits for the successor; a deliverable the re-authored outline drops takes its pending tasks
-  with it. The revision of such a re-entry is not held to the task graph as it stands, so a pending dependent of the
-  infeasible task does not refuse it. No reader asks for the answered ids between the exit and that derivation: the
-  envelope return and the checkpoints run in Phase 5 and in finalize only.
-* An answered task is settled. `EnvelopeReturn.evaluate` is handed the answered ids: such a task neither raises
-  `infeasible_pending` again nor keeps the plan from `all_complete`. `ReplanTriggers` leaves the answered ids out of
+  `defer_to_follow_up_plan`) that ended with the exit `done` or `reentered` answers every task its evidence key
+  names. One that ended `reauthor` answers a named task once a plan task names it in `PlanTaskRecord.replaces`.
+  `WorkflowStatus.infeasibleAnswers()` reads both sets of ids from the action and the exit of the re-planning records.
+* The caller of `TaskDerivation.deriveAfterLoopBack` hands in these answers with the revised outline
+  (`TaskDerivation.LoopBack`). Each task a re-entry at the outline named gets a successor of its own, whatever other
+  task of the deliverable has its profile and for a `documentation` task too, and a pending task that waited for it
+  through a derivation-owned edge waits for the successor; a deliverable the re-authored outline drops takes its
+  pending tasks with it. An infeasible task that no re-planning has answered gets no successor and hides nothing: its
+  profile counts as present, no task is newly linked to it, and one that waits for it already keeps waiting.
+* A task whose deliverable the outline no longer holds as active is settled as well: an earlier revision removed or
+  deferred the work, and no revision can name the deliverable again. `InfeasibleAnswers.settled(tasks, outline)` joins
+  the two rules; nothing else is stored.
+* `EnvelopeReturn.evaluate`, `ExitBarrier.evaluate` and `ReplanTriggers.evaluate` are handed the settled ids: such a
+  task neither raises `infeasible_pending` again nor keeps the plan from `all_complete`. `ReplanTriggers` leaves them out of
   the evidence of a new `infeasible` trigger, and `ReplanUnit` lists as facts only the infeasible tasks its trigger's
   key names.
 

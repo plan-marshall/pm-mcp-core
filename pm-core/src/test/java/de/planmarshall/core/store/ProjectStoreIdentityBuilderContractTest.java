@@ -28,19 +28,20 @@ class ProjectStoreIdentityBuilderContractTest {
     void builderBuildsIdentity() {
         var displayName = Generators.letterStrings(3, 20).next();
         var canonical = new ProjectStoreIdentity("pm-mcp-core", "/home/dev/git/pm-mcp-core", displayName,
-                Instant.parse("2026-10-17T09:00:00Z"), null);
+                Instant.parse("2026-10-17T09:00:00Z"), Instant.parse("2026-10-18T09:00:00Z"), null);
 
         var built = ProjectStoreIdentity.builder().projectId(canonical.projectId())
                 .projectRoot(canonical.projectRoot()).displayName(canonical.displayName())
-                .createdAt(canonical.createdAt()).unenrolledAt(canonical.unenrolledAt()).build();
+                .createdAt(canonical.createdAt()).enrolledAt(canonical.enrolledAt())
+                .unenrolledAt(canonical.unenrolledAt()).build();
 
         var fromConstructor = assertThrows(NullPointerException.class,
                 () -> new ProjectStoreIdentity(canonical.projectId(), canonical.projectRoot(), null,
-                        canonical.createdAt(), canonical.unenrolledAt()),
+                        canonical.createdAt(), canonical.enrolledAt(), canonical.unenrolledAt()),
                 "the constructor refuses an absent display name");
         var incomplete = ProjectStoreIdentity.builder().projectId(canonical.projectId())
                 .projectRoot(canonical.projectRoot()).createdAt(canonical.createdAt())
-                .unenrolledAt(canonical.unenrolledAt());
+                .enrolledAt(canonical.enrolledAt()).unenrolledAt(canonical.unenrolledAt());
         var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
                 "the builder refuses an absent display name");
 

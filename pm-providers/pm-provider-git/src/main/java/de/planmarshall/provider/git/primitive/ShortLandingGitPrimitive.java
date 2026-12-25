@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -85,7 +86,9 @@ import de.planmarshall.provider.git.GitOperations.WorktreeStatus;
  * prevent.</li>
  * <li>A worktree that the addition of a worktree left locked is never forced away and stops no landing: the prepare
  * works in the landing's next directory and its result names the one left behind
- * ({@link #LEFTOVER_INITIALIZING}). A lock with another reason is somebody's lock and refuses the prepare.</li>
+ * ({@link #LEFTOVER_INITIALIZING}). One whose index is locked, as a stop while git wrote it leaves it, is walked
+ * around and named the same way ({@link #LEFTOVER_INDEX_LOCKED}) until the lock is gone, and the lock file is never
+ * deleted. A worktree lock with another reason is somebody's lock and refuses the prepare.</li>
  * <li>A worktree that cannot be removed never hides the result: a pushed landing stays {@code landed} or
  * {@code branch_pushed} and names the leftover in its detail.</li>
  * </ul>
@@ -134,6 +137,15 @@ public final class ShortLandingGitPrimitive
      * that this prepare walked around.
      */
     public static final String LEFTOVER_INITIALIZING = "leftover_initializing";
+
+    /**
+     * The detail prefix of a result that names a leftover whose index is locked and that this prepare walked around:
+     * git's lock file of an index says neither who holds it nor whether anybody still does.
+     */
+    public static final String LEFTOVER_INDEX_LOCKED = "leftover_index_locked";
+
+    /** The reasons a leftover is walked around for, in the order a result names them. */
+    private static final List<String> WALKED_AROUND = List.of(LEFTOVER_INITIALIZING, LEFTOVER_INDEX_LOCKED);
 
     private static final String REMOTE = "origin";
 
@@ -281,14 +293,13 @@ public final class ShortLandingGitPrimitive
         if (baseHead.isEmpty()) {
             return refused(BASE_UNREACHABLE, request.baseBranch());
         }
-        var leftBehind = new ArrayList<Path>();
+        var leftBehind = new LinkedHashMap<Path, String>();
         for (var attempt = 0; attempt < DIRECTORIES; attempt++) {
             var worktree = worktreePath(request, attempt);
-            var result = prepareIn(worktree, request, pullRequest, baseHead.get());
+            var result = prepareIn(worktree, request, pullRequest, baseHead.get(), leftBehind);
             if (result.isPresent()) {
                 return naming(result.get(), leftBehind);
             }
-            leftBehind.add(worktree);
         }
         return naming(refused(WORKTREE_FAILED, null), leftBehind);
     }
@@ -296,13 +307,16 @@ public final class ShortLandingGitPrimitive
     /**
      * Prepares the landing in one of its directories.
      *
-     * @return the result of the prepare, or empty when an addition that stopped holds the directory and the prepare
-     *         has to walk around it
+     * @param leftBehind the directories walked around so far with the reason of each; one more is added when this one
+     *                   has to be walked around as well
+     * @return the result of the prepare, or empty when an addition that stopped or a locked index holds the directory
      */
-    private Optional<Result> prepareIn(Path worktree, PrepareRequest request, boolean pullRequest, String baseHead) {
+    private Optional<Result> prepareIn(Path worktree, PrepareRequest request, boolean pullRequest, String baseHead,
+            Map<Path, String> leftBehind) {
         var primary = request.primaryCheckout();
         var leftover = clearLeftover(primary, worktree, request);
-        if (leftover.filter(LEFTOVER_INITIALIZING::equals).isPresent()) {
+        if (leftover.filter(WALKED_AROUND::contains).isPresent()) {
+            leftBehind.put(worktree, leftover.get());
             return Optional.empty();
         }
         if (leftover.isPresent()) {
@@ -322,6 +336,7 @@ public final class ShortLandingGitPrimitive
                 .build());
         if (added.outcome() == GitOutcome.ALREADY_EXISTS) {
             // a directory no worktree is registered at and that holds something: it is not this prepare's to judge
+            leftBehind.put(worktree, LEFTOVER_INITIALIZING);
             return Optional.empty();
         }
         if (!added.isOk()) {
@@ -364,12 +379,16 @@ public final class ShortLandingGitPrimitive
     }
 
     /** Names the directories this prepare walked around in the result's detail; a result with none is unchanged. */
-    private static Result naming(Result result, List<Path> leftBehind) {
-        if (leftBehind.isEmpty()) {
-            return result;
+    private static Result naming(Result result, Map<Path, String> leftBehind) {
+        var named = result;
+        for (var reason : WALKED_AROUND) {
+            var directories = leftBehind.entrySet().stream().filter(entry -> reason.equals(entry.getValue()))
+                    .map(entry -> entry.getKey().toString()).collect(Collectors.joining(", "));
+            if (!directories.isEmpty()) {
+                named = withDetail(named, reason + ": " + directories);
+            }
         }
-        return withDetail(result, LEFTOVER_INITIALIZING + ": "
-                + leftBehind.stream().map(Path::toString).collect(Collectors.joining(", ")));
+        return named;
     }
 
     /**
@@ -438,10 +457,12 @@ public final class ShortLandingGitPrimitive
     /**
      * Clears the worktree an earlier prepare of the same landing left behind. A leftover the addition of a worktree
      * still holds locked is not this prepare's to force away: it answers {@link #LEFTOVER_INITIALIZING}, and the
-     * prepare works in the landing's next directory. A lock with another reason is somebody's lock and is a refusal
-     * like any other.
+     * prepare works in the landing's next directory. A leftover whose index is locked is walked around the same way
+     * ({@link #LEFTOVER_INDEX_LOCKED}): the lock file does not say who holds it, so neither it nor the worktree is
+     * removed while it is there. A lock of the worktree with another reason is somebody's lock and is a refusal like
+     * any other.
      *
-     * @return the reason the leftover could not be cleared, {@link #LEFTOVER_INITIALIZING} alone for a directory to
+     * @return the reason the leftover could not be cleared, one of {@link #WALKED_AROUND} alone for a directory to
      *         walk around, or empty when the path is free
      */
     private Optional<String> clearLeftover(Path primary, Path worktree, PrepareRequest request) {
@@ -455,7 +476,17 @@ public final class ShortLandingGitPrimitive
             return Optional.empty();
         }
         if (registered.get().initializing()) {
-            return clearInitializing(primary, worktree);
+            return registered.get().indexLocked()
+                    ? Optional.of(LEFTOVER_INITIALIZING)
+                    : clearInitializing(primary, worktree);
+        }
+        if (registered.get().indexLocked() && !registered.get().locked()) {
+            return Optional.of(LEFTOVER_INDEX_LOCKED);
+        }
+        // before the removal: git removes a worktree whose one edit lies behind an entry marked assume-unchanged
+        var foreign = Files.isDirectory(worktree) ? foreignContent(worktree, request) : Optional.<String>empty();
+        if (foreign.isPresent()) {
+            return foreign;
         }
         var removed = git.worktreeRemove(primary, worktree);
         if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
@@ -463,10 +494,6 @@ public final class ShortLandingGitPrimitive
         }
         if (!Files.isDirectory(worktree)) {
             return Optional.of(removed.outcome().name());
-        }
-        var foreign = foreignContent(worktree, request);
-        if (foreign.isPresent()) {
-            return foreign;
         }
         var staged = removeStaged(worktree, request);
         return staged.isPresent() ? staged : discard(primary, worktree, request.paths());
@@ -532,9 +559,14 @@ public final class ShortLandingGitPrimitive
             return Optional.of(opened.outcome().name());
         }
         var head = Objects.requireNonNull(opened.value().head());
+        var status = git.status(new StatusInput(worktree, false));
+        if (!status.isOk()) {
+            return Optional.of(status.outcome().name());
+        }
         try {
             for (var path : request.paths()) {
-                var foreign = foreignAt(worktree, opened.value().commonDir(), head, request, path);
+                var foreign = foreignAt(worktree, new HeadTree(opened.value().commonDir(), head), request, path,
+                        untouched(status.value(), path));
                 if (foreign.isPresent()) {
                     return foreign;
                 }
@@ -545,9 +577,23 @@ public final class ShortLandingGitPrimitive
         return Optional.empty();
     }
 
-    /** Why the content at one path of a leftover is not the landing's own, or empty when it is. */
-    private Optional<String> foreignAt(Path worktree, Path gitDirectory, String head, PrepareRequest request,
-            String path) throws IOException {
+    private static boolean untouched(WorktreeStatus status, String path) {
+        return !status.changed().contains(path) && !status.deleted().contains(path)
+                && !status.untracked().contains(path) && !status.conflicting().contains(path);
+    }
+
+    /** The commit a worktree stands on, in the repository that holds it. */
+    private record HeadTree(Path gitDirectory, String commit) {
+    }
+
+    /**
+     * Why the content at one path of a leftover is not the landing's own, or empty when it is. A checkout may differ
+     * from the stored bytes in its line ends, so a file git reports as untouched is the head's when it differs in
+     * nothing else. The report alone does not decide: git leaves out an edit behind an index entry that is marked
+     * assume-unchanged.
+     */
+    private Optional<String> foreignAt(Path worktree, HeadTree head, PrepareRequest request, String path,
+            boolean untouched) throws IOException {
         var target = confinedEntry(worktree, path);
         if (Files.isSymbolicLink(target)) {
             return Optional.empty();
@@ -556,13 +602,14 @@ public final class ShortLandingGitPrimitive
         if (present && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.of(LEFTOVER_FOREIGN + ": " + path);
         }
-        var atHead = git.readFile(new ReadFileInput(gitDirectory, head, path));
-        if (!atHead.isOk() && !absentAt(worktree, head, atHead)) {
+        var atHead = git.readFile(new ReadFileInput(head.gitDirectory(), head.commit(), path));
+        if (!atHead.isOk() && !absentAt(worktree, head.commit(), atHead)) {
             return Optional.of(atHead.outcome().name());
         }
         var current = present ? Files.readAllBytes(target) : null;
         var ownHead = atHead.isOk() ? atHead.value() : null;
         return sameBytes(current, ownHead) || sameBytes(current, prepared(request, path).orElse(null))
+                || untouched && sameButForLineEnds(current, ownHead)
                 ? Optional.empty()
                 : Optional.of(LEFTOVER_FOREIGN + ": " + path);
     }
@@ -594,6 +641,15 @@ public final class ShortLandingGitPrimitive
                         : Optional.empty();
             }
         };
+    }
+
+    private static boolean sameButForLineEnds(byte @Nullable [] left, byte @Nullable [] right) {
+        return left != null && right != null && withLineFeeds(left).equals(withLineFeeds(right));
+    }
+
+    /** The bytes as text of one character per byte, each CRLF as LF. */
+    private static String withLineFeeds(byte[] content) {
+        return new String(content, StandardCharsets.ISO_8859_1).replace("\r\n", "\n");
     }
 
     private static boolean sameBytes(byte @Nullable [] left, byte @Nullable [] right) {
@@ -771,6 +827,9 @@ public final class ShortLandingGitPrimitive
             return Optional.of(removed.outcome().name());
         }
         var unstaged = git.unstage(new UnstageInput(worktree, paths));
+        if (unstaged.outcome() == GitOutcome.WORKTREE_LOCKED) {
+            return Optional.of(LEFTOVER_INDEX_LOCKED);
+        }
         if (!unstaged.isOk()) {
             return Optional.of(unstaged.outcome().name());
         }
@@ -787,7 +846,8 @@ public final class ShortLandingGitPrimitive
      * it does not hold is deleted. Every path is confined inside the worktree before the first is touched, so a
      * symbolic link above a path stops the restore and the worktree stays. A link at a path itself is left as it is:
      * no landing writes one, so a tracked link a removal kept is unchanged, and any other one keeps the worktree from
-     * its non-forced removal.
+     * its non-forced removal. A file git's status calls unchanged is left as it is too: git checked it out with the
+     * line ends of its attributes, which the stored bytes would undo.
      */
     private Optional<String> restore(Path worktree, List<String> paths) {
         var opened = git.open(worktree);
@@ -795,33 +855,43 @@ public final class ShortLandingGitPrimitive
             return Optional.of(opened.outcome().name());
         }
         var head = Objects.requireNonNull(opened.value().head());
+        var status = git.status(new StatusInput(worktree, false));
+        if (!status.isOk()) {
+            return Optional.of(status.outcome().name());
+        }
         try {
             var targets = new ArrayList<Path>();
             for (var path : paths) {
                 targets.add(confinedEntry(worktree, path));
             }
             for (var index = 0; index < paths.size(); index++) {
-                var path = paths.get(index);
                 var target = targets.get(index);
                 if (Files.isSymbolicLink(target)) {
                     continue;
                 }
+                var path = paths.get(index);
                 var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
-                if (atHead.isOk()) {
-                    if (target.getParent() != null) {
-                        Files.createDirectories(target.getParent());
-                    }
-                    Files.write(target, atHead.value());
-                } else if (absentAt(worktree, head, atHead)) {
-                    Files.deleteIfExists(target);
-                } else {
+                if (!atHead.isOk() && !absentAt(worktree, head, atHead)) {
                     return Optional.of(atHead.outcome().name());
                 }
+                putBack(target, atHead, untouched(status.value(), path));
             }
         } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
             return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
         return Optional.empty();
+    }
+
+    /** Writes the content of the head, deletes a file the head does not hold, and leaves an untouched file alone. */
+    private static void putBack(Path target, GitResult<byte[]> atHead, boolean untouched) throws IOException {
+        if (!atHead.isOk()) {
+            Files.deleteIfExists(target);
+        } else if (!untouched) {
+            if (target.getParent() != null) {
+                Files.createDirectories(target.getParent());
+            }
+            Files.write(target, atHead.value());
+        }
     }
 
     private static Result withLeftover(Result result, String reason) {

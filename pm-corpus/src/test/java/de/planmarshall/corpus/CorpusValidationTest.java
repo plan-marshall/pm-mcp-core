@@ -41,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.core.kit.KitVocabulary;
 import de.planmarshall.core.role.RoleCatalog;
 import de.planmarshall.core.role.corpus.CorpusValidator;
+import de.planmarshall.core.role.corpus.CorpusViolation;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
@@ -72,9 +73,6 @@ class CorpusValidationTest {
 
     // A fixture path of this corpus: the directory and topic of the labeller's items.
     private static final String KIT_LABELLING = "kit-labelling";
-
-    // The zero_tool roles of the default roles of the Model Work Specification: the literal is its list.
-    private static final Set<String> ZERO_TOOL_ROLES = Set.of("screener", "judge", RoleCatalog.KIT_LABELLER);
 
     // The grammar of a provides key of the identifier registry (id-kit-provides): a specification string.
     private static final Pattern PROVIDES = Pattern.compile("^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$");
@@ -182,7 +180,6 @@ class CorpusValidationTest {
         /** A rule of the kit topics, broken in one item of a copy of the corpus by replacing a text of it. */
         enum Control {
 
-            ROLE_NOT_ZERO_TOOL(KIT_ITEM, "\"role\": \"screener\"", "\"role\": \"worker\"", "is not zero_tool"),
             LIVE_ADDRESS(KIT_ITEM, ".invalid/", ".example.org/", "a live address"),
             SCRIPT_BODY(KIT_ITEM, "\"facts\": \"", "\"facts\": \"#!/bin/sh ", "a script body"),
             ROLE_NOT_LABELLER(KIT_LABELLING, "\"role\": \"kit-labeller\"", "\"role\": \"screener\"",
@@ -240,6 +237,22 @@ class CorpusValidationTest {
 
             assertTrue(findings.stream().anyMatch(finding -> finding.contains(control.finding)),
                     "the changed item is reported by its rule");
+        }
+
+        @Test
+        @DisplayName("a kit-item item of a role that is not zero_tool is refused by the corpus validator")
+        void kitItemOfAnotherRoleIsRefused(@TempDir Path temp) throws Exception {
+            var copy = temp.resolve("corpus");
+            copyTree(corpusRoot(), copy);
+            var screener = "\"role\": \"screener\"";
+            var victim = firstHolding(copy, KIT_ITEM, screener);
+            Files.writeString(victim, readText(victim).replace(screener, "\"role\": \"worker\""),
+                    StandardCharsets.UTF_8);
+
+            var violations = new CorpusValidator(copy).validate();
+
+            assertEquals(List.of(CorpusViolation.Rule.KIT_ITEM_ROLE),
+                    violations.stream().map(CorpusViolation::rule).toList(), "the changed item is refused by its rule");
         }
 
         // A host that resolves is the contract of these controls; the second is the shortest run that holds one.
@@ -324,10 +337,6 @@ class CorpusValidationTest {
         var findings = new ArrayList<String>();
         var kitItems = itemsOf(root, KIT_ITEM).stream().map(CorpusValidationTest::readItem).toList();
         for (var item : kitItems) {
-            var role = string(item, "role");
-            if (!ZERO_TOOL_ROLES.contains(role)) {
-                findings.add("%s: the role '%s' of a kit-item item is not zero_tool".formatted(id(item), role));
-            }
             inert(item, findings);
         }
         twins(kitItems, findings);
