@@ -38,6 +38,11 @@ Pause and ask the user only for a real problem:
 - a required review you cannot obtain;
 - a failure you cannot fix.
 
+Ask about a "Done when" as soon as you know that it cannot be met as written, at the latest when the findings of gate 2
+are in, and submit a build first, so that it runs while the question waits. One run knew it before its pull request was
+open and asked only when every gate was green: five merges landed on `main` before the answer, and every gate was passed
+again.
+
 ## Tooling
 
 Every script call is `python3 .plan/execute-script.py <notation> …`, from the main checkout. A verb's flags: `--help`.
@@ -139,6 +144,9 @@ although every step succeeded, and the command after it is then not run: read th
   Before a commit, name the module's whole base package (`de/planmarshall/workflow/**/*Test`: 6600 tests in under a
   minute), not only the package you work on: the scan tests that check assertion messages, builders and test doubles
   lie in another package, and tests that were green in their own package failed there, which cost three more runs.
+- Indent a wrapped line as the gate does, 8 columns from the start of its statement and no deeper. The two lines it
+  moved in one run stood deeper: the `:` of a wrapped conditional, and a chained call inside an argument. Each cost a
+  commit of its own and a gate run whose result belonged to the commit before.
 - On macOS four tests fail on `main` as well and pass on Linux: `conflictAndUnchangedControl`, `machinePlaceAndRemove`
   and `projectRemovalValidatesNextLevel` of `UnitPlacementTest` (`pm-workflow`), and
   `EpicWorktreeTest.deletedWorktreeRecreated` (`pm-provider-git`). The temporary directory lies behind the link `/var`
@@ -172,6 +180,9 @@ although every step succeeded, and the command after it is then not run: read th
   ADRs, the developer documentation and the specification for the old rule and correct every place in the same commit.
   One fix broke a rule of the spec, and another left the old order in a Javadoc comment and an ADR: each cost a further
   push with all gates.
+- A fix that adds a path of its own is new code: test it as you test the first version, with a repeated call, a write
+  that stopped half way and a neighbour it cannot read. A lookup added for one finding answered a half-written entry as
+  complete and failed on an unreadable one: it cost a further review and another round of all gates.
 - A lock order, stated by the spec, an ADR or you, is checked against every place that takes one of the locks, also in
   the classes called while a lock is held. A deadlock fix and its ADR rested on an order the job runner broke at every
   start: it cost a major review finding, a second design and another round of all gates.
@@ -231,9 +242,13 @@ although every step succeeded, and the command after it is then not run: read th
    a second failure has a cause to find. Before that one rerun, ask the failing service itself whether it answers again
    (`curl -s -o /dev/null -w '%{http_code}' <the URL from the log>`): during an outage of the JDK provider (HTTP 403 in
    `setup-java`) the rerun was spent for nothing. An outage that lasts is reported to the user, who decides on the
-   matrix. A job that runs far longer than its earlier runs hangs: cancel its run and, when the cancel has no effect,
-   force it (`gh api -X POST repos/plan-marshall/pm-mcp-core/actions/runs/<id>/force-cancel`), then use the one rerun.
-   One such job ran for 28 minutes, ignored the cancel and left no log. No checks at all on a new head mean a conflict
+   matrix. A job that runs far longer than its earlier runs hangs or is slow: cancel its run and, when the cancel has no
+   effect, force it (`gh api -X POST repos/plan-marshall/pm-mcp-core/actions/runs/<id>/force-cancel`), then use the
+   one rerun. Before it, read the log of the job, and in it the gaps between the times before you look for a deadlock:
+   `gh api --allow-escape-sequences repos/plan-marshall/pm-mcp-core/actions/jobs/<job id>/logs`, a 404 until the job
+   has ended, which took five minutes after a cancel. A job cancelled at 41 minutes, which takes 12 as a rule, had fast
+   tests and had lost the time where Maven resolves dependencies, 25 minutes of it before the first plugin of a module.
+   Another ran for 28 minutes, ignored the cancel and left no log. No checks at all on a new head mean a conflict
    with `main`, on which the workflows do not start: read `mergeable` of the pull request and merge `main` (6.) instead
    of waiting.
    A required reviewer may start on its own when the pull request opens: post its trigger comment
@@ -344,6 +359,12 @@ although every step succeeded, and the command after it is then not run: read th
    pass the gates again and enqueue again. The cause can lie outside the change: a run of the queue was cancelled at the
    20-minute limit of its job while Maven still downloaded, before any test ran. Then nothing is fixed: enqueue again,
    and pass the gates first only if `main` moved.
+   - After every merge of `main`, look for an ADR number taken twice: git reports no conflict for two files of different
+     names. This lists them, and with `git ls-tree -r --name-only origin/main` in the place of `git ls-files` those
+     `main` has already (ten on 2026-12-25):
+     `git ls-files | grep -E 'doc/adr/.*[0-9]{3}-[^/]*\.adoc$' | sed -E 's#/([0-9]{3})-[^/]*$# \1#' | sort | uniq -d`.
+     Give your own ADR the next free number and correct its heading and every citation of it, the text of the links
+     included; the citations of the other ADR of that number stay.
 7. This repository is never released: its modules deploy as `SNAPSHOT` on every merge to `main`, to the
    organisation's registry only (`CLAUDE.md`, _Publishing Only to the Organisation's Registry_). Never add or change a
    deployment target or a release setting.
