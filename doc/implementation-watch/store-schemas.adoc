@@ -37,9 +37,9 @@ the job record leaves the job settled `killed` by recovery (it never started), a
 bound and running. The same for a worker's end: a crash after its job record (fate and terminal worker block) and
 before the queue task record releases the held task's lease at recovery and queues the task again once. Matched control: a recovery run on a consistent store changes nothing and writes no audit record.
 Source:: design review.
-Implemented (PLAN-CL-61, 2026-12-22): the order of `start.create-scope` for a plan and the recovery of the capture ref,
-the epic row and the lesson claim are `CreateScopeSequence` and its three reconcilers of `pm-workflow`, guarded by
-`CreateScopeSequenceTest` and `CreateScopeReconcilersTest` with a stop after each write. Still owed to the assembly: the
+Remaining:: The order of `start.create-scope` for a plan and the recovery of the capture ref,
+the epic row and the lesson claim are `CreateScopeSequence` and its three reconcilers of `pm-workflow`, built and guarded by
+`CreateScopeSequenceTest` and `CreateScopeReconcilersTest` with a stop after each write. Owed to the assembly: the
 recovery of the pending entry's deletion, the epic bootstrap's order and the guard through the registered unit.
 
 [#PM-WATCH-STORE-47]
@@ -181,9 +181,9 @@ Source:: `store-schemas/02-workflow-state-store.adoc#plan-history`; link:../../p
 
 Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
 
-**Remainder (PLAN-CL-51 deliverable 1):** the record `Finding` and its schema now agree on every member, the security
-and triage members included, and `FindingSchemaParityTest` and `FindingTest` pin them; the codec and ledger of
-deliverable 2 round-trip a record with every member. Still owed by each producer: the enumeration of its emitted values
+**Remainder:** the record `Finding` and its schema agree on every member, the security
+and triage members included, and `FindingSchemaParityTest` and `FindingTest` pin them; the codec and the ledger
+round-trip a record with every member. Still owed by each producer: the enumeration of its emitted values
 against the schema enums (including `ci-verify`'s source `ci` with every `failure_class` and `failure_kind`), the
 round-trip test per producer writing and reading back all fields, and the recording of mid-execute footprint growth as
 unplanned changes with provenance, never written into the declared footprint.
@@ -227,7 +227,7 @@ Source:: plan-marshall review-apparatus PLAN-PR-074 D6 (PLAN-PR-049 D1).
 
 Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record] (Server-Written Resolution)
 
-**Remainder (PLAN-CL-51 deliverable 4):** `DispositionSeam` derives the resolution rows and refuses a contradicting
+**Remainder:** `DispositionSeam` derives the resolution rows and refuses a contradicting
 disposition; its tests cover the contradiction refusal and control, the `SUPPRESS` reasons including `claim_refuted`
 with a job id (`rejected`), a `file:line` or URL reference (`suppressed`) and a malformed reference (refused),
 `duplicate`, `rule_exception`, `generated_code` with and without a raised head, `tool_limitation`, `FIX` staying
@@ -467,7 +467,7 @@ the floor `3600` as its one pinned constant, declared in `CompiledDefaults` and 
 `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` and holds it equal to the Timeouts row's `3600` literal. The
 default `attempt_ceiling` `6`, the interval and ceiling maxima and the window decisions are stated by
 `ReviewBotWindows` (`ReviewBotWindowsTest`). The re-review completion allowance `600` and the re-review timeout are not
-built by this plan and remain open.
+built and remain open.
 Fixture:: A review bot without a published ETA and without a registered `rate_interval_seconds` waits for its rate
 window with the floor `3600`; a registry entry without `attempt_ceiling` reads `6`.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-155 D2 (carrying PLAN-TRUTH-091 D2 (b)).
@@ -482,7 +482,7 @@ Guard:: Readers of the team configuration files, of `local-config.json`, and of 
 file at an older `format_version` (a key retired by a format change) with `format_outdated{file, found, current}`,
 and report a key the current schema does not declare as `unknown_config_key`, never as empty; `setup.reconcile-config`
 enters `setup.needs-repair` on `format_refused`.
-Reason:: Restored by PLAN-CL-59 deliverable 8: the reader half is built for the three `ConfigFileReader.Kind` files
+Reason:: The reader half is built for the three `ConfigFileReader.Kind` files
 (`project.json`, `workflow.json`, `local-config.json`) and covered by `ConfigFileReaderTest` (`format_outdated`,
 `unknown_config_key`); the setup half (`setup.reconcile-config` entering `setup.needs-repair` on `format_refused`), the
 server-owned stores' format refusal and the remaining team readers' diagnostic mapping (`build-map.json` and the other
@@ -742,11 +742,11 @@ Source:: design review.
 Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#located-finding-grounding[Store Schemas § Located Finding Grounding],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-27[PM-WF-27]
 
-**Remainder (PLAN-CL-51 deliverable 3):** the grounding check `FindingGrounding` covers every case of the guard over
+**Remainder:** the grounding check `FindingGrounding` covers every case of the guard over
 its `CommitFileReader` port (`FindingGroundingTest`): a path absent at the raised head, a line beyond the last line, a
 file without a final newline, a `security.ingress` in both cases, the working-tree-deleted control and the unlocated
 control. Owed to `plan-marshall-mcp`: the adapter of the port over `GitOperations.readFile` with the `commonDir` from
-`open` (PLAN-PV-01 deliverable 3) and the wiring of the check into the filing path.
+`open` and the wiring of the check into the filing path.
 
 Hazard:: The check reads the working tree instead of the git object of `raised_at_head`, so a finding filed before a
 later edit is refused, or a finding on a file the writer deleted after review passes; or a line count is taken with
@@ -805,7 +805,7 @@ Anchor:: link:../specification/store-schemas/08-project-configuration-local.adoc
 Local Configuration] (`commit_identity`, `commit_trailer`; the schema file
 `pm-core/src/main/resources/de/planmarshall/core/config/local-config.schema.json`)
 Hazard:: The schema's `pattern`s are the store's declared textual rule for `commit_identity` and `commit_trailer`, and no
-code validates a stored document against it — by the operator's decision of 2026-11-08 the schema files serve the tests
+code validates a stored document against it — the schema files serve the tests
 and no run-time validation of a stored record is planned, so a schema file and the codec can drift. The two keys meet
 different barriers and reach different lines: a `commit_trailer` value the schema refuses — a C0 or C1 control in a name
 or an email — is checked by `CommitTrailer.isValidName` / `isValidEmail`, the trailer's own rule, which refuses only
@@ -849,9 +849,8 @@ Anchor:: link:../specification/store-schemas/01-format-and-session-log.adoc#form
 Versioning] (item 1, "A changed shape is a new version")
 Hazard:: Before 1.0 a reader accepts exactly one `format_version` per kind, so a schema tightened or widened under the
 same number is invisible to it: a stored file written under the old shape is either refused at the next read as if it
-were corrupt, or, where only the schema file changed and the codec did not, kept although the schema now refuses it.
-Both happened: the pending entry record changed in place under version 1 (decided in ADR `core-store/085`), and the
-`commit_identity` pattern of `local-config.json` was tightened with stored values that now fail it still read
+were corrupt, or, where only the schema file changed and the codec did not, kept although the schema refuses it. A
+stored `commit_identity` of `local-config.json` that fails its `pattern` is such a value
 (link:store-schemas.adoc#PM-WATCH-STORE-62[PM-WATCH-STORE-62]).
 Guard:: One pin test per owning module lists every kind of
 link:../specification/domain-extensions/06-configuration.adoc#config-file-kinds[Configuration File Kinds] and every
@@ -859,6 +858,9 @@ server store it owns with its current version and the SHA-256 of its schema file
 its fixture document where the schema is a type and its codec). Matched pair: a fixture schema edited without a bump
 fails the test; the same edit with the bump, or with the pin naming an ADR, passes. A non-vacuity check asserts that
 the pinned population equals the kinds the module's readers serve, so a new kind without a pin fails.
+Remaining:: `ConfigFileKindPinTest` of `pm-core`, `pm-workflow` and `pm-runtime` pins every schema file of its module with
+the matched pair and the population check. Its population is the module's schema files, so a kind whose schema is a type
+and its codec, without a schema file, is not in it.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 
 == Review-Bot Registry Record and Catalogue Level Files
@@ -866,37 +868,29 @@ Source:: Article analysis `data-contracts-executable-governance` of plan-marshal
 [#PM-WATCH-STORE-66]
 === PM-WATCH-STORE-66: A catalogue file edited outside the operator's acts is not applied
 
-Covered by `CatalogueLoaderTest.sealedFileIsVerified` (tampered sealed file refused with `catalogue_tampered` and one
-security audit record; valid sidecar loaded).
-
-[#PM-WATCH-STORE-67]
-=== PM-WATCH-STORE-67: An operator-added review-bot record stays inside its bounds
-
-Covered by `ReviewBotCatalogueTest` (mention length, interval and ceiling maxima refused; lower record stays in force).
+Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: A machine or project catalogue file that holds a member deciding what runs on the host or where data goes is
+edited outside the operator's acts and applied: a build runs a changed argument vector or a token reaches a new origin.
+Remaining:: `CatalogueLoaderTest.sealedFileIsVerified` refuses a sealed file without a sidecar with `catalogue_tampered`
+and one security audit record, and loads the file with its valid sidecar. Open is the case of the title: a file edited
+under the sidecar of its earlier content is refused the same way.
+Source:: design review.
 
 == Machine Configuration Store (`<PM_MCP_BASE>/machine-config.json`)
 
 [#PM-WATCH-STORE-68]
-=== PM-WATCH-STORE-68: Every key the machine configuration names is in its closed schema
+=== PM-WATCH-STORE-68: A key the machine configuration does not name is refused
 
 Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine Configuration Store]
-Hazard:: The section names keys of `machine-config.json` that its closed schema (`machine-config.schema.json`,
-`additionalProperties: false`) does not hold: the machine's ecosystems (`ecosystems`) and the transcription methods
-(`transcribe`). The onboarding's write of either key is refused, or a codec that drops what the schema does not list
-loses the value, so the kit's ecosystem filter and the speech command run on a default the operator never chose.
-Guard:: The schema and `MachineConfigurationCodec` carry every key the section names; a round-trip test writes and reads
-`ecosystems` (holding `general`) and `transcribe` with its methods, the local model and the provider, through the
-codec and the schema, and the `ecosystems` read back always holds `general`. Matched control: a key the section does not
-name is still refused.
+Hazard:: `machine-config.schema.json` closes the document (`additionalProperties: false`), but the codec accepts an
+undeclared top-level member and copies it through every write, so a misspelt key is kept without effect and the
+operator never learns that the setting they chose is not in force.
+Guard:: Reading a `machine-config.json` with an undeclared top-level member is refused naming the member; control: a
+document that carries every member the schema names is read and written back unchanged.
 Source:: design review.
-Implemented (PLAN-KIT-05, 2026-12-21): the `ecosystems` half is carried by `machine-config.schema.json`
-(`ecosystems`: unique array of the kit label id grammar holding `general`, default `["general"]`) and by
-`MachineConfigurationCodec` (`Document.ecosystems()`, `writeEcosystems`, `createEcosystems`, the general value
-normalised on read and write, a non-array, an entry that is no id and a repeated entry each refused); pinned by
-`MachineConfigurationCodecTest` and `MachineConfigurationSchemaParityTest`, and the in-place schema change names ADR
-`runtime-config/012`. The `transcribe` half landed with PLAN-CL-74. What stays open is the context the two keys serve:
-the per-task selection (`epic.md` Watches, GAP); the label match engine (PLAN-KIT-06) and the machine's kit registry stores
-(PLAN-KIT-09) are built.
+Not built: `MachineConfigurationSchemaParityTest` pins the codec's acceptance of an undeclared member as a deviation
+from the schema.
 
 == Knowledge Search Index (in memory, per project)
 
@@ -919,8 +913,8 @@ it, inside the bound of 20, once; a circle or a missing successor names none. (3
 whole before the index holds them, and a role's rationale is marked untrusted unless its facts snapshot is answered as
 trusted. Matched control: a rationale over a trusted snapshot and a decision of the operator are not marked.
 Source:: PLAN-CL-103, deliverables 2, 4 and 5.
-Implemented (PLAN-CL-103, 2026-12-24): `KnowledgeIndex`, `KnowledgeSearch` and `DecisionSource` of
-`de.planmarshall.workflow.knowledge` (ADRs `workflow-knowledge/003`, `005` and `006`); pinned by `KnowledgeIndexTest`
+Remaining:: `KnowledgeIndex`, `KnowledgeSearch` and `DecisionSource` of
+`de.planmarshall.workflow.knowledge` (ADRs `workflow-knowledge/003`, `005` and `006`) are pinned by `KnowledgeIndexTest`
 (changed lesson, removed ADR, appended decision, a unit read once, two queries at once, unreadable sources named) and
 `KnowledgeSearchTest` (chains of three, one successor of two hits, circle and missing successor, the bound, the token
 across the cut, the marks). What stays open is the assembly's half: the reader behind `FactsTrust` — until it exists

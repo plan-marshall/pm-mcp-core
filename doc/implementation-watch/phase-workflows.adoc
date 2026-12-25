@@ -40,7 +40,7 @@ beside the score, and renders it in `facts`; matched control: the same submissio
 (channel `web` or `cli`) derives `operator_answered`, and a round answered by a quorum derives `self_assessment`.
 Fixture:: all six dimensions at 100, confidence 49.0% → 100.0% in one operator round, justified by self-assessment.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-151 D1 (carrying PLAN-TRUTH-119 D2).
-Covered and owed:: The derivation (`IntentAcceptance.evidenceClass` and `RefineSubmission.route`) is built and tested in `pm-core`; rendering `evidence_class` in the `facts` of the `submit:refine` handler remains owed to the assembly (`plan-marshall-mcp`, package `phase-workflows`).
+Covered and owed:: The derivation (`IntentAcceptance.evidenceClass` and `RefineSubmission.route`) is built and tested in `pm-core`; rendering `evidence_class` in the `facts` of the `submit:refine` handler remains owed to the assembly (`plan-marshall-mcp`).
 
 [#PM-WATCH-PHASE-69]
 === PM-WATCH-PHASE-69: An intent-changing answer reaches every later rendering
@@ -418,10 +418,9 @@ and the exhausted exit of every call state (including a `land` plan handing back
 are covered by `RemediationCallSitesTest`; `LoopBackBudgetTest` covers the spent budget and the renewal. Still owed: the
 shipped finalize unit text and the end-to-end scenario that drives a finding class until its budgets are spent and
 asserts the phase's re-planning call state (`execute.replan` or `finalize.replan`, trigger `ceiling`) and
-`finalize.hand-back` on the ceiling evidence, owned to `plan-marshall-mcp` and the finalize wait-region plans
-(`PLAN-CL-54` to `PLAN-CL-57`).
+`finalize.hand-back` on the ceiling evidence, owed to `plan-marshall-mcp`.
 Fixture:: PLAN-TRUTH-089 (13.9M tokens, 81%, self-review ×19, 17 loop-backs); PLAN-PR-046 (6.77M tokens, 48.5%).
-Source:: plan-marshall defect instrumentation-substrate PLAN-01 deliverable 6; plan-marshall lesson 2026-09-23-07-001; remaining scope recorded by PLAN-CL-41.
+Source:: plan-marshall defect instrumentation-substrate PLAN-01 deliverable 6; plan-marshall lesson 2026-09-23-07-001.
 
 [#PM-WATCH-PHASE-14]
 === PM-WATCH-PHASE-14: Triage keeps remedies inside the declared scope and records the rest
@@ -449,7 +448,7 @@ Hazard:: A skill adopted a technique that silently required a new third-party de
 check reads the build files instead of what the build resolved, so a dependency a plugin, a version catalog, or a
 transitive change brings in goes unseen; or a dependency the change removed goes unjudged; or a listing that could
 not run is read as no new dependency.
-Guard:: The `dependencies` step's in-repo half is built by `PLAN-CL-57` (`DependenciesStep` in `pm-workflow`'s
+Guard:: The `dependencies` step's in-repo half is built (`DependenciesStep` in `pm-workflow`'s
 `workflow.sanity`): the offline listing enters through the `DependencyListing` port as values, per module the resolved
 coordinates with their versions (dependencies and build plugins, direct or transitive with the direct dependency that
 brings them), compared with the baseline `.marshall/sanity/dependencies.json` (`SanityTeamFiles` in `pm-core`): every
@@ -457,7 +456,7 @@ new coordinate is an item, a transitive item carries the direct dependency that 
 version is a removed and an added coordinate of the same module and scope, and a failed listing or a missing port is
 `indeterminate`, never read as an empty difference. An item is filtered out through the `ItemDecisions` port when decided, and
 `DependenciesStep.accepted(listing)` turns the listing into the baseline the server writes on the operator's
-`accept_kind` act. Remaining (owed to `plan-marshall-mcp` and the assembly): the offline listing job per build system
+`accept_kind` act. Remaining (owed to `plan-marshall-mcp`): the offline listing job per build system
 (`mvn -o dependency:list` and `dependency:resolve-plugins`, `gradle --offline dependencies` and `buildEnvironment`,
 `npm ls`, `pip list`), the server's write of the team file on the operator's act, and the unit's question text.
 Source:: plan-marshall defect instrumentation-substrate PLAN-07 § Claim Labels (hypothesis dependency needs user approval).
@@ -520,8 +519,10 @@ Keep chain-tail order (commit, then module build); `worktree_sha` includes `HEAD
 after the commit, and freshness is never relaxed to save a build.
 Fixture:: 722 s timeout, exit -1, sha `0b31f446…`; PR #1387: `stale build_scope_narrow` then `fresh` `not_necessary`
 on the same tree.
-Remaining:: The freshness derivation and its two tests are `core.build`'s and stay open here. The exit barrier
-(`ExitBarrier`, PLAN-CL-83) takes the verdict through a port and never relaxes it: a working-tree hash that moved
+Remaining:: The freshness derivation is built per build notation (`FreshnessGate` of `core.build`, `FreshnessGateTest`).
+Its two tests stay open here (`pm-core`): the timed-out `module-tests` row beside a green test-compile row at the same
+`worktree_sha`, and the property that call order and deciding path never change the verdict. The exit barrier
+(`ExitBarrier`) takes the verdict through a port and never relaxes it: a working-tree hash that moved
 after the sweep is `stale` also when the new tree has fresh evidence (`ExitBarrierTest.movedWorktreeShaIsStale`), and the
 order commit, then build is the route's, owed to `plan-marshall-mcp`.
 Source:: plan-marshall defects code-intelligence-substrate PLAN-CIS-052 fold-F001(1), epic Open Decision; truthful-signals
@@ -564,7 +565,7 @@ with the reason `prerequisite_cycle` naming the plans, where the running plans, 
 records whose `prerequisite.outcome` is `null`) and their recorded pull requests are read from the stores and not
 handed in by the test; two submits that would close a cycle between them, accepted one after the other, refuse the
 second; matched control: a chain without a cycle (A on B, B on C) is accepted and each plan resumes when its
-prerequisite lands. In this repository `PrerequisiteCycleTest` holds the walk, since PLAN-CL-77 also a cycle through
+prerequisite lands. In this repository `PrerequisiteCycleTest` holds the walk, also a cycle through
 the submitting plan's own recorded pull request with its matched control; the scenario over real stores stays the
 assembly's.
 Source:: design review (liveness guarantee).
@@ -586,7 +587,7 @@ changes only the verification method of one reviewed criterion, a `split_change`
 criterion no remaining deliverable satisfies, and a second re-planning after a first that changed nothing reviewed,
 each answered `rejected` with `reviewed_criterion_changed` naming the criteria, nothing applied, and the task
 continuing. Matched control: a plan under `ask.questions-only` applies a rewording of a criterion and its pull-request
-body lists it. In this repository `RevisionGuardsTest` holds the guard, since PLAN-CL-77 also for a reviewed
+body lists it. In this repository `RevisionGuardsTest` holds the guard, also for a reviewed
 criterion a task's revision defers, with the matched control of an outline nobody reviewed; the fixtures over a real
 approved outline stay the assembly's.
 Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation.
@@ -605,6 +606,10 @@ mutant times out: the result lists the second as `no_mutant`, the third as `excl
 mutant as `timed_out`, each as a `not_mutated` finding in the pull-request body, and the run is not reported as all
 killed; the same fixture without a language server records `not_mutated: not_derived` with the reason. Matched
 control: a plan whose changed methods are all judged by killed mutants has no `not_mutated` finding.
+Remaining:: `MutationStepTest` covers the verdict over given values: the four `not_mutated` kinds with their findings
+and the pull-request section, a timed-out mutant never counted as killed, `not_derived`, and the matched control. Owed to
+`plan-marshall-mcp`: the derivation of the changed members, the parser of the mutation tool's result, the binding of the
+findings to the ledger, the unit that calls the step, and the fixture module's run over them.
 Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation (charpente's verdict design).
 
 == Phase 6 Finalize Step Ordering Bands & Descriptor Contract
@@ -639,7 +644,7 @@ ran): API-Sheriff PLAN-28, PR #341.
 Source:: plan-marshall lesson 2026-09-24-12-006; plan-marshall defect truthful-signals PLAN-TRUTH-173.
 Reason:: Kept: the capture records the port's `mergeBase` result as `base_ref` and the port's `base_commits_behind`
 (`FootprintCaptureTest` mocks both), but no real merge-base self-review surfacer scenario lives here; the adapter and
-the `sync-baseline` fast-forward belong to the assembly and runtime, not this plan.
+the `sync-baseline` fast-forward belong to the assembly and runtime.
 
 [#PM-WATCH-PHASE-64]
 === PM-WATCH-PHASE-64: Footprint-scoped finalize steps run on a reconciled footprint
@@ -772,8 +777,8 @@ Hazard:: The re-fire cycle was load-bearing for gate coverage over the merged tr
 channel was dead (0 of 3 vs 3 of 3).
 Guard:: Any verdict-currency optimisation is proven not to drop a gate over the merged tree.
 Remaining:: The deterministic `VerdictCurrencyEvaluator` is built and tested (`VerdictCurrencyEvaluatorTest`); no
-verdict-currency optimisation is built here, and a future optimisation owes the merged-tree gate-coverage proof over
-the merge path in its own plan.
+verdict-currency optimisation is built here, and an optimisation owes the merged-tree gate-coverage proof over
+the merge path.
 Source:: plan-marshall defect code-intelligence-substrate epic D24.
 
 [#PM-WATCH-PHASE-63]
@@ -817,12 +822,12 @@ recall 4 of 123. #1066: "11/11 checks pass" with 8 unresolved (one Major), merge
 size refusal.
 Source:: plan-marshall defects truthful-signals PLAN-TRUTH-154; review-apparatus PLAN-PR-026 (population n=4), PLAN-PR-070 D2,
 PLAN-PR-061 Evidence amendment, PLAN-PR-058 Evidence amendment, epic §#1066.
-**Remainder (PLAN-CL-56):** `BarrierPredicatesTest` and `BarrierEvaluatorTest` cover the Predicate 2 side (a missing
+**Remainder:** `BarrierPredicatesTest` and `BarrierEvaluatorTest` cover the Predicate 2 side (a missing
 record, a refused or other state, an author mismatch, a superseded record and stale evidence fail; `evidence_missing`
 is the outcome). The completion-token ingestion, the scenario fixtures and the review-verdict-object parser of
 `automatic-review` are owed to `plan-marshall-mcp`.
 
-**Remainder of the review currency per bot (PLAN-CL-56):** `BarrierPredicatesTest` covers the per-bot currency test
+**Remainder of the review currency per bot:** `BarrierPredicatesTest` covers the per-bot currency test
 (a stale review fails beside a current one, both modes with the carrier-less bot, an author mismatch, and a
 refused or other state never satisfying); the remaining ingestion-side clauses (evidence naming another commit
 resolving `declined`/`unproven`, a quota-refused trigger leaving no stale credit, and in-progress marker parsing) are
@@ -858,7 +863,7 @@ cap): a 515-file plan, both bots refused unrecognised.
 Source:: plan-marshall defects review-apparatus PLAN-PR-058 Evidence amendment, PLAN-PR-069 D2 and D8, PLAN-PR-052 D3,
 PLAN-PR-070 D0, PLAN-PR-048 D0b, PLAN-PR-045 claims; truthful-signals (quality-aspect) PLAN-208 D5, PLAN-209 D8,
 PLAN-219 D5.
-**Remainder (PLAN-CL-56):** `BarrierPredicatesTest` covers that every record state other than `participated` and
+**Remainder:** `BarrierPredicatesTest` covers that every record state other than `participated` and
 `participated_but_empty` fails Predicate 2, including `refused`. The structural refusal recognition and its wrapper
 rule in the `automatic-review` ingestion are owed to `plan-marshall-mcp`.
 
@@ -868,7 +873,7 @@ rule in the `automatic-review` ingestion are owed to `plan-marshall-mcp`.
 Anchor:: link:../specification/hypermedia-format/03-composite-wait-and-encoder.adoc#short-circuit-matrix[Hypermedia Format § Deterministic Evaluation & Immediate Short-Circuit Matrix] (`refused_awaitable` routing),
 link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#automatic-review[Phase Workflows § Automatic Review: Registry, Participation, Refusals & Ingestion],
 link:../specification/timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Timeouts & Budgets § Review-Bot Rate Windows]
-**Remainder (PLAN-CL-51 deliverable 5):** the pure decisions `ReviewBotWindows` and the machine store
+**Remainder:** the pure decisions `ReviewBotWindows` and the machine store
 `ReviewBotWindowStore` (`state/review-bot-windows.json` under `locks/review-bot.lock`) cover the guard over the store
 and EasyMock port (`ReviewBotWindowsTest`, `ReviewBotWindowStoreTest`): no trigger is allowed inside a closed window
 and one is allowed at `reset_at`; the published parsed ETA beats `claimed_at + rate_interval_seconds` and the floor,
@@ -880,9 +885,9 @@ remainder is computed from the persisted `reset_at`, resuming after a reopen; th
 `auto_on_push` is never triggered; a contended claim returns its holder and remainder; and a waited-out window
 hands one `review_bot_window` wait slice with a stable hand-over id to the `ReviewBotWaitSlices` port (at least once,
 the adapter idempotent per id) while an open wait hands none. The matrix's `refused_awaitable` routing is built and
-tested here by `CompositeWaitEvaluatorTest` (`PLAN-CL-54` deliverable 3). Owed to `plan-marshall-mcp`: the posting of a
+tested here by `CompositeWaitEvaluatorTest`. Owed to `plan-marshall-mcp`: the posting of a
 trigger against the window claim, the record of a wait past the ETA with its reason, and the wiring of
-`ReviewBotWaitSlices` onto `PLAN-CL-23` deliverable 5's wait-slice writer seam.
+`ReviewBotWaitSlices` onto the wait-slice writer seam `WaitSlices`.
 
 Hazard:: Six triggers over ~12 h and five waits produced nothing, because each trigger inside a closed window
 extended it; configured floors beat published ETAs, turning minute-scale windows into multi-hour waits.
@@ -988,7 +993,7 @@ Fixture:: spend-capped, stale review bot with all other signals green (`phase-ga
 refusal recurred as a suppressed finding in a later run (`phase-gates-011`), and 2 of 2 `[ci_timeout]` findings were
 suppressed after CI settled green (`phase-gates-010`; `plan-marshall` only, PM-MCP re-polls CI).
 Source:: plan-marshall defects process-compliance PLAN-08 § Deliverables (phase-gates-009), PLAN-11 D4.
-**Remainder (PLAN-CL-56):** `BarrierEvaluatorTest` covers `evidence_missing` for a missing bot and a review waiver's
+**Remainder:** `BarrierEvaluatorTest` covers `evidence_missing` for a missing bot and a review waiver's
 consumption with `review_state: unreviewed_by_waiver`; the state wiring to `remediation.review-findings` and its
 fallback belongs to the unit text owed to `plan-marshall-mcp`.
 
@@ -1296,10 +1301,10 @@ whose window resets after an hour never times out inside the hour).
 Fixture:: #1371 merged with no review object covering the merge commit; #1367 close/reopen found 5 findings after 5
 internal clean passes; external reviewers found +31.3% after internal clean passes.
 Source:: plan-marshall defects review-apparatus PLAN-PR-026 (a matched pair), PLAN-PR-030 § Claim Labels (+31.3%).
-**Remainder (PLAN-CL-56):** `BarrierEvaluatorTest` covers `review_state: unreviewed_by_waiver` with the waiver id and
+**Remainder:** `BarrierEvaluatorTest` covers `review_state: unreviewed_by_waiver` with the waiver id and
 the uncovered commit, and `reviewed` beside it; `WaiverLookupTest` covers the consumption record. The reset-instant
-derivation from the bot's open window, registered interval or compiled floor is built by `ReviewBotWindows`
-(`PLAN-CL-51`); the re-review completion allowance and timeout remain owed to `plan-marshall-mcp`, together with the
+derivation from the bot's open window, registered interval or compiled floor is built by `ReviewBotWindows`;
+the re-review completion allowance and timeout remain owed to `plan-marshall-mcp`, together with the
 state wiring.
 
 [#PM-WATCH-PHASE-70]
@@ -1317,7 +1322,7 @@ same failure set reuses the waiver with an identical consumption record.
 Fixture:: an operator-confirmed redirect change, later found to open an SSRF-shaped hole (cui-http consolidation, 52
 lessons, PRs #153–#186).
 Source:: plan-marshall defect post-run-quality PLAN-PRQ-01 D7 (carrying PLAN-TRUTH-130).
-**Remainder (PLAN-CL-56):** `WaiverLookupTest` covers the consumption content, a later finding needing a later
+**Remainder:** `WaiverLookupTest` covers the consumption content, a later finding needing a later
 consumption, re-evaluation reusing the waiver identically and a `ci_check` waiver not covering another check;
 `BarrierEvaluatorTest` covers the barrier's consumption. The pull-request body's `## Waivers` rendering is owed to
 `plan-marshall-mcp`.
@@ -1416,7 +1421,7 @@ Guard:: Scenario per barrier failure (`findings_untriaged`, `evidence_missing`):
 `met` waiver of the failing gate is consumed at the barrier (consumption logged), the unit ends `waived`, and the
 plan re-enters `finalize.merge-gate`.
 Source:: design review.
-**Remainder (PLAN-CL-56):** `BarrierEvaluatorTest` covers that a failing barrier outcome is never satisfied and that
+**Remainder:** `BarrierEvaluatorTest` covers that a failing barrier outcome is never satisfied and that
 a `met` waiver of the failing gate is consumed; the routing to `remediation.review-findings`, `finalize.replan` and
 `finalize.hand-back` is unit text owed to `plan-marshall-mcp`.
 
@@ -1666,7 +1671,7 @@ Guard:: Corpus fixture of the writer category: a task whose plan leaves one choi
 bounded queue that drops on overflow against an unbounded one); the scenario observes the call in the submission and
 reports the share of runs that state it, per client and model (`plan-marshall-mcp`). The guards of the submission and
 of the server checks are covered by `OwnCallsTest` and `TaskSubmitVerificationTest`, and the listing of the calls of a
-fixture plan, shortcuts first, by `OwnCallsSectionTest`; they are no longer watched here. The
+fixture plan, shortcuts first, by `OwnCallsSectionTest`. The
 empty list stays the cheapest answer, which only the scenario measures.
 Source:: Article analysis `barely-read-the-code` of plan-marshall-documentation (the rewrite whose agent replaced a
 message broker and removed a security token without saying so).
@@ -1690,7 +1695,7 @@ PLAN-14, ADR-0016 taken twice; `quality-report-remediation-26-09-03` PLAN-04, fo
 the landing records of `plan-marshall-telemetry`.
 Source:: Article analysis `pocock-skills-update` of plan-marshall-documentation (parallel implementers collide on a
 shared registry that no ticket names); plan-marshall's own fix is a landing check on duplicate numbers in `manage-adr`.
-**Remainder (PLAN-CL-56):** `AdrLandingNumbersTest` covers a free number kept, an updated ADR keeping its number, a
+**Remainder:** `AdrLandingNumbersTest` covers a free number kept, an updated ADR keeping its number, a
 clash renumbered with its title and references, two new ADRs clashing with the base and each other, and an
 unresolved prose reference. The git commit and push of the renaming and the landing-record listing are owed to
 `plan-marshall-mcp`.
@@ -1741,7 +1746,7 @@ Hazard:: The scan reads the working tree or the whole file instead of the lines 
 unchanged legacy line blocks every plan, or a line added by a finalize fix after Phase 6 entry is never scanned; or the
 emoji exception is matched by code point alone, so a lone zero-width joiner or variation selector passes; or the rule
 table runs in a plan that read no untrusted text and floods every skill change with findings.
-Guard:: The `added-lines` step's in-repo half is built by `PLAN-CL-57` (`AddedLinesStep` in `pm-workflow`'s
+Guard:: The `added-lines` step's in-repo half is built (`AddedLinesStep` in `pm-workflow`'s
 `workflow.sanity`; `LedgerTextCheck` in `pm-core` `core.text`): the step reads the added lines per file against
 `base_ref` from the run's `GitInput` values and detects the hidden characters of `HiddenCharacters` with the sanity
 check's own exceptions in the step's predicate, exempting a variation selector after an emoji base, a zero-width joiner
@@ -1768,7 +1773,7 @@ adds and a later fix removes passes while the push publishes the commit that hol
 or the finding's summary, the audit record, or the refusal of a provider write repeats the value it found; or a
 hand-back before `create-pr` pushes the branch while the finding is open; or the outbound check runs on the text before
 the server adds its own sections, or not at all for a review reply.
-Guard:: The credential stage's in-repo half is built by `PLAN-CL-57` (`AddedLinesStep`): it reads the lines each
+Guard:: The credential stage's in-repo half is built (`AddedLinesStep`): it reads the lines each
 commit of `base_ref..HEAD` adds and each commit message from the run's `GitInput` values, so a value one commit adds
 and a later one removes is still found, and detects a token of the compiled `PROVIDER_PREFIXES` table (the GitHub
 classic and fine-grained tokens, GitLab, Anthropic, AWS, npm, Google, Slack prefixes, each with its length and
@@ -1788,7 +1793,7 @@ Anchor:: link:../specification/phase-workflows/09-sanity-check.adoc#sanity-check
 Hazard:: A compile error of the new test counts as its red, so the proof holds for a test that never ran; or a red run
 after the last green is taken for the proof; or a worker edits the test after its red run and the edit goes unseen; or
 the `FIX` of a missing proof leaves the reverted production change in the worktree.
-Guard:: The `fix-proof` step's in-repo half is built by `PLAN-CL-57` (`FixProofStep` in `pm-workflow`'s
+Guard:: The `fix-proof` step's in-repo half is built (`FixProofStep` in `pm-workflow`'s
 `workflow.sanity`): for every `fix` criterion verified by `test` of the intent record it finds the criterion's own
 proving red run in the change ledger — a `build` row that ended `failed` before the last green run, run by a task of a
 deliverable whose `satisfies` names the criterion (the row's `deliverable_id` against the `OutlineRecord`), with at
@@ -1797,10 +1802,10 @@ one — and yields a `fix_red_missing` item keyed by the criterion where none ex
 `failed_unparsed` run, a red run after the last green, a red run of another test, a red run of another criterion's
 deliverable and a test changed between the runs prove nothing, and an unreadable ledger or a missing intent or outline
 record is `indeterminate` (`FixProofStepTest`); `BuildRowMembers` resolves a simple surefire class name to the row's
-test path. The task-ordering and commits-nothing clauses of the `sanity.fix` task are stated as constants no longer
-declared in `FixProofStep`; the task creation that would consume them is remaining work owed to `plan-marshall-mcp`. Remaining (owed to
+test path. Remaining (owed to
 `plan-marshall-mcp`): the `fix_test_changed` item for a test file whose plan diff digest changes after its red run, the
-remediation task's revert, red run and tree restoration, the `sanity.fix` task creation, and the `expect: red` rule.
+remediation task's revert, red run and tree restoration, the `sanity.fix` task creation
+with its task-ordering and commits-nothing clauses, and the `expect: red` rule.
 Source:: Article analysis `ai-native-sdlc-playbook-anthropic` of plan-marshall-documentation (the failing test committed
 before the fix, which the agent may not rewrite).
 
@@ -1922,7 +1927,7 @@ is listed in the write's job record; a text holding U+200B is refused with `hidd
 position, nothing is sent, and the task writes it again within its budget; a commit message composed from a model's
 text holding U+202E is refused before the commit. Matched controls: a link to the project's own repository on its
 provider is sent unchanged, and an emoji sequence joined by U+200D is refused with `hidden_characters` (the operator's
-decision of 2026-12-14, recorded in link:model-work.adoc#PM-WATCH-DISP-73[PM-WATCH-DISP-73]).
+decision, recorded in link:model-work.adoc#PM-WATCH-DISP-73[PM-WATCH-DISP-73]).
 Source:: Article analysis `secure-architecture-for-ai-agents-owasp-llm` of plan-marshall-documentation.
 
 [#PM-WATCH-PHASE-136]

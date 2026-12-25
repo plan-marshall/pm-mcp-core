@@ -10,17 +10,12 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 == Tasks
 
-The specification sections named are the single statement of what each task builds. The plan chat of link:chat.adoc[`chat`] proposes no revision until this package.
+The specification sections named are the single statement of what each task builds.
 
-. *The proposal* within the re-planning window: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-chat[Phase Workflows § Revision from a Chat], _Proposal_.
-. *Guards and apply at the next task boundary* through `replan.apply-revision`: § Revision from a Chat, _Guards_ and _Next Task Boundary_; link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-apply[§ Apply, Re-Entry & Instance Version]; the plan's part of _Apply by subject_ of link:../specification/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role].
-. *The record*, the report `plan.revised` and the epic told: § Revision from a Chat, _Record_.
-. *Inside a decision*: the decision closed `withdrawn`: § Revision from a Chat, _Record_; link:../specification/state-catalogue/16-decision.adoc[State Catalogue § Decision].
-. *A revision that changes intent* submits a new intent record revision: link:../specification/phase-workflows/01-planning-phases-1-2.adoc#intent-record[Phase Workflows § The Intent Record], _Revisions_; link:../specification/store-schemas/06-task-and-references.adoc#intent-record-store[Store Schemas § Intent Record].
+. *The conflict of an accept* made against an older instance version of the plan, together with the proposal states of link:chat-narrative.adoc[`chat-narrative`]: link:../specification/state-catalogue.adoc#chat-proposal-states[State Catalogue § A Proposal's States].
+. *The boundary of a revision*: the decision closed with its specified reason, a held task released, and the epic told once: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-chat[Phase Workflows § Revision from a Chat], _Next Task Boundary_ and _Record_; link:../specification/state-catalogue/16-decision.adoc[State Catalogue § Decision].
 
-Built by PLAN-CL-77 in `pm-workflow` (`workflow.chat.ProposalWindow`, `PlanChatApply`, `IntentRevision`) and `pm-core` (`QueuedRevision`, the status members `queued_revision` and `outline_gate_passed`): tasks 1 to 5 as functions over the caller's transaction (link:../../pm-workflow/doc/developer/workflow-chat.adoc#_the_chat_on_a_plan[The Chat Engine Developer Guide § The Chat on a Plan]). Their callers, the ports' adapters, the routes and events and the unit text are rows of link:owed-outside.adoc[Owed outside this repository]. Remaining here: the conflict of an accept with an older instance version (PLAN-CL-80).
-
-Left out: the re-planning path itself (link:re-planning.adoc[`re-planning`]); the chat sub-workflow (link:chat.adoc[`chat`]); the chat in the clients.
+Left out: the re-planning path itself (link:re-planning.adoc[`re-planning`]); the chat sub-workflow (link:chat.adoc[`chat`]); the callers, the adapters of the ports, the routes, the events and the unit text (link:owed-outside.adoc[`owed-outside`]); the chat in the clients.
 
 == Trace
 
@@ -33,4 +28,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: no watch item is anchored to these sections; the tests below are the guards.
-* Tests: a proposal inside and outside the window; an accepted revision through the guards at the next task boundary, a paused plan started again, the record and report, the budget untouched; a revision of an epic's plan reaching the inbox; a decision closed `withdrawn` and one left open; a revision that changes intent, valid and invalid.
+* Tests: an accept against an older instance version refused `conflict`, with the control of the current one; a revision that removes a decision's subject closing it with its reason, one that does not leaving it open; a held task released at the boundary; one message to the epic for one revision, also after a repeat.

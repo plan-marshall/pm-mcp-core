@@ -54,7 +54,7 @@ register without an accept.
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-review.adoc[`epic-review`], PLAN-CL-11 deliverable 2
+* Work package `epic-review`, PLAN-CL-11 deliverable 2
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-review[Model Work § The Review]
 * link:../../../../doc/specification/state-catalogue/17-epic-decomposition-and-review.adoc#state-catalogue-review[State Catalogue § Review: `review`]
 * `pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java`,

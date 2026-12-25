@@ -4,36 +4,17 @@
 link:README.adoc[Work packages of `pm-mcp-core`] » `start-from-clients`
 
 [horizontal]
-Roadmap item:: the plan bootstrap with the sources `description`, `issue` and `lesson`; the sources `local_changes`, `pr` and `documents`; the epic bootstrap (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
-Where:: pm-workflow (the bootstrap and source units, the start gate and source planning logic, the static verifier); pm-core (the project's value `epic.parallelization_scope`)
+Roadmap item:: the epic bootstrap (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
+Where:: pm-workflow package `workflow.start` (the creation sequence of an epic); pm-core (the epic ledger's sources)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
 
-Built by PLAN-CL-59 (this repository): task 1 (the operator-clients wording and fixture cleanup), the framework-free
-halves of tasks 2–6 and 8: the start gate and the creation re-check (`StartGate`), the source offers and the
-description, issue, pull request, lesson and local-changes sources (`StartSourceOffer`, `StartSources`), the
-pull request's base-branch write (`StartSources.writePullRequestBaseBranch`), the options asked when needed
-(`InitOptionsNeed`) and the project's `settings.epic` (`EpicSettingsStore`). Their `.pmwf` units, the `/api/v1` routes
-and the primitive registration are owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
+The specification sections named are the single statement of what the task builds.
 
-Built by PLAN-CL-76 (this repository): task 7, *Room for the choice Chat* at `start.sources` and
-`start-epic.sources`, the entry's `chat/` kept: the offer and the one change (`StartChat`), the chat ended before the
-entry moves or is deleted (`EntryChatEnd` behind `core.spi.EntryChatEndPort`, called by `CreateScopeSequence` and
-`EntryAbandonment`). Their call states and call sites are owed outside to `plan-marshall-mcp`
-(`doc/plans/owed-outside.adoc`).
+. *The creation of an epic from an entry*: the sequence behind `start-epic.create`, which moves the entry's sources into the epic's ledger, ends an open chat of the entry first through `core.spi.EntryChatEndPort`, and deletes the entry last: link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-start-epic.create[State Catalogue § `start-epic.create`]; link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#start-from-clients[§ Starting from the Clients].
 
-No task remains here. The package stays open until its completion conditions below are checked as a whole; the
-creation of an epic from an entry has no sequence in this repository, so the end of the chat at `start-epic.create`
-is built as the port's rule and called by no sequence yet. The specification sections are those linked below:
-link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#start-from-clients[State Catalogue § Starting
-from the Clients], link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-source[§ Source
-Units], link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#issues[§ Issues by Number or URL],
-link:../specification/phase-workflows/01-planning-phases-1-2.adoc#_plan_source_contracts[Phase Workflows § Plan Source
-Contracts], link:../specification/store-schemas/08-project-configuration-local.adoc#epic-defaults[Store Schemas § Epic
-Defaults].
-
-Left out: the rate limits, documents copy or move, the source directory, the screening, failing closed and the claimed lesson (link:start-source-intake.adoc[`start-source-intake`]); the landing variants (link:../Traceability.adoc#PM-WF-25[Traceability PM-WF-25]); the chat (link:chat.adoc[`chat`]); _Next plan_ (link:epic-resource-and-release.adoc[`epic-resource-and-release`]); the adoption of a pull request at the finalize entry, `finalize.adopt-pr` (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]).
+Left out: the rate limits, the screening, failing closed and the claimed lesson (link:start-source-intake.adoc[`start-source-intake`]); the chat (link:chat.adoc[`chat`]); the units, the `/api/v1` routes, the primitive registration and the call sites of the start (link:owed-outside.adoc[`owed-outside`]).
 
 == Trace
 
@@ -46,5 +27,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-38[PM-WATCH-DISP-38] (`bootstrap-epic`, `start-epic.adopt`); the items anchored to Phase Workflows § Plan Source Contracts, which task 5 links: link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-88[PM-WATCH-PHASE-88] (an unreadable issue creates no plan, the source unit of task 4), link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-76[PM-WATCH-PHASE-76] for its start side (a `pr` start; its finalize side is `finalize-pipeline-and-merge`'s) and link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-92[PM-WATCH-PHASE-92]; link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-62[PM-WATCH-STORE-62], anchored to § Operator Local Configuration, which task 8 links, guards the run-time schema validation of the commit identity and trailer, and link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-29[PM-WATCH-EXT-29] guards that the integration variant and commit identity are never team values; neither is this package's. The items anchored to Store Schemas § Lesson Record, which task 5 links — link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-15[PM-WATCH-STORE-15], link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-20[PM-WATCH-STORE-20], link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-58[PM-WATCH-STORE-58] — guard the lesson store and, for the start side of STORE-58 (a flagged lesson chosen at a start passes the screener), are `start-source-intake`'s. Store Schemas § Plan Overrides and Filesystem Layout § Project Store are linked as whole parts for the base stamp of a `pr` start; no item of either watch is anchored to that stamp.
-* Tests: a `pr` start whose pull request's head is a fork the plan cannot write refused `head_not_writable`, with the control of a head the plan can write starting; no unit driven by a session and no answer with the channel `session`; one test per source kind; a plan and an epic from several sources; a pull request's changed files; a start refused before the machine's onboarding; each branch of a lesson source; `init.options` only where no level sets the values, the posture asked with `standard` preselected; a `pr` start writing the pull request's base into `overrides.json` in the creation transaction and `init.options` asking no base for it, with the control of a `description` start asked the base; the local changes under `landing.files` and the refusal at `start.create`.
+* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-38[PM-WATCH-DISP-38] (`bootstrap-epic`, `start-epic.adopt`).
+* Tests: an epic created from several sources, each in its ledger with its origin; an open chat of the entry ended before the entry moves; a stop between any two writes completed by the next start; a creation refused before the machine's onboarding.

@@ -49,6 +49,6 @@ same question replaces the delivery in place.
 
 == Source
 
-Pull request of the work package `doc/plans/question-continuation.adoc`; Model Work § Continuing after a Question,
+Pull request of the work package `question-continuation`; Model Work § Continuing after a Question,
 § Answer acknowledgement and § The Answer in the Next Task; Hypermedia Format § `facts.answers`; Store Schemas § Queue
 Task Record.
