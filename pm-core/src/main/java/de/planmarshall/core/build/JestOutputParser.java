@@ -295,7 +295,7 @@ public class JestOutputParser {
 
         private final Map<String, Diagnostic> filed = new LinkedHashMap<>();
 
-        /** Whether a block left no diagnostic: it has no body, or it was dropped beside one of another content. */
+        /** Whether a failure left no diagnostic: its block has no body, or was dropped beside one of another content. */
         private boolean lost;
 
         private void add(@Nullable String file, @Nullable String test, List<String> stack) {
@@ -303,7 +303,7 @@ public class JestOutputParser {
                 return;
             }
             if (stack.isEmpty()) {
-                lost = true;
+                lost |= JestFailureEvidence.isFailure(test);
                 return;
             }
             String message = DiagnosticCollector.storedOrEmpty(test).orElse(NO_VISIBLE_NAME);
@@ -312,7 +312,7 @@ public class JestOutputParser {
             var diagnostic = Diagnostic.builder().file(file).line(line).message(message)
                     .category(Category.TEST_FAILURE).severity(Severity.ERROR).stackTrace(stackTrace).build();
             var first = filed.putIfAbsent(DiagnosticCollector.key(diagnostic), diagnostic);
-            lost |= first != null && !first.equals(diagnostic);
+            lost |= first != null && !first.equals(diagnostic) && JestFailureEvidence.isFailure(message);
         }
     }
 

@@ -59,6 +59,14 @@ class JestFailureEvidenceTest {
 
             """;
 
+    private static final String CONFIGURATION_WARNING = """
+            ● Validation Warning:
+
+              Unknown option "noSuchOption" with value true was found.
+              This is probably a typing mistake. Fixing it will remove this message.
+
+            """;
+
     private static String summary(String suites, String tests) {
         return "Test Suites: " + suites + "\nTests:       " + tests + "\nTime:        1.2 s\n";
     }
@@ -74,6 +82,10 @@ class JestFailureEvidenceTest {
                 Arguments.of("both", FAILING + NOT_RUN
                         + summary("2 failed, 2 total", "1 failed, 2 passed, 3 total")),
                 Arguments.of("a console block", FAILING.replace("  ● a", CONSOLE + "  ● a") + ONE_FAILED),
+                Arguments.of("console blocks of two passing suites", "PASS src/b.test.ts\n" + CONSOLE
+                        + "PASS src/c.test.ts\n" + CONSOLE.replace("hello", "bye") + FAILING + ONE_FAILED),
+                Arguments.of("a console block without a body", FAILING.replace("  ● a", "  ● Console\n  ● a") + ONE_FAILED),
+                Arguments.of("a warning about the configuration", CONFIGURATION_WARNING + FAILING + ONE_FAILED),
                 Arguments.of("the failures printed again at the end",
                         FAILING + "Summary of all failing tests\n" + FAILING + ONE_FAILED),
                 Arguments.of("two packages", FAILING + ONE_FAILED + FAILING.replace("src/a", "lib/c") + ONE_FAILED));
@@ -110,6 +122,14 @@ class JestFailureEvidenceTest {
                         FAILING.replace("FAIL src/a.test.ts\n", "") + ONE_FAILED),
                 Arguments.of("a missed coverage threshold", FAILING + ONE_FAILED
                         + "Jest: \"global\" coverage threshold for lines (80%) not met: 75%\n"),
+                Arguments.of("a teardown that failed", FAILING + ONE_FAILED + "Error: Jest: Got error running"
+                        + " globalTeardown - /src/teardown.js, reason: containers did not stop\n"),
+                Arguments.of("two failing tests named as a console block",
+                        FAILING + (FAILING + FAILING.replace("toBe(expected)", "toEqual(expected)"))
+                                .replaceAll("● .*", "● Console")
+                                + summary("1 failed, 1 total", "3 failed, 3 total")),
+                Arguments.of("a file prettier would change", FAILING + ONE_FAILED + "[warn] src/a.ts\n"
+                        + "[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n"),
                 Arguments.of("a TypeScript error", FAILING + ONE_FAILED + "src/c.ts(1,2): error TS2322: Type 'a'.\n"),
                 Arguments.of("an ESLint summary", FAILING + ONE_FAILED + "✖ 1 problem (1 error, 0 warnings)\n"),
                 Arguments.of("an npm error", FAILING + ONE_FAILED + "npm error Test failed. See above for more.\n"));

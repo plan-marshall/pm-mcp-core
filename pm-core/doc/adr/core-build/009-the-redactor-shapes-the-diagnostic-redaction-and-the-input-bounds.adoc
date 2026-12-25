@@ -264,7 +264,7 @@ line cut was corrected to name the input size as its bound.
   parts of `ESLINT_ROW`, `ESLINT_SUMMARY` and `JEST_MARKER` is `[ \t]` as well (after the ESLint position, around the
   summary's count, after `PASS`, `FAIL` and `Tests:`), so no repetition of these four patterns crosses a line end and a
   marker never takes the next line's first word. `TYPESCRIPT_MARKER`, `TAP_MARKER` and `NPM_MARKER` carry no
-  whitespace repetition.
+  whitespace repetition. Since PLAN-AR-32 these patterns are the markers of `NpmTool` in `core.build`, unchanged.
 * (b) `UnparsedEvidence.of` runs its steps in the order strip, reduce, window, line bound, redact, byte cap. Its line
   bound keeps the *end* of each line (the last `MAX_LINE_LENGTH` characters), not its head as `boundLines` does, because
   the excerpt is the log's tail and its existing contract keeps the end of a long last line. Neither bound splits a

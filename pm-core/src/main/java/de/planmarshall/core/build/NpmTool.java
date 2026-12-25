@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
  * a second tool are then not read, so a parser says that it filed every failure
  * ({@link ParsedBuild#everyFailureFiled()}) only of a log that carries no marker of another tool
  * ({@link #isMarkedByAnother(String)}). The dispatch and that question read the same patterns, so they cannot disagree.
+ * That question also knows Prettier, which has no parser here; any other tool without a parser is not seen.
  *
  * @since 0.1
  */
@@ -43,6 +44,9 @@ public enum NpmTool {
     /** npm itself, by an error line or the summary of an install. */
     NPM(Pattern.compile("(?m)^(?:npm ERR!|npm error) "), NpmErrorParser.INSTALL_SUMMARY);
 
+    /** The lines of a Prettier check that found a file to change or could not read one. */
+    private static final Pattern PRETTIER = Pattern.compile("(?m)^\\[(?:warn|error)\\] ");
+
     private final List<Pattern> markers;
 
     NpmTool(Pattern... markers) {
@@ -60,10 +64,11 @@ public enum NpmTool {
 
     /**
      * @param log the log text without ANSI escape sequences
-     * @return whether the log carries the marker of a tool of the family that is not this one
+     * @return whether the log carries the marker of a tool of the family that is not this one, or of Prettier
      */
     boolean isMarkedByAnother(String log) {
-        return Arrays.stream(values()).anyMatch(tool -> tool != this && tool.marks(log));
+        return Arrays.stream(values()).anyMatch(tool -> tool != this && tool.marks(log))
+                || PRETTIER.matcher(log).find();
     }
 
     private boolean marks(String log) {

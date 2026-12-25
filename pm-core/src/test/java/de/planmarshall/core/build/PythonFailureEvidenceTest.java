@@ -63,6 +63,15 @@ class PythonFailureEvidenceTest {
                 Arguments.of("a failing run beside a passing one", SESSION + PYTEST + PYTEST_COUNT + SESSION
                         + "======= 5 passed in 1.00s =======\n"),
                 Arguments.of("all three tools", MYPY + MYPY_COUNT + RUFF + RUFF_COUNT + PYTEST + PYTEST_COUNT),
+                Arguments.of("a failing test whose message reads like a count", SESSION
+                        + "E   RuntimeError: request failed in 3.0s\n"
+                        + "FAILED test/test_main.py::test_retry - RuntimeError: request failed in 3.0s\n"
+                        + "======= 1 failed in 3.10s =======\n"),
+                Arguments.of("a quiet run of pytest", PYTEST + "1 failed, 5 passed, 1 error in 2.10s\n"),
+                Arguments.of("a collection that stopped at its error", "ERROR test/test_api.py\n"
+                        + "!!!!!!! Interrupted: 1 error during collection !!!!!!!\n1 error in 0.12s\n"),
+                Arguments.of("a run that stopped at the first failure", "FAILED test/test_main.py::test_foo - assert 0\n"
+                        + "!!!!!!! stopping after 1 failures !!!!!!!\n1 failed in 0.12s\n"),
                 Arguments.of("a failing mypy beside a passing pytest", MYPY + MYPY_COUNT + SESSION
                         + "======= 5 passed in 1.00s =======\n"));
     }
@@ -101,6 +110,17 @@ class PythonFailureEvidenceTest {
                 Arguments.of("a session without its count", complete + SESSION),
                 Arguments.of("a count line in the form of neither tool", RUFF + RUFF_COUNT
                         + "Found 3 errors (1 fixed, 2 remaining).\n"),
+                Arguments.of("a run of pytest that a test ended", PYTEST
+                        + "!!!!!!! _pytest.outcomes.Exit: database is down !!!!!!!\n" + PYTEST_COUNT),
+                Arguments.of("a run of pytest that was interrupted", PYTEST + "!!!!!!! KeyboardInterrupt !!!!!!!\n"
+                        + PYTEST_COUNT),
+                Arguments.of("a configuration ruff cannot read", PYTEST + PYTEST_COUNT
+                        + "ruff failed\n  Cause: Unknown rule selector `NOPE1` in `select`\n"),
+                Arguments.of("a directory without a file for mypy", RUFF + RUFF_COUNT
+                        + "There are no .py[i] files in directory 'empty'\n"),
+                Arguments.of("a failing run of unittest", complete + "Ran 1 test in 0.002s\n\nFAILED (failures=1)\n"),
+                Arguments.of("a finding of pylint", complete + "src/a.py:1:0: C0114: Missing module docstring\n"),
+                Arguments.of("an error of pyright", complete + "1 error, 0 warnings, 0 informations\n"),
                 Arguments.of("an internal error of pytest", PYTEST + PYTEST_COUNT + "INTERNALERROR> Traceback\n"),
                 Arguments.of("an unreached coverage threshold", PYTEST + "FAIL Required test coverage of 80% not reached."
                         + " Total coverage: 75.00%\n" + PYTEST_COUNT),

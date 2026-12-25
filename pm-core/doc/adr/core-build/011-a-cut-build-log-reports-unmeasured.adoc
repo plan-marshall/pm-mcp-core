@@ -74,8 +74,8 @@ answers to the operator (2026-11-22), who chose the explicit absence.
 
 == Consequences
 
-* A cut Maven log reports `TestCounts.Unmeasured`; a log at or below the cap reports its measured counts. No other
-  parser changes, because the flag is passed to the Maven count scan alone.
+* A cut Maven log reports `TestCounts.Unmeasured`; a log at or below the cap reports its measured counts. The
+  counts of no other parser change, because the flag is passed to the Maven count scan alone.
 * A cut log never reads as `noTestsRan`: `ParsedBuild.noTestsRanFrom` needs a null count, and the cut reports the
   explicit absence instead, so a lost head cannot turn into a "no tests" verdict.
 * A cut log keeps the failing tests its tail shows that no filed diagnostic reports as one further `TEST_FAILURE`

@@ -1072,26 +1072,35 @@ parser does not know can stand beside the old one the base explains. A builder t
   `Oops! Something went wrong` are failures no summary counts, so a log with one of them leaves it `false`.
 * *Jest* sets it by count (`JestFailureEvidence`): the filed failing tests are as many as the `Tests:` lines state, and
   the files with a filed failure as many as the failed suites of the `Test Suites:` lines, so a suite that failed to run
-  has to be filed too. A `●` block that left no diagnostic, and a line that starts with `Jest:`, as a missed coverage
-  threshold does, leave it `false`. A `● Console` block is filed, but it is no failure and counts for neither number.
+  has to be filed too. A `●` block of a failure that left no diagnostic, and a message of Jest itself (`Jest: "global"
+  coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`. A `● Console` and a
+  `● Validation Warning:` block are filed, but they are no failures and count for neither number.
 * *pytest, mypy and ruff* share one log, and the pyproject parser sets the member by count (`PythonFailureEvidence`) when
   at least one of them failed and each one agrees: pytest's `failed` and `error` counts with the filed entries of each
   kind, `Found N errors in M files` with the filed errors of mypy, and `Found N errors.` with the filed findings of ruff.
   Filed lines without a count line, a count line without filed lines, a pytest session without a count line, a count line
   in the form of neither mypy nor ruff (`Found 3 errors (1 fixed, 2 remaining).`) and a failure no count includes
-  (`INTERNALERROR`, `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`, a file to reformat)
-  leave it `false`.
+  leave it `false`. Such a failure is `INTERNALERROR`, a pytest run ended early (`!!! KeyboardInterrupt !!!`,
+  `!!! _pytest.outcomes.Exit: … !!!`), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,
+  `ruff failed`, a directory without a file for mypy, a file to reformat, and a finding of unittest, pylint or pyright.
+  The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
+  without filed lines.
 * *TAP and npm's own error blocks* leave it `false`. A TAP `not ok` can be a suite, so the count of the tests and the
   number of the lines do not compare, and npm states no number of errors.
 
-Three rules hold for every parser that compares a count. Two failures that leave one diagnostic, because they agree in the
+Three rules hold for the parsers of TypeScript, ESLint, Jest and pyproject. Two failures that leave one diagnostic, because they agree in the
 file, the line and the first 100 characters of the message, are one filed failure too few, so the member is `false`. A log
 whose head the read cut is `false` (`parse(String, boolean cut)`, and `parse(Path)` through `BuildLogText.readLog`),
 because the lost head can hold another failure; `BuildLogParsers` of `pm-runtime` passes the fact on. And a log of the npm
 family that carries the marker of a second tool is `false`: it is handed to one parser and the findings of the other tool
 are not read. The parser decides that itself (`NpmTool.isMarkedByAnother`), by the patterns `BuildLogParsers` dispatches
-with, so the answer does not depend on who calls it. npm is a tool of the family: a script log that ends with npm's own
-`npm error` lines, as `npm test` prints them, is `false` as well.
+with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
+or with the summary of an install is `false` as well, and so is one with the lines of a Prettier check.
+
+Two limits remain. A failure of a tool the parsers do not know, in words none of the forms above has, is not seen: a red
+that such a tool causes beside an old failure of a known one is the base's. And a compile error Maven prints without a
+file, as `warnings found and -Werror specified`, reads alike in every module, so the same error of a second module leaves
+no line of its own; the new warnings behind it do.
 
 The member is one condition of the row and not the only one. The TypeScript and the ESLint log name no examined module
 (ADR `core-build/019`), so the examined-population check withholds the row of their red before the member is read: such a

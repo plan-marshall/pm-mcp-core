@@ -76,8 +76,9 @@ too permissive.
   `Compilation failure`. The Gradle parser sets it when the log names a failed task, no block `What went wrong:` is without
   one, and each failed task has its evidence by count: a test task by its count line and as many filed lines that name a
   failing test, a compile task by its `N errors` or `1 error` line and as many filed located compile errors; any other
-  failed task has none. The parsers of TypeScript, ESLint, Jest and pyproject (pytest, mypy, ruff) set it when the
-  number of failures each tool states is the number the parser filed for it, with at least one. A failure no count
+  failed task has none. The parsers of ESLint, Jest and pyproject (pytest, mypy, ruff) set it when the
+  number of failures each tool states is the number the parser filed for it, with at least one; the TypeScript parser when
+  it filed every line that holds an `error TSnnnn`, with at least one, and each count line the log prints agrees. A failure no count
   includes, a cut log and, in the npm family, the marker of a second tool leave it `false`. The TAP and the npm error
   parser leave it `false` always: a TAP `not ok` can be a suite, so tests and lines do not compare, and npm states no
   number.
@@ -173,7 +174,11 @@ too permissive.
   They are failed `build` rows, which is the intended direction.
 * A red of TypeScript or ESLint is a failed `build` row although its parser can say that every failure is filed: their logs
   name no examined module (ADR `core-build/019`), and the step asks for the population first.
-* Three limits remain. A finding a Maven plugin prints at `[INFO]` only is not filed, and the parser does not know that it is missing. A test that fails on
+* A tool the parsers have no form for is not seen: its failure beside an old one of a known tool is the base's. unittest,
+  pylint, pyright and Prettier are known by a line of theirs and leave the member `false`.
+* A compile error Maven prints without a file (`warnings found and -Werror specified`) reads alike in every module, so the
+  same error of a second module is the base's where the plan adds no warning the base does not show.
+* Three limits remain from the first two amendments. A finding a Maven plugin prints at `[INFO]` only is not filed, and the parser does not know that it is missing. A test that fails on
   the base and on the plan for another cause is the base's failure, because the test is what is compared. And a line without a file names no module, so a test of one
   name that fails in one module on the base and in another on the plan is the base's failure too.
 * A line at error severity that names nothing withholds the row of a debt-only red (ADR `core-build/024`) where the build
@@ -222,8 +227,8 @@ PLAN-AR-31, findings L3-1 and L3-2). A failure of an npm or Python project that 
 plan's, although these tools print how many failures they found. And two Maven modules with failing tests under
 `--fail-at-end` counted as a lost failure, because their goal lines are equal in the 100 characters the deduplication
 reads; the recorded log of 2026-12-23 shows each failing test on a line of its own. Each parser now compares the number
-its tool states with what it filed, and the two endings of a Maven goal line whose failures have lines of their own are
-named. Where a log states no number the answer stays `false`. No format version changes, and no filed line or text does.
+its tool states with what it filed, the TypeScript parser every error line, because `tsc` prints a count in some modes only, and the two endings of a Maven goal line whose failures have lines of their own are
+named. Where a tool other than `tsc` states no number the answer stays `false`. No format version changes, and no filed line or text does.
 
 == Source
 

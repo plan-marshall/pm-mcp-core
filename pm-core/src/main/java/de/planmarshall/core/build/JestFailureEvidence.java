@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
@@ -23,11 +24,13 @@ import org.jspecify.annotations.Nullable;
  * Jest states the failing tests in its {@code Tests:} lines and the failing suites in its {@code Test Suites:} lines. The
  * parser files a block per failing test and one per suite that failed to run, so both numbers are compared with what was
  * filed: the tests with the blocks that name a test, the suites with the files that hold a filed failure. A block of
- * console output is filed as well and is no failure, so it counts for neither.
+ * console output and one that warns about the configuration are filed as well and are no failures, so they count for
+ * neither.
  * <p>
  * Two failing tests that leave one diagnostic are one filed test too few. A failure Jest prints in a line of its own, as
- * a missed coverage threshold ({@code Jest: "global" coverage threshold for lines (80%) not met: 75%}), is counted
- * nowhere, so a log with such a line has no evidence.
+ * a missed coverage threshold ({@code Jest: "global" coverage threshold for lines (80%) not met: 75%}) or a global
+ * teardown that failed ({@code Error: Jest: Got error running globalTeardown - …}), is counted nowhere, so a log with such
+ * a line has no evidence.
  *
  * @since 0.1
  */
@@ -37,14 +40,22 @@ class JestFailureEvidence {
     /** The title of the block of a suite that failed before it ran a test. */
     static final String SUITE_FAILED_TO_RUN = "Test suite failed to run";
 
-    /** The title of a block that holds what the tests of a suite wrote to the console. */
-    private static final String CONSOLE = "Console";
+    /** The titles of the blocks that hold no failure: what a suite wrote to the console, and an unknown option. */
+    private static final Set<String> NO_FAILURE = Set.of("Console", "Validation Warning:");
 
-    private static final String JEST_MESSAGE = "Jest: ";
+    private static final Pattern JEST_MESSAGE = Pattern.compile("^\\s*+(?:Error: )?Jest: ");
 
     private static final Pattern FAILED = Pattern.compile("\\b(\\d+) failed\\b");
 
     private static final Pattern TOTAL = Pattern.compile("\\b\\d+ total\\b");
+
+    /**
+     * @param title the title of a block
+     * @return whether a block of that title states a failure
+     */
+    static boolean isFailure(String title) {
+        return !NO_FAILURE.contains(title);
+    }
 
     /**
      * @param lines      the bounded log lines
@@ -53,9 +64,9 @@ class JestFailureEvidence {
      * @return whether the filed failing tests and suites are as many as the log states, with at least one
      */
     static boolean isComplete(List<String> lines, List<Diagnostic> filed, @Nullable TestCounts testCounts) {
-        var failures = filed.stream().filter(diagnostic -> !CONSOLE.equals(diagnostic.message())).toList();
+        var failures = filed.stream().filter(diagnostic -> isFailure(diagnostic.message())).toList();
         if (failures.isEmpty() || !(testCounts instanceof TestCounts.Measured measured)
-                || lines.stream().anyMatch(line -> line.stripLeading().startsWith(JEST_MESSAGE))) {
+                || lines.stream().anyMatch(line -> JEST_MESSAGE.matcher(line).find())) {
             return false;
         }
         long failingTests = failures.stream()

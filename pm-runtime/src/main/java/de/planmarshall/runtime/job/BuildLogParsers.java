@@ -42,8 +42,8 @@ import de.planmarshall.core.build.TypeScriptOutputParser;
  * id that is not registered is answered as empty, and a caller refuses it naming the id; there is no default parser.
  * The {@code project-script} id names the operator's enrolled script and is no compiled parser of this registry.
  * <p>
- * A cut Maven log reports {@link TestCounts.Unmeasured} instead of a tail-only count, because of the counts the cut fact
- * reaches the Maven scan alone (ADR {@code core-build/011}). The TypeScript, ESLint, Jest and pyproject parsers take the
+ * A cut Maven log reports {@link TestCounts.Unmeasured} instead of a tail-only count; no other parser reads the cut fact
+ * for its counts (ADR {@code core-build/011}). The TypeScript, ESLint, Jest and pyproject parsers take the
  * fact as well, for one member: a cut log never says that every failure is filed
  * ({@link ParsedBuild#everyFailureFiled()}). Their counts, and everything Gradle and TAP report, come from the text
  * alone. The other parsers read their count lines from the tail too — Gradle, pyproject, Jest and TAP each

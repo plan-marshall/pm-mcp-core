@@ -2475,7 +2475,7 @@ class ChangeLedgerRowStepTest {
 
         var outcome = settle(step(input), Fate.FAILED);
 
-        assertTrue(parsed.everyFailureFiled(), tool + " files every failure of the log");
+        assertTrue(parsed.everyFailureFiled(), "the parser files every failure of the log");
         assertFailedRowWithoutProof(outcome, "population UNKNOWN");
     }
 
