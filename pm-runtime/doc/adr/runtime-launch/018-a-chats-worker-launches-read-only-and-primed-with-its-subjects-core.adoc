@@ -52,3 +52,21 @@ may not depend on.
 * The chat skill is among the delivered skills of a chat launch (`LaunchPrompt.delivered`).
 * The port's implementation and the request's `chat` are wired by the assembly through the chat's binding; until then
   no launch carries a `chat`.
+
+== Amendment (PLAN-CL-76, 2026-12-24)
+
+The alternative "drop the harness tools that write by name" was rejected above because the class does not bound
+harness tools by a name list. That left a chat routed to a writer role with the role's `Write`, `Edit` and `Bash`: on a
+platform that confines no job, an enforced tool set enforces exactly those, and the chat's worker could write the
+checkout. What holds now:
+
+* `RoleValidation.readOnlyTools` keeps a PM-MCP tool of the `read_only` set, and a harness tool only where its name is
+  on the closed list `RoleValidation.READING_HARNESS_TOOLS`: the file-reading and search tools by their names on the
+  supported harnesses, the names the placeholders `read_file`, `search_code` and `find_files` render to. A name that
+  is not on the list is dropped, a writing tool and an unknown one alike. The list is positive: a new writing tool of
+  a harness never reaches a chat because nobody listed it as forbidden.
+* `LaunchComposer.toolSet` is unchanged; it calls `readOnlyTools` for a request with a `chat` and adds the harness's
+  resource-reading tools. A role's own launch outside a chat keeps every tool its artifact names.
+* The validation of a `read_only` role's artifact does not use the list: it bounds the PM-MCP tools of the class and
+  forbids `FORBIDDEN_TOOLS`, and it accepts any other harness tool name. That gap is registered in
+  `doc/plans/owed-outside.adoc`; no validation is changed here.

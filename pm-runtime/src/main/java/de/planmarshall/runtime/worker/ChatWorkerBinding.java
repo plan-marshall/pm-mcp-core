@@ -125,7 +125,7 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
      *
      * @since 0.1
      */
-    public sealed interface Serving permits Serving.Warm, Serving.Fresh, Serving.Declined {
+    public sealed interface Serving permits Serving.Warm, Serving.Fresh, Serving.Declined, Serving.Refused {
 
         /**
          * The chat's own warm generation serves the turn.
@@ -173,6 +173,21 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
          */
         record Declined() implements Serving {
         }
+
+        /**
+         * The turn is refused and nothing was started or primed: the chat's routing refuses the routed role's
+         * configuration. The turn is not served again while the reason holds.
+         *
+         * @param reason the closed reason of the routing, as {@code chat_disabled_reason} names it
+         * @since 0.1
+         */
+        record Refused(String reason) implements Serving {
+
+            /** @throws NullPointerException if the reason is {@code null} */
+            public Refused {
+                Objects.requireNonNull(reason, "reason");
+            }
+        }
     }
 
     /**
@@ -193,18 +208,22 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
      * @param domainSkills    the project's domain skills
      * @param endedWork       whether the chat is about ended work
      * @param changedPaths    the number of paths changed since the chat's previous turn
+     * @param disabledReason  the closed reason the chat's routing refuses the routed role's configuration with now
+     *                        (State Catalogue, {@code chat_disabled_reason}; {@code tool_set_advisory} for a role
+     *                        that moved to a harness whose {@code read_only} tool set is only advice where the
+     *                        platform confines no job); {@code null} where the routing holds
      * @since 0.1
      */
     @Builder
     public record Turn(String queueTaskId, ChatCorePort.Chat chat, EffectiveRole role, RoleForm form,
     @Nullable Path planWorktree, Path projectCheckout, @Nullable ContractEnvelope envelope, List<String> stateSkills,
-    List<String> domainSkills, boolean endedWork, int changedPaths) {
+    List<String> domainSkills, boolean endedWork, int changedPaths, @Nullable String disabledReason) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if the count of changed paths is negative, ended work is not served
-         *                                  fresh, a turn a fresh worker serves carries no envelope, or a turn of a
-         *                                  warm generation carries one
+         * @throws IllegalArgumentException if the count of changed paths is negative, the disabled reason is
+         *                                  blank, ended work is not served fresh, a turn a fresh worker serves
+         *                                  carries no envelope, or a turn of a warm generation carries one
          */
         public Turn {
             Objects.requireNonNull(queueTaskId, QUEUE_TASK_ID);
@@ -216,6 +235,9 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
             domainSkills = List.copyOf(Objects.requireNonNull(domainSkills, "domainSkills"));
             if (changedPaths < 0) {
                 throw new IllegalArgumentException("'changedPaths' must not be negative: " + changedPaths);
+            }
+            if (disabledReason != null && disabledReason.isBlank()) {
+                throw new IllegalArgumentException("'disabledReason' must not be blank");
             }
             if (endedWork && form != RoleForm.FRESH) {
                 throw new IllegalArgumentException("A chat about ended work is served fresh per turn");
@@ -238,6 +260,11 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
      * that still serves an open turn of the chat is never replaced under that reply: the turn is served by it and
      * the re-prime waits for the next turn. The core is rendered before anything is ended, so a store that cannot
      * be read leaves the chat's generation as it is.
+     * <p>
+     * A turn whose routing refuses the routed role's configuration ({@link Turn#disabledReason()}) is refused: no
+     * core is rendered and no worker is started, by the binding or fresh, so the chat is not primed anew for a
+     * harness it may not run on. The generation the chat was served by before the role moved is ended, unless it
+     * still writes the reply of an open turn; it is then ended when the chat ends or by its idle release.
      *
      * @param turn the turn
      * @return how the turn is served
@@ -249,6 +276,10 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         var chatId = turn.chat().chatId();
         var entry = bound.get(chatId);
         var live = entry == null ? Optional.<WorkerGeneration>empty() : live(entry.generationId());
+        var disabledReason = turn.disabledReason();
+        if (disabledReason != null) {
+            return refuse(chatId, entry, live.orElse(null), disabledReason);
+        }
         if (turn.fresh()) {
             return serveFresh(turn, live.orElse(null));
         }
@@ -341,6 +372,17 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     public boolean isChatGeneration(String generationId) {
         Objects.requireNonNull(generationId, ModelSlots.GENERATION_ID);
         return supervisor.chatGeneration(generationId);
+    }
+
+    private Serving refuse(ChatId chatId, @Nullable Bound entry, @Nullable WorkerGeneration warm, String reason) {
+        if (entry != null && (warm == null || !turns.containsValue(warm.generationId()))) {
+            cancelIdle(entry);
+            bound.remove(chatId);
+            if (warm != null) {
+                ending.end(warm, EndCause.RECYCLE);
+            }
+        }
+        return new Serving.Refused(reason);
     }
 
     private Serving serveFresh(Turn turn, @Nullable WorkerGeneration warm) {

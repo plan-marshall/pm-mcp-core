@@ -42,7 +42,7 @@ answer, and it is the price the operator chose over a documented blind window.
 **Limit.** `begin` answers `false` when the previous attempt's tail cannot be read yet, and the offer is still answered:
 the pass then retries `begin` on its next step, before it reads the log. The writes between the offer and that succeeding
 retry are folded into the baseline the retry takes, while the lines of that time still reach the new task
-(link:043-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 043]), so the guarantee is "the baseline precedes every line the pass
+(link:044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]), so the guarantee is "the baseline precedes every line the pass
 reads", not "no write is ever missed" on that edge.
 
 == Alternatives Considered

@@ -1,0 +1,59 @@
+= ADR 009: An Epic's Chat Amends Staged Rows through the Re-Cut Checks
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A chat about an epic may change the epic only through a change the operator accepts, applied by `chat.apply`. The
+State Catalogue gives the path: the change is applied as staged rows through the epic's checks, the surfaces disjoint
+and the dependencies without a cycle, and a plan that runs is never changed. The decomposition owns those checks
+(`DecompositionChecks`), and it also owns what adds, drops or re-scopes a plan: a draft, a review and a commit.
+
+== Decision
+
+`workflow.chat.EpicChatApply` applies a list of `RowChange(planId, prerequisites, declaredSurface)`. Under the epic's
+lock it refuses a change that names a row twice or none (`invalid_change`), a plan the epic does not hold
+(`unknown_plan`) and a row that is not staged (`not_staged`); it refuses every
+change while a row of the epic cannot be read (`unreadable_queue_row`); it then builds a re-cut draft of the changed
+and the unchanged staged rows and asks `DecompositionChecks.recutFindings` with the epic's whole committed population. Only a change without a finding
+is written, each row with the chat's `origin`. The path amends the prerequisites and the surface of staged rows and
+nothing else. The decomposition draft's and a register item's proposals are not applied here: the called chat exits
+`proposed` through `chat.carried` and its caller's own path applies them.
+
+== Alternatives Considered
+
+* *A second implementation of the disjointness and cycle checks for the chat.* Rejected: two implementations of one
+  rule drift; the decomposition's are the epic's checks.
+* *Check the changed rows alone.* Rejected: a prerequisite orders other rows too, so taking one away can leave two
+  unchanged rows of one surface without an order.
+* *Let the chat add and drop rows.* Rejected: a new plan needs a specification section and a done-when, which the
+  decomposition's draft collects and its review shows.
+* *Queue the change until the running plans end.* Rejected: a staged row is not running; the change is applied at
+  once or refused.
+
+== Consequences
+
+* `chat.apply` for an epic reaches the path through `workflow.primitive.EpicChatApplyPath`, which reads the
+  primitive's `change` text, a JSON object `rows` whose elements carry the queue row's members `plan_id`,
+  `prerequisites` and `declared_surface`, strictly into `RowChange` values; text of another shape is refused as
+  `invalid_change`. The assembly supplies the epic's ledger, lock and workspace view (`EpicChatApplyPath.Epics`).
+* The rows of one change are written one after the other under the epic's lock, as the re-cut writes them
+  (`RecutEvaluation`): the change is checked as a whole, and a failure of the store between two rows leaves the
+  first written. The queue store writes one row per transaction and keeps no journal (ADR `core-store/095`),
+  so readers see the first row as an ordinary staged one until the change is applied again, which checks it as a whole
+  and completes it while every row of it is still staged. A plan started in between is a running row: the repeated
+  change is then refused as `not_staged`, and the operator has the chat propose the rows that remain. A single-row
+  change has no such window.
+* A register subject names its register: `ChatSubject.Register(epicId, register)` has the id
+  `<epic_id>.<register>`, so the findings and the watches of one epic keep separate chat records.
+
+== Source
+
+PLAN-CL-76 deliverable 2; State Catalogue § Chatting with the Planning Role, Apply paths.

@@ -13,9 +13,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,14 +40,18 @@ import de.planmarshall.core.store.ChatRecord.Subject;
  * <p>
  * The subject-to-directory mapping is stated once here and the transcript location resolver of the later chat plans
  * reuses it: a plan's chat is {@code plans/<plan_id>/chat/}, an epic's (and its decomposition's and its register's)
- * {@code epics/<epic_id>/chat/}, a decision's with the decision's scope, an entry's {@code pending/<entry_id>/chat/},
- * an ended plan's {@code archive/<plan_id>/chat/} and an ended epic's {@code epics/<epic_id>/chat/}.
+ * {@code epics/<epic_id>/chat/}, a decision's with the decision's scope (a plan's, an epic's, an entry's
+ * {@code pending/<entry_id>/chat/}, or the setup's {@code workspace/chat/}), an entry's
+ * {@code pending/<entry_id>/chat/}, an ended plan's {@code archive/<plan_id>/chat/} and an ended epic's
+ * {@code epics/<epic_id>/chat/}. The machine scope has no chat directory: it takes no operator decision, so no scope
+ * type names it and a record cannot express it.
  * <p>
  * A subject has one open chat at a time: opening a subject that already has an open chat answers that chat, and only a
  * closed chat lets the next open mint a new id. The read-check-write of open, close and write is serialized per record
  * through an in-process lock shared by every store instance that addresses the same record and the record's sibling
  * {@code .lock} file, and the record is written to a synced temporary file, atomically renamed and its directory
- * forced to disk.
+ * forced to disk. A close whose directory force failed is remembered with the id of the chat it closed, so the retry
+ * of that close answers its record, and a later close of a chat opened since closes that chat.
  *
  * @since 0.1
  */
@@ -60,17 +69,43 @@ public final class ChatRecordStore {
     private static final String SUBJECT = "subject";
     private static final String SCOPE = "scope";
     private static final String EPICS = "epics/";
+    private static final String PENDING = "pending/";
+    private static final String NOT_OPEN = "the chat is not open: ";
 
     private static final ConcurrentHashMap<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Path, ChatRecord> UNFORCED_CLOSES = new ConcurrentHashMap<>();
 
     private final Path root;
+    private final DirectoryForce directoryForce;
 
     /**
      * @param projectStoreRoot the per-project machine store root, {@code projects/<project_id>/}
+     * @throws IllegalArgumentException if the root lies inside the git-tracked tree of the ledgers, where no chat
+     *                                  record is kept
      */
     public ChatRecordStore(Path projectStoreRoot) {
-        this.root = Objects.requireNonNull(projectStoreRoot, "projectStoreRoot").toAbsolutePath().normalize();
+        this(projectStoreRoot, SyncedFiles::forceDirectory);
+    }
+
+    /**
+     * @param projectStoreRoot the per-project machine store root
+     * @param directoryForce   what forces a chat directory to disk after a record was replaced
+     */
+    ChatRecordStore(Path projectStoreRoot, DirectoryForce directoryForce) {
+        this.root = ChatTranscriptLocation.outsideLedgerTree(
+                Objects.requireNonNull(projectStoreRoot, "projectStoreRoot"));
+        this.directoryForce = Objects.requireNonNull(directoryForce, "directoryForce");
+    }
+
+    /** Forces a directory to disk; the seam through which a test makes the force fail. */
+    @FunctionalInterface
+    interface DirectoryForce {
+
+        /**
+         * @param directory the directory to force
+         * @throws IOException if the directory cannot be forced
+         */
+        void force(Path directory) throws IOException;
     }
 
     /**
@@ -90,10 +125,11 @@ public final class ChatRecordStore {
             case DECISION -> switch (scope.type()) {
                 case PLAN -> "plans/" + scope.id() + "/" + DIRECTORY;
                 case EPIC -> EPICS + scope.id() + "/" + DIRECTORY;
+                case ENTRY -> PENDING + scope.id() + "/" + DIRECTORY;
                 case WORKSPACE -> "workspace/" + DIRECTORY;
             };
             case START_PLAN, START_EPIC -> scope.requireType(ScopeType.WORKSPACE,
-                    "pending/" + subject.id() + "/" + DIRECTORY);
+                    PENDING + subject.id() + "/" + DIRECTORY);
             case ENDED_PLAN -> scope.requireType(ScopeType.WORKSPACE,
                     "archive/" + subject.id() + "/" + DIRECTORY);
             case ENDED_EPIC -> scope.requireType(ScopeType.WORKSPACE,
@@ -115,7 +151,7 @@ public final class ChatRecordStore {
      * @return the chat directory, absolute and normalized
      */
     public Path chatDirectory(Subject subject, Scope scope) {
-        return root.resolve(relativeDirectory(subject, scope));
+        return ChatTranscriptLocation.outsideLedgerTree(root.resolve(relativeDirectory(subject, scope)));
     }
 
     /**
@@ -142,7 +178,9 @@ public final class ChatRecordStore {
     /**
      * @param subject a chat subject
      * @param scope   the subject's scope
-     * @return the current record of the subject; empty when none was written
+     * @return the current record of the subject; empty when none was written, and when the scope is a plan or an epic
+     *         and the record is the closed chat of a pending entry that moved here with the entry: that chat is
+     *         history of the entry, and the subject has had no chat in this scope yet
      * @throws StoreRefusal     if the record exists and cannot be read or names another subject or scope
      * @throws UncheckedIOException if the record exists and cannot be read, including a link whose target is missing
      */
@@ -155,11 +193,93 @@ public final class ChatRecordStore {
             return Optional.empty();
         }
         var stored = ChatRecordCodec.read(path, content.get());
+        if (stored.subject().equals(subject) && movesFromAnEntry(scope.type())
+                && stored.scope().type() == ScopeType.ENTRY && !stored.isOpen()) {
+            return Optional.empty();
+        }
         if (!stored.subject().equals(subject) || !stored.scope().equals(scope)) {
             throw StoreRefusal.unreadable(path, ChatRecord.FORMAT_VERSION,
                     "the chat record names another subject or scope: " + subject.id(), null);
         }
         return Optional.of(stored);
+    }
+
+    /** @return whether a pending entry, and its chats with it, moves into a scope of the type */
+    private static boolean movesFromAnEntry(ScopeType type) {
+        return type == ScopeType.PLAN || type == ScopeType.EPIC;
+    }
+
+    /**
+     * The open chats kept with a pending entry: the chat about its start and the chats inside its decisions, which
+     * all lie in {@code pending/<entry_id>/chat/} and move or go with the entry.
+     *
+     * @param entryId a pending entry
+     * @return the open chat records of the entry's chat directory, ordered by their file names; empty when the
+     *         directory does not exist
+     * @throws StoreRefusal         if the entry's or its chat directory is a link or no directory, or a record is a
+     *                              link, no regular file, unreadable, or not the record of its file name in this entry
+     * @throws UncheckedIOException if the directory or a record cannot be read
+     */
+    public List<ChatRecord> openOfEntry(String entryId) {
+        Objects.requireNonNull(entryId, "entryId");
+        var directory = root.resolve(PENDING + new Scope(ScopeType.ENTRY, entryId).id() + "/" + DIRECTORY);
+        if (!isDirectory(directory.getParent()) || !isDirectory(directory)) {
+            return List.of();
+        }
+        List<Path> files;
+        try (var listing = Files.list(directory)) {
+            files = listing.filter(ChatRecordStore::isRecordFile).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The chat directory cannot be read: " + directory, e);
+        }
+        var open = new ArrayList<ChatRecord>();
+        for (var file : files) {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                throw StoreRefusal.unreadable(file, ChatRecord.FORMAT_VERSION,
+                        "the chat record is a link or no regular file", null);
+            }
+            StoreSnapshot.read(file).content().map(content -> ownRecord(file, content))
+                    .filter(ChatRecord::isOpen).ifPresent(open::add);
+        }
+        return List.copyOf(open);
+    }
+
+    /** @return whether the entry's or its chat directory is there; only a confirmed absence is a {@code false} */
+    private static boolean isDirectory(Path directory) {
+        try {
+            var attributes = Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isDirectory()) {
+                throw StoreRefusal.unreadable(directory, ChatRecord.FORMAT_VERSION,
+                        "the directory of the entry's chats is a link or no directory", null);
+            }
+            return true;
+        } catch (NoSuchFileException _) {
+            return false;
+        } catch (IOException e) {
+            throw new UncheckedIOException("The chat directory cannot be read: " + directory, e);
+        }
+    }
+
+    /** Reads a record and refuses one whose subject and scope do not name the file it was read from. */
+    private ChatRecord ownRecord(Path file, byte[] content) {
+        var stored = ChatRecordCodec.read(file, content);
+        Path own;
+        try {
+            own = recordPath(stored.subject(), stored.scope());
+        } catch (IllegalArgumentException e) {
+            throw StoreRefusal.unreadable(file, ChatRecord.FORMAT_VERSION,
+                    "the chat record's subject and scope are no pair", e);
+        }
+        if (!own.equals(file)) {
+            throw StoreRefusal.unreadable(file, ChatRecord.FORMAT_VERSION,
+                    "the chat record belongs to another location: " + own, null);
+        }
+        return stored;
+    }
+
+    private static boolean isRecordFile(Path file) {
+        var name = String.valueOf(file.getFileName());
+        return name.startsWith(FILE_PREFIX) && name.endsWith(FILE_SUFFIX);
     }
 
     /**
@@ -188,7 +308,9 @@ public final class ChatRecordStore {
                     .scope(scope)
                     .state(State.OPEN)
                     .build();
+            // only a written replacement ends the recovery of the close before it
             writeLocked(path, opened, false);
+            UNFORCED_CLOSES.remove(path);
             return opened;
         });
     }
@@ -207,29 +329,53 @@ public final class ChatRecordStore {
     public ChatRecord close(Subject subject, Scope scope, State state) {
         Objects.requireNonNull(subject, SUBJECT);
         Objects.requireNonNull(scope, SCOPE);
+        requireClosed(state);
+        var path = recordPath(subject, scope);
+        return locked(path, () -> closeLocked(path, current(subject, scope)
+                .orElseThrow(() -> new IllegalStateException(NOT_OPEN + subject.id())), state));
+    }
+
+    /**
+     * Closes one chat a caller has read, and no other: the chat's id is compared under the lock that changes the
+     * record, so a chat that was closed and followed by another one meanwhile leaves the other one untouched.
+     *
+     * @param chat  the chat to close, as it was read
+     * @param state the closed state, {@code ended} or {@code proposed}
+     * @return the closed chat record; empty if the subject's current chat is another one or there is none
+     * @throws IllegalArgumentException if the state is {@code open}
+     * @throws IllegalStateException    if the chat is closed in another state
+     */
+    public Optional<ChatRecord> closeChat(ChatRecord chat, State state) {
+        Objects.requireNonNull(chat, "chat");
+        requireClosed(state);
+        var path = recordPath(chat.subject(), chat.scope());
+        return locked(path, () -> current(chat.subject(), chat.scope())
+                .filter(current -> current.chatId().equals(chat.chatId()))
+                .map(current -> closeLocked(path, current, state)));
+    }
+
+    private static void requireClosed(State state) {
         Objects.requireNonNull(state, "state");
         if (state == State.OPEN) {
             throw new IllegalArgumentException("A chat closes as ended or proposed, not open");
         }
-        var path = recordPath(subject, scope);
-        return locked(path, () -> {
-            var current = current(subject, scope)
-                    .orElseThrow(() -> new IllegalStateException("the chat is not open: " + subject.id()));
-            if (current.state() == state) {
-                UNFORCED_CLOSES.remove(path);
-                return current;
-            }
-            var unforced = UNFORCED_CLOSES.remove(path);
-            if (unforced != null) {
-                return unforced;
-            }
-            if (!current.isOpen()) {
-                throw new IllegalStateException("the chat is not open: " + subject.id());
-            }
-            var closed = current.toBuilder().state(state).build();
-            writeLocked(path, closed, true);
-            return closed;
-        });
+    }
+
+    private ChatRecord closeLocked(Path path, ChatRecord current, State state) {
+        if (current.state() == state) {
+            UNFORCED_CLOSES.remove(path);
+            return current;
+        }
+        var unforced = UNFORCED_CLOSES.remove(path);
+        if (unforced != null && unforced.chatId().equals(current.chatId())) {
+            return unforced;
+        }
+        if (!current.isOpen()) {
+            throw new IllegalStateException(NOT_OPEN + current.subject().id());
+        }
+        var closed = current.toBuilder().state(state).build();
+        writeLocked(path, closed, true);
+        return closed;
     }
 
     /**
@@ -247,7 +393,7 @@ public final class ChatRecordStore {
         });
     }
 
-    private static void writeLocked(Path path, ChatRecord chatRecord, boolean trackUnforcedClose) {
+    private void writeLocked(Path path, ChatRecord chatRecord, boolean trackUnforcedClose) {
         var directory = path.getParent();
         var temporary = directory.resolve(path.getFileName() + ".tmp." + UUID.randomUUID());
         try {
@@ -262,7 +408,7 @@ public final class ChatRecordStore {
             throw new UncheckedIOException("Chat record cannot be written: " + path, e);
         }
         try {
-            SyncedFiles.forceDirectory(directory);
+            directoryForce.force(directory);
         } catch (IOException e) {
             if (trackUnforcedClose) {
                 UNFORCED_CLOSES.put(path, chatRecord);

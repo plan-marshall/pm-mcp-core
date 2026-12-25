@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
+import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.SourceManifest;
@@ -219,7 +220,28 @@ public class StartGate {
      *
      * @since 0.1
      */
-    public sealed interface Decision permits Ready, Refused {
+    public sealed interface Decision permits Ready, Refused, FollowUp {
+    }
+
+    /**
+     * {@code start.open} opened for an entry a chat about ended work created, its description stored: the outcome
+     * {@code follow_up}, which leads to {@code start.sources}.
+     *
+     * @param entryId the entry the follow-up opened
+     * @since 0.1
+     */
+    public record FollowUp(EntryId entryId) implements Decision {
+
+        /** The outcome of {@code start.open} for a follow-up. */
+        public static final String OUTCOME = "follow_up";
+
+        /** The state the outcome leads to. */
+        public static final String NEXT_STATE = "start.sources";
+
+        /** @throws NullPointerException if the entry id is {@code null} */
+        public FollowUp {
+            Objects.requireNonNull(entryId, "entryId");
+        }
     }
 
     /** The start or the re-check holds. */
@@ -265,6 +287,26 @@ public class StartGate {
             return Refused.builder().reason(refused.reason()).detail(refused.missingStep()).build();
         }
         return projectAndConfig(project, config, false);
+    }
+
+    /**
+     * Decides {@code start.open} for the entry a chat about ended work opened (State Catalogue § {@code start.open},
+     * {@code follow_up}). The start's own gate holds for it as for any start of a plan: a refusal is answered as it
+     * is, and a start that holds is answered {@code follow_up} for the entry instead of {@code ready}, since the entry
+     * exists already with its description stored.
+     *
+     * @param followUp   the entry the follow-up opened
+     * @param onboarding the machine's onboarding
+     * @param project    the project's readiness facts
+     * @param config     the team configuration's state
+     * @return {@code follow_up} for the entry, or refused with its reason
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Decision openFollowUp(EntryId followUp, MachineOnboarding onboarding, ProjectFacts project,
+            ConfigFacts config) {
+        Objects.requireNonNull(followUp, "followUp");
+        return open(Act.START_PLAN, onboarding, project, config) instanceof Refused refused ? refused
+                : new FollowUp(followUp);
     }
 
     /**

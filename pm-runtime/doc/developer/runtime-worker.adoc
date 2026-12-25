@@ -312,6 +312,14 @@ is the qualification's answer and not the form of the role's artifact.
   stands behind a start of the same project. A chat's generation is one from before its spawn on
   (link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]).
 
+* *A refused turn.* A turn whose `disabledReason` is set is refused before anything else (`Serving.Refused(reason)`):
+  the binding renders no core and starts no worker, warm or fresh, so a chat whose role moved to a harness it may not
+  run on is not primed anew. The reason is the routing's closed reason (`tool_set_advisory` where the platform
+  confines no job and the harness takes its `read_only` tool set as advice), which the caller reads from the
+  engine's `ChatRouting` and hands in; the binding does not decide it. The generation the chat was served by before
+  is ended, unless it still writes the reply of an open turn
+  (link:../adr/runtime-worker/043-a-turn-its-routing-refuses-is-refused-and-primes-nothing.adoc[ADR 043]).
+
 A declined start (`Serving.Declined`) binds nothing; the caller serves the turn again. Nothing here is wired: the
 assembly constructs the binding, the chat's slots and the port's implementation
 (link:../../../doc/plans/owed-outside.adoc[`doc/plans/owed-outside.adoc`]).
@@ -912,7 +920,7 @@ Gaps of the package itself:
 The four follow-ups the end path's lane named, each with its outcome; none is built:
 
 . *The offer-time task boundary in the activity pump* — built by PLAN-CL-107
-  (link:../adr/runtime-worker/043-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 043]), after the
+  (link:../adr/runtime-worker/044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]), after the
   operator's answer at refine of PLAN-V2-165 had been to build none of the four follow-ups. The pump closes the
   attempt it tracks, its tail and its end, before it reads another task or attempt (`WorkerActivityPump.pump`), and a
   tail the worker wrote after its task closed goes to that task through the pass's close (`SupervisionPass.closeAttempt`,
@@ -1150,7 +1158,7 @@ attempt it was read for: the pump closes that attempt — its tail and its end �
 of the next task is noted with the length of the log, and the attempt before is closed up to it: a tail the log cannot
 serve for a reason that may heal keeps that attempt open, and once it can be read the lines before the hand-over go to the
 old task and those after it to the new one. Lines a worker writes while it holds no task belong to none. Without a length the lines in doubt are given to neither and are named by
-their number (`PM_RUNTIME-176`; link:../adr/runtime-worker/043-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 043]). So no line is ever attributed to a task that did
+their number (`PM_RUNTIME-176`; link:../adr/runtime-worker/044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]). So no line is ever attributed to a task that did
 not write it. The served-model watch restarts at the start of the next `pump`, never inside `finish` or `close`: the
 attempt's `served()` stays readable after `finish` and after a `close`, until the next `pump`, and the assembly reads it
 there with the end (link:../adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR 023]). A `pump` that

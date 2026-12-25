@@ -21,6 +21,11 @@ decisions of the start gate and its re-checks live in `de.planmarshall.workflow.
 |`CreateScopeSequence`
 |Runs the order as one `OrderedWrite` and reports `plan.started`.
 
+|`EntryAbandonment`
+|Abandons a pending entry: ends its chat through `EntryChatEndPort` with `ABANDONMENT`, then deletes the entry's
+stores in one transaction of the workspace and its directory, the transcript in it, under the same lock. A chat that
+cannot be ended answers `Kept(reason)` and nothing is deleted.
+
 |`CaptureRefReconciler`
 |Re-creates the missing capture ref of a non-terminal plan from local changes at its `snapshot_sha`.
 
@@ -138,10 +143,29 @@ The recovery of the entry's deletion, a pending entry whose plan exists, has no 
 assembly's `start.create-scope`, which makes the new scope carry the entry id
 (link:../../../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]).
 
+== The Entry's Chat Is Ended First
+
+The order moves the entry's transcript (`pending/<entry_id>/chat/`) into the new plan and then deletes the entry. A
+chat about the entry that is still open would write a turn after the move, and the entry would be kept as one that
+changed (`ENTRY_CHANGED_KEPT`). `CreateScopeSequence.run` therefore calls `Stores.chatEnd`
+(`core.spi.EntryChatEndPort`) with the event `CREATION` after the re-check and the epic row check and before its first
+write. `Ended` lets the order run; `Refused` stops it with an `IllegalStateException` that names the entry and the
+reason, and nothing is written. The engine's implementation is `workflow.chat.EntryChatEnd`
+(link:workflow-chat.adoc#_what_a_chat_may_change[The Chat Engine Developer Guide § Ending an Entry's Chat First];
+link:../../../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR
+core-spi/027]). `EntryAbandonment` is the same step before the entry's deletion: it asks the port before it takes
+the workspace lock, because stopping a reply may take its time, and once more under the lock, so a chat opened in
+between is ended before the directory goes. Under the lock it verifies the entry, the guard
+`PendingEntryStore.discard` asks of its caller; an entry that does not verify is `Kept` with `NOT_VERIFIED`.
+
+Neither class has a caller in this repository: the states `start.create-scope` and `start.abandoned` are registered
+by the assembly, and the creation of an epic from an entry has no sequence here yet. The release of a project calls
+the port with `RELEASE` from `pm-runtime` (PLAN-CL-13).
+
 == Using and Extending
 
 The assembly builds `Stores` with its adapters (`CaptureRefPort`, `ReferencesCreatePort`, `ReportSink`,
-`EpicLedgerResolverPort`), stages the plan's record through `Request.scopeWrites`, and hands the three reconcilers to
+`EpicLedgerResolverPort`, `EntryChatEndPort`), stages the plan's record through `Request.scopeWrites`, and hands the three reconcilers to
 `CrossScopeReconciliationStep` per project. The epic, the lesson and the captured changes a request names must be the
 ones the staged record, the entry's lesson source and `references.json` carry: the reconcilers derive from those
 stores, and the sequence does not compare them. A further later write is a further step of the order and a further
@@ -151,11 +175,15 @@ reconciler with the predicate of the specification; an order's crash tests pass 
 
 `CreateScopeSequenceTest` (the uninterrupted run, the base branch and the references record, one report after the
 commit and none after a refusal, a lesson claimed elsewhere, the window before the entry's deletion) and
+`CreateScopeChatEndTest` (the port asked with `CREATION` before the first write, an open chat with a running turn
+ended so that the transcript moves complete and the entry goes, a refused end that writes nothing),
+`EntryAbandonmentTest` (the chat ended first, the entry deleted with its transcript, the entry kept whole) and
 `CreateScopeReconcilersTest` (a stop after each write and the reconciliation to the end state of an uninterrupted run,
 two reconciliations in a row, each reconciler's predicate and its controls).
 
 == Owed Outside
 
-The capture-ref adapter, the `references.json` create adapter, the recovery of the entry's deletion, the registration of
+The call of `EntryAbandonment` from `start.abandoned`, the adapter of `EntryChatEnd.LiveChats` over the live replies
+and proposals, the capture-ref adapter, the `references.json` create adapter, the recovery of the entry's deletion, the registration of
 `start.create-scope` and the unit's own record `mcp/status.json` are `plan-marshall-mcp`'s
 (link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).
