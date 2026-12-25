@@ -151,10 +151,11 @@ class RemediationCommitTest {
     void fixOfADeliverableNamesIt() {
         entered(RemediationCause.DELIVERABLE);
         var given = committing().deliverableId(null).build();
+        var scope = plan.scope();
         var transaction = plan.open(AT);
 
         assertThrows(IllegalArgumentException.class,
-                () -> RemediationCommit.settle(plan.scope(), transaction, given),
+                () -> RemediationCommit.settle(scope, transaction, given),
                 "The commit must name its deliverable");
     }
 
@@ -199,13 +200,14 @@ class RemediationCommitTest {
     @DisplayName("a commit without a cause of the state is refused before a row is staged")
     void commitWithoutACauseIsRefused() {
         var given = committing().build();
+        var scope = plan.scope();
         var uncaused = plan.open(AT);
-        assertThrows(IllegalStateException.class, () -> RemediationCommit.settle(plan.scope(), uncaused, given),
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settle(scope, uncaused, given),
                 "An absent cause is refused");
         entered(RemediationCause.LAND_EXIT);
         var foreign = plan.open(AT);
 
-        assertThrows(IllegalStateException.class, () -> RemediationCommit.settle(plan.scope(), foreign, given),
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settle(scope, foreign, given),
                 "A cause of another state is refused");
     }
 
