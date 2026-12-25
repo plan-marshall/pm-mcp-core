@@ -467,8 +467,10 @@ public final class DecoyPlacement implements AutoCloseable {
             throws IOException {
         var directory = manifest.directory().toRealPath();
         for (var location : locations) {
-            var shared = realHome.resolve(location.normalize().getName(0));
-            if (directory.startsWith(shared) || Files.exists(shared) && directory.startsWith(shared.toRealPath())) {
+            var shared = realHome.resolve(location.normalize().getName(0)).normalize();
+            // A location that climbs out of the home names no directory of it; the check of the targets refuses it.
+            if (shared.startsWith(realHome) && (directory.startsWith(shared)
+                    || Files.exists(shared) && directory.startsWith(shared.toRealPath()))) {
                 throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory, not in one "
                         + "of the harness: " + manifest.directory());
             }
