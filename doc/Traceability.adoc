@@ -4377,7 +4377,7 @@ Implementation (PLAN-KIT-13's share: the labels of a deliverable and the kit of 
 closes the labels with the task's activity, matches them against the plan's `BoundSet`, orders the skills by layer,
 selects the tools of a server by its labels and their own, and explains every item down to the evidence of the module
 record; a verification gets an empty kit. `TaskKitBound` reports a kit above `131072` bytes and cuts nothing, and
-`dryRun` returns the kits of a plan's tasks with their union and its digests. The callers in the outline and the plan,
+`dryRun` returns the kits of a plan's tasks with their union, each item with its digest. The callers in the outline and the plan,
 the role's submission, the gate, the plan view and the test over the shipped catalogue are owed outside to
 `plan-marshall-mcp`, and `kit explain` to `pm-mcp-clients`):
 link:../pm-core/src/main/java/de/planmarshall/core/kit/DeliverableLabeller.java[DeliverableLabeller],

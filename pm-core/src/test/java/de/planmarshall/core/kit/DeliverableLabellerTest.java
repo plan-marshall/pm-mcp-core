@@ -179,6 +179,19 @@ class DeliverableLabellerTest {
         }
 
         @Test
+        @DisplayName("a module that shares the name of an outbid technology does not keep it in a tie")
+        void tiedModuleOfTheSameNameKeepsNothing() {
+            // The glob 'CHANGELOG.md' and the claim 'doc/releases' state twelve literal characters each, '*.md' three.
+            var vocabulary = VOCABULARY.withOperatorTechnologies(
+                    List.of(technology("log" + word(), "docs", "docs", List.of("CHANGELOG.md"))), Map.of());
+            var labeller = labeller(vocabulary, ALL_ECOSYSTEMS, new PathClaim("doc/releases", "markdown"));
+
+            var labels = labeller.label(scope(DOC, POM, "doc/releases/CHANGELOG.md"), List.of());
+
+            assertTrue(labels.on(KitAxis.TECHNOLOGY).isEmpty(), "The tied module is not the technology markdown");
+        }
+
+        @Test
         @DisplayName("a technology without globs takes those of its nearest parent that has some")
         void nearestParentWithGlobsNarrows() {
             var child = "child" + word();

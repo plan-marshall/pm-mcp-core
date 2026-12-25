@@ -24,7 +24,8 @@ index. `TaskKitBound.BYTES` is `131072`; a kit of exactly that size passes.
 
 A kit above it gives the finding `KitAboveBound` with every item and its bytes, the largest first, and asks for the
 deliverable's split. The kit itself is unchanged. `TaskKitResolver.dryRun` returns each task's kit, the finding of each
-that is above the bound, and the union of the kits with the digests of the bound set.
+that is above the bound, and the union of the kits, each item with the
+content digest it has in the bound set.
 
 == Alternatives considered
 

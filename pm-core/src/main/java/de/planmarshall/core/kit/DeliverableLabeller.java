@@ -177,7 +177,7 @@ List<ModuleKit> modules) {
         return matches(technology.fileGlobs(), file.path())
                 && (file.technologyValue().filter(technology.name()::equals).isPresent()
                 || file.moduleValue().filter(moduleId::equals).isPresent()
-                || file.contenders().contains(technology.name()));
+                || file.contendingTechnologies().contains(technology.name()));
     }
 
     private static boolean matches(Collection<String> globs, String path) {

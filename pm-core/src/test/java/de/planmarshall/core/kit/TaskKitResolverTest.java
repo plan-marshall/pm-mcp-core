@@ -313,6 +313,33 @@ class TaskKitResolverTest {
         }
 
         @Test
+        @DisplayName("labels given by an alias are traced like the labels they stand for")
+        void aliasIsTraced() {
+            var alias = "old" + word();
+            var vocabulary = VOCABULARY.withOperatorTechnologies(List.of(), Map.of(alias, "svelte"));
+            var detected = new LabelSource.Detected("web", dependency(word()));
+            var labels = DeliverableLabels.builder().deliverable("D1").leftOutEcosystems(Set.of()).findings(List.of())
+                    .labels(List.of(
+                            new SourcedLabel(KitAxis.ECOSYSTEM, "javascript", new LabelSource.ModuleRecord("web")),
+                            new SourcedLabel(KitAxis.TECHNOLOGY, alias, detected),
+                            new SourcedLabel(KitAxis.CONCERN, "ui", new LabelSource.ImpliedBy(alias))))
+                    .build();
+
+            var kit = new TaskKitResolver(vocabulary, new BoundSet(exampleItems()))
+                    .resolve(new KitTask(TASK_ID, labels, TaskActivity.IMPLEMENTATION));
+
+            var evidence = new SourcedLabel(KitAxis.TECHNOLOGY, "svelte", detected);
+            assertAll("the traces of an alias",
+                    () -> assertEquals(List.of(evidence),
+                            on(explained(kit, "svelte-standards"), KitAxis.TECHNOLOGY).trace(),
+                            "The match leads to the evidence of the alias"),
+                    () -> assertEquals(List.of(new SourcedLabel(KitAxis.CONCERN, "ui",
+                            new LabelSource.ImpliedBy("svelte")), evidence),
+                            on(explained(kit, "accessibility"), KitAxis.CONCERN).trace(),
+                            "The concern leads over the alias to it"));
+        }
+
+        @Test
         @DisplayName("every axis an item names a label of is explained, the others are not")
         void everyNamedAxisIsExplained() {
             var kit = kit(exampleItems(), labels(SERVICE, "service/A.java"), TaskActivity.MODULE_TESTING);

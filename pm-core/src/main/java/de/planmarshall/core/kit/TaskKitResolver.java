@@ -84,7 +84,7 @@ public record TaskKitResolver(KitVocabulary vocabulary, BoundSet bound) {
      * Resolves the kits of a plan's tasks and writes nothing, as the outline gate's derivation dry-run does.
      *
      * @param tasks the tasks of the plan
-     * @return the kit of each task, their union with digests, and a finding for each kit above the bound
+     * @return the kit of each task, their union with each item's digest, and a finding for each kit above the bound
      * @throws IllegalArgumentException if two tasks have one id, or a task cannot be resolved
      */
     public PlanKit dryRun(List<KitTask> tasks) {
@@ -163,9 +163,10 @@ public record TaskKitResolver(KitVocabulary vocabulary, BoundSet bound) {
     }
 
     private List<SourcedLabel> sources(KitTask task, String activity) {
-        var sources = new LinkedHashSet<>(task.labels().labels());
+        var sources = new LinkedHashSet<SourcedLabel>();
+        task.labels().labels().forEach(label -> sources.add(canonical(label)));
         for (var technology : task.labels().on(KitAxis.TECHNOLOGY)) {
-            var child = technology;
+            var child = canonical(technology);
             for (var parent = vocabulary.parentOf(child); parent.isPresent(); parent = vocabulary.parentOf(child)) {
                 sources.add(new SourcedLabel(KitAxis.TECHNOLOGY, parent.get(), new LabelSource.ParentOf(child)));
                 child = parent.get();
@@ -173,6 +174,20 @@ public record TaskKitResolver(KitVocabulary vocabulary, BoundSet bound) {
         }
         sources.add(new SourcedLabel(KitAxis.ACTIVITY, activity, new LabelSource.TaskWork(task.activity())));
         return List.copyOf(sources);
+    }
+
+    /** The label under the name the closure matches it by, so that one given by an alias is found by its match. */
+    private SourcedLabel canonical(SourcedLabel label) {
+        var source = switch (label.source()) {
+            case LabelSource.ImpliedBy(var technology) -> new LabelSource.ImpliedBy(canonical(technology));
+            case LabelSource.ParentOf(var technology) -> new LabelSource.ParentOf(canonical(technology));
+            default -> label.source();
+        };
+        return new SourcedLabel(label.axis(), canonical(label.label()), source);
+    }
+
+    private String canonical(String label) {
+        return vocabulary.canonical(label).orElse(label);
     }
 
     private static List<LabelMatch> matches(ItemLabels item, TaskLabels closed, List<SourcedLabel> sources) {

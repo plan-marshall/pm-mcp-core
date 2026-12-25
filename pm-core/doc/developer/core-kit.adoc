@@ -160,7 +160,7 @@ a trailing `/` (ADR core-kit/007).
 * a module's path claim wins: `module`, and no technology, so a `SKILL.md` under a claimed `skills` is the plugin
   module's and not `markdown`;
 * the most literal claims belong to different owners, a technology and a module of one name included: neither, and
-  `contenders` lists the owners in order (`tied()`);
+  `contenders` lists the owners in order (`tied()`), `contendingTechnologies` those of them that are technologies;
 * no claim matches: neither, and no contender.
 
 `ecosystems(moduleEcosystems, paths)` joins the module's ecosystems with those of the files' technologies: a
@@ -242,8 +242,8 @@ reference, and the resident schema of a tool. A kit above it is the finding `Kit
 item with its bytes, the largest first, and asks for the deliverable's split. The kit is never cut. The caller measures
 the bytes in the rendering it delivers and passes them in (ADR core-kit/012).
 
-`TaskKitResolver.dryRun(tasks)` returns a `PlanKit`: the kit of each task, their union as `PlanKit.Item`s with the
-digest of the bound set and, for a server, the tools the plan's tasks get, and the findings of the bound.
+`TaskKitResolver.dryRun(tasks)` returns a `PlanKit`: the kit of each task, their union as `PlanKit.Item`s, each with the
+content digest the item has in the bound set and, for a server, the tools the plan's tasks get, and the findings of the bound.
 
 == The Explanation of an Item
 _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
