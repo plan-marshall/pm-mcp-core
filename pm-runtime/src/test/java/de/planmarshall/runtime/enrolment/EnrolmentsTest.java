@@ -822,12 +822,59 @@ class EnrolmentsTest {
             enrolments.enrol(enrolment(false, null), false);
 
             assertAll("the enrolment beside the journal",
-                    () -> assertEquals(Optional.of(UNENROLLED_AT), projectStore.enrolmentInForce(),
-                            "the enrolment in force has begun"),
+                    () -> assertEquals(Optional.empty(), projectStore.enrolmentInForce(),
+                            "no instant is recorded, so no grant counts"),
                     () -> assertArrayEquals(journal, Files.readAllBytes(workspace.journalFile()),
                             "the journal is left in place"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             WARN.ENROL_JOURNAL_NOT_RECOVERED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("keeps a journaled grant out also when its journal is rolled forward only after the enrolment")
+        void endsAGrantWhoseJournalIsRecoveredLater() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            createProjectStore();
+            var workspace = JournalScope.workspace(base, PROJECT);
+            var grant = grantStoppedBehindItsJournal(workspace);
+            enrolments.unenrol(PROJECT);
+            var journal = Files.readAllBytes(workspace.journalFile());
+            Files.writeString(workspace.journalFile(), "{");
+            enrolments.enrol(enrolment(false, null), false);
+            Files.write(workspace.journalFile(), journal);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                JournalRecovery.recover(transaction, workspace, sink);
+            }
+            var recoveredLater = isGranted();
+            enrolments.enrol(enrolment(false, null), false);
+            var enrolledAgain = isGranted();
+            grantToProject();
+
+            assertAll("the grant of the ended enrolment",
+                    () -> assertEquals(grant, GrantLog.ofWorkspace(workspace).read().records().getFirst(),
+                            "control: the line is in the store"),
+                    () -> assertFalse(recoveredLater, "it admits nothing once its journal is applied"),
+                    () -> assertFalse(enrolledAgain, "it admits nothing after the next enrolment"),
+                    () -> assertTrue(isGranted(), "a grant under the next enrolment admits a start"));
+        }
+
+        @Test
+        @DisplayName("goes on beside a workspace journal that cannot be read: the enrolment and its grants stay in force")
+        void goesOnBesideAnUnreadableJournal() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            var inForce = projectStore.enrolmentInForce();
+            var journal = JournalScope.workspace(base, PROJECT).journalFile();
+            Files.createDirectories(journal.getParent());
+            Files.writeString(journal, "{");
+
+            enrolments.enrol(enrolment(false, null), false);
+
+            assertAll("the enrolment written again",
+                    () -> assertTrue(inForce.isPresent(), "control: an enrolment is in force"),
+                    () -> assertEquals(inForce, projectStore.enrolmentInForce(), "the enrolment goes on"));
         }
 
         @Test
@@ -842,8 +889,8 @@ class EnrolmentsTest {
 
             assertAll("the enrolment beside the journal",
                     () -> assertTrue(Files.exists(store.file(PROJECT)), "the project is enrolled"),
-                    () -> assertEquals(Optional.of(UNENROLLED_AT), projectStore.enrolmentInForce(),
-                            "the enrolment in force has begun"),
+                    () -> assertEquals(Optional.empty(), projectStore.enrolmentInForce(),
+                            "no instant is recorded, so no grant counts"),
                     () -> assertEquals("{", Files.readString(journal), "the journal is left in place"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             WARN.ENROL_JOURNAL_NOT_RECOVERED.resolveIdentifierString()));

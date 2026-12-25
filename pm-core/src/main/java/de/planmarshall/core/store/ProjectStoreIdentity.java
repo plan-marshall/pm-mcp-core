@@ -28,8 +28,9 @@ import org.jspecify.annotations.Nullable;
  *                     only, never an identifier
  * @param createdAt    when the store was created
  * @param enrolledAt   when the enrolment in force began, the cut before which no grant given for the project counts
- *                     ({@link ProjectStore#enrolmentInForce()}); {@code null} for a store written before the instant
- *                     was recorded, which cannot tell
+ *                     ({@link ProjectStore#enrolmentInForce()}); {@code null} where the store cannot tell: it
+ *                     was written before the instant was recorded, or the enrolment began beside a workspace journal
+ *                     that could not be rolled forward
  * @param unenrolledAt when the project was unenrolled; {@code null} while it is enrolled
  * @since 0.1
  */

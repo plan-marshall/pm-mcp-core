@@ -285,9 +285,9 @@ over. Each write is logged after the transaction closed.
   created, or the write is refused, nothing is written and nothing is owed. Otherwise it owes `enrolment_written`
   unconfirmed, writes the pair through the atomic pair write of the store, confirms the record and hands it over; logs
   `PM_RUNTIME-19`. A stopped write is settled by the project's recovery (`EnrolmentIntegrityStep`) or by the next write
-  of the project; the check refuses a mismatched pair. Before the enrolment it rolls an open journal of the project's workspace
-  forward, logging `PM_RUNTIME-175` where it cannot, and writes the project store: where a
-  readable enrolment that is not released is on disk, `ProjectStore.continueEnrolment` keeps the instant the enrolment
+  of the project; the check refuses a mismatched pair. Before the enrolment it rolls an open journal of the
+  project's workspace forward, logging `PM_RUNTIME-175` where it cannot and recording no instant for an enrolment that
+  begins there, and writes the project store: where a readable enrolment that is not released is on disk, `ProjectStore.continueEnrolment` keeps the instant the enrolment
   in force began, and otherwise `startEnrolment` begins a new one, under which no earlier grant of the project counts
   (link:../../../pm-core/doc/developer/core-store.adoc#_the_enrolment_in_force[Scope Stores § The Enrolment in Force]).
 * `unenrol(projectId)` asks `LiveWork.of(projectId)` while it holds the lock. Live work throws

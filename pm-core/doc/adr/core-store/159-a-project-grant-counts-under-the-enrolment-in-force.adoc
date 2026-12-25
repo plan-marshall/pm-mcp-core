@@ -33,7 +33,9 @@ again every grant of the ended enrolment admitted its reads once more, without a
 * `Enrolments.enrol` rolls an open journal of the workspace forward before it takes the instant, so a grant that was
   journaled and not yet applied is seen and ends too. A journal that cannot be rolled forward is logged
   (`PM_RUNTIME-175`) and does not refuse the enrolment: the start recovers enrolled projects only, so a refusal would
-  keep the project out.
+  keep the project out. An enrolment that begins beside such a journal records no instant, because the journal may
+  still bring an earlier grant when it is rolled forward later: no grant of the project counts, and `grantToProject`
+  refuses, until the journal is settled and the project is enrolled again. An enrolment that goes on keeps its instant.
 * `Enrolments.unenrol` ends before it removes anything when the identity is readable and the unenrolment cannot be
   written into it, because the grants would go on counting for a project that is no longer enrolled. An identity that
   cannot be read answers no instant, so there the enrolment is removed and the fault logged.
@@ -63,5 +65,6 @@ again every grant of the ended enrolment admitted its reads once more, without a
 
 * plan `PLAN-CL-106-leftovers-of-five-landings` (pm-mcp-core-closure), deliverable 3
 * `EnrolmentsTest` (`endsTheProjectsGrants`, which failed at the merge base `29b11ae78`, `endsAGrantThatIsOnlyJournaled`,
+  `endsAGrantWhoseJournalIsRecoveredLater`,
   `keepsTheEnrolmentWithoutARecord`), `ProjectStoreTest`
   (`EnrolmentInForce`), `GrantLogTest`, `GrantActTest`, `AccessGrantCheckTest`

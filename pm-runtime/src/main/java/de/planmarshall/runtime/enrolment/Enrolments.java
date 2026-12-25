@@ -164,7 +164,8 @@ public final class Enrolments {
      * the one on disk is released, and when the store records an unenrolment or no instant of its enrolment. An
      * enrolment written again without having ended goes on and keeps them. An open journal of the workspace is rolled
      * forward first, so a grant that is journaled and not yet applied ends too; one that cannot be rolled forward is
-     * logged and left in place. The file
+     * logged and left in place, and an enrolment that begins beside it records no instant, so no grant of the project
+     * counts until it is enrolled again. The file
      * and its sidecar are
      * staged completely before the first rename; a stopped write is settled by the project's recovery
      * ({@code EnrolmentIntegrityStep}) or by the next write of the project, and the check refuses a mismatched pair.
@@ -209,11 +210,11 @@ public final class Enrolments {
             if (networkEvent != null) {
                 store.oweAudit(transaction, projectId, networkEvent.notConfirmed());
             }
-            recoverWorkspace(transaction, projectId);
+            var begins = recoverWorkspace(transaction, projectId) ? clock.instant() : null;
             if (goesOn) {
-                projectStore.continueEnrolment(transaction, clock.instant());
+                projectStore.continueEnrolment(transaction, begins);
             } else {
-                projectStore.startEnrolment(transaction, clock.instant());
+                projectStore.startEnrolment(transaction, begins);
             }
             store.write(transaction, written, sidecar);
             store.confirmAudit(transaction, projectId, event);
@@ -235,16 +236,21 @@ public final class Enrolments {
      * earlier one gave: a grant journaled and not yet applied would else appear behind the enrolment, with an instant
      * after it where the clock was set back. A journal that cannot be rolled forward is logged and does not refuse the
      * enrolment, because the start recovers enrolled projects only.
+     *
+     * @return whether every grant given so far is in the store; {@code false} when the journal may still bring one
      */
-    private void recoverWorkspace(LockTransaction transaction, String projectId) {
+    private boolean recoverWorkspace(LockTransaction transaction, String projectId) {
         try {
             var recovered = JournalRecovery.recover(transaction, JournalScope.workspace(store.base(), projectId),
                     auditSink);
             if (recovered instanceof JournalRecovery.InvariantViolation violation) {
                 LOGGER.warn(WARN.ENROL_JOURNAL_NOT_RECOVERED, projectId, violation.stores());
+                return false;
             }
+            return true;
         } catch (StoreRefusal | UncheckedIOException notRecovered) {
             LOGGER.warn(notRecovered, WARN.ENROL_JOURNAL_NOT_RECOVERED, projectId, notRecovered.getMessage());
+            return false;
         }
     }
 

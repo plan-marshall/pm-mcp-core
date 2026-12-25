@@ -1980,7 +1980,9 @@ continues it otherwise. An unenrolment over an identity record that cannot be re
 the record repaired by hand while the project is unenrolled, it would answer its old enrolment until the next one
 begins. Before it takes the instant, `Enrolments.enrol` rolls an open journal of the workspace
 forward, so a grant journaled and not yet applied ends with the others; a journal that cannot be rolled forward is
-logged `PM_RUNTIME-175` and left in place.
+logged `PM_RUNTIME-175` and left in place. An enrolment that begins beside such a journal gives `startEnrolment` no
+instant: the journal may still bring an earlier grant, so the store cannot tell when its enrolment began and no grant
+of the project counts until the journal is settled and the project is enrolled again.
 
 *The release of a project* is owed by `PLAN-CL-13`: nothing here writes `released_at` yet, and until then a release
 ends no grant. Its handler must end them by the same rule: call `startEnrolment` with the release instant, under the

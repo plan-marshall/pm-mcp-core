@@ -281,7 +281,7 @@ public final class ProjectStore {
      * given after it count ({@link GrantLog.Lines#grantedUnder(ProjectStore)}).
      *
      * @return the instant; empty when no enrolment is in force (the project is unenrolled) and when the store cannot
-     *         tell: its identity record is absent, unreadable, or was written before the instant was recorded
+     *         tell: its identity record is absent, unreadable, or carries no instant
      */
     public Optional<Instant> enrolmentInForce() {
         try {
@@ -321,18 +321,22 @@ public final class ProjectStore {
      * project so far ends with it, because a grant counts only when it was given after the enrolment in force began;
      * the lines stay. An instant that is not after the unenrolment or the latest grant of the project, as a clock set
      * back gives one, is moved to that instant, so no earlier grant comes back.
+     * <p>
+     * A caller that cannot see every grant given so far, because a journal of the workspace could not be rolled
+     * forward, gives no instant. The store then cannot tell when its enrolment began, so no grant of the project
+     * counts, one the journal still brings included, until the next enrolment records an instant.
      *
      * @param transaction the caller's transaction; it must hold the project's workspace lock
-     * @param at          the instant of the act
+     * @param at          the instant of the act; {@code null} when an earlier grant may still be journaled
      * @return the identity as written; empty when the store's identity record does not exist, which has no grant to
      *         end and gets the instant at its creation
      * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was written then
      * @throws StoreRefusal           if the record exists but is unreadable or names another project
      * @throws UncheckedIOException   if the record or the grant store cannot be read, or the record not written
      */
-    public Optional<ProjectStoreIdentity> startEnrolment(LockTransaction transaction, Instant at) {
-        Objects.requireNonNull(at, "at");
-        return ownIdentity(transaction).map(identity -> rewrite(transaction, identity, cut(identity, at), null));
+    public Optional<ProjectStoreIdentity> startEnrolment(LockTransaction transaction, @Nullable Instant at) {
+        return ownIdentity(transaction).map(
+                identity -> rewrite(transaction, identity, at == null ? null : cut(identity, at), null));
     }
 
     /**
@@ -341,13 +345,14 @@ public final class ProjectStore {
      * enrolment began, begins a new one as {@link #startEnrolment} does.
      *
      * @param transaction the caller's transaction; it must hold the project's workspace lock
-     * @param at          the instant of the act
+     * @param at          the instant of the act; {@code null} when an earlier grant may still be journaled, which a
+     *                    new enrolment records as {@link #startEnrolment} does
      * @return the identity as it is now; empty when the store's identity record does not exist
      * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was written then
      * @throws StoreRefusal           if the record exists but is unreadable or names another project
      * @throws UncheckedIOException   if the record or the grant store cannot be read, or the record not written
      */
-    public Optional<ProjectStoreIdentity> continueEnrolment(LockTransaction transaction, Instant at) {
+    public Optional<ProjectStoreIdentity> continueEnrolment(LockTransaction transaction, @Nullable Instant at) {
         var identity = ownIdentity(transaction);
         return identity.isPresent() && identity.get().unenrolledAt() == null && identity.get().enrolledAt() != null
                 ? identity

@@ -193,7 +193,6 @@ class ShortLandingGitPrimitiveRecoveryTest {
         return fixture.repo.resolve(".git/worktrees").resolve(name);
     }
 
-    /** Stages a path in a worktree through git itself, as the commit does before it records anything. */
     /** Marks the index entry of a path as {@code git update-index --assume-unchanged} does. */
     private static void assumeUnchanged(Path worktree, String path) throws IOException {
         try (var opened = Git.open(worktree.toFile())) {
@@ -208,6 +207,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
     }
 
+    /** Stages a path in a worktree through git itself, as the commit does before it records anything. */
     private static void stage(Path worktree, String path) {
         try (var opened = Git.open(worktree.toFile())) {
             opened.add().addFilepattern(path).call();
