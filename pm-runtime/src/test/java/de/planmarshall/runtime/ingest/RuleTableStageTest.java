@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -143,7 +142,7 @@ class RuleTableStageTest {
 
     @Test
     @DisplayName("the rules are the ones the specification lists, each with its pattern")
-    void rulesAreTheSpecifiedOnes() throws IOException {
+    void rulesAreTheSpecifiedOnes() throws Exception {
         var specification = Files.readString(repositoryRoot().resolve(
                 "doc/specification/job-runtime/03-parsers-and-gates.adoc"), StandardCharsets.UTF_8);
         var listing = specification.substring(specification.indexOf("[[ingestion-rule-table]]"));
