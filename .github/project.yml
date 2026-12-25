@@ -10,9 +10,7 @@ release:
   create-github-release: false
 
 maven-build:
-  # Java 27 is out for now: setup-java cannot install the JDK 27 (Adoptium, 2026-12-24), and the failed leg cancels the
-  # Java 25 leg. Goes back to '["25","27"]' once the JDK can be installed again.
-  java-versions: '["25"]'
+  java-versions: '["25","27"]'
   java-version: '25'
   # The parent POM and pm-api are resolved from the organisation registry, which answers no anonymous request: every
   # Maven step gets the workflow token, which the server of .mvn/settings.xml reads.
