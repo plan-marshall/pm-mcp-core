@@ -56,18 +56,27 @@ class PrerequisiteHolds {
     }
 
     /**
+     * @param row a row
+     * @return whether its plan has not started
+     */
+    static boolean hasNotStarted(EpicQueueRow row) {
+        return NOT_STARTED.contains(row.status());
+    }
+
+    /**
      * @param rows  the epic's rows
      * @param ended the plans that ended without landing
      * @return the rows without a hold that rely on one of these plans and have not started, in the order of the rows
      */
     static List<EpicQueueRow> owed(List<EpicQueueRow> rows, Collection<String> ended) {
-        return rows.stream().filter(row -> row.held() == null && NOT_STARTED.contains(row.status())
+        return rows.stream().filter(row -> row.held() == null && hasNotStarted(row)
                 && reliesOn(row, rows, ended)).toList();
     }
 
     /**
      * Lifts the hold of every live row that relies on no plan that ended without landing any more. Every other hold
-     * stays. While a row of the queue is unreadable nothing is lifted, because that row may be the reason.
+     * stays. While a row of the queue is unreadable, a path under a row's name that is no file included, nothing is
+     * lifted, because that row may be the reason.
      *
      * @param queue the epic's queue
      * @param at    the instant of the write
@@ -97,7 +106,7 @@ class PrerequisiteHolds {
         }
         var ended = listing.rows().stream().filter(PrerequisiteHolds::endedWithoutLanding)
                 .map(EpicQueueRow::planId).collect(Collectors.toSet());
-        return NOT_STARTED.contains(row.status()) && reliesOn(row, listing.rows(), ended);
+        return hasNotStarted(row) && reliesOn(row, listing.rows(), ended);
     }
 
     private static boolean reliesOn(EpicQueueRow row, List<EpicQueueRow> rows, Collection<String> ended) {
@@ -113,7 +122,7 @@ class PrerequisiteHolds {
                 return true;
             }
             var prerequisite = byId.get(planId);
-            if (visited.add(planId) && prerequisite != null && NOT_STARTED.contains(prerequisite.status())) {
+            if (visited.add(planId) && prerequisite != null && hasNotStarted(prerequisite)) {
                 pending.addAll(prerequisite.prerequisites());
             }
         }

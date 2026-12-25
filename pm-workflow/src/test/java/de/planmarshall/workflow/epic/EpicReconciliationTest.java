@@ -47,6 +47,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -168,14 +169,31 @@ class EpicReconciliationTest {
         return pass(handedBack, deriving());
     }
 
-    /** A pass with nothing observed; a test sets what its case observes. */
-    private static Pass.PassBuilder passing(LandingFacts facts) {
-        return Pass.builder().landingFacts(facts).handedBack(Map.of()).endedPlans(Map.of()).activities(Map.of())
-                .at(AT);
+    private static Pass pass(Map<String, HandedBack> handedBack, LandingFacts facts) {
+        return pass(handedBack, Map.of(), Map.of(), facts);
     }
 
-    private static Pass pass(Map<String, HandedBack> handedBack, LandingFacts facts) {
-        return passing(facts).handedBack(handedBack).build();
+    private static Pass pass(Map<String, HandedBack> handedBack, Map<String, EpicReconciliation.EndedPlan> ends,
+            Map<String, WorkflowStatus.Activity> activities, LandingFacts facts) {
+        return Pass.builder().landingFacts(facts).handedBack(handedBack).endedPlans(ends).activities(activities)
+                .at(AT).build();
+    }
+
+    /** A pass that observes the ends of plans and nothing else. */
+    private static Pass endsPass(Map<String, EpicReconciliation.EndedPlan> ends, LandingFacts facts) {
+        return pass(Map.of(), ends, Map.of(), facts);
+    }
+
+    private EpicQueueRow createFollowUp(EpicQueueRow.FollowUp.Kind kind, EpicQueueRow.Status status,
+            List<String> prerequisites) {
+        var followUpId = "follow-" + planId;
+        return queue.create(position -> EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION).planId(followUpId).ordinal("PLAN-" + followUpId)
+                .position(position).status(status).prerequisites(prerequisites)
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(followUpId + ".java"), List.of()))
+                .specSection("surface-check").doneWhen("the follow-up landed")
+                .followUp(new EpicQueueRow.FollowUp(planId, "FU-1", kind, null))
+                .stagedAt(AT.minusSeconds(60)).updatedAt(AT.minusSeconds(60)).build());
     }
 
     private static PullRequestObservation observed(PullRequestObservation.State state, @Nullable String mergedHead) {
@@ -349,8 +367,8 @@ class EpicReconciliationTest {
         void longReasonIsToldCut() {
             createRow(planId, EpicQueueRow.Status.RUNNING);
             var reason = "r".repeat(MessageEvent.BODY_MAX_LENGTH + 1);
-            var pass = passing(deriving()).endedPlans(Map.of(planId, EpicReconciliation.EndedPlan.builder()
-                    .outcome(PlanOutcome.CANCELLED).reason(reason).channel("cli").build())).build();
+            var pass = endsPass(Map.of(planId, EpicReconciliation.EndedPlan.builder()
+                    .outcome(PlanOutcome.CANCELLED).reason(reason).channel("cli").build()), deriving());
 
             reconciliation.run(pass);
 
@@ -364,7 +382,7 @@ class EpicReconciliationTest {
         @DisplayName("in another line of the inbox reports no end that is told already")
         void toldEndBesideAnUnreadableLine() throws Exception {
             createRow(planId, EpicQueueRow.Status.RUNNING);
-            var pass = passing(deriving()).endedPlans(Map.of(planId, ended(PlanOutcome.CANCELLED))).build();
+            var pass = endsPass(Map.of(planId, ended(PlanOutcome.CANCELLED)), deriving());
             reconciliation.run(pass);
             Files.writeString(inbox.store(), "{\"format_version\":1,\n", StandardCharsets.UTF_8,
                     StandardOpenOption.APPEND);
@@ -403,14 +421,99 @@ class EpicReconciliationTest {
             createRow(planId, EpicQueueRow.Status.RUNNING);
             Files.writeString(inbox.store(), "{\"format_version\":1,\n", StandardCharsets.UTF_8);
 
-            var result = reconciliation.run(passing(deriving())
-                    .endedPlans(Map.of(planId, ended(PlanOutcome.CANCELLED))).build());
+            var result = reconciliation.run(endsPass(Map.of(planId, ended(PlanOutcome.CANCELLED)), deriving()));
 
             assertAll("the end beside an unreadable inbox line",
                     () -> assertEquals(EpicQueueRow.Status.CANCELLED, statusOf(planId), "the row follows the end"),
                     () -> assertEquals(List.of(), result.endsTold(), "no record is appended on a guess"),
                     () -> assertEquals(List.of(planId), result.failures().stream()
                             .map(EpicReconciliation.Failure::planId).toList(), "the untold end is named"));
+        }
+
+        @Test
+        @DisplayName("of an inbox that cannot be read ends no pass: the other rows are settled and its work stays owed")
+        void inboxThatCannotBeReadStopsNoOtherStep() throws Exception {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var landed = "landed-" + planId;
+            createRow(landed, EpicQueueRow.Status.HANDED_BACK);
+            landHandedBack(landed);
+            var unlanded = "unlanded-" + planId;
+            createRow(unlanded, EpicQueueRow.Status.HANDED_BACK);
+            Files.createDirectories(inbox.store());
+
+            var result = reconciliation.run(pass(
+                    Map.of(landed, mergedWithFacts(WorkflowGenerators.commitShas().next()), unlanded,
+                            mergedAtLastPush(null)),
+                    Map.of(planId, ended(PlanOutcome.CANCELLED)), Map.of(), deriving()));
+
+            assertAll("a pass beside an inbox that is a directory",
+                    () -> assertEquals(EpicQueueRow.Status.CANCELLED, statusOf(planId), "the row follows the end"),
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(unlanded), "the other row is settled"),
+                    () -> assertEquals(List.of(unlanded), result.landingsWritten(), "its landing is derived"),
+                    () -> assertEquals(List.of(), result.endsTold(), "no end is named as told"),
+                    () -> assertEquals(List.of(landed), result.mergeFactsOwed(), "the merge facts stay owed"),
+                    () -> assertEquals(List.of(planId, landed), result.failures().stream()
+                            .map(EpicReconciliation.Failure::planId).toList(), "both failed steps are named"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The edge to a prerequisite follow-up that an interrupted staging left out")
+    class FollowUpEdge {
+
+        @Test
+        @DisplayName("is written by the pass onto the row of the started source, once")
+        void isCompletedOnce() {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var followUp = createFollowUp(EpicQueueRow.FollowUp.Kind.PREREQUISITE, EpicQueueRow.Status.STAGED,
+                    List.of());
+
+            var first = reconciliation.run(pass(Map.of()));
+            var second = reconciliation.run(pass(Map.of()));
+
+            assertAll("the source that waits for its follow-up",
+                    () -> assertEquals(List.of(followUp.planId()), queue.read(planId).orElseThrow().prerequisites(),
+                            "the source's row names the follow-up"),
+                    () -> assertEquals(EpicQueueRow.Status.RUNNING, statusOf(planId), "the source keeps running"),
+                    () -> assertEquals(followUp, queue.read(followUp.planId()).orElseThrow(),
+                            "the follow-up's row is unchanged"),
+                    () -> assertEquals(List.of(planId), first.edgesCompleted(), "the pass names the source"),
+                    () -> assertTrue(first.reconciled(), "the pass that wrote it is reconciled"),
+                    () -> assertFalse(second.reconciled(), "the second pass writes nothing"));
+        }
+
+        @Test
+        @DisplayName("is not written where it would close a cycle, and the pass names the follow-up")
+        void closesNoCycle() {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var between = "between-" + planId;
+            queue.replace(createRow(between, EpicQueueRow.Status.STAGED).withStaging(List.of(planId),
+                    new EpicQueueRow.DeclaredSurface(List.of(between + ".java"), List.of()), AT.minusSeconds(60)));
+            var followUp = createFollowUp(EpicQueueRow.FollowUp.Kind.PREREQUISITE, EpicQueueRow.Status.STAGED,
+                    List.of(between));
+
+            var result = reconciliation.run(pass(Map.of()));
+
+            assertAll("a follow-up that relies on its source",
+                    () -> assertEquals(List.of(), queue.read(planId).orElseThrow().prerequisites(),
+                            "the source's row gains no edge"),
+                    () -> assertEquals(List.of(followUp.planId()), result.failures().stream()
+                            .map(EpicReconciliation.Failure::planId).toList(), "the follow-up is named"),
+                    () -> assertFalse(result.reconciled(), "the pass wrote nothing"));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"STAGED,PREREQUISITE,STAGED", "HANDED_BACK,PREREQUISITE,STAGED", "RUNNING,DEFERRED,STAGED",
+                "RUNNING,PREREQUISITE,CANCELLED", "RUNNING,PREREQUISITE,MERGED"})
+        @DisplayName("is not made up for a source that does not run, another kind or a follow-up that is over")
+        void isNotMadeUp(EpicQueueRow.Status sourceStatus, EpicQueueRow.FollowUp.Kind kind,
+                EpicQueueRow.Status followUpStatus) {
+            createRow(planId, sourceStatus);
+            createFollowUp(kind, followUpStatus, List.of());
+
+            reconciliation.run(pass(Map.of(), _ -> Optional.empty()));
+
+            assertEquals(List.of(), queue.read(planId).orElseThrow().prerequisites(), "the source gains no edge");
         }
     }
 
@@ -503,7 +606,7 @@ class EpicReconciliationTest {
         @DisplayName("is one record whether the pass or the follow comes first")
         void passAndFollowTellOnce(boolean passFirst) {
             createRow(planId, EpicQueueRow.Status.RUNNING);
-            var pass = passing(deriving()).endedPlans(Map.of(planId, ended(PlanOutcome.CANCELLED))).build();
+            var pass = endsPass(Map.of(planId, ended(PlanOutcome.CANCELLED)), deriving());
 
             if (passFirst) {
                 reconciliation.run(pass);
@@ -535,8 +638,7 @@ class EpicReconciliationTest {
         @DisplayName("is appended by one pass for an end, and by the next pass not again")
         void missingEndIsToldOnce(PlanOutcome outcome) {
             createRow(planId, EpicQueueRow.Status.RUNNING);
-            var pass = passing(deriving()).endedPlans(Map.of(planId, ended(outcome)))
-                    .build();
+            var pass = endsPass(Map.of(planId, ended(outcome)), deriving());
 
             var first = reconciliation.run(pass);
             var second = reconciliation.run(pass);
@@ -560,8 +662,7 @@ class EpicReconciliationTest {
             createRow(planId, EpicQueueRow.Status.RUNNING);
             var staged = "staged-" + planId;
             createRow(staged, EpicQueueRow.Status.STAGED);
-            var pass = passing(deriving())
-                    .activities(Map.of(planId, activity, staged, activity)).build();
+            var pass = pass(Map.of(), Map.of(), Map.of(planId, activity, staged, activity), deriving());
 
             reconciliation.run(pass);
 
@@ -613,6 +714,21 @@ class EpicReconciliationTest {
             reconciliation.run(pass(Map.of(planId, mergedAtLastPush(null))));
 
             assertEquals(operatorHold, queue.read(dependant).orElseThrow().held(), "the operator's hold is kept");
+        }
+
+        @Test
+        @DisplayName("stays while the row of a prerequisite is a path that cannot be read as a row")
+        void staysBesideARowThatIsNoFile() throws Exception {
+            var dependant = "dependant-" + planId;
+            var held = createDependant(dependant, List.of(planId));
+            Files.createDirectory(ledgerDirectory.resolve(EpicQueueStore.DIRECTORY_NAME)
+                    .resolve(planId + EpicQueueStore.FILE_SUFFIX));
+
+            var result = reconciliation.run(pass(Map.of()));
+
+            assertAll("the hold beside an unreadable prerequisite",
+                    () -> assertEquals(held, queue.read(dependant).orElseThrow(), "the dependant's row is unchanged"),
+                    () -> assertEquals(List.of(), result.holdsLifted(), "no hold is named as lifted"));
         }
     }
 
@@ -801,7 +917,7 @@ class EpicReconciliationTest {
         @DisplayName("stays listed while its facts cannot be derived, and that pass is not reconciled")
         void underivedStaysUnlanded() {
             createRow(planId, EpicQueueRow.Status.MERGED);
-            var pass = passing(_ -> Optional.empty()).build();
+            var pass = pass(Map.of(), _ -> Optional.empty());
 
             var result = reconciliation.run(pass);
 
@@ -831,7 +947,7 @@ class EpicReconciliationTest {
             var foreignPlan = "foreign-" + planId;
             var foreign = new LandingRecord(LandingRecord.FORMAT_VERSION, foreignPlan,
                     CoreGenerators.landingEnvelopes(foreignPlan).next());
-            var pass = passing(_ -> Optional.of(foreign)).build();
+            var pass = pass(Map.of(), _ -> Optional.of(foreign));
 
             var result = reconciliation.run(pass);
 
@@ -887,8 +1003,7 @@ class EpicReconciliationTest {
         @DisplayName("takes the status the outcome table of EpicPlanFollow gives")
         void followsTheOneTable(PlanOutcome outcome) {
             createRow(planId, EpicQueueRow.Status.RUNNING);
-            var pass = passing(_ -> Optional.empty())
-                    .endedPlans(Map.of(planId, ended(outcome))).build();
+            var pass = endsPass(Map.of(planId, ended(outcome)), _ -> Optional.empty());
 
             var result = reconciliation.run(pass);
 
@@ -906,9 +1021,8 @@ class EpicReconciliationTest {
             var merged = createRow(planId, EpicQueueRow.Status.MERGED);
             var handedBack = "handed-" + planId;
             var already = createRow(handedBack, EpicQueueRow.Status.HANDED_BACK);
-            var pass = passing(_ -> Optional.empty())
-                    .endedPlans(Map.of(planId, ended(PlanOutcome.CANCELLED), handedBack,
-                            ended(PlanOutcome.HANDED_BACK))).build();
+            var pass = endsPass(Map.of(planId, ended(PlanOutcome.CANCELLED), handedBack,
+                    ended(PlanOutcome.HANDED_BACK)), _ -> Optional.empty());
 
             var result = reconciliation.run(pass);
 

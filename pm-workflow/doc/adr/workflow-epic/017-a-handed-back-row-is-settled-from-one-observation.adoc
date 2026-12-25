@@ -43,7 +43,7 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
   order of `LockLevel`. The lesson store's lock belongs to a lock transaction of its own, which ends with the
   retirement: the derivations that follow hold the epic's lock alone.
 * *`reconciled` is the pass's own fact.* `Result.reconciled()` holds when the pass wrote the ledger: a queue row,
-  a hold, a landing fact or an inbox record. `EpicNextWork.RunRequest` carries the result of the run's pass, and the outcome is selected after a pending
+  an edge, a hold, a landing fact or an inbox record. `EpicNextWork.RunRequest` carries the result of the run's pass, and the outcome is selected after a pending
   operator request and before every predicate handed in; a run that took a request first keeps the outcome owed for
   the next run of the same process. A pass that only listed `unlanded_shipped` rows it could not
   derive wrote nothing and is not `reconciled`.
@@ -52,12 +52,20 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
 * *One fault does not end the pass.* A lesson is read under the lock before it is retired. One that differs from its
   digest, cannot be read or lies behind a symbolic link stays as it is, is named in the result, and its row is settled:
   the merge is a fact, and the damage of the lesson is the lesson store's to repair. Only a store that cannot be listed,
-  recovered or written keeps the row `handed_back`. An append to the inbox that fails is named with its plan. A
+  recovered or written keeps the row `handed_back`. An append to the inbox that fails is named with its plan, and so is
+  an inbox that cannot be read: the end stays untold, the merge facts stay owed, and the rows, the landings and the holds
+  are written all the same. A
   derivation that fails with one of the exceptions its interface names leaves its row unlanded and named. The
   derivation runs under the epic lock, so it may take only locks whose level stands behind it.
 * *The hold `prerequisite_ended` ends with its reason.* The pass lifts it behind the settlement, under the same lock,
   by the rule `PrerequisiteHolds` states once for the reaction, the follow, the re-cut, the commit of a decomposition
   and the pass.
+* *The pass completes the edge to a prerequisite follow-up.* The staging writes the follow-up's row and then the edge on
+  the row of its source. A process that ends in between leaves a row the admission holds for the overlap with the source
+  that waits for it, and nothing else would call the staging again. The follow-up's `follow_up` member says what the
+  edge has to be, so the pass writes it from the rows alone, for a started source only: a re-cut changes the
+  prerequisites of a row that has not started, and may have taken the edge away. An edge that would close a cycle is
+  named and not written.
 * *The merge of a handed-back plan is an annotation.* Such a plan has its one landing already, with the outcome
   `handed_back`, and a landing is never rewritten. The merge facts become one `annotation` of the plan's landing message.
   The fold allows an annotation on a processed message, so the facts stay owed to a later pass while the message is not

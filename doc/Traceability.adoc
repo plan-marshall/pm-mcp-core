@@ -1886,7 +1886,7 @@ reads its inputs anew on every call, so that the call after a `finalize.settle-c
 worktree at the current `HEAD`, and that blocks nothing; the two triggers are not implemented here):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMap.java[ChangeMap]
 
-Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest] (the recomputation with a changed listing; no class outside `ChangeMap*` but `SelfReviewFacts` names the map)
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest] (the recomputation with a changed listing; no class outside `ChangeMap*` but `SelfReviewFacts`, `CompletionSections` and `PlanCompletionReport` names the map)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-workflow/doc/adr/workflow-finalize/021-the-change-map-is-a-callable-step-with-a-state.adoc[ADR workflow-finalize/021]
 
@@ -1900,7 +1900,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SimplifyStep
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SelfReviewFactsTest.java[SelfReviewFactsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SimplifyShortcutsTest.java[SimplifyShortcutsTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest] (the self-review facts are the one reader of the map outside `ChangeMap*`)
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest] (the self-review facts and the completion report are the readers of the map outside `ChangeMap*`)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_self_review_facts[Finalize Pipeline Developer Guide § The Self-Review Facts],
 link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[§ The Simplify Step]
@@ -2128,7 +2128,8 @@ selects `reconciled`; the reaction on an ended plan with the overlap facts of th
 the return evaluation, the hold `prerequisite_ended` and the predicates `landing_unanalyzed`, `rows_impacted` and
 `message_pending`; an admitted row counted as running within its pass and a failed start giving its slot back; the
 report `epic.recut_applied` at least once, by an evaluation that has a row to write and before its last write.
-A damaged lesson or a failing derivation does not end the pass, the hold is lifted with its reason, the
+A damaged lesson, a failing derivation or an inbox that cannot be read does not end the pass, the edge to a
+`prerequisite` follow-up that an interrupted staging left out is completed, the hold is lifted with its reason, the
 merge of a handed-back plan is annotated once on its landing message, an untold end is told once and a started row takes
 its plan's activity, and the admission exempts a row its running plan depends on. The in-memory guarantees of `EpicNextWork` end with
 the process. Owed to `plan-marshall-mcp`: the observation through `ci.pr-observe`, the derivation of the landing facts,
@@ -2136,6 +2137,7 @@ the landing states, the units `epic.next-work`, `epic.analyze-landing` and `coor
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicReconciliation.java[EpicReconciliation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/PrerequisiteHolds.java[PrerequisiteHolds],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/FollowUpEdges.java[FollowUpEdges],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RecutEvaluation.java[RecutEvaluation],
@@ -2951,7 +2953,7 @@ its derivation from the moved deliverables and the call after the revision's app
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction] (`stageFollowUp`)
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest] (each kind staged as one row, the repeat,
-the overlapping follow-up refused, the edge of a `prerequisite` follow-up and its completion, the detached plan with its orchestrated control)
+the overlapping follow-up refused, the edge of a `prerequisite` follow-up, its completion and the cycle it would close, the detached plan with its orchestrated control)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reaction_on_an_ended_plan[Epic Package Developer Guide § The Reaction on an Ended Plan],
 link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018]
@@ -3235,7 +3237,7 @@ grouped by project, epic and plan with its count, the paged list of every state 
 named and all shown through the journal's one act, the opening of a detail that marks it read, the payloads of the
 `report.sent` and `report.read` events, the representation of a report with the addresses of its project, epic and plan
 and its `detail` link, and a report whose subject the cleanup deleted resolving to its tombstone's date; and the
-completion report of an ended plan — the eight outcomes with the reason the history states, the four port-read sections,
+completion report of an ended plan — the eight outcomes with the reason the history states, the six port-read sections,
 the fix-balance seam, the duration, the pause the metrics `wait` rows sum to, the same report for an archived plan, the
 refusal of an unended plan and the tombstone of a deleted one; the routes, the stream and the representation types stay
 owed to the assembly): link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportService.java[ReportService],
@@ -3248,7 +3250,7 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/R
 (the unread list with its grouping, order and count, the deleted plan and epic subjects, the detail link, the two
 event payloads, each marking and the opening of a detail over the real journal, the pages by cursor),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest]
-(one fixture per outcome, the four ports built and not built, the fix-balance seam, the pause from the wait rows and
+(one fixture per outcome, the ports built and not built, the fix-balance seam, the pause from the wait rows and
 from the sleep span inside a wait, the archived plan, the unended, absent, faulty and unreadable plan, the tombstone)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer

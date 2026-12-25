@@ -661,6 +661,23 @@ class EpicEndedPlanReactionTest {
         }
 
         @Test
+        @DisplayName("of the kind prerequisite that relies on its source by now gets no edge: prerequisite_cycle")
+        void interruptedEdgeClosesNoCycle() {
+            var source = stage(planA, Status.RUNNING, List.of(), FILE_A);
+            var request = staging(FollowUpRecord.Kind.PREREQUISITE, FILE_D).build();
+            reaction().stageFollowUp(request);
+            queue.replace(source);
+            queue.update(request.planId(), row -> row.withStaging(List.of(planA), row.declaredSurface(), AT));
+
+            var repeated = reaction().stageFollowUp(request);
+
+            assertAll("the repeated staging after a re-cut",
+                    () -> assertEquals(new Proposal("prerequisite_cycle", List.of(planA, request.planId()), Set.of()),
+                            repeated, "the refusal names both plans"),
+                    () -> assertEquals(source, committed(planA), "the source's row is unchanged"));
+        }
+
+        @Test
         @DisplayName("whose section an interrupted staging wrote without its row is completed by the repeated call")
         void sectionOfAnInterruptedStagingIsCompleted() {
             stage(planA, Status.RUNNING, List.of(), FILE_A);

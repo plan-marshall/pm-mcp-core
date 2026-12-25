@@ -66,6 +66,8 @@ import de.planmarshall.workflow.finalize.PullRequestObservation;
  * {@code applied}; merged with another head, closed, or no pull request at all makes it {@code abandoned} and leaves
  * the lesson as it is; an open pull request, and an observation that could not be made, leave the row
  * {@code handed_back};</li>
+ * <li>a started row gains the {@code prerequisite} follow-up it waits for where the staging of that follow-up stopped
+ * before the edge ({@link FollowUpEdges}); an edge that would close a cycle is named instead;</li>
  * <li>the hold {@value EpicEndedPlanReaction#PREREQUISITE_ENDED} of a row that relies on no plan that ended without
  * landing any more is lifted;</li>
  * <li>every row in {@code terminal.shipped} without a landing record is listed as {@code unlanded_shipped} and its
@@ -75,8 +77,8 @@ import de.planmarshall.workflow.finalize.PullRequestObservation;
  * pass settles row, landing facts and lesson.
  * <p>
  * Last, the merge of a plan whose one landing says {@code handed_back} is annotated on its landing message. One fault
- * ends none of these steps for the other rows: a damaged lesson, a failing derivation and an unreadable inbox are named
- * in the {@link Result}.
+ * ends none of these steps for the other rows: a damaged lesson, a failing derivation, an inbox with an unreadable line
+ * and one that cannot be read at all are named in the {@link Result}.
  * <p>
  * The pass is resumable per crash window (R14): the lesson is retired before the row is written, and the row is the
  * record that drives the repetition. A crash after the retirement leaves the row {@code handed_back}, and the next
@@ -250,25 +252,30 @@ public final class EpicReconciliation {
      * @param unlandedShipped the shipped rows the pass found without a landing record, in row order; the count is
      *                        always stated, zero included
      * @param rowsWritten     the rows whose status the pass wrote, in the order of the writes
+     * @param edgesCompleted  the started rows the pass gave the {@code prerequisite} follow-up they wait for
      * @param landingsWritten the plans whose landing record the pass appended
      * @param holdsLifted     the rows whose hold {@code prerequisite_ended} the pass lifted
      * @param endsTold        the ended plans whose missing inbox record the pass appended
      * @param mergesAnnotated the plans whose landing message the pass annotated with the facts of the later merge
      * @param mergeFactsOwed  the merged plans whose landing says {@code handed_back} and has no landing message with
-     *                        these facts after the pass; the caller hands in their {@link HandedBack} again
-     * @param lessonsLeft     the lessons of merged plans the pass left as they are
+     *                        these facts after the pass; the caller hands in their {@link HandedBack} again. While
+     *                        the inbox cannot be read, each merged plan whose landing says {@code handed_back}
+     * @param lessonsLeft     the lessons of merged plans the pass left as they are: the one a plan was started from, and
+     *                        one found claimed by it. The claim of a lesson damaged before the pass is not trusted, so
+     *                        that lesson is named only where the plan was started from it
      * @param failures        the steps that failed, each with the plan of its row
      * @since 0.1
      */
     @Builder
-    public record Result(List<String> unlandedShipped, List<String> rowsWritten, List<String> landingsWritten,
-    List<String> holdsLifted, List<String> endsTold, List<String> mergesAnnotated, List<String> mergeFactsOwed,
-    List<LessonLeft> lessonsLeft, List<Failure> failures) {
+    public record Result(List<String> unlandedShipped, List<String> rowsWritten, List<String> edgesCompleted,
+    List<String> landingsWritten, List<String> holdsLifted, List<String> endsTold, List<String> mergesAnnotated,
+    List<String> mergeFactsOwed, List<LessonLeft> lessonsLeft, List<Failure> failures) {
 
         /** Copies the lists; one that is not given is empty. */
         public Result {
             unlandedShipped = copied(unlandedShipped);
             rowsWritten = copied(rowsWritten);
+            edgesCompleted = copied(edgesCompleted);
             landingsWritten = copied(landingsWritten);
             holdsLifted = copied(holdsLifted);
             endsTold = copied(endsTold);
@@ -287,7 +294,7 @@ public final class EpicReconciliation {
          *         the outcome {@code reconciled} of {@code epic.next-work}
          */
         public boolean reconciled() {
-            return Stream.of(rowsWritten, landingsWritten, holdsLifted, endsTold, mergesAnnotated)
+            return Stream.of(rowsWritten, edgesCompleted, landingsWritten, holdsLifted, endsTold, mergesAnnotated)
                     .anyMatch(written -> !written.isEmpty());
         }
 
@@ -303,8 +310,8 @@ public final class EpicReconciliation {
     static final String MERGED_NOTE = "merged after the hand-back:";
 
     private static final String PLAN_ID = "planId";
-    private static final Set<EpicQueueRow.Status> STARTED = Set.of(EpicQueueRow.Status.RUNNING,
-            EpicQueueRow.Status.PAUSING, EpicQueueRow.Status.PAUSED);
+    private static final Set<EpicQueueRow.Status> STARTED = Stream.of(WorkflowStatus.Activity.values())
+            .map(EpicPlanFollow::statusFor).collect(Collectors.toUnmodifiableSet());
 
     private final EpicQueueStore queue;
     private final EpicInbox inbox;
@@ -378,6 +385,7 @@ public final class EpicReconciliation {
             followEndedPlans(pass, written);
             followActivities(pass, written);
             settleHandedBack(pass, written);
+            completeFollowUpEdges(pass.at(), written);
             var lifted = PrerequisiteHolds.lift(queue, pass.at());
             var listing = landings.list();
             var unlanded = unlandedShipped(queue.list().rows(), listing);
@@ -388,7 +396,7 @@ public final class EpicReconciliation {
             }
             annotateMerges(pass, written);
             return Result.builder().unlandedShipped(unlanded).rowsWritten(written.rows)
-                    .landingsWritten(written.landings).holdsLifted(lifted).endsTold(written.endsTold)
+                    .edgesCompleted(written.edgesCompleted).landingsWritten(written.landings).holdsLifted(lifted).endsTold(written.endsTold)
                     .mergesAnnotated(written.mergesAnnotated).mergeFactsOwed(written.mergeFactsOwed)
                     .lessonsLeft(written.lessonsLeft).failures(written.failures).build();
         }
@@ -398,6 +406,7 @@ public final class EpicReconciliation {
     private static final class Written {
 
         private final List<String> rows = new ArrayList<>();
+        private final List<String> edgesCompleted = new ArrayList<>();
         private final List<String> landings = new ArrayList<>();
         private final List<String> endsTold = new ArrayList<>();
         private final List<String> mergesAnnotated = new ArrayList<>();
@@ -432,11 +441,11 @@ public final class EpicReconciliation {
         if (kind.isEmpty()) {
             return;
         }
-        var fold = inbox.fold();
-        if (lastMessage(fold, planId, kind.get()).isPresent()) {
+        var read = inboxFold(List.of(planId), written);
+        if (read.isEmpty() || lastMessage(read.get(), planId, kind.get()).isPresent()) {
             return;
         }
-        if (fold.state() == MessageLog.LogState.UNREADABLE) {
+        if (read.get().state() == MessageLog.LogState.UNREADABLE) {
             written.failures.add(new Failure(planId, "the inbox holds an unreadable line, so the record of the end is "
                     + "neither found nor appended"));
             return;
@@ -448,6 +457,18 @@ public final class EpicReconciliation {
             written.endsTold.add(planId);
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             written.failures.add(new Failure(planId, "the end could not be told: " + e.getMessage()));
+        }
+    }
+
+    /** @return the fold of the inbox; empty, with a failure named for each plan, while the file cannot be read */
+    private Optional<MessageLog.Fold> inboxFold(List<String> planIds, Written written) {
+        try {
+            return Optional.of(inbox.fold());
+        } catch (UncheckedIOException e) {
+            for (var planId : planIds) {
+                written.failures.add(new Failure(planId, "the inbox could not be read: " + e.getMessage()));
+            }
+            return Optional.empty();
         }
     }
 
@@ -483,6 +504,32 @@ public final class EpicReconciliation {
                 settle(row, facts, pass.at(), written);
             }
         }
+    }
+
+    /**
+     * Only a source that has started gains the edge here: the prerequisites of a staged row are a re-cut's to change,
+     * and a re-cut may have taken the edge away.
+     */
+    private void completeFollowUpEdges(Instant at, Written written) {
+        var rows = queue.list().rows();
+        for (var followUp : rows) {
+            if (PrerequisiteHolds.hasNotStarted(followUp)) {
+                rows.stream().filter(source -> STARTED.contains(source.status())
+                        && FollowUpEdges.isMissing(source, followUp)).findFirst()
+                        .ifPresent(source -> completeEdge(source, followUp, rows, at, written));
+            }
+        }
+    }
+
+    private void completeEdge(EpicQueueRow source, EpicQueueRow followUp, List<EpicQueueRow> rows, Instant at,
+            Written written) {
+        if (FollowUpEdges.closesCycle(source, followUp, rows)) {
+            written.failures.add(new Failure(followUp.planId(), "the follow-up relies on %s, which waits for it"
+                    .formatted(source.planId())));
+            return;
+        }
+        queue.update(source.planId(), stored -> FollowUpEdges.withEdge(stored, followUp, at));
+        written.edgesCompleted.add(source.planId());
     }
 
     private void settle(EpicQueueRow row, HandedBack facts, Instant at, Written written) {
@@ -619,7 +666,7 @@ public final class EpicReconciliation {
      * of the merge become an {@code annotation} of the plan's landing message, once. An annotation corrects a processed
      * message, so the facts stay owed while the inbox holds no landing message of the plan, while the epic has not
      * processed it, and while the caller handed in no merge or no pushed head. An unreadable line of the inbox may be the
-     * annotation, so nothing is appended beside one.
+     * annotation, so nothing is appended beside one, and while the inbox cannot be read all of these facts stay owed.
      */
     private void annotateMerges(Pass pass, Written written) {
         var handedBack = landings.list().records().stream()
@@ -631,7 +678,12 @@ public final class EpicReconciliation {
         if (merged.isEmpty()) {
             return;
         }
-        var fold = inbox.fold();
+        var read = inboxFold(merged, written);
+        if (read.isEmpty()) {
+            written.mergeFactsOwed.addAll(merged);
+            return;
+        }
+        var fold = read.get();
         for (var planId : merged) {
             var message = lastMessage(fold, planId, MessageEvent.Kind.LANDING_NOTIFICATION);
             if (message.isPresent() && message.get().events().stream().anyMatch(EpicReconciliation::recordsAMerge)) {

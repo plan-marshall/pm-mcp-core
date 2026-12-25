@@ -53,7 +53,10 @@ Several decisions were open, and three of them are corrections of what the work 
   by the staging check was built and removed in an earlier review, because the admission did not know it; now the edge is
   stored and both read it.
   The section is written before the row and the row before the edge. A row with the same `follow_up.source_plan_id` and
-  `follow_up_id` is answered as staged already, and a missing edge is completed by that call.
+  `follow_up_id` is answered as staged already, and a missing edge is completed by that call, or by the next
+  reconciliation pass when no call comes. A re-cut may have made the staged follow-up rely on its source meanwhile. The
+  edge would then close a cycle, on which every later re-cut of the epic is refused, so the call writes nothing and
+  answers `Proposal` with `prerequisite_cycle`: `Staged` would hide that the edge is missing.
 * *The three predicates read values.* `predicates(landings, inbox)` answers `landing_unanalyzed` (a recorded landing
   without analysis), `rows_impacted` (an analysed landing whose re-cut is not applied) and `message_pending` (an inbox
   message in the state `pending`) from the landing states and the inbox fold the caller supplies.

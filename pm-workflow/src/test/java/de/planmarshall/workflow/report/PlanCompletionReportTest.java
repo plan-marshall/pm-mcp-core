@@ -73,7 +73,7 @@ import de.planmarshall.workflow.report.PlanCompletionReport.Outcome;
 /**
  * The completion report of an ended plan (PM-WF-13, Runtime &amp; Interaction Model § Completion Report): a view built
  * read-only from the plan's archive entry and its records. Each of the eight outcomes yields its report with its
- * reason; the four port-read sections and the fix-balance seam show their content from an EasyMock-filled port and are
+ * reason; the port-read sections and the fix-balance seam show their content from an EasyMock-filled port and are
  * shown as not built while nothing stands behind them; an archived plan yields the same report as when it ended; an
  * unended plan is refused with its state; a deleted plan answers its tombstone; and the pause is the sum the metrics
  * {@code wait} rows state, never a zero.
@@ -141,7 +141,7 @@ class PlanCompletionReportTest {
         }
 
         @Test
-        @DisplayName("shows the four port-read sections from their ports and as not built without one")
+        @DisplayName("shows deliverables, pull request, re-planning and decisions from their ports, not built without one")
         void sectionsFromPortsAndNotBuilt() {
             var planId = identifier("plan");
             writePlan(planId, "completed", "merged", "merged", List.of());

@@ -252,6 +252,22 @@ class EpicQueueStoreTest {
     }
 
     @Test
+    @DisplayName("a directory and a symbolic link under a row's name are listed as unreadable beside the other rows")
+    void listNamesARowPathThatIsNoFile() throws Exception {
+        var readable = create(copyOf(row()).planId("plan-3").build());
+        Files.createDirectory(fileOf("plan-1"));
+        SymbolicLinks.createOrSkip(fileOf("plan-2"), Path.of("missing-target.json"));
+        Files.createDirectory(ledgerDirectory.resolve("queue").resolve("no-row"));
+
+        var listing = store.list();
+
+        assertAll("the listing beside two paths that are no files",
+                () -> assertEquals(List.of(fileOf("plan-1"), fileOf("plan-2")), listing.unreadable(),
+                        "both row paths are named, the other entry is not"),
+                () -> assertEquals(List.of(readable), listing.rows(), "the readable row stays listed"));
+    }
+
+    @Test
     @DisplayName("a second create is refused and leaves the first row byte-identical")
     void secondCreateRefused() throws Exception {
         var template = row();

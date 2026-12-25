@@ -2745,8 +2745,9 @@ A consumer changes a group of members through the row's copy method, as it does 
 `EpicQueueStore` owns the `queue/` directory of the epic's ledger directory and takes the ledger directory, the epic's
 lock key (`LockKey.epic`) and the `LockManager`, as `EpicHeaderStore` does. `read(planId)` takes no lock: an absent row
 is an empty `Optional`, an unreadable one a `StoreRefusal`, an unreadable file an `UncheckedIOException`. `list()` takes
-no lock and returns the readable rows sorted by plan id, the files it could not read and the positions more than one row
-states; a temporary file of a write is not a row. `create(rowAtPosition)` writes only when the row's file is absent and
+no lock and returns the readable rows sorted by plan id, the paths it could not read as a row and the positions more than
+one row states. A directory or a symbolic link under a row's name is such a path, so no caller takes a damaged row for an
+absent one; a temporary file of a write is not a row. `create(rowAtPosition)` writes only when the row's file is absent and
 refuses an existing one with an `IllegalStateException` naming the file; it computes `position` — one past the greatest
 position of the epic's readable rows, `0` for the first row — inside the same epic-lock transaction and writes it
 whatever the built row states, so the caller never states a position. `replace(row)` is the row-local read-modify-write: it refuses an absent row with

@@ -575,8 +575,12 @@ public final class PlanEndActs implements ScopeEnd {
          * @param confirmation     what the end stopped
          * @param archiveDirectory the archived plan directory {@code archive/<plan_id>/}
          * @param lessonsReleased  the number of lesson claims released
-         * @param lessonsLeft      the claimed lessons that differ from their digest or cannot be read, each with its
-         *                         state; they stay as they are
+         * @param lessonsLeft      the lessons found claimed by the plan that differed from their digest or could not be
+         *                         read by the time they were released, each with its state; they stay as they are. A
+         *                         lesson damaged before the end is not among them, because its claim is not trusted, so an
+         *                         empty list does not say that every lesson was released: {@code LessonStore.claims()}
+         *                         lists the unreadable ones and {@code LessonStore.list()} also those that differ from
+         *                         their digest, both without the plan they belong to
          * @since 0.1
          */
         @Builder

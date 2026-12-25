@@ -93,6 +93,9 @@ public final class EpicEndedPlanReaction {
     /** A follow-up whose plan id is no section anchor, or whose anchor a section of the specification already has. */
     public static final String SECTION_IN_USE = "section_in_use";
 
+    /** A staged {@code prerequisite} follow-up that relies on its source by now, so the edge would close a cycle. */
+    public static final String PREREQUISITE_CYCLE = DecompositionChecks.PREREQUISITE_CYCLE;
+
     /** A follow-up whose section holds an unreadable claim section. */
     public static final String CLAIM_SECTION_UNREADABLE = DecompositionChecks.CLAIM_SECTION_UNREADABLE;
 
@@ -444,7 +447,8 @@ public final class EpicEndedPlanReaction {
     }
 
     /**
-     * The follow-up failed a check: it stays the recorded proposal of the re-plan, and nothing was written.
+     * The follow-up failed a check: it stays the recorded proposal of the re-plan, and this call wrote nothing. Under
+     * {@value #PREREQUISITE_CYCLE} an earlier call staged its row, and the row stays without the edge from its source.
      *
      * @param refusal the refusal code
      * @param plans   the plans the refusal names
@@ -468,7 +472,9 @@ public final class EpicEndedPlanReaction {
      * continued plan waits for, is ordered the other way round: it carries none, and the live row of the continued plan
      * gains it as one, under the same lock, so the staging check admits both on one surface. The section is written
      * before the row and the row before that edge. A repeated call for a follow-up that is staged answers its row and
-     * completes the edge where an earlier call stopped before it; else it writes nothing.
+     * completes the edge where an earlier call stopped before it; else it writes nothing. Where a re-cut made the staged
+     * follow-up rely on its source in between, the edge would close a cycle: it is not written, and the call answers a
+     * {@link Proposal} with {@value #PREREQUISITE_CYCLE}.
      *
      * @param request the follow-up and what the row needs
      * @return the staged row, the proposal the follow-up stays, or {@link NotOrchestrated}
@@ -484,8 +490,7 @@ public final class EpicEndedPlanReaction {
             var rows = queue.list().rows();
             for (var row : rows) {
                 if (isRowOf(row, request)) {
-                    orderBeforeSource(row, request);
-                    return new Staged(row, true);
+                    return stagedBefore(row, request, rows);
                 }
             }
             var refusal = precheck(request, rows).or(() -> sectionRefusal(request));
@@ -493,7 +498,7 @@ public final class EpicEndedPlanReaction {
                 return refusal.get();
             }
             var candidate = candidate(request, rows);
-            var ordered = rows.stream().map(row -> withEdge(row, candidate, request)).toList();
+            var ordered = rows.stream().map(row -> FollowUpEdges.withEdge(row, candidate, request.at())).toList();
             return switch (EpicStagingCheck.check(candidate, EpicPopulation.of(epicId, ordered), request.view())) {
                 case EpicStagingCheck.Outcome.Refused(String code, List<String> plans, Set<String> paths) ->
                     new Proposal(code, plans, paths);
@@ -507,22 +512,20 @@ public final class EpicEndedPlanReaction {
         }
     }
 
-    /** Writes the edge that lets the continued plan's row wait for its {@code prerequisite} follow-up. */
-    private void orderBeforeSource(EpicQueueRow followUp, FollowUpStaging request) {
-        queue.update(request.sourcePlanId(), source -> withEdge(source, followUp, request));
+    /** Answers the row an earlier call staged, with the edge that call may have left out. */
+    private FollowUpOutcome stagedBefore(EpicQueueRow followUp, FollowUpStaging request, List<EpicQueueRow> rows) {
+        var closesCycle = rows.stream().anyMatch(source -> FollowUpEdges.isMissing(source, followUp)
+                && FollowUpEdges.closesCycle(source, followUp, rows));
+        if (closesCycle) {
+            return new Proposal(PREREQUISITE_CYCLE, List.of(request.sourcePlanId(), followUp.planId()), Set.of());
+        }
+        orderBeforeSource(followUp, request);
+        return new Staged(followUp, true);
     }
 
-    /** The row with the follow-up as a prerequisite, for the live row a {@code prerequisite} follow-up continues. */
-    private static EpicQueueRow withEdge(EpicQueueRow row, EpicQueueRow followUp, FollowUpStaging request) {
-        if (request.followUp().kind() != FollowUpRecord.Kind.PREREQUISITE
-                || !row.planId().equals(request.sourcePlanId())
-                || row.status().partition() != EpicQueueRow.Partition.LIVE
-                || row.prerequisites().contains(followUp.planId())) {
-            return row;
-        }
-        var prerequisites = new ArrayList<>(row.prerequisites());
-        prerequisites.add(followUp.planId());
-        return row.withStaging(prerequisites, row.declaredSurface(), request.at());
+    /** Writes the edge that lets the continued plan's row wait for its {@code prerequisite} follow-up. */
+    private void orderBeforeSource(EpicQueueRow followUp, FollowUpStaging request) {
+        queue.update(request.sourcePlanId(), source -> FollowUpEdges.withEdge(source, followUp, request.at()));
     }
 
     private static boolean isRowOf(EpicQueueRow row, FollowUpStaging request) {

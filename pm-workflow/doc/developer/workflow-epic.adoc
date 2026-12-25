@@ -298,6 +298,11 @@ these things in this order:
 |`handed_back`
 |unchanged
 |===
+. A row that is `running`, `pausing` or `paused` gains the `prerequisite` follow-up it waits for where the staging of
+  that follow-up stopped before the edge (`FollowUpEdges`, `Result.edgesCompleted`): without the edge the admission
+  would hold the follow-up for the overlap with the very plan that waits for it. An edge that would close a cycle is not written; the
+  follow-up is named in `Result.failures`. A source that has not started is left alone, because its prerequisites are a
+  re-cut's to change.
 . The hold `prerequisite_ended` of every row that relies on no plan that ended without landing any more is lifted
   (`PrerequisiteHolds`, `Result.holdsLifted`).
 . Every row in `terminal.shipped` without a landing record is listed as `unlanded_shipped` (`Result.unlandedShipped`,
@@ -309,13 +314,16 @@ these things in this order:
   again, although its row is `merged`.
 
 One fault does not end the pass. A lesson that differs from its digest, cannot be read or lies behind a symbolic link
-stays as it is and is named in `Result.lessonsLeft`, and the row is settled. Where the lesson store itself cannot be
+stays as it is and is named in `Result.lessonsLeft`, and the row is settled. That holds for the lesson the plan was
+started from and for one found claimed by the plan; the claim of a lesson damaged before the pass is
+not trusted, so `LessonStore.list()` alone names its state. Where the lesson store itself cannot be
 listed, recovered or written, the row stays `handed_back`. A derivation that throws `StoreRefusal`, `UncheckedIOException`, `IllegalStateException` or
-`IllegalArgumentException` leaves its row unlanded. Both are named in `Result.failures`. `LandingFacts.derive` runs under
+`IllegalArgumentException` leaves its row unlanded. An inbox that cannot be read at all leaves the end untold and the
+facts of every merge behind a `handed_back` landing owed, and the other steps run. All of these are named in `Result.failures`. `LandingFacts.derive` runs under
 the epic lock alone (the lesson store's lock is given back with the retirement) and may take only locks whose level
 stands behind `EPIC`, so never the lock of a plan or the workspace.
 
-`Result.reconciled()` holds when the pass wrote a row, a hold, a landing record or an inbox record. The static `unlandedShipped(rows, listing)`
+`Result.reconciled()` holds when the pass wrote a row, an edge, a hold, a landing record or an inbox record. The static `unlandedShipped(rows, listing)`
 gives the same list to every representation of the epic; a shipped row is never read as landed without its record.
 While the landing store holds an unreadable line the pass lists the unlanded rows and derives none. A record the
 derivation answers for another plan is not appended, and its row stays unlanded.
@@ -360,7 +368,9 @@ answers without a write for a plan whose epic linkage is not `orchestrated`.
   the continued plan as prerequisite. A `prerequisite` follow-up carries none, and the live row of the continued plan gains
   it as a prerequisite under the same lock, so the staging check admits both on one surface and the admission does not
   hold it for the overlap with its own running source. A call repeated after a stop between the two writes completes
-  the edge. A section under the follow-up's anchor with the follow-up's own
+  the edge, and without a repeated call the next reconciliation pass does (`FollowUpEdges` holds the one rule). Where a
+  re-cut made the staged follow-up rely on its source in between, the repeated call writes no edge and answers
+  `Proposal` with `prerequisite_cycle` and both plans. A section under the follow-up's anchor with the follow-up's own
   text is the one an interrupted staging left without its row, and the repeated call completes it; any other section
   there is `section_in_use`. The follow-up record has
   no declared surface, so the caller hands one in. A
