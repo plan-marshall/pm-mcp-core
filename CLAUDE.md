@@ -187,6 +187,11 @@ them with a fixture project below `src/guard-controls`:
   `GeneratedBuilderContractTest` of `pm-core`, `pm-workflow` and `pm-runtime` checks every such record: one whose
   constructor refuses the generated placeholders needs its entry in that module's
   `src/test/resources/generated-builder-refusal-exceptions.txt` or `generated-builder-null-placeholders.txt`.
+- A schema file is pinned by its SHA-256 in the `ConfigFileKindPinTest` of its module (`pm-core`, `pm-workflow`,
+  `pm-runtime`): a change to a schema changes its pin, and a shape change under the same version names its ADR there.
+- No method, a private one included, names in its signature a builder type Lombok generates in the same module: Javadoc
+  reads that module's sources, where the type does not exist, and the Javadoc check of `verify -Ppre-commit` fails. Pass
+  and return the built values. A builder type of another module is read from its compiled classes and passes.
 - The audit table of ADR `doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc` cites each kept
   generic `catch` by file and line, and `CatchAuditAdrTest` of `pm-runtime` fails when a cited line moves. Add new
   code to a file the table names below its cited lines, or re-derive the rows.
@@ -242,8 +247,13 @@ a package when it is done are stated only in
 ## Git Workflow
 
 The way from a branch to `main` is in Project Setup (_From a Branch to `main`_). The hard rules: `main` is protected by
-rulesets and merges go through the merge queue, so nothing is pushed to `main`; commits end with
-`Co-Authored-By: plan-marshall <noreply@cuioss.de>`.
+rulesets and merges go through the merge queue, so nothing is pushed to `main`.
+
+Commit trailer: `Co-Authored-By: plan-marshall <noreply@cuioss.de>` ends a commit, and the body of a pull request,
+unless the instructions of the session forbid attribution lines (as in a Claude Code session whose operator has
+switched attribution off in the settings). Then no commit and no pull request body carries one, also where Project
+Setup, a skill or the `commit_trailer` a script returns asks for it. A branch follows one of the two from its first
+commit on; commits already pushed are not rewritten for it.
 
 Who merges: the merge of a plan's pull request is part of the process, so the plan lifecycle (`plan-marshall`), the
 runbook lane (`runbook-lane`) and a `/land-spec` run (`.claude/skills/land-spec/SKILL.md`, which the user starts with

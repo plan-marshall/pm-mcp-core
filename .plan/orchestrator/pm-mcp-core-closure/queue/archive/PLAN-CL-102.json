@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-102",
+  "slug": "transcribe-real-program-and-withheld-files",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-102-transcribe-real-program-and-withheld-files",
+  "pr": "1229,1231",
+  "landing": "landings/PLAN-CL-102.md",
+  "seq": 102
+}

@@ -86,7 +86,9 @@ although every step succeeded, and the command after it is then not run: read th
    stop and tell the user.
 3. `plan-marshall:runbook-lane:runbook_lane resolve --spec <spec>`. Take every value from it: plan id, worktree, body
    slot, progress file, landing file, reviewers and trigger comments, commit trailer, inbox commands, Sonar project key
-   and wait budget. Its build timeout is not passed on (_Builds_). Stop if it does not report `sonar: configured`.
+   and wait budget. Its build timeout is not passed on (_Builds_). Whether its commit trailer is used is decided before
+   the first commit, by `CLAUDE.md`, _Git Workflow_: not when the session forbids attribution lines.
+   Stop if it does not report `sonar: configured`.
    `spec_differ: true` says that the copy you were given and the one `spec_source` names differ: compare them, and
    name in the landing a difference that is more than wording.
 4. The main checkout must be clean. `git fetch origin main`, then
@@ -128,8 +130,9 @@ although every step succeeded, and the command after it is then not run: read th
   their tests pass without a match. `-Dtest` applies to every module of the reactor: name the classes of this module by
   its package (`<package as path>/**/*Test`), not by a bare class name a module below may match too. The flag also lets
   the module itself pass without a match: read the test count at the end of the log, and a run that ran no test of the
-  module tested nothing. The command is not measured, so the default bound of 300 s ends it as `timeout`. In-process,
-  the Bash timeout of 600000 ends it first: give it `--timeout 540` there.
+  module tested nothing. When a green log shows no count, read it in `<module>/target/surefire-reports/`.
+  The command is not measured, so the default bound of 300 s ends it as `timeout`. In-process, the Bash
+  timeout of 600000 ends it first: give it `--timeout 540` there.
   Before a commit, name the module's whole base package (`de/planmarshall/workflow/**/*Test`: 6600 tests in under a
   minute), not only the package you work on: the scan tests that check assertion messages, builders and test doubles
   lie in another package, and tests that were green in their own package failed there, which cost three more runs.
@@ -154,6 +157,11 @@ although every step succeeded, and the command after it is then not run: read th
   tool, and bring the body up to date after every push.
 - A defect you fix, your own find or a reviewer's, is searched for in the rest of the spec's modules. Fix every place
   with the same pattern in the same pull request; leave one as residue only when it would break the file limit.
+- A fix for a review finding is held against the sentences of the spec and the specification that govern the lines it
+  changes, before it is committed, with a test for the case they name. When it changes behaviour, search the Javadoc, the
+  ADRs, the developer documentation and the specification for the old rule and correct every place in the same commit.
+  One fix broke a rule of the spec, and another left the old order in a Javadoc comment and an ADR: each cost a further
+  push with all gates.
 - A result shape the spec fixes is closed: when a reviewer asks for a member it does not have, do not add it. Answer
   the finding with that reason and name it in the landing's Residue; the shape changes in the specification first.
 - Keep the progress file current: decisions, evidence, what is done. After a restart or a compaction, read it.
@@ -167,6 +175,13 @@ although every step succeeded, and the command after it is then not run: read th
   below `worktrees/plan-marshall-documentation/`, check those against `origin/main` of that repository
   (`git show origin/main:<path>`), and fix what remains and is yours. `validate` reports missing header attributes for
   the existing guides too: follow the form of a neighbouring document, and cut the output of both, which is long.
+- The link check of the documentation, `trace.py` of its skill `doc-review`, reads the repositories as siblings, which
+  worktrees are not. Build that layout in a temporary directory: one entry per repository under its own name, a symlink
+  to the worktree for each one you change, and for the others (`plan-marshall-documentation`, `pm-mcp-core`,
+  `pm-mcp-clients`, `pm-mcp-verification`, `plan-marshall-mcp`) an unpacked `git archive origin/main`, because a local
+  checkout can be behind. Then run, in its `plan-marshall-documentation`,
+  `python3 .claude/skills/doc-review/scripts/trace.py <layout>/plan-marshall-documentation/doc <layout>/pm-mcp-core`.
+  Compare `BROKEN LINKS` with a run on `origin/main` of all of them: `main` can hold broken links of its own.
 
 ## Gates
 
@@ -195,15 +210,22 @@ although every step succeeded, and the command after it is then not run: read th
    (`ci checks wait --timeout 540`; an answer of `deadline_exceeded` with `last_status: pending` is no failure, the
    checks take longer than one wait: call it again). A check that failed for a reason outside the change, as a download
    from Maven Central did on an HTTP 429, is run again once (`ci checks rerun --run-id <id>`) and named in the landing;
-   a second failure has a cause to find. A required reviewer may start on its own when the pull request opens: post its
-   trigger comment (`ci pr reply`) only when neither `ci pr reviews` nor its status comment shows a review by the time
+   a second failure has a cause to find. Before that one rerun, ask the failing service itself whether it answers again
+   (`curl -s -o /dev/null -w '%{http_code}' <the URL from the log>`): during an outage of the JDK provider (HTTP 403 in
+   `setup-java`) the rerun was spent for nothing. An outage that lasts is reported to the user, who decides on the
+   matrix. No checks at all on a new head mean a conflict with `main`, on which the workflows do not start: read
+   `mergeable` of the pull request and merge `main` (6.) instead of waiting.
+   A required reviewer may start on its own when the pull request opens: post its trigger comment
+   (`ci pr reply`) only when neither `ci pr reviews` nor its status comment shows a review by the time
    the checks are done and the fixes of the first Sonar read (below) are pushed. A trigger on top of a review that had
    already started was answered with the rate limit. Make the first Sonar read of gate 5 as soon as the checks are done
    and fix what it lists before you trigger a reviewer: the first analysis has listed findings on a head whose local
    builds were clean, and a review of a head that then changes is spent. When the reviewer did start on its own, fix its
    findings and those of the Sonar read in one push.
 4. Reviews: read `ci pr comments` and `ci pr reviews` after every push. Fix or answer, then resolve, every comment
-   (`ci pr thread-reply` before `ci pr resolve-thread`). **Read every review body yourself**: `review-gate` counts
+   (`ci pr thread-reply` before `ci pr resolve-thread`). Post replies one at a time, each call after the answer of the
+   one before: replies sent in parallel ended in pending reviews nobody else sees, and one was lost. Afterwards check
+   that `ci pr reviews` lists none of yours as `PENDING`. **Read every review body yourself**: `review-gate` counts
    inline threads and some findings, not every kind; it has reported 0 for review bodies that held findings. A body is
    the entry of the kind `review_body` in `ci pr comments`; `ci pr reviews` lists reviewer, state and time only. Answer
    each body finding in a comment on the pull request (`ci pr reply`). Take the landing's `review_body_findings_total`
