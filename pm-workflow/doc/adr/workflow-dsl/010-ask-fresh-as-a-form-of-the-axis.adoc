@@ -49,5 +49,5 @@ parser follow it. The `ask()` accessor must not grow a third meaning: a rule tha
 
 == Source
 
-Pull request of the work package `doc/plans/question-continuation.adoc`; Workflow DSL § Task States; Model Work
+Pull request of the work package `question-continuation`; Workflow DSL § Task States; Model Work
 § Continuing after a Question.

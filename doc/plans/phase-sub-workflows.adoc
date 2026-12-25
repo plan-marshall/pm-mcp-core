@@ -4,18 +4,18 @@
 link:README.adoc[Work packages of `pm-mcp-core`] » `phase-sub-workflows`
 
 [horizontal]
-Roadmap item:: the remainder of the loader of project-owned units: the plan unit composed of its seven phase sub-workflows (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap]); link:../../../plan-marshall-documentation/doc/use-cases/03-plans.adoc#UC-PLN-1[UC-PLN-1]
-Where:: pm-workflow (units, composition, engine, static verifier, diagram); pm-core (the plan's history, the intent and outline records)
+Roadmap item:: the plan unit composed of its seven phase sub-workflows (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap]); link:../../../plan-marshall-documentation/doc/use-cases/03-plans.adoc#UC-PLN-1[UC-PLN-1]
+Where:: pm-workflow (the states of Phase 5); pm-core (the persisted remediation cause of the status store)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
 
-The specification sections named are the single statement of what each task builds. Each task names the milestone it serves; a package that depends on this one names the task it needs.
+The specification sections named are the single statement of what each task builds.
 
-. *The plan's history* and the node states derived from it (Milestone 7): link:../specification/store-schemas/02-workflow-state-store.adoc#plan-history[Store Schemas § The Plan's History], link:../specification/store-schemas/02-workflow-state-store.adoc#phase-start[§ The Start of the Current Phase].
-. *The builder check* (Milestone 8): link:../specification/phase-workflows/01-planning-phases-1-2.adoc#builder-check[Phase Workflows § Builder Check].
+. *The remediation of a red build in Phase 5*: the cause `sweep` on entry, the router of the persisted cause, and the allocation of fresh remediation tasks and a fresh envelope in one transaction, no completed task changed: link:../specification/state-catalogue/03-plan-phases-4-5-land.adoc#state-execute.remediate-build[State Catalogue § `execute.remediate-build`], link:../specification/state-catalogue/03-plan-phases-4-5-land.adoc#state-execute.route-build-cause[§ `execute.route-build-cause`], link:../specification/state-catalogue/03-plan-phases-4-5-land.adoc#state-execute.allocate-remediation[§ `execute.allocate-remediation`].
+. *The commit of a remediation in Phase 5* and the router behind it, which reads persisted facts and never the lane: link:../specification/state-catalogue/03-plan-phases-4-5-land.adoc#state-execute.remediation-commit[State Catalogue § `execute.remediation-commit`], link:../specification/state-catalogue/03-plan-phases-4-5-land.adoc#state-execute.route-commit-cause[§ `execute.route-commit-cause`].
 
-Left out: the instance versions, which the code already has; the Q-Gate and execute parts the phases own and the second `derive-verification` call, built by `PLAN-CL-44`; the finalize pipeline (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the drill-down in the clients; the removal of the worker-declared consultation references from the code, which is work of no package.
+Left out: the finalize pipeline (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the remediation units these states call (link:remediation-units.adoc[`remediation-units`]); the unit text and the routes of the states (link:owed-outside.adoc[`owed-outside`]); the drill-down in the clients.
 
 == Trace
 
@@ -29,4 +29,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: the items of link:../implementation-watch/phase-workflows.adoc[Phase Workflows] anchored to the sections the tasks name.
-* Tests: the static verifier and the fuzzer over the default units; one test per lane with its called and pruned phases; a sub-workflow reporting its phase; call paths at and beyond the depth limit, statically and at run time; a loop-back recorded twice in the history; node states from the history after a runtime restart; round-trips of the intent and outline records through each submission; an epic-started plan's seeded claims; the simplify step on a fixture plan; seven phases with `sanity-check` between `execute` and `finalize` for a local-only plan too, and each store that admits a phase with the new value; a `Phase` value the code does not know refused; the deep lane entering at `refine.analyze` and the light lane at `outline.light` then `outline.light-gate`; an outline record without `scope_estimate` or `added_dependencies`, the `change_type` derived at acceptance, and the read-only-versus-mutating refusal kept.
+* Tests: each remediation cause routed to its state; a remediation allocated as fresh task files and a fresh envelope in one transaction, with the completed tasks unchanged; the remediation commit routed by its persisted cause in both lanes.

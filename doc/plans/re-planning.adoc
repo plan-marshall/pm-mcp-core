@@ -5,18 +5,18 @@ link:README.adoc[Work packages of `pm-mcp-core`] » `re-planning`
 
 [horizontal]
 Roadmap item:: _Implement dynamic re-planning in Phase 5 with the project-owned unit `replan.pmwf`, its triggers and conservative fallback, follow-up plans without an epic, and the loop-back to Phase 3_, _Refuse a prerequisite wait on a plan that waits, directly or through its own prerequisites, on the waiting plan_, and _Implement the finalize triggers of dynamic re-planning on the unit of Milestone 9_ (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
-Where:: pm-workflow package `workflow.engine` (`ReplanApply.apply`, the apply of a revision, and `RevisionGuards`); pm-core package `core.store` (the re-planning record of the status store, its `chat` origin)
+Where:: pm-workflow package `workflow.engine` (`ReplanApply`, `RevisionGuards`, `ReplanTriggers`); pm-core package `core.store` (`gaps[]` of the status store, the answered infeasible tasks)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
 
-The specification section named is the single statement of what the task builds.
+The specification sections named are the single statement of what each task builds.
 
-. *The apply path of a revision from a chat*: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-chat[Phase Workflows § Revision from a Chat].
+. *An answer for every infeasible task*, one that did something, and no task asked twice: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-actions[Phase Workflows § Actions & Guards], link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-apply[§ Apply, Re-Entry & Instance Version].
 
 The default copy of `replan.pmwf` and its drift test are `plan-marshall-mcp` / `default-units-and-drift-tests`; this package tests against a fixture copy.
 
-Left out: the chat and its read-back (link:chat.adoc[`chat`], link:chat-plan-revision.adoc[`chat-plan-revision`]); the phase sub-workflows whose checkpoints raise the triggers (link:phase-sub-workflows.adoc[`phase-sub-workflows`]); the finalize re-entry and merge path (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the wiring of the re-planning ports and the calls at the checkpoints, registered in link:owed-outside.adoc[`owed-outside`].
+Left out: the chat and its read-back (link:chat.adoc[`chat`], link:chat-plan-revision.adoc[`chat-plan-revision`]); the phase sub-workflows whose checkpoints raise the triggers (`phase-sub-workflows`); the wiring of the re-planning ports and the calls at the checkpoints (link:owed-outside.adoc[`owed-outside`]).
 
 == Trace
 
@@ -28,4 +28,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Tests: a chat revision applied at its task boundary through the guards of a first plan, with its instance version and its record of `decided_by: operator` against the schema.
+* Tests: a revision that leaves an infeasible task unanswered refused with the task named; a task derived for an answered infeasible task, and the answered task not offered to a second re-planning.

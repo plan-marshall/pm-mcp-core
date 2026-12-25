@@ -359,7 +359,7 @@ whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021
 `cancelRun` reads `GET .../actions/runs?head_sha={sha}` and cancels each run of that head still in progress or queued
 (`POST .../actions/runs/{id}/cancel`); a finished run is reported as finished and a run of another head is filtered out.
 The permission sets are `GitHubOperation.PULL_REQUEST_CLOSE` and `GitHubOperation.RUNS_CANCEL`; the latter needs
-`actions: write`, the one member the specification's App permission list lacks, reported to the operator.
+`actions: write`.
 
 === The Granted Reads Beyond the Project
 

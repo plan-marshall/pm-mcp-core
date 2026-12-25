@@ -66,7 +66,7 @@ the local-API address of the first new finding while the count is above zero, an
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-review.adoc[`epic-review`], PLAN-CL-11 deliverable 1
+* Work package `epic-review`, PLAN-CL-11 deliverable 1
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#findings-watches[Model Work § An Epic's Findings and Watches]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
 * `pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java`,

@@ -53,7 +53,7 @@ the grammar stated in the specification first; more than six deliverables is `se
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-decomposition.adoc[`epic-decomposition`], PLAN-CL-10 deliverables 1 and 2
+* Work package `epic-decomposition`, PLAN-CL-10 deliverables 1 and 2
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-decomposition-draft[Store Schemas § Decomposition Draft]
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-intent[Model Work § Epic Intent]
 * `pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java`, `EpicIntentCodec.java`,

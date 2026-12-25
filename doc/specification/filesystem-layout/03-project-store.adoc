@@ -110,7 +110,9 @@ The per-project machine store `<PM_MCP_BASE>/projects/<project_id>/` is the one 
 │       └── grants.jsonl                 # Grants given once, for this start
 │
 ├── queue/                               # Task queue of the project (all scopes, all roles)
-│   └── <queue_task_id>.json             # Queue task record: role, entity, state, lease, attempts, consultations
+│   ├── <queue_task_id>.json             # Queue task record: role, entity, state, lease, attempts, consultations
+│   ├── <queue_task_id>.answer.json      # Answer delivered to the task
+│   └── fences.json                      # Generations the supervisor fenced, with the instant of each
 │
 ├── profiles/                            # Project profile set: verified harness profiles of this project (mode 0700)
 │   ├── <harness_id>.json                # Harness profile; replaces the machine or shipped profile as a whole for this project
