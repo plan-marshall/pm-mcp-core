@@ -92,7 +92,7 @@ class DeliverableLabellerTest {
                             "The changed page shows svelte and its child"),
                     () -> assertEquals(Set.of("ui"), page.on(KitAxis.CONCERN), "Svelte implies the concern ui"),
                     () -> assertEquals(List.of(new LabelSource.Detected("web", dependency("svelte")),
-                            new LabelSource.ChangedFile(PAGE)), sources(page, KitAxis.TECHNOLOGY, "svelte"),
+                                    new LabelSource.ChangedFile(PAGE)), sources(page, KitAxis.TECHNOLOGY, "svelte"),
                             "Svelte names its evidence and the file"),
                     () -> assertEquals(Set.of("javascript"), script.on(KitAxis.ECOSYSTEM),
                             "The script stays one of javascript"),
@@ -390,7 +390,7 @@ class DeliverableLabellerTest {
             var labels = labeller().label(scope(SERVICE, POM, "service/" + word() + ".java"), additions);
 
             assertEquals(List.of(new KitFinding.IntroductionWithoutFile("D1", "lombok"),
-                    new KitFinding.IntroductionWithoutFile("D1", "oci")), labels.findings(),
+                            new KitFinding.IntroductionWithoutFile("D1", "oci")), labels.findings(),
                     "Two technologies give two ordered findings");
         }
 

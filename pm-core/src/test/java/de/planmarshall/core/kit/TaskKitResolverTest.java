@@ -261,7 +261,7 @@ class TaskKitResolverTest {
             var kit = kit(exampleItems(), labels(wrong, "viewer/Viewer.java"), TaskActivity.MODULE_TESTING);
 
             assertEquals(List.of(new SourcedLabel(KitAxis.TECHNOLOGY, "junit",
-                    new LabelSource.Detected("viewer", dependency(coordinate)))),
+                            new LabelSource.Detected("viewer", dependency(coordinate)))),
                     on(explained(kit, "junit-standards"), KitAxis.TECHNOLOGY).trace(),
                     "The match leads to the coordinate that caused it");
         }
@@ -284,7 +284,7 @@ class TaskKitResolverTest {
                             on(explained(kit, "svelte-standards"), KitAxis.TECHNOLOGY).trace(),
                             "The parent leads to its child"),
                     () -> assertEquals(List.of(new SourcedLabel(KitAxis.CONCERN, "ui",
-                            new LabelSource.ImpliedBy("svelte")), parent, added),
+                                    new LabelSource.ImpliedBy("svelte")), parent, added),
                             on(explained(kit, "accessibility"), KitAxis.CONCERN).trace(),
                             "The concern leads to the technology"));
         }
@@ -305,8 +305,8 @@ class TaskKitResolverTest {
                     .resolve(new KitTask(TASK_ID, labels, TaskActivity.IMPLEMENTATION));
 
             assertEquals(List.of(new LabelSource.ImpliedBy("svelte"), new LabelSource.ChangedFile(page),
-                    new LabelSource.ParentOf("sveltekit"), new LabelSource.ParentOf(child),
-                    new LabelSource.Detected("web", evidence)),
+                            new LabelSource.ParentOf("sveltekit"), new LabelSource.ParentOf(child),
+                            new LabelSource.Detected("web", evidence)),
                     on(explained(kit, "accessibility"), KitAxis.CONCERN).trace().stream().map(SourcedLabel::source)
                             .toList(),
                     "The trace ends at the evidence of the module");
@@ -319,14 +319,14 @@ class TaskKitResolverTest {
 
             assertAll("the explanation of three layers",
                     () -> assertEquals(List.of(
-                            new LabelMatch(KitAxis.ECOSYSTEM, "general", List.of(new SourcedLabel(KitAxis.ECOSYSTEM,
-                                    "general", new LabelSource.EveryTask()))),
-                            new LabelMatch(KitAxis.ACTIVITY, "module-testing", List.of(new SourcedLabel(
-                                    KitAxis.ACTIVITY, "module-testing",
-                                    new LabelSource.TaskWork(TaskActivity.MODULE_TESTING))))),
+                                    new LabelMatch(KitAxis.ECOSYSTEM, "general", List.of(new SourcedLabel(KitAxis.ECOSYSTEM,
+                                            "general", new LabelSource.EveryTask()))),
+                                    new LabelMatch(KitAxis.ACTIVITY, "module-testing", List.of(new SourcedLabel(
+                                            KitAxis.ACTIVITY, "module-testing",
+                                            new LabelSource.TaskWork(TaskActivity.MODULE_TESTING))))),
                             explained(kit, "testing-practices"), "General passes and the activity matches"),
                     () -> assertEquals(List.of(new LabelMatch(KitAxis.ECOSYSTEM, "java", List.of(new SourcedLabel(
-                            KitAxis.ECOSYSTEM, "java", new LabelSource.ModuleRecord("service"))))),
+                                    KitAxis.ECOSYSTEM, "java", new LabelSource.ModuleRecord("service"))))),
                             explained(kit, "java-core"), "An ecosystem item names its one axis"),
                     () -> assertEquals(List.of(KitAxis.ECOSYSTEM, KitAxis.TECHNOLOGY, KitAxis.ACTIVITY),
                             explained(kit, "junit-standards").stream().map(LabelMatch::axis).toList(),

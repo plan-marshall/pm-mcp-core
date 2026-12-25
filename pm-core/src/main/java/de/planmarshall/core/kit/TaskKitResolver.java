@@ -179,7 +179,7 @@ public record TaskKitResolver(KitVocabulary vocabulary, BoundSet bound) {
         var matches = new ArrayList<LabelMatch>();
         item.ecosystemLabel().ifPresent(ecosystem -> matches.add(KitVocabulary.GENERAL.equals(ecosystem)
                 ? new LabelMatch(KitAxis.ECOSYSTEM, ecosystem,
-                        List.of(new SourcedLabel(KitAxis.ECOSYSTEM, ecosystem, new LabelSource.EveryTask())))
+                List.of(new SourcedLabel(KitAxis.ECOSYSTEM, ecosystem, new LabelSource.EveryTask())))
                 : new LabelMatch(KitAxis.ECOSYSTEM, ecosystem, trace(KitAxis.ECOSYSTEM, ecosystem, sources))));
         matches.addAll(shared(KitAxis.TECHNOLOGY, item.technologies(), closed.technologies(), sources));
         matches.addAll(shared(KitAxis.CONCERN, item.concerns(), closed.concerns(), sources));
@@ -205,7 +205,7 @@ public record TaskKitResolver(KitVocabulary vocabulary, BoundSet bound) {
                     case LabelSource.ParentOf(var technology) ->
                         pending.addAll(of(KitAxis.TECHNOLOGY, technology, sources));
                     case LabelSource.ModuleRecord _, LabelSource.Detected _, LabelSource.ChangedFile _,
-                            LabelSource.AddedByOutline _, LabelSource.TaskWork _, LabelSource.EveryTask _ -> {
+                        LabelSource.AddedByOutline _, LabelSource.TaskWork _, LabelSource.EveryTask _ -> {
                         // a source of its own, which leads to no other label
                     }
                 }

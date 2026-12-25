@@ -120,14 +120,14 @@ class KitFixtureProjectsTest {
 
     @Test
     @DisplayName("every task of the four projects gets exactly its recorded kit")
-    void projectsYieldTheirRecordedKits() throws IOException {
+    void projectsYieldTheirRecordedKits() throws Exception {
         assertEquals(String.join("\n", recorded()), String.join("\n", kits(catalogue())),
                 "A changed kit changes its recording in the same PR");
     }
 
     @Test
     @DisplayName("a changed label shows as a difference to the recording, in exactly the kits it changes")
-    void changedLabelDiffersFromTheRecording() throws IOException {
+    void changedLabelDiffersFromTheRecording() throws Exception {
         var changed = catalogue();
         changed.replaceAll(item -> "java-security".equals(item.item().id())
                 ? skill(item("java-security", itemLabels("java", Set.of(), Set.of(), Set.of("implementation"))))

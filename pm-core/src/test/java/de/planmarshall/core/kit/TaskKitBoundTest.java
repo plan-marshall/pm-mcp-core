@@ -95,14 +95,14 @@ class TaskKitBoundTest {
                 () -> assertEquals(tasks.stream().map(resolver::resolve).toList(), plan.tasks(),
                         "Every task has the kit it resolves to"),
                 () -> assertEquals(List.of("browser", "testing-practices", "java-core", "java-security", "java-tome",
-                        "junit-standards"), plan.items().stream().map(PlanKit.Item::id).toList(),
+                                "junit-standards"), plan.items().stream().map(PlanKit.Item::id).toList(),
                         "The union holds each item once, in kit order"),
                 () -> assertTrue(plan.items().stream().allMatch(item -> item.digest().equals("digest-of-" + item.id())),
                         "Every item carries its bound digest"),
                 () -> assertEquals(Set.of("pm_up_browser_click", "pm_up_browser_read_page"),
                         plan.items().getFirst().tools(), "A server names the tools of the tasks"),
                 () -> assertEquals(List.of("TASK-002"), plan.findings().stream()
-                        .map(finding -> ((KitAboveBound) finding).taskId()).toList(),
+                                .map(finding -> ((KitAboveBound) finding).taskId()).toList(),
                         "The one kit above the bound is a finding"));
     }
 
@@ -119,7 +119,7 @@ class TaskKitBoundTest {
                 new KitTask("TASK-002", labels, TaskActivity.REVIEW)));
 
         assertEquals(List.of(new PlanKit.Item("lookup", "digest-of-lookup",
-                Set.of("pm_up_lookup_write", "pm_up_lookup_judge"))), plan.items(),
+                        Set.of("pm_up_lookup_write", "pm_up_lookup_judge"))), plan.items(),
                 "The one server names the tools of both tasks");
     }
 
