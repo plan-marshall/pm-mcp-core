@@ -21,12 +21,15 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
 
 /**
  * The commit decision at the end of a task chain: {@code execute.chain-tail-commit} with the message mode
@@ -36,18 +39,25 @@ import de.planmarshall.core.store.ScopeTransaction;
  * The decision is pure. It calls no commit and no push: the result of the call of {@code git.commit_and_push} is
  * handed in as a value ({@link CommitCall}), and the decision says how the state ends and which rows of the change
  * ledger the commit owes. A commit owes two rows, one {@code kind=change} with the changed paths and one
- * {@code kind=commit}, both with the commit and the deliverable; a chain that changed nothing owes none and leaves the
- * tree as it found it ({@code clean}). A push that was refused and a head that moved arrive as the server step-out of
- * the call: its cause and reason are returned with the exit {@code stepped_out}, never thrown. {@link #writeRows} writes
- * the rows of a decision in the caller's transaction.
+ * {@code kind=commit}, both with the commit and, when the commit is made for one, the deliverable. A chain tail always
+ * names its deliverable; an interactive commit names one only when it fixes that deliverable, because a row that names
+ * a deliverable adds its paths to that deliverable's build scope. A chain that changed nothing owes no row and leaves
+ * the tree as it found it ({@code clean}). A push that was refused and a head that moved arrive as the server step-out
+ * of the call: its cause and reason are returned with the exit {@code stepped_out}, never thrown.
  * <p>
- * {@link Input} is a builder record, so a later member of a commit, as the origin of a remediation fix, is an
- * addition to it and to the rows built here.
+ * The commit is made before the transition that records it. After a stop between the two the repeated call finds
+ * nothing to commit, as a chain without a change does. The caller tells them apart by {@link EarlierCommit}, and the
+ * decision then owes the rows of that commit, unless the ledger holds them already.
+ * <p>
+ * {@link #writeRows} writes the rows of a decision in the caller's transaction. It is the only writer of the rows of
+ * these two states: the called sub-workflow writes none for them.
  *
  * @since 0.1
  */
 @UtilityClass
 public class ChainTailCommit {
+
+    private static final CuiLogger LOGGER = new CuiLogger(ChainTailCommit.class);
 
     /** The link argument that names the message mode of the call. */
     public static final String ARGUMENT_MESSAGE_MODE = "message_mode";
@@ -131,36 +141,94 @@ public class ChainTailCommit {
     }
 
     /**
+     * The commit an earlier attempt of the same state made before it stopped: the commit {@code HEAD} names, when its
+     * message is the one this state's call gives and the call made none.
+     *
+     * @param commit       the commit
+     * @param changedPaths the paths it changed, read from git
+     * @since 0.1
+     */
+    public record EarlierCommit(String commit, List<String> changedPaths) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public EarlierCommit {
+            Objects.requireNonNull(commit, "commit");
+            changedPaths = List.copyOf(Objects.requireNonNull(changedPaths, "changedPaths"));
+        }
+    }
+
+    /**
+     * The fix round a remediation commit belongs to, as the policy counter of the class records it.
+     *
+     * @param remediationClass the remediation class, for example {@code build-failure}
+     * @param round            the round of the fix, from 1
+     * @since 0.1
+     */
+    public record FixRound(String remediationClass, int round) {
+
+        /**
+         * @throws NullPointerException     if the class is {@code null}
+         * @throws IllegalArgumentException if the class is no remediation class or the round is below 1
+         */
+        public FixRound {
+            Objects.requireNonNull(remediationClass, "remediationClass");
+            if (!WorkflowStatus.POLICY_CLASSES.contains(remediationClass)) {
+                throw new IllegalArgumentException("No remediation class: " + remediationClass);
+            }
+            if (round < 1) {
+                throw new IllegalArgumentException("A fix round counts from 1: " + round);
+            }
+        }
+    }
+
+    /**
      * What the decision reads.
      *
-     * @param deliverableId      the deliverable whose chain ended
+     * @param deliverableId      the deliverable the commit is made for; required for
+     *                           {@link MessageMode#AUTO_DELIVERABLE}, {@code null} for an interactive commit that
+     *                           belongs to none
      * @param mode               the message mode of the call
      * @param message            the handed-in message; set exactly for {@link MessageMode#INTERACTIVE}
      * @param call               the end of the call of {@code git.commit_and_push}
      * @param changedPaths       the paths the commit changed, read from git by the caller; empty without a commit
+     * @param earlier            the commit of an earlier attempt; read only when the call made none, {@code null}
+     *                           when there is none
+     * @param fix                the fix round of a remediation commit; {@code null} for a commit that is no fix, and
+     *                           always for {@link MessageMode#AUTO_DELIVERABLE}
+     * @param ledger             the rows of the change ledger, read under the lock of the transition
      * @param worktreeSha        the hash of the tree the commit was made on, taken before the call, or
      *                           {@code unavailable}; a commit moves {@code HEAD}, so a hash taken after it names
-     *                           another tree
+     *                           another tree. For an earlier commit that hash is lost with the attempt, and its rows
+     *                           carry the hash of the tree the repeated call found
      * @param worktreeShaFailure why the hash is unavailable; {@code null} when it was measured
      * @param at                 the instant of the transition
      * @since 0.1
      */
     @Builder(toBuilder = true)
-    public record Input(String deliverableId, MessageMode mode, @Nullable String message, CommitCall call,
-    List<String> changedPaths, String worktreeSha, @Nullable WorktreeShaFailure worktreeShaFailure, Instant at) {
+    public record Input(@Nullable String deliverableId, MessageMode mode, @Nullable String message, CommitCall call,
+    List<String> changedPaths, @Nullable EarlierCommit earlier, @Nullable FixRound fix,
+    List<ChangeLedgerRecord> ledger, String worktreeSha, @Nullable WorktreeShaFailure worktreeShaFailure,
+    Instant at) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if the message does not follow the mode
+         * @throws IllegalArgumentException if the message does not follow the mode, or a chain tail names no
+         *                                  deliverable or carries a fix round
          */
         public Input {
-            Objects.requireNonNull(deliverableId, "deliverableId");
             Objects.requireNonNull(mode, "mode");
             Objects.requireNonNull(call, "call");
             changedPaths = List.copyOf(Objects.requireNonNull(changedPaths, "changedPaths"));
+            ledger = List.copyOf(Objects.requireNonNull(ledger, "ledger"));
             Objects.requireNonNull(worktreeSha, "worktreeSha");
             Objects.requireNonNull(at, "at");
             requireMessage(mode, message);
+            if (mode == MessageMode.AUTO_DELIVERABLE && deliverableId == null) {
+                throw new IllegalArgumentException("The commit of a chain tail names its deliverable");
+            }
+            if (mode == MessageMode.AUTO_DELIVERABLE && fix != null) {
+                throw new IllegalArgumentException("The commit of a chain tail is no remediation fix");
+            }
         }
     }
 
@@ -169,19 +237,22 @@ public class ChainTailCommit {
      * rows the commit owes.
      *
      * @param exit   how the state ends
-     * @param commit the commit; {@code null} when none was made
+     * @param commit the commit, also one an earlier attempt made; {@code null} when none was made
      * @param pushed whether the remote branch holds {@code HEAD}
      * @param clean  whether nothing was committed
      * @param landed whether the remote branch is gone because its pull request merged
      * @param cause  the cause of a step-out; {@code null} for {@link Exit#DONE}
      * @param reason the reason of a step-out; {@code null} for {@link Exit#DONE}
+     * @param recovered whether the rows are those of a commit an earlier attempt made
+     * @param fix    the handed-in fix round of the commit; {@code null} for a commit that is no fix
      * @param rows   the rows of the change ledger the commit owes, in the order they are written; empty without a
-     *               commit
+     *               commit, and when the ledger holds them already
      * @since 0.1
      */
     @Builder
     public record Decision(Exit exit, @Nullable String commit, boolean pushed, boolean clean, boolean landed,
-    @Nullable String cause, @Nullable String reason, List<ChangeLedgerRecord> rows) {
+    @Nullable String cause, @Nullable String reason, boolean recovered, @Nullable FixRound fix,
+    List<ChangeLedgerRecord> rows) {
 
         /** @throws NullPointerException if the exit or the rows are {@code null} */
         public Decision {
@@ -221,10 +292,23 @@ public class ChainTailCommit {
         return switch (input.call()) {
             case CommitCall.SteppedOut(var cause, var reason) -> Decision.builder().exit(Exit.STEPPED_OUT)
                     .cause(cause).reason(reason).rows(List.of()).build();
-            case CommitCall.Done(var commit, var pushed, var clean, var landed) -> Decision.builder().exit(Exit.DONE)
-                    .commit(commit).pushed(pushed).clean(clean).landed(landed)
-                    .rows(commit == null ? List.of() : rows(input, commit)).build();
+            case CommitCall.Done done -> done(input, done);
         };
+    }
+
+    private static Decision done(Input input, CommitCall.Done done) {
+        var made = done.commit();
+        var earlier = input.earlier();
+        if (made == null && earlier == null) {
+            return Decision.builder().exit(Exit.DONE).pushed(done.pushed()).clean(done.clean()).landed(done.landed())
+                    .rows(List.of()).build();
+        }
+        var commit = made != null ? new EarlierCommit(made, input.changedPaths()) : Objects.requireNonNull(earlier);
+        var recorded = input.ledger().stream()
+                .anyMatch(row -> row.kind() == Kind.COMMIT && commit.commit().equals(row.commitSha()));
+        return Decision.builder().exit(Exit.DONE).commit(commit.commit()).pushed(done.pushed()).clean(false)
+                .landed(done.landed()).recovered(made == null && !recorded).fix(input.fix())
+                .rows(recorded ? List.of() : rows(input, commit)).build();
     }
 
     /**
@@ -240,16 +324,19 @@ public class ChainTailCommit {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(decision, "decision");
         if (!decision.rows().isEmpty()) {
+            if (decision.recovered()) {
+                LOGGER.warn(WorkflowLogMessages.WARN.COMMIT_ROWS_RECOVERED, decision.commit());
+            }
             ledger.appendAll(transaction, decision.rows());
         }
     }
 
-    private static List<ChangeLedgerRecord> rows(Input input, String commit) {
+    private static List<ChangeLedgerRecord> rows(Input input, EarlierCommit commit) {
         var row = ChangeLedgerRecord.builder().worktreeSha(input.worktreeSha())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .worktreeShaFailure(input.worktreeShaFailure()).commitSha(commit)
+                .worktreeShaFailure(input.worktreeShaFailure()).commitSha(commit.commit())
                 .deliverableId(input.deliverableId()).recordedAt(input.at());
-        var change = row.kind(Kind.CHANGE).changedPaths(input.changedPaths()).changeOrigin(ChangeOrigin.PLAN_CHANGE)
+        var change = row.kind(Kind.CHANGE).changedPaths(commit.changedPaths()).changeOrigin(ChangeOrigin.PLAN_CHANGE)
                 .build();
         var committed = row.kind(Kind.COMMIT).build();
         return List.of(change, committed);

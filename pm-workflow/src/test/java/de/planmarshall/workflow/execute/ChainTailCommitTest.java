@@ -65,7 +65,7 @@ class ChainTailCommitTest {
 
     private Input.InputBuilder input(MessageMode mode, CommitCall call) {
         return Input.builder().deliverableId(deliverable).mode(mode).call(call)
-                .changedPaths(List.of(ExecuteTestData.path())).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
+                .changedPaths(List.of(ExecuteTestData.path())).ledger(List.of()).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
     }
 
     private List<ChangeLedgerRecord> recorded(Decision decision) {
@@ -190,5 +190,39 @@ class ChainTailCommitTest {
                 () -> assertFalse(inSync.landed(), "A branch in sync has not landed"),
                 () -> assertTrue(landed.landed(), "A landed branch is landed"),
                 () -> assertFalse(landed.pushed(), "A landed branch is not pushed"));
+    }
+
+    @Test
+    @DisplayName("a chain tail without its deliverable or with a fix round is refused, an interactive commit is not")
+    void onlyTheChainTailNeedsItsDeliverable() {
+        var call = new CommitCall.Done(ExecuteTestData.commit(), false, false, false);
+        var unnamed = input(MessageMode.AUTO_DELIVERABLE, call).deliverableId(null);
+        var fixing = input(MessageMode.AUTO_DELIVERABLE, call).fix(new ChainTailCommit.FixRound("build-failure", 1));
+        var interactive = input(MessageMode.INTERACTIVE, call).message(ExecuteTestData.text()).deliverableId(null);
+
+        assertAll("The deliverable of a commit",
+                () -> assertThrows(IllegalArgumentException.class, unnamed::build,
+                        "A chain tail names its deliverable"),
+                () -> assertThrows(IllegalArgumentException.class, fixing::build, "A chain tail is no fix"),
+                () -> assertTrue(ChainTailCommit.decide(interactive.build()).rows().stream()
+                        .allMatch(row -> row.deliverableId() == null), "The interactive rows name none"));
+    }
+
+    @Test
+    @DisplayName("a commit an earlier attempt made is told from a chain that changed nothing, and is recorded once")
+    void earlierCommitIsRecordedOnce() {
+        var earlier = new ChainTailCommit.EarlierCommit(ExecuteTestData.commit(), List.of(ExecuteTestData.path()));
+        var repeated = input(MessageMode.AUTO_DELIVERABLE, new CommitCall.Done(null, false, true, false))
+                .changedPaths(List.of()).earlier(earlier);
+
+        var first = ChainTailCommit.decide(repeated.build());
+        var second = ChainTailCommit.decide(repeated.ledger(recorded(first)).build());
+
+        assertAll("The earlier commit",
+                () -> assertEquals(earlier.commit(), first.commit(), "The earlier commit is named"),
+                () -> assertFalse(first.clean(), "The chain did change the tree"),
+                () -> assertEquals(List.of(earlier.changedPaths(), earlier.changedPaths()), first.rows().stream()
+                        .map(ChangeLedgerRecord::changedPaths).toList(), "The rows carry its paths"),
+                () -> assertTrue(second.rows().isEmpty(), "The recorded commit owes no second row"));
     }
 }
