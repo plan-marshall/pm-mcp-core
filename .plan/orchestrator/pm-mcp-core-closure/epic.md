@@ -34,6 +34,34 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-25 — **Cleanup: the six staged plans re-read at `402609c59`** (60 claims: 43 hold, 7 are contradicted and corrected, 10 are left to the plan to settle). PLAN-CL-13: the re-check of a start does not read the lifecycle gate, the plan connects it. PLAN-CL-80: the reply is kept uncut, stating the cut is no longer an alternative; a plan's version moves only on a composition, so a proposal stores another value. PLAN-CL-85: the package `operator-reports` owns it, and the report's section exists without a reader. Twenty-two paths were added to the three surfaces.
+- 2026-12-25 — **Operator: a guard names the value of the setting it needs** (issue #71 of plan-marshall-documentation, option 1 of 4, recommended at 80 %; reported by the message `spec-code-deltas-003`). `depends_on_config [project.review.mode=strict]`; Rule 3 compares values and evaluates no predicate. Decided here: all keys of a clause must hold (~82 %), one value per key (~76 %), a value outside the domain is refused (~95 %). Follow-up: PLAN-CL-110, staged the same day as the new shared leftover plan, because PLAN-CL-108 and -109 are full. Owed in plan-marshall-documentation after it lands: the open question `config-reachability` and the issue are closed.
+- 2026-12-25 — **The contradictions between specification and code (#1246): eleven points recorded** from the message `spec-code-deltas-001`, one answered by the operator, ten decided by the run that wrote it (threshold 70); every one was re-read here at `402609c59` and holds. The operator had them added to the leftover plans the same day.
+  - **The operator's:** an `unclaimed` item of the self-review blocks only when it deletes or rewrites data, changes a default, or changes what existing callers observe; every other item is listed in the pull-request body (PLAN-CL-109 D5).
+  - **The code follows the specification:** a lost envelope task always hands back (82 %, PLAN-CL-108 D5, after PLAN-CL-106); a criterion with `two_readings` is never `met` or `unmet` (80 %, D5); an unknown member of `machine-config.json` is refused (90 %, D6); a rate limit without a reset instant names none (90 %, D7); the four codes of an empty population (85 %, D7); `held` and `paused` in `work.scopes` (85 %, D7); `INV-FIN-5` covers `pr_merged` (88 %, D8). D5 to D8 are PLAN-CL-109's.
+  - **The documents follow the code:** `commit_failed` of a short landing is a refusal without a hold (76 %, D8); the proxy is `http://` only (95 %, D6); four wordings (85 %, D8).
+  - **Swap:** the link in a write path moved from PLAN-CL-108 to PLAN-CL-109 D4, because it waits for no plan and the envelope does. Both plans hold eight deliverables; the next leftover goes to PLAN-CL-110.
+  - **Ten minor leftovers** of the same run (`spec-code-deltas-002`), all re-read here: four groups of class and test names that exist nowhere go into PLAN-CL-109 D8; six outdated comments go into `closing-register.md`. A plan id in a comment may stay where it only says where a rule came from (~80 %); there is no sweep over the 99 files.
+- 2026-12-25 — **Operator: the deferral of the decoys ends** (handle-open question 5 of 5, option 1 of 4, recommended at 62 %; replaces the deferral of 2026-12-10). The recovery manifest of `DecoyPlacement` leaves `java.io.tmpdir` for the runtime's own directory. The decoy memory note is built. The decoy instruction file is placed at its fixed name only where no file exists, never overwrites one and is removed in a `finally`; where one exists the result says that this part was not tested. That is a narrow exception to the operator's word of 2026-12-07 in ADR `runtime-worker/034`. Follow-up: PLAN-CL-109, staged the same day as the new shared leftover plan, because PLAN-CL-108 is full.
+- 2026-12-25 — **Operator: the answer to the clients goes by paste** (handle-open question 4 of 5, option 1 of 4, recommended at 75 %). The text on `call_id`, the landing of PLAN-CL-76 and P-1 was handed over in the chat; the operator pastes it into the session of `ui-improvements-2`.
+- 2026-12-25 — **Operator: the verb of a pairing code, P-1 of the clients** (handle-open question 3 of 5, option 1 of 4, recommended at 82 %). The request carries `verb` with `pair` or `open`; the terminal client's entry sends `open` on the desktop and `pair` in an SSH session. PLAN-CL-108 D6 (f) corrects the schema's sentence. Owed outside: the pull request in plan-marshall-documentation that answers P-1 and names the member in the web server specification.
+- 2026-12-25 — **Operator: the four row statuses nobody writes are dropped** (handle-open question 2 of 5, option 1 of 4, recommended at 72 %): `parked`, `superseded`, `split` and `resolved`; no act to set a single plan aside is built. PLAN-CL-108 D8 does it.
+- 2026-12-25 — **Operator: unenforced egress is accepted through the consent store** (handle-open question 1 of 5, option 1 of 4, recommended at 70 %). A consent kind of the machine, asked where the first worker would be refused, remembered, and withdrawn in the machine settings of both clients. PLAN-CL-108 D7 builds the engine's part. Owed outside: the consent state in plan-marshall-mcp, the settings in pm-mcp-clients, and the pull request that closes the open question `unenforced-egress-acceptance` in plan-marshall-documentation.
+- 2026-12-25 — **Handle-open, threshold 70 (knob): twelve points decided by the orchestrator**, each re-read at the code or the document that day. Five go to the operator (## Watches, "Operator decisions owed").
+  - **To PLAN-CL-108, which holds six deliverables now and follows PLAN-CL-106:**
+    - `PM-WATCH-STORE-55` (~80 %, D4): a refused row start is `held` with its reason, checked again by the server and lifted by itself. The State Catalogue already asks for the hold; no code writes it.
+    - The symlink lead of PLAN-V2-260 (~88 %, moved to PLAN-CL-109 D4 the same day) is a real gap: `pm-exec` opens a write path following links, and `JobConfinementComposer` keeps an entry in the worktree that links into the checkout.
+    - `PM-WATCH-DISP-39` (~85 %) and `PM-WATCH-DISP-54` (~88 %) (D6): what is left of them runs over unit text of plan-marshall-mcp, so both are owed there.
+    - The task-lease half of `PM-WATCH-GEN-64` (~90 %, D6) does not apply: a task's lease has no expiry (`QueueTaskRecord.Lease`).
+    - The scope rule of `title` (~85 %, D6): plans only, as the schema says; an epic's title is its header's.
+    - The JGit override (~92 %, D6) goes: parent 0.1.4, already in use, pins the same version.
+  - **Retired on a positive account:**
+    - The secret parameter (`-007`, ~92 %): the clients read it from core #1207 themselves and shipped it with their PLAN-38 (pm-mcp-clients #957).
+    - The gaps of PLAN-CL-45 (~85 %): both packages are `done`, `EnvelopeReturn` ends an envelope `infeasible_pending`, and `EnvelopePacker` exists.
+    - The crash tests that skip as root (~85 %): CI runs them on `ubuntu-latest` without a container, so not as root.
+    - ADR 011 and `java:S4449` (~90 %): the ADR itself says what a later change must do. The `/tmp` inode note (~80 %) is about one host, at 16 % that day.
+  - **Corrected:** the acceptance of unenforced egress does not wait for `exec-hardening` but for an open question of the documentation, which is the operator's.
+
 - 2026-12-25 — **PLAN-CL-76 analyzed** (operator: "analyze, land and emit"; `landings/PLAN-CL-76.md`). No blocker, three majors, each re-read by the orchestrator: two tests that cannot fail and a routing rule nobody enforces, which is older than the plan.
   - **New plan:** PLAN-CL-108 (WS-12, three deliverables) is the shared leftover plan since PLAN-CL-107 runs and every other staged plan is at the cap of 8.
   - **Settled by the orchestrator** (the reasons stand in PLAN-CL-108, Standing Constraints): a harness without resource tools gives a fifth closed reason, `no_resource_tools` (~85 %); the State Catalogue keeps the rule and the code follows (~90 %).
@@ -162,39 +190,43 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: open_item — closes when PLAN-CL-107 lands]
 - **Carried by PLAN-CL-80:** the token budget, the idle end and the lost turn of a chat's worker (D8) of PLAN-CL-79 (`landings/PLAN-CL-79.md`); its writing tools and the fourth disabled reason landed with PLAN-CL-76, the lock order of a failed start with PLAN-CL-102. The chat's worker must not be wired in plan-marshall-mcp before PLAN-CL-80 has landed. Also the stored reply's secrets (D5, D6) of PLAN-CL-78 (history.md:928-929); the reason, the held task and the epic's record (D7) of PLAN-CL-77 (`landings/PLAN-CL-77.md`). (history.md:1528-1529)
   [keep: open_item — closes when PLAN-CL-80 lands]
-- **Carried by PLAN-CL-108** (the shared leftover plan since 2026-12-25): the chat offered on a harness without resource tools (D1), the tests of the transcript's place that cannot fail (D2), the record of a decision's chat that moved with its start (D3), all of PLAN-CL-76 (`landings/PLAN-CL-76.md`). In plan-marshall-mcp the routing's read-only contract gets one more question with D1.
+- **Carried by PLAN-CL-108** (the shared leftover plan since 2026-12-25): the chat offered on a harness without resource tools (D1), the tests of the transcript's place that cannot fail (D2), the record of a decision's chat that moved with its start (D3), all of PLAN-CL-76 (`landings/PLAN-CL-76.md`); the refused row start (D4), the lost envelope task (D5) and the registers (D6), decided 2026-12-25; the acceptance of unenforced egress (D7) and the four row statuses nobody writes (D8), the operator's answers of that day. In plan-marshall-mcp the routing's read-only contract gets one more question with D1.
   [keep: open_item — closes when PLAN-CL-108 lands]
+- **Carried by PLAN-CL-109** (staged 2026-12-25, full): the decoys of the harness check (D1 to D3), the link in a write path (D4), and the contradictions between specification and code of #1246 (D5 to D8; ## Decisions).
+  [keep: open_item — closes when PLAN-CL-109 lands]
+- **Carried by PLAN-CL-110** (the shared leftover plan since 2026-12-25, one deliverable, room for seven): the value a guard needs, with the reachability check of Rule 3 (D1; ## Decisions).
+  [keep: open_item — closes when PLAN-CL-110 lands]
 - **Carried by PLAN-CL-88 and -85:** the commit decision that demands a deliverable (PLAN-CL-88 D4) of PLAN-CL-83 (`landings/PLAN-CL-83.md` M3); the ten majors of PLAN-CL-41 (history.md:968-969) (PLAN-CL-85 D7, D8; PLAN-CL-88 D5, D6), with the evidence binding of PLAN-CL-58 (history.md:922-923); the uncalled calibration of PLAN-CL-38 (history.md:970-971) (PLAN-CL-88 D6); the closed envelope's sizes of PLAN-CL-81 (history.md:898-899) (PLAN-CL-85 D3, D4); the schema test and the keys over raw text of PLAN-CL-96 (history.md:942-943) (PLAN-CL-88 D7); the writer of the gap records of PLAN-CL-43 (PLAN-CL-88 D8).
   [keep: open_item — closes when both plans land]
 - **Owed outside and registered:** the callers of the configuration digest and the integrations check (PLAN-CL-93 (history.md:890-891)), the plan-archive recovery step (PLAN-CL-15 (history.md:892-893)), the mutation step (PLAN-CL-52 (history.md:914-915)), the sanity wiring (PLAN-CL-57 (history.md:916-917)), the build egress and the listed reads (PLAN-CL-73 (history.md:924-925)), the speech engine's caller, the real program run and the launcher's network option (PLAN-CL-74 (history.md:908-909)).
   [keep: owed_outside — plan-marshall-mcp and pm-mcp-clients, `owed-outside.adoc`]
 - **Owed to the operator and the launcher** (registered): the run of a real `whisper-cli` with its models, and the option of `pm-exec` that refuses the listed secret files; until then a worker can read them (PLAN-CL-102, `landings/PLAN-CL-102.md`).
   [keep: owed_outside — the operator and pm-mcp-clients, `owed-outside.adoc`]
-- **Watch items without an owner** since PLAN-CL-12 closed the package `epic-auto`: `PM-WATCH-DISP-39` (the refusal of a `spec_section` is `invalid_link_args`), `PM-WATCH-DISP-54` (every epic task routes `infeasible` and `lost`; the check belongs to the compiled unit), and the two undecided ones, `PM-WATCH-STORE-53` (row statuses nobody writes) and `PM-WATCH-STORE-55` (how a refused start is recorded and retried; seen in `landings/PLAN-CL-12.md`).
-  [keep: open_item — for the next leftover plan that touches `workflow.epic`; PLAN-CL-107 and -108 do not]
+- **Watch items without an owner** since PLAN-CL-12 closed the package `epic-auto`: `PM-WATCH-STORE-53` is decided (operator, 2026-12-25, ## Decisions) and carried by PLAN-CL-108 D8: `parked`, `superseded`, `split` and `resolved` have no writer; `retired` has one now (`DecompositionCommit.java:338`) and `transferred` has a specified one. `PM-WATCH-DISP-39`, `PM-WATCH-DISP-54` and `PM-WATCH-STORE-55` are decided (## Decisions, 2026-12-25) and carried by PLAN-CL-108.
+  [keep: open_item — closes when PLAN-CL-108 lands]
 - **Minors without a carrier** (PLAN-CL-57, -62, -63, -64, -84, -89, -98 and the providers leads, history.md:940-941) are dispositioned in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — dispositioned 2026-12-23
 
 ## Watches
 
-- **Acceptance of unenforced egress** waits on pm-mcp-clients `exec-hardening`, still open there; then it becomes a deliverable. (history.md:997-997)
-- **`DecoyPlacement` recovery manifest in `java.io.tmpdir`** and the two decoys of `PM-WATCH-CLIENT-16`: the operator's deferral of 2026-12-10 stands. (history.md:998-999)
-  [keep: open_item — until the operator reopens it]
-- **Operator decisions owed:** none; the six questions of the handle-open of 2026-12-23 are answered (## Decisions). (history.md:1000-1001)
-  [keep: open_item — the next question a landing raises goes here]
-- **Carried from the predecessor:** ADR 011 ignores `java:S4449` (re-check when a plan touches the Sonar exclusions); `/tmp` inode exhaustion and the symlink lead have no new evidence. The compiled defaults shipped with PLAN-CL-86; unknown `total_tokens` is no defect (operator, 2026-12-21). (history.md:1002-1003)
-  [keep: open_item — owned here from 2026-12-11]
-- **From the first closure wave:** the scope rule of `title` (ADR `core-store/100`) and the four gaps of PLAN-CL-45 are re-checked before the epic closes; the crash tests still skip as root. (history.md:1004-1005)
-  [keep: open_item — re-checked before the close]
-- **JGit 8 override:** the root `pom.xml` pins `version.jgit` over the parent; it goes when the parent releases JGit 8 or issue #36 is taken. (history.md:1008-1009)
-  [keep: open_item — owned by the parent release and the native build of plan-marshall-mcp; no plan here]
+- **Acceptance of unenforced egress** is decided (operator, 2026-12-25, ## Decisions) and carried by PLAN-CL-108 D7; until then the engine takes the acceptance as a value that is `false` (`ProfileWorkerEligibility.java:146`). (history.md:997-997)
+  [keep: open_item — closes when PLAN-CL-108 lands and the documentation's question is closed]
+- **`DecoyPlacement` recovery manifest in `java.io.tmpdir`** and the two decoys of `PM-WATCH-CLIENT-16`: decided by the operator on 2026-12-25 (## Decisions) and carried by PLAN-CL-109; the deferral of 2026-12-10 has ended. (history.md:998-999)
+  [keep: open_item — closes when PLAN-CL-109 lands]
+- **Operator decisions owed:** none; the five questions of the handle-open of 2026-12-25 are answered (## Decisions). (history.md:1000-1001)
+- **Carried from the predecessor:** the points on ADR 011, `/tmp` and the symlink lead are decided (## Decisions, 2026-12-25). The compiled defaults shipped with PLAN-CL-86; unknown `total_tokens` is no defect (operator, 2026-12-21). (history.md:1002-1003)
+  [decided 2026-12-25 — nothing is left of it here; the symlink lead is PLAN-CL-109 D4]
+- **From the first closure wave:** the scope rule of `title`, the gaps of PLAN-CL-45 and the crash tests are decided (## Decisions, 2026-12-25). (history.md:1004-1005)
+  [decided 2026-12-25 — the title rule is PLAN-CL-108 D6]
+- **JGit 8 override:** the root `pom.xml` pins `version.jgit` over the parent; the parent in use pins JGit 8 itself since 0.1.4. (history.md:1008-1009)
+  [decided 2026-12-25 — removed by PLAN-CL-108 D6]
 - **Answers owed to the clients' epic `ui-improvements-2`** (in pm-mcp-clients; the operator passes them on; earlier text history.md:1183-1184):
-  - Due now, the secret parameter (message `-007`): the scalar type is `"secret" , [ int_range ]`, written `secret` or `secret[8..200]`, optional with `?`; `list<secret>` is refused. No operator act takes a secret as a link parameter today; a credential goes through its form on loopback or the terminal. Hypermedia Format 02 § Secret Parameters, anchor `secret-operator-acts`.
-  - Due now, the call id (message `-008`): the member is `call_id`, optional on `tool_call` and `tool_result`; landed with PLAN-CL-102 (#1231). An id that is empty, longer than 128 characters or changed by the masking of secrets is left out, so the member can be missing. The shipped profiles, which name where a harness reports the id, are in pm-mcp-clients and still need the pointer `call_id`.
+  - Done 2026-12-25, the secret parameter (message `-007`; the clients shipped it, pm-mcp-clients #957): the scalar type is `"secret" , [ int_range ]`, written `secret` or `secret[8..200]`, optional with `?`; `list<secret>` is refused. No operator act takes a secret as a link parameter today; a credential goes through its form on loopback or the terminal. Hypermedia Format 02 § Secret Parameters, anchor `secret-operator-acts`.
+  - Text handed to the operator 2026-12-25, the call id (message `-008`): the member is `call_id`, optional on `tool_call` and `tool_result`; landed with PLAN-CL-102 (#1231). An id that is empty, longer than 128 characters or changed by the masking of secrets is left out, so the member can be missing. The shipped profiles, which name where a harness reports the id, are in pm-mcp-clients and still need the pointer `call_id`.
   - After PLAN-CL-13 has landed: the glyph set (message `-006`).
-  [keep: open_item — closes when the three answers are given]
+  [keep: open_item — closes when `-006` is answered, after PLAN-CL-13]
 - **Question P-1 of the clients** (`doc/input_from_clients.adoc` in plan-marshall-documentation): once it is answered, the description of `paired_by` in `web-devices.schema.json` follows it (message `ui-improvements-orchestrator-008`).
-  [keep: open_item — closes when P-1 is answered and the description agrees]
+  [keep: open_item — P-1 is answered (operator, 2026-12-25, ## Decisions); closes when PLAN-CL-108 has landed and the documentation's pull request has merged]
 - **Knowledge search** (`PM-TOOL-3`): landed 2026-12-24 with PLAN-CL-103 (history.md:1370-1371).
   > ↪ Archived to history.md § "Watches" — landed; what is left of it is PLAN-CL-106 D6
 - PLAN-V2-52 operator questions: closed (history.md:1006-1007).

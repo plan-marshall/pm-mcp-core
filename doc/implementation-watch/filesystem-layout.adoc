@@ -98,7 +98,7 @@ plan's own (a creation marker), otherwise refuse into the step's failure route; 
 as the consequence of deleting a project store. Recommendation: 1, foreign commits never enter a plan unseen.
 Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records
 the result in the specification and the requirement it touches, and deletes this item.
-Remaining:: The point is still undecided. `WorktreeInit` (PLAN-CL-83) adopts an unrecorded worktree or branch of the
+Remaining:: The point is undecided. `WorktreeInit` adopts an unrecorded worktree or branch of the
 plan's name, because a stop between the creation and the record leaves exactly that; it refuses a worktree at the
 plan's directory that has another branch checked out (`WorktreeInitTest.worktreeOfAnotherBranchIsRefused`). It has no
 creation marker, so it cannot tell the plan's own branch from one a deleted plan of the same id left behind.

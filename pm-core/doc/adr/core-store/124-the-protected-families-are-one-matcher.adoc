@@ -75,7 +75,7 @@ H19) and pinned against the table text by a golden copy naming its source path a
 
 == Source
 
-PLAN-CL-53, `doc/plans/commit-boundary.adoc`;
+PLAN-CL-53, `commit-boundary`;
 `doc/specification/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`;
 `doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-130`, `#PM-WATCH-PHASE-131`;
 operator decisions of 2026-12-11 (G12, H19, F-10);

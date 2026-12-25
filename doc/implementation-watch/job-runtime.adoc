@@ -207,13 +207,13 @@ no listening TCP socket; no job record is written and no slot taken. A `per_work
 ends on drain and on stop; after a simulated runtime crash the server exits when its `stdin` closes and the instance
 ends when the server exits. Matched control: a template the catalogue does not hold is refused before spawn, and a
 remote upstream server is called without a pool process.
-Remaining:: Implemented for the engine side on 2026-12-20: the server-template record family, its validator, its
-shipped catalogue and the kit item verdict (`TemplateRef`, `TemplateVerdict`) are in `pm-core` (PLAN-KIT-01, ADR
+Remaining:: The engine side is built: the server-template record family, its validator, its
+shipped catalogue and the kit item verdict (`TemplateRef`, `TemplateVerdict`) are in `pm-core` (ADR
 `core-catalogue/004`); the pool-process launcher `UpstreamServerLauncher`, the handle `UpstreamServerInstance`, the
 registry and drain participant `UpstreamServerRegistry` with its `workerEnded`/`worktreeRemoved` listener seam, the
 idle timer `UpstreamIdleTimer` and the refusals `UpstreamRefusal` are in `pm-runtime` package `runtime.upstream`
-(PLAN-KIT-02, ADRs `runtime-upstream/001` and `002`), with the integration guard `UpstreamServerIT` and the unit tests
-of the package. Remaining: the assembly's wiring of the pool into the daemon (`pm-mcp-server`), the worker end and
+(ADRs `runtime-upstream/001` and `002`), with the integration guard `UpstreamServerIT` and the unit tests
+of the package. Open: the assembly's wiring of the pool into the daemon (`pm-mcp-server`), the worker end and
 worktree removal call sites bound to the two registry listener methods, the shipped server-template record content and
 the native-image build of `pm-mcpd`, all in `plan-marshall-mcp` and recorded in `doc/plans/owed-outside.adoc`. The
 integration guard uses the fixture launcher `pm-exec` whose script records the argument vector and does not apply the
@@ -302,9 +302,10 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-
 Hazard:: The compiled list of credential locations drifts from the specification — the user configuration files of
 `pip` (`~/.config/pip/pip.conf`, `~/.pip/pip.conf`, and on macOS `~/Library/Application Support/pip/pip.conf`) left out —
 so a grant or a write-set entry that holds a package index token is not left out and a worker reads the token.
-Guard:: A test compares the compiled list per platform with the specified list, entry by entry. A worker fixture on
+Guard:: `CredentialLocationsTest` compares the compiled list with the specified list per platform and refuses a readable
+path that holds a location. Open: a worker fixture on
 Linux and on macOS reads a decoy at each `pip` location and fails with a permission error; a grant that contains one is
-left out and logged with the job; profile validation refuses a readable path that holds one. Matched control: a `build`
+left out and logged with the job. Matched control: a `build`
 job whose `build_credential_files` names the `pip` configuration file reads it. Still owed: the worker's activity entry
 that names a refused grant joins the activity journal's producer.
 Source:: design review.
@@ -351,18 +352,13 @@ doc/articles/browser-built-for-agents-obscura.adoc (plan-marshall-documentation)
 carried in IPv6 as the address it carries.
 
 [#PM-WATCH-JOB-50]
-=== PM-WATCH-JOB-50: The proxy admits by the raw text and connects where the name points
+=== PM-WATCH-JOB-50: A worker's tunnel goes through the operator's outbound proxy
 
 Anchor:: link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-egress[Job Runtime § Worker Egress Proxy],
 link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-name-resolution[Job Runtime § Name Resolution]
-Hazard:: A proxy that compares the requested `host:port` with `headless.endpoints` as the raw lower-cased text and
-then opens the tunnel with a plain socket connect to that name keeps four holes. A trailing dot (`api.example.com.`)
-or another spelling of an IP literal is refused although it names an admitted endpoint, or, with an endpoint written
-in one of those forms, admitted although it differs. An admitted name whose record was changed to `127.0.0.1`, a
-link-local or a private address, or an IPv6 form carrying one, leads the tunnel to the runtime's own listeners or the
-local network, since no address is checked (`address_not_public`). And a machine whose `proxy.https_proxy` is the
-only route out has no working worker, or a worker that bypasses the operator's outbound proxy, because the tunnel
-never goes through it.
+Hazard:: A machine whose `proxy.https_proxy` is the only route out has no working worker, or a worker that bypasses the
+operator's outbound proxy, because the tunnel never goes through it. The comparison of the requested name and the check
+of the address the tunnel connects to are covered by `WorkerEgressProxyAddressTest`.
 Guard:: Proxy tests with `proxy.https_proxy` set: a recording outbound proxy receives the `CONNECT` of an admitted
 name not in `proxy.no_proxy`, and a name in `proxy.no_proxy` is connected directly. Positive control: without
 `proxy.https_proxy` an admitted endpoint reaches the fixture endpoint directly.
@@ -401,9 +397,10 @@ whole-tree gate, `side_state.paths` holds that path, and the completion report o
 Matched control: the same plan after a Maven and an npm build records `side_state.total == 0`, and an ignored directory
 with 10,000 files is one collapsed entry.
 _Kept: the pattern table, `SideStateFilter` and the settlement's side-state mapping are covered by `SideStateFilterTest`
-and `ChangeLedgerRowStepTest`. The `git.status` ignored listing and its CLI variant are owed to `plan-marshall-mcp`
-(PLAN-PV-01) as the row `The port implementations of the baseline and proof seam` of `doc/plans/owed-outside.adoc`,
-and the completion-report listing to the closure epic; the item stays for that remainder._
+and `ChangeLedgerRowStepTest`, and the native ignored listing of `git.status` by `JGitOperationsStatusTest`. The CLI
+variant of that listing and its wiring into the settlement are owed to `plan-marshall-mcp`
+(`doc/plans/owed-outside.adoc`), and the listing in the completion report to `PlanCompletionReport` of `pm-workflow`,
+which has no section for it; the item stays for that remainder._
 Source:: Repository analysis `codeaf` of plan-marshall-documentation (a task passed its check through a link it had
 created outside its written files).
 
@@ -573,8 +570,8 @@ Fixture:: import-order churn on `test/test_shared_harness_parse_ns_{defaults,no_
 recurring across plans (test-quality PLAN-183 quality-gate run, orchestrator-refactor PLAN-02 chore commit, PR body of
 review-apparatus PLAN-PR-067).
 Coverage:: `BaselineWorktreePlanTest` covers the reuse/replace/create/remove decision table, the dirty-tree replacement
-and the dirtying-base report; the real-repository lifecycle test and the port implementation remain owed to PLAN-PV-01
-and the assembly.
+and the dirtying-base report; the implementation of `BaselineWorktrees.Port` and the real-repository lifecycle test
+are owed to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
 Source:: plan-marshall lesson 2026-09-23-23-001.
 
 [#PM-WATCH-JOB-17]
@@ -591,8 +588,9 @@ still routes to `triage_required` through `remediation.build-failure`.
 Fixture:: whole-tree gate red on the plan worktree (3×) and on a pristine `origin/main` scratch worktree, per-bundle gates green, CI green;
 Token-Sheriff #744 (JaCoCo 0.70 / 0.57 against 0.80) fanning out into 5 findings.
 Coverage:: `BaselineRedRowTest` and `ChangeLedgerRowStepTest` cover the all-baseline red row for the same
-`worktree_sha`, its freshness acceptance, the plan-caused negative control and the baseline-debt count; the remediation
-routing of a plan-caused red remains owed to the closure epic.
+`worktree_sha`, its freshness acceptance, the plan-caused negative control and the baseline-debt count, and
+`EvidenceGatheringTest` that a baseline-only red is kept from the decision while a red the base does not show reaches
+it; the route of a plan-caused red to `triage_required` is a unit's and owed to `plan-marshall-mcp`.
 Source:: plan-marshall process-compliance inbox `truth-179-opencode-target-detection-landed-005`; truthful-signals
 PLAN-TRUTH-145 item -062.
 
@@ -620,9 +618,9 @@ and enters `finalize.remediate-barrier-ci`; a base head whose provider result is
 for another ends `baseline_red_required`; a base head that `HEAD` already contains and is green for the failing check
 ends `ci_failed`, never `baseline_cleared`.
 Coverage:: the `baseline_red` verdict and proof sources are covered by `BaselineRedRowTest`,
-`ChangeLedgerRowStepTest` and `BaselineWorktreePlanTest`; the merge-barrier repeat read through `BaseResultSource` and
-its CI implementation remain owed to PLAN-CL-56 and PLAN-PV-04 (the `The port implementations of the baseline and proof
-seam` row of `doc/plans/owed-outside.adoc`). The `The GateInputs adapter of the change-ledger row step` and
+`ChangeLedgerRowStepTest` and `BaselineWorktreePlanTest`, and the merge barrier's repeat read with its outcomes and
+matched controls by `BarrierEvaluatorTest`; the CI implementation of `BaseResultSource` is owed to `plan-marshall-mcp`
+(the `The port implementations of the baseline and proof seam` row of `doc/plans/owed-outside.adoc`). The `The GateInputs adapter of the change-ledger row step` and
 `The registration of ChangeLedgerRowStep` rows of `doc/plans/owed-outside.adoc` name the assembly owner
 `plan-marshall-mcp` of the production adapter and registration.
 Source:: design review.
@@ -641,12 +639,12 @@ _Kept: the pure schema-validated `FailureEnvelope` / `FailureEnvelopeCodec` / `E
 `TailParser` (`unknown` fallback), and `FailureGathering` for class `build` are covered by
 link:../../pm-core/src/test/java/de/planmarshall/core/store/FailureEnvelopeSchemaParityTest.java[FailureEnvelopeSchemaParityTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/store/EvidenceDirectoryTest.java[EvidenceDirectoryTest], and
-link:../../pm-core/src/test/java/de/planmarshall/core/build/FailureGatheringTest.java[FailureGatheringTest]. What remains
-owed outside `pm-core` is the runtime build-failure gathering wiring in settlement (it does not call `FailureGathering`),
-out-of-process `log_parser` invocation fault fallback, and failure-class gathering for `ci`, `review`, `analysis`,
-`merge_conflict`, and `qgate` (`PLAN-CL-41`), so the item stays for that remainder. The settlement wiring is the row
-`The failure-gathering wiring of the settlement` of `doc/plans/owed-outside.adoc`, owed to `plan-marshall-mcp`; the
-out-of-process parser fallback and the other failure-class gathering belong to `PLAN-CL-41`._
+link:../../pm-core/src/test/java/de/planmarshall/core/build/FailureGatheringTest.java[FailureGatheringTest], and the
+gathering for `ci`, `review`, `analysis`, `merge_conflict` and `qgate` (`EvidenceGathering` of `pm-workflow`) by
+link:../../pm-workflow/src/test/java/de/planmarshall/workflow/screening/EvidenceGatheringTest.java[EvidenceGatheringTest].
+What remains is the call of `FailureGathering` in the settlement and the registration of the gather jobs, owed to
+`plan-marshall-mcp` (`doc/plans/owed-outside.adoc`), and the fallback for a fault of an out-of-process `log_parser`,
+which is not built; the item stays for that remainder._
 Source:: design review.
 
 [#PM-WATCH-JOB-37]
@@ -705,7 +703,7 @@ link:../../pm-core/src/test/java/de/planmarshall/core/build/CoberturaReportParse
 link:../../pm-core/src/test/java/de/planmarshall/core/build/LcovReportParserTest.java[LcovReportParserTest]. What remains
 owed outside `pm-core` is capturing `changed_lines` at job start and bounded rendering when the line verdict fails, so
 the item stays for that remainder. The `changed_lines` capture is the row `The changed_lines capture at job start` of
-`doc/plans/owed-outside.adoc`, owed to `plan-marshall-mcp`; bounded rendering belongs to the closure epic._
+`doc/plans/owed-outside.adoc`, owed to `plan-marshall-mcp`; bounded rendering is not built in this repository._
 Source:: Article analysis `agentic-frontend-qa` of plan-marshall-documentation: the team hands its agent a compact
 coverage diff, and the join with the change is where an empty result can mean a miss.
 
@@ -778,15 +776,12 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-
 Hazard:: The record copies `headless.endpoints` from the profile file read again after the spawn, so a profile installed
 while the worker runs rewrites history, and a project profile's endpoints are recorded as the machine profile's; `egress`
 is taken from the configuration instead of the launch report, so a worker on a platform without the mechanism is recorded
-`enforced`. The closed job-record schema (`job-record.schema.json`) has no `endpoints`, `profile_source` or
-`profile_digest` in its worker block, so a record that carries them is refused, or a codec that drops what the schema
-does not list loses them.
+`enforced`.
 Guard:: A test that starts a worker under a project profile whose endpoints differ from the release's profile, then
 installs a machine profile: the record keeps `profile_source: project`, the digest of the loaded document, and exactly
 the hosts the proxy admitted, and a tunnel to a host only the release's profile names is refused; a fixture launcher
-that reports no namespace records `egress: unenforced`. The worker block of the schema carries `endpoints`,
-`profile_source` (`release`, `machine`, `project`) and `profile_digest`, and the record round-trips through the
-codec and the schema. Matched control: a worker under the release's profile records `release` and its digest.
+that reports no namespace records `egress: unenforced`. Matched control: a worker under the release's profile records
+`release` and its digest. The members themselves are covered by `WorkerStateCodecTest` and `JobRecordSchemaParityTest`.
 Source:: Article analysis `your-agent-is-mine` of plan-marshall-documentation; the paper's transparency log records the
 router URL per request.
 
@@ -799,9 +794,7 @@ Hazard:: A network namespace per job leaves the Gradle daemon or `mvnd` of the p
 so every build starts a new daemon and the old ones pile up; a build tool ignores `HTTPS_PROXY` (Maven, a forked test
 JVM) and fails on a host the enrolment admits; a captured `build_environment` carries the operator's own
 `HTTPS_PROXY` and overrides the job's; or the read set misses a file the build tool needs and the build fails in a way
-that names neither the file nor the field that grants it; or the closed job-record schema admits `egress` only for a
-worker and without `open`, so the `egress` and the admitted hosts of a `build` or `project_script` job are refused or
-dropped.
+that names neither the file nor the field that grants it.
 Guard:: Integration tests on Linux and macOS with a fixture registry: a Maven and a Gradle build resolve from a host in
 `egress_hosts` through the proxy; a test that connects to a host outside it fails, the failure envelope names the host
 and `egress_hosts`, and a `security` record `egress_refused` is written; a test that reads `~/.ssh/id_ed25519` or
@@ -814,8 +807,8 @@ the project's build domains and proposes exactly those as `build_credential_file
 none of them holds fails at onboarding. Matched controls: a file of another build domain's location (`~/.npmrc` for a
 Maven project) and `~/.ssh/id_ed25519` stay unreadable to the recording build; under `build_network: open` the outside host is reached and the record states
 `egress: open`; a `build_environment` with the operator's `HTTPS_PROXY` set leaves the job's own proxy in force, never the captured value.
-A schema test round-trips the record of a `build` and a `project_script` job with each `egress` value (`enforced`,
-`open`, `unenforced`) and its admitted hosts through `job-record.schema.json` and its codec.
+The record's `egress` values and admitted hosts are covered by `JobRecordCodecTest` and `JobRecordSchemaParityTest`, and
+the proxy's admission, refusal and record mode by `BuildEgressTest`.
 Source:: Article analyses `secure-architecture-for-ai-agents-owasp-llm` and `secure-architecture-for-ai-agents-owasp-agentic` of plan-marshall-documentation.
 
 [#PM-WATCH-JOB-48]
@@ -840,7 +833,8 @@ stays absent after a `git status` in the checkout. A refusal with `git_metadata_
 at once as `integrity_hold` with the cause `git_metadata_changed`, which one confirmed `rebaseline` releases together; a
 plan whose worker changes `.husky/pre-commit`, or a tracked file in the directory a `core.hooksPath` setting names,
 holds its next commit for the operator's decision on that diff before any commit job runs, and a refused change is
-reverted, declared or not; the matcher and the footprint check that hold the commit are `PLAN-CL-53`'s, and the
+reverted, declared or not; the matcher and the footprint check that hold the commit are built (`ProtectedPaths`,
+`FootprintBoundary` and `GitStageAndCommitPrimitive`, with their tests), and the
 operator's act and the `fix` task remain owed outside as `PM-WATCH-PHASE-130` states. This watch keeps its launcher
 half (`pm-exec`'s) beside that. Matched control: a worker that changes only tracked source files leaves the digest
 unchanged, and the commit job runs.

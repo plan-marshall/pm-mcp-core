@@ -4,24 +4,18 @@
 link:README.adoc[Work packages of `pm-mcp-core`] » `start-source-intake`
 
 [horizontal]
-Roadmap item:: the pending entry in its directory form, its opening and consumption; the source directory, the screening of the sources, documents copied or moved; an epic's sources in its ledger (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
-Where:: pm-core (the pending entry's directory, the source directory and its manifest, `origin`, the epic header's sources); pm-workflow (the screening and the move at creation in the start units); pm-runtime (the entry endpoints, the listing of files)
+Roadmap item:: the screening of a start's sources and their move at creation (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
+Where:: pm-core (the source manifest, the lesson claim, `references.json`); pm-workflow (the screening and the move at creation in the start units); pm-runtime (the ingestion validator, the documents' intake)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
 
-The specification sections named are the single statement of what each task builds. Each task builds on the setup gate, the source units and the other sources of link:start-from-clients.adoc[`start-from-clients`].
+The specification sections named are the single statement of what each task builds. Each task builds on the start gate and the sources of the package link:start-from-clients.adoc[`start-from-clients`].
 
-. *The entry as a directory*, replacing the file form of `PendingEntryStore`, `EntryId`, `PendingEntryReader` and its codec, with its integrity hold: link:../specification/store-schemas/01-format-and-session-log.adoc#pending-entry-record[Store Schemas § Pending Entry].
-. *An entry never expires*: the code's maximum age and the sweep step that removes older records go; the sweep keeps only the removal of a cut-off directory: link:../specification/timeouts/02-runtime-leases-operator-web.adoc#pending-entry-max-age[Timeouts § Pending Entry]; link:../specification/runtime-lifecycle/01-startup-recovery-drain.adoc#periodic-sweep[Runtime Lifecycle § Periodic Sweep].
-. *The source directory and the move at creation*, the manifest, `origin`, the epic header, `request.md` and `epic.decompose` reading them: link:../specification/filesystem-layout/03-project-store.adoc#source-directory[Filesystem Layout § The Source Directory].
-. *Schema parity*: `PendingEntrySchemaParityTest` re-enabled against the directory form.
+. *The files an instruction file imports* (`@path`, resolved in the base and in the head) flagged like the instruction file itself: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-instruction-files[Model Work § A Pull Request That Changes an Instruction File].
+. *The persistent verdict cache* `screen-verdicts.jsonl`, which `ScreeningVerdicts` keeps in memory only: link:../specification/store-schemas/15-screening-and-grants.adoc#screen-verdict-cache[Store Schemas § Screening Verdict Cache].
 
-Built and no longer a task here (`PLAN-CL-60`): the rate limit of a fetched source with its reset instant, the screening once stored and failing closed, the hold of a foreign pull request that changes an instruction file or a protected path, the end of a lesson's claim, a document move that becomes final with the creation, and `references.json` in the transaction of the new scope. Left of it: the files an instruction file imports are not resolved, and the verdict cache has no persistent store.
-
-Built and no longer a task here (`PLAN-CL-61`): an epic's sources in its ledger, documents by copy or move with the request of a removal's short landing, documents written by others, entries addressed like plans and epics, the loopback-only acts, and the write order of `start.create-scope` with its reconcilers; their routes, units and adapters are in the link:owed-outside.adoc[owed-outside register].
-
-Left out: the source units, the setup gate and the other sources (link:start-from-clients.adoc[`start-from-clients`]).
+Left out: the source units, the start gate and the other sources (link:start-from-clients.adoc[`start-from-clients`]); the units, the routes, the screener's content and the call of the claim's end at a landing (link:owed-outside.adoc[`owed-outside`]).
 
 == Trace
 
@@ -33,5 +27,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-42[PM-WATCH-STORE-42], link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-58[PM-WATCH-STORE-58], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-75[PM-WATCH-DISP-75], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-89[PM-WATCH-DISP-89].
-* Tests: an entry opened as its directory and its creation moving sources, transcript and decision logs, the directory deleted last; a tampered entry; a manifest entry per stored source; an entry older than a day still offered, and a cut-off directory swept; documents with each mode; documents marked written by others recorded `third_party`, never screened, and their plan running the added-line instruction scan, with an unmarked control recorded `trusted`; `PendingEntrySchemaParityTest` and `AuditSchemaParityTest.enums` without `@Disabled`.
+* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-75[PM-WATCH-DISP-75], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-35[PM-WATCH-DISP-35].
+* Tests: a foreign pull request that changes a file its base imports into an instruction file, and one that adds the import in its head, both flagged, with an unflagged control; a returned verdict reused after a restart, and a failed screening that left no line.

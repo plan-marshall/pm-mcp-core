@@ -58,7 +58,7 @@ are checked out beside each other, not in the web view of a single repository.
 * Java 25, built with Maven and the Maven wrapper
 * Lombok and JSpecify (`@NullMarked` packages, `Optional<T>` for absence)
 * JUnit 5 with EasyMock and the `cuioss.test` libraries; ArchUnit for the architecture guards
-* `cui-java-tools` for logging, `cui-http` in the HTTP-based provider modules, and `pm-runtime`,
+* `cui-java-tools` for logging, `cui-http` in the HTTP-based provider modules and `pm-runtime`,
   JGit in `pm-provider-git`, and commonmark and LSP4J in `pm-runtime`
 
 ## Build

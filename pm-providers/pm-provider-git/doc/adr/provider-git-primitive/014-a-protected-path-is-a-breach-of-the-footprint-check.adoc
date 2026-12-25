@@ -78,7 +78,7 @@ server's own and is not held (F-2).
 
 == Source
 
-PLAN-CL-53, `doc/plans/commit-boundary.adoc`;
+PLAN-CL-53, `commit-boundary`;
 `doc/specification/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`;
 `doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#condition-footprint_violation`;
 `doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc` (Stage 4);

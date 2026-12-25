@@ -2,14 +2,14 @@
 :nofooter:
 
 `pm-provider-gitlab` connects the engine to GitLab. It holds the native REST client over the shared HTTP base of
-`pm-provider-http` and the argument vectors of the `glab` CLI variant. What the module may depend on is stated in the
+`pm-provider-http`, its adapter of the CI contract and the argument vectors of the `glab` CLI variant. What the module may depend on is stated in the
 https://github.com/plan-marshall/plan-marshall-documentation/blob/main/doc/specification/module-structure.adoc[Module Structure Specification].
 
 == Package
 
-The line is the first sentence of the package's `package-info.java`.
+The line is a summary of the package's purpose, drawn from the first sentence of its `package-info.java`.
 
-* `de.planmarshall.provider.gitlab`: GitLab for PM-MCP: the native REST client over the shared HTTP base of `pm-provider-http`, and the argument vectors of the `glab` CLI variant, which pass every body through standard input, never as an argument or a file.
+* `de.planmarshall.provider.gitlab`: GitLab for PM-MCP: the native REST client over the shared HTTP base of `pm-provider-http`, its adapter of the CI contract, and the argument vectors of the `glab` CLI variant, which pass every body through standard input, never as an argument or a file.
 
 == Null Contract
 
@@ -28,11 +28,11 @@ The commands for the whole repository are in `CLAUDE.md`.
 
 == Test artifact
 
-The module consumes `pm-provider-http:tests` as a test-scope dependency of type `test-jar`: the endpoint of the mock
-web server in `GitLabClientTest` comes from the `Endpoint` generator of the shared HTTP base. The module publishes no
-generator artifact of its own.
+The module publishes no generator artifact of its own. It consumes `pm-provider-http:tests` (the endpoint of the mock
+web server), `pm-provider-ci:tests` (the pull-request fixture and observation rows) and `pm-core:tests` (the routing
+helper and the assertion-message scanner).
 
 == Developer Documentation and ADRs
 
-The developer guide is link:doc/developer/provider-gitlab.adoc[`provider-gitlab.adoc`]. The module has no ADRs of its own
-yet. The index of all ADRs of the repository is link:../../doc/adr/README.adoc[`doc/adr/README.adoc`].
+The developer guide is link:doc/developer/provider-gitlab.adoc[`provider-gitlab.adoc`]. The ADRs of the module are
+below link:doc/adr/provider-gitlab/[`doc/adr/provider-gitlab/`]. The index of all ADRs of the repository is link:../../doc/adr/README.adoc[`doc/adr/README.adoc`].
