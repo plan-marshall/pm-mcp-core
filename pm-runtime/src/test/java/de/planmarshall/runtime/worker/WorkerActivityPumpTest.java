@@ -144,15 +144,21 @@ class WorkerActivityPumpTest {
         var mapping = ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
         var mapper = new ActivityEventMapper(mapping, usagePointers);
-        return pump(journal, mapper, watch, protocol, observer, queueTaskId -> Optional.of(
-                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of())));
+        return pump(journal, mapper, watch, protocol, role, observer, _ -> 1);
     }
 
+    /** @param attempts the attempt the facts of a task name; {@code 0} for a task that is not open */
     private static WorkerActivityPump pump(ActivityJournal journal, ActivityEventMapper mapper, ServedModelWatch watch,
-            WorkerProtocol protocol, FileChangeObserver observer, WorkerTaskActivity tasks) {
+            WorkerProtocol protocol, RoleArtifact role, FileChangeObserver observer, ToIntFunction<String> attempts) {
+        WorkerTaskActivity tasks = queueTaskId -> facts(attempts.applyAsInt(queueTaskId), role);
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(),
                 InstantSource.fixed(AT));
         return new WorkerActivityPump(mapper, recorder, watch, observer);
+    }
+
+    private static Optional<WorkerTaskActivity.TaskActivity> facts(int attempt, RoleArtifact role) {
+        return attempt == 0 ? Optional.empty()
+                : Optional.of(new WorkerTaskActivity.TaskActivity(attempt, role, Set.of(), List.of()));
     }
 
     /** Seeds the journal with the compiled edit-churn threshold of one path, without evaluating a signal. */
@@ -518,11 +524,8 @@ class WorkerActivityPumpTest {
         private WorkerActivityPump pumpServing(ToIntFunction<String> attempts) {
             var mapper = new ActivityEventMapper(ActivityEventMapping.of(
                     JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), Map.of());
-            return pump(journal, mapper, ServedModelWatch.recordingNothing(), noSignals(), null, queueTaskId -> {
-                var attempt = attempts.applyAsInt(queueTaskId);
-                return attempt == 0 ? Optional.empty() : Optional.of(new WorkerTaskActivity.TaskActivity(attempt,
-                        OffTrackDetectorTest.role(Map.of()), Set.of(), List.of()));
-            });
+            return pump(journal, mapper, ServedModelWatch.recordingNothing(), noSignals(),
+                    OffTrackDetectorTest.role(Map.of()), null, attempts);
         }
 
         @Test
