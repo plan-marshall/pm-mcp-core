@@ -2,10 +2,10 @@
   "id": "PLAN-AR-31",
   "slug": "evidence-of-a-baseline-red-and-honest-discovery",
   "workstream": "WS-06-recorded-red-leftovers",
-  "status": "staged",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "rb-ar-31-evidence-of-a-baseline-red-and-honest-discovery",
+  "pr": "1230",
+  "landing": "landings/PLAN-AR-31.md",
   "seq": 31
 }
