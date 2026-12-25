@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted. Amended by link:006-the-machine-qualification-block-is-read-whole-and-other-members-are-tolerated.adoc[ADR 006]: the qualification block is read whole, and a member outside it is tolerated.
 
 == Date
 
