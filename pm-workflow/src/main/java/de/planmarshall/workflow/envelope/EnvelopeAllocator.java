@@ -169,6 +169,15 @@ public class EnvelopeAllocator {
         return tasks.stream().filter(task -> envelopeId.equals(task.envelopeId())).toList();
     }
 
+    /**
+     * @param tasks the plan task records
+     * @return the id of the next fresh envelope, one after the highest a task of the plan is in
+     * @throws NullPointerException if the tasks are {@code null}
+     */
+    public static String nextEnvelopeId(List<PlanTaskRecord> tasks) {
+        return "envelope-" + nextEnvelopeNumber(Objects.requireNonNull(tasks, "tasks"));
+    }
+
     private static List<PlanTaskRecord> allocationOrder(List<PlanTaskRecord> unassigned,
             Set<String> remediationTaskIds) {
         var byId = new HashMap<String, PlanTaskRecord>();
