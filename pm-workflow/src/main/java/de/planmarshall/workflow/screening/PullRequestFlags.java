@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+
+
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -156,7 +158,7 @@ public class PullRequestFlags {
     /** Only the plain spelling: a path that climbs or uses the other separator stays flagged. */
     private static boolean isTeamConfiguration(String path) {
         var lower = path.toLowerCase(Locale.ROOT);
-        return (lower.equals(TEAM_CONFIGURATION) || lower.startsWith(TEAM_CONFIGURATION + "/"))
+        return (TEAM_CONFIGURATION.equals(lower) || lower.startsWith(TEAM_CONFIGURATION + "/"))
                 && !lower.contains("..") && lower.indexOf('\\') < 0;
     }
 }

@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -228,7 +227,7 @@ class StartSourceLessonLocalTest {
 
     @Test
     @DisplayName("Should write the remedy and the evidence of an untrusted lesson into its screened file alone")
-    void untrustedRemedyIsScreened() throws IOException {
+    void untrustedRemedyIsScreened() throws Exception {
         var lesson = createLesson(true);
         var statement = lesson.frontMatter().remedy().statement();
         var evidence = "missing: src/" + CoreGenerators.lowerCaseWords(3, 12).next();

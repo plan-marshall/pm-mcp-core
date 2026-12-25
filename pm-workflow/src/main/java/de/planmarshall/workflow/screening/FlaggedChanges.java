@@ -11,8 +11,6 @@ package de.planmarshall.workflow.screening;
 
 import static de.planmarshall.core.store.StrictJson.FIELD_FORMAT_VERSION;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -21,6 +19,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ProtectedDiffAcceptance;

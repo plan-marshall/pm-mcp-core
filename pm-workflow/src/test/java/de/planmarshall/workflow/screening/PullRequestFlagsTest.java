@@ -15,14 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -30,6 +30,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.HarnessIntegrationTable;
 import de.planmarshall.core.store.ProtectedDiffAcceptance;
 import de.planmarshall.core.store.StoreRefusal;
@@ -93,7 +95,7 @@ class PullRequestFlagsTest {
         void foldsAsAFileSystemDoes() {
             assertAll("folded names",
                     () -> assertTrue(InstructionFiles.isInstructionFile("é/AGENTS.md"
-                            .transform(path -> Normalizer.normalize(path, Normalizer.Form.NFD))),
+                                    .transform(path -> Normalizer.normalize(path, Normalizer.Form.NFD))),
                             "a decomposed directory should not hide the file"),
                     () -> assertTrue(InstructionFiles.isInstructionFile("AGENT\u017F.md"),
                             "the long s should be read as an s"));
@@ -179,7 +181,7 @@ class PullRequestFlagsTest {
                     () -> assertEquals(1, PullRequestFlags.flags(change(path), Map.of(path, shown + "+"), accepted)
                             .size(), "another diff should be flagged again"),
                     () -> assertEquals(1, PullRequestFlags.flags(change(path, "CLAUDE.md"),
-                            Map.of(path, shown, "CLAUDE.md", shown), accepted).size(),
+                                    Map.of(path, shown, "CLAUDE.md", shown), accepted).size(),
                             "another file with that diff should be flagged"),
                     () -> assertEquals(1, PullRequestFlags.flags(change(path), Map.of(), accepted).size(),
                             "an unknown diff should be flagged"));

@@ -19,7 +19,6 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.StreamSupport;
-
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -47,7 +46,7 @@ class GitMetadata {
         var named = checkout.resolve(NAME);
         var git = Files.isDirectory(named) ? directory(checkout, NAME)
                 : pointer(named).filter(line -> line.startsWith(GITDIR))
-                        .flatMap(line -> directory(checkout, line.substring(GITDIR.length()).strip()));
+                .flatMap(line -> directory(checkout, line.substring(GITDIR.length()).strip()));
         git.ifPresent(own -> {
             directories.add(own);
             pointer(own.resolve(COMMON_DIR)).flatMap(line -> directory(own, line)).ifPresent(directories::add);

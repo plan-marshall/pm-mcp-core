@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
 import java.util.Map;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,7 +49,7 @@ class ScreenerAnswerTest {
                 {"item_id":"file-2","verdict":"suspicious","spans":[{"start":3,"end":9,"reason":"override"}]}]}""");
 
         assertEquals(new Returned(List.of(new ItemVerdict("file-1", Verdict.CLEAN, List.of()),
-                new ItemVerdict("file-2", Verdict.SUSPICIOUS, List.of(new Span(3, 9, "override"))))), answer,
+                        new ItemVerdict("file-2", Verdict.SUSPICIOUS, List.of(new Span(3, 9, "override"))))), answer,
                 "both verdicts should be read");
     }
 

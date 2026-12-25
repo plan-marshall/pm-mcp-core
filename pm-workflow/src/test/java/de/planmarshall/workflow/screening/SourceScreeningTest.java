@@ -28,8 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -44,6 +42,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+
+
 import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +55,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ReportSink;
@@ -158,7 +160,7 @@ class SourceScreeningTest {
                     .retained(Map.of()).build());
             entries.create(write, PendingEntryRecord.builder().entryId(ENTRY).kind(PendingEntryRecord.Kind.PLAN)
                     .createdAt(NOW).updatedAt(NOW).bootstrap(Bootstrap.builder().state("start.sources")
-                            .callStack(List.of()).facts("{}").options("{}").build())
+                    .callStack(List.of()).facts("{}").options("{}").build())
                     .build());
         });
     }
@@ -250,14 +252,14 @@ class SourceScreeningTest {
         expect(reports.report(eq(ReportKind.SOURCE_FLAGGED), eq(ReportFrom.project(PROJECT)),
                 eq(Map.of("source_id", sourceId)), eq(Map.of("entry_id", ENTRY.value(), "source_id", sourceId)),
                 isNull())).andAnswer(() -> {
-                    assertEquals(Verdict.SUSPICIOUS, source(sourceId).verdict(), "the verdict is committed by now");
-                    return null;
-                }).once();
+            assertEquals(Verdict.SUSPICIOUS, source(sourceId).verdict(), "the verdict is committed by now");
+            return null;
+        }).once();
         replay(reports);
     }
 
     private List<AuditEvent> acceptances() {
-        return audited.getValues().stream().filter(event -> event.event().equals("screen_accepted")).toList();
+        return audited.getValues().stream().filter(event -> "screen_accepted".equals(event.event())).toList();
     }
 
     @Nested
@@ -266,7 +268,7 @@ class SourceScreeningTest {
 
         @Test
         @DisplayName("a manifest edited by hand releases nothing, and no verdict is written over it")
-        void editedManifest() throws IOException {
+        void editedManifest() throws Exception {
             storeIssue();
             var file = entries.sourcesDirectory(ENTRY).resolve("sources.json");
             var edited = Files.readString(file).replace("\"unscreened\"", "\"clean\"");
@@ -285,7 +287,7 @@ class SourceScreeningTest {
 
         @Test
         @DisplayName("builds the batch from the cleaned, stored files, each between its delimiters")
-        void batchFromTheStoredFiles() throws IOException {
+        void batchFromTheStoredFiles() throws Exception {
             storeIssue();
 
             var batch = batch(ISSUE);
@@ -393,7 +395,7 @@ class SourceScreeningTest {
 
         @Test
         @DisplayName("withholds and never clears a source whose stored file was changed")
-        void changedFile() throws IOException {
+        void changedFile() throws Exception {
             storeIssue();
             var batch = batch(ISSUE);
             var file = entries.sourcesDirectory(ENTRY).resolve(source(ISSUE).files().getFirst().path());
@@ -661,7 +663,7 @@ class SourceScreeningTest {
 
         @Test
         @DisplayName("a changed file of the diffs never clears the pull request")
-        void changedDiffFile() throws IOException {
+        void changedDiffFile() throws Exception {
             storePullRequest("other", List.of(WORKFLOW), Map.of(WORKFLOW, "+x"));
             var stored = source(PULL_REQUEST).files().getLast().path();
             Files.writeString(entries.sourcesDirectory(ENTRY).resolve(stored), "{}");

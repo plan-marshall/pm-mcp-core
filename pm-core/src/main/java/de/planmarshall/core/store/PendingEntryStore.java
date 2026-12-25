@@ -210,7 +210,7 @@ public final class PendingEntryStore {
                 current = ensureSourceSegment(current.resolve(segment), baseReal, relativeToSources);
             }
             for (var created = target; created != null && created.startsWith(scope.pathBase());
-                    created = created.getParent()) {
+                 created = created.getParent()) {
                 force.force(created);
             }
         } catch (IOException e) {

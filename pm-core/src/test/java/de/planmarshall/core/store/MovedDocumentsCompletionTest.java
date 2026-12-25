@@ -20,6 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -35,7 +40,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
-
 import org.easymock.CaptureType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,11 +52,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.cuioss.test.juli.LogAsserts;
-import de.cuioss.test.juli.TestLogLevel;
-import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.RemovalRequest;
@@ -115,7 +114,7 @@ class MovedDocumentsCompletionTest {
         audit = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
         in(workspace, write -> entries.create(write, PendingEntryRecord.builder().entryId(entryId).kind(Kind.PLAN)
                 .createdAt(at).updatedAt(at).bootstrap(Bootstrap.builder().state("start.ready").callStack(List.of())
-                        .facts("{}").options("{}").build())
+                .facts("{}").options("{}").build())
                 .build()));
     }
 
@@ -345,7 +344,7 @@ class MovedDocumentsCompletionTest {
             var sources = plan.resolve("sources");
             assertAll(
                     () -> assertTrue(forced.containsAll(List.of(sources.resolve("documents/1"),
-                            sources.resolve("documents"), sources, plan.pathBase(), plan.pathBase().getParent())),
+                                    sources.resolve("documents"), sources, plan.pathBase(), plan.pathBase().getParent())),
                             "The whole chain should be forced"),
                     () -> assertEquals(List.of(), gone, "No original goes before the chain is forced"),
                     () -> assertFalse(Files.exists(original), "The original should be deleted afterwards"));

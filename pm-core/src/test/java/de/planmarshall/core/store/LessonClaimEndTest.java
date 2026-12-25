@@ -201,7 +201,7 @@ class LessonClaimEndTest {
 
         @Test
         @DisplayName("a repeated landing writes nothing and reports the retirement")
-        void repeatedLanding() throws IOException {
+        void repeatedLanding() throws Exception {
             claimed(LESSON, plan);
             claimEnd.landed(plan);
             var before = bytes(LESSON);
@@ -214,7 +214,7 @@ class LessonClaimEndTest {
 
         @Test
         @DisplayName("a repeated release writes nothing and reports the lesson unclaimed")
-        void repeatedRelease() throws IOException {
+        void repeatedRelease() throws Exception {
             claimed(LESSON, plan);
             claimEnd.ended(plan, "cancelled");
             var before = bytes(LESSON);
@@ -229,7 +229,7 @@ class LessonClaimEndTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"merged", "cancelled"})
         @DisplayName("a lesson another plan claimed since is left as it is and names that plan")
-        void otherPlansClaimIsLeft(String outcome) throws IOException {
+        void otherPlansClaimIsLeft(String outcome) throws Exception {
             claimed(LESSON, plan);
             claimEnd.ended(plan, "handed_back");
             inTransaction(lessons, write -> store.claim(write, LESSON, otherPlan, NOW));
@@ -328,7 +328,7 @@ class LessonClaimEndTest {
 
         @Test
         @DisplayName("the plan's own end retires as well when the record says that the plan was merged")
-        void endedCancelledAfterItsMerge() throws IOException {
+        void endedCancelledAfterItsMerge() throws Exception {
             claimed(LESSON, plan);
             writeStatus("aborted", "cancelled", Map.of("merge_outcome", "\"merged\""));
             archive();
@@ -341,7 +341,7 @@ class LessonClaimEndTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"merged", "returned"})
         @DisplayName("reads the outcome of a plan the cleanup deleted from its tombstone")
-        void deletedPlan(String outcome) throws IOException {
+        void deletedPlan(String outcome) throws Exception {
             claimed(LESSON, plan);
             var directory = new ProjectStore(base, project).directory(ProjectStore.Directory.ARCHIVE).resolve(plan);
             Files.createDirectories(directory);
@@ -369,7 +369,7 @@ class LessonClaimEndTest {
 
         @Test
         @DisplayName("leaves the claim of a running plan and of one whose status cannot be read")
-        void runningAndUnreadablePlans() throws IOException {
+        void runningAndUnreadablePlans() throws Exception {
             claimed(LESSON, plan);
             writeStatus("phase-5-execute", null, Map.of());
             claimed(SECOND, otherPlan);
@@ -385,7 +385,7 @@ class LessonClaimEndTest {
 
         @Test
         @DisplayName("leaves the claim of a plan whose tombstone cannot be read")
-        void unreadableTombstone() throws IOException {
+        void unreadableTombstone() throws Exception {
             claimed(LESSON, plan);
             var directory = new ProjectStore(base, project).directory(ProjectStore.Directory.ARCHIVE).resolve(plan);
             Files.createDirectories(directory);

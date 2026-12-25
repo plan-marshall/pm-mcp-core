@@ -18,13 +18,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.service.LockManager;
-import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.IngestionValidationPort;
 import de.planmarshall.core.store.EntryId;
