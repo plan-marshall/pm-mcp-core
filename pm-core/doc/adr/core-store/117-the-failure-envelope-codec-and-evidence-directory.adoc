@@ -31,7 +31,8 @@ excerpt artifacts, but no Java record, codec, leaf lock key, or store directory 
   backed predicate rather than a permissive stub).
 * `failure-envelope.schema.json` moves from `CODECLESS` to `CODEC_BACKED` in `UnreadSchemaFilesTest`, validated by
   `FailureEnvelopeSchemaParityTest` for declared schema fields while `FailureEnvelope` and `FailureEnvelopeCodec`
-  enforce the closed `BUILD_KINDS` subset for `class == build`.
+  enforce the closed kinds of the class (for `build` alone at first; for every class since ADR
+  link:../../../../pm-workflow/doc/adr/workflow-screening/002-the-gatherings-use-the-kinds-of-the-envelope-schema.adoc[`workflow-screening/002`]).
 
 == Alternatives Considered
 

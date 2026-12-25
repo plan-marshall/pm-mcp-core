@@ -52,6 +52,7 @@ public class EnvelopeAllocator {
     private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-(\\d+)$");
     private static final String DEFAULT_MODULE = "plan";
     private static final String DEFAULT_ROLE = "implement";
+    private static final String TASKS = "tasks";
 
     /**
      * Where a plan task lands: the module the task targets and the role that serves it.
@@ -106,7 +107,7 @@ public class EnvelopeAllocator {
      */
     public static Allocation allocate(List<PlanTaskRecord> tasks, long budgetTokens,
             Map<String, TaskPlacement> placements, Set<String> remediationTaskIds) {
-        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(tasks, TASKS);
         Objects.requireNonNull(placements, "placements");
         Objects.requireNonNull(remediationTaskIds, "remediationTaskIds");
         if (budgetTokens <= 0) {
@@ -164,9 +165,18 @@ public class EnvelopeAllocator {
      * @return the tasks of the envelope, or empty when none carries the id
      */
     public static List<PlanTaskRecord> tasksOfEnvelope(List<PlanTaskRecord> tasks, String envelopeId) {
-        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(tasks, TASKS);
         Objects.requireNonNull(envelopeId, "envelopeId");
         return tasks.stream().filter(task -> envelopeId.equals(task.envelopeId())).toList();
+    }
+
+    /**
+     * @param tasks the plan task records
+     * @return the id of the next fresh envelope, one after the highest a task of the plan is in
+     * @throws NullPointerException if the tasks are {@code null}
+     */
+    public static String nextEnvelopeId(List<PlanTaskRecord> tasks) {
+        return "envelope-" + nextEnvelopeNumber(Objects.requireNonNull(tasks, TASKS));
     }
 
     private static List<PlanTaskRecord> allocationOrder(List<PlanTaskRecord> unassigned,

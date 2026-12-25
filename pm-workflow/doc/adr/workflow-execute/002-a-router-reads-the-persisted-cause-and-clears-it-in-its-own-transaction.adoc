@@ -1,0 +1,54 @@
+= ADR workflow-execute 002: A Router Reads the Persisted Cause and Clears It in Its Own Transaction
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+A build remediation of Phase 5 can be entered for a deliverable's build, for the verify sweep, for a finalize loop-back
+and for a dirty tree at the exit barrier. It ends states later, after an envelope of fix tasks and a commit, and must
+then continue where its cause came from. The process can stop between any two of these states. A cause kept in memory is
+lost with the process, and one that is kept after it was routed sends the next remediation to the wrong place.
+
+== Decision
+
+. The transition that enters a remediation writes `remediation_cause` in its own transaction. A write replaces a cause
+  that was left.
+. `RouteBuildCause` and `RouteCommitCause` read the persisted cause, look up its target in their own table and clear the
+  cause in the routing transaction. A stop before the commit leaves the cause set and the router routes again; after the
+  commit it cannot route a second time.
+. A cause a router has no route for, and an absent one, are answered as `Unrouted`. The state raises
+  `guard_indeterminate`, nothing is written and no route is assumed.
+. The outcomes `exhausted` and `stepped_out` leave the cause set. No router runs on those ways, and the next entry
+  overwrites it.
+. One allocation makes one chain of one deliverable in one envelope, because each chain ends in a commit and the first
+  commit's router clears the cause.
+
+== Alternatives Considered
+
+* *Clear the cause in the commit's transition.* Not taken: a stop between the commit and the router would leave a commit
+  nobody can route.
+* *Default an absent cause to the sweep.* Not taken: it is the safe build, but it hides a lost write, and a deliverable's
+  fix would never have its own build.
+* *One router for both states.* Not taken: the same cause continues at two different states after a passed re-run and
+  after a commit.
+* *A chain per failure group.* Not taken: the second chain would commit after the cause was cleared.
+
+== Consequences
+
+A new cause needs a row in the table of every router it can reach, or it raises the condition. A caller that enters a
+remediation without the write is found at the router, not before. Between an `exhausted` remediation and the next entry
+the status names a cause although no remediation is in flight, so no reader may take the member as "a remediation runs".
+
+== Source
+
+Work package PLAN-CL-88 (deliverables 1 to 4). Specification:
+link:../../../../doc/specification/state-catalogue/03-plan-phases-4-5-land.adoc#state-execute.route-commit-cause[State Catalogue § `execute.route-commit-cause`],
+link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_per_deliverable_chain_tail_commit_module_build_git_commit_and_push[Phase Workflows § Per-Deliverable Chain-Tail Commit].
+Developer documentation: link:../../developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing].

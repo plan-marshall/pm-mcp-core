@@ -14,13 +14,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The gap record's {@code cause} enumeration is the closed list of Store Schemas § Gap Record, and the file
@@ -31,6 +36,7 @@ import de.planmarshall.core.SchemaValidation;
  * The schema is test input (R10): its enumeration and the description of the cause are the contract this test pins. The
  * wire names and the phase and state of the fixture are the contract too; the timestamp is the one the fixture pins.
  */
+@EnableGeneratorController
 @DisplayName("Gap record schema parity")
 class GapRecordSchemaParityTest {
 
@@ -58,6 +64,39 @@ class GapRecordSchemaParityTest {
     @DisplayName("the gap causes are the specification's wire names, in its order")
     void gapCausesAreTheSpecificationsList() {
         assertEquals(CAUSES, causes(), "the gap causes should be the fixed specification list");
+    }
+
+    @Test
+    @DisplayName("the record's closed sets and members are the schema's, in its order")
+    void recordMatchesTheSchema() {
+        var reasons = SchemaResource.array(SchemaResource.object(properties().get("task_reason")).get("enum")).stream()
+                .filter(String.class::isInstance).toList();
+        var gap = CoreGenerators.gapRecords().next();
+        var written = SchemaResource.object(SchemaResource.parse(
+                ReplanRecordTest.json(generator -> GapCodec.write(generator, gap))));
+
+        assertAll(
+                () -> assertEquals(CAUSES, Arrays.stream(GapRecord.Cause.values()).map(GapRecord.Cause::wireName)
+                        .toList(), "the causes of the record are the schema's"),
+                () -> assertEquals(reasons, Arrays.stream(GapRecord.TaskReason.values())
+                        .map(GapRecord.TaskReason::wireName).toList(), "the task reasons are the schema's"),
+                () -> assertEquals(List.copyOf(properties().keySet()), List.copyOf(written.keySet()),
+                        "the codec writes the schema's members in order"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(GapRecord.Cause.class)
+    @DisplayName("a gap of each cause validates against the file and is read back equal")
+    void everyCauseRoundTrips(GapRecord.Cause cause) {
+        var gap = CoreGenerators.gapRecords().next(cause);
+        var status = ReplanRecordTest.read(WorkflowStatusCodecTest.DOCUMENT).withGaps(List.of(gap));
+
+        assertAll(
+                () -> assertEquals(List.of(),
+                        violationsOf(ReplanRecordTest.json(generator -> GapCodec.write(generator, gap))),
+                        "the written gap should match its schema"),
+                () -> assertEquals(List.of(gap), ReplanRecordTest.read(ReplanRecordTest.written(status)).gaps(),
+                        "the gap should be read back equal"));
     }
 
     @Test

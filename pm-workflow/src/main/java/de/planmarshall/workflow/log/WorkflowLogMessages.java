@@ -70,6 +70,19 @@ public final class WorkflowLogMessages {
                 .identifier(2)
                 .template("Plan instance version %s of plan '%s' recorded for the event '%s'")
                 .build();
+
+        /**
+         * Logged when {@code plan.allocate-remediation-tasks} staged the fix tasks of a remediation and their fresh
+         * envelope in the caller's scope transaction ({@code PM-WF-7}); names the number of tasks, the envelope and
+         * the plan. The files are written when the caller commits the transaction.
+         * <p>
+         * The component is {@code AllocateRemediation}.
+         */
+        public static final LogRecord REMEDIATION_ALLOCATED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(4)
+                .template("%s remediation tasks in %s allocated for plan '%s'")
+                .build();
     }
 
     /** WARN level messages. */
@@ -189,6 +202,28 @@ public final class WorkflowLogMessages {
                 .prefix(PREFIX)
                 .identifier(108)
                 .template("The worktree of plan '%s' recorded at %s is gone and is recreated from its branch '%s'")
+                .build();
+
+        /**
+         * Logged by a router of the execute phase when the status names no {@code remediation_cause} or one its row
+         * does not route; names the router state, the plan and the cause. No route is assumed and the status is left
+         * as it is; the state raises {@code guard_indeterminate}. The component is {@code CauseRouter}.
+         */
+        public static final LogRecord REMEDIATION_CAUSE_UNROUTED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(109)
+                .template("The router %s of plan '%s' has no route for the remediation cause '%s'")
+                .build();
+
+        /**
+         * Logged when the call of {@code git.commit_and_push} found nothing to commit because the commit of the state
+         * was made by an attempt that stopped before its transition was recorded; names the commit. Its rows are
+         * written now, once. The component is {@code ChainTailCommit}.
+         */
+        public static final LogRecord COMMIT_ROWS_RECOVERED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(110)
+                .template("The change ledger lacked the rows of commit %s, which an earlier attempt made")
                 .build();
     }
 

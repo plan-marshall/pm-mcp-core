@@ -75,6 +75,11 @@ public enum RemediationAction {
         return Arrays.stream(values()).filter(action -> action.wireName.equals(wireName)).findFirst();
     }
 
+    /** @return the identifiers of the remediation units the table names */
+    static Set<String> units() {
+        return ADMITTED.keySet();
+    }
+
     /**
      * The actions a remediation class admits, as the specification's table fixes them.
      *
