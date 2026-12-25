@@ -26,17 +26,17 @@ Every blocking failure of a plan gets a bounded self-remedy through a remediatio
 |Unit |Evidence (gather job) |Actions of `decide` (decision role) |Domain outcomes (waivable gate)
 
 |`remediation.ci-failure`
-|Failed checks of `HEAD` through the provider module, logs parsed by the domain `log_parser` (envelope kinds: the finding's `failure_kind` `compile`, `test`, `lint`, `policy`, or `unknown`, plus `infra` for a failed gather constituent; a timed-out check is a `failure_class` `timed_out`, no kind of its own), and the base's CI result of the same checks in the same job: a red that the base shows with the same fingerprints is recorded `baseline_red` and never reaches `decide`; a required check so recorded hands the plan back at the pre-merge barrier (link:../phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows Specification, Merge Path], item 5)
+|Failed checks of `HEAD` through the provider module, logs parsed by the domain `log_parser` (envelope kinds: the finding's `failure_kind` `compile`, `test`, `lint`, `policy`, or `unknown`, plus `infra` for a failed gather constituent and for checks that were not read, an empty check result among them, which is never green; a timed-out check is a `failure_class` `timed_out`, no kind of its own), and the base's CI result of the same checks in the same job: a red that the base shows with the same fingerprints is recorded `baseline_red` and never reaches `decide`; a required check so recorded hands the plan back at the pre-merge barrier (link:../phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows Specification, Merge Path], item 5)
 |`retry` (re-run the checks), `fix` (in-branch commit, push, await the checks of the new `HEAD`), `loop_back` (`triage-ci`)
 |`resolved`, `waived` (`ci_check:<name>`), `exhausted`, `fix_requested`
 
 |`remediation.review-findings`
-|Open findings without a terminal disposition (wait region, barrier re-fetch, self-review, security audit), structural refusals, and missing review evidence (`evidence_missing`); the screen job `remediation-review.screen` and the triage task `remediation-review.triage` (role `triage-review`, one disposition per finding group) precede the budget check
+|Open findings without a terminal disposition (wait region, barrier re-fetch, self-review, security audit), structural refusals, and missing review evidence (envelope kinds: `finding` for each finding and `evidence_missing` for evidence that is not there, a reviewer that is not wired or refused hard included; the message names the reason); the screen job `remediation-review.screen` and the triage task `remediation-review.triage` (role `triage-review`, one disposition per finding group) precede the budget check
 |`retry` (window-gated per-bot re-trigger; never for `unregistered_kind`, `not_wired`, or `refused_hard`), `fix` (in-branch; bound only at call sites after the pull request exists), `loop_back`; review-chain-terminus findings are fix-free (`triage-review`)
 |`resolved`, `waived` (`review_evidence[:<bot_kind>]`, `findings:<class>`; security findings are never waivable), `exhausted`, `fix_requested`
 
 |`remediation.analysis`
-|Every configured analysis provider's failed gate conditions and new issues, tagged by provider (`gate_failed`, `findings`, `undecidable`); the provider messages pass the screen job `remediation-analysis.screen`
+|Every configured analysis provider's failed gate conditions and new issues, tagged by provider (envelope kinds: `gate_condition`, `issue`, or `undecidable` for a provider that gave no decision; an analysis that names no failure is refused, never resolved); the provider messages pass the screen job `remediation-analysis.screen`
 |`retry` (re-scan or re-trigger the provider, the remedy for `undecidable`), `fix` (in-branch) (`triage-analysis`)
 |`resolved`, `waived` (`analysis_gate:<provider>`, `findings:<provider>`), `exhausted`
 
@@ -46,12 +46,12 @@ Every blocking failure of a plan gets a bounded self-remedy through a remediatio
 |`resolved`, `exhausted`, `fix_requested`
 
 |`remediation.merge-conflict`
-|Conflicting paths and hunks with the base commits that touched them (a `sync-baseline` or merge-path rebase)
+|Conflicting paths and hunks with the base commits that touched them (a `sync-baseline` or merge-path rebase; envelope kinds: `conflict`, also for an integration that did not settle clean and whose conflicts were not observed, and `remote_moved`)
 |`retry` (aborts the rebase and re-runs the integration against the current base and remote head, without a code change), `fix` (a task of the role `implement` resolves the conflicted files in the checkout; the unit continues the rebase) (`triage-merge`); no `request_waiver`: a merge conflict is not waivable
 |`resolved`, `exhausted`
 
 |`remediation.qgate-findings`
-|The phase's blocking Q-Gate findings, persisted by the Q-Gate task
+|The phase's blocking Q-Gate findings, persisted by the Q-Gate task (envelope kind `finding`, also for findings that could not be read)
 |`fix` (a new task of the authoring state, or `plan.revise-tasks` in Phase 4; an unchanged artifact is refused `fix_unchanged`), `request_waiver` (`qgate`)
 |`resolved`, `waived` (`qgate_findings:<phase>`), `exhausted`, `fix_requested`
 

@@ -24,13 +24,14 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The envelope is a uniform container emitted by every failure-gathering surface so downstream triage, deduplication
  * and baseline comparisons consume one schema across build, CI, review, analysis, merge-conflict and quality-gate
- * failures. Every instance of class {@link FailureClass#BUILD} uses the closed {@link #BUILD_KINDS} vocabulary.
+ * failures. The kinds are closed per class ({@link FailureClass#kinds()}): the kind is part of the fingerprint, so a
+ * producer with a kind of its own would never match the same failure recorded by another.
  *
  * @param failureId     unique failure id ({@code FL-<n>})
  * @param gatherJobId   id of the job that gathered the failure ({@code ^[bcgp]-[0-9a-f]{16}$}), or {@code null}
  * @param gatherStateId state or step identifier during which the failure was gathered
  * @param failureClass  top-level failure class
- * @param kind          class-specific kind ({@link #BUILD_KINDS} when class is {@link FailureClass#BUILD})
+ * @param kind          kind of the failure, one of {@link FailureClass#kinds()} of the class
  * @param source        tool or producer name (e.g. {@code maven}, {@code unknown}, {@code arch_gate})
  * @param file          repository-relative file path when known, or {@code null}
  * @param line          1-based line number when known, or {@code null}
@@ -83,6 +84,33 @@ Instant recordedAt) {
     /** Build failure kind for unrecognized diagnostics or unparsed failed build tails. */
     public static final String KIND_UNPARSED = "unparsed";
 
+    /** CI failure kind of a check that ended without a parsed kind, a timed-out one among them. */
+    public static final String KIND_UNKNOWN = "unknown";
+
+    /** CI failure kind of a gather constituent that failed, or of checks that were not read. */
+    public static final String KIND_INFRA = "infra";
+
+    /** Kind of a review finding and of a Q-Gate finding. */
+    public static final String KIND_FINDING = "finding";
+
+    /** Review failure kind of review evidence that is not there, whatever the reason. */
+    public static final String KIND_EVIDENCE_MISSING = "evidence_missing";
+
+    /** Analysis failure kind of a failed quality-gate condition. */
+    public static final String KIND_GATE_CONDITION = "gate_condition";
+
+    /** Analysis failure kind of a provider's issue. */
+    public static final String KIND_ISSUE = "issue";
+
+    /** Analysis failure kind of a provider that gave no decision. */
+    public static final String KIND_UNDECIDABLE = "undecidable";
+
+    /** Merge-conflict failure kind of a rebase that did not settle clean. */
+    public static final String KIND_CONFLICT = "conflict";
+
+    /** Merge-conflict failure kind of a remote branch that moved under a rejected lease. */
+    public static final String KIND_REMOTE_MOVED = "remote_moved";
+
     /** The closed set of {@link #kind()} values admitted for {@link FailureClass#BUILD}. */
     public static final Set<String> BUILD_KINDS = Set.of(KIND_COMPILE, KIND_TEST, KIND_QUALITY_GATE, KIND_ARCH_GATE,
             KIND_UNPARSED);
@@ -98,22 +126,29 @@ Instant recordedAt) {
      */
     public enum FailureClass {
         /** Continuous-integration workflow or check failures. */
-        CI("ci"),
+        CI("ci", Set.of(KIND_COMPILE, KIND_TEST, "lint", "policy", KIND_UNKNOWN, KIND_INFRA)),
         /** Local or daemon build, test, quality-gate, or arch-gate failures. */
-        BUILD("build"),
+        BUILD("build", BUILD_KINDS),
         /** Pull-request or merge-request review findings. */
-        REVIEW("review"),
+        REVIEW("review", Set.of(KIND_FINDING, KIND_EVIDENCE_MISSING)),
         /** External static-analysis findings such as Sonar. */
-        ANALYSIS("analysis"),
+        ANALYSIS("analysis", Set.of(KIND_GATE_CONDITION, KIND_ISSUE, KIND_UNDECIDABLE)),
         /** Git merge-conflict failures. */
-        MERGE_CONFLICT("merge_conflict"),
+        MERGE_CONFLICT("merge_conflict", Set.of(KIND_CONFLICT, KIND_REMOTE_MOVED)),
         /** Final quality-gate failures. */
-        QGATE("qgate");
+        QGATE("qgate", Set.of(KIND_FINDING));
 
         private final String wireName;
+        private final Set<String> kinds;
 
-        FailureClass(String wireName) {
+        FailureClass(String wireName, Set<String> kinds) {
             this.wireName = wireName;
+            this.kinds = kinds;
+        }
+
+        /** @return the closed kinds of the class, as the description of {@code kind} in the schema lists them */
+        public Set<String> kinds() {
+            return kinds;
         }
 
         /** @return the wire name written to JSON */
@@ -162,8 +197,8 @@ Instant recordedAt) {
         }
         requireNonBlank(gatherStateId, "gatherStateId must not be blank");
         requireNonBlank(kind, "kind must not be blank");
-        if (failureClass == FailureClass.BUILD && !BUILD_KINDS.contains(kind)) {
-            throw new IllegalArgumentException("Invalid build failure kind: " + kind);
+        if (!failureClass.kinds().contains(kind)) {
+            throw new IllegalArgumentException("Invalid %s failure kind: %s".formatted(failureClass.wireName(), kind));
         }
         requireNonBlank(source, "source must not be blank");
         if (!FINGERPRINT_PATTERN.matcher(fingerprint).matches()) {

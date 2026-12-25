@@ -33,6 +33,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`remediation-units`
 
+|The caller of the remediation choice validation
+|PLAN-CL-41 deliverable 3 (row by PLAN-CL-88 deliverable 6)
+|The submit of a unit's `choose` task calls `RemediationChoice.validate` with the unit's bound actions, the artifact digests and the last retry, answers a refusal with its field and code, and appends the accepted choice through `RemediationOffer.appendChoose`. No production code here calls either.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
+|The primitives of the remediation units over the call sites, the ceilings and the offer
+|PLAN-CL-41 deliverables 3 and 4 (row by PLAN-CL-88 deliverable 6)
+|The primitives `remediation.check-budgets` over `RemediationOffer.checkBudgets`, `remediation.offer-actions` over `RemediationOffer.decide` and `remediation.conservative-*` over `RemediationOffer.conservative`, each with the counters of the status against the ceilings of `RemediationCallSites.effectiveRetryCeiling` and `effectiveFixCeiling`; the call states' default budgets and exits (`RemediationCallSites.callSite`) and the order of the wait region (`nextWaitRegionClass`). In this repository the exit of `execute.remediate-build` alone is read (`RemediateBuildExit`).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
+|The screening verdict cache in the gather and screen states
+|PLAN-CL-41 deliverable 2 (row by PLAN-CL-88 deliverable 6)
+|One `ScreeningVerdicts` per scope, kept across the firings of the units: the gather states ask it which items of the batch have no verdict, the return of a `screen` task hands it the submitted verdicts, and what reaches a triage or decision task is what it lets through. No production code here holds one.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
+|The caller that charges the remediation budgets
+|PLAN-CL-41 deliverables 4 and 5 (row by PLAN-CL-88 deliverable 6)
+|The transaction that takes a remedy charges it: `LoopBackBudget.policyRetry` for `retry`, `policyFix` for an in-branch fix when its task submits, `policyLoopBack` for a `loop_back`, with the ids of the findings the round carried and its fix commit. Until a caller does, no policy counter rises, no round record is written and no budget is ever spent.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
 |The served `catalogues[]` and the catalogue act routes
 |PLAN-CL-93 (deliverable 1)
 |Serving `catalogues[]` in `pm://project/config` and the Local API routes of the catalogue acts; the framework-free mechanism is `core.catalogue`.
@@ -78,6 +102,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The callers of the technology detection, the file attribution and the detected kit
 |PLAN-KIT-08 (Standing Constraints; R24)
 |The assembly's caller that passes the machine's vocabulary (`KitVocabulary` with the operator's technologies of the machine store, PLAN-KIT-09) to `ModuleDiscovery.discover`, and the machine's `ecosystems` with the kit facts of the current crawl (`ModuleKit.of` per module of the snapshot) to `DetectedKit.of` for the project's onboarding and the default whitelist, never the stored records alone, which can lack the kit facts or hold outdated ones (ADR core-discovery/013); the same vocabulary for every crawl whose snapshot is stored, that of a discovery job included; the onboarding's choice for a module `DetectedKit.unlisted` names (add the ecosystem or leave the module with `general` items); the caller that passes the Axis-D path claims and a deliverable's changed files to `FileAttributor`; and the feed of a Maven or Gradle module's dependencies from a discovery job's facts to the detector, without which a rule on a dependency coordinate holds on an npm or pyproject module only. The pure detector, attribution and value are in this repository (`TechnologyDetector`, `FileAttributor`, `DetectedKit`, `ModuleDiscoveryFact.moduleKits`).
+|`plan-marshall-mcp`
+|none
+
+|The callers of the deliverable labels and the task's kit
+|PLAN-KIT-13 (Standing Constraints)
+|Phase 3 calling `DeliverableLabeller` with the kit facts of the current modules, the module's build files, the Axis-D path claims and the machine's ecosystems, and recording the labels with their sources and the ecosystems left out in the outline record; the submission of the role `outline` with the two ``enum``s of `LabelChoices`; the outline gate that files the `KitFinding`s as `3-outline` findings and shows `TaskKitResolver.dryRun` in the plan view, and lists a deliverable of a module without ecosystem items in its `facts` (`DeliverableLabels.leftOutEcosystems` names the ecosystems); Phase 4 calling `dryRun` over the derived tasks, recording `skills[]`, `tools[]` and the explanation per task, and the plan's kit (`PlanKit.items`: the union of the task kits with each item's digest) in the plan instance; the `BoundSet` from the plan's bound items, with the bytes of the rendering the worker gets. The pure functions are in this repository (`pm-core`, `core.kit`).
+|`plan-marshall-mcp`
+|none
+
+|The recorded kits of the shipped catalogue
+|PLAN-KIT-13 (deliverable 5)
+|The build test that resolves the kits of the four fixture projects over the shipped descriptors and compares them with a recording, as `KitFixtureProjectsTest` of `pm-core` does over a synthetic catalogue.
 |`plan-marshall-mcp`
 |none
 
@@ -447,6 +483,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`decision-quorum-and-calibration`
 
+|The calibration of a quorum: its gate, its run and its decision logs
+|`PLAN-CL-38` (row by PLAN-CL-88 deliverable 6; landing record of that plan)
+|The installation of `CalibrationCheck` as the `AdjudicationUnit.CalibrationGate` of the adjudication: until then the only gate is `AdjudicationUnit.CalibrationGate.NONE`, which answers `CALIBRATED` for every declaration, so an uncalibrated quorum decides. The check is built per resolution, because its corpus revision is fixed by its constructor. The call of `QuorumCalibrationRun.calibrate` from the setup run and the release run, with the adapters of its ports `CalibrationCorpus` and `CalibrationHarness`, and the call of `DecisionLogs.project`, which gives the check the project's decision logs for the live corrections. None of them has a production caller here.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`decision-quorum-and-calibration`
+
 |The quorum roles and the release calibration
 |staged `PLAN-CL-38` (quorum-roles-calibration-and-corrections)
 |The artifacts and skills of the shipped roles `quorum-a` and `quorum-b`, the shipped records under `classpath:/roles/qualification/decisions/` and the release calibration on the release's corpus, the setup run's consent prompt, the `pm-operator roles qualify --decisions` and `roles show --decisions` verbs and the clients' roles view; the corpus export that tags the items, which is the verb the decision-log export's row names.
@@ -473,14 +515,14 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The wiring of the re-planning ports and the calls at the checkpoints
 |`PLAN-CL-43` deliverables 2 to 5
-|The calls of `ReplanTriggers.check` in the transaction of each checkpoint (`execute.evaluate-envelope-return`, `execute.exit-barrier`, the `exhausted` outcome of every remediation call, and `finalize.sync-baseline`, `finalize.merge-sync` and `finalize.land-main` with the result of the trial merge as `ReplanTriggers.TrialMerge`, the row _PLAN-PV-09's trial merge at the re-plan checkpoint_); the calls of `ReplanUnit.gather`, `conservative` and `terminal` and of `ReplanApply.submit`, `apply` and `endWait` from the states of the unit `replan`, whose default text is the row _The re-planning unit_; the reading of `ReplanDeclarations` from the bound unit; the wiring of `ReplanPorts`: `DecisionLogPort` to the plan's `DecisionLog`, `AmendmentPort` to `AmendmentAppender.append`, `DeclaredFootprintPort` to `ReferencesStore.rederiveDeclaredFiles` with the origin of a re-planning, `PrerequisiteWaitRowPort` to the wait-row seam with the reason `prerequisite`, and `ReportSink`; the task of `replan.review` with its facts and links, the states `replan.integrate-base` and `replan.hand-back`, the observation that ends a prerequisite wait, the preserved ref of a split and the staging of a follow-up in an epic; and the list of the running plans with their open waits and recorded pull requests that `PrerequisiteCycle` is handed (`PM-WATCH-PHASE-133`), with the reviewed criteria of the revision current at the operator's `approve` that `RevisionGuards` is handed (`PM-WATCH-PHASE-134`). The functions and the ports are `workflow.engine` (ADR `workflow-engine/034`); no production caller reaches them yet. The implementation of `DecisionLogPort` gathers the lines of one transaction over its calls and appends them once before the commit, because the engine chains the states of the unit in one transaction and a log takes one append per transaction. The caller hands `ReplanApply.apply` the revision the task submitted for the record it names, and keeps the obligation to report `plan.revised` across a stop between the commit and the report (the report sink is called after the commit and a recovery does not call it again).
+|The calls of `ReplanTriggers.check` in the transaction of each checkpoint (`execute.evaluate-envelope-return`, `execute.exit-barrier`, the `exhausted` outcome of every remediation call, and `finalize.sync-baseline`, `finalize.merge-sync` and `finalize.land-main` with the result of the trial merge as `ReplanTriggers.TrialMerge`, the row _PLAN-PV-09's trial merge at the re-plan checkpoint_); the calls of `ReplanUnit.gather`, `conservative` and `terminal` and of `ReplanApply.submit`, `apply` and `endWait` from the states of the unit `replan`, whose default text is the row _The re-planning unit_; the reading of `ReplanDeclarations` from the bound unit; the wiring of `ReplanPorts`: `DecisionLogPort` to the plan's `DecisionLog`, `AmendmentPort` to `AmendmentAppender.append`, `DeclaredFootprintPort` to `ReferencesStore.rederiveDeclaredFiles` with the origin of a re-planning, `PrerequisiteWaitRowPort` to the wait-row seam with the reason `prerequisite`, `GapPort` to `StatusGapPort`, and `ReportSink`; the task of `replan.review` with its facts and links, the states `replan.integrate-base` and `replan.hand-back`, the observation that ends a prerequisite wait, the preserved ref of a split and the staging of a follow-up in an epic; and the list of the running plans with their open waits and recorded pull requests that `PrerequisiteCycle` is handed (`PM-WATCH-PHASE-133`), with the reviewed criteria of the revision current at the operator's `approve` that `RevisionGuards` is handed (`PM-WATCH-PHASE-134`). The functions and the ports are `workflow.engine` (ADR `workflow-engine/034`); no production caller reaches them yet. The implementation of `DecisionLogPort` gathers the lines of one transaction over its calls and appends them once before the commit, because the engine chains the states of the unit in one transaction and a log takes one append per transaction. The caller hands `ReplanApply.apply` the revision the task submitted for the record it names, and keeps the obligation to report `plan.revised` across a stop between the commit and the report (the report sink is called after the commit and a recovery does not call it again).
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`re-planning`
 
 |A writer of the gap records behind `GapPort`
-|`PLAN-CL-43` deliverables 3 to 5
-|A writer of the status's `gaps[]` records for the gaps a re-planning hands to `ReplanPorts.GapPort` as `ReplanPorts.Gap`: the fallback's (`infeasible`, `exhausted` with its policy), the decided hand-back's (`decided`), the expired or closed prerequisite wait's (`exhausted`, budget `prerequisite_wait`) and one per moved deliverable (`deliverable_removed`, with the follow-up id of a deferred one). The status keeps `gaps` as a retained member, and no Java writer of a gap record exists in this repository.
-|`plan-marshall-mcp` (`pm-mcp-server`), or a plan of this repository (`pm-core` `core.store`) that types the member; `unowned` until one carries it
+|`PLAN-CL-43` deliverables 3 to 5; the writer is built by PLAN-CL-88 deliverable 8
+|The calls of the assembly: the wiring of `ReplanPorts.GapPort` to `StatusGapPort`, and one call of `GapAppender.append` in the transition of every other fallback of a plan: the hand-back with its causes, the step-out, the refused merge and the local end. The append composes with the engine's write of the status in the same transaction, in either order.
+|`plan-marshall-mcp` (`pm-mcp-server`)
 |`re-planning`
 
 |The instance version of the event `replan` behind `InstanceVersionPort`
@@ -871,7 +913,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The Phase 5 execute remainder
 |`PLAN-CL-83` (phase-5-execute-remainder)
-|The unit text of the Phase 5 states, the registration of the primitives (`build.localise-sweep` among them), the routes and job wiring, the execution of the builds a sweep and a bisection run, the mapping of the arguments `worktree`, `revision` and `step` of the bisection's `StartRequest` into the verified job and the build row of each probe bound to its commit, the call of the commit-and-push operation and the route of `stepped_out` to `hand_back`, the adapters of this plan's ports `BaselineRedSource` (over `PLAN-AR-11`'s proof) and `FreshnessVerdictSource` (over `PLAN-AR-09`'s freshness gate, with the working-tree hash of the real tree), and the adapter of `core.spi.PlanWorktrees` over the git provider (create, restore, find, the detached worktree and its removal, never by force); the one adapter over the provider's worktree read (J4); the hold of a build and of a constituent of the sweep whose ledger step failed, and gate inputs (`ChangeLedgerRowStep.GateInputs`) for every job of a gate, so that neither `DeliverableBuildFate.settle` nor `VerifySweepVerdict.of` reads an older baseline-red proof as the proof of that run; the routers that read and clear `remediation_cause` and its write for the causes `sweep`, `finalize` and `land_exit`; the condition `guard_indeterminate` raised for the barrier's route of that name, with no build enqueued; the write of `sweep_culprit` into the facts of the remediation decision; the rendering of the verdict and of the culprit in the clients.
+|The unit text of the Phase 5 states, the registration of the primitives (`build.localise-sweep` among them), the routes and job wiring, the execution of the builds a sweep and a bisection run, the mapping of the arguments `worktree`, `revision` and `step` of the bisection's `StartRequest` into the verified job and the build row of each probe bound to its commit, the call of the commit-and-push operation and the route of `stepped_out` to `hand_back`, the adapters of this plan's ports `BaselineRedSource` (over `PLAN-AR-11`'s proof) and `FreshnessVerdictSource` (over `PLAN-AR-09`'s freshness gate, with the working-tree hash of the real tree), and the adapter of `core.spi.PlanWorktrees` over the git provider (create, restore, find, the detached worktree and its removal, never by force); the one adapter over the provider's worktree read (J4); the hold of a build and of a constituent of the sweep whose ledger step failed, and gate inputs (`ChangeLedgerRowStep.GateInputs`) for every job of a gate, so that neither `DeliverableBuildFate.settle` nor `VerifySweepVerdict.of` reads an older baseline-red proof as the proof of that run; the calls that write `remediation_cause` for a sweep and a localisation (`RemediationEntry`), and its write for the causes `finalize` and `land_exit`; the condition `guard_indeterminate` raised for the barrier's route of that name, with no build enqueued; the write of `sweep_culprit` into the facts of the remediation decision; the rendering of the verdict and of the culprit in the clients.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`phase-sub-workflows`
 
@@ -894,8 +936,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`domain-extensions-and-architecture`
 
 |The Phase 5 remediation routing
-|staged `PLAN-CL-88` (phase-5-remediation-routing)
-|The unit text of the five states in `phase-5-execute.pmwf`, their routes and links, the registration of the primitives, the `commit-message` task with its Conventional Commit validation and the artifact review of a dirty tree, and the gathering of the build-failure evidence as a server job.
+|`PLAN-CL-88` (phase-5-remediation-routing)
+|The unit text of the five states in `phase-5-execute.pmwf`, their routes and links, the registration of the primitives, the `commit-message` task with its Conventional Commit validation and the artifact review of a dirty tree, and the gathering of the build-failure evidence as a server job; the call of `RemediateBuildExit`, `AllocateRemediation`, `RemediationCommit` and the two routers in the transitions of their states; the condition `guard_indeterminate` for an unrouted cause; the skills, the commands and, for a failure without a deliverable, the deliverable that carries the fix; the run of the remediation envelope as the next one, its id stored in the transaction of the allocation and its tasks handed to `EnvelopeReturn` as the remediation tasks; the call of `DeliverableBuildFate.resolves` for a re-run; the paths of `RemediationCommit.Call` bound as the input `files`; the commit message stored before the commit, and the read of `HEAD` before the call that recognises a commit made before its transition, handed in as the earlier commit.
 |`plan-marshall-mcp`
 |`phase-sub-workflows`
 
@@ -1399,7 +1441,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The round-record writer that feeds `SecurityGuardRemoved` and `SecurityHistory`
 |PLAN-CL-41 deliverable 5 (built: `WorkflowStatus.PolicyCounter.rounds` and `LoopBackBudget`); read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
-|The adapter in the assembly's archived plan reader from the archived plan's policy counters' `rounds` to the per-round record of `SecurityGuardRemoved` and `SecurityHistory`: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; the workflow-side record is written by `LoopBackBudget` in the charging transaction.
+|The adapter in the assembly's archived plan reader from the archived plan's policy counters' `rounds` to the per-round record of `SecurityGuardRemoved` and `SecurityHistory`: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; `LoopBackBudget` appends the record to the status a charge returns, and the charging transaction that stores it is the assembly's (row _The caller that charges the remediation budgets_): until it exists no plan holds a round record.
 |`plan-marshall-mcp` (`remediation-units`)
 |`remediation-units`
 
@@ -1817,6 +1859,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |PLAN-CL-102 deliverable 8(e) (message `ui-improvements-orchestrator-008`)
 |The optional pointer `call_id` in `headless.events.kinds.tool_call` and `tool_result` of each shipped profile whose harness reports an id, and the member in the clients' copy of the profile schema and of the activity entry; without the pointer an entry has no `call_id` and a client pairs by order.
 |`pm-mcp-clients` (`pm-api`, `src/main/resources/profiles`)
+|none
+
+|`kit explain` of a task
+|PLAN-KIT-13 (Standing Constraints)
+|`pm-operator kit explain --task <task_id>`, which shows per item of the task's kit the label that matched and its trace to the module record's evidence, a changed file or the reason of the role `outline`. The data is `TaskKit.selections()` with its `LabelMatch`es in `pm-core`; the endpoint that serves the recorded explanation is `plan-marshall-mcp`'s.
+|`pm-mcp-clients`
 |none
 |===
 

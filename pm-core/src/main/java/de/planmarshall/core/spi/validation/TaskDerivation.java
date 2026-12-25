@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.spi.validation;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -250,7 +251,7 @@ public class TaskDerivation {
         Objects.requireNonNull(skills, "skills");
         Objects.requireNonNull(verification, "verification");
         var context = new DerivationContext(variant, skills, verification);
-        var planning = new Planning(1);
+        var planning = new Planning(BigInteger.ZERO);
         for (var deliverable : outline.deliverables()) {
             var failure = planDeliverable(deliverable, context, planning);
             if (failure.isPresent()) {
@@ -424,7 +425,7 @@ public class TaskDerivation {
             return deriveAtEntry(transaction, existing, revised, variant, skills, verification);
         }
         var context = new DerivationContext(variant, skills, verification);
-        var planning = new Planning(nextTaskNumber(existing));
+        var planning = new Planning(PlanTaskRecord.highestTaskNumber(existing));
         var state = classifyExisting(existing, revised, now);
         var createdByDeliverable = new LinkedHashMap<Integer, List<Planned>>();
         for (var deliverable : revised.deliverables()) {
@@ -466,15 +467,6 @@ public class TaskDerivation {
             return stagingFailure.get();
         }
         return new Applied(finalTasks, planning.flags());
-    }
-
-    private static int nextTaskNumber(List<PlanTaskRecord> existing) {
-        var nextNumber = 1;
-        for (var task : existing) {
-            var number = Integer.parseInt(task.taskId().substring("TASK-".length()));
-            nextNumber = Math.max(nextNumber, number + 1);
-        }
-        return nextNumber;
     }
 
     private static ExistingState classifyExisting(List<PlanTaskRecord> existing, OutlineRecord revised, Instant now) {
@@ -664,16 +656,17 @@ public class TaskDerivation {
 
     private static final class Planning {
 
-        private int nextNumber;
+        private BigInteger lastNumber;
         private final Map<Integer, List<Planned>> byDeliverable = new LinkedHashMap<>();
         private final Map<Integer, List<String>> unverified = new LinkedHashMap<>();
 
-        private Planning(int nextNumber) {
-            this.nextNumber = nextNumber;
+        private Planning(BigInteger lastNumber) {
+            this.lastNumber = lastNumber;
         }
 
         private String nextId() {
-            return "TASK-%03d".formatted(nextNumber++);
+            lastNumber = lastNumber.add(BigInteger.ONE);
+            return PlanTaskRecord.taskIdOf(lastNumber);
         }
 
         private void flag(int deliverable, List<String> paths) {

@@ -15,3 +15,6 @@ de.planmarshall.workflow.unit.BuildingBlockCatalogue$TemplateContext=context has
 de.planmarshall.workflow.decision.QuorumRule$Evaluated=agreed has no placeholder and is nullable
 de.planmarshall.workflow.finalize.WaiverLookup$Result=consumption has no placeholder and null is accepted
 de.planmarshall.workflow.execute.LocaliseSweep$Build=request has no placeholder and null is accepted
+de.planmarshall.workflow.execute.ChainTailCommit$Decision=fix has no placeholder and null is accepted
+de.planmarshall.workflow.execute.ChainTailCommit$Input=fix has no placeholder and null is accepted
+de.planmarshall.workflow.execute.RemediationCommit$Input=fix has no placeholder and null is accepted

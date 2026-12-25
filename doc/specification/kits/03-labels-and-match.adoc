@@ -126,7 +126,7 @@ Items of the example: `testing-practices` (`general` × `module-testing`, `integ
 |`java-core`, `java-security`; not `junit-standards`, not `testing-practices`
 
 |implementation in `service` that also changes its `README.md`
-|`java`, `docs` · `quarkus`, `markdown` · none · `implementation`
+|`java`, `docs` · `quarkus`, `junit`, `markdown` · none · `implementation`
 |`java-core`, `java-security`, `markdown-standards`; not `doc-writing`
 
 |user guide in `doc/` (build system `documentation`; `*.adoc` changed)

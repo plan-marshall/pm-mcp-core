@@ -12,7 +12,6 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The gap records of a plan* as a type with their writer: every fallback records why the plan did not end `merged`: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-fallback[Phase Workflows § Conservative Fallback]; link:../specification/store-schemas/14-plan-instance-waivers-questions.adoc#gap-record[Store Schemas § Gap Record].
 . *An answer for every infeasible task*, one that did something, and no task asked twice: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-actions[Phase Workflows § Actions & Guards], link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-apply[§ Apply, Re-Entry & Instance Version].
 
 The default copy of `replan.pmwf` and its drift test are `plan-marshall-mcp` / `default-units-and-drift-tests`; this package tests against a fixture copy.
@@ -29,4 +28,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Tests: a gap record written by each fallback, read back typed and valid against the schema; a revision that leaves an infeasible task unanswered refused with the task named; a task derived for an answered infeasible task, and the answered task not offered to a second re-planning.
+* Tests: a revision that leaves an infeasible task unanswered refused with the task named; a task derived for an answered infeasible task, and the answered task not offered to a second re-planning.

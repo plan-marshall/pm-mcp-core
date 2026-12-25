@@ -121,7 +121,8 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
 ** link:doc/adr/runtime-endpoint/004-context-budget-estimated-per-character.adoc[ADR 004] the context budget is estimated
    at four characters per token; the specification's target is its bytes-per-token rule.
 * link:doc/adr/runtime-enrolment/[`doc/adr/runtime-enrolment/`]: the integrity of the project enrolments.
-* link:doc/adr/runtime-ingest/[`doc/adr/runtime-ingest/`]: the validator cleans once, in its first stage.
+* link:doc/adr/runtime-ingest/[`doc/adr/runtime-ingest/`]: the hidden characters are removed once, in the first stage;
+  cleaning changes the parsed tree and renders it back.
 * link:doc/adr/runtime-job/[`doc/adr/runtime-job/`]: the verification of a job and the job runner:
 ** link:doc/adr/runtime-job/004-runner-implements-job-runner-and-job-starter.adoc[ADR 004] one runner class implements
    `JobRunner` and `JobStarter`;

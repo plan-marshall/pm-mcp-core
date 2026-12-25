@@ -186,7 +186,10 @@ over parents and implied concerns and the per-axis match rule, with a `general` 
 unlabelled item matching none and the universal flag), `KitOrder` (general, ecosystem, technology with a refining item
 after the item it refines) and `ProvidesCheck` (`provides_conflict` naming the other holder, a replacement for one
 level, a whole-set re-check, and no conflict for items without `provides` and a `refines`). The generator-driven
-property test over random vocabularies and items covers the ecosystem part. Open are the per-task selection with its
-delivery record, which this repository owes, and the fixture-project catalogue test, which is the assembly's build test
+property test over random vocabularies and items covers the ecosystem part. `TaskKitResolver` selects a task's kit from a
+`BoundSet` that refuses two items of one `provides`, and `KitFixtureProjectsTest` holds the recorded kits of the four
+fixture projects over a synthetic catalogue; a `verification` task is the exception to the matched control, its kit is
+empty. Open are the delivery record of a worker generation, which this repository owes, and the fixture-project test over
+the shipped catalogue, which is the assembly's build test
 (`plan-marshall-mcp`).
 Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#rival-skills[Evaluation Reference, Rival Skills].

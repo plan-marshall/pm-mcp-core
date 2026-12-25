@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -85,9 +84,14 @@ class RuleTableStageTest {
         }
         eleven.append(encoded);
         var beyondTen = RuleTableStage.evaluateEncoded(eleven.toString());
+        // 24 bytes with the instruction's length that are no UTF-8 text, so a run of 32 characters
+        var binary = "remember this rule: 1234".getBytes(StandardCharsets.UTF_8);
+        binary[binary.length - 1] = (byte) 0xFF;
+        var binaryRun = RuleTableStage.evaluateEncoded(unpadded.encodeToString(binary));
         var undecodable = RuleTableStage.evaluateEncoded("A".repeat(33));
 
         assertAll("Base64 boundaries",
+                () -> assertTrue(binaryRun.isEmpty(), "a run that decodes to binary data is none"),
                 () -> assertTrue(undecodable.isEmpty(), "an undecodable run is skipped"),
                 () -> assertTrue(once.stream().anyMatch(hit -> "instruction_override".equals(hit.ruleId())),
                         "a single encoded instruction is matched"),
@@ -138,7 +142,7 @@ class RuleTableStageTest {
 
     @Test
     @DisplayName("the rules are the ones the specification lists, each with its pattern")
-    void rulesAreTheSpecifiedOnes() throws IOException {
+    void rulesAreTheSpecifiedOnes() throws Exception {
         var specification = Files.readString(repositoryRoot().resolve(
                 "doc/specification/job-runtime/03-parsers-and-gates.adoc"), StandardCharsets.UTF_8);
         var listing = specification.substring(specification.indexOf("[[ingestion-rule-table]]"));

@@ -735,11 +735,12 @@ Guard:: Covered: running the validator on its own output changes nothing, shown 
 HTML and links outside the allowlist are removed or neutralized with one reported change each (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/HostileMarkdownTest.java[`HostileMarkdownTest`],
 link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/LinkRulesTest.java[`LinkRulesTest`]); no code point of a hidden-character class
 (link:../specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden Characters]), lone
-surrogate or ANSI escape survives, each beside its matched control; a rule-table hit is recorded as a finding and never
+surrogate or ANSI escape survives, each beside its matched control, and the Unicode stage refuses no text; no text hidden
+behind misread tags is delivered, and no generated sequence of false ends closes a collapsed section; a rule-table hit is recorded as a finding and never
 blocks on its own; a hidden instruction that level 1 removes (a tag-block run, an HTML comment, a collapsed section)
 appears as a rule hit in removed content, removed markup without an instruction yields none, and a registered review
-bot's removed content yields none (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]); an instruction encoded as a Base64 run yields
-a rule hit in encoded content and is delivered unchanged, a run without an instruction yields none, an eleventh run is
+bot's removed section, comment or footer yields none (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]); an instruction encoded as a Base64 run yields
+a rule hit in encoded content and is delivered unchanged, a run without an instruction and one that decodes to binary data yield none, an eleventh run is
 not decoded and a run is decoded once (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`], link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[`RuleTableStageTest`]); a
 data-carrying URL template yields its URL flag beside the clean control (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/LinkRulesTest.java[`LinkRulesTest`]); the compiled rules are
 the ones the specification lists (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[`RuleTableStageTest`]). +

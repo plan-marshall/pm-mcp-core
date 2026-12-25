@@ -67,6 +67,8 @@ class IngestionValidatorTest {
             "[x](https://elsewhere.example/a)|link_outside_allowlist",
             "[x](//elsewhere.example/a)|link_outside_allowlist",
             "[r]: http://example.com/a|link_scheme",
+            "[//]: # (hidden instruction)|reference_definition",
+            "'[x][r]\n\n[r]: a.md'|reference_definition",
             "a &#x200B; b|hidden_character"})
     @DisplayName("refuses raw HTML, images and unsafe link destinations (attack shapes and reason codes)")
     void shouldRefuse(String markdown, String kind) {

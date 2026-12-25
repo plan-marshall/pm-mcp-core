@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-13",
+  "slug": "kit-task-selection-engine",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-13-kit-task-selection-engine",
+  "pr": "1241",
+  "landing": "landings/PLAN-KIT-13.md",
+  "seq": 13
+}

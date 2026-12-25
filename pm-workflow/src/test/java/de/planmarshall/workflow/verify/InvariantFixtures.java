@@ -371,7 +371,7 @@ public final class InvariantFixtures {
                 new Declared<>("test.deliver", DeliverOutcome.class),
                 new Declared<>("test.evaluate-decision", DecisionOutcome.class),
                 new Declared<>("test.evaluate-merge-decision", MergeDecisionOutcome.class),
-                new Declared<>(TestPrimitives.CHECK_BUDGETS, BudgetOutcome.class),
+                new Declared<>(TestPrimitives.CHECK_BUDGETS, TestPrimitives.BudgetOutcome.class),
                 new Declared<>("test.conservative", ConservativeOutcome.class),
                 new Declared<>("test.sanity", SanityOutcome.class),
                 new Declared<>("remediation.offer-actions", OfferOutcome.class),
@@ -842,30 +842,6 @@ public final class InvariantFixtures {
         private final OutcomeClass outcomeClass;
 
         MergeDecisionOutcome(String wireName, OutcomeClass outcomeClass) {
-            this.wireName = wireName;
-            this.outcomeClass = outcomeClass;
-        }
-
-        @Override
-        public String wireName() {
-            return wireName;
-        }
-
-        @Override
-        public OutcomeClass outcomeClass() {
-            return outcomeClass;
-        }
-    }
-
-    /** The outcomes of the budget re-check {@code remediation.check-budgets}, as the Unit Template names them. */
-    enum BudgetOutcome implements PrimitiveOutcome {
-        BUDGET_LEFT("budget_left", OutcomeClass.SUCCESS), EXHAUSTED_WAIT("exhausted_wait", OutcomeClass.SUCCESS),
-        EXHAUSTED("exhausted", OutcomeClass.FAILURE);
-
-        private final String wireName;
-        private final OutcomeClass outcomeClass;
-
-        BudgetOutcome(String wireName, OutcomeClass outcomeClass) {
             this.wireName = wireName;
             this.outcomeClass = outcomeClass;
         }

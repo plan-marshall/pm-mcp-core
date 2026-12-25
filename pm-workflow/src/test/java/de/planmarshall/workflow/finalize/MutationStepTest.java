@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.finalize;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
@@ -43,6 +44,7 @@ import de.planmarshall.core.findings.FindingCodec;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingType;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.testing.generators.GoldenFindings;
 import de.planmarshall.workflow.finalize.MutationStep.ChangedMember;
 import de.planmarshall.workflow.finalize.MutationStep.Decision;
 import de.planmarshall.workflow.finalize.MutationStep.DecisionInput;
@@ -162,6 +164,20 @@ class MutationStepTest {
                                 MutationStep.ARGUMENT_CLASSES, Stream.of(className, secondClass)
                                         .sorted().collect(Collectors.joining(","))),
                         captured.get().arguments(), "the verb and the changed production classes are arguments"));
+    }
+
+    @Test
+    @DisplayName("the finding of a surviving mutant is written as the golden finding pm-core validates")
+    void findingHasTheShapeOfTheGoldenFinding() {
+        var run = completedRun(List.of(new SurvivingMutant("a.B", 42, "MATH")), List.of(), List.of(), List.of(),
+                new DerivedMembers(List.of()), 0);
+        var filed = new ArrayList<Finding>();
+
+        MutationStep.complete(run, () -> GoldenFindings.MUTATION_FINDING_ID, filed::add,
+                Instant.parse(GoldenFindings.MUTATION_CREATED_AT));
+
+        assertEquals(GoldenFindings.MUTATION, new String(FindingCodec.write(filed.getFirst()), UTF_8),
+                "the written finding equals the golden finding");
     }
 
     @Test

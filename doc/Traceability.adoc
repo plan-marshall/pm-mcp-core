@@ -856,6 +856,29 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngine
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc[Workflow State Store and Engine Ports Developer Guide]
 
+Implementation (the routing of a build remediation in Phase 5 — the cause persisted
+by the transition that enters it, the fix tasks with their envelope, the commit of the fix, the two routers that read and
+clear the cause in their own transaction — and the budget check before every `decide`. The unit text, the routes, the
+tasks and the callers are the assembly's):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RemediationEntry.java[RemediationEntry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RemediateBuildExit.java[RemediateBuildExit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/AllocateRemediation.java[AllocateRemediation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RemediationCommit.java[RemediationCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RouteBuildCause.java[RouteBuildCause],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RouteCommitCause.java[RouteCommitCause],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOffer.java[RemediationOffer]
+
+Verified by (the routing of a build remediation): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RemediationEntryTest.java[RemediationEntryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/AllocateRemediationTest.java[AllocateRemediationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RemediationCommitTest.java[RemediationCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/ChainTailCommitTest.java[ChainTailCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RouteBuildCauseTest.java[RouteBuildCauseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RouteCommitCauseTest.java[RouteCommitCauseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationCallSitesTest.java[RemediationCallSitesTest]
+
+Documentation (the routing of a build remediation): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing],
+link:../pm-workflow/doc/adr/workflow-execute/002-a-router-reads-the-persisted-cause-and-clears-it-in-its-own-transaction.adoc[ADR workflow-execute/002]
+
 Implementation (the per-round record of the findings a remediation round carried — the
 class's `PolicyCounter` gains `rounds`, one `RoundRecord` per charged fix with its round, the finding ids its fix task
 carried and the fix commit where it exists, written in the charging transaction and kept across a renewal; the schema,
@@ -1159,7 +1182,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/ScreenerAns
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceFetchTest.java[StartSourceFetchTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-screening.adoc#_the_screening_of_a_stored_source[Evidence Gathering and Screening Developer Guide § The Screening of a Stored Source],
-link:../pm-workflow/doc/adr/workflow-screening/002-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/002]
+link:../pm-workflow/doc/adr/workflow-screening/003-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/003]
 
 Implementation (the start gate of `start.open` / `start-epic.open` and the re-check of `start.create-scope`, the
 source offers and the per-kind source logic, and the options asked when needed; the `.pmwf` units and their routes
@@ -2718,7 +2741,9 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvari
 Documentation (the remediation unit contract): link:../pm-workflow/doc/developer/workflow-screening.adoc[Evidence Gathering and Screening Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_remediation_unit_contract[Workflow Verification Developer Guide § Remediation Unit Contract],
 link:../pm-workflow/doc/adr/workflow-verify/052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR workflow-verify/052],
-link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]
+link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001],
+link:../pm-workflow/doc/adr/workflow-screening/002-the-gatherings-use-the-kinds-of-the-envelope-schema.adoc[ADR workflow-screening/002]
+(the kinds of the schema for every class, unread checks and contradictory inputs)
 
 Implementation (the calculations of the execute parts the phases own, as pure functions: `composeRealized` returns
 the composition of the event `realized` over a resolved footprint; `VerificationScope` decides the scope of the sweep
@@ -2793,13 +2818,15 @@ a checkpoint hands in, `infeasible` and `merge_conflict` raised once per evidenc
 for a judged key and then takes the fallback) with the `replan.trigger` decision-log line of every measured trial
 merge; the thresholds and the budget read from the unit `replan` the plan instance binds by its digest; the exits of
 the unit with their routes at both call states, the decision of `replan.gather` between the task and the fallback with
-its `replan.budget` record, the conservative fallback per trigger with its gap, and the terminal that completes the
+its `replan.budget` record, the conservative fallback per trigger with its gap, stored as a typed record of the status by
+`StatusGapPort` and `GapAppender` (verified by `GapRecordTest`, `GapRecordSchemaParityTest`,
+`GapAppenderTest`, `ReplanUnitTest` and `ReplanApplyTest`), and the terminal that completes the
 record; the six actions and the guards of a revision, among them the reviewed criteria; the refusal of a prerequisite
 wait that closes a cycle; the accepting transaction of a submit, the apply of a revision in one transaction with the
 report after the commit, the same apply for a revision the operator accepted in a chat, and the end of a prerequisite
 wait by its persisted deadline; all of it as functions over the caller's transaction with declared ports. Not
 implemented here and owed to `plan-marshall-mcp`: the default text of the unit `replan`, the calls at the checkpoints
-and the run of the trial merge, the wiring of the ports with a writer of the gap records and the composition of the
+and the run of the trial merge, the wiring of the ports and the composition of the
 instance version, the task of `replan.review` with its facts and links, the states `replan.integrate-base` and
 `replan.hand-back`, and the queue and the task boundary of a chat revision; the staging of a follow-up in an epic is
 `EpicEndedPlanReaction`'s, traced below):
@@ -4254,8 +4281,7 @@ link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]
 Implementation (the machine's `ecosystems` member of `machine-config.json` — an array of kit
 label ids holding `general` — with its general-holding value in `MachineConfigurationCodec`; the project's `kit`
 whitelist of `local-config.json`, its closed schema and its typed `ProjectKit` reader; the default whitelist of a
-project without `kit`, derived from its detected ecosystems and technologies (`DetectedKit`), and the per-task
-selection are not implemented; the
+project without `kit`, derived from its detected ecosystems and technologies (`DetectedKit`), is not implemented; the
 onboarding's write of `kit` and `ecosystems` is owed outside): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
 link:../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json[machine-config.schema.json],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java[ProjectKit],
@@ -4278,7 +4304,8 @@ selection engine of `core.kit` — the closed label vocabulary compiled from `Ki
 technologies and aliases with its typed refusals, the task labels closure and per-axis match rule with the general,
 unlabelled and universal cases, the layer order with a refining item after its target, and the `provides` check over
 an enabled set with `provides_conflict` naming the other holder, replacement for one level and whole-set re-check.
-Technology detection is the next paragraph; the per-task selection is not implemented; the real shipped descriptors and the assembly's build test are owed outside to `plan-marshall-mcp`,
+Technology detection is the next paragraph, the per-task selection the last one; the real shipped descriptors and the
+assembly's build test are owed outside to `plan-marshall-mcp`,
 and the cross-repository specification cells to `plan-marshall-documentation`):
 link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java[ShippedLabelsCheck],
 link:../pm-core/src/main/java/de/planmarshall/core/kit/KitVocabulary.java[KitVocabulary],
@@ -4452,6 +4479,54 @@ link:../pm-runtime/doc/adr/runtime-kit/013-the-intake-runs-from-one-operator-act
 link:../pm-runtime/doc/adr/runtime-kit/014-the-verdict-cache-keeps-only-a-verdict-the-screener-gave.adoc[014],
 link:../pm-runtime/doc/adr/runtime-kit/015-what-the-runtime-cannot-do-itself-is-a-port-of-the-intake.adoc[015],
 link:../pm-runtime/doc/adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[016]
+
+Implementation (the labels of a deliverable and the kit of a task as pure functions.
+`DeliverableLabeller` derives the ecosystems, technologies and implied concerns of a deliverable from its module's
+`ModuleKit` and its changed files, each label with its source, takes concerns and introduced technologies of the role
+`outline` from `LabelChoices`, and reports an introduced technology without a file as a finding. `TaskKitResolver`
+closes the labels with the task's activity, matches them against the plan's `BoundSet`, orders the skills by layer,
+selects the tools of a server by its labels and their own, and explains every item down to the evidence of the module
+record; a verification gets an empty kit. `TaskKitBound` reports a kit above `131072` bytes and cuts nothing, and
+`dryRun` returns the kits of a plan's tasks with their union, each item with its digest. The callers in the outline and the plan,
+the role's submission, the gate, the plan view and the test over the shipped catalogue are owed outside to
+`plan-marshall-mcp`, and `kit explain` to `pm-mcp-clients`):
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DeliverableLabeller.java[DeliverableLabeller],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DeliverableScope.java[DeliverableScope],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DeliverableLabels.java[DeliverableLabels],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/LabelChoices.java[LabelChoices],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/AddedLabel.java[AddedLabel],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/LabelSource.java[LabelSource],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskKitResolver.java[TaskKitResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskActivity.java[TaskActivity],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/BoundSet.java[BoundSet],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskKit.java[TaskKit],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskKitBound.java[TaskKitBound],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/PlanKit.java[PlanKit],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitFinding.java[KitFinding],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/LabelMatch.java[LabelMatch],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/UpstreamToolName.java[UpstreamToolName]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/kit/DeliverableLabellerTest.java[DeliverableLabellerTest]
+(each rule of the labels and of the outline gate with its control),
+link:../pm-core/src/test/java/de/planmarshall/core/kit/TaskKitResolverTest.java[TaskKitResolverTest]
+(the rows of the match table, two equal runs, the narrowing of a tool, and the trace of a wrong detection),
+link:../pm-core/src/test/java/de/planmarshall/core/kit/TaskKitBoundTest.java[TaskKitBoundTest]
+(a kit at the bound and one byte over it, and the dry-run),
+link:../pm-core/src/test/java/de/planmarshall/core/kit/BoundSetTest.java[BoundSetTest]
+(the refusals of the bound set, and the activities against the task profiles),
+link:../pm-core/src/test/java/de/planmarshall/core/kit/KitFixtureProjectsTest.java[KitFixtureProjectsTest]
+(the recorded kits of the four fixture projects)
+
+Documentation: link:../pm-core/doc/developer/core-kit.adoc#_labels_of_a_deliverable[Core Kit Developer Guide § Labels of a Deliverable],
+link:../pm-core/doc/developer/core-kit.adoc#_the_kit_of_a_task[Core Kit Developer Guide § The Kit of a Task],
+link:../pm-core/doc/developer/core-kit.adoc#_the_task_kit_bound_and_the_dry_run[Core Kit Developer Guide § The Task Kit Bound and the Dry-Run],
+link:../pm-core/doc/developer/core-kit.adoc#_the_explanation_of_an_item[Core Kit Developer Guide § The Explanation of an Item],
+link:../pm-core/doc/developer/core-kit.adoc#_the_recorded_kits_of_the_fixture_projects[Core Kit Developer Guide § The Recorded Kits of the Fixture Projects],
+link:../pm-core/doc/adr/core-kit/009-a-detected-technology-is-a-label-only-where-a-changed-file-shows-it.adoc[ADR core-kit/009],
+link:../pm-core/doc/adr/core-kit/010-an-addition-outside-the-choices-is-refused-and-one-without-a-file-is-a-finding.adoc[ADR core-kit/010],
+link:../pm-core/doc/adr/core-kit/011-a-tool-passes-its-server-and-itself-and-a-verification-gets-no-item.adoc[ADR core-kit/011],
+link:../pm-core/doc/adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-and-never-cuts.adoc[ADR core-kit/012],
+link:../pm-core/doc/adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013]
 
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
@@ -5868,7 +5943,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsCheckTes
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsIntakeTest.java[DocumentsIntakeTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-screening.adoc#_the_screening_of_a_stored_source[Evidence Gathering and Screening Developer Guide § The Screening of a Stored Source],
-link:../pm-workflow/doc/adr/workflow-screening/002-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/002],
+link:../pm-workflow/doc/adr/workflow-screening/003-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/003],
 link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-the-listener-of-the-request.adoc[ADR runtime-entry/003]
 
 [#PM-SEC-2]

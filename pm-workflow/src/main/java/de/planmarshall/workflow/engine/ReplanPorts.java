@@ -53,8 +53,8 @@ PrerequisiteWaitRowPort waitRows, ReportSink reports) {
 
     /**
      * The port through which a re-planning records why a plan did not deliver all of its outline: the gap of a
-     * fallback, of a decided hand-back, of an expired wait and of every deliverable a revision moved out. The status
-     * keeps its gap records as the caller's writer shapes them; the engine hands in the members it knows.
+     * fallback, of a decided hand-back, of an expired wait and of every deliverable a revision moved out. The
+     * engine hands in the members it knows; {@link StatusGapPort} stores them as a gap record of the plan's status.
      */
     @FunctionalInterface
     public interface GapPort {

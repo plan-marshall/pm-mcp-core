@@ -1,4 +1,4 @@
-= ADR 002: A Stored Source Is Screened from Its Files, and a Failure Is No Verdict
+= ADR 003: A Stored Source Is Screened from Its Files, and a Failure Is No Verdict
 :nofooter:
 
 == Status

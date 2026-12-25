@@ -105,6 +105,8 @@ import de.planmarshall.core.id.RoleName;
  *                           otherwise and when the plan was never re-planned
  * @param followUps          the append-only follow-up plans the re-plannings recorded, each follow-up id once; plan
  *                           scopes only, empty otherwise
+ * @param gaps               the append-only gap records: why the plan did not deliver all of its outline or did not end
+ *                           merged; plan scopes only, empty otherwise and when none was recorded
  * @param queuedRevision     the revision the operator accepted in a chat that waits for the plan's next task
  *                           boundary (PM-WF-24); plan scopes only, {@code null} while none waits
  * @param outlineGatePassed  whether {@code outline.gate} has passed for the plan; {@code false} for every scope
@@ -116,8 +118,8 @@ import de.planmarshall.core.id.RoleName;
  * @param worktreePath       the canonical absolute path of the plan's worktree root, set in the transaction that
  *                           records the worktree's creation and {@code null} again in the one that records its
  *                           removal; plan scopes only, {@code null} otherwise and while the plan has no worktree
- * @param remediationCause   the cause of the remediation in flight, which the routers of Phase 5 read; plan scopes
- *                           only, {@code null} otherwise and while no remediation is in flight
+ * @param remediationCause   the cause of the last remediation entered that no router has routed yet; plan scopes only,
+ *                           {@code null} otherwise and once a router of Phase 5 cleared it
  * @since 0.1
  */
 @With
@@ -158,6 +160,7 @@ long watchRestarts,
 @Nullable ReplanTrigger replanPending,
 List<ReplanRecord> replans,
 List<FollowUpRecord> followUps,
+List<GapRecord> gaps,
 @Nullable QueuedRevision queuedRevision,
 boolean outlineGatePassed,
 @Nullable String worktreePath,
@@ -315,6 +318,10 @@ boolean outlineGatePassed,
         replans = replans == null ? List.of() : List.copyOf(replans);
         followUps = followUps == null ? List.of() : List.copyOf(followUps);
         requireReplanning(scopeType, replanPending, replans, followUps);
+        gaps = gaps == null ? List.of() : List.copyOf(gaps);
+        if (scopeType != JournalScopeType.PLAN && !gaps.isEmpty()) {
+            throw new IllegalArgumentException("'gaps' is a plan-scope member");
+        }
         requirePlanOnlyQueue(scopeType, queuedRevision);
         requirePlanOnlyWorktree(scopeType, worktreePath, remediationCause);
         outlineGatePassed = latchedOutlineGate(scopeType, outlineGatePassed,
