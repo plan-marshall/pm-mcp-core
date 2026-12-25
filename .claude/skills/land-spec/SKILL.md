@@ -82,8 +82,10 @@ although every step succeeded, and the command after it is then not run: read th
    Then read `<spec>` fully. Ignore its Hand-Off Command; translate "verify-at-outline" to "before you build on it".
    Count the files its surface and citations touch: a reviewer refuses a pull request above 100 files, so when the
    estimate passes it, plan the split now, into as many parts as keep each under the limit (code, tests and every
-   document with new text first; the files whose only change is a version or a citation last). A split runs like
-   this:
+   document with new text first; the files whose only change is a version or a citation last). Count again before you
+   add anything to an open pull request, and count what it draws in: a work package the plan finishes is closed by
+   deleting its file in `doc/plans/`, which also changes the index and every ADR that links to the file. When that
+   passes the limit, leave the closing to a follow-up and name it under Residue. A split runs like this:
    - Do the whole work on the first branch. Then one commit returns the files of the second part to the state of
      `main`; keep their list and their diff in the progress directory.
    - Before the first push, search the first part for what only the second one brings: links to its new files (an ADR in
@@ -194,7 +196,9 @@ although every step succeeded, and the command after it is then not run: read th
   and run it before the fix. When the fix is there already and you disable it for that run, note in the progress file
   which files you are about to put in that state before you change them, and remove the note when they are restored:
   after a compaction or a restart nothing else says that the sources are not the ones to commit. A restart that finds
-  the note restores those files before anything is committed.
+  the note restores those files before anything is committed. Restore them only when the `job_status` of that build is
+  terminal: a call that returned `running` has a build behind it that may still wait in the queue, and it then tests
+  the restored sources. One such run proved nothing and was made again.
 - Read why a test fails before the fix: only the assertion the fix is to meet counts, not an error of the test itself (a
   wrong cast, a wrong literal), which is corrected and run again before the fix. This holds for every test a "Done when"
   names, a browser test included.
@@ -243,6 +247,10 @@ although every step succeeded, and the command after it is then not run: read th
   checkout can be behind. Then run, in its `plan-marshall-documentation`,
   `python3 .claude/skills/doc-review/scripts/trace.py <layout>/plan-marshall-documentation/doc <layout>/pm-mcp-core`.
   Compare `BROKEN LINKS` with a run on `origin/main` of all of them: `main` can hold broken links of its own.
+- A document is under test too: `AdrLinkTargetsTest` of `pm-core` fails for a link of an ADR to a file that is gone. So
+  run the tests of `pm-core` after the last edit, move or deletion of a document, not before it: a file deleted after a
+  green run cost a round of the checks. An ADR that links to a finished work package keeps the link as one to a fixed
+  commit, `https://github.com/plan-marshall/pm-mcp-core/blob/<commit>/doc/plans/<package>.adoc`.
 
 ## Gates
 
@@ -301,6 +309,19 @@ although every step succeeded, and the command after it is then not run: read th
    and fix what it lists before you trigger a reviewer: the first analysis has listed findings on a head whose local
    builds were clean, and a review of a head that then changes is spent. When the reviewer did start on its own, fix its
    findings and those of the Sonar read in one push.
+   - When a test fails that your change does not touch, look first whether other branches and the merge queue fail in it
+     too (`gh run list --limit 25`). If they do, the cause is outside every one of them, and no rerun helps. Look first
+     for a new build of a `SNAPSHOT` from outside this repository: `git-core` (`version.git-document-repository`) and
+     `pm-api` (`version.pm-mcp-clients`). The time of the last `git-core` build is in
+     `https://central.sonatype.com/repository/maven-snapshots/de/cuioss/git-core/0.1.0-SNAPSHOT/maven-metadata.xml`;
+     compare it with the first failed run. One such build stopped every branch within two minutes and held a finished
+     pull request for about an hour. A local gate that was green shortly before proves nothing here, because it can have
+     run with the build before: run the tests of the failing module again.
+   - A broken `main` stops every session, so several may repair it at once. Before you write a fix, look through the
+     open pull requests and ask the running sessions (`ListAgents`, `SendMessage`) whether one of them has it, and say
+     that you take it when none does. Look again before each further step: one run made a pull request of its own and
+     waited for its review while another session merged the same repair. Where the fix lies outside the surface of the
+     spec, ask the user first, and name both choices, the fix and the wait.
 4. Reviews: read `ci pr comments` and `ci pr reviews` after every push. Fix or answer, then resolve, every comment
    (`ci pr thread-reply` before `ci pr resolve-thread`). Post replies one at a time, each call after the answer of the
    one before: replies sent in parallel ended in pending reviews nobody else sees, and one was lost. Afterwards check
