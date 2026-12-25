@@ -448,10 +448,22 @@ for the launch of a turn's fresh worker
 |the runtime: `runtime.worker.ChatWorkerBinding` of `pm-runtime`
 |the engine: `workflow.task.TaskProtocol` when it chooses the task of a wait
 
+|link:{src}/EntryChatEndPort.java[`EntryChatEndPort`]
+|the engine: `workflow.chat.EntryChatEnd` of `pm-workflow`
+|whoever moves or deletes a pending entry: `workflow.start.CreateScopeSequence` (`CREATION`),
+`workflow.start.EntryAbandonment` (`ABANDONMENT`), and the release of a project in `pm-runtime` (`RELEASE`,
+PLAN-CL-13)
+
 |link:{src}/WithheldFilesPort.java[`WithheldFilesPort`]
 |`pm-provider-git`: `GitWithheldFiles`
 |the runtime: `runtime.job.SubprocessJobRunner` at every worker start
 |===
+
+`EntryChatEndPort.end(EndRequest(entryId, event))` ends a chat about a pending entry that is still open, before the
+entry is moved or deleted: `Ended(chats)` with the number of chats it ended, zero included, or `Refused(reason)`
+where a chat could not be ended. A caller goes on only for `Ended`; a refusal is before its first write, so the entry
+stays whole (link:../adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR
+core-spi/027]). `EntryChatEndPortTest` holds the records' rules; `EntryChatEndTest` of `pm-workflow` the behaviour.
 
 `ChatCorePort.render(Chat)` answers the pushed core of a chat's subject with its transcript window. `Chat` names the
 chat id, the subject and the scope of the chat's record, each required. `Core` carries the text a generation is primed

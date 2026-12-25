@@ -105,7 +105,7 @@ class EpicQueueRowTest {
     @DisplayName("a row of the file's bounds and every optional member is accepted")
     void acceptsARowOfTheFilesBounds() {
         var row = copyOf(row())
-                .ordinal("x".repeat(64))
+                .ordinal("x".repeat(69))
                 .doneWhen("x".repeat(300))
                 .held(new Held("role_unavailable", AT))
                 .prerequisites(List.of(planId()))
@@ -115,7 +115,8 @@ class EpicQueueRowTest {
                 .build();
 
         assertAll("a row of the file's bounds",
-                () -> assertEquals(64, row.ordinal().length(), "the ordinal is at its ceiling"),
+                () -> assertEquals(EpicQueueRow.ORDINAL_MAX_LENGTH, row.ordinal().length(),
+                        "the ordinal is at its ceiling"),
                 () -> assertEquals(300, row.doneWhen().length(), "the done_when is at its ceiling"),
                 () -> assertEquals(FollowUp.Kind.SPLIT, row.followUp().kind(), "the follow-up kind is kept"),
                 () -> assertEquals(Disposition.Kind.TRANSFERRED, row.disposition().kind(),
@@ -224,7 +225,7 @@ class EpicQueueRowTest {
                         () -> copyOf(row).ordinal("").build(), "an ordinal below its floor")
                         .getMessage().contains("ordinal"), "the refusal names the ordinal floor"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                        () -> copyOf(row).ordinal("x".repeat(65)).build(), "an ordinal above its ceiling")
+                        () -> copyOf(row).ordinal("x".repeat(70)).build(), "an ordinal above its ceiling")
                         .getMessage().contains("ordinal"), "the refusal names the ordinal ceiling"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
                         () -> copyOf(row).doneWhen("x".repeat(9)).build(), "a done_when below its floor")

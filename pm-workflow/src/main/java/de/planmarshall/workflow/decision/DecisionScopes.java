@@ -61,6 +61,9 @@ public class DecisionScopes {
     /** The chat is disabled because no configuration of the routed role qualifies. */
     public static final String ROLE_UNQUALIFIED = ChatRouting.DisabledReason.ROLE_UNQUALIFIED.wireName();
 
+    /** The reason of a chat whose routed harness takes its read-only tool set as advice on an unconfined platform. */
+    public static final String TOOL_SET_ADVISORY = ChatRouting.DisabledReason.TOOL_SET_ADVISORY.wireName();
+
     /** The planning role of a plan's subject. */
     public static final String PLAN_PLANNING_ROLE = ChatRouting.REPLAN;
 
@@ -103,7 +106,12 @@ public class DecisionScopes {
         /** The routed role is defined but no configuration of it qualifies. */
         UNQUALIFIED,
         /** The routed role does not exist or is invalid. */
-        UNDEFINED
+        UNDEFINED,
+        /**
+         * The routed role qualifies, but the platform confines no job and the routed harness takes the chat's
+         * read-only tool set as advice only.
+         */
+        TOOL_SET_ADVISORY
     }
 
     /**
@@ -305,6 +313,7 @@ public class DecisionScopes {
                 case QUALIFIES -> ChatOffer.offered(role);
                 case UNQUALIFIED -> ChatOffer.disabled(ROLE_UNQUALIFIED);
                 case UNDEFINED -> ChatOffer.disabled(ROLE_UNDEFINED);
+                case TOOL_SET_ADVISORY -> ChatOffer.disabled(TOOL_SET_ADVISORY);
             };
         }
 

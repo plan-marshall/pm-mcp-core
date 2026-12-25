@@ -1,0 +1,46 @@
+= ADR 010: A Start Offers Its Chat Once Its Sources Are Stored and Screened, and the Chat Changes One Description
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+`start.sources` and `start-epic.sources` offer _chat_ with the planning role (`refine`, `decompose`). The role is given
+the entry's sources as data, so a source that is not stored or an outside source no screening has seen must not reach
+it. The State Catalogue lets the state name a guard of its own in place of the routing's reason, and gives the chat
+one change: a description, which the operator accepts in a read-back.
+
+== Decision
+
+`workflow.chat.StartChat.offer(entry, manifest, route)` answers `None` for an entry a recipe is bound to, `Disabled`
+with `sources_not_stored` for an empty manifest, `Disabled` with `sources_not_screened` while an untrusted source
+carries a verdict other than `clean` and `accepted`, `Disabled` with the routing's reason where the role does not
+qualify, and otherwise `Enabled(role, untrusted)`. A lesson derived from untrusted text is screened like an
+external source (Model Work § What Is on This Machine Is Trusted) and, like one, keeps the chat marked untrusted. `StartChat.carried(text, origin)` is the one change; it is stored by
+`StartSources.storeDescription` as a new source `description-<n>.md` whose `origin` is the chat and the turn. An
+earlier description is never rewritten.
+
+== Alternatives Considered
+
+* *Offer the chat from the first state of the start.* Rejected: the role would be primed with nothing.
+* *Rewrite `description-1.md`.* Rejected: a source is immutable once stored; the manifest's digests would no longer
+  describe what the operator stored.
+* *Take any verdict, or a derived lesson without one, as screened.* Rejected: a chat's worker reads the sources by
+  URI, and no model but the screener reads a source before its verdict is `clean` or the operator accepted it (Model
+  Work § Screened Once Stored).
+* *Let the chat add a source of another kind.* Rejected: the catalogue names the description alone.
+
+== Consequences
+
+* A source added after the chat was offered disables the offer again until it is screened.
+* The call states `start.chat` and `start-epic.chat` are the content's; this module gives them the rule.
+
+== Source
+
+PLAN-CL-76 deliverable 4; State Catalogue § Starting a Plan and § Routing.

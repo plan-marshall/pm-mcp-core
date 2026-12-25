@@ -312,6 +312,14 @@ is the qualification's answer and not the form of the role's artifact.
   stands behind a start of the same project. A chat's generation is one from before its spawn on
   (link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]).
 
+* *A refused turn.* A turn whose `disabledReason` is set is refused before anything else (`Serving.Refused(reason)`):
+  the binding renders no core and starts no worker, warm or fresh, so a chat whose role moved to a harness it may not
+  run on is not primed anew. The reason is the routing's closed reason (`tool_set_advisory` where the platform
+  confines no job and the harness takes its `read_only` tool set as advice), which the caller reads from the
+  engine's `ChatRouting` and hands in; the binding does not decide it. The generation the chat was served by before
+  is ended, unless it still writes the reply of an open turn
+  (link:../adr/runtime-worker/043-a-turn-its-routing-refuses-is-refused-and-primes-nothing.adoc[ADR 043]).
+
 A declined start (`Serving.Declined`) binds nothing; the caller serves the turn again. Nothing here is wired: the
 assembly constructs the binding, the chat's slots and the port's implementation
 (link:../../../doc/plans/owed-outside.adoc[`doc/plans/owed-outside.adoc`]).

@@ -189,6 +189,20 @@ threshold above the compiled value or below its floor
 
 The table has no `session_first_not_permitted`; `RoleValidationReason` deliberately does not declare it.
 
+`RoleValidation.readOnlyTools(tools)` is the tool set of a chat's worker, whatever the class of the routed role: of the
+tools an artifact names it keeps a `pm_` tool only if it is in `READ_ONLY_TOOLS`, and a harness tool only if its name
+is on the closed list `READING_HARNESS_TOOLS`, the file-reading and search tools by their names on the supported
+harnesses. The list is the names the placeholders `read_file`, `search_code` and `find_files` render to
+(link:../../../doc/specification/harness-profiles/02-placeholders.adoc[Harness Profiles, Placeholders]), and
+`ReadOnlyToolsTest` holds it against that table; a harness that gets a new reading tool gets a new entry there and
+here. A name that is not on the list is dropped. The validation of a `read_only` role's own artifact does *not* use
+the list: `check` bounds the `pm_` tools of the class and forbids `FORBIDDEN_TOOLS`, and accepts every other harness
+tool name, so a `read_only` role may still name a writing harness tool, which the harness's own read-only mode and
+the confinement hold. That is registered in link:../../../doc/plans/owed-outside.adoc[the owed-outside register];
+PLAN-CL-76 changes no validation
+(link:../../../pm-runtime/doc/adr/runtime-launch/018-a-chats-worker-launches-read-only-and-primed-with-its-subjects-core.adoc[ADR
+runtime-launch/018], amendment).
+
 `RoleValidationReason` is the refusal vocabulary; `RoleRefusal` carries the role, the reason, the JSON Pointer where a
 value broke a rule, and a detail. `RoleCatalog` turns a refusal into `RoleResolution.Undefined` — the consumer's
 "undefined" is a value, not an exception.

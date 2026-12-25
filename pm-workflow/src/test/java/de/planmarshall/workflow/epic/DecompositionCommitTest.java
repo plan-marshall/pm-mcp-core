@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -269,6 +271,33 @@ class DecompositionCommitTest {
                 () -> assertTrue(sections.containsKey(planA) && sections.containsKey(planB),
                         "both sections are in spec.md"),
                 () -> assertTrue(drafts.read().isEmpty(), "the draft is gone after the ledger write"));
+    }
+
+    @Test
+    @DisplayName("a plan id of the longest valid length, 64 characters, is staged, checked and committed")
+    void longestValidPlanIdIsStagedCheckedAndCommitted() {
+        // 64 characters: the longest plan id. Its ordinal PLAN-<id> holds 69, the bound of the queue row schema.
+        var longPlan = "p" + Generators.letterStrings(62, 62).next().toLowerCase(Locale.ROOT) + "z";
+        var empty = draft(intent(), List.of(), Map.of(longPlan, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var context = new DecompositionSubmits.Context(epicId, null, List.of(), view);
+
+        var staged = DecompositionSubmits.stage(empty, DecompositionSubmits.Stage.builder().planId(longPlan)
+                .specSection(longPlan).surfacePaths(List.of(FILE_A)).surfaceModules(List.of())
+                .prerequisites(List.of()).workstreamId("ws-one").doneWhen(ROW_DONE_WHEN).build(), context, AT);
+        var draft = assertInstanceOf(DecompositionSubmits.Accepted.class, staged, "the long plan id is staged")
+                .draft();
+        drafts.write(draft);
+        commit(null).commit(draft, view);
+
+        var row = queue.list().rows().getFirst();
+        assertAll("the longest plan id",
+                () -> assertEquals(64, longPlan.length(), "the plan id holds the longest valid length"),
+                () -> assertEquals(longPlan, row.planId(), "the committed row is the long plan's"),
+                () -> assertEquals("PLAN-" + longPlan, row.ordinal(), "the row carries the full ordinal"),
+                () -> assertEquals(EpicQueueRow.ORDINAL_MAX_LENGTH, row.ordinal().length(),
+                        "the ordinal sits at the row's bound"),
+                () -> assertEquals(Status.STAGED, row.status(), "the long plan's row is staged"));
     }
 
     private Row row(String planId, @Nullable String replaces, String path, @Nullable ChatOrigin origin) {

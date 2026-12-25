@@ -488,7 +488,8 @@ class ChatCoreTest {
             fixtures.register(epicId, List.of(item));
 
             var epic = core.prime(ChatCoreFixtures.chat(new ChatSubject.Epic(epicId))).context();
-            var register = core.prime(ChatCoreFixtures.chat(new ChatSubject.Register(epicId)));
+            var register = core.prime(ChatCoreFixtures.chat(
+                    new ChatSubject.Register(epicId, item.register())));
 
             assertAll(
                     () -> assertTrue(epic.knows().contains(ChatContextSummary.Knows.rows(3)),
@@ -505,7 +506,7 @@ class ChatCoreTest {
             case PLAN -> new ChatSubject.Plan(fixtures.plan(letters(40), 3));
             case EPIC -> new ChatSubject.Epic(epic());
             case DECOMPOSITION_DRAFT -> new ChatSubject.DecompositionDraft(draftedEpic());
-            case REGISTER -> new ChatSubject.Register(epic());
+            case REGISTER -> new ChatSubject.Register(epic(), EpicRegisterItem.Register.WATCHES);
             case REGISTER_ITEM -> registerItem();
             case DECISION -> {
                 var planId = fixtures.plan(null, 1);
@@ -528,7 +529,7 @@ class ChatCoreTest {
             case PLAN -> new ChatSubject.Plan(ChatCoreFixtures.planId());
             case EPIC -> new ChatSubject.Epic(epicId);
             case DECOMPOSITION_DRAFT -> new ChatSubject.DecompositionDraft(epicId);
-            case REGISTER -> new ChatSubject.Register(epicId);
+            case REGISTER -> new ChatSubject.Register(epicId, EpicRegisterItem.Register.FINDINGS);
             case REGISTER_ITEM -> new ChatSubject.RegisterItem(epicId,
                     CoreGenerators.epicRegisterItems().next().itemId());
             case DECISION -> decisionOf(ChatCoreFixtures.planId());
