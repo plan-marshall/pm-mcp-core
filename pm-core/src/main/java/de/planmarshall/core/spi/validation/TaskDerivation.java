@@ -565,7 +565,7 @@ public class TaskDerivation {
                 keepDroppedTask(task, loopBack.now(), kept, removed);
             }
         }
-        return new ExistingState(kept, removed, byDeliverable, owed);
+        return ExistingState.builder().kept(kept).removedTasks(removed).byDeliverable(byDeliverable).owed(owed).build();
     }
 
     private static void keepDroppedTask(PlanTaskRecord task, Instant now, List<PlanTaskRecord> kept,
@@ -739,6 +739,7 @@ public class TaskDerivation {
         return Optional.empty();
     }
 
+    @Builder
     private record ExistingState(List<PlanTaskRecord> kept, List<PlanTaskRecord> removedTasks,
     Map<String, List<PlanTaskRecord>> byDeliverable, Map<String, List<PlanTaskRecord>> owed) {
     }
