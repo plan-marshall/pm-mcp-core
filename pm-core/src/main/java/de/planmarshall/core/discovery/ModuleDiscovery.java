@@ -44,6 +44,8 @@ import de.planmarshall.core.buildsystem.BuildSystemRecord;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.DocumentationScan.DocumentedModule;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.kit.KitVocabulary;
+import de.planmarshall.core.kit.TechnologyDetector;
 import de.planmarshall.core.store.ConfinementOutcome;
 import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.WorkspaceRoots;
@@ -101,6 +103,7 @@ public final class ModuleDiscovery {
     private static final String PYPROJECT_FAMILY = "pyproject";
     private static final String DOCUMENTATION = "documentation";
     private static final String MARSHALL_PLUGIN = "marshall-plugin";
+    private static final String IGNORED_PATHS = "ignoredPaths";
 
     /** The build-system records of the shipped catalogue and the descriptor names they attribute. */
     private static final Catalog COMPILED_CATALOG = Catalog.of(BuildSystemRecords.compiled());
@@ -140,6 +143,13 @@ public final class ModuleDiscovery {
                     .toList();
         }
 
+        private Map<String, String> discoveryFamilies() {
+            var families = new LinkedHashMap<String, String>();
+            records.records().forEach(
+                    buildSystem -> families.put(buildSystem.buildSystemId(), buildSystem.discovery()));
+            return families;
+        }
+
         private Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
             return records.find(buildSystemId)
                     .map(buildSystem -> COMPILED_PARSERS.require(buildSystem.discovery()));
@@ -167,27 +177,52 @@ public final class ModuleDiscovery {
      * @return the discovered snapshot, or the confinement refusal
      */
     public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths) {
-        Objects.requireNonNull(ignoredPaths, "ignoredPaths");
-        return discover(roots, projectRoot, ignoredPaths, COMPILED_CATALOG);
+        Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);
+        return discover(roots, projectRoot, ignoredPaths, COMPILED_CATALOG, KitVocabulary.seed());
+    }
+
+    /**
+     * Discovers the modules of a project and runs the detection rules of the given vocabulary over each (PM-SKILL-6),
+     * so that a technology the operator added is detected like a compiled one. The three-argument form detects with the
+     * compiled seed.
+     *
+     * @param roots        the workspace roots the project root must lie in
+     * @param projectRoot  the project root as text, absolute or relative to the enrolled root
+     * @param ignoredPaths the seam that lists the git-ignored untracked paths
+     * @param vocabulary   the kit vocabulary whose technologies are detected on every module
+     * @return the discovered snapshot, or the confinement refusal
+     */
+    public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
+            KitVocabulary vocabulary) {
+        Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);
+        Objects.requireNonNull(vocabulary, "vocabulary");
+        return discover(roots, projectRoot, ignoredPaths, COMPILED_CATALOG, vocabulary);
     }
 
     static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
             BuildSystemRecords records) {
-        Objects.requireNonNull(ignoredPaths, "ignoredPaths");
-        return discover(roots, projectRoot, ignoredPaths, Catalog.of(records));
+        Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);
+        return discover(roots, projectRoot, ignoredPaths, Catalog.of(records), KitVocabulary.seed());
     }
 
     private static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
-            Catalog catalog) {
+            Catalog catalog, KitVocabulary vocabulary) {
         var confinement = PathConfinement.confine(roots, projectRoot.toString());
         if (confinement instanceof ConfinementOutcome.Confined(var root)) {
-            return new DiscoveryOutcome.Discovered(crawl(root, ignoredPaths, projectRelativePrefix(roots, root),
-                    catalog));
+            return new DiscoveryOutcome.Discovered(withKitFacts(
+                    crawl(root, ignoredPaths, projectRelativePrefix(roots, root), catalog),
+                    new TechnologyDetector(vocabulary, catalog.discoveryFamilies())));
         }
         if (confinement instanceof ConfinementOutcome.Rejected rejected) {
             return new DiscoveryOutcome.Refused(projectRoot.toString(), rejected);
         }
         throw new IllegalStateException("The confinement check answered neither outcome");
+    }
+
+    /** The crawl read the modules; the detection rules add each module's ecosystems and technologies. */
+    private static ModuleDiscoverySnapshot withKitFacts(ModuleDiscoverySnapshot snapshot, TechnologyDetector detector) {
+        return new ModuleDiscoverySnapshot(snapshot.descriptorTreeHash(),
+                snapshot.modules().stream().map(detector::detect).toList(), snapshot.diagnostics());
     }
 
     private static String projectRelativePrefix(WorkspaceRoots roots, Path root) {

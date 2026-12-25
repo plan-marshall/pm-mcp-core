@@ -1,0 +1,60 @@
+= 006: A detection rule holds as a whole, and its first predicate is the evidence
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+Every technology of the vocabulary carries a detection rule in the predicate grammar of a domain's applicability rules:
+one `WhenPredicate` whose present predicates must all hold. Kits § The Label Vocabulary asks for the evidence of a
+detected technology, "the first predicate that held in the rule's order" with what it matched, and says that no
+confidence follows from the kind of predicate. The seed gives `java-cui` and `javascript-cui` the same rule, a
+dependency coordinate that contains `cui`. A `WhenPredicate` without any predicate matches every module in Axis A.
+
+== Decision
+
+* `WhenPredicate.evidence` answers for a rule that holds as a whole (`matches`) the first predicate that is present, in
+  the order of the grammar: build system, packaging, negative packaging, dependency coordinate, module path glob, file
+  existence. `TechnologyEvidence` names the kind and what it matched: the build system, the module's packaging (`none`
+  where a negative packaging predicate held for a module without one), the declared coordinate that contains the
+  fragment, the repository-relative module path, or the repository-relative path of the file.
+* A rule without a predicate gives no evidence, so the technology is detected on no module.
+* `TechnologyDetector.evidence` refuses a technology without a rule with
+  `KitVocabularyRefusal.Reason.TECHNOLOGY_WITHOUT_DETECTION_RULE`.
+* A module's ecosystems are those of its build systems: `maven` and `gradle` are `java`, `npm` is `javascript`,
+  `pyproject` is `python`, `documentation` is `docs`, `marshall-plugin` is `marshall-plugin`. The names are
+  the discovery families, so a build-system record with an id of its own has the ecosystem of its family. A technology
+  is evaluated on a module of its own ecosystem; a technology of `general` on every module.
+
+== Alternatives considered
+
+* Reading the rule as a list of alternatives, the first of which that holds being the evidence: the grammar has no
+  disjunction inside one rule, and a second reading of the same record would make a kit rule and an Axis A rule differ.
+* Evaluating every technology on every module: a `cui` dependency of an npm module would detect `java-cui`, a
+  technology of an ecosystem the module does not have.
+* Detecting a technology with an empty rule on every module: it would have no evidence to carry, and it would cost on
+  every task.
+* A table of build systems in the vocabulary's declarations: no declaration names a build system today; the table
+  sits in the detector until a catalogue record carries the ecosystem.
+
+== Consequences
+
+* The detector is pure and repeatable; the same facts and vocabulary give the same result.
+* A module of two build systems has both ecosystems and one list of declared dependencies, so a dependency of its
+  npm descriptor can show a `java` technology on it; the facts do not say which descriptor declared a coordinate.
+* A module whose build system has no ecosystem in the table has no ecosystem and gets `general` technologies only.
+* The vocabulary still accepts an operator technology with an empty rule; it is never detected. Refusing it at the
+  vocabulary is a change of `KitVocabulary`, not made here.
+
+== Source
+
+PLAN-KIT-08 deliverable 1; link:../../../../doc/specification/kits/03-labels-and-match.adoc#technology-evidence[Kits §
+The Label Vocabulary, Detection rules];
+link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-ecosystem[Kits § What Makes an Ecosystem].

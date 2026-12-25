@@ -84,6 +84,14 @@ the SHA-256 over the module's descriptor paths and content hashes (`descriptorHa
 build-system resolvers join a declared dependency to, and the descriptor hash is what the drift report certifies (ADR
 core-discovery/005).
 
+Its last two members are the kit facts of the module: `ecosystems` and `technologies`, the detected technologies keyed
+by their label with a `TechnologyEvidence(predicate, matched)` each. The crawl reads a module without them, a module
+built without them carries none (the components admit `null`, the accessors answer empty), and `withKit` returns the facts with them set; `core.kit`'s `TechnologyDetector` fills them
+(link:core-kit.adoc#_technology_detection_and_its_evidence[Core Kit Developer Guide § Technology Detection and Its
+Evidence]). `WhenPredicate.evidence(facts)` answers the first present predicate of a rule that holds and what it
+matched, `repositoryPath` spells a module-relative path from the repository root, and `GlobPattern.detection` is public
+so that the kit's file attribution matches a technology's file globs in the same dialect.
+
 The `when.build_system` value `none` therefore holds exactly for a module with an empty build-system set, and a
 multi-system module (one that is Maven *and* npm, as `javascript-cui` needs) matches both its domains. The module record
 of `Store Schemas § Derived Fact Kinds: module_discovery` carries a `build_systems` array whose empty array means none

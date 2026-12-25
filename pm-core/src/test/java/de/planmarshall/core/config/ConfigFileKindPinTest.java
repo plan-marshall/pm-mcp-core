@@ -135,6 +135,10 @@ import org.junit.jupiter.api.io.TempDir;
  * decided by the amendment of 2026-12-23 of ADR
  * {@code pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc}, for PLAN-CL-104
  * deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/store/fact-module-discovery.schema.json}: adds the optional module members
+ * {@code ecosystems} and {@code technologies} (the kit facts with their evidence) in place per standing rule R13 —
+ * decided by ADR {@code pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc} (PLAN-KIT-08
+ * deliverable 2).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -261,7 +265,7 @@ class ConfigFileKindPinTest {
                         "6742d82fb7b2872d7e80c7236e4d9727bb0cca0278dd8cd9923b855f7cfa8086"));
         pins.put("de/planmarshall/core/store/fact-module-discovery.schema.json",
                 n("a module discovery fact is a type plus codec, not a versioned file kind",
-                        "9778232172c98890baded0eaba07cf3c5ac974e4d229a0d1f33f7bbca4d2b5ce"));
+                        "3e03ae7678f6b357a918a0ec8222589a0b106fd2237b772435d4e23dcfbc5d0f"));
         pins.put("de/planmarshall/core/store/failure-envelope.schema.json",
                 p("3e447165c63183d0659240fa0a7daed8ccff86388685b3cc61b319beb096b28d"));
         pins.put("de/planmarshall/core/store/follow-up-record.schema.json",

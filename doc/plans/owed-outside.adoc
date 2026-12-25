@@ -85,6 +85,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
+|The callers of the technology detection, the file attribution and the detected kit
+|PLAN-KIT-08 (Standing Constraints; R24)
+|The assembly's caller that passes the machine's vocabulary (`KitVocabulary` with the operator's technologies of the machine store, PLAN-KIT-09) to `ModuleDiscovery.discover`, and the machine's `ecosystems` with the kit facts of the current crawl (`ModuleKit.of` per module of the snapshot) to `DetectedKit.of` for the project's onboarding and the default whitelist, never the stored records alone, which can lack the kit facts or hold outdated ones (ADR core-discovery/013); the same vocabulary for every crawl whose snapshot is stored, that of a discovery job included; the onboarding's choice for a module `DetectedKit.unlisted` names (add the ecosystem or leave the module with `general` items); the caller that passes the Axis-D path claims and a deliverable's changed files to `FileAttributor`; and the feed of a Maven or Gradle module's dependencies from a discovery job's facts to the detector, without which a rule on a dependency coordinate holds on an npm or pyproject module only. The pure detector, attribution and value are in this repository (`TechnologyDetector`, `FileAttributor`, `DetectedKit`, `ModuleDiscoveryFact.moduleKits`).
+|`plan-marshall-mcp`
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).
