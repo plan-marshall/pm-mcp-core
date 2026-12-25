@@ -16,10 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -126,6 +129,36 @@ class ChatTranscriptLocationTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> location.directoryOutside(root, chatAsLedger),
                         "the ledger directory itself should be refused"));
+    }
+
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @Test
+    @DisplayName("a link below the store root that leads into a ledger is refused, one that leads elsewhere is not")
+    void linkBelowTheRootIsFollowed() throws Exception {
+        var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var subject = new Subject(SubjectKind.EPIC, epicId);
+        var scope = new Scope(ScopeType.EPIC, epicId);
+        var location = ChatTranscriptLocation.of(subject, scope);
+        // The directory names are the contract: the git-tracked tree of a checkout that holds the ledgers.
+        var tracked = Files.createDirectories(root.resolve("checkout").resolve(".marshall").resolve("epics"));
+        var ledgers = Files.createDirectories(root.resolve("ledgers"));
+        var trackedRoot = Files.createDirectories(root.resolve("tracked"));
+        var linkedRoot = Files.createDirectories(root.resolve("linked"));
+        Files.createSymbolicLink(trackedRoot.resolve("epics"), tracked);
+        Files.createSymbolicLink(linkedRoot.resolve("epics"), ledgers);
+        var records = new ChatRecordStore(trackedRoot);
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> location.directory(trackedRoot),
+                        "a link into the ledger tree should be refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> records.chatDirectory(subject, scope),
+                        "a record behind such a link should be refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> location.directoryOutside(linkedRoot, ledgers.resolve(epicId)),
+                        "a link into the given ledger should be refused"),
+                () -> assertEquals(linkedRoot.resolve("epics/" + epicId + "/chat"),
+                        location.directoryOutside(linkedRoot, tracked.resolve(epicId)),
+                        "a link beside the given ledger should resolve"));
     }
 
     @ParameterizedTest(name = "{0}")

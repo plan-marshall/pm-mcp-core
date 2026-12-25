@@ -502,13 +502,32 @@ class ChatRecordStoreTest {
 
     static Stream<Arguments> entryScopeRefusals() {
         var id = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
-        return Stream.of(
-                Arguments.of("plan", new Subject(SubjectKind.PLAN, id)),
-                Arguments.of("epic", new Subject(SubjectKind.EPIC, id)),
-                Arguments.of("register", new Subject(SubjectKind.REGISTER, id)),
-                Arguments.of("plan entry", new Subject(SubjectKind.START_PLAN, id)),
-                Arguments.of("ended plan", new Subject(SubjectKind.ENDED_PLAN, id)),
-                Arguments.of("ended epic", new Subject(SubjectKind.ENDED_EPIC, id)));
+        return Stream.of(SubjectKind.values()).filter(kind -> kind != SubjectKind.DECISION)
+                .map(kind -> Arguments.of(kind.wireName(), new Subject(kind, id)));
+    }
+
+    @Test
+    @DisplayName("a closed decision record of another entry is refused in an entry's scope, never replaced")
+    void closedRecordOfAnotherEntryIsRefused() throws Exception {
+        var decision = new Subject(SubjectKind.DECISION, "D-0001");
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, 0x3fffffff).next());
+        var otherId = "ent-" + "%08x".formatted(Generators.integers(0x40000000, Integer.MAX_VALUE).next());
+        var scope = new Scope(ScopeType.ENTRY, entryId);
+        var otherScope = new Scope(ScopeType.ENTRY, otherId);
+        Files.createDirectories(root.resolve("pending").resolve(entryId));
+        Files.createDirectories(root.resolve("pending").resolve(otherId));
+        store.open(decision, otherScope, role);
+        store.close(decision, otherScope, State.ENDED);
+        var path = store.recordPath(decision, scope);
+        Files.createDirectories(path.getParent());
+        var foreign = Files.readString(Files.copy(store.recordPath(decision, otherScope), path));
+
+        assertAll(
+                () -> assertThrows(StoreRefusal.class, () -> store.current(decision, scope),
+                        "a foreign record should be no history here"),
+                () -> assertThrows(StoreRefusal.class, () -> store.open(decision, scope, role),
+                        "an open should not replace a foreign record"),
+                () -> assertEquals(foreign, Files.readString(path), "the foreign record should stay as it is"));
     }
 
     @Test

@@ -151,7 +151,7 @@ public final class ChatRecordStore {
      * @return the chat directory, absolute and normalized
      */
     public Path chatDirectory(Subject subject, Scope scope) {
-        return root.resolve(relativeDirectory(subject, scope));
+        return ChatTranscriptLocation.outsideLedgerTree(root.resolve(relativeDirectory(subject, scope)));
     }
 
     /**
@@ -178,9 +178,9 @@ public final class ChatRecordStore {
     /**
      * @param subject a chat subject
      * @param scope   the subject's scope
-     * @return the current record of the subject; empty when none was written, and when the record is the closed
-     *         chat of a pending entry that moved here with the entry: that chat is history of the entry, and the
-     *         subject has had no chat in this scope yet
+     * @return the current record of the subject; empty when none was written, and when the scope is a plan or an epic
+     *         and the record is the closed chat of a pending entry that moved here with the entry: that chat is
+     *         history of the entry, and the subject has had no chat in this scope yet
      * @throws StoreRefusal     if the record exists and cannot be read or names another subject or scope
      * @throws UncheckedIOException if the record exists and cannot be read, including a link whose target is missing
      */
@@ -193,7 +193,7 @@ public final class ChatRecordStore {
             return Optional.empty();
         }
         var stored = ChatRecordCodec.read(path, content.get());
-        if (stored.subject().equals(subject) && !stored.scope().equals(scope)
+        if (stored.subject().equals(subject) && movesFromAnEntry(scope.type())
                 && stored.scope().type() == ScopeType.ENTRY && !stored.isOpen()) {
             return Optional.empty();
         }
@@ -202,6 +202,11 @@ public final class ChatRecordStore {
                     "the chat record names another subject or scope: " + subject.id(), null);
         }
         return Optional.of(stored);
+    }
+
+    /** @return whether a pending entry, and its chats with it, moves into a scope of the type */
+    private static boolean movesFromAnEntry(ScopeType type) {
+        return type == ScopeType.PLAN || type == ScopeType.EPIC;
     }
 
     /**

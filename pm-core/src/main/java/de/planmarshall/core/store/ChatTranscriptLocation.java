@@ -137,43 +137,43 @@ public record ChatTranscriptLocation(ChatRecord.Subject subject, ChatRecord.Scop
     /**
      * @param projectStoreRoot the per-project machine store root
      * @return the chat directory, absolute and normalized
-     * @throws IllegalArgumentException if the root lies inside the git-tracked tree {@value #LEDGER_TREE}, where the
-     *                                  ledgers are kept
+     * @throws IllegalArgumentException if the directory lies inside the git-tracked tree {@value #LEDGER_TREE}, where
+     *                                  the ledgers are kept, by its name or through a link
      */
     public Path directory(Path projectStoreRoot) {
         Objects.requireNonNull(projectStoreRoot, "projectStoreRoot");
-        return outsideLedgerTree(projectStoreRoot).resolve(relativeDirectory()).normalize();
+        return outsideLedgerTree(projectStoreRoot.resolve(relativeDirectory()));
     }
 
     /**
-     * The check every store of a chat applies to its root: the record's as the transcript's. The root is judged by
-     * its name and by where it really lies, so a link does not lead into the tree.
+     * The check every store of a chat applies to its root and to a chat's directory: the record's as the
+     * transcript's. The path is judged by its name and by where it really lies, so no link leads into the tree.
      *
-     * @param projectStoreRoot the per-project machine store root
-     * @return the root, absolute and normalized
-     * @throws IllegalArgumentException if the root lies inside the git-tracked tree {@value #LEDGER_TREE}
-     * @throws UncheckedIOException     if the root exists and its real location cannot be read
+     * @param path the per-project machine store root, or a chat directory below it
+     * @return the path, absolute and normalized
+     * @throws IllegalArgumentException if the path lies inside the git-tracked tree {@value #LEDGER_TREE}
+     * @throws UncheckedIOException     if the path exists and its real location cannot be read
      */
-    static Path outsideLedgerTree(Path projectStoreRoot) {
-        var root = projectStoreRoot.toAbsolutePath().normalize();
-        if (inLedgerTree(root) || inLedgerTree(realLocation(root))) {
-            throw new IllegalArgumentException(IN_LEDGER + root);
+    static Path outsideLedgerTree(Path path) {
+        var absolute = path.toAbsolutePath().normalize();
+        if (inLedgerTree(absolute) || inLedgerTree(realLocation(absolute))) {
+            throw new IllegalArgumentException(IN_LEDGER + absolute);
         }
-        return root;
+        return absolute;
     }
 
     private static boolean inLedgerTree(Path path) {
         return StreamSupport.stream(path.spliterator(), false).anyMatch(name -> LEDGER_TREE.equals(name.toString()));
     }
 
-    /** @return the real path of the path's nearest existing ancestor, or of the path itself */
+    /** @return where the path really lies: the real path of its nearest existing ancestor, and the rest below it */
     private static Path realLocation(Path path) {
         var existing = path;
         while (existing.getParent() != null && !Files.exists(existing)) {
             existing = existing.getParent();
         }
         try {
-            return existing.toRealPath();
+            return existing.toRealPath().resolve(existing.relativize(path)).normalize();
         } catch (IOException e) {
             throw new UncheckedIOException("The real location of the store cannot be read: " + path, e);
         }
@@ -185,12 +185,14 @@ public record ChatTranscriptLocation(ChatRecord.Subject subject, ChatRecord.Scop
      * @param projectStoreRoot the per-project machine store root
      * @param ledgerDirectory  a ledger directory, as its resolver answered it: an epic's active or archived ledger
      * @return the chat directory, absolute and normalized
-     * @throws IllegalArgumentException if the chat directory is the ledger directory or lies below it
+     * @throws IllegalArgumentException if the chat directory is the ledger directory or lies below it, by its name or
+     *                                  through a link
      */
     public Path directoryOutside(Path projectStoreRoot, Path ledgerDirectory) {
         Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
         var directory = directory(projectStoreRoot);
-        if (directory.startsWith(ledgerDirectory.toAbsolutePath().normalize())) {
+        var ledger = ledgerDirectory.toAbsolutePath().normalize();
+        if (directory.startsWith(ledger) || realLocation(directory).startsWith(realLocation(ledger))) {
             throw new IllegalArgumentException(IN_LEDGER + directory);
         }
         return directory;

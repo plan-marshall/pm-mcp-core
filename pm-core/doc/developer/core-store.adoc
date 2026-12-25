@@ -4787,12 +4787,12 @@ a chat opened after it is left open. The force
 is the package-private seam `DirectoryForce`, which a test replaces to make it fail. `write` writes a synced temporary file, renames
 it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
 subject or scope, with one exception: a closed record of the scope `entry` that moved into a plan or an epic with its
-entry is history there and is answered as no chat of the new scope. `openOfEntry(entryId)` lists the open records of
+entry is history there and is answered as no chat of the new scope; in an entry or the workspace it is refused. `openOfEntry(entryId)` lists the open records of
 `pending/<entry_id>/chat`, the chat about the entry's start and the chats of its decisions, for the step that ends
 them before the entry moves or is deleted. It opens regular files only and refuses a chat directory or a record that
 is a link or of another kind, and a record whose subject and scope name another file than the one it was read from.
-The store refuses a root inside the git-tracked tree `.marshall`, by its name or through a link, as the transcript's
-location does (`ChatTranscriptLocation.outsideLedgerTree`).
+The store refuses a root and a chat directory inside the git-tracked tree `.marshall`, by its name or through a link,
+as the transcript's location does (`ChatTranscriptLocation.outsideLedgerTree`).
 
 Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule under concurrent store instances, a
 closed chat minting a new id, one record per subject and round trip, scope mismatch and dangling-link refusals),
@@ -4819,9 +4819,9 @@ Records, Chat Turn]).
 `epics/<epic_id>/chat`, a decision with its scope, an entry in `pending/<entry_id>/chat`, ended work in
 `archive/<plan_id>/chat` or `epics/<epic_id>/chat`) and names the file `turns-<chat_id>.jsonl` in that directory, so a
 transcript and the chat record of its subject share the chat directory. The resolver owns the rules of the
-location: `directory(root)` refuses a project store root with a segment `.marshall` (`LEDGER_TREE`), a ledger tree
+location: `directory(root)` refuses a chat directory with a segment `.marshall` (`LEDGER_TREE`), a ledger tree
 that is committed and pushed; `directoryOutside(root, ledgerDirectory)` refuses a location at or below an epic's
-ledger directory; `ofDecision(decisionId, scopeType, scopeId, entryId)` maps a decision's journal scope to its
+ledger directory; both judge the path by its name and by where it really lies, so a link does not lead into one; `ofDecision(decisionId, scopeType, scopeId, entryId)` maps a decision's journal scope to its
 subject and record scope (plan, epic, workspace, and `entry` for a pending entry) and refuses the machine and the
 lessons scope, which take no operator decision and so offer no chat. No location is a file a `SourceManifest` names,
 so no transcript is read as a source. `ChatTranscriptStore` takes the per-project

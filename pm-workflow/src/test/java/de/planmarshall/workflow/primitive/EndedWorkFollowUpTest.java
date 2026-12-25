@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -255,6 +256,71 @@ class EndedWorkFollowUpTest {
 
         verify(plans);
         assertEquals(answered, result, "the plan's path should answer the change");
+    }
+
+    /** A decision a task raised; its id has the format of the decision log. */
+    private static ChatSubject.Decision decision(ChatSubject about) {
+        return new ChatSubject.Decision("D-0001", about, ChatSubject.Raiser.TASK,
+                CoreGenerators.lowerCaseWords(4, 12).next());
+    }
+
+    @Test
+    @DisplayName("a revision accepted in a decision's chat goes to the plan's path, of no other decision")
+    void decisionOfAPlanGoesToThePlansPath() {
+        var ofPlan = decision(new ChatSubject.Plan(planId));
+        var ofEpic = decision(new ChatSubject.Epic(epicId));
+        var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var change = Generators.letterStrings(20, 200).next();
+        ChatApplyPrimitive.ApplyPort plans = createStrictMock(ChatApplyPrimitive.ApplyPort.class);
+        expect(plans.apply(ofPlan, proposalId, change, origin)).andReturn(ApplyResult.queued()).once();
+        replay(plans);
+        var paths = ChatApplyPaths.of(followUp,
+                new EpicChatApplyPath(createNiceMock(EpicChatApplyPath.Epics.class)), plans);
+
+        var revision = paths.apply(ofPlan, proposalId, change, origin);
+        var other = paths.apply(ofEpic, proposalId, change, origin);
+
+        verify(plans);
+        assertAll(
+                () -> assertEquals(ApplyResult.queued(), revision, "the plan's path should take the revision"),
+                // The finding is the contract of the apply paths.
+                () -> assertEquals(ApplyResult.refused("no_apply_path"), other,
+                        "a decision of an epic should have no path"));
+    }
+
+    @Test
+    @DisplayName("a repeated apply of one accepted proposal answers the start it opened; another text opens its own")
+    void repeatedApplyOpensOneStart() throws Exception {
+        var subject = new ChatSubject.EndedPlan(planId);
+        var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var text = EndedWorkChat.proposal(subject, null, Generators.letterStrings(20, 200).next());
+        var first = followUp.apply(subject, proposalId, text, origin);
+
+        var repeated = followUp.apply(subject, proposalId, text, origin);
+        var afterRepeat = pendingEntries();
+        var otherText = followUp.apply(subject, proposalId,
+                EndedWorkChat.proposal(subject, null, Generators.letterStrings(201, 300).next()), origin);
+
+        assertAll(
+                () -> assertEquals(first, repeated, "the repeat should answer the first start"),
+                () -> assertEquals(1, afterRepeat, "the repeat should open no second start"),
+                () -> assertNotEquals(first.entryId(), otherText.entryId(), "another text should open its own start"));
+    }
+
+    @Test
+    @DisplayName("an unreadable manifest of another entry does not keep a follow-up from being applied")
+    void unreadableNeighbourKeepsNothing() throws Exception {
+        var subject = new ChatSubject.EndedPlan(planId);
+        var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var text = EndedWorkChat.proposal(subject, null, Generators.letterStrings(20, 200).next());
+        var first = followUp.apply(subject, proposalId, text, origin);
+        Files.writeString(entries.sourcesStore(new EntryId(first.entryId())), Generators.letterStrings(5, 20).next());
+
+        var second = followUp.apply(subject, proposalId, text, origin);
+
+        assertAll(
+                () -> assertEquals(ApplyResult.Status.APPLIED, second.status(), "the follow-up should be applied"),
+                () -> assertNotEquals(first.entryId(), second.entryId(), "a damaged start should not be answered"));
     }
 
     static Stream<Arguments> refusals() {

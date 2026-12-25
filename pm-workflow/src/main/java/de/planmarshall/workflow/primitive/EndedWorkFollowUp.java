@@ -70,6 +70,10 @@ public final class EndedWorkFollowUp implements ChatApplyPrimitive.ApplyPort {
         var entries = new PendingEntryStore(workspace);
         try (var lock = lockManager.openTransaction()) {
             lock.acquire(workspace.lockKey());
+            var opened = StartSources.entryDescribedBy(entries, change, origin);
+            if (opened.isPresent()) {
+                return ApplyResult.applied(opened.get().value());
+            }
             var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
             var now = clock.instant();
             var entryId = entries.allocate(transaction);

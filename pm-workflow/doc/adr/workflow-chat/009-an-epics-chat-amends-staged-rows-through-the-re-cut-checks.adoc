@@ -48,7 +48,9 @@ nothing else. The decomposition draft's and a register item's proposals are not 
   (`RecutEvaluation`): the change is checked as a whole, and a failure of the store between two rows leaves the
   first written. The queue store writes one row per transaction and keeps no journal (ADR `core-store/095`),
   so readers see the first row as an ordinary staged one until the change is applied again, which checks it as a whole
-  and completes it. A single-row change has no such window.
+  and completes it while every row of it is still staged. A plan started in between is a running row: the repeated
+  change is then refused as `not_staged`, and the operator has the chat propose the rows that remain. A single-row
+  change has no such window.
 * A register subject names its register: `ChatSubject.Register(epicId, register)` has the id
   `<epic_id>.<register>`, so the findings and the watches of one epic keep separate chat records.
 

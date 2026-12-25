@@ -50,6 +50,7 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.chat.StartChat;
 
 /**
@@ -433,6 +434,30 @@ public class StartSources {
         entries.create(transaction, entry, manifest);
         transaction.create(entryTarget(entry.entryId(), source.reference()), text.getBytes(StandardCharsets.UTF_8));
         return new StoreOutcome.Stored(source, manifest);
+    }
+
+    /**
+     * The pending entry {@link #createWithDescription} opened for one accepted proposal: its first description is the
+     * text and names the chat and the turn. An entry whose manifest is unreadable is passed over: it is no start a
+     * caller could go on with.
+     *
+     * @param entries the pending entry store; the caller holds the workspace lock
+     * @param text    the accepted description text
+     * @param origin  the chat and the turn of the accepted proposal
+     * @return the entry; empty when none is pending, also when its start was created or abandoned since
+     */
+    static Optional<EntryId> entryDescribedBy(PendingEntryStore entries, String text, ChatOrigin origin) {
+        var files = List.of(file(text.getBytes(StandardCharsets.UTF_8), DESCRIPTION_PREFIX + "1.md"));
+        return entries.entryIds().stream().filter(entryId -> readableSources(entries, entryId).stream()
+                .anyMatch(source -> origin.equals(source.chatOrigin()) && files.equals(source.files()))).findFirst();
+    }
+
+    private static List<Source> readableSources(PendingEntryStore entries, EntryId entryId) {
+        try {
+            return entries.readSources(entryId).map(SourceManifest::sources).orElse(List.of());
+        } catch (StoreRefusal _) {
+            return List.of();
+        }
     }
 
     private static boolean invalidDescription(String text) {

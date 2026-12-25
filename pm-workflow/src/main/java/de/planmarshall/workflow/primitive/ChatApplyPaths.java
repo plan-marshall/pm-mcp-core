@@ -60,8 +60,9 @@ public final class ChatApplyPaths implements ChatApplyPrimitive.ApplyPort {
      * @param followUp the path of a chat about ended work
      * @param epics    the path of a chat about an epic
      * @param plans    the path of a chat about a live plan, the adapter that hands a change to {@code PlanChatApply}
-     * @return the paths of every subject whose accepted change {@code chat.apply} applies: a live plan, the staged
-     *         rows of an epic and the follow-up for ended work
+     * @return the paths of every subject whose accepted change {@code chat.apply} applies: a live plan, a decision
+     *         asked in a plan, whose accepted revision is one of that plan, the staged rows of an epic and the
+     *         follow-up for ended work; a decision of any other scope has none
      */
     public static ChatApplyPaths of(EndedWorkFollowUp followUp, EpicChatApplyPath epics,
             ChatApplyPrimitive.ApplyPort plans) {
@@ -70,7 +71,14 @@ public final class ChatApplyPaths implements ChatApplyPrimitive.ApplyPort {
         Objects.requireNonNull(plans, "plans");
         return new ChatApplyPaths(Map.of(ChatRecord.SubjectKind.ENDED_PLAN, followUp,
                 ChatRecord.SubjectKind.ENDED_EPIC, followUp, ChatRecord.SubjectKind.EPIC, epics,
-                ChatRecord.SubjectKind.PLAN, plans));
+                ChatRecord.SubjectKind.PLAN, plans, ChatRecord.SubjectKind.DECISION, ofPlanDecisions(plans)));
+    }
+
+    /** The plan's path for a decision asked in a plan; every other decision is refused as having no path. */
+    private static ChatApplyPrimitive.ApplyPort ofPlanDecisions(ChatApplyPrimitive.ApplyPort plans) {
+        return (subject, proposalId, change, origin) -> subject instanceof ChatSubject.Decision decision
+                && decision.subject() instanceof ChatSubject.Plan ? plans.apply(subject, proposalId, change, origin)
+                        : ApplyResult.refused(NO_APPLY_PATH);
     }
 
     @Override

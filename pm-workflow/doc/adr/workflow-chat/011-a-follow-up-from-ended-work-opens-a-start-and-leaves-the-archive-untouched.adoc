@@ -27,6 +27,11 @@ with the chat's origin (`StartSources.createWithDescription`). `ChatApplyPrimiti
 `entry_id`, and `StartGate.openFollowUp` answers `FollowUp(entryId)`, the outcome `follow_up`, where the start's gate
 holds. The path opens no store of the archive.
 
+An apply of the same accepted proposal that runs again, because its first answer was lost, opens no second start: under
+the workspace lock the path looks for a pending entry whose first description is this text with this chat and turn
+(`StartSources.entryDescribedBy`) and answers `applied` with that entry. An entry whose manifest cannot be read is
+passed over.
+
 == Alternatives Considered
 
 * *A member of the pending entry that names the ended work.* Rejected: the entry's schema is closed, and the planning
@@ -39,6 +44,8 @@ holds. The path opens no store of the archive.
 
 == Consequences
 
+* The first start is found while it is pending. An apply repeated after that start was created or abandoned opens
+  another one, which the operator sees at `start.sources` and can abandon.
 * The ended work is named in the description's text and nowhere else; a client that links the two reads it there.
 * The transcript of the chat lies in the chat directory beside the archive entry, which is no member of the archived
   record, so the record is byte-identical before and after.

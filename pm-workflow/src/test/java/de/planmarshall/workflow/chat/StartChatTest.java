@@ -105,8 +105,10 @@ class StartChatTest {
     }
 
     static Stream<Arguments> kinds() {
-        return Stream.of(Arguments.of("start.sources", PendingEntryRecord.Kind.PLAN, REFINE),
-                Arguments.of("start-epic.sources", PendingEntryRecord.Kind.EPIC, DECOMPOSE));
+        return Stream.of(PendingEntryRecord.Kind.values()).map(kind -> switch (kind) {
+            case PLAN -> Arguments.of("start.sources", kind, REFINE);
+            case EPIC -> Arguments.of("start-epic.sources", kind, DECOMPOSE);
+        });
     }
 
     @ParameterizedTest(name = "{0}")
