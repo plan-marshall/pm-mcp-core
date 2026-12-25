@@ -60,7 +60,8 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * paths derives a command fails with {@value #VERIFICATION_PATHS_UNVERIFIED}, naming the paths, instead of deriving an
  * empty command list; a deliverable verified in part derives its tasks and is flagged in
  * {@link Applied#unverified()} with the paths the port returned unverified; an implementing or testing task whose
- * deliverable declares no criterion fails with {@value #VERIFICATION_CRITERION_MISSING}.
+ * deliverable declares no criterion fails with {@value #VERIFICATION_CRITERION_MISSING}, unless it is the successor of
+ * a task that has one, which it carries.
  * <p>
  * {@link OutlineValidator} runs {@link #derive} as its derivation dry-run, writing nothing. At {@code plan.derive-tasks}
  * {@link #deriveAtEntry} writes all tasks in one atomic batch through {@link PlanTaskWriter} and writes nothing when task
@@ -320,8 +321,7 @@ public class TaskDerivation {
         }
         var allCommands = new ArrayList<>(commands);
         deliverable.verification().forEach(command -> allCommands.add(command.command()));
-        var criteria = deliverable.verification().stream()
-                .map(OutlineRecord.Verification::criterion).toList();
+        var criteria = criteria(deliverable, wanted);
         if (!documentation && criteria.stream().allMatch(String::isBlank)
                 && profile != PlanTaskRecord.Profile.VERIFICATION) {
             return new TaskFailed(new Failed(
@@ -330,6 +330,19 @@ public class TaskDerivation {
         }
         return new TaskPlanned(new Planned(taskId, deliverable, wanted, List.copyOf(allCommands), criteria,
                 skills(deliverable, wanted, context), paths), unverified);
+    }
+
+    /**
+     * The criteria of a planned task: the deliverable's own. A successor whose revised deliverable declares none
+     * carries the criteria of the task it replaces, because the loop-back that names that task owes it a successor.
+     */
+    private static List<String> criteria(Deliverable deliverable, Wanted wanted) {
+        var declared = deliverable.verification().stream().map(OutlineRecord.Verification::criterion).toList();
+        var replaced = wanted.replaced();
+        var replacedVerification = replaced == null ? null : replaced.verification();
+        return replacedVerification != null && declared.stream().allMatch(String::isBlank)
+                ? replacedVerification.criteria()
+                : declared;
     }
 
     /**

@@ -118,7 +118,6 @@ public final class GrantLog {
          *
          * @param project the store of the project the lines were read from
          * @return the records in force, in the order of the store
-         * @throws UncheckedIOException if the identity record of the store exists and cannot be read
          */
         public List<GrantRecord> grantedUnder(ProjectStore project) {
             return project.enrolmentInForce().map(this::grantedSince).orElseGet(List::of);

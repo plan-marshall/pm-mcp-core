@@ -410,6 +410,24 @@ class AccessGrantCheckTest {
     class OfAStart {
 
         @Test
+        @DisplayName("keeps its entry's grant where the project's identity cannot be read, and the project's do not count")
+        void keepsTheEntrysGrantWithoutAnIdentity() throws Exception {
+            var ofTheEntry = GrantRecordGenerator.repo();
+            var ofTheProject = GrantRecordGenerator.repo();
+            grantToStart(entryId, ofTheEntry);
+            grantToProject(ofTheProject);
+            var identity = new ProjectStore(base, projectId).identityFile();
+            Files.delete(identity);
+            Files.createDirectory(identity);
+
+            assertAll("a start beside an identity that cannot be read",
+                    () -> assertInstanceOf(Granted.class, check.check(ofStart(entryId, ofTheEntry)),
+                            "the entry's grant admits the source"),
+                    () -> assertInstanceOf(Held.class, check.check(ofStart(entryId, ofTheProject)),
+                            "the project's grant admits nothing"));
+        }
+
+        @Test
         @DisplayName("to a source issue of another repository is admitted by the grant of its entry, by its id")
         void isAdmittedByItsEntrysGrant() {
             var repository = GrantRecordGenerator.repo();

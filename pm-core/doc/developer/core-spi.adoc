@@ -558,7 +558,7 @@ derivation fails with `verification_paths_unverified` naming them, so an all-unc
 empty command list that passes; when commands are derived and some paths are unverified, the deliverable is accepted
 and `Applied.unverified()` names the paths per deliverable. An `implementation`, `module_testing` or
 `integration_testing` task whose deliverable declares no criterion fails the derivation with
-`verification_criterion_missing`; `PlanTaskRecord.lacksRequiredCriterion()` is the one statement of that rule, and
+`verification_criterion_missing`, unless it is the successor of a task that has one; `PlanTaskRecord.lacksRequiredCriterion()` is the one statement of that rule, and
 `PlanTaskWriter.amend` refuses an amendment that leaves such a task without a criterion with the same code before the
 graph check; a task that is `removed` or `infeasible` lacks nothing, so that a stored task without a criterion can end and the
 Q-Gate does not flag it.
@@ -616,7 +616,8 @@ new profile task at its method position and amending retained nonterminal predec
 infeasible tasks and their evidence untouched), writes for every infeasible task a re-entry at the outline named one
 successor of the same profile that names it in `replaces` (also beside another task of that profile, for a profile the
 revised deliverable no longer declares, and for a `documentation` task, which carries the skills of the task it
-replaces and stands before the verification) and lets the nonterminal tasks that waited for the infeasible one wait for
+replaces and stands before the verification; a successor whose revised deliverable declares no criterion carries the
+criteria of the task it replaces) and lets the nonterminal tasks that waited for the infeasible one wait for
 it, leaves an infeasible task a revision answered out of the chain like a removed one, keeps one nobody answered in its
 place, puts the revised prerequisite tails (the tail task and its last
 nonterminal task) on the first nonterminal task including a new task after completed history, retires only superseded

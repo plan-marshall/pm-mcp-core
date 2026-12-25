@@ -24,11 +24,19 @@ again every grant of the ended enrolment admitted its reads once more, without a
 * `ProjectStore.enrolmentInForce()` is the one place that answers the instant and `GrantLog.Lines.grantedUnder` the one
   rule over it; `GrantLog.forStart`, `AccessGrantCheck` and `GrantAct.grantToProject` all use them. An unenrolled
   project, an absent or unreadable identity and a record without the member answer no instant, and then no line counts.
+  A fault of the identity takes nothing from the grants given for a plan or once for a start.
 * The member is written by the creation of the store and by `Enrolments.enrol` when the enrolment it writes is a new
   one: no readable enrolment is on disk, the one on disk is released, or the store records an unenrolment or no
   instant. Writing an enrolment again to change a value goes on with it and keeps the grants.
 * The instant is never earlier than the unenrolment or the project's latest grant, so a clock that was set back does
   not bring a grant back. A new grant is stamped after the instant.
+* `Enrolments.enrol` rolls an open journal of the workspace forward before it takes the instant, so a grant that was
+  journaled and not yet applied is seen and ends too. A journal that cannot be rolled forward is logged
+  (`PM_RUNTIME-175`) and does not refuse the enrolment: the start recovers enrolled projects only, so a refusal would
+  keep the project out.
+* `Enrolments.unenrol` ends before it removes anything when the identity is readable and the unenrolment cannot be
+  written into it, because the grants would go on counting for a project that is no longer enrolled. An identity that
+  cannot be read answers no instant, so there the enrolment is removed and the fault logged.
 * `format_version` stays 1. A record without the member is read, because refusing it would also refuse the enrolment
   that repairs it; `enrolled_at: null` is refused.
 * `grantToProject` refuses `enrolment_not_in_force` where no instant is known: a line written then would count for
@@ -47,12 +55,13 @@ again every grant of the ended enrolment admitted its reads once more, without a
 
 * Grants given for a project before this change count no more until the project is enrolled again and they are given
   anew.
-* The release (`PLAN-CL-13`) ends the grants by calling `ProjectStore.startEnrolment` with the release instant; the
-  Scope Stores guide says so.
+* The release of a project does not end its grants yet: no release handler exists. `PLAN-CL-13` builds it and must call
+  `ProjectStore.startEnrolment` with the release instant; the Scope Stores guide says so.
 * A plan's grants and the grants given once for a start are unchanged.
 
 == Source
 
 * plan `PLAN-CL-106-leftovers-of-five-landings` (pm-mcp-core-closure), deliverable 3
-* `EnrolmentsTest` (`endsTheProjectsGrants`, which failed at the merge base `29b11ae78`), `ProjectStoreTest`
+* `EnrolmentsTest` (`endsTheProjectsGrants`, which failed at the merge base `29b11ae78`, `endsAGrantThatIsOnlyJournaled`,
+  `keepsTheEnrolmentWithoutARecord`), `ProjectStoreTest`
   (`EnrolmentInForce`), `GrantLogTest`, `GrantActTest`, `AccessGrantCheckTest`

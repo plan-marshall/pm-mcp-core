@@ -562,8 +562,12 @@ index locked between the listing and the reset is answered the same way, because
 `WORKTREE_LOCKED` and changes nothing. Once the lock file is gone the leftover is cleared as the entry on the worktree
 of a landing says. A worktree a person locked still refuses the prepare, whatever its index.
 Converted line ends:: Where the attributes of the repository convert line ends (`text=auto`, `eol=crlf`), the bytes of a
-file are not the bytes git stores. `unstage` compares the staged content with what git would store for the file, a path
-git's status calls unchanged is the head's content, and the reset leaves such a file as git checked it out.
+file are not the bytes git stores. `unstage` compares the staged content with what git would store for the file. A path
+git's status calls unchanged is the head's content when it differs from the stored bytes in its line ends alone, and
+the reset leaves such a file as git checked it out.
+An edit git does not report:: Git leaves a file out of its status when its index entry is marked assume-unchanged. The
+prepare reads the files at the set's paths before it removes a leftover, also one git calls clean, so such an edit is
+found and refused as `leftover_holds_foreign_content`; `unstage` reads the file in place of the marked entry.
 A branch that exists on the remote:: It carries the change only when its content at the set's paths equals the prepared
 change, differs from the base there, changes no document this prepare keeps and changes nothing but the set's paths
 since its merge base with the fetched base; then its head is pushed and reported again and no second commit is made. Any
@@ -597,7 +601,7 @@ expected version of a unit in the checkout and on the fetched base, the
 branch a `nothing_to_land` run would have left, the base that moved on the remote, the failed fetch, the leftover
 worktree of the same and of another landing, the landing stopped while its worktree is added, after its staging and
 by a commit that fails after it, the leftover with a person's staged edit and the one somebody locked, the one with a locked index, the files
-with converted line ends, the rejected
+with converted line ends, the edit behind an entry marked assume-unchanged, the rejected
 push, the removal of a document the base does not have, the repeat of a placing and of a removal of a unit under
 each landing and the unit with a third content, the removal with one bad path, the document edited
 after the intake under each landing); `EpicWorktreeTest` proves that `ensure()` runs the stranded-change guard and

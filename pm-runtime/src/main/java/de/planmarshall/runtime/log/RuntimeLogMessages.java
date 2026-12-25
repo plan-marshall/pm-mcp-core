@@ -965,6 +965,19 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
+         * Logged when an enrolment cannot roll the open journal of the project's workspace forward before it begins;
+         * names the project and the cause. The enrolment is written all the same, because the start recovers enrolled
+         * projects only and a refusal would keep the project out for good; the journal is left in place.
+         * <p>
+         * The component is {@code Enrolments}.
+         */
+        public static final LogRecord ENROL_JOURNAL_NOT_RECOVERED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(175)
+                .template("Enrolment of '%s' goes on beside a workspace journal that was not rolled forward: %s")
+                .build();
+
+        /**
          * Logged when a move between the credential stores fails before the switch: a copy, a read-back or the
          * verification of a sidecar under the moved integrity key failed. The copies are deleted from the target while
          * the old store is recorded, so the clean-up never deletes from the recorded store, and the old store is

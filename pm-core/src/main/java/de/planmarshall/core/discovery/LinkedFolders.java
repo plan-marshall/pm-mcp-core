@@ -42,6 +42,9 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
 @UtilityClass
 final class LinkedFolders {
 
+    /** The path of the module at the project root. */
+    private static final String ROOT = ".";
+
     /**
      * One side of the crawl.
      *
@@ -87,6 +90,14 @@ final class LinkedFolders {
                     .anyMatch(module -> module.path().equals(path) && module.hasBuildSystem(buildSystem));
         }
 
+        /**
+         * Whether the side holds a module at the path and reads what is there, so a module the other side holds at the
+         * same path is compared with it.
+         */
+        private boolean reads(String path) {
+            return !linked(path) && snapshot.modules().stream().anyMatch(module -> module.path().equals(path));
+        }
+
         /** The path the crawl of this side names the directory by; empty when it leads to none inside the root. */
         private Optional<String> target(String path) {
             var canonicalRoot = ConfinedFiles.canonicalRoot(root);
@@ -127,7 +138,8 @@ final class LinkedFolders {
     /**
      * The documentation module, when a side reads it through a link. A root {@code README.adoc} is the module only
      * where no folder is, so the side that does not see the folder shows the module of the root in its place: that
-     * module is not comparable either.
+     * module is not comparable either. A folder that is also the module of an ordinary descriptor, such as a
+     * {@code package.json}, stays comparable where both sides hold that module.
      */
     private static Optional<LinkedModule> documentation(Side base, Side head) {
         var baseFolder = documentationFolder(base);
@@ -136,12 +148,15 @@ final class LinkedFolders {
         // A link that still stands and leads to no documentation says nothing about a change.
         var baseLinked = baseFolder.filter(base::linked)
                 .filter(folder -> headFolder.isPresent() || !head.holds(folder)).isPresent();
-        var modules = Stream.of(head, base).flatMap(LinkedFolders::documentationModule).toList();
-        var sameFolder = modules.size() == 2 && modules.getFirst().path().equals(modules.getLast().path())
-                && DocumentationScan.FOLDERS.contains(modules.getFirst().path());
-        return (headLinked || baseLinked) && !sameFolder
-                ? Optional.of(module(ModuleDiscovery.DOCUMENTATION, modules))
-                : Optional.empty();
+        var modules = Stream.concat(documentationModule(head, base), documentationModule(base, head)).toList();
+        // Every folder the head reads stands at the base as well: nothing is left that the trees cannot tell.
+        var comparable = modules.isEmpty() && headFolder.isPresent();
+        if (!headLinked && !baseLinked || comparable) {
+            return Optional.empty();
+        }
+        return Optional.of(modules.isEmpty()
+                ? new LinkedModule(ModuleDiscovery.DOCUMENTATION, baseFolder.stream().collect(Collectors.toSet()))
+                : linkedModule(modules));
     }
 
     /**
@@ -155,16 +170,23 @@ final class LinkedFolders {
                 .findFirst();
     }
 
-    private static Stream<DiscoveredModuleFacts> documentationModule(Side side) {
+    /** The documentation module of a side, unless the other side reads a module at its path to compare it with. */
+    private static Stream<DiscoveredModuleFacts> documentationModule(Side side, Side other) {
         return side.snapshot().modules().stream()
-                .filter(module -> module.buildSystems().equals(Set.of(ModuleDiscovery.DOCUMENTATION)));
+                .filter(module -> module.hasBuildSystem(ModuleDiscovery.DOCUMENTATION))
+                .filter(module -> ROOT.equals(module.path())
+                        ? module.buildSystems().equals(Set.of(ModuleDiscovery.DOCUMENTATION))
+                        : !other.reads(module.path()));
     }
 
     private static void bundles(Side base, Side head, List<LinkedModule> linked) {
         var names = Stream.of(base, head).flatMap(LinkedFolders::linkedNames)
                 .collect(Collectors.toCollection(TreeSet::new));
         for (var name : names) {
-            linked.add(module(name, Stream.of(head, base).flatMap(side -> bundleModule(side, name)).toList()));
+            var modules = Stream.concat(bundleModule(head, base, name), bundleModule(base, head, name)).toList();
+            if (!modules.isEmpty()) {
+                linked.add(linkedModule(modules));
+            }
         }
     }
 
@@ -177,16 +199,18 @@ final class LinkedFolders {
                 .map(BundleSource::name);
     }
 
-    private static Stream<DiscoveredModuleFacts> bundleModule(Side side, String name) {
+    /** The module of a bundle on a side, unless the other side reads a module at its path to compare it with. */
+    private static Stream<DiscoveredModuleFacts> bundleModule(Side side, Side other, String name) {
         return side.bundles().stream().filter(bundle -> bundle.name().equals(name))
                 .flatMap(bundle -> side.target(bundle.path()).stream())
+                .filter(path -> !other.reads(path))
                 .flatMap(path -> side.snapshot().modules().stream().filter(module -> module.path().equals(path)
-                        && module.buildSystems().equals(Set.of(ModuleDiscovery.MARSHALL_PLUGIN))));
+                        && module.hasBuildSystem(ModuleDiscovery.MARSHALL_PLUGIN)));
     }
 
-    /** Named by the id of the first of its modules, the head's, else by the name it has without a link. */
-    private static LinkedModule module(String name, List<DiscoveredModuleFacts> modules) {
-        return new LinkedModule(modules.isEmpty() ? name : modules.getFirst().moduleId(),
+    /** Named by the id of the first of its modules, the head's where the head has one. */
+    private static LinkedModule linkedModule(List<DiscoveredModuleFacts> modules) {
+        return new LinkedModule(modules.getFirst().moduleId(),
                 modules.stream().map(DiscoveredModuleFacts::path).collect(Collectors.toSet()));
     }
 

@@ -453,7 +453,8 @@ public final class JGitOperations implements GitOperations {
 
     /**
      * The id of the blob git would store for the regular file the worktree holds at a path: the line-ending conversion
-     * and the filters of its attributes are applied, as the staging applies them.
+     * and the filters of its attributes are applied, as the staging applies them. The file itself is always read: an
+     * index entry that is marked assume-unchanged, or whose recorded state matches the file, does not answer for it.
      *
      * @return the id, empty where the worktree holds no regular file at the path
      */
@@ -463,7 +464,7 @@ public final class JGitOperations implements GitOperations {
             walk.setOperationType(TreeWalk.OperationType.CHECKIN_OP);
             walk.setRecursive(true);
             walk.setFilter(PathFilter.create(path));
-            var staged = walk.addTree(new DirCacheIterator(index));
+            var staged = walk.addTree(new DirCacheIterator(contentOnly(index, path)));
             var files = new FileTreeIterator(repository);
             files.setDirCacheIterator(walk, staged);
             var worktree = walk.addTree(files);
@@ -477,6 +478,22 @@ public final class JGitOperations implements GitOperations {
             }
         }
         return Optional.empty();
+    }
+
+    /** The staged content of one path, which the conversion of line ends asks for, without its recorded file state. */
+    private static DirCache contentOnly(DirCache index, String path) {
+        var content = DirCache.newInCore();
+        var staged = index.getEntry(path);
+        if (staged != null) {
+            var entry = new DirCacheEntry(path, staged.getStage());
+            entry.setFileMode(staged.getFileMode());
+            entry.setObjectId(staged.getObjectId());
+            entry.setUpdateNeeded(true);
+            var builder = content.builder();
+            builder.add(entry);
+            builder.finish();
+        }
+        return content;
     }
 
     @Override

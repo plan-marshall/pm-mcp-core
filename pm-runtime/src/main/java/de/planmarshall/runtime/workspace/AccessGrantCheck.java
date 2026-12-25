@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -213,19 +214,30 @@ public final class AccessGrantCheck implements GrantCheckPort {
         return check(new Question(target, access, request.planId(), entry)) instanceof Granted;
     }
 
-    /** The lines that can admit the access: the plan's own grants, or the entry's and the workspace's for a start. */
+    /**
+     * The lines that can admit the access: the plan's own grants, or the entry's and the workspace's for a start. The
+     * two stores of a start are decided apart, so a fault of the project's takes no grant from the entry.
+     */
     private List<GrantRecord> grants(Question question) {
+        var entryId = question.entryId();
+        return entryId == null ? decided(question, () -> ofPlan(question))
+                : Stream.of(
+                        decided(question, () -> verified(GrantLog.ofEntry(JournalScope.workspace(base, projectId),
+                                entryId), question).records()),
+                        decided(question, () -> ofProject(question))).flatMap(List::stream).toList();
+    }
+
+    private List<GrantRecord> ofPlan(Question question) {
+        var plan = JournalScope.plan(base, projectId, Objects.requireNonNull(question.planId(), "planId"));
+        var status = verifiedStatus(plan, question).orElse(null);
+        return status == null || WorkflowStatus.TERMINAL_PHASES.contains(status.phase()) ? List.of()
+                : verified(GrantLog.ofPlan(plan), question).grantedSince(status.createdAt());
+    }
+
+    /** The lines the read gives; a store that cannot be read is logged and gives none. */
+    private static List<GrantRecord> decided(Question question, Supplier<List<GrantRecord>> read) {
         try {
-            var entryId = question.entryId();
-            if (entryId != null) {
-                var workspace = JournalScope.workspace(base, projectId);
-                return Stream.concat(verified(GrantLog.ofEntry(workspace, entryId), question).records().stream(),
-                        ofProject(verified(GrantLog.ofWorkspace(workspace), question), question)).toList();
-            }
-            var plan = JournalScope.plan(base, projectId, Objects.requireNonNull(question.planId(), "planId"));
-            var status = verifiedStatus(plan, question).orElse(null);
-            return status == null || WorkflowStatus.TERMINAL_PHASES.contains(status.phase()) ? List.of()
-                    : verified(GrantLog.ofPlan(plan), question).grantedSince(status.createdAt());
+            return read.get();
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             LOGGER.warn(e, WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), e.getMessage());
             return List.of();
@@ -233,13 +245,14 @@ public final class AccessGrantCheck implements GrantCheckPort {
     }
 
     /** The lines given for the project under its enrolment in force; a store with lines that names none is logged. */
-    private Stream<GrantRecord> ofProject(GrantLog.Lines lines, Question question) {
+    private List<GrantRecord> ofProject(Question question) {
+        var lines = verified(GrantLog.ofWorkspace(JournalScope.workspace(base, projectId)), question);
         var project = new ProjectStore(base, projectId);
         if (!lines.records().isEmpty() && project.enrolmentInForce().isEmpty()) {
             LOGGER.warn(WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), NO_ENROLMENT);
-            return Stream.empty();
+            return List.of();
         }
-        return lines.grantedUnder(project).stream();
+        return lines.grantedUnder(project);
     }
 
     /**

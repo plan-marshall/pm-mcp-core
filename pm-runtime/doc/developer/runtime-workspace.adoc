@@ -109,7 +109,8 @@ switch (check.check(question)) {
   lines its start moved there grant it nothing. A start is answered from its entry's store, named by the entry id, and
   from the project's store, whose lines count only when they were given after the project's enrolment in force began
   (link:../../../pm-core/doc/adr/core-store/159-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR
-  core-store/159]); a project store that names no enrolment in force grants nothing; a grant in another entry's store does not admit it.
+  core-store/159]); a project store that names no enrolment in force grants nothing. The two
+  stores of a start are decided apart: a fault of the project's takes no grant from the entry. A grant in another entry's store does not admit it.
 * *What a grant opens.* The same kind and value of target: a project its id, an organisation its name, a repository its
   name and forge (no `host` is the project's provider). An organisation grant opens no repository, and a `read` grant
   no write.

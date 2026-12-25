@@ -282,12 +282,16 @@ public final class ProjectStore {
      *
      * @return the instant; empty when no enrolment is in force (the project is unenrolled) and when the store cannot
      *         tell: its identity record is absent, unreadable, or was written before the instant was recorded
-     * @throws UncheckedIOException if the record exists and cannot be read
      */
     public Optional<Instant> enrolmentInForce() {
-        return readIdentity() instanceof Present(var identity) && identity.unenrolledAt() == null
-                ? Optional.ofNullable(identity.enrolledAt())
-                : Optional.empty();
+        try {
+            return readIdentity() instanceof Present(var identity) && identity.unenrolledAt() == null
+                    ? Optional.ofNullable(identity.enrolledAt())
+                    : Optional.empty();
+        } catch (UncheckedIOException _) {
+            // a record that cannot be read tells nothing, like one that cannot be decoded: no grant counts
+            return Optional.empty();
+        }
     }
 
     /**

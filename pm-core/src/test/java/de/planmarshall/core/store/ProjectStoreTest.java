@@ -448,6 +448,14 @@ class ProjectStoreTest {
         }
 
         @Test
+        @DisplayName("is unknown where the identity record cannot be read at all")
+        void isUnknownToARecordThatCannotBeRead() throws Exception {
+            Files.createDirectories(store.identityFile());
+
+            assertEquals(Optional.empty(), store.enrolmentInForce(), "a directory in its place tells nothing");
+        }
+
+        @Test
         @DisplayName("begins at the project's latest grant where the clock lies before it, so that grant ends too")
         void beginsNotBeforeTheLatestGrant() {
             create(identity);

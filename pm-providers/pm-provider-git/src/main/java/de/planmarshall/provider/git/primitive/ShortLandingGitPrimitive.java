@@ -483,16 +483,17 @@ public final class ShortLandingGitPrimitive
         if (registered.get().indexLocked() && !registered.get().locked()) {
             return Optional.of(LEFTOVER_INDEX_LOCKED);
         }
+        // before the removal: git removes a worktree whose one edit lies behind an entry marked assume-unchanged
+        var foreign = Files.isDirectory(worktree) ? foreignContent(worktree, request) : Optional.<String>empty();
+        if (foreign.isPresent()) {
+            return foreign;
+        }
         var removed = git.worktreeRemove(primary, worktree);
         if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
             return Optional.empty();
         }
         if (!Files.isDirectory(worktree)) {
             return Optional.of(removed.outcome().name());
-        }
-        var foreign = foreignContent(worktree, request);
-        if (foreign.isPresent()) {
-            return foreign;
         }
         var staged = removeStaged(worktree, request);
         return staged.isPresent() ? staged : discard(primary, worktree, request.paths());
@@ -564,12 +565,8 @@ public final class ShortLandingGitPrimitive
         }
         try {
             for (var path : request.paths()) {
-                if (untouched(status.value(), path)
-                        && git.readFile(new ReadFileInput(opened.value().commonDir(), head, path)).isOk()) {
-                    // git's own checkout may differ from the stored bytes in its line ends; its status knows
-                    continue;
-                }
-                var foreign = foreignAt(worktree, opened.value().commonDir(), head, request, path);
+                var foreign = foreignAt(worktree, new HeadTree(opened.value().commonDir(), head), request, path,
+                        untouched(status.value(), path));
                 if (foreign.isPresent()) {
                     return foreign;
                 }
@@ -585,9 +582,18 @@ public final class ShortLandingGitPrimitive
                 && !status.untracked().contains(path) && !status.conflicting().contains(path);
     }
 
-    /** Why the content at one path of a leftover is not the landing's own, or empty when it is. */
-    private Optional<String> foreignAt(Path worktree, Path gitDirectory, String head, PrepareRequest request,
-            String path) throws IOException {
+    /** The commit a worktree stands on, in the repository that holds it. */
+    private record HeadTree(Path gitDirectory, String commit) {
+    }
+
+    /**
+     * Why the content at one path of a leftover is not the landing's own, or empty when it is. A checkout may differ
+     * from the stored bytes in its line ends, so a file git reports as untouched is the head's when it differs in
+     * nothing else. The report alone does not decide: git leaves out an edit behind an index entry that is marked
+     * assume-unchanged.
+     */
+    private Optional<String> foreignAt(Path worktree, HeadTree head, PrepareRequest request, String path,
+            boolean untouched) throws IOException {
         var target = confinedEntry(worktree, path);
         if (Files.isSymbolicLink(target)) {
             return Optional.empty();
@@ -596,13 +602,14 @@ public final class ShortLandingGitPrimitive
         if (present && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.of(LEFTOVER_FOREIGN + ": " + path);
         }
-        var atHead = git.readFile(new ReadFileInput(gitDirectory, head, path));
-        if (!atHead.isOk() && !absentAt(worktree, head, atHead)) {
+        var atHead = git.readFile(new ReadFileInput(head.gitDirectory(), head.commit(), path));
+        if (!atHead.isOk() && !absentAt(worktree, head.commit(), atHead)) {
             return Optional.of(atHead.outcome().name());
         }
         var current = present ? Files.readAllBytes(target) : null;
         var ownHead = atHead.isOk() ? atHead.value() : null;
         return sameBytes(current, ownHead) || sameBytes(current, prepared(request, path).orElse(null))
+                || untouched && sameButForLineEnds(current, ownHead)
                 ? Optional.empty()
                 : Optional.of(LEFTOVER_FOREIGN + ": " + path);
     }
@@ -634,6 +641,15 @@ public final class ShortLandingGitPrimitive
                         : Optional.empty();
             }
         };
+    }
+
+    private static boolean sameButForLineEnds(byte @Nullable [] left, byte @Nullable [] right) {
+        return left != null && right != null && withLineFeeds(left).equals(withLineFeeds(right));
+    }
+
+    /** The bytes as text of one character per byte, each CRLF as LF. */
+    private static String withLineFeeds(byte[] content) {
+        return new String(content, StandardCharsets.ISO_8859_1).replace("\r\n", "\n");
     }
 
     private static boolean sameBytes(byte @Nullable [] left, byte @Nullable [] right) {

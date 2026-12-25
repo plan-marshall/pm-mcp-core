@@ -361,7 +361,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         trees.linked().forEach(module -> linkedPaths.addAll(module.paths()));
         left.addAll(linkedPaths);
         var notComparableNames = new TreeSet<String>();
-        trees.linked().forEach(module -> notComparableNames.add(module.name()));
+        trees.linked().forEach(module -> notComparableNames.add(sides.name(module)));
         notComparable.removeAll(linkedPaths);
         notComparableNames.addAll(sides.ids(notComparable));
         var edgeFailure = edgeFailure(base, head);
@@ -436,8 +436,19 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
             if (id != null) {
                 return id;
             }
-            var baseId = String.valueOf(base.get(path));
-            return head.containsValue(baseId) ? "%s (%s)".formatted(baseId, path) : baseId;
+            return besideTheHead(String.valueOf(base.get(path)), path);
+        }
+
+        /** The name a linked module is shown with, which is qualified like the name of any module the head lacks. */
+        String name(ModuleCrawl.LinkedModule module) {
+            var paths = new TreeSet<>(module.paths());
+            return paths.isEmpty() || paths.stream().anyMatch(head::containsKey)
+                    ? module.name()
+                    : besideTheHead(module.name(), paths.first());
+        }
+
+        private String besideTheHead(String id, String path) {
+            return head.containsValue(id) ? "%s (%s)".formatted(id, path) : id;
         }
 
         List<String> ids(Set<String> paths) {

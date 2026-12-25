@@ -177,8 +177,8 @@ public final class ModuleCrawl {
      * A documentation module or a plugin bundle that one of the two trees reaches only through a linked directory.
      *
      * @param name  the name it is shown with: its id at the head, else the id it has without a link
-     * @param paths the paths of the modules that stand for it in either tree; empty when neither tree shows one, as
-     *              for a link the head no longer holds
+     * @param paths the paths of the modules that stand for it in either tree; the path of the link when neither tree
+     *              shows one, as for a link the head no longer holds
      * @since 0.1
      */
     public record LinkedModule(String name, Set<String> paths) {

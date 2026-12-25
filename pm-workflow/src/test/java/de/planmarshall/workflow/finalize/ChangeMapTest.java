@@ -489,6 +489,77 @@ class ChangeMapTest {
         }
 
         @Test
+        @DisplayName("compares a docs folder that is also an npm module beside a doc link to it")
+        void comparesAMergedFolderBesideALink() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                docs(root, Docs.REAL);
+                write(root, "docs/package.json", "{ \"name\": \"site\" }");
+            }
+            Files.createSymbolicLink(worktree.resolve("doc"), worktree.resolve("docs"));
+            baseEntriesNotRead.add("doc");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of(), map.delta().modulesNotComparable(), "Both sides hold the module"),
+                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "The module is not added"),
+                    () -> assertEquals(List.of("legacy"), map.delta().modulesRemoved(), "The module is not removed"));
+        }
+
+        @Test
+        @DisplayName("names a bundle that is also an npm module as not comparable when a link takes its place")
+        void namesAMergedBundleBehindALink() throws Exception {
+            marketplace(baseFixture, true);
+            marketplace(worktree, true);
+            for (var place : List.of("marketplace/bundles/linked/", "shared/linked/")) {
+                write(baseFixture, place + ".claude-plugin/plugin.json", "{ \"name\": \"linked\" }");
+                write(baseFixture, place + "package.json", "{ \"name\": \"linked\" }");
+            }
+            write(worktree, "shared/linked/package.json", "{ \"name\": \"linked\" }");
+            Files.createSymbolicLink(worktree.resolve("marketplace/bundles/linked"),
+                    worktree.resolve("shared/linked"));
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(1, map.delta().modulesNotComparable().size(), "The replaced bundle is named"),
+                    () -> assertEquals(List.of("legacy"), map.delta().modulesRemoved(), "No bundle is removed"));
+        }
+
+        @Test
+        @DisplayName("names a removed docs link with its path where the head gives the name to another module")
+        void namesARemovedLinkBesideAModuleOfItsName() throws Exception {
+            docs(baseFixture, Docs.LINKED);
+            docs(worktree, Docs.ABSENT);
+            write(worktree, "site/package.json", "{ \"name\": \"documentation\" }");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("documentation (docs)"), map.delta().modulesNotComparable(),
+                            "The removed link carries its path"),
+                    () -> assertEquals(List.of("documentation", "fresh"), map.delta().modulesAdded(),
+                            "The new module keeps its name"));
+        }
+
+        @Test
+        @DisplayName("names a linked bundle of the base with its path where the head gives its name to another module")
+        void namesALinkedBundleBesideAModuleOfItsName() throws Exception {
+            marketplace(baseFixture, true);
+            baseEntriesNotRead.add("marketplace/bundles/linked");
+            marketplace(worktree, false);
+            write(worktree, "site/package.json", "{ \"name\": \"linked\" }");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("linked (marketplace/bundles/linked)"),
+                            map.delta().modulesNotComparable(), "The bundle of the base carries its path"),
+                    () -> assertEquals(List.of("fresh", "linked"), map.delta().modulesAdded(),
+                            "The new module keeps its name"));
+        }
+
+        @Test
         @DisplayName("names the bundles of a marketplace manifest that is a link as not comparable")
         void namesTheBundlesOfALinkedManifest() throws Exception {
             marketplace(worktree, false);

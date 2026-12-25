@@ -743,6 +743,21 @@ class TaskDerivationTest {
         }
 
         @Test
+        @DisplayName("carries the criteria of the infeasible task where the revised deliverable declares none")
+        void successorCarriesTheCriteria() {
+            var one = implementing();
+            var initial = derive(one);
+            var replaced = infeasible(task(initial, "TASK-001"));
+            var revised = outline(deliverableWith(1, one.intentGloss(), List.of(), List.of(Profile.VERIFICATION),
+                    List.of("pm-core/src/main/java/A.java"), List.of()));
+
+            var tasks = applied(List.of(replaced, task(initial, "TASK-002")), loopBack(revised, "TASK-001"));
+
+            assertEquals(replaced.verification().criteria(), task(tasks, "TASK-003").verification().criteria(),
+                    "The successor keeps the criteria of the task");
+        }
+
+        @Test
         @DisplayName("lets a pending task of the same profile that waited for the infeasible one wait for its successor")
         void dependentOfTheSameProfileWaitsForTheSuccessor() {
             var one = implementing();

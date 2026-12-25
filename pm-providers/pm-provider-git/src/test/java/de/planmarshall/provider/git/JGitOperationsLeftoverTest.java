@@ -9,6 +9,7 @@
  */
 package de.planmarshall.provider.git;
 
+import java.io.IOException;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -31,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.ObjectId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -224,6 +226,31 @@ class JGitOperationsLeftoverTest extends JGitOperationsFixtures {
                     () -> assertTrue(status.getChanged().contains("README.md"), "the staged content stays"),
                     () -> assertTrue(status.getAdded().contains(added), "no other path is put back either"));
         }
+    }
+
+    private ObjectId stagedId(String path) throws IOException {
+        try (var jgit = Git.open(repo.toFile())) {
+            return jgit.getRepository().readDirCache().getEntry(path).getObjectId();
+        }
+    }
+
+    @Test
+    @DisplayName("staged content behind an entry marked assume-unchanged is told from the file: the index stays")
+    void unstageReadsTheFileOfAnAssumedEntry() throws Exception {
+        var atHead = Files.readString(repo.resolve("README.md"), StandardCharsets.UTF_8);
+        write("README.md", text());
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.add().addFilepattern("README.md").call();
+            assumeUnchanged(jgit.getRepository(), "README.md");
+        }
+        write("README.md", atHead);
+        var staged = stagedId("README.md");
+
+        var refused = git.unstage(new UnstageInput(repo, List.of("README.md")));
+
+        assertAll("the unstage beside an assumed entry",
+                () -> assertEquals(GitOutcome.WORKTREE_DIRTY, refused.outcome(), "the unstage is refused"),
+                () -> assertEquals(staged, stagedId("README.md"), "the staged content stays"));
     }
 
     @Test

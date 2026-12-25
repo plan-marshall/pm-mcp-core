@@ -540,7 +540,7 @@ trees are matched by the path of a module, and the ids shown are the head's, els
 module only the head holds at or below an entry the base read does not follow (a submodule, or the directory of a
 descriptor that is a symbolic link) is in `modulesNotComparable` and neither added nor removed, and so is a
 documentation module or a bundle that either side reaches only through a linked directory; a module only the
-base holds whose id the head gives to another module is shown as `<id> (<path>)`.
+base holds whose id the head gives to another module is shown as `<id> (<path>)`, a linked one included.
 The baseline is the one at `base_ref`, read with `ThirdParty.baselineAt(git, baseRef, projectPath)`: a base without
 one leaves the third-party part not compared (`thirdPartyNotCompared`, the map stays complete), and one that cannot
 be read or is refused is a `thirdPartyFailure`

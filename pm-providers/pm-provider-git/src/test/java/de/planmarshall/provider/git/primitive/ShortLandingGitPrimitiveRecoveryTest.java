@@ -194,6 +194,20 @@ class ShortLandingGitPrimitiveRecoveryTest {
     }
 
     /** Stages a path in a worktree through git itself, as the commit does before it records anything. */
+    /** Marks the index entry of a path as {@code git update-index --assume-unchanged} does. */
+    private static void assumeUnchanged(Path worktree, String path) throws IOException {
+        try (var opened = Git.open(worktree.toFile())) {
+            var index = opened.getRepository().lockDirCache();
+            try {
+                index.getEntry(path).setAssumeValid(true);
+                index.write();
+                assertTrue(index.commit(), "the marked index is written");
+            } finally {
+                index.unlock();
+            }
+        }
+    }
+
     private static void stage(Path worktree, String path) {
         try (var opened = Git.open(worktree.toFile())) {
             opened.add().addFilepattern(path).call();
@@ -1446,6 +1460,34 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(Optional.empty(), fixture.originFile(result.head(), second),
                             "the base branch lost the document"),
                     () -> assertTrue(fixture.onlyPrimaryWorktree(), "no leftover of the stopped run stays"));
+        }
+
+        @ParameterizedTest(name = "beside a change of the stopped run: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("a person's edit behind an entry marked assume-unchanged is refused and stays, although git hides it")
+        void anEditGitDoesNotReportStays(boolean besideAChange) throws Exception {
+            var first = "assumed-a-" + Generators.letterStrings(4, 8).next() + ".md";
+            var second = "assumed-b-" + Generators.letterStrings(4, 8).next() + ".md";
+            fixture.commitAndPush(first, text());
+            fixture.commitAndPush(second, text());
+            var request = removal(MAIN, stored(first, second), null);
+            var leftover = leftoverAt(request, "origin/" + fixture.defaultBranch);
+            var edit = "edited " + text();
+            assumeUnchanged(leftover, second);
+            ShortLandingRepository.write(leftover, second, edit);
+            if (besideAChange) {
+                Files.delete(leftover.resolve(first));
+            }
+
+            var result = primitive.prepare(request);
+
+            assertAll("the leftover with an edit git does not report",
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(ShortLandingGitPrimitive.LEFTOVER_FOREIGN + ": " + second, result.detail(),
+                            "the detail names the edited path"),
+                    () -> assertEquals(edit, Files.readString(leftover.resolve(second), StandardCharsets.UTF_8),
+                            "the edit stays in the file"));
         }
 
         @Test
