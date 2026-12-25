@@ -4242,8 +4242,7 @@ link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]
 Implementation (the machine's `ecosystems` member of `machine-config.json` — an array of kit
 label ids holding `general` — with its general-holding value in `MachineConfigurationCodec`; the project's `kit`
 whitelist of `local-config.json`, its closed schema and its typed `ProjectKit` reader; the default whitelist of a
-project without `kit`, derived from its detected ecosystems and technologies (`DetectedKit`), and the per-task
-selection are not implemented; the
+project without `kit`, derived from its detected ecosystems and technologies (`DetectedKit`), is not implemented; the
 onboarding's write of `kit` and `ecosystems` is owed outside): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
 link:../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json[machine-config.schema.json],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java[ProjectKit],
@@ -4266,7 +4265,8 @@ selection engine of `core.kit` — the closed label vocabulary compiled from `Ki
 technologies and aliases with its typed refusals, the task labels closure and per-axis match rule with the general,
 unlabelled and universal cases, the layer order with a refining item after its target, and the `provides` check over
 an enabled set with `provides_conflict` naming the other holder, replacement for one level and whole-set re-check.
-Technology detection is the next paragraph; the per-task selection is not implemented; the real shipped descriptors and the assembly's build test are owed outside to `plan-marshall-mcp`,
+Technology detection is the next paragraph, the per-task selection the last one; the real shipped descriptors and the
+assembly's build test are owed outside to `plan-marshall-mcp`,
 and the cross-repository specification cells to `plan-marshall-documentation`):
 link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java[ShippedLabelsCheck],
 link:../pm-core/src/main/java/de/planmarshall/core/kit/KitVocabulary.java[KitVocabulary],
@@ -4440,6 +4440,54 @@ link:../pm-runtime/doc/adr/runtime-kit/013-the-intake-runs-from-one-operator-act
 link:../pm-runtime/doc/adr/runtime-kit/014-the-verdict-cache-keeps-only-a-verdict-the-screener-gave.adoc[014],
 link:../pm-runtime/doc/adr/runtime-kit/015-what-the-runtime-cannot-do-itself-is-a-port-of-the-intake.adoc[015],
 link:../pm-runtime/doc/adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[016]
+
+Implementation (the labels of a deliverable and the kit of a task as pure functions.
+`DeliverableLabeller` derives the ecosystems, technologies and implied concerns of a deliverable from its module's
+`ModuleKit` and its changed files, each label with its source, takes concerns and introduced technologies of the role
+`outline` from `LabelChoices`, and reports an introduced technology without a file as a finding. `TaskKitResolver`
+closes the labels with the task's activity, matches them against the plan's `BoundSet`, orders the skills by layer,
+selects the tools of a server by its labels and their own, and explains every item down to the evidence of the module
+record; a verification gets an empty kit. `TaskKitBound` reports a kit above `131072` bytes and cuts nothing, and
+`dryRun` returns the kits of a plan's tasks with their union, each item with its digest. The callers in the outline and the plan,
+the role's submission, the gate, the plan view and the test over the shipped catalogue are owed outside to
+`plan-marshall-mcp`, and `kit explain` to `pm-mcp-clients`):
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DeliverableLabeller.java[DeliverableLabeller],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DeliverableScope.java[DeliverableScope],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DeliverableLabels.java[DeliverableLabels],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/LabelChoices.java[LabelChoices],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/AddedLabel.java[AddedLabel],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/LabelSource.java[LabelSource],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskKitResolver.java[TaskKitResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskActivity.java[TaskActivity],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/BoundSet.java[BoundSet],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskKit.java[TaskKit],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskKitBound.java[TaskKitBound],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/PlanKit.java[PlanKit],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitFinding.java[KitFinding],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/LabelMatch.java[LabelMatch],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/UpstreamToolName.java[UpstreamToolName]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/kit/DeliverableLabellerTest.java[DeliverableLabellerTest]
+(each rule of the labels and of the outline gate with its control),
+link:../pm-core/src/test/java/de/planmarshall/core/kit/TaskKitResolverTest.java[TaskKitResolverTest]
+(the rows of the match table, two equal runs, the narrowing of a tool, and the trace of a wrong detection),
+link:../pm-core/src/test/java/de/planmarshall/core/kit/TaskKitBoundTest.java[TaskKitBoundTest]
+(a kit at the bound and one byte over it, and the dry-run),
+link:../pm-core/src/test/java/de/planmarshall/core/kit/BoundSetTest.java[BoundSetTest]
+(the refusals of the bound set, and the activities against the task profiles),
+link:../pm-core/src/test/java/de/planmarshall/core/kit/KitFixtureProjectsTest.java[KitFixtureProjectsTest]
+(the recorded kits of the four fixture projects)
+
+Documentation: link:../pm-core/doc/developer/core-kit.adoc#_labels_of_a_deliverable[Core Kit Developer Guide § Labels of a Deliverable],
+link:../pm-core/doc/developer/core-kit.adoc#_the_kit_of_a_task[Core Kit Developer Guide § The Kit of a Task],
+link:../pm-core/doc/developer/core-kit.adoc#_the_task_kit_bound_and_the_dry_run[Core Kit Developer Guide § The Task Kit Bound and the Dry-Run],
+link:../pm-core/doc/developer/core-kit.adoc#_the_explanation_of_an_item[Core Kit Developer Guide § The Explanation of an Item],
+link:../pm-core/doc/developer/core-kit.adoc#_the_recorded_kits_of_the_fixture_projects[Core Kit Developer Guide § The Recorded Kits of the Fixture Projects],
+link:../pm-core/doc/adr/core-kit/009-a-detected-technology-is-a-label-only-where-a-changed-file-shows-it.adoc[ADR core-kit/009],
+link:../pm-core/doc/adr/core-kit/010-an-addition-outside-the-choices-is-refused-and-one-without-a-file-is-a-finding.adoc[ADR core-kit/010],
+link:../pm-core/doc/adr/core-kit/011-a-tool-passes-its-server-and-itself-and-a-verification-gets-no-item.adoc[ADR core-kit/011],
+link:../pm-core/doc/adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-and-never-cuts.adoc[ADR core-kit/012],
+link:../pm-core/doc/adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013]
 
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 

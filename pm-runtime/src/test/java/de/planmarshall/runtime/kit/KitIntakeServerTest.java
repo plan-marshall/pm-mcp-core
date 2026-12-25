@@ -36,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.kit.ItemLabels;
+import de.planmarshall.core.kit.UpstreamToolName;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.kit.KitIntakePorts.Fetch;
@@ -423,7 +424,7 @@ class KitIntakeServerTest {
 
         assertAll(
                 () -> assertEquals("pm_up_" + serverId + "_read_page",
-                        KitLevelOne.upstreamName(serverId, "read.page"), "the name is mapped as specified"),
+                        UpstreamToolName.of(serverId, "read.page"), "the name is mapped as specified"),
                 () -> assertEquals(List.of("tool_name_collision"), report.findings().stream()
                         .map(KitLevelOneReport.Finding::reason).toList(), "the collision is the one finding"),
                 () -> assertEquals(Set.of("read-page"), report.files(), "the second tool is named"),

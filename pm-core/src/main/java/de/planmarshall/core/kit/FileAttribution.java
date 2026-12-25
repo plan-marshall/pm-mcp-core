@@ -28,18 +28,21 @@ import org.jspecify.annotations.Nullable;
  * @param ecosystem  the ecosystem of that technology; {@code null} where the file has no technology
  * @param module     the module whose path claim takes the file; {@code null} where no path claim wins
  * @param contenders the owners of the equally specific claims of a tie, sorted; empty where the attribution is decided
+ * @param contendingTechnologies the contenders that are technologies, sorted, so that a module of the same name is not
+ *                   taken for one
  * @since 0.1
  */
 @Builder
 public record FileAttribution(String path, @Nullable String technology, @Nullable String ecosystem,
-@Nullable String module, List<String> contenders) {
+@Nullable String module, List<String> contenders, List<String> contendingTechnologies) {
 
     /**
-     * @throws NullPointerException if the path or the contenders are {@code null}
+     * @throws NullPointerException if the path or a list of contenders is {@code null}
      */
     public FileAttribution {
         Objects.requireNonNull(path, "path");
         contenders = List.copyOf(Objects.requireNonNull(contenders, "contenders"));
+        contendingTechnologies = List.copyOf(Objects.requireNonNull(contendingTechnologies, "contendingTechnologies"));
     }
 
     /** @return the technology the file is attributed to; empty where none takes it */

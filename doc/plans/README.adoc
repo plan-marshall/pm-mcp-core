@@ -548,6 +548,12 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`kit-selection-data`
 |Milestone 13
 
+|`kit-task-selection`
+|The labels of a deliverable and the kit of a task as pure functions (no package file): the derived labels with their sources, the additions of the role `outline` and the finding for an introduced technology without a file, the match against the plan's bound set with the narrowing of a tool, the task kit bound, the dry-run, the explanation of every item, and the recorded kits of four fixture projects; the callers and the shipped catalogue's test are owed outside to `plan-marshall-mcp`, `kit explain` to `pm-mcp-clients`
+|`done`
+|nothing
+|Milestone 13
+
 |`knowledge-search`
 |The knowledge search over lessons, ADRs and decision logs: the ADR reader, the sources and the in-memory index, the query with its bounds and order, the record in force ahead of a replaced one, the redaction and the untrusted mark, in `pm-workflow` (`workflow.knowledge`); the resource `pm://project/knowledge` and its offer to the planning roles are owed outside to `plan-marshall-mcp`
 |`done`

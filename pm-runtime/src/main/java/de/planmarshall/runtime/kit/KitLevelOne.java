@@ -38,6 +38,7 @@ import org.commonmark.parser.Parser;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ProjectKit;
+import de.planmarshall.core.kit.UpstreamToolName;
 import de.planmarshall.runtime.ingest.IngestionValidator;
 import de.planmarshall.runtime.kit.KitLevelOneReport.Finding;
 
@@ -63,15 +64,8 @@ final class KitLevelOne {
     /** The most bytes of one skill. */
     static final int MAX_SKILL_BYTES = 256 * 1024;
 
-    /** The most characters of an upstream tool name, its prefix included. */
-    static final int MAX_UPSTREAM_NAME = 64;
-
-    /** The prefix of every upstream tool name. */
-    static final String UPSTREAM_PREFIX = "pm_up_";
-
     private static final String FILE_SIZE = "file_size";
     private static final Pattern TOOL_NAME = Pattern.compile(ProjectKit.TOOL_NAME_PATTERN);
-    private static final Pattern OUTSIDE_UPSTREAM_NAME = Pattern.compile("[^a-z0-9_]");
 
     private final IngestionValidator validator = new IngestionValidator();
     private final Parser parser = Parser.builder().build();
@@ -229,11 +223,11 @@ final class KitLevelOne {
         var upstreamNames = new HashMap<String, String>();
         for (var tool : tools) {
             var name = tool.name();
-            var upstream = upstreamName(serverId, name);
+            var upstream = UpstreamToolName.of(serverId, name);
             if (!TOOL_NAME.matcher(name).matches()) {
                 findings.add(bounds(name, "tool_name"));
             }
-            if (upstream.length() > MAX_UPSTREAM_NAME) {
+            if (upstream.length() > UpstreamToolName.MAX_LENGTH) {
                 findings.add(bounds(name, "upstream_name_length"));
             }
             if (upstreamNames.putIfAbsent(upstream, name) != null) {
@@ -246,15 +240,6 @@ final class KitLevelOne {
             cleaned.put(name, toolText(tool));
         }
         return new Checked(new KitLevelOneReport(findings), cleaned, serverId, List.of());
-    }
-
-    /**
-     * @param serverId the server's id
-     * @param tool     the server's name of a tool
-     * @return the name the tool is offered to a worker under: every character outside {@code [a-z0-9_]} replaced
-     */
-    static String upstreamName(String serverId, String tool) {
-        return UPSTREAM_PREFIX + serverId + "_" + OUTSIDE_UPSTREAM_NAME.matcher(tool).replaceAll("_");
     }
 
     /**
