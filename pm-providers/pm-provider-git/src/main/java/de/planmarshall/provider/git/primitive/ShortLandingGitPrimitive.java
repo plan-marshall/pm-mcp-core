@@ -849,30 +849,33 @@ public final class ShortLandingGitPrimitive
                 targets.add(confinedEntry(worktree, path));
             }
             for (var index = 0; index < paths.size(); index++) {
-                var path = paths.get(index);
                 var target = targets.get(index);
-                if (Files.isSymbolicLink(target)) {
-                    continue;
-                }
-                var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
-                if (atHead.isOk()) {
-                    if (untouched(status.value(), path)) {
-                        continue;
+                if (!Files.isSymbolicLink(target)) {
+                    var path = paths.get(index);
+                    var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
+                    var absent = !atHead.isOk() && absentAt(worktree, head, atHead);
+                    if (!atHead.isOk() && !absent) {
+                        return Optional.of(atHead.outcome().name());
                     }
-                    if (target.getParent() != null) {
-                        Files.createDirectories(target.getParent());
-                    }
-                    Files.write(target, atHead.value());
-                } else if (absentAt(worktree, head, atHead)) {
-                    Files.deleteIfExists(target);
-                } else {
-                    return Optional.of(atHead.outcome().name());
+                    putBack(target, absent ? null : atHead.value(), untouched(status.value(), path));
                 }
             }
         } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
             return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
         return Optional.empty();
+    }
+
+    /** Writes the content of the head, deletes a file the head does not hold, and leaves an untouched file alone. */
+    private static void putBack(Path target, byte @Nullable [] atHead, boolean untouched) throws IOException {
+        if (atHead == null) {
+            Files.deleteIfExists(target);
+        } else if (!untouched) {
+            if (target.getParent() != null) {
+                Files.createDirectories(target.getParent());
+            }
+            Files.write(target, atHead);
+        }
     }
 
     private static Result withLeftover(Result result, String reason) {

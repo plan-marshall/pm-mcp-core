@@ -47,9 +47,9 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * A plan's access is decided on the plan's store alone, on the lines given after the plan was created: the lines a
  * start left there are its record and grant the plan nothing. A start's source, asked before a plan exists, is decided
  * on the store of its pending entry and on the workspace's, whose lines count only under the enrolment they were given
- * under: a line given before the enrolment in force began grants nothing. A grant admits an access to the same target with an access
- * it covers; a read grant admits no write, and a grant of another plan, another entry or another target admits
- * nothing. With no grant the answer is {@link Held}: the condition {@code precondition_unmet} with the reason
+ * under: a line given before the enrolment in force began grants nothing. A grant admits an access to the same target
+ * with an access it covers; a read grant admits no write, and a grant of another plan, another entry or another target
+ * admits nothing. With no grant the answer is {@link Held}: the condition {@code precondition_unmet} with the reason
  * {@code grant_missing}, which the engine holds for the operator with the grant as its act.
  * <p>
  * The check keeps no state. Every call reads the stores again, so the hold's retry after the operator's grant finds

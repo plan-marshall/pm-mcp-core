@@ -1560,9 +1560,9 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when a grant store cannot be decided on (its digest sidecar or the plan's status is unreadable, or
-         * the store is reached through a symbolic link) and therefore grants nothing; names the scope that asked and
-         * the cause.
+         * Logged when a grant store cannot be decided on (its digest sidecar or the plan's status is unreadable,
+         * the store is reached through a symbolic link, or it holds grants and names no enrolment in force) and
+         * therefore grants nothing; names the scope that asked and the cause.
          * <p>
          * The component is {@code AccessGrantCheck}.
          */

@@ -140,8 +140,8 @@ public interface GitOperations {
      * Staged content that the index alone holds is not put back: an entry that is neither what {@code HEAD} holds at
      * its path nor what the file of the worktree holds there, or a staged removal of a file both still hold. The call
      * then changes no entry and answers {@code WORKTREE_DIRTY} with that path, so a caller that discards its own
-     * staging calls this while its files are still in the worktree. The content of a file is compared as git would store
-     * it, with the line-ending conversion and the filters of its attributes applied.
+     * staging calls this while its files are still in the worktree. The content of a file is compared as git would
+     * store it, with the line-ending conversion and the filters of its attributes applied.
      * <p>
      * The index is read and written under its lock. A lock somebody holds, or that a stopped process left, is never
      * deleted: the call changes nothing and answers {@code WORKTREE_LOCKED}.
