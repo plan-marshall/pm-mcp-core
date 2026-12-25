@@ -207,7 +207,7 @@ public record JobLog(Path path) {
             if (size < offset) {
                 return truncated(size, offset);
             }
-            bytes = read(channel, offset, Math.max(offset, Math.min(size, until)));
+            bytes = read(channel, offset, Math.clamp(until, offset, size));
         } catch (NoSuchFileException _) {
             return missing();
         } catch (IOException e) {

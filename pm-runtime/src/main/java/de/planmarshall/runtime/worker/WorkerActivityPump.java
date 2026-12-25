@@ -225,19 +225,26 @@ public final class WorkerActivityPump {
      * between belongs to no task.
      */
     private void noteHandover(String queueTaskId, int attempt, JobLog log) {
-        var last = lastHandover();
         var told = offer != null && offer.queueTaskId().equals(queueTaskId) ? offer : null;
         if (told != null) {
             offer = null;
         }
-        var known = last.map(handover -> handover.names(queueTaskId, attempt))
-                .orElseGet(() -> task == null ? told == null || offset == 0
-                        : task.equals(queueTaskId) && this.attempt == attempt);
-        if (!known) {
+        if (!isNoted(queueTaskId, attempt, told != null)) {
             learnLengths(log);
             handovers.add(Handover.builder().queueTaskId(queueTaskId).attempt(attempt).exact(true)
                     .length((told == null ? Offer.now(queueTaskId, log) : told).length()).build());
         }
+    }
+
+    /** Whether the attempt needs no hand-over: it is the last one noted or tracked, or nothing lies before it. */
+    private boolean isNoted(String queueTaskId, int attempt, boolean told) {
+        if (!handovers.isEmpty()) {
+            return handovers.getLast().names(queueTaskId, attempt);
+        }
+        if (task == null) {
+            return !told || offset == 0;
+        }
+        return task.equals(queueTaskId) && this.attempt == attempt;
     }
 
     private Optional<Handover> lastHandover() {
@@ -370,7 +377,7 @@ public final class WorkerActivityPump {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(end, "end");
         // With a hand-over open the lines counted so far are those of an attempt before, whose tail is not read yet.
-        var ofAnotherAttempt = !handovers.isEmpty();
+        var ownUnmapped = handovers.isEmpty() ? unmapped : 0;
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(queueTaskId)
                 && kept.entry().end().equals(end.wireName()) ? kept.entry()
@@ -378,7 +385,7 @@ public final class WorkerActivityPump {
                 .source(ActivityEntry.Source.SERVER)
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(end.wireName())
-                .unmappedLines(ofAnotherAttempt ? 0 : unmapped), entry -> ended = new Ended(queueTaskId, entry));
+                .unmappedLines(ownUnmapped), entry -> ended = new Ended(queueTaskId, entry));
         unmapped = 0;
         task = null;
         handovers.clear();
