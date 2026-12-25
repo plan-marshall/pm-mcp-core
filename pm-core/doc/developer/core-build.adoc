@@ -1056,10 +1056,11 @@ parser does not know can stand beside the old one the base explains. A builder t
   `There are test failures.` or with an ending that begins with `Compilation failure`
   (`BuildToolLines.isSameGoalOfAnotherProject`), because Maven prints each failing test and each compile error on an
   `[ERROR]` line of its own and the parser files those. Where the log names more than one project with failing tests, it
-  has to hold a failing count line of a whole run for each of them (`MavenFailureEvidence`): `failsafe:verify` started
-  alone reads the results of an earlier run and prints no test. The count line names no project, so it belongs to the one
-  of the goal header before it (`--- surefire:3.7.0:test (default-test) @ <project> ---`); a log without these headers, as
-  a quiet one, has no evidence. With any other ending (`Some Enforcer rules have failed.`, a
+  has to hold a failing count line of a whole run for each of them, of the plugin that failed (`MavenFailureEvidence`):
+  `failsafe:verify` started alone reads the results of an earlier run and prints no test. The count line names neither
+  project nor plugin, so it belongs to the goal header before it (`--- surefire:3.7.0:test (default-test) @ <project>
+  ---`). A log without these headers, as a quiet one, has no evidence for two such projects, and neither has that of a
+  build with several threads (`-T`), whose lines interleave: such a red stays a failed `build` row. With any other ending (`Some Enforcer rules have failed.`, a
   crashed test process, a missed coverage check) the dropped line was the only one of its failure.
   The same line printed again, also with another run time, loses nothing. A finding a
   plugin prints at `[INFO]` only is not filed, and the parser does not know of it: that is a limit of the proof.

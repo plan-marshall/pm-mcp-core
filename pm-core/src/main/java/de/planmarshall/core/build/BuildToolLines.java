@@ -153,11 +153,10 @@ public class BuildToolLines {
 
     /**
      * @param message the message of a log line
-     * @return the project Maven's goal line names as one with failing tests; empty for every other line
+     * @return Maven's goal line where it ends a goal with failing tests; empty for every other line
      */
-    static Optional<String> projectWithFailingTests(String message) {
-        return mavenGoalLine(message).filter(line -> MAVEN_TEST_FAILURES.equals(line.ending()))
-                .map(MavenGoalLine::project);
+    static Optional<MavenGoalLine> goalWithFailingTests(String message) {
+        return mavenGoalLine(message).filter(line -> MAVEN_TEST_FAILURES.equals(line.ending()));
     }
 
     private static Optional<MavenGoalLine> mavenGoalLine(String message) {
@@ -171,8 +170,14 @@ public class BuildToolLines {
                 message.substring(ending + MAVEN_ENDING.length())));
     }
 
-    /** The parts of Maven's goal line: the goal with its execution, the project it failed in, and how. */
-    private record MavenGoalLine(String goal, String project, String ending) {
+    /**
+     * The parts of Maven's goal line.
+     *
+     * @param goal    the goal with its execution
+     * @param project the project it failed in
+     * @param ending  how it failed
+     */
+    record MavenGoalLine(String goal, String project, String ending) {
 
         /** The parts that are equal for two projects that fail in one goal in one way. */
         private List<String> withoutProject() {

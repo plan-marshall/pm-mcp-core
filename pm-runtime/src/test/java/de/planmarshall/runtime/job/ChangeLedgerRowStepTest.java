@@ -2414,9 +2414,10 @@ class ChangeLedgerRowStepTest {
             Tests:       2 failed, 5 passed, 7 total
             """;
 
-    private ChangeLedgerRowStep.GateInput.GateInputBuilder npmInputBuilder(ParsedBuild parsed) {
+    private ChangeLedgerRowStep.GateInput npmInput(ParsedBuild parsed, ParsedBuild base) {
         return inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
-                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")));
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
+                .baseDiagnostics(base.diagnostics()).build();
     }
 
     @Test
@@ -2424,7 +2425,7 @@ class ChangeLedgerRowStepTest {
     void recordedJestFailureIsBaselineRed() {
         var baseRun = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
         var plan = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
-        var input = npmInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+        var input = npmInput(plan, baseRun);
 
         settle(step(input), Fate.FAILED);
 
@@ -2441,7 +2442,7 @@ class ChangeLedgerRowStepTest {
     void unfiledFailureBesideOldJestFailuresIsNoBaselineRed(String unfiled) {
         var baseRun = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
         var plan = JestOutputParser.parse(JEST_FAILURES + unfiled + "\n\n" + JEST_SUMMARY);
-        var input = npmInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+        var input = npmInput(plan, baseRun);
 
         var outcome = settle(step(input), Fate.FAILED);
 
@@ -2472,7 +2473,7 @@ class ChangeLedgerRowStepTest {
     @MethodSource("npmLogsWithoutAPopulation")
     @DisplayName("a completely filed red of a tool that names no examined module stays a failed build row")
     void redWithoutAnExaminedPopulationIsNoBaselineRed(String tool, ParsedBuild parsed) {
-        var input = npmInputBuilder(parsed).baseDiagnostics(parsed.diagnostics()).build();
+        var input = npmInput(parsed, parsed);
 
         var outcome = settle(step(input), Fate.FAILED);
 
@@ -2493,9 +2494,10 @@ class ChangeLedgerRowStepTest {
             Found 2 errors in 2 files (checked 5 source files)
             """;
 
-    private ChangeLedgerRowStep.GateInput.GateInputBuilder pythonInputBuilder(ParsedBuild parsed) {
+    private ChangeLedgerRowStep.GateInput pythonInput(ParsedBuild parsed, ParsedBuild base) {
         return inputBuilder(parsed).footprintModules(List.of(ModuleInput.pytest("lib", "src/test_main.py")))
-                .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")));
+                .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")))
+                .baseDiagnostics(base.diagnostics()).build();
     }
 
     @ParameterizedTest(name = "{index}")
@@ -2504,7 +2506,7 @@ class ChangeLedgerRowStepTest {
     void samePythonRedIsBaselineRed(String log) {
         var baseRun = PyprojectOutputParser.parse(log);
         var plan = PyprojectOutputParser.parse(log);
-        var input = pythonInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+        var input = pythonInput(plan, baseRun);
 
         settle(step(input), Fate.FAILED);
 
@@ -2517,7 +2519,7 @@ class ChangeLedgerRowStepTest {
         var baseRun = PyprojectOutputParser.parse(PYTEST_RED);
         var plan = PyprojectOutputParser.parse("FAILED src/test_main.py::test_new - assert 1 == 2\n"
                 + PYTEST_RED.replace("1 failed", "2 failed"));
-        var input = pythonInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+        var input = pythonInput(plan, baseRun);
 
         var outcome = settle(step(input), Fate.FAILED);
 
@@ -2535,7 +2537,7 @@ class ChangeLedgerRowStepTest {
     void unfiledFailureBesideAnOldPytestFailureIsNoBaselineRed(String unfiled) {
         var baseRun = PyprojectOutputParser.parse(PYTEST_RED);
         var plan = PyprojectOutputParser.parse(PYTEST_RED + unfiled + "\n");
-        var input = pythonInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+        var input = pythonInput(plan, baseRun);
 
         var outcome = settle(step(input), Fate.FAILED);
 

@@ -147,6 +147,8 @@ class PythonFailureEvidenceTest {
                         + "Found 3 errors (1 fixed, 2 remaining).\n"),
                 Arguments.of("a run of pytest that a test ended", PYTEST
                         + "!!!!!!! _pytest.outcomes.Exit: database is down !!!!!!!\n" + PYTEST_COUNT),
+                Arguments.of("a run of pytest that a test ended in the words of a stop", PYTEST
+                        + "!!!!!!! _pytest.outcomes.Exit: stopping after 1 failures !!!!!!!\n" + PYTEST_COUNT),
                 Arguments.of("a run of pytest that was interrupted", PYTEST + "!!!!!!! KeyboardInterrupt !!!!!!!\n"
                         + PYTEST_COUNT),
                 Arguments.of("a configuration ruff cannot read", PYTEST + PYTEST_COUNT

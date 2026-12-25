@@ -224,7 +224,23 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                 Arguments.of("one of the two printed its tests", String.join("\n", moduleA, tests, verifyOfModuleB)),
                 Arguments.of("one of the two printed two runs of its tests",
                         String.join("\n", moduleA, tests, secondRunOfModuleA, run, verifyOfModuleB)),
-                Arguments.of("two runs without the header of their module", String.join("\n", tests, run)));
+                Arguments.of("two runs without the header of their module", String.join("\n", tests, run)),
+                Arguments.of("the unit tests of the other one", String.join("\n", moduleA, tests,
+                        "[INFO] --- surefire:3.7.0:test (default-test) @ b ---", run, verifyOfModuleB)),
+                Arguments.of("two runs of one module, the second below the header of the other one",
+                        String.join("\n", "[INFO] Using the MultiThreadedBuilder implementation with a thread count of 4",
+                                moduleA, tests, secondRunOfModuleA, verifyOfModuleB, run)));
+    }
+
+    @Test
+    @DisplayName("indented goal lines of two modules without their tests lose a failure as well")
+    void indentedGoalLinesWithoutTheirTestsAreLost() {
+        var verify = "maven-failsafe-plugin:3.7.0:verify (integration-test-of-the-module)";
+
+        var build = MavenOutputParser.parse(String.join("\n", "[INFO] BUILD FAILURE",
+                " " + goalLine(verify, "a", TEST_FAILURES), " " + goalLine(verify, "b", TEST_FAILURES)));
+
+        assertFalse(build.everyFailureFiled(), "the tests of a module are not in the log");
     }
 
     @ParameterizedTest(name = "{0}")

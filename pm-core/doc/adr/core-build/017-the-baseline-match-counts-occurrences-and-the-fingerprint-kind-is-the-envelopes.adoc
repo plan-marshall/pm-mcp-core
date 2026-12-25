@@ -73,8 +73,9 @@ too permissive.
   log was cut or an error line was dropped as the duplicate of another one that starts with the same 100 characters and
   goes on in other words. The goal lines of two failing modules are such a pair; they lose nothing where they name one
   plugin goal, differ in the project alone and end with `There are test failures.` or an ending that begins with
-  `Compilation failure`, and where the log holds, below a goal header of each project with failing tests, a failing count
-  line of a whole run, because `failsafe:verify` started alone prints no test. The Gradle parser sets it when the log
+  `Compilation failure`, and where the log holds, below a goal header of each project with failing tests and of the
+  plugin that failed, a failing count line of a whole run, because `failsafe:verify` started alone prints no test. The
+  log of a build with several threads cannot show that, because its lines interleave. The Gradle parser sets it when the log
   names a failed task, no block `What went wrong:` is without one, and each failed task has its evidence by count: a test task by its count line and as many filed lines that name a
   failing test, a compile task by its `N errors` or `1 error` line and as many filed located compile errors; any other
   failed task has none. The parsers of ESLint, Jest and pyproject (pytest, mypy, ruff) set it when the

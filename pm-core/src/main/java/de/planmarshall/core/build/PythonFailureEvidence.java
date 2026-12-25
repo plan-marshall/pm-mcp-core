@@ -78,9 +78,12 @@ class PythonFailureEvidence {
     /** The banner of a pytest run that ended early. */
     private static final Pattern STOPPED = Pattern.compile("^!++ ");
 
-    /** The two reasons to end early that are failures the run counts. */
-    private static final Pattern STOPPED_AT_A_FAILURE =
-            Pattern.compile("\\b(?:stopping after \\d+ failures?|\\d+ errors? during collection) !");
+    /**
+     * The two reasons to end early that are failures the run counts, as the whole banner: a test can end the run in the
+     * same words, which its banner names after the exception.
+     */
+    private static final Pattern STOPPED_AT_A_FAILURE = Pattern
+            .compile("^!++ (?:stopping after \\d++ failures?|Interrupted: \\d++ errors? during collection) !++$");
 
     /**
      * The diagnostics the parser filed, by the tool that reported them.
