@@ -269,6 +269,29 @@ class DiscoveryJobFactsTest {
         }
 
         @Test
+        @DisplayName("records why the output did not report a module, and reads the reason back")
+        void recordsTheReasonOfAnUnreportedModule() throws Exception {
+            var snap = snapshot(digest(), module("app", "de.example:app"));
+            var reason = "the output states no dependency tree of " + coordinate();
+            var unread = DiscoveryJobOutput.builder().outcome(DiscoveryJobOutput.Outcome.RAN).reported(false)
+                    .diagnostics(List.of(reason)).build();
+
+            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of("de.example:app", unread)), NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            var facts = jobValue(value, "app", RECORDING_KEY);
+            assertAll("the stored form of an unreported module",
+                    () -> assertEquals(List.of(), ModuleDiscoveryFact.kinds()
+                                    .validate(DerivedFactKind.MODULE_DISCOVERY, value),
+                            "The stored value satisfies the fact schema"),
+                    () -> assertEquals(new JsonValue.JsonBoolean(false), facts.get("reported").orElseThrow(),
+                            "The module is marked as not reported"),
+                    () -> assertEquals(List.of(reason), strings(facts, "diagnostics"), "The reason is read back"),
+                    () -> assertFalse(facts.get("module_dependencies").isPresent(),
+                            "An unreported module states no dependency"));
+        }
+
+        @Test
         @DisplayName("records a timeout with its outcome and no dependency")
         void recordsATimeoutWithoutDependency() throws Exception {
             var snap = snapshot(digest(), module("app", "de.example:app"));

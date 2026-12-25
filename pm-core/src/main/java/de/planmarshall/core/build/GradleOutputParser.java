@@ -35,6 +35,10 @@ import org.jspecify.annotations.Nullable;
  * Gradle build prints no test count at all, the absence of a count is never read as a verdict: {@code no_tests_ran}
  * needs Gradle's own statement that its filter matched no test.
  * <p>
+ * Because a line of no category is not filed, a failure can be missing from the diagnostics. Whether one is, is read from
+ * what Gradle and its tasks state about their failures ({@link GradleFailureEvidence}) and kept as
+ * {@link ParsedBuild#everyFailureFiled()}.
+ * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
  *
@@ -44,7 +48,7 @@ import org.jspecify.annotations.Nullable;
 public class GradleOutputParser {
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
-    private static final Pattern COMPLETED_TESTS =
+    static final Pattern COMPLETED_TESTS =
             Pattern.compile("^\\s*(\\d+) tests? completed(?:, (\\d+) failed)?(?:, (\\d+) skipped)?\\s*$");
 
     private static final Set<Category> ERROR_CATEGORIES =
@@ -66,7 +70,7 @@ public class GradleOutputParser {
     private static final String TASK_PREFIX = ">";
 
     /** The task-name prefix Gradle gives its compilation tasks: those examine a module. */
-    private static final String COMPILE_TASK_PREFIX = "compile";
+    static final String COMPILE_TASK_PREFIX = "compile";
 
     /** The name of Gradle's own test task, and the suffix its integration-test tasks carry. */
     private static final String TEST_TASK = "test";
@@ -120,7 +124,8 @@ public class GradleOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 hasNoTestsMarker(bounded));
         return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan,
-                skippedTests(lines), ExaminedPopulation.of(examinedModules(lines)));
+                skippedTests(lines), ExaminedPopulation.of(examinedModules(lines)),
+                GradleFailureEvidence.everyFailureFiled(lines));
     }
 
     /**
@@ -170,7 +175,13 @@ public class GradleOutputParser {
         return module.isBlank() ? Optional.empty() : Optional.of(module);
     }
 
-    private static Optional<ParsedTaskLine> parseTaskLine(String stripped) {
+    /**
+     * Reads a task line, {@code > Task :<path>} with the outcome after it where Gradle prints one.
+     *
+     * @param stripped the line without white space at its ends
+     * @return the task path and its outcome, or empty for every other line
+     */
+    static Optional<ParsedTaskLine> parseTaskLine(String stripped) {
         if (stripped.length() <= 1 || stripped.charAt(0) != '>' || !Character.isWhitespace(stripped.charAt(1))) {
             return Optional.empty();
         }
@@ -207,7 +218,13 @@ public class GradleOutputParser {
         return -1;
     }
 
-    private record ParsedTaskLine(String path, @Nullable String outcome) {
+    /**
+     * A task line of the log.
+     *
+     * @param path    the task path with its leading colon
+     * @param outcome the outcome after the path, or {@code null} where the line has none
+     */
+    record ParsedTaskLine(String path, @Nullable String outcome) {
     }
 
     /**
@@ -231,7 +248,7 @@ public class GradleOutputParser {
      * @param taskName the last segment of a task path
      * @return whether the task runs tests
      */
-    private static boolean isTestTask(String taskName) {
+    static boolean isTestTask(String taskName) {
         return !taskName.startsWith(CLEAN_TASK_PREFIX)
                 && (TEST_TASK.equals(taskName) || taskName.endsWith(TEST_TASK_SUFFIX));
     }
@@ -281,7 +298,13 @@ public class GradleOutputParser {
         return DiagnosticCollector.collect(lines, GradleOutputParser::filedDiagnostic);
     }
 
-    private static Optional<Diagnostic> filedDiagnostic(String line) {
+    /**
+     * Files one line of the log.
+     *
+     * @param line the bounded line
+     * @return the diagnostic of the line, or empty where it is skipped or matches no category
+     */
+    static Optional<Diagnostic> filedDiagnostic(String line) {
         String stripped = line.strip();
         if (isSkippedLine(stripped)) {
             return Optional.empty();
@@ -331,7 +354,11 @@ public class GradleOutputParser {
         return Optional.of(TestCounts.from(total - failed - skipped, failed, skipped, null));
     }
 
-    private static long parseCount(@Nullable String digits) {
+    /**
+     * @param digits the digits of a count, or {@code null} where the line states none
+     * @return the count, {@code 0} where the line states none, or {@code -1} where the digits are no {@code long}
+     */
+    static long parseCount(@Nullable String digits) {
         if (digits == null) {
             return 0L;
         }

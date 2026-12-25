@@ -215,19 +215,29 @@ carry this package's share of that contract, and the start of the job is owed ou
 * `DiscoveryJobKey` is the cache key of a job: the digest of the build system's own descriptor set, the digest of the
   resolved template, the digest of the captured build environment and the digest of the build tool's user settings file.
   `of(BuildSystem, Map, Argv, String, String)` computes the four digests from the crawl's confined file listing — the
-  descriptor set is selected by the build system's rule (Maven every `pom.xml`, `.mvn/maven.config`, `.mvn/jvm.config`;
-  Gradle `settings.gradle(.kts)`, every `build.gradle(.kts)`, `gradle.properties`, `gradle/libs.versions.toml` and every
-  version catalog a settings file names; npm `package.json`, `tsconfig.json` and its lock files; `pyproject`
+  descriptor set is selected by the build system's rule (Maven every `pom.xml` and every file directly in a `.mvn`
+  directory; Gradle every `*.gradle` and `*.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`, every version
+  catalog a settings file names, every file below a `buildSrc/` directory and every file below a build a settings file
+  names literally with `includeBuild`; npm `package.json`, `tsconfig.json` and its lock files; `pyproject`
   `pyproject.toml` and `uv.lock`, so an enrolled job of a build system without a compiled template still runs when its
   own descriptors change) — and `decision(recordedKey)` answers `REUSE` when the recorded entry carries the same key and
-  `RUN` otherwise. A file outside the set leaves the key unchanged, and a listed path that escapes the listing or is
-  absolute is no descriptor.
+  `RUN` otherwise. A settings file whose catalog import is an expression selects every `.toml` file of the listing, and one
+  whose `includeBuild` is an expression every file that ends with `.gradle`, `.kts`, `.kt`, `.java` or `.groovy`. That
+  is a run too many for a file the build does not read. A resource of a build included by an expression, such as
+  `build-logic/src/main/resources/rules.xml`, is in no key: its change alone reuses the recorded output. The caller's
+  listing has to hold these files. A file outside the set leaves the key unchanged, and a listed path that escapes the
+  listing or is absolute is no descriptor.
 * `MavenDiscoveryOutputParser` and `GradleDiscoveryOutputParser` parse the job's text into one
   `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven
   `groupId:artifactId`, never the bare artifact id, and the Gradle project path with `:` for the root project). Both
-  record a module's direct dependencies only, classify a direct
-  dependency whose coordinate names another module as a module dependency, and report a section they cannot read — a
-  truncated tree included — as a diagnostic of that module. The Gradle source sets come from the configurations' own
+  record a module's direct dependencies only, and classify a direct
+  dependency whose coordinate names another module as a module dependency. A module whose dependencies they did not read
+  completely (the tree or report is missing, has no readable root or is cut off by the end of the output, or a branch
+  line at any depth has no readable coordinate or stands after the empty line that ended its tree) is `reported: false` with the diagnostics that say why and no fact, so
+  `BuildSystemEdgeResolvers.deriveFromJobOutput` answers `NOT_RUN` and never `RAN` with missing edges. Between the banner
+  of a Maven tree and its root the parser skips every line that is not the root coordinate of that module, such as
+  `Downloading from central: …` or a warning. A line that costs no dependency (one inside a tree that is no branch, a
+  Gradle file dependency printed as `unspecified`) is a diagnostic of a module that stays reported. The Gradle source sets come from the configurations' own
   descriptions (`for source set 'main'`), and its applied plugins from a `plugins: [<id>]` property: Gradle 9 renders
   `plugins: Plugin collection` and names no id, so a compiled-template run states no plugin for either build system.
 * `DiscoveryJobFacts` merges one job result into the `module_discovery` fact as
@@ -237,9 +247,9 @@ carry this package's share of that contract, and the start of the job is owed ou
   keep separate entries and no entry carries the bare template name. A module of another build system is left untouched.
   The value carries `cache_key` and `outcome`
   and, for a job that ran, `reported` and the parsed facts; a module of the job's build system that the output does not
-  report carries `reported: false` and no dependency key, so a resolver reads its edges as unknown instead of as an
-  empty set, exactly as a job that could not run carries its outcome and the statement why. A module the output names
-  without a dependency section carries a diagnostic, which is the resolver's signal that the list is incomplete. A job
+  report, or whose dependencies the parser did not read completely, carries `reported: false`, the diagnostics where
+  there are any, and no dependency key, so a resolver reads its edges as unknown instead of as an
+  empty set, exactly as a job that could not run carries its outcome and the statement why. A job
   that never started has no allocated id and is recorded under `RESERVED_JOB_ID`. The merge is pure, matches a module by
   the build system's own identifier (its `groupId:artifactId` or project path, the crawl's module id last), keeps the
   other templates' entries and reads the value the store held before keyed by the module's path, so a second template

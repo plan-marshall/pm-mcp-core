@@ -9,9 +9,13 @@ the part that names the diagnostic's kind and the message treatment, and in the 
 set-membership match; its framing and normalisation stand.
 
 Amended in place on 2026-12-24 (PLAN-AR-30 deliverable 3): a test-count summary is matched by its failing count and not
-by its fingerprint, a generic result line of the build tool explains no red, and the failing tests the baseline proves
+by its fingerprint, a line that does not name what failed explains no red, and the failing tests the baseline proves
 are counted by test and not by line. The Decision, the Alternatives and the Consequences below state the amended rule,
 and the section _Amendment of 2026-12-24_ says what changed and why.
+
+Amended in place a second time on 2026-12-24 (PLAN-AR-31 deliverable 1): the closed list of generic result lines is
+replaced by the opposite rule, a baseline diagnostic explains a red only where it names what failed, and only where the
+parser filed a diagnostic for every failure the log states. The section _Second Amendment of 2026-12-24_ says why.
 
 == Date
 
@@ -51,18 +55,26 @@ too permissive.
   than the base's, or one the base has no counterpart for, is `planCaused`. The plan's summaries of one severity are
   matched with the highest failing count first, each to the base summary with the lowest sufficient count. A summary
   whose counts cannot be read is matched by its fingerprint.
-* **A generic result line explains no red.** A line that says that the build failed and not what failed (Gradle's
-  `FAILURE: Build failed with an exception.`, `Execution failed for task '<task>'…` and `BUILD FAILED`, Maven's
-  `Failed to execute goal <goal> on project …` of a plugin goal; the closed list of `BuildToolLines`; not Maven's
-  `Failed to execute goal on project …`, printed where no goal ran, which names the artifact that could not be
-  resolved) is matched like every other diagnostic, and a generic
-  line the base does not show is plan-caused. It is no explanation of a red: `BaselineRedRow.explainsRed` asks for an
-  error-severity baseline diagnostic that is neither a test-count summary nor such a line, so a red whose baseline
-  holds such lines alone stays a failed `build` row, and the step's report says so. A located baseline error beside
-  them still explains the red, and the row then accepts their fingerprints with the others.
+* **Only a diagnostic that names what failed explains a red.** `BaselineRedRow.explainsRed` asks for an error-severity
+  baseline diagnostic that is no test-count summary and names what failed (`BuildToolLines.namesWhatFailed`): it has a
+  file, it is the line that names a failing test, or it names the artifact that could not be resolved (a
+  `DEPENDENCY_ERROR`, and Maven's `Failed to execute goal on project …`, printed where no goal ran). Every other line
+  without a file is matched like every other diagnostic, and one the base does not show is plan-caused, but it explains
+  nothing: a red whose baseline holds such lines alone stays a failed `build` row, and the step's report says so. A
+  baseline error that names what failed still explains the red beside them, and the row then accepts their fingerprints
+  with the others.
+* **The parser must have filed every failure.** `ParsedBuild.everyFailureFiled` says whether the parse filed a diagnostic
+  for every failure the log states. Where it is `false`, a red a baseline error would explain is a failed `build` row
+  whose report says so. The Maven parser files every `[ERROR]` and `[WARNING]` line, so it sets the member unless the
+  log was cut or an error line was dropped as the duplicate of another one that starts with the same 100 characters and
+  goes on in other words, as the goal lines of two failing modules can. The Gradle parser sets it when the log names a failed task, no block `What went wrong:` is without
+  one, and each failed task has its evidence by count: a test task by its count line and as many filed lines that name a
+  failing test, a compile task by its `N errors` or `1 error` line and as many filed located compile errors; any other
+  failed task has none. The other parsers do not know it and leave it `false`.
 * **The failing tests the baseline proves are counted by test.** The baseline's diagnostics are read as two groups,
   each counted by what it names: the test failures with a file by their place (the file with its line where the message holds that line itself, as Maven's `<Class>.<method>:<line>` does; the file, the line and the message where it does not or has no line, which for Jest and pytest is the name of the test or its own error, so two tests that fail in one shared line are two tests), and the lines that name the test (Maven's line of a failing test, in any
-  category, and Gradle's `<class> > <test> FAILED`) by their text without the run time. One test has at most one entry
+  category, Gradle's `<class> > <test> FAILED`, and the `<suite> › <test>` the Jest parser files where the log names no
+  test file) by their text without the run time. One test has at most one entry
   in each group, so the larger group is the count. A test failure without a file that names no test in one of these
   forms proves none. A red with more failing tests than that is a failed `build`
   row: the measured count, or, where the parser measured none, the failing tests the summaries of the run state, added up: such a log is cut or ambiguous, the scope of a summary is not in its line, and a class summary beside the summary of a whole run is then not taken for the same tests, so the step asks for more proof rather than for less; a summary the parser dropped as a duplicate of another, equal to it in the first 100 characters of its message, is not among them.
@@ -106,7 +118,13 @@ too permissive.
   failing count is compared, and it may only fall.
 * *Compare the failing count and require the same total.* Not taken: the total changes with every test the plan adds,
   which is what made the summary of every plan run plan-caused.
-* *Drop the generic result lines from the verdict.* Not taken: a generic line the base does not show says that the plan
+* *Keep a closed list of the lines that explain nothing* (the rule of the first amendment). Not taken any more: a tool
+  prints such a line in forms no list foresees, and a line the list missed explained a red.
+* *Ask only for one baseline error that names what failed.* Not taken: an old located error beside a new one the parser
+  did not file still excused the new one.
+* *Set the member by default and let a parser clear it.* Not taken: a parser that does not know would then say that it
+  filed everything; the default is `false`.
+* *Drop the lines that name nothing from the verdict.* Not taken: such a line the base does not show says that the plan
   made a green build red, so it stays a diagnostic and stays matched; it only stops being an explanation.
 * *Count every matching test-failure line as one proven failing test.* Not taken: one failing test files up to three
   lines, so one old failing test covered a second failing test whose own lines were not filed.
@@ -134,11 +152,16 @@ too permissive.
   more failing tests than the base's keeps a plan-caused summary, also where the lines of the new failing test were not
   filed.
 * A Gradle task that fails on the plan and on the base over findings the parser has no pattern for gets no
-  `baseline_red` row: the three lines Gradle prints for every failed build are no evidence of what failed. The same
-  holds for a Maven goal whose findings are printed at a level the parser does not file. Because both tools print such
-  a line at error severity whenever they fail, it also withholds the row of a debt-only red (ADR `core-build/024`)
-  where the build tool itself enforced the coverage threshold on the base; whether the supplied only-failure fact should
-  outweigh a generic line there is not decided by this amendment.
+  `baseline_red` row, also where another failure of the log is an old one the base explains.
+* Some true `baseline_red` rows are given up: a Kotlin compile error, whose compiler prints no count line, a dependency a
+  Gradle task could not resolve, an enforcer rule of Maven, and every red of the parsers that do not know whether they
+  filed everything. They are failed `build` rows, which is the intended direction.
+* Three limits remain. A finding a Maven plugin prints at `[INFO]` only is not filed, and the parser does not know that it is missing. A test that fails on
+  the base and on the plan for another cause is the base's failure, because the test is what is compared. And a line without a file names no module, so a test of one
+  name that fails in one module on the base and in another on the plan is the base's failure too.
+* A line at error severity that names nothing withholds the row of a debt-only red (ADR `core-build/024`) where the build
+  tool itself enforced the coverage threshold on the base; whether the supplied only-failure fact should outweigh it
+  there is not decided by this amendment.
 
 == Amendment of 2026-12-24
 
@@ -163,6 +186,18 @@ Three things let the proof go wrong in both directions (the landing analysis of 
 This ADR is amended in place, because the occurrence count, the severity floor and the kind mapping stand. No format
 version changes: the row and its `proof_source` values are unchanged.
 
+== Second Amendment of 2026-12-24
+
+The first amendment closed the hole with a list of the lines that explain nothing, and two ways remained (the landing
+analysis of PLAN-AR-30). The list named three lines of Gradle, and Gradle prints others of the same kind: with
+`--continue` it prints `1: Task failed with an exception.`, and with `--stacktrace`
+`org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':x'.` (both run with Gradle 9.8.1). Each of them
+alone, on both sides, explained a red. And an old located error on both sides explained the red although the plan had
+added a second failure whose line the parser does not file, such as `error: missing return statement`. The rule now
+names what is evidence instead of what is none, and it asks the parser whether it filed every failure. The sentences of
+the first amendment that say that the listed lines explain no red are read with this rule in place of the list. No
+format version changes.
+
 == Source
 
 * Landing analysis: `landings/PLAN-AR-04.md` of the epic `pm-mcp-core-architecture`, defects L3-1, L3-2 and L3-3
@@ -172,4 +207,7 @@ version changes: the row and its `proof_source` values are unchanged.
 * Developer guide: link:../../developer/core-build.adoc#_the_failure_fingerprint_and_the_baseline_verdict[`core.build` § The failure fingerprint and the baseline verdict]
 * Amendment of 2026-12-24: PLAN-AR-30 deliverables 1 to 3 (the landing analysis of PLAN-AR-29, finding L3-1); tests `BaselineVerdictMatchTest`,
   `BaselineVerdictRecordedLogTest`, `TestCountSummariesTest`, `BuildToolLinesTest`, `BaselineRedRowTest`,
+  `ChangeLedgerRowStepTest`
+* Second amendment of 2026-12-24: PLAN-AR-31 deliverable 1 (the landing analysis of PLAN-AR-30); tests
+  `GradleFailureEvidenceTest`, `BuildToolLinesTest`, `BaselineRedRowTest`, `MavenOutputParserTest`,
   `ChangeLedgerRowStepTest`

@@ -14,13 +14,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -38,14 +39,25 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * <p>
  * The file bytes arrive as input values, never read here: the caller reads them through the crawl's confined read
  * ({@link ConfinedFiles}), so this class reads no file of the user's home and no path outside the project root. The
- * descriptor set is selected from that listing by the build system's own rule (Maven: every {@code pom.xml},
- * {@code .mvn/maven.config} and {@code .mvn/jvm.config}; Gradle: {@code settings.gradle(.kts)}, every
- * {@code build.gradle(.kts)} — the build files under {@code buildSrc/} carry those names and are part of the set —,
- * {@code gradle.properties}, {@code gradle/libs.versions.toml} and every version catalog a settings file names; npm:
- * {@code package.json}, {@code tsconfig.json} and the lock files; {@code pyproject}: {@code pyproject.toml} and
- * {@code uv.lock}, so an enrolled job of a build system without a compiled template still runs when its own descriptors
- * change). A file outside the set, such as a {@code README.md}, leaves the key unchanged, and a listed path that escapes
- * the listing with {@code ..} or is absolute is no descriptor at all.
+ * descriptor set is selected from that listing by the build system's own rule:
+ * <ul>
+ * <li>Maven: every {@code pom.xml} and every file directly in a {@code .mvn} directory, which holds the options, the
+ * settings and the core extensions of the build.</li>
+ * <li>Gradle: every {@code *.gradle} and {@code *.gradle.kts}, {@code gradle.properties},
+ * {@code gradle/libs.versions.toml}, every version catalog a settings file names, and the build logic the build compiles
+ * itself: every file below a {@code buildSrc/} directory and every file below a build a settings file names literally
+ * with {@code includeBuild}. A catalog import or an {@code includeBuild} whose argument is an expression names a file
+ * this class cannot resolve, so the first selects every {@code .toml} of the listing and the second every file that ends
+ * with {@code .gradle}, {@code .kts}, {@code .kt}, {@code .java} or {@code .groovy}. That is a run too many for a file
+ * the build does not read; a resource of a build included by an expression is in no key, so its change alone reuses the
+ * recorded output. A text in quotes that holds a {@code $} or a backslash is an expression as well.</li>
+ * <li>npm: {@code package.json}, {@code tsconfig.json} and the lock files.</li>
+ * <li>{@code pyproject}: {@code pyproject.toml} and {@code uv.lock}, so an enrolled job of a build system without a
+ * compiled template still runs when its own descriptors change.</li>
+ * </ul>
+ * A file outside the set, such as a {@code README.md} outside these directories, leaves the key unchanged, and a listed
+ * path that escapes the listing with {@code ..} or is absolute is no descriptor at all. A build that a settings file
+ * includes from outside the project root is therefore in no key: the listing holds none of its files.
  *
  * @param descriptorDigest  the hash of the build system's descriptor set, 64 lower-case hexadecimal digits
  * @param templateDigest    the digest of the resolved job template, 64 lower-case hexadecimal digits
@@ -66,18 +78,37 @@ String settingsDigest) {
     }
 
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern NAMED_CATALOG = Pattern.compile(
-            "from\\s*\\(\\s*files\\s*\\(\\s*[\"']([^\"']+)[\"']\\s*\\)\\s*\\)");
+
+    /** A text in quotes the build tool reads as it stands: one with a {@code $} or a backslash is an expression. */
+    private static final String LITERAL = "[\"']([^\"'$\\\\]+)[\"']";
+
+    /** A catalog import of one literal file, {@code from(files("x"))} and Groovy's {@code from files("x")}. */
+    private static final Pattern NAMED_CATALOG = Pattern.compile("\\bfrom(?:\\s*\\(\\s*files\\s*\\(\\s*" + LITERAL
+            + "\\s*\\)\\s*\\)|[ \\t]+files\\s*\\(\\s*" + LITERAL + "\\s*\\))");
+
+    /** Every catalog import, whatever its argument. */
+    private static final Pattern IMPORT_CALL = Pattern.compile("\\bfrom(?:\\s*\\(|[ \\t]+\\S)");
+
+    /** An included build of one literal directory, {@code includeBuild("x")} and Groovy's {@code includeBuild 'x'}. */
+    private static final Pattern NAMED_BUILD = Pattern.compile("\\bincludeBuild(?:\\s*\\(\\s*" + LITERAL
+            + "\\s*[,)]|[ \\t]+" + LITERAL + "[ \\t]*(?=[,;{}\\r\\n/]|$))");
+
+    /** Every mention of an included build, whatever its argument. */
+    private static final Pattern INCLUDE_CALL = Pattern.compile("\\bincludeBuild\\b");
     private static final String SHA_256 = "SHA-256";
     private static final String GRADLE_DIRECTORY = "gradle";
     private static final String LIBRARY_CATALOG = "libs.versions.toml";
     private static final String TOML = ".toml";
-    private static final Pattern IMPORT_CALL = Pattern.compile("from\\s*\\(");
     private static final String MAVEN_DIRECTORY = ".mvn";
     private static final String POM = "pom.xml";
     private static final String GRADLE_PROPERTIES = "gradle.properties";
-    private static final Set<String> GRADLE_DESCRIPTORS = Set.of("settings.gradle", "settings.gradle.kts", "build.gradle",
-            "build.gradle.kts", GRADLE_PROPERTIES);
+    private static final String BUILD_SOURCE_DIRECTORY = "buildSrc";
+
+    /** The endings of the scripts of a Gradle build. */
+    private static final List<String> GRADLE_SCRIPTS = List.of(".gradle", ".gradle.kts");
+
+    /** The endings of the files build logic is written in, which an expression can name anywhere in the listing. */
+    private static final List<String> BUILD_SOURCES = List.of(".gradle", ".kts", ".kt", ".java", ".groovy");
     private static final Set<String> GRADLE_SETTINGS = Set.of("settings.gradle", "settings.gradle.kts");
 
     /** The descriptor files of an npm project's job: the manifest, its TypeScript configuration and its lock files. */
@@ -136,88 +167,103 @@ String settingsDigest) {
     }
 
     private static String descriptorDigest(ProjectEnrolment.BuildSystem buildSystem, Map<String, byte[]> files) {
-        var selected = new TreeMap<String, byte[]>();
+        var listing = new TreeMap<String, byte[]>();
         files.forEach((path, content) -> {
-            if (isAbsolute(path)) {
-                return;
-            }
-            var candidate = normalize(path);
-            if (escapes(candidate)) {
-                return;
-            }
-            if (inDescriptorSet(buildSystem, candidate, files)) {
-                selected.put(candidate, content);
+            var candidate = isAbsolute(path) ? "" : normalize(path);
+            if (!escapes(candidate)) {
+                listing.put(candidate, content);
             }
         });
+        var descriptor = descriptorSet(buildSystem, listing);
         var digest = newDigest();
-        selected.forEach((path, content) -> {
-            update(digest, path);
-            update(digest, HexFormat.of().formatHex(newDigest().digest(content)));
+        listing.forEach((path, content) -> {
+            if (descriptor.test(path)) {
+                update(digest, path);
+                update(digest, HexFormat.of().formatHex(newDigest().digest(content)));
+            }
         });
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    private static boolean inDescriptorSet(ProjectEnrolment.BuildSystem buildSystem, String path,
-            Map<String, byte[]> files) {
+    /**
+     * @param buildSystem the build system of the job
+     * @param listing     the normalized listing
+     * @return whether a path of the listing is a descriptor of the build system
+     */
+    private static Predicate<String> descriptorSet(ProjectEnrolment.BuildSystem buildSystem,
+            Map<String, byte[]> listing) {
         return switch (buildSystem) {
-            case MAVEN -> isMavenDescriptor(path);
-            case GRADLE -> isGradleDescriptor(path) || isNamedCatalog(path, files);
-            case NPM -> NPM_DESCRIPTORS.contains(fileName(path));
-            case PYPROJECT -> PYPROJECT_DESCRIPTORS.contains(fileName(path));
+            case MAVEN -> path -> POM.equals(fileName(path)) || MAVEN_DIRECTORY.equals(fileName(parent(path)));
+            case GRADLE -> {
+                var named = NamedBySettings.read(listing);
+                yield path -> isGradleDescriptor(path) || named.selects(path);
+            }
+            case NPM -> path -> NPM_DESCRIPTORS.contains(fileName(path));
+            case PYPROJECT -> path -> PYPROJECT_DESCRIPTORS.contains(fileName(path));
         };
-    }
-
-    private static boolean isMavenDescriptor(String path) {
-        return POM.equals(fileName(path))
-                || isMavenConfiguration(path, "maven.config")
-                || isMavenConfiguration(path, "jvm.config");
-    }
-
-    private static boolean isMavenConfiguration(String path, String name) {
-        return name.equals(fileName(path)) && MAVEN_DIRECTORY.equals(fileName(parent(path)));
     }
 
     private static boolean isGradleDescriptor(String path) {
         var name = fileName(path);
-        return GRADLE_DESCRIPTORS.contains(name)
-                || LIBRARY_CATALOG.equals(name) && GRADLE_DIRECTORY.equals(fileName(parent(path)));
+        return endsWithAny(name, GRADLE_SCRIPTS) || GRADLE_PROPERTIES.equals(name)
+                || LIBRARY_CATALOG.equals(name) && GRADLE_DIRECTORY.equals(fileName(parent(path)))
+                || List.of(parent(path).split("/")).contains(BUILD_SOURCE_DIRECTORY);
     }
 
-    private static boolean isNamedCatalog(String path, Map<String, byte[]> files) {
-        if (!path.endsWith(TOML)) {
-            return false;
-        }
-        return files.entrySet().stream()
-                .filter(entry -> !isAbsolute(entry.getKey()))
-                .map(entry -> Map.entry(normalize(entry.getKey()), entry.getValue()))
-                .filter(entry -> !escapes(entry.getKey()))
-                .filter(entry -> GRADLE_SETTINGS.contains(fileName(entry.getKey())))
-                .anyMatch(entry -> namesCatalog(entry.getKey(), entry.getValue(), path));
+    private static boolean endsWithAny(String path, List<String> endings) {
+        return endings.stream().anyMatch(path::endsWith);
     }
 
     /**
-     * @return whether a settings file's catalogs include the path: the literal {@code from(files("<path>"))} forms it
-     *         names, and — when it builds a catalog from an expression the parser cannot resolve — every catalog file of
-     *         the listing, so a catalog the parser cannot name still changes the key
+     * What the settings files of a Gradle build name beside the files every Gradle build has.
+     *
+     * @param catalogs          the version catalogs a settings file imports by a literal path
+     * @param anyCatalog        whether a settings file imports a catalog by an expression
+     * @param includedBuilds    the directories of the builds a settings file includes by a literal path
+     * @param anyIncludedBuild  whether a settings file includes a build by an expression
      */
-    private static boolean namesCatalog(String settings, byte[] content, String path) {
-        var parent = parent(settings);
-        var directory = parent.isEmpty() ? "" : parent + "/";
-        var text = new String(content, StandardCharsets.UTF_8);
-        var matcher = NAMED_CATALOG.matcher(text);
-        var named = new ArrayList<String>();
-        while (matcher.find()) {
-            named.add(matcher.group(1));
+    @Builder
+    private record NamedBySettings(Set<String> catalogs, boolean anyCatalog, Set<String> includedBuilds,
+    boolean anyIncludedBuild) {
+
+        private static NamedBySettings read(Map<String, byte[]> listing) {
+            var catalogs = new HashSet<String>();
+            var includedBuilds = new HashSet<String>();
+            var anyCatalog = false;
+            var anyIncludedBuild = false;
+            for (var entry : listing.entrySet()) {
+                if (GRADLE_SETTINGS.contains(fileName(entry.getKey()))) {
+                    var directory = parent(entry.getKey());
+                    var text = new String(entry.getValue(), StandardCharsets.UTF_8);
+                    anyCatalog |= !namesAll(text, directory, NAMED_CATALOG, IMPORT_CALL, catalogs);
+                    anyIncludedBuild |= !namesAll(text, directory, NAMED_BUILD, INCLUDE_CALL, includedBuilds);
+                }
+            }
+            return builder().catalogs(catalogs).anyCatalog(anyCatalog).includedBuilds(includedBuilds)
+                    .anyIncludedBuild(anyIncludedBuild).build();
         }
-        var literal = named.stream()
-                .filter(catalog -> !catalog.startsWith("/"))
-                .map(catalog -> normalize(directory + catalog))
-                .toList();
-        if (literal.contains(path)) {
-            return true;
+
+        /**
+         * Collects the paths the literal calls of a settings file name.
+         *
+         * @return whether every call names its path literally; an absolute path is none, because the listing holds
+         *         relative ones
+         */
+        private static boolean namesAll(String text, String directory, Pattern literalCall, Pattern anyCall,
+                Set<String> paths) {
+            var literals = literalCall.matcher(text).results()
+                    .map(call -> call.group(call.group(1) == null ? 2 : 1))
+                    .filter(path -> !isAbsolute(path)).toList();
+            literals.forEach(path -> paths.add(normalize(directory + "/" + path)));
+            return literals.size() >= anyCall.matcher(text).results().count();
         }
-        var imports = IMPORT_CALL.matcher(text).results().count();
-        return literal.size() < imports && path.endsWith(TOML);
+
+        private boolean selects(String path) {
+            return catalogs.contains(path)
+                    || anyCatalog && path.endsWith(TOML)
+                    || includedBuilds.stream().anyMatch(build -> build.isEmpty() || path.startsWith(build + "/"))
+                    || anyIncludedBuild && endsWithAny(path, BUILD_SOURCES);
+        }
     }
 
     private static String templateDigest(ProjectEnrolment.Argv template) {

@@ -790,7 +790,8 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-1[PM-EXEC-1], link:{req}/06
 `JobSettlement.of(store, lockManager, replacements)` by the assembly, which supplies its `GateInputs` adapter over the
 job's parsed build, footprint modules, ignored side-state paths, coverage records, changed lines and baseline proof.
 The step has no production caller in this repository: the `GateInputs` adapter (parsed build, footprint, the discovered
-modules, coverage records and their mtime, changed lines, the ignored-path listing, base diagnostics, `baseCommit` and
+modules, coverage records and their mtime, the test selection of
+the invocation, changed lines, the ignored-path listing, base diagnostics, `baseCommit` and
 the fact `coverageOnlyFailure`), the registration of
 the step, the failure-gathering wiring, the `changed_lines` capture at job start and the port implementations are owed
 outside and carried as rows of `doc/plans/owed-outside.adoc`; the git worktree and status ports belong to the provider
@@ -805,6 +806,15 @@ suppression and a succeeded gate failing closed) instead of being read as a part
 store exception types (an `InternalFaultException`, a lock manager fault) is reported and still records the failed
 `build` row of a red run; an adapter lookup failure before gate inputs are obtained has no gate identity and records no
 row, and the recovery append applies when gate inputs are obtained and the append succeeds.
+For a gate that claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) the step first asks
+`TestScopeDivergence.detectExclusion` whether the run left tests of a modified module out, with the `Selection` of the
+invocation that `GateInput.selection` carries as a required member. A passing run with a test filter, a skipped-test
+property or a switched-off test compilation gets no row and its report names the reason and the modules; a failing one
+gets a failed `build` row and never a `baseline_red` one. A run scoped to one module is not rejected for its scope where
+its row names that module and no other: the row states the scope and `FreshnessGate` reads it. A scope the row does not
+state is a divergence. A whole-tree run without filter or skip property is stamped as before. The ledger's closed
+`gate_kind` set holds no `test`, so a red run of that notation has no row in any case (ADR `core-build/015`, amended
+2026-12-24).
 The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`), the side-state filter, the
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
 job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path lies outside the worktree root into
@@ -814,19 +824,20 @@ discovered module is dropped while an undiscovered non-root directory's `build/`
 is its directory, its coordinate is the label source. It persists the gate facts through
 `JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
-twice), an all-baseline red whose verdict has an error-severity baseline diagnostic that is neither a test-count
-summary nor a generic result line of the build tool, or coverage debt
+twice), an all-baseline red whose verdict has an error-severity baseline diagnostic that names what
+failed and is no test-count summary, or coverage debt
 and no error-severity baseline diagnostic beside the supplied fact that coverage is the gate's only failure, writes its
 `baseline_red` row for the same `worktree_sha` and completes done with
 `assurance_verdict: degraded`, and a red not provably baseline-only records its plan-caused remainder and stamps a
 failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline without
 debt leaves the red a failed `build` row and reports that no error-severity baseline diagnostic explains it. A red
-whose error-severity baseline diagnostics are generic result lines alone (`BuildToolLines.isGenericResult`: Gradle's
-`FAILURE: Build failed with an exception.`, `Execution failed for task '<task>'…` and `BUILD FAILED`, Maven's
-`Failed to execute goal <goal> on project …` of a plugin goal) is a failed `build` row as well, and its report says that these lines say that the build
-failed and not what failed: the plan and the base can fail in one task over different findings the parser did not file
-(ADR `core-build/017`, amended 2026-12-24). A located baseline error beside such lines still writes the `baseline_red`
-row. A warning
+whose error-severity baseline diagnostics all name nothing (`BuildToolLines.namesWhatFailed`: no file, no failing test,
+no unresolved artifact) is a failed `build` row as well, and its report says that these lines say that the build failed
+and not what failed: the plan and the base can fail in one task over different findings the parser did not file. A red
+that a baseline error does explain is still a failed `build` row where `ParsedBuild.everyFailureFiled` is `false`: the
+report says that the parser did not file a diagnostic for every failure the log states, so a new failure can stand
+unfiled beside the old one. Coverage debt is not asked for that member (ADRs `core-build/017` and `core-build/024`,
+amended 2026-12-24). A warning
 that is also on the base is no failure of the gate, so it does not withhold the row of a debt-only red; a warning the
 base does not show is plan-caused and gives a failed `build` row, and an error-severity test-count summary on the
 baseline withholds the row, because a failed test count contradicts the fact. That coverage is the

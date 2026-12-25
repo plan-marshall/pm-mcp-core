@@ -5,6 +5,9 @@
 
 Accepted.
 
+Amended in place on 2026-12-24 (PLAN-AR-31 deliverable 4): the job's key covers the build logic the job reads; the section _Amendment of 2026-12-24_
+says what changed.
+
 == Date
 
 2026-12-12.
@@ -52,7 +55,9 @@ store's lock.
 
 **The entry's digest and the job's key are two.** The `input_digest` of the derived fact is the crawl's descriptor tree
 hash: the cache key of the snapshot. The In-Process Crawl bullet of the specification defines a different key, the cache
-key of an enrolled discovery job, which covers every file the build tool's job reads (the Maven and Gradle discovery
+key of an enrolled discovery job, which covers the build files the job reads, the build logic it compiles included. The
+set and what it leaves out, as the resources of a build included by an expression, are listed in ADR
+`core-discovery/006` (the Maven and Gradle discovery
 templates are PLAN-AR-13, not this plan). A skip check of the fact reads the cheap tree hash and needs no crawl.
 
 **Reactor edge cases.** A reactor inside a tree the rule excludes still names the descriptors of its modules: a reactor
@@ -83,6 +88,12 @@ A descriptor the rule excludes is visible as a diagnostic instead of a phantom m
 reactor in the rule and its coordinate in `DiscoveredModuleFacts`. A consumer that needs a fact beyond the descriptor
 bytes reads it from the fact but may not treat it as certified by the entry's digest. The two hashes are the surface a
 drift report compares; a change to the descriptor of a module changes both, a change to its files changes neither.
+
+== Amendment of 2026-12-24
+
+The key was said to cover every file the job reads, and it left out the files of `buildSrc/`, of included builds and of
+`.mvn/`. The set is now the one ADR `core-discovery/006` lists. The module set rule and the crawl's own digest are
+unchanged: a changed convention plugin changes the job's key and no `input_digest` of the crawl.
 
 == Source
 

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ProjectEnrolment;
 
@@ -292,6 +293,136 @@ class DiscoveryJobKeyTest {
 
             assertEquals(key.descriptorDigest(), outside.descriptorDigest(),
                     "A README is no Gradle input");
+        }
+    }
+
+    @Nested
+    @DisplayName("the build logic a job reads")
+    class BuildLogic {
+
+        /** Contract: the path of a convention plugin of the included build the settings below name. */
+        private static final String INCLUDED_PLUGIN = "build-logic/src/main/kotlin/conventions.gradle.kts";
+
+        private static DiscoveryJobKey.Decision decision(ProjectEnrolment.BuildSystem buildSystem,
+                Map<String, byte[]> files, String changedPath) {
+            var template = DiscoveryTemplates.compiledDefault(buildSystem).orElseThrow();
+            var recorded = DiscoveryJobKey.of(buildSystem, files, template, digest(), digest());
+            return DiscoveryJobKey.of(buildSystem, with(files, changedPath, "// changed\n"), template,
+                    recorded.environmentDigest(), recorded.settingsDigest()).decision(recorded.key());
+        }
+
+        private static Map<String, byte[]> gradleFilesWith(String settings, String... paths) {
+            var files = new LinkedHashMap<>(gradleFiles());
+            files.put("settings.gradle", bytes(settings));
+            for (var path : paths) {
+                files.put(path, bytes("// as recorded\n"));
+            }
+            return files;
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"gradle/publishing.gradle", "app/checks.gradle.kts",
+                "buildSrc/src/main/kotlin/Conventions.kt", "buildSrc/src/main/resources/rules.xml",
+                "app/buildSrc/src/main/java/Conventions.java"})
+        @DisplayName("runs the Gradle job for a changed script plugin and a changed file below buildSrc")
+        void runsForScriptPluginsAndBuildSrc(String path) {
+            var files = gradleFilesWith("include 'app'\n", path);
+
+            assertEquals(DiscoveryJobKey.Decision.RUN, decision(GRADLE, files, path),
+                    "changed build logic runs the job again");
+        }
+
+        // Contract: the forms in which a settings file names an included build literally.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "includeBuild 'build-logic'\n",
+                "includeBuild(\"build-logic\")\n",
+                "pluginManagement { includeBuild(\"./build-logic\") }\n",
+                "includeBuild('build-logic') { name = 'logic' }\n"})
+        @DisplayName("runs the Gradle job for a changed file of an included build a settings file names")
+        void runsForANamedIncludedBuild(String settings) {
+            var files = gradleFilesWith(settings, INCLUDED_PLUGIN, "build-logic/rules.xml", "other/rules.xml",
+                    "other/Tool.java");
+
+            assertAll("the files of the included build",
+                    () -> assertEquals(DiscoveryJobKey.Decision.RUN, decision(GRADLE, files, INCLUDED_PLUGIN),
+                            "a changed convention plugin runs the job"),
+                    () -> assertEquals(DiscoveryJobKey.Decision.RUN, decision(GRADLE, files, "build-logic/rules.xml"),
+                            "every file of the build is selected"),
+                    () -> assertEquals(DiscoveryJobKey.Decision.REUSE, decision(GRADLE, files, "other/rules.xml"),
+                            "a file outside the build is not selected"),
+                    () -> assertEquals(DiscoveryJobKey.Decision.REUSE, decision(GRADLE, files, "other/Tool.java"),
+                            "a source outside the build is not selected"));
+        }
+
+        // Contract: arguments of includeBuild that no reader of the text can resolve.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "includeBuild(logicDirectory)\n",
+                "includeBuild(\"build-\" + \"logic\")\n",
+                "includeBuild(\"$logic\")\n",
+                "includeBuild 'build-logic'\nincludeBuild file('more')\n"})
+        @DisplayName("runs the Gradle job for every changed build source where includeBuild has an expression")
+        void runsForEveryBuildSourceOfAnExpression(String settings) {
+            var sources = List.of("logic/a.gradle", "logic/b.gradle.kts", "logic/C.kt", "logic/D.java",
+                    "logic/E.groovy", "logic/f.kts");
+            var files = gradleFilesWith(settings, sources.toArray(String[]::new));
+
+            assertAll("the sources an expression can name", sources.stream()
+                    .map(source -> () -> assertEquals(DiscoveryJobKey.Decision.RUN, decision(GRADLE, files, source),
+                            "a changed build source runs the job")));
+        }
+
+        @Test
+        @DisplayName("leaves the Gradle job alone for a README.md outside the build logic")
+        void readmeOutsideTheBuildLogicIsNoInput() {
+            var files = gradleFilesWith("includeBuild(logicDirectory)\nincludeBuild 'build-logic'\n", INCLUDED_PLUGIN);
+
+            assertEquals(DiscoveryJobKey.Decision.REUSE, decision(GRADLE, files, "README.md"),
+                    "a README.md outside these trees is no input");
+        }
+
+        // Contract: the Groovy command form of a catalog import, with a literal and with expressions.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "versionCatalogs { libs { from files(\"catalog/deps.toml\") } }\n",
+                "versionCatalogs { libs { from files('catalog/' + name) } }\n",
+                "versionCatalogs { libs { from files(\"$catalogs/deps.toml\") } }\n",
+                "versionCatalogs { libs { from layout.rootDirectory.files('catalog/deps.toml') } }\n"})
+        @DisplayName("runs the Gradle job for a changed catalog the Groovy form without parentheses imports")
+        void runsForACatalogOfTheCommandForm(String settings) {
+            var files = gradleFilesWith(settings);
+
+            assertEquals(DiscoveryJobKey.Decision.RUN, decision(GRADLE, files, "catalog/deps.toml"),
+                    "a changed catalog runs the job again");
+        }
+
+        @Test
+        @DisplayName("selects the named catalog alone where the command form names it literally")
+        void commandFormWithALiteralSelectsNoOtherCatalog() {
+            var files = gradleFilesWith("versionCatalogs { libs { from files('catalog/deps.toml') } }\n", "other.toml");
+
+            assertEquals(DiscoveryJobKey.Decision.REUSE, decision(GRADLE, files, "other.toml"),
+                    "a catalog no settings file names is no input");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".mvn/extensions.xml", ".mvn/settings.xml", "child/.mvn/develocity.xml"})
+        @DisplayName("runs the Maven job for every changed file directly in a .mvn directory")
+        void runsForEveryFileOfTheMavenDirectory(String path) {
+            var files = with(mavenFiles(), path, "as recorded");
+
+            assertEquals(DiscoveryJobKey.Decision.RUN, decision(MAVEN, files, path),
+                    "a changed Maven configuration runs the job");
+        }
+
+        @Test
+        @DisplayName("leaves the Maven job alone for a file further below a .mvn directory")
+        void fileBelowASubdirectoryOfTheMavenDirectoryIsNoInput() {
+            var path = ".mvn/wrapper/maven-wrapper.properties";
+
+            assertEquals(DiscoveryJobKey.Decision.REUSE, decision(MAVEN, with(mavenFiles(), path, "as recorded"), path),
+                    "a file of the wrapper is no descriptor");
         }
     }
 

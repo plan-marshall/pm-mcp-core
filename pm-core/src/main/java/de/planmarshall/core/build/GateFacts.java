@@ -66,6 +66,9 @@ SideState sideState,
 UncoveredChanges uncoveredChanges,
 int diagnosticPathsOutsideRoot) {
 
+    /** The reason of a dimension that could have run at the scope of the invocation and was not attempted. */
+    private static final String NOT_ATTEMPTED = "not attempted, although it could have run at this scope";
+
     /**
      * Validates the facts and freezes their collections.
      *
@@ -109,9 +112,14 @@ int diagnosticPathsOutsideRoot) {
 
     /**
      * Derives the facts from what a run recorded, with the run-time skips and the side state empty.
+     * <p>
+     * A dimension the gate performs, that could have run at this scope and that the run did not attempt is added to the
+     * degraded ones with that reason, so the verdict of a run that left it out is never {@link GateCoverage#COMPLETE}.
+     * Where the caller did not say what the gate performs or what could have run, no such dimension is known and the
+     * verdict rests on the recorded dimensions alone.
      *
      * @param checkedDimensions the dimensions checked over their full scope, in recorded order
-     * @param degraded          the dimensions not fully checked, with their reasons
+     * @param degraded          the recorded dimensions not fully checked, with their reasons
      * @param emptyScope        the dimensions attempted over an empty scope
      * @param couldRun          the dimension stems this invocation could have run, or {@code null} when it did not say
      * @param gateDimensions    the dimension stems the gate performs at any scope, or {@code null} when it did not say
@@ -119,11 +127,13 @@ int diagnosticPathsOutsideRoot) {
      */
     public static GateFacts derive(List<String> checkedDimensions, List<DegradedDimension> degraded,
             List<String> emptyScope, @Nullable Set<String> couldRun, @Nullable Set<String> gateDimensions) {
-        var coverage = GateCoverage.derive(!checkedDimensions.isEmpty(), !degraded.isEmpty());
         var attempted = attempted(checkedDimensions, degraded, emptyScope);
+        var allDegraded = new ArrayList<>(degraded);
+        allDegraded.addAll(notAttempted(gateDimensions, couldRun, attempted));
+        var coverage = GateCoverage.derive(!checkedDimensions.isEmpty(), !allDegraded.isEmpty());
         return GateFacts.builder()
                 .gateCoverage(coverage)
-                .degraded(degraded)
+                .degraded(allDegraded)
                 .emptyScope(emptyScope)
                 .structuralLimits(StructuralLimits.forDimensions(checkedDimensions))
                 .uncovered(Uncovered.split(gateDimensions, couldRun, attempted))
@@ -197,6 +207,16 @@ int diagnosticPathsOutsideRoot) {
                 new ParityDimension("ruff-mypy-targets", ParityDimension.Relation.EQUAL));
     }
 
+    /** The dimensions the gate performs that could have run and were not attempted, sorted, each with that reason. */
+    private static List<DegradedDimension> notAttempted(@Nullable Set<String> gateDimensions,
+            @Nullable Set<String> couldRun, Set<String> attempted) {
+        if (gateDimensions == null || couldRun == null) {
+            return List.of();
+        }
+        return gateDimensions.stream().filter(couldRun::contains).filter(dimension -> !attempted.contains(dimension))
+                .sorted().map(dimension -> new DegradedDimension(dimension, NOT_ATTEMPTED)).toList();
+    }
+
     private static Set<String> attempted(List<String> checked, List<DegradedDimension> degraded,
             List<String> emptyScope) {
         var attempted = new LinkedHashSet<String>();
@@ -236,7 +256,10 @@ int diagnosticPathsOutsideRoot) {
      * their remedies differ: {@code not_at_this_scope} is performed by the gate but not at this invocation's scope (a
      * wider run reaches it), {@code not_by_this_gate} is performed by no invocation of this gate (only another command
      * or CI reaches it), and {@code undeclared} is the honest unknown of a caller that did not state its scope. A
-     * degraded dimension is excluded from both derived sets, because the PARTIAL verdict already reports it.
+     * degraded dimension is excluded from both derived sets, because the PARTIAL verdict already reports it. A dimension
+     * the gate performs, that could have run at this scope and was not attempted is in none of the three either:
+     * {@link GateFacts#derive} names it in {@link GateFacts#degraded()} with that reason, because nothing about the scope
+     * explains why it did not run.
      *
      * @param notAtThisScope the dimensions the gate performs, but not at this scope
      * @param notByThisGate  the dimensions no invocation of this gate performs at any scope
