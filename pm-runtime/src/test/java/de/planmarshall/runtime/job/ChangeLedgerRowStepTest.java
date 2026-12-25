@@ -70,6 +70,7 @@ import de.planmarshall.core.build.GradleOutputParser;
 import de.planmarshall.core.build.JestOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
+import de.planmarshall.core.build.PyprojectOutputParser;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.TestScopeDivergence;
@@ -2476,6 +2477,68 @@ class ChangeLedgerRowStepTest {
 
         assertTrue(parsed.everyFailureFiled(), tool + " files every failure of the log");
         assertFailedRowWithoutProof(outcome, "population UNKNOWN");
+    }
+
+    /** Contract: a failing test, its place and the summary as pytest prints them. */
+    private static final String PYTEST_RED = """
+            FAILED src/test_main.py::test_foo - assert False
+            ============ 1 failed, 5 passed in 2.10s ============
+            """;
+
+    /** Contract: the errors and the count line as mypy prints them. */
+    private static final String MYPY_RED = """
+            src/main.py:10: error: Incompatible types in assignment
+            src/utils.py:25: error: Missing return statement
+            Found 2 errors in 2 files (checked 5 source files)
+            """;
+
+    private ChangeLedgerRowStep.GateInput.GateInputBuilder pythonInputBuilder(ParsedBuild parsed) {
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.pytest("lib", "src/test_main.py")))
+                .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")));
+    }
+
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {PYTEST_RED, MYPY_RED + PYTEST_RED})
+    @DisplayName("the same red of pytest, alone and beside mypy, gets a baseline_red row")
+    void samePythonRedIsBaselineRed(String log) {
+        var baseRun = PyprojectOutputParser.parse(log);
+        var plan = PyprojectOutputParser.parse(log);
+        var input = pythonInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    @Test
+    @DisplayName("a new failing test beside an old one gets no baseline_red row in a Python project")
+    void newFailingPytestTestIsNoBaselineRed() {
+        var baseRun = PyprojectOutputParser.parse(PYTEST_RED);
+        var plan = PyprojectOutputParser.parse("FAILED src/test_main.py::test_new - assert 1 == 2\n"
+                + PYTEST_RED.replace("1 failed", "2 failed"));
+        var input = pythonInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: 1");
+    }
+
+    // Contract: what ruff, mypy, pytest and pytest-cov print for a failure that is not filed.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "Found 1 error.",
+            "Found 1 error in 1 file (checked 5 source files)",
+            "INTERNALERROR> Traceback (most recent call last):",
+            "FAIL Required test coverage of 80% not reached. Total coverage: 75.00%"})
+    @DisplayName("an old pytest failure beside one the parser does not file gets no baseline_red row")
+    void unfiledFailureBesideAnOldPytestFailureIsNoBaselineRed(String unfiled) {
+        var baseRun = PyprojectOutputParser.parse(PYTEST_RED);
+        var plan = PyprojectOutputParser.parse(PYTEST_RED + unfiled + "\n");
+        var input = pythonInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
     }
 
     /** Contract: the module of the footprint, as the selection and the row name it. */

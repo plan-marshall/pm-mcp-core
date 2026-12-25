@@ -107,7 +107,7 @@ public final class BuildLogParsers {
                 parser("maven", (_, output, cut) -> Optional.of(result(MavenOutputParser.parse(output, cut)))),
                 parser("gradle", (_, output, _) -> Optional.of(result(GradleOutputParser.parse(output)))),
                 parser("npm", BuildLogParsers::npm),
-                parser("pyproject", (_, output, _) -> Optional.of(result(PyprojectOutputParser.parse(output))))));
+                parser("pyproject", (_, output, cut) -> Optional.of(result(PyprojectOutputParser.parse(output, cut))))));
     }
 
     private static Parser parser(String id, Parse parse) {
