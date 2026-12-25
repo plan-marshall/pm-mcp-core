@@ -64,7 +64,8 @@ machine-scope task's record up in the artifact set alone and reads the levels fr
 `project_defaults.qualification` with the compiled defaults `80` and `5` per key, refusing an unreadable document; and
 `Topic.KIT_ITEM` with `RoleTopics` gives a `zero_tool` role whose items name the prompt `kit-item` that topic beside
 `own` (the qualification record schema and codec carry it in format version 1); the corpus validator refuses an item of
-that topic of any other role (`kit_item_role`). The `kit-intake.screen` route of
+that topic whose role is not a shipped `zero_tool` role (`RoleCatalog.SHIPPED_ZERO_TOOL_ROLES`), a `zero_tool` role a
+project defines among them (`kit_item_role`). The `kit-intake.screen` route of
 `role_unqualified` to `suspicious`, the role artifact `roles/kit-labeller.json`, the server-fixed prompt `kit-item`,
 the default units and the call states of item 18 remain content of `plan-marshall-mcp`, owed
 outside (R24, `doc/plans/owed-outside.adoc`). The corpus items naming the prompt are in `pm-corpus` (`corpus/kit-item/`,
