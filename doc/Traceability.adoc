@@ -5338,7 +5338,7 @@ Implementation (a baseline diagnostic explains a red only where it names what fa
 and only where `ParsedBuild.everyFailureFiled` says that the parser filed a
 diagnostic for every failure the log states; the Maven parser sets the member unless the log was cut or the
 deduplication dropped an error with other words, the Gradle parser
-by counting the evidence of each failed task in `GradleFailureEvidence` (the other parsers: PLAN-AR-32 below); the step
+by counting the evidence of each failed task in `GradleFailureEvidence` (the other parsers: the next entry); the step
 asks `TestScopeDivergence.detectExclusion` with the selection of the invocation before it writes a row of a gate that
 claims tests, and `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
 whose dependency tree or report was not read completely is `reported: false` with its diagnostics, so its edges are
@@ -5402,7 +5402,7 @@ link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-on
 link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035],
 link:plans/owed-outside.adoc[Owed Outside]
 
-Implementation (PLAN-AR-32: the parsers of ESLint, Jest, pytest, mypy and ruff set
+Implementation (the parsers of ESLint, Jest, pytest, mypy and ruff set
 `ParsedBuild.everyFailureFiled` where the number of failures the tool states is the number they filed, the TypeScript
 parser where it filed every error line and each printed count agrees; a cut log, a
 failure no count includes, in one of the forms the guide lists, and the marker of a second tool of the npm family (`NpmTool`) leave it `false`, and TAP and
@@ -5444,8 +5444,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStep
 Documentation: link:../pm-core/doc/developer/core-build.adoc#_baseline_proof_sources_and_the_baseline_worktree_lifecycle[Build Output Parsers Developer Guide § Baseline Proof Sources and the Baseline Worktree Lifecycle],
 link:../pm-core/doc/developer/core-discovery.adoc#_the_discovery_jobs[Core Discovery Developer Guide § The Discovery Jobs],
 link:specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime Specification § Parsers and Gates (item 4, _Verdict_)],
-link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017 (amended 2026-12-25)],
-link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006 (amended 2026-12-25)]
+link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
+link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006]
 
 [#PM-SVC-1]
 === PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record
