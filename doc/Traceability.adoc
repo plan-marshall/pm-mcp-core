@@ -1880,8 +1880,8 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-14[PM-WF-14]
 Implementation (the `PLAN-CL-87` share: the task derivation over the outline, the `VerificationDerivation` port, and
 the pure method-axis order and description submission with the cost sizing, the second derivation over the
 declared paths plus `target_files` and the envelope packing; the derivation carries the unverified paths and refuses
-a deliverable none of whose paths derives a command and a task without a required criterion. Not implemented yet: the
-composition of the event `plan`, because the composer takes no task list):
+a deliverable none of whose paths derives a command and a task without a required criterion. The composer takes the ids
+of the described tasks in `PlanFacts.tasks`; the call that composes the event `plan` from them is the caller's):
 link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/VerificationDerivation.java[VerificationDerivation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission],

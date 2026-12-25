@@ -575,7 +575,8 @@ implements it. The capture in `pm-workflow` `finalize` consumes the port
 `core.spi.PlanWorktrees` is the port for the git worktrees of a plan, declared by its consumer, the execute phase of
 `pm-workflow` (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_worktree_port[Execute Phase Developer
 Guide § The Worktree Port]). `find(planId)` reads the plan's worktree at `.marshall/local/worktrees/<plan_id>/` with
-the branch it has checked out, `branchExists(branch)` says whether the branch exists, `create(planId, branch, base)`
+the branch it has checked out; a worktree git lists as prunable, because its directory is gone, is answered as empty,
+and `restore` clears that entry before it adds the worktree again. `branchExists(branch)` says whether the branch exists, `create(planId, branch, base)`
 makes the branch off its base with the worktree, and `restore(planId, branch)` makes the worktree again on the
 existing branch. `detachedAt(name, revision)` puts a job-private detached worktree at a commit and answers its path;
 `removeDetached(name)` removes it, never by force. Every operation answers an `Outcome`: `Done` with its value or

@@ -34,7 +34,8 @@ import de.planmarshall.core.store.OutlineRecord;
  * {@value #MAX_AFFECTED_FILES}, and the plan's derived {@code change_type} ({@link ChangeTypeDerivation}) is
  * {@code bug_fix}, {@code tech_debt} or {@code verification}. An affected file written as a glob or as a directory
  * names an unknown number of files: it counts as {@value #UNEXPANDED_FORM_FILES}, more than the limit, unless the
- * caller hands in its expansion, whose paths are then counted. A deliverable that names no affected file is no
+ * caller hands in its expansion, whose paths are then counted. A directory written without a trailing slash looks like
+ * one file; it is recognised by the expansion the caller hands in for it, with or without the slash. A deliverable that names no affected file is no
  * surgical change and does not bypass. A bypass is recorded as the
  * {@value #AUDIT_EVENT} record of {@code audit.jsonl}, through the {@link AuditSink} port the caller holds. The
  * predicate reads no store: the outline and the derived type arrive as values.
@@ -126,7 +127,9 @@ public class QgateBypass {
      * @param outline        the accepted outline record
      * @param planChangeType the plan's derived change type
      * @param expansions     per glob or directory form of the outline's affected files the paths it expands to; a
-     *                       form without an entry counts as {@value #UNEXPANDED_FORM_FILES}
+     *                       form without an entry counts as {@value #UNEXPANDED_FORM_FILES}. A path without a
+     *                       glob character and without a trailing slash that has a non-empty entry, under itself or
+     *                       with a trailing slash, is a directory and counts by it; without one it is one file
      * @return the decision
      * @throws NullPointerException if an argument, an expansion or a path is {@code null}
      */
@@ -140,13 +143,12 @@ public class QgateBypass {
         for (var deliverable : outline.deliverables()) {
             for (var file : deliverable.affectedFiles()) {
                 var path = file.path();
-                Collection<String> expansion = expansions.get(path);
-                if (!isForm(path)) {
-                    paths.add(path);
-                } else if (expansion == null) {
-                    unexpanded.add(path);
+                var form = isForm(path);
+                var expansion = expansion(expansions, path, form);
+                if (expansion.isPresent()) {
+                    expansion.get().forEach(expanded -> paths.add(Objects.requireNonNull(expanded, "path")));
                 } else {
-                    expansion.forEach(expanded -> paths.add(Objects.requireNonNull(expanded, "path")));
+                    (form ? unexpanded : paths).add(path);
                 }
             }
         }
@@ -155,6 +157,20 @@ public class QgateBypass {
         var bypassed = deliverables == 1 && affected >= 1 && affected <= MAX_AFFECTED_FILES
                 && BYPASSING_TYPES.contains(planChangeType);
         return new Decision(bypassed, deliverables, affected, planChangeType);
+    }
+
+    /**
+     * The handed-in expansion of a form, also an empty one; for a path that is no form the non-empty expansion that
+     * shows it to be a directory, keyed as the path is written or with the trailing slash it lacks.
+     */
+    private static Optional<Collection<String>> expansion(Map<String, ? extends Collection<String>> expansions,
+            String path, boolean form) {
+        Optional<Collection<String>> written = Optional.ofNullable(expansions.get(path));
+        if (form) {
+            return written;
+        }
+        Optional<Collection<String>> slashed = Optional.ofNullable(expansions.get(path + "/"));
+        return written.filter(paths -> !paths.isEmpty()).or(() -> slashed.filter(paths -> !paths.isEmpty()));
     }
 
     /** A glob metacharacter or a trailing slash: the path names a set of files, not one file. */
