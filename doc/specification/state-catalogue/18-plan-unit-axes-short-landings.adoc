@@ -153,7 +153,7 @@ A landing fails with one of the six causes of the hold `landing_failed`: `ejecte
 |`call`
 |`git-land-<kind>.prepare` (`commit`).
 |`call git.commit_and_push (message_mode=step_or_fallback, push_mode=always)`, staging only the change: for `landing.pull-request` pushed to its own branch (`push_target: branch`), for `landing.main` onto the base branch (`push_target: base`).
-|`done` -> `git-land-<kind>.await-merge` (`landing.pull-request`) or `git-land-<kind>.landed` (`landing.main`); `stepped_out` -> `git-land-<kind>.failed`.
+|`done` -> `git-land-<kind>.await-merge` (`landing.pull-request`) or `git-land-<kind>.landed` (`landing.main`); a refused push -> `git-land-<kind>.failed` with the cause `refused_push`, which holds; a failed commit is a refusal of the act with its cause and no hold.
 |link:../workflow-dsl/06-reusable-sub-workflows.adoc#_call_site_reuse_matrix_across_workflows[Workflow DSL Specification, Call-Site Reuse Matrix]
 
 |[[state-git-land.await-merge]]`git-land-<kind>.await-merge`
@@ -167,7 +167,7 @@ A landing fails with one of the six causes of the hold `landing_failed`: `ejecte
 |[[state-git-land.failed]]`git-land-<kind>.failed`
 |`workspace`
 |`operator_wait`
-|`git-land-<kind>.commit` (`stepped_out`), `git-land-<kind>.await-merge` (`failed`).
+|`git-land-<kind>.commit` (a refused push), `git-land-<kind>.await-merge` (`failed`).
 |Shown as the hold `landing_failed` with its cause. `retry`; for `git.land-removal` also `give_up` (the files stay tracked in git; the source keeps its copy); for `git.land-setup` also `give_up` (the changes stay uncommitted in the primary checkout).
 |`retry` -> `git-land-<kind>.prepare`; `give_up` -> `git-land-<kind>.given-up`.
 |xref:01-conventions-generic-conditions.adoc#holds[Holds and Their Acts]

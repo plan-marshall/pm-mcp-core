@@ -1558,7 +1558,7 @@ Source:: design review.
 
 Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#migration-trigger-evaluation[Phase Workflows § Migration Trigger Evaluation]
 Hazard:: A trigger evaluated over a handful of jobs or plans reads `clear` by chance, and a stage exits on noise.
-Guard:: Evaluator test per trigger of `MigrationTriggerMinimums`: a population one below the minimum evaluates
+Guard:: Evaluator test per trigger with a minimum population: a population one below the minimum evaluates
 `indeterminate` even when the rule does not hold; a job with `child_wall_ms: null` and a plan whose priced figure is a
 floor or `not_derivable` do not count toward the population. Matched control: a population at the minimum evaluates
 `clear` or `breached` by the rule.

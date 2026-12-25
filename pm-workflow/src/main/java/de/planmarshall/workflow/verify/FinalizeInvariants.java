@@ -51,7 +51,8 @@ import de.planmarshall.workflow.verify.CompiledInvariants.Context;
  * {@code finalize.merge-gate} where it does so in the default unit. The expanded call graph of the unit must hold the
  * {@code phase-6-finalize} phase: a plan or recipe replacement that omits it is refused.</li>
  * <li>{@link InvariantId#INV_FIN_5}: {@code finalize.merge-gate} is a state of the unit and lies on every path into a
- * state that routes the outcome {@code merged} (other than {@code finalize.archive-plan}).</li>
+ * state that routes the outcome {@code merged} or {@code pr_merged}, the merge the engine runs and the one it observes.
+ * Exempt are {@code finalize.archive-plan} and the gate itself, whose entry observes the pull request.</li>
  * <li>{@link InvariantId#INV_FIN_6}: every transition on {@code merged} or {@code pr_merged} (other than that of
  * {@code finalize.archive-plan}) completes {@code default:branch-cleanup} as {@code done}; every {@code call} state of
  * Phases 5 and 6 routes {@code stepped_out} to {@code finalize.hand-back}, the only fallback after Phase 4; the unit
@@ -261,11 +262,15 @@ final class FinalizeInvariants {
         }
         var gate = context.state(MERGE_GATE);
         for (var state : context.states()) {
-            var merges = !ARCHIVE_PLAN.equals(state.id()) && !MERGE_GATE.equals(state.id())
-                    && !Context.transitionsOn(state, MERGED).isEmpty();
-            if (merges && (gate.isEmpty() || !context.dominates(MERGE_GATE, state))) {
-                context.reportState(id, state, "a path reaches the merge in '%s' without passing '%s'"
-                        .formatted(state.id(), MERGE_GATE));
+            var exempt = ARCHIVE_PLAN.equals(state.id()) || MERGE_GATE.equals(state.id());
+            if (!exempt && (gate.isEmpty() || !context.dominates(MERGE_GATE, state))) {
+                if (!Context.transitionsOn(state, MERGED).isEmpty()) {
+                    context.reportState(id, state, "a path reaches the merge in '%s' without passing '%s'"
+                            .formatted(state.id(), MERGE_GATE));
+                }
+                Context.transitionsOn(state, PR_MERGED).forEach(transition -> context.reportTransition(id, state,
+                        transition, "a path reaches the observed merge in '%s' without passing '%s'"
+                                .formatted(state.id(), MERGE_GATE)));
             }
         }
     }
