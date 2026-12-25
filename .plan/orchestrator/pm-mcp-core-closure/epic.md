@@ -34,6 +34,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-25 — **Operator: the four row statuses nobody writes are dropped** (handle-open question 2 of 5, option 1 of 4, recommended at 72 %): `parked`, `superseded`, `split` and `resolved`; no act to set a single plan aside is built. PLAN-CL-108 D8 does it and has reached its limit of eight deliverables; the next leftover opens a new shared plan.
 - 2026-12-25 — **Operator: unenforced egress is accepted through the consent store** (handle-open question 1 of 5, option 1 of 4, recommended at 70 %). A consent kind of the machine, asked where the first worker would be refused, remembered, and withdrawn in the machine settings of both clients. PLAN-CL-108 D7 builds the engine's part. Owed outside: the consent state in plan-marshall-mcp, the settings in pm-mcp-clients, and the pull request that closes the open question `unenforced-egress-acceptance` in plan-marshall-documentation.
 - 2026-12-25 — **Handle-open, threshold 70 (knob): twelve points decided by the orchestrator**, each re-read at the code or the document that day. Five go to the operator (## Watches, "Operator decisions owed").
   - **To PLAN-CL-108, which holds six deliverables now and follows PLAN-CL-106:**
@@ -178,7 +179,7 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: open_item — closes when PLAN-CL-107 lands]
 - **Carried by PLAN-CL-80:** the token budget, the idle end and the lost turn of a chat's worker (D8) of PLAN-CL-79 (`landings/PLAN-CL-79.md`); its writing tools and the fourth disabled reason landed with PLAN-CL-76, the lock order of a failed start with PLAN-CL-102. The chat's worker must not be wired in plan-marshall-mcp before PLAN-CL-80 has landed. Also the stored reply's secrets (D5, D6) of PLAN-CL-78 (history.md:928-929); the reason, the held task and the epic's record (D7) of PLAN-CL-77 (`landings/PLAN-CL-77.md`). (history.md:1528-1529)
   [keep: open_item — closes when PLAN-CL-80 lands]
-- **Carried by PLAN-CL-108** (the shared leftover plan since 2026-12-25): the chat offered on a harness without resource tools (D1), the tests of the transcript's place that cannot fail (D2), the record of a decision's chat that moved with its start (D3), all of PLAN-CL-76 (`landings/PLAN-CL-76.md`); the refused row start (D4), the link in a write path (D5) and the registers (D6), decided 2026-12-25; the acceptance of unenforced egress (D7), the operator's answer of that day. In plan-marshall-mcp the routing's read-only contract gets one more question with D1.
+- **Carried by PLAN-CL-108** (the shared leftover plan since 2026-12-25): the chat offered on a harness without resource tools (D1), the tests of the transcript's place that cannot fail (D2), the record of a decision's chat that moved with its start (D3), all of PLAN-CL-76 (`landings/PLAN-CL-76.md`); the refused row start (D4), the link in a write path (D5) and the registers (D6), decided 2026-12-25; the acceptance of unenforced egress (D7) and the four row statuses nobody writes (D8), the operator's answers of that day. In plan-marshall-mcp the routing's read-only contract gets one more question with D1.
   [keep: open_item — closes when PLAN-CL-108 lands]
 - **Carried by PLAN-CL-88 and -85:** the commit decision that demands a deliverable (PLAN-CL-88 D4) of PLAN-CL-83 (`landings/PLAN-CL-83.md` M3); the ten majors of PLAN-CL-41 (history.md:968-969) (PLAN-CL-85 D7, D8; PLAN-CL-88 D5, D6), with the evidence binding of PLAN-CL-58 (history.md:922-923); the uncalled calibration of PLAN-CL-38 (history.md:970-971) (PLAN-CL-88 D6); the closed envelope's sizes of PLAN-CL-81 (history.md:898-899) (PLAN-CL-85 D3, D4); the schema test and the keys over raw text of PLAN-CL-96 (history.md:942-943) (PLAN-CL-88 D7); the writer of the gap records of PLAN-CL-43 (PLAN-CL-88 D8).
   [keep: open_item — closes when both plans land]
@@ -186,8 +187,8 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: owed_outside — plan-marshall-mcp and pm-mcp-clients, `owed-outside.adoc`]
 - **Owed to the operator and the launcher** (registered): the run of a real `whisper-cli` with its models, and the option of `pm-exec` that refuses the listed secret files; until then a worker can read them (PLAN-CL-102, `landings/PLAN-CL-102.md`).
   [keep: owed_outside — the operator and pm-mcp-clients, `owed-outside.adoc`]
-- **Watch items without an owner** since PLAN-CL-12 closed the package `epic-auto`: `PM-WATCH-STORE-53` is open (operator question 2 below): `parked`, `superseded`, `split` and `resolved` have no writer; `retired` has one now (`DecompositionCommit.java:338`) and `transferred` has a specified one. `PM-WATCH-DISP-39`, `PM-WATCH-DISP-54` and `PM-WATCH-STORE-55` are decided (## Decisions, 2026-12-25) and carried by PLAN-CL-108.
-  [keep: open_item — closes with the answer to question 2]
+- **Watch items without an owner** since PLAN-CL-12 closed the package `epic-auto`: `PM-WATCH-STORE-53` is decided (operator, 2026-12-25, ## Decisions) and carried by PLAN-CL-108 D8: `parked`, `superseded`, `split` and `resolved` have no writer; `retired` has one now (`DecompositionCommit.java:338`) and `transferred` has a specified one. `PM-WATCH-DISP-39`, `PM-WATCH-DISP-54` and `PM-WATCH-STORE-55` are decided (## Decisions, 2026-12-25) and carried by PLAN-CL-108.
+  [keep: open_item — closes when PLAN-CL-108 lands]
 - **Minors without a carrier** (PLAN-CL-57, -62, -63, -64, -84, -89, -98 and the providers leads, history.md:940-941) are dispositioned in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — dispositioned 2026-12-23
 
@@ -199,7 +200,7 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: open_item — until the operator reopens it]
 - **Operator decisions owed** (handle-open of 2026-12-25, put one per turn): (history.md:1000-1001)
   1. Answered 2026-12-25: the act that accepts unenforced egress is a consent of the machine.
-  2. The four row statuses nobody writes (`PM-WATCH-STORE-53`).
+  2. Answered 2026-12-25: the four row statuses nobody writes are dropped.
   3. The verb of a pairing code (P-1 of the clients).
   4. Sending the clients the answer on `call_id`, with the news that PLAN-CL-76 has landed.
   5. Whether the deferral of the `DecoyPlacement` manifest and the two decoys ends before the epic closes.
