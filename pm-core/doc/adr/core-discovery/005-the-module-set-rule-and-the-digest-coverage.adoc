@@ -55,8 +55,9 @@ store's lock.
 
 **The entry's digest and the job's key are two.** The `input_digest` of the derived fact is the crawl's descriptor tree
 hash: the cache key of the snapshot. The In-Process Crawl bullet of the specification defines a different key, the cache
-key of an enrolled discovery job, which covers every file the build tool's job reads, the build logic it compiles included (the set is listed in ADR
-`core-discovery/006`; the Maven and Gradle discovery
+key of an enrolled discovery job, which covers the build files the job reads, the build logic it compiles included. The
+set and what it leaves out, as the resources of a build included by an expression, are listed in ADR
+`core-discovery/006` (the Maven and Gradle discovery
 templates are PLAN-AR-13, not this plan). A skip check of the fact reads the cheap tree hash and needs no crawl.
 
 **Reactor edge cases.** A reactor inside a tree the rule excludes still names the descriptors of its modules: a reactor
