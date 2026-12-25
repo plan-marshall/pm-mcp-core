@@ -382,58 +382,71 @@ boolean outlineGatePassed,
     }
 
     /**
-     * The infeasible plan tasks a re-planning has answered (PM-WF-17): every task id in the evidence key of a trigger
-     * {@code infeasible} whose re-planning did something about the task. That is a re-planning with a revision
-     * ({@code reintegrate_in_plan}, {@code split_change}, {@code defer_to_follow_up_plan}) that ended {@code done} or
-     * {@code reentered}, whose guards took the revision only because it replaces every named task or amends, defers
-     * or removes its deliverable, and a re-entry at the outline that ended {@code reauthor}, whose tasks the plan
-     * phase writes anew before Phase 5 reads this set again. Such a task keeps its status and its evidence and holds
-     * the plan no longer: it raises no trigger again and does not keep the plan from completing. A wait for a
+     * What the re-plannings of this plan did about its infeasible plan tasks (PM-WF-17): the task ids in the evidence
+     * keys of the triggers {@code infeasible} whose re-planning took a revision ({@code reintegrate_in_plan},
+     * {@code split_change}, {@code defer_to_follow_up_plan}). One that ended {@code done} or {@code reentered} did
+     * something about every named task, or its guards had refused it. One that went back to the outline
+     * ({@code reauthor}) leaves the answer to the task derivation, which owes each named task a successor. A wait for a
      * prerequisite answers nothing, whatever its exit, and neither does a re-planning that was handed back, stepped
      * out of or is still open.
      *
-     * @return the ids of the answered infeasible plan tasks
+     * @return the answers of the records; {@link InfeasibleAnswers#settled} reads with the plan tasks and the outline
+     *         which infeasible tasks are settled
      */
-    public Set<String> answeredInfeasibleTasks() {
-        var answered = new TreeSet<String>();
+    public InfeasibleAnswers infeasibleAnswers() {
+        var revised = new TreeSet<String>();
+        var reauthored = new TreeSet<String>();
         for (var replan : replans) {
             var trigger = replan.judgedTrigger();
-            if (trigger.isPresent() && trigger.get().kind() == ReplanTrigger.Kind.INFEASIBLE && answers(replan)) {
-                answered.addAll(List.of(trigger.get().evidenceKey().split(",")));
+            if (trigger.isPresent() && trigger.get().kind() == ReplanTrigger.Kind.INFEASIBLE && revises(replan)) {
+                var named = List.of(trigger.get().evidenceKey().split(","));
+                if (reauthored(replan)) {
+                    reauthored.addAll(named);
+                } else if (wentOn(replan)) {
+                    revised.addAll(named);
+                }
             }
         }
-        return Set.copyOf(answered);
+        return new InfeasibleAnswers(revised, reauthored);
     }
 
-    /** Whether the re-planning took a revision and ended with the plan going on, or went back to the outline. */
-    private static boolean answers(ReplanRecord replan) {
-        var revises = replan.action() == ReplanRecord.Action.REINTEGRATE_IN_PLAN
+    private static boolean revises(ReplanRecord replan) {
+        return replan.action() == ReplanRecord.Action.REINTEGRATE_IN_PLAN
                 || replan.action() == ReplanRecord.Action.SPLIT_CHANGE
                 || replan.action() == ReplanRecord.Action.DEFER_TO_FOLLOW_UP_PLAN;
-        return revises && replan.exit().filter(exit -> exit == ReplanRecord.Outcome.DONE
-                || exit == ReplanRecord.Outcome.REENTERED || exit == ReplanRecord.Outcome.REAUTHOR).isPresent();
+    }
+
+    /** Whether the re-planning ended with the plan going on in its phase. */
+    private static boolean wentOn(ReplanRecord replan) {
+        return replan.exit().filter(exit -> exit == ReplanRecord.Outcome.DONE
+                || exit == ReplanRecord.Outcome.REENTERED).isPresent();
+    }
+
+    private static boolean reauthored(ReplanRecord replan) {
+        return replan.exit().filter(exit -> exit == ReplanRecord.Outcome.REAUTHOR).isPresent();
     }
 
     /**
      * Whether a re-planning judged the infeasible tasks of that evidence and its judgment stands (PM-WF-17), so no
      * checkpoint raises the trigger for them again. The judgment of a wait for a prerequisite that ended with the
      * plan going on ({@code done} or {@code reentered}) does not stand: the prerequisite has landed and the base is
-     * integrated, the wait answered no task, and the trigger is judged once more, charged like any other.
+     * integrated, the wait answered no task, and the trigger is judged once more, charged like any other. The judgment
+     * of a re-entry at the outline ({@code reauthor}) does not stand either: the successors the derivation writes
+     * settle its tasks, and a task that got none is judged again.
      *
      * @param evidenceKey an evidence key of the trigger {@code infeasible}
-     * @return whether a record other than such a wait carries the trigger {@code infeasible} with that key
+     * @return whether a record other than such a wait or such a re-entry carries the trigger {@code infeasible} with
+     *         that key
      * @throws NullPointerException if the key is {@code null}
      */
     public boolean infeasibleJudged(String evidenceKey) {
         Objects.requireNonNull(evidenceKey, "evidenceKey");
         return replans.stream().anyMatch(replan -> replan.judged(ReplanTrigger.Kind.INFEASIBLE, evidenceKey)
-                && !waitedOut(replan));
+                && !waitedOut(replan) && !reauthored(replan));
     }
 
     private static boolean waitedOut(ReplanRecord replan) {
-        return replan.action() == ReplanRecord.Action.WAIT_FOR_PREREQUISITE && replan.exit()
-                .filter(exit -> exit == ReplanRecord.Outcome.DONE || exit == ReplanRecord.Outcome.REENTERED)
-                .isPresent();
+        return replan.action() == ReplanRecord.Action.WAIT_FOR_PREREQUISITE && wentOn(replan);
     }
 
     /**

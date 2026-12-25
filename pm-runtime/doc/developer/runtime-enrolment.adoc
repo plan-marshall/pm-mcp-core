@@ -285,7 +285,11 @@ over. Each write is logged after the transaction closed.
   created, or the write is refused, nothing is written and nothing is owed. Otherwise it owes `enrolment_written`
   unconfirmed, writes the pair through the atomic pair write of the store, confirms the record and hands it over; logs
   `PM_RUNTIME-19`. A stopped write is settled by the project's recovery (`EnrolmentIntegrityStep`) or by the next write
-  of the project; the check refuses a mismatched pair.
+  of the project; the check refuses a mismatched pair. Before the enrolment it rolls an open journal of the
+  project's workspace forward, logging `PM_RUNTIME-175` where it cannot and recording no instant for an enrolment that
+  begins there, and writes the project store: where a readable enrolment that is not released is on disk, `ProjectStore.continueEnrolment` keeps the instant the enrolment
+  in force began, and otherwise `startEnrolment` begins a new one, under which no earlier grant of the project counts
+  (link:../../../pm-core/doc/developer/core-store.adoc#_the_enrolment_in_force[Scope Stores § The Enrolment in Force]).
 * `unenrol(projectId)` asks `LiveWork.of(projectId)` while it holds the lock. Live work throws
   `Enrolments.ScopeActiveException` (`CODE` `scope_active`), naming each item, after logging `PM_RUNTIME-118` and
   auditing `unenrol_refused` through `EnrolmentCheck.recorded`; nothing is removed and nothing is owed. When the audit
@@ -294,7 +298,10 @@ over. Each write is logged after the transaction closed.
   write exists (`store.exists` or `store.hasStagedWrite`), it owes `enrolment_removed` unconfirmed, removes them
   (`store.remove` deletes the staged files first, then the file and the sidecar), confirms the record and logs
   `PM_RUNTIME-20`; a first enrolment that was staged and stopped is thus cancelled and audited and cannot be rolled
-  forward later by a recovery or a write. The project's machine store below `projects/<project_id>/` is not touched. In
+  forward later by a recovery or a write. Before it removes anything it
+  records the unenrolment in the identity of the project's machine store; a readable identity that cannot be written
+  ends the act with the project still enrolled, an unreadable one is logged (`PM_RUNTIME-166`) and left. Nothing else
+  below `projects/<project_id>/` is touched. In
   every case it hands over what the project owes, so a record an earlier write still owes is flushed. It returns `true`
   when the file, the sidecar or a staged name existed, and `false` without a record when nothing of the enrolment
   existed.

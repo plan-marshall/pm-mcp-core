@@ -634,7 +634,7 @@ class CleanupEngineTest {
         var opened = formAndDelete(List.of(item));
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(store.lockKey());
-            store.writeUnenrolledAt(transaction, null);
+            store.startEnrolment(transaction, NOW);
         }
         var before = audit.size();
 

@@ -28,7 +28,8 @@ Q-Gate checked the commands only (landing record of `PLAN-CL-87`, findings M1 an
    `Applied.unverified()` names the paths per deliverable: a flag, not a refusal.
 3. `PlanTaskRecord.lacksRequiredCriterion()` states the criterion rule once: the profiles `implementation`,
    `module_testing` and `integration_testing` need at least one criterion; `verification` does not.
-4. `TaskDerivation` fails with `verification_criterion_missing` for such a task, and `PlanTaskWriter.amend` refuses an
+4. `TaskDerivation` fails with `verification_criterion_missing` for such a task, unless it is the successor of an
+   infeasible task, whose criteria it then carries, and `PlanTaskWriter.amend` refuses an
    amendment that leaves one, before the graph check, with the same code. A task that is `removed` or
    `infeasible` lacks nothing (`PlanTaskRecord.lacksRequiredCriterion`): it is never worked, a stored task without a
    criterion must stay removable, and the Q-Gate reads no per-task check for it.
