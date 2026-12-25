@@ -37,6 +37,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`remediation-units`
 
+|The caller of the remediation choice validation
+|PLAN-CL-41 deliverable 3 (row by PLAN-CL-88 deliverable 6)
+|The submit of a unit's `choose` task calls `RemediationChoice.validate` with the unit's bound actions, the artifact digests and the last retry, answers a refusal with its field and code, and appends the accepted choice through `RemediationOffer.appendChoose`. No production code here calls either.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
+|The primitives of the remediation units over the call sites, the ceilings and the offer
+|PLAN-CL-41 deliverables 3 and 4 (row by PLAN-CL-88 deliverable 6)
+|The primitives `remediation.check-budgets` over `RemediationOffer.checkBudgets`, `remediation.offer-actions` over `RemediationOffer.decide` and `remediation.conservative-*` over `RemediationOffer.conservative`, each with the counters of the status against the ceilings of `RemediationCallSites.effectiveRetryCeiling` and `effectiveFixCeiling`; the call states' default budgets and exits (`RemediationCallSites.callSite`) and the order of the wait region (`nextWaitRegionClass`). In this repository the exit of `execute.remediate-build` alone is read (`RemediateBuildExit`).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
+|The screening verdict cache in the gather and screen states
+|PLAN-CL-41 deliverable 2 (row by PLAN-CL-88 deliverable 6)
+|One `ScreeningVerdicts` per scope, kept across the firings of the units: the gather states ask it which items of the batch have no verdict, the return of a `screen` task hands it the submitted verdicts, and what reaches a triage or decision task is what it lets through. No production code here holds one.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
+|The caller that charges the remediation budgets
+|PLAN-CL-41 deliverables 4 and 5 (row by PLAN-CL-88 deliverable 6)
+|The transaction that takes a remedy charges it: `LoopBackBudget.policyRetry` for `retry`, `policyFix` for an in-branch fix when its task submits, `policyLoopBack` for a `loop_back`, with the ids of the findings the round carried and its fix commit. Until a caller does, no policy counter rises, no round record is written and no budget is ever spent.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
 |The served `catalogues[]` and the catalogue act routes
 |PLAN-CL-93 (deliverable 1)
 |Serving `catalogues[]` in `pm://project/config` and the Local API routes of the catalogue acts; the framework-free mechanism is `core.catalogue`.
@@ -467,6 +491,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |staged `PLAN-CL-37` (quorum-adjudication)
 |The unit `adjudicate-decisions.pmwf` and the default unit files with their drift test, the vote roles' content, the routes, and the clients' display of the votes.
 |`plan-marshall-mcp` and `pm-mcp-clients`
+|`decision-quorum-and-calibration`
+
+|The calibration of a quorum: its gate, its run and its decision logs
+|`PLAN-CL-38` (row by PLAN-CL-88 deliverable 6; landing record of that plan)
+|The installation of `CalibrationCheck` as the `AdjudicationUnit.CalibrationGate` of the adjudication: until then the only gate is `AdjudicationUnit.CalibrationGate.NONE`, which answers `CALIBRATED` for every declaration, so an uncalibrated quorum decides. The check is built per resolution, because its corpus revision is fixed by its constructor. The call of `QuorumCalibrationRun.calibrate` from the setup run and the release run, with the adapters of its ports `CalibrationCorpus` and `CalibrationHarness`, and the call of `DecisionLogs.project`, which gives the check the project's decision logs for the live corrections. None of them has a production caller here.
+|`plan-marshall-mcp` (`pm-mcp-server`)
 |`decision-quorum-and-calibration`
 
 |The quorum roles and the release calibration
@@ -1439,7 +1469,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The round-record writer that feeds `SecurityGuardRemoved` and `SecurityHistory`
 |PLAN-CL-41 deliverable 5 (built: `WorkflowStatus.PolicyCounter.rounds` and `LoopBackBudget`); read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
-|The adapter in the assembly's archived plan reader from the archived plan's policy counters' `rounds` to the per-round record of `SecurityGuardRemoved` and `SecurityHistory`: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; the workflow-side record is written by `LoopBackBudget` in the charging transaction.
+|The adapter in the assembly's archived plan reader from the archived plan's policy counters' `rounds` to the per-round record of `SecurityGuardRemoved` and `SecurityHistory`: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; `LoopBackBudget` appends the record to the status a charge returns, and the charging transaction that stores it is the assembly's (row _The caller that charges the remediation budgets_): until it exists no plan holds a round record.
 |`plan-marshall-mcp` (`remediation-units`)
 |`remediation-units`
 

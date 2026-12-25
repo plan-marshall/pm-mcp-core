@@ -21,17 +21,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
-
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.engine.LoopBackBudget.Charge;
+import de.planmarshall.workflow.engine.RemediationCallSites.CallSite;
 import de.planmarshall.workflow.engine.RemediationCallSites.EffectiveCeiling;
 import de.planmarshall.workflow.engine.RemediationCallSites.RaiseWaiver;
+import de.planmarshall.workflow.engine.RemediationOffer.BudgetCheck;
 import de.planmarshall.workflow.engine.RemediationOffer.CeilingSource;
 import de.planmarshall.workflow.engine.RemediationOffer.Counter;
 import de.planmarshall.workflow.plan.CompositionRule;
@@ -159,6 +164,52 @@ class RemediationCallSitesTest {
                 () -> assertInstanceOf(Charge.Exhausted.class, third, "the third retry is exhausted"),
                 () -> assertTrue(outcome.exhausted(), "no remedy remains after the budget is spent"),
                 () -> assertFalse(second.policyCounters().isEmpty(), "the counter is persisted in the status"));
+    }
+
+    /** The six remediation units of Workflow DSL § Remediation Units; the names are the contract. */
+    private static final Set<String> UNITS = Set.of("remediation.ci-failure", "remediation.review-findings",
+            "remediation.analysis", "remediation.build-failure", "remediation.merge-conflict",
+            "remediation.qgate-findings");
+
+    @Test
+    @DisplayName("the call sites of the budget check cover every remediation unit")
+    void callSitesCoverEveryUnit() {
+        assertEquals(UNITS, RemediationCallSites.callSites().stream().map(CallSite::unit).collect(Collectors.toSet()),
+                "every remediation unit has a call site");
+    }
+
+    static Stream<CallSite> callSites() {
+        return RemediationCallSites.callSites().stream();
+    }
+
+    private static Map<RemediationAction, Counter> counters(CallSite site, int spentBelow) {
+        return site.actions().stream().collect(Collectors.toMap(Function.identity(), action -> {
+            var ceiling = action == RemediationAction.RETRY ? site.defaultRetryBudget() : site.defaultFixBudget();
+            return new Counter(ceiling - spentBelow, ceiling, CeilingSource.CALL_ARGUMENT);
+        }));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("callSites")
+    @DisplayName("check-budgets with no admissible action settles exhausted, with budget left it does not")
+    void checkBudgetsSettlesExhausted(CallSite site) {
+        assertAll(site.callSite(),
+                () -> assertEquals(BudgetCheck.EXHAUSTED,
+                        RemediationOffer.checkBudgets(site.actions(), counters(site, 0), true),
+                        "every budget spent settles exhausted"),
+                () -> assertEquals(BudgetCheck.EXHAUSTED, RemediationOffer.checkBudgets(Set.of(), Map.of(), true),
+                        "no bound action settles exhausted"),
+                () -> assertTrue(RemediationOffer.offer(site.actions(), counters(site, 0), true, true, false)
+                        .exhausted(), "a waivable gate opens no waiver by itself"),
+                () -> assertEquals(BudgetCheck.BUDGET_LEFT,
+                        RemediationOffer.checkBudgets(site.actions(), counters(site, 1), true),
+                        "one unit left settles budget_left"),
+                () -> assertEquals(site.actions().equals(Set.of(RemediationAction.LOOP_BACK)) ? BudgetCheck.EXHAUSTED
+                                : BudgetCheck.BUDGET_LEFT,
+                        RemediationOffer.checkBudgets(site.actions(), counters(site, 1), false),
+                        "loop_back alone needs the worktree"),
+                () -> assertEquals("exhausted", BudgetCheck.EXHAUSTED.wireName(), "the outcome is on the wire"),
+                () -> assertEquals("budget_left", BudgetCheck.BUDGET_LEFT.wireName(), "the control is on the wire"));
     }
 
     @Test

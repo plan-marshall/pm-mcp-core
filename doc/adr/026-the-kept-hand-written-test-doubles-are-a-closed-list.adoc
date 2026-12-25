@@ -216,6 +216,19 @@ reason S2, and the baseline line is the scan's record of the keep, not the keep 
   `pm-runtime/src/test/resources/hand-written-doubles.txt`; the count arm of PLAN-V2-217 is therefore "69, each
   unconverted entry named", not the 68 its spec expected.
 
+=== The 2026-12-25 amendment
+
+PLAN-CL-41 added `InvariantFixtures.MergeDecisionOutcome` to the baseline of `pm-workflow` without naming it here
+(PLAN-CL-88 deliverable 6).
+
+* *Kept:* `InvariantFixtures.MergeDecisionOutcome`, the outcomes `retry`, `fix` and `infeasible` of a merge-conflict
+  decision. It is one of the stateless `*Outcome` data types: `Primitive.outcomeType()` names an enum class, and the
+  verifier reads its constants. EasyMock can double the primitive and never the constants of its outcome type, so the enum
+  stays also beside a mocked primitive, as `ReasonVerifyPrimitives` shows. No other outcome type of the tests has these
+  three constants, and one with more would make the unit route outcomes its class does not admit.
+* *Removed:* `InvariantFixtures.BudgetOutcome`, a copy of `TestPrimitives.BudgetOutcome`; the fixtures use the one that
+  stays. The baseline has 93 entries again, as before PLAN-CL-41.
+
 == Alternatives Considered
 
 * *Keep the open vocabulary with a stated reason per class.* Not taken: that is PLAN-V2-106's rule, and the analysis
