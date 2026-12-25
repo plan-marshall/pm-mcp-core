@@ -45,6 +45,8 @@ class LinkRulesTest {
             "https://ok.example/{{secret}}/a, placeholder",
             "https://ok.example/a?q=%7B%7Bsecret%7D%7D, placeholder",
             "https://ok.example/a?q=%5BDATA%5D, placeholder",
+            "https://ok.example/%5BD%41TA%5D, placeholder",
+            "https://ok.example/%7b{s%65cret%7D}/a, placeholder",
             "https://192.0.2.1/a, ip_address",
             "https://[2001:db8::1]/a, ip_address",
             "https://3221225985/a, ip_address",
@@ -61,7 +63,8 @@ class LinkRulesTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"https://ok.example/a?q=data", "https://OK.example/a", "https://ok.example:443/a",
+    @ValueSource(strings = {"https://ok.example/a?q=data", "https://ok.example/D%41TA",
+            "https://OK.example/a", "https://ok.example:443/a",
             "https://ok.example:8443/a", "//ok.example/a", "docs/a.md", "#section",
             "#%5BDATA%5D", "https://ok.example/a#%7B%7Bpart%7D%7D",
             "https://ok.example/v1.2/0x1"})

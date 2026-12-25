@@ -178,6 +178,9 @@ final class MarkdownCleaner {
         }
 
         private void node(Node node) {
+            if (node instanceof Block && !section.isEmpty() && section.charAt(section.length() - 1) != '\n') {
+                section.append('\n');
+            }
             switch (node) {
                 case HtmlBlock block -> html(block, block.getLiteral(), "html_block");
                 case HtmlInline inline -> html(inline, inline.getLiteral(), "html_inline");
@@ -316,6 +319,7 @@ final class MarkdownCleaner {
         private void footerLines(Node block) {
             var leaves = new ArrayList<Node>();
             leaves(block, leaves);
+            var before = changes;
             var line = new ArrayList<Node>();
             for (var leaf : leaves) {
                 if (isBreak(leaf)) {
@@ -325,6 +329,10 @@ final class MarkdownCleaner {
                 line.add(leaf);
             }
             footerLine(block, line);
+            // Only now: the break a footer line leaves at an end of the block belongs to the line after it
+            if (changes != before) {
+                tidy(block);
+            }
         }
 
         /** The nodes without children in their order: a line can begin or end inside an emphasis or a link. */
@@ -343,7 +351,6 @@ final class MarkdownCleaner {
             if (context.footerPatterns().stream().anyMatch(text::contains)) {
                 report("footer", text);
                 line.forEach(leaf -> takeOffLine(block, leaf));
-                tidy(block);
             }
         }
 

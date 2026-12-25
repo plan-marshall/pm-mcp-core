@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -59,6 +60,9 @@ final class LinkRules {
 
     /** The two forms the specification gives: {@code [DATA]} and {@code {{secret}}}. */
     private static final Pattern PLACEHOLDER = Pattern.compile("\\[[A-Z][A-Z0-9_]*]|\\{\\{[^{}]*}}");
+
+    /** A printable ASCII character written as a percent escape; a placeholder has no others that matter. */
+    private static final Pattern ENCODED_ASCII = Pattern.compile("%([2-7][0-9A-Fa-f])");
 
     /** The last label of a host that browsers read as an IPv4 address: decimal, octal or hexadecimal. */
     private static final Pattern NUMERIC_LABEL = Pattern.compile("\\d+|0[xX][0-9A-Fa-f]*");
@@ -112,7 +116,7 @@ final class LinkRules {
         if (authority != null && authority.indexOf('@') >= 0) {
             flag(FLAG_CREDENTIALS, REJECTED, flags, refusals);
         }
-        if (PLACEHOLDER.matcher(withoutEncodedBrackets(parts.group(3))).find()) {
+        if (PLACEHOLDER.matcher(decoded(parts.group(3))).find()) {
             flag(FLAG_PLACEHOLDER, "link_placeholder", flags, refusals);
         }
         if (authority != null && isIpAddress(host(authority))) {
@@ -182,9 +186,9 @@ final class LinkRules {
         return fragment < 0 ? destination : destination.substring(0, fragment);
     }
 
-    private static String withoutEncodedBrackets(String text) {
-        return text.replace("%5B", "[").replace("%5b", "[").replace("%5D", "]").replace("%5d", "]")
-                .replace("%7B", "{").replace("%7b", "{").replace("%7D", "}").replace("%7d", "}");
+    private static String decoded(String text) {
+        return ENCODED_ASCII.matcher(text).replaceAll(escape ->
+                Matcher.quoteReplacement(Character.toString(Integer.parseInt(escape.group(1), 16))));
     }
 
     private static String host(String authority) {
