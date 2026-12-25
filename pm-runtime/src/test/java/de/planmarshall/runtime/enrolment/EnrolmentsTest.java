@@ -57,8 +57,13 @@ import de.planmarshall.core.service.LiveWork.Item;
 import de.planmarshall.core.service.LiveWork.Kind;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.GrantAct;
+import de.planmarshall.core.store.GrantRecord.Access;
+import de.planmarshall.core.store.GrantRecord.RepoTarget;
 import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.IdentityGlyph;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PairRecovery;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
@@ -75,6 +80,8 @@ import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
 import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.store.WaiverRecord.Channel;
+import de.planmarshall.core.store.WaiverRecord.Operator;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
@@ -83,6 +90,7 @@ import de.planmarshall.runtime.enrolment.Enrolments.ScopeActiveException;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.workspace.AccessGrantCheck;
 
 /**
  * The operator writes of the enrolment store (PM-EXEC-2, PM-MIG-1, PM-IMPL-7): {@code enrol} writes a file and a
@@ -602,6 +610,10 @@ class EnrolmentsTest {
     @DisplayName("unenrol")
     class Unenrol {
 
+        // the target of the grants, by the grammar of a repository target
+        private static final String REPOSITORY = "acme/sibling";
+        private static final String FORGE = "forge.example";
+
         private ProjectStore createProjectStore() {
             var projectStore = new ProjectStore(base, PROJECT);
             try (var transaction = locks.openTransaction()) {
@@ -716,6 +728,50 @@ class EnrolmentsTest {
 
             assertNull(((ProjectStore.Present) projectStore.readIdentity()).identity().unenrolledAt(),
                     "the re-enrolment clears the unenrolment");
+        }
+
+        @Test
+        @DisplayName("ends the project's grants: after a new enrolment only a grant given under it admits a start")
+        void endsTheProjectsGrants() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            createProjectStore();
+            Files.createDirectories(JournalScope.workspace(base, PROJECT).journalFile().getParent());
+            grantToProject();
+            var underTheFirst = isGranted();
+
+            enrolments.enrol(enrolment(false, null), false);
+            var afterAnotherWrite = isGranted();
+            enrolments.unenrol(PROJECT);
+            var unenrolled = isGranted();
+            enrolments.enrol(enrolment(false, null), false);
+            var underTheSecond = isGranted();
+            grantToProject();
+            var grantedAgain = isGranted();
+
+            assertAll(
+                    () -> assertTrue(underTheFirst, "control: the grant admits a start"),
+                    () -> assertTrue(afterAnotherWrite, "control: an enrolment never ended keeps its grants"),
+                    () -> assertFalse(unenrolled, "an unenrolled project has no grant in force"),
+                    () -> assertFalse(underTheSecond, "the grant of the ended enrolment admits nothing"),
+                    () -> assertTrue(grantedAgain, "the grant under the new enrolment admits a start"));
+        }
+
+        /** The operator's grant of one repository for the project, the same act every time. */
+        private void grantToProject() {
+            var workspace = JournalScope.workspace(base, PROJECT);
+            var request = GrantAct.Request.builder().target(new RepoTarget(REPOSITORY, FORGE)).access(Access.READ)
+                    .reason("read the issues of the sibling").operator(new Operator(Channel.CLI, null, "dev")).build();
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                assertInstanceOf(GrantAct.Granted.class, new GrantAct(base, PROJECT, store, clock)
+                        .grantToProject(transaction, sink, request), "the operator's grant should be accepted");
+            }
+        }
+
+        private boolean isGranted() {
+            return new AccessGrantCheck(base, PROJECT, FORGE).check(AccessGrantCheck.Question.builder()
+                    .target(new RepoTarget(REPOSITORY, FORGE)).access(Access.READ)
+                    .entryId(new EntryId("ent-0123456789abcdef")).build()) instanceof AccessGrantCheck.Granted;
         }
 
         @Test

@@ -27,12 +27,15 @@ import org.jspecify.annotations.Nullable;
  * @param displayName  the project's name for the operator, 1 to {@value #MAX_DISPLAY_NAME_LENGTH} characters; display
  *                     only, never an identifier
  * @param createdAt    when the store was created
+ * @param enrolledAt   when the enrolment in force began, the cut before which no grant given for the project counts
+ *                     ({@link ProjectStore#enrolmentInForce()}); {@code null} for a store written before the instant
+ *                     was recorded, which cannot tell
  * @param unenrolledAt when the project was unenrolled; {@code null} while it is enrolled
  * @since 0.1
  */
 @Builder
 public record ProjectStoreIdentity(String projectId, String projectRoot, String displayName, Instant createdAt,
-@Nullable Instant unenrolledAt) {
+@Nullable Instant enrolledAt, @Nullable Instant unenrolledAt) {
 
     /** The format version of a store identity that is read and written. */
     public static final int FORMAT_VERSION = 1;
@@ -41,7 +44,7 @@ public record ProjectStoreIdentity(String projectId, String projectRoot, String 
     public static final int MAX_DISPLAY_NAME_LENGTH = 128;
 
     /**
-     * @throws NullPointerException     if a component other than the unenrolment is {@code null}
+     * @throws NullPointerException     if a component other than the two enrolment instants is {@code null}
      * @throws IllegalArgumentException if the project id breaks the identifier grammar, the project root is not a
      *                                  normalized absolute path, or the display name is empty or too long
      */

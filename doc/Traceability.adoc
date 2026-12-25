@@ -5844,11 +5844,14 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.ja
 Documentation: link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
 link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015]
 
-Implementation (the cross-project grant of `PLAN-CL-69`, as far as the library modules carry it: the grant record with its three target shapes and its codec against `grant-record.schema.json`, the three append-only `grants.jsonl` stores of a plan, a pending entry and the workspace under the digest sidecar, the move of the entry's lines into the new scope, the operator's act with its four refusals, and the check that holds an access without a grant as `precondition_unmet` with the reason `grant_missing` and implements `GrantCheckPort`; the `pm-operator grant-access` verb, the web act, the registration of the hold's act and the wiring of every access path through the check are owed outside):
+Implementation (the cross-project grant of `PLAN-CL-69`, as far as the library modules carry it: the grant record with its three target shapes and its codec against `grant-record.schema.json`, the three append-only `grants.jsonl` stores of a plan, a pending entry and the workspace under the digest sidecar, the move of the entry's lines into the new scope, the operator's act with its five refusals, the cut of the project's grants by the enrolment in force (`PLAN-CL-106`), and the check that holds an access without a grant as `precondition_unmet` with the reason `grant_missing` and implements `GrantCheckPort`; the `pm-operator grant-access` verb, the web act, the registration of the hold's act and the wiring of every access path through the check are owed outside):
 link:../pm-core/src/main/java/de/planmarshall/core/store/GrantRecord.java[GrantRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/GrantCodec.java[GrantCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/GrantLog.java[GrantLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/GrantAct.java[GrantAct],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java[ProjectStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStoreIdentity.java[ProjectStoreIdentity],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/Enrolments.java[Enrolments],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java[PendingEntryCreation],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryStore.java[PendingEntryStore],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/workspace/AccessGrantCheck.java[AccessGrantCheck]
@@ -5857,6 +5860,8 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/GrantCodec
 link:../pm-core/src/test/java/de/planmarshall/core/store/GrantSchemaParityTest.java[GrantSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/GrantLogTest.java[GrantLogTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/GrantActTest.java[GrantActTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreTest.java[ProjectStoreTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationTest.java[PendingEntryCreationTest],
 link:../pm-core/src/test/java/de/planmarshall/core/guard/PrimitiveGrantIndependenceArchTest.java[PrimitiveGrantIndependenceArchTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/PrimitiveGrantIndependenceTest.java[PrimitiveGrantIndependenceTest (pm-workflow)],
@@ -5867,6 +5872,7 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[S
 link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
 link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
 link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
+link:../pm-core/doc/adr/core-store/158-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR core-store/158],
 link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
 
 [#PM-SEC-3]

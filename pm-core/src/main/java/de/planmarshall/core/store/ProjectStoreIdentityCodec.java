@@ -39,12 +39,13 @@ import org.jspecify.annotations.Nullable;
  * {@link ProjectStoreIdentity} as one JSON object.
  * <p>
  * The reader accepts exactly one shape through {@link StrictJson}: the {@code format_version} first, then every field
- * at most once, only the declared fields, every field of the schema (the unenrolment as an instant or {@code null}),
+ * at most once, only the declared fields, every field of the schema (the unenrolment as an instant or {@code null},
+ * the enrolment instant alone may be missing, in a record written before it was recorded),
  * one JSON type per field, and the value rules of the record. Whatever does not parse is a {@link StoreRefusal}
  * naming the file.
  * <p>
  * The writer writes every field in the order of the schema, the unenrolment as {@code null} while the project is
- * enrolled, so the same record always gives the same bytes.
+ * enrolled and the enrolment instant only where the record has one, so the same record always gives the same bytes.
  *
  * @since 0.1
  */
@@ -57,6 +58,7 @@ public class ProjectStoreIdentityCodec {
     private static final String FIELD_PROJECT_ROOT = "project_root";
     private static final String FIELD_DISPLAY_NAME = "display_name";
     private static final String FIELD_CREATED_AT = "created_at";
+    private static final String FIELD_ENROLLED_AT = "enrolled_at";
     private static final String FIELD_UNENROLLED_AT = "unenrolled_at";
 
     /**
@@ -73,6 +75,9 @@ public class ProjectStoreIdentityCodec {
             generator.writeStringField(FIELD_PROJECT_ROOT, identity.projectRoot());
             generator.writeStringField(FIELD_DISPLAY_NAME, identity.displayName());
             writeInstant(generator, FIELD_CREATED_AT, identity.createdAt());
+            if (identity.enrolledAt() != null) {
+                writeInstant(generator, FIELD_ENROLLED_AT, identity.enrolledAt());
+            }
             writeInstant(generator, FIELD_UNENROLLED_AT, identity.unenrolledAt());
             generator.writeEndObject();
         } catch (IOException e) {
@@ -101,6 +106,7 @@ public class ProjectStoreIdentityCodec {
         @Nullable String projectRoot = null;
         @Nullable String displayName = null;
         @Nullable Instant createdAt = null;
+        @Nullable Instant enrolledAt = null;
         @Nullable Instant unenrolledAt = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -111,6 +117,7 @@ public class ProjectStoreIdentityCodec {
                 case FIELD_PROJECT_ROOT -> projectRoot = string(parser, field);
                 case FIELD_DISPLAY_NAME -> displayName = string(parser, field);
                 case FIELD_CREATED_AT -> createdAt = instant(parser, field);
+                case FIELD_ENROLLED_AT -> enrolledAt = instant(parser, field);
                 case FIELD_UNENROLLED_AT -> unenrolledAt = nullableInstant(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }
@@ -118,7 +125,7 @@ public class ProjectStoreIdentityCodec {
         requireFields(seen, RECORD, FIELD_FORMAT_VERSION, FIELD_PROJECT_ID, FIELD_PROJECT_ROOT, FIELD_DISPLAY_NAME,
                 FIELD_CREATED_AT, FIELD_UNENROLLED_AT);
         try {
-            return new ProjectStoreIdentity(projectId, projectRoot, displayName, createdAt, unenrolledAt);
+            return new ProjectStoreIdentity(projectId, projectRoot, displayName, createdAt, enrolledAt, unenrolledAt);
         } catch (IllegalArgumentException e) {
             throw unreadable("%s: %s".formatted(RECORD, e.getMessage()), e);
         }

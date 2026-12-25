@@ -14,8 +14,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.InternalFaultException;
@@ -207,7 +209,8 @@ public final class ProjectStore {
     /**
      * Creates the store: its directories and its identity record, in the caller's transaction, which takes the
      * project's workspace lock. An identity record that exists already is left as it is, whatever it holds; the
-     * creation writes it once.
+     * creation writes it once. An identity that names no enrolment instant is written with the instant of the
+     * creation: a new store knows that no enrolment before it gave a grant.
      *
      * @param transaction the caller's transaction; the workspace lock is acquired in it
      * @param identity    the identity of the store
@@ -231,7 +234,10 @@ public final class ProjectStore {
         if (identityFile.read(transaction).isPresent()) {
             return Creation.EXISTED;
         }
-        identityFile.write(transaction, ProjectStoreIdentityCodec.write(identity));
+        var enrolled = identity.enrolledAt() == null
+                ? with(identity, identity.createdAt(), identity.unenrolledAt())
+                : identity;
+        identityFile.write(transaction, ProjectStoreIdentityCodec.write(enrolled));
         return Creation.CREATED;
     }
 
@@ -257,10 +263,7 @@ public final class ProjectStore {
             return new Unreadable(refusal);
         }
         if (!identity.projectId().equals(projectId)) {
-            return new Unreadable(StoreRefusal.unreadable(file, ProjectStoreIdentity.FORMAT_VERSION,
-                    "project_id %s is not the project %s of the store directory".formatted(identity.projectId(),
-                            projectId),
-                    null));
+            return new Unreadable(foreign(file, identity));
         }
         return new Present(identity);
     }
@@ -274,22 +277,89 @@ public final class ProjectStore {
     }
 
     /**
-     * Records or clears the store identity's unenrolment instant (Timeouts &amp; Budgets § One Cleanup,
-     * Unenrolment): the unenrol act records it once, so a further unenrolment keeps the first instant and the store
-     * is a cleanup item from then on; the enrol act clears it. The rest of the identity is written back unchanged.
+     * The instant the enrolment in force began: the cut of the grants given for the project, of which only the ones
+     * given after it count ({@link GrantLog.Lines#grantedUnder(ProjectStore)}).
+     *
+     * @return the instant; empty when no enrolment is in force (the project is unenrolled) and when the store cannot
+     *         tell: its identity record is absent, unreadable, or was written before the instant was recorded
+     * @throws UncheckedIOException if the record exists and cannot be read
+     */
+    public Optional<Instant> enrolmentInForce() {
+        return readIdentity() instanceof Present(var identity) && identity.unenrolledAt() == null
+                ? Optional.ofNullable(identity.enrolledAt())
+                : Optional.empty();
+    }
+
+    /**
+     * Records the store identity's unenrolment instant (Timeouts &amp; Budgets § One Cleanup, Unenrolment): the
+     * unenrol act records it once, so a further unenrolment keeps the first instant and the store is a cleanup item
+     * from then on; {@link #startEnrolment} clears it. The rest of the identity is written back unchanged.
      * <p>
      * The write replaces the identity record under the project's workspace lock, like its creation. A store whose
      * identity record does not exist has nothing to mark: an unenrolment of a project whose store was never created
-     * writes nothing and answers empty, and the enrol act of such a project writes nothing either.
+     * writes nothing and answers empty.
      *
-     * @param transaction    the caller's transaction; it must hold the project's workspace lock
-     * @param unenrolledAt   the instant the project was unenrolled, or {@code null} to clear it
+     * @param transaction  the caller's transaction; it must hold the project's workspace lock
+     * @param unenrolledAt the instant the project was unenrolled
      * @return the identity as written; empty when the store's identity record does not exist
      * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was written then
      * @throws StoreRefusal           if the record exists but is unreadable or names another project
      * @throws UncheckedIOException   if the record cannot be read or written
      */
-    public Optional<ProjectStoreIdentity> writeUnenrolledAt(LockTransaction transaction, @Nullable Instant unenrolledAt) {
+    public Optional<ProjectStoreIdentity> writeUnenrolledAt(LockTransaction transaction, Instant unenrolledAt) {
+        Objects.requireNonNull(unenrolledAt, "unenrolledAt");
+        return ownIdentity(transaction)
+                .map(identity -> rewrite(transaction, identity, identity.enrolledAt(), unenrolledAt));
+    }
+
+    /**
+     * Begins a new enrolment of the store: records its instant and clears the unenrolment. Every grant given for the
+     * project so far ends with it, because a grant counts only when it was given after the enrolment in force began;
+     * the lines stay. An instant that is not after the unenrolment or the latest grant of the project, as a clock set
+     * back gives one, is moved to that instant, so no earlier grant comes back.
+     *
+     * @param transaction the caller's transaction; it must hold the project's workspace lock
+     * @param at          the instant of the act
+     * @return the identity as written; empty when the store's identity record does not exist, which has no grant to
+     *         end and gets the instant at its creation
+     * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was written then
+     * @throws StoreRefusal           if the record exists but is unreadable or names another project
+     * @throws UncheckedIOException   if the record or the grant store cannot be read, or the record not written
+     */
+    public Optional<ProjectStoreIdentity> startEnrolment(LockTransaction transaction, Instant at) {
+        Objects.requireNonNull(at, "at");
+        return ownIdentity(transaction).map(identity -> rewrite(transaction, identity, cut(identity, at), null));
+    }
+
+    /**
+     * Goes on with the enrolment of the store when the enrolment is written again without having ended, so the grants
+     * given for the project stay in force. A store that records an unenrolment, or that cannot tell when its
+     * enrolment began, begins a new one as {@link #startEnrolment} does.
+     *
+     * @param transaction the caller's transaction; it must hold the project's workspace lock
+     * @param at          the instant of the act
+     * @return the identity as it is now; empty when the store's identity record does not exist
+     * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was written then
+     * @throws StoreRefusal           if the record exists but is unreadable or names another project
+     * @throws UncheckedIOException   if the record or the grant store cannot be read, or the record not written
+     */
+    public Optional<ProjectStoreIdentity> continueEnrolment(LockTransaction transaction, Instant at) {
+        var identity = ownIdentity(transaction);
+        return identity.isPresent() && identity.get().unenrolledAt() == null && identity.get().enrolledAt() != null
+                ? identity
+                : startEnrolment(transaction, at);
+    }
+
+    /** The latest of the act, the unenrolment and the last grant given for the project. */
+    private Instant cut(ProjectStoreIdentity identity, Instant at) {
+        var grants = GrantLog.ofWorkspace(JournalScope.workspace(base, projectId)).read().records().stream()
+                .map(GrantRecord::at);
+        return Stream.concat(Stream.of(at), Stream.concat(Stream.ofNullable(identity.unenrolledAt()), grants))
+                .max(Comparator.naturalOrder()).orElse(at);
+    }
+
+    /** The identity record under the lock; empty when it does not exist. */
+    private Optional<ProjectStoreIdentity> ownIdentity(LockTransaction transaction) {
         Objects.requireNonNull(transaction, "transaction");
         var content = identityFile.read(transaction);
         if (content.isEmpty()) {
@@ -298,17 +368,31 @@ public final class ProjectStore {
         var file = identityFile();
         var identity = ProjectStoreIdentityCodec.read(file, content.get());
         if (!identity.projectId().equals(projectId)) {
-            throw StoreRefusal.unreadable(file, ProjectStoreIdentity.FORMAT_VERSION,
-                    "project_id %s is not the project %s of the store directory".formatted(identity.projectId(),
-                            projectId),
-                    null);
+            throw foreign(file, identity);
         }
-        if (Objects.equals(identity.unenrolledAt(), unenrolledAt)) {
-            return Optional.of(identity);
+        return Optional.of(identity);
+    }
+
+    private StoreRefusal foreign(Path file, ProjectStoreIdentity identity) {
+        return StoreRefusal.unreadable(file, ProjectStoreIdentity.FORMAT_VERSION,
+                "project_id %s is not the project %s of the store directory".formatted(identity.projectId(),
+                        projectId),
+                null);
+    }
+
+    private ProjectStoreIdentity rewrite(LockTransaction transaction, ProjectStoreIdentity identity,
+            @Nullable Instant enrolledAt, @Nullable Instant unenrolledAt) {
+        var updated = with(identity, enrolledAt, unenrolledAt);
+        if (!updated.equals(identity)) {
+            identityFile.write(transaction, ProjectStoreIdentityCodec.write(updated));
         }
-        var updated = new ProjectStoreIdentity(identity.projectId(), identity.projectRoot(), identity.displayName(),
-                identity.createdAt(), unenrolledAt);
-        identityFile.write(transaction, ProjectStoreIdentityCodec.write(updated));
-        return Optional.of(updated);
+        return updated;
+    }
+
+    private static ProjectStoreIdentity with(ProjectStoreIdentity identity, @Nullable Instant enrolledAt,
+            @Nullable Instant unenrolledAt) {
+        return ProjectStoreIdentity.builder().projectId(identity.projectId()).projectRoot(identity.projectRoot())
+                .displayName(identity.displayName()).createdAt(identity.createdAt()).enrolledAt(enrolledAt)
+                .unenrolledAt(unenrolledAt).build();
     }
 }

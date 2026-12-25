@@ -33,6 +33,7 @@ import de.planmarshall.core.store.GrantRecord.Access;
 import de.planmarshall.core.store.GrantRecord.RepoTarget;
 import de.planmarshall.core.store.GrantRecord.Target;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -45,7 +46,8 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * <p>
  * A plan's access is decided on the plan's store alone, on the lines given after the plan was created: the lines a
  * start left there are its record and grant the plan nothing. A start's source, asked before a plan exists, is decided
- * on the store of its pending entry and on the workspace's. A grant admits an access to the same target with an access
+ * on the store of its pending entry and on the workspace's, whose lines count only under the enrolment they were given
+ * under: a line given before the enrolment in force began grants nothing. A grant admits an access to the same target with an access
  * it covers; a read grant admits no write, and a grant of another plan, another entry or another target admits
  * nothing. With no grant the answer is {@link Held}: the condition {@code precondition_unmet} with the reason
  * {@code grant_missing}, which the engine holds for the operator with the grant as its act.
@@ -73,6 +75,8 @@ public final class AccessGrantCheck implements GrantCheckPort {
     private static final String HTTPS = "https";
 
     private static final String NOT_VERIFIED = "a store does not match the digest sidecar of its scope";
+
+    private static final String NO_ENROLMENT = "the project store names no enrolment in force";
 
     private final Path base;
     private final String projectId;
@@ -216,7 +220,7 @@ public final class AccessGrantCheck implements GrantCheckPort {
             if (entryId != null) {
                 var workspace = JournalScope.workspace(base, projectId);
                 return Stream.concat(verified(GrantLog.ofEntry(workspace, entryId), question).records().stream(),
-                        verified(GrantLog.ofWorkspace(workspace), question).records().stream()).toList();
+                        ofProject(verified(GrantLog.ofWorkspace(workspace), question), question)).toList();
             }
             var plan = JournalScope.plan(base, projectId, Objects.requireNonNull(question.planId(), "planId"));
             var status = verifiedStatus(plan, question).orElse(null);
@@ -226,6 +230,16 @@ public final class AccessGrantCheck implements GrantCheckPort {
             LOGGER.warn(e, WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), e.getMessage());
             return List.of();
         }
+    }
+
+    /** The lines given for the project under its enrolment in force; a store with lines that names none is logged. */
+    private Stream<GrantRecord> ofProject(GrantLog.Lines lines, Question question) {
+        var project = new ProjectStore(base, projectId);
+        if (!lines.records().isEmpty() && project.enrolmentInForce().isEmpty()) {
+            LOGGER.warn(WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), NO_ENROLMENT);
+            return Stream.empty();
+        }
+        return lines.grantedUnder(project).stream();
     }
 
     /**

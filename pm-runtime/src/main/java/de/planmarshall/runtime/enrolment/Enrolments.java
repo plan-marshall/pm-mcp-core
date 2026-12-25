@@ -157,7 +157,10 @@ public final class Enrolments {
      * under the workspace lock after the audit record is owed and before the enrolment is written (Timeouts &amp;
      * Budgets § One Cleanup, Unenrolment): a
      * store known to the cleanup as an unenrolled project's is an enrolled project's again from this act on, and a
-     * refused audit preparation leaves the instant as it was. The file
+     * refused audit preparation leaves the instant as it was. The same write ends the grants given for the project
+     * under an earlier enrolment ({@link ProjectStore#startEnrolment}): when no readable enrolment is on disk, when
+     * the one on disk is released, and when the store records an unenrolment or no instant of its enrolment. An
+     * enrolment written again without having ended goes on and keeps them. The file
      * and its sidecar are
      * staged completely before the first rename; a stopped write is settled by the project's recovery
      * ({@code EnrolmentIntegrityStep}) or by the next write of the project, and the check refuses a mismatched pair.
@@ -186,7 +189,10 @@ public final class Enrolments {
             transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
-            var wasOpen = buildNetworkOpen(transaction, projectId);
+            var stored = storedEnrolment(transaction, projectId);
+            var wasOpen = stored.filter(earlier -> earlier.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN)
+                    .isPresent();
+            var goesOn = stored.filter(earlier -> earlier.releasedAt() == null).isPresent();
             var isOpen = written.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
@@ -199,7 +205,11 @@ public final class Enrolments {
             if (networkEvent != null) {
                 store.oweAudit(transaction, projectId, networkEvent.notConfirmed());
             }
-            projectStore.writeUnenrolledAt(transaction, null);
+            if (goesOn) {
+                projectStore.continueEnrolment(transaction, clock.instant());
+            } else {
+                projectStore.startEnrolment(transaction, clock.instant());
+            }
             store.write(transaction, written, sidecar);
             store.confirmAudit(transaction, projectId, event);
             if (networkEvent != null) {
@@ -215,19 +225,15 @@ public final class Enrolments {
         return written;
     }
 
-    /** @return whether the stored enrolment currently opts into the open build network */
-    private boolean buildNetworkOpen(LockTransaction transaction, String projectId) {
+    /** @return the enrolment on disk; empty where there is none or it cannot be read */
+    private Optional<ProjectEnrolment> storedEnrolment(LockTransaction transaction, String projectId) {
         if (!Files.isRegularFile(store.file(projectId), LinkOption.NOFOLLOW_LINKS)) {
-            return false;
+            return Optional.empty();
         }
         try {
-            var bytes = store.readFile(transaction, projectId);
-            if (bytes.isEmpty()) {
-                return false;
-            }
-            return store.decode(projectId, bytes.get()).buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
+            return store.readFile(transaction, projectId).map(bytes -> store.decode(projectId, bytes));
         } catch (StoreRefusal | UncheckedIOException _) {
-            return false;
+            return Optional.empty();
         }
     }
 

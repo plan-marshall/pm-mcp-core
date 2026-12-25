@@ -55,6 +55,10 @@ The verb and the web act are the clients' and the assembly's; this repository bu
   specified code was answered only between a plan's end and its archiving, and an `IllegalArgumentException` after
   it. The archived directory is not read: that it is a directory of the plan's name below `archive/`, and no link,
   says that the plan ended. A plan in neither place is still unknown.
+* Amended 2026-12-25 (`PLAN-CL-106`, deliverable 3): `grantToProject` has a fifth refusal, `enrolment_not_in_force`,
+  for a project whose store names no enrolment in force, and compares only the lines given under that enrolment. The closed list of the dependents gains
+  `ProjectStore`, which reads the lines to place the cut and calls no write
+  (link:158-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 158]).
 
 == Alternatives Considered
 

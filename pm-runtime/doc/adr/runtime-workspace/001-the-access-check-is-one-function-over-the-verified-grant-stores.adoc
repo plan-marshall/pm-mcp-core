@@ -35,6 +35,9 @@ state-catalogue/01-conventions-generic-conditions.adoc § Holds and Their Acts).
   cannot be read or verified grants nothing and is
   logged (`PM_RUNTIME-173`); the hold is logged as `PM_RUNTIME-172`. The check holds no state between two calls, so a
   retry after the grant reads the new line.
+* Amended 2026-12-25 (`PLAN-CL-106`, deliverable 3): of the project's store only the lines given under the enrolment
+  in force count (link:../../../../pm-core/doc/adr/core-store/158-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR
+  core-store/158]). A store with lines and no enrolment in force is logged as `PM_RUNTIME-173` and grants nothing.
 * The class implements `GrantCheckPort`: a repository URL `https://<host>/<owner>/<name>` and the wire name of the
   access become a question; a question it cannot read is not granted.
 

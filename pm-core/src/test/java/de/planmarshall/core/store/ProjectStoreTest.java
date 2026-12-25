@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,10 +22,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -151,7 +157,7 @@ class ProjectStoreTest {
             create(identity);
             var recorded = Files.readAllBytes(store.identityFile());
             var renamed = new ProjectStoreIdentity(PROJECT, root(), name("renamed-"),
-                    identity.createdAt().plusSeconds(Generators.longs(1, 100_000L).next()), null);
+                    identity.createdAt().plusSeconds(Generators.longs(1, 100_000L).next()), null, null);
 
             var second = create(renamed);
 
@@ -310,9 +316,10 @@ class ProjectStoreTest {
         }
 
         @Test
-        @DisplayName("clears the instant again, so the identity round-trips without it")
+        @DisplayName("is cleared by a new enrolment, whose instant the identity records")
         void clearsTheInstant() {
             create(identity);
+            var enrolledAt = Instant.parse("2026-12-11T09:30:00Z");
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(store.lockKey());
                 store.writeUnenrolledAt(transaction, Instant.parse("2026-12-10T09:30:00Z"));
@@ -320,14 +327,16 @@ class ProjectStoreTest {
 
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(store.lockKey());
-                store.writeUnenrolledAt(transaction, null);
+                store.startEnrolment(transaction, enrolledAt);
             }
 
             assertAll(
                     () -> assertNull(((ProjectStore.Present) store.readIdentity()).identity().unenrolledAt(),
                             "the identity should carry no unenrolment"),
-                    () -> assertEquals(identity, ((ProjectStore.Present) store.readIdentity()).identity(),
-                            "the identity should be the created one"));
+                    () -> assertEquals(Optional.of(enrolledAt), store.enrolmentInForce(),
+                            "the enrolment in force should be the new one"),
+                    () -> assertEquals(identity.createdAt(), ((ProjectStore.Present) store.readIdentity()).identity()
+                            .createdAt(), "the rest of the identity should be kept"));
         }
 
         @Test
@@ -363,6 +372,104 @@ class ProjectStoreTest {
                 transaction.acquire(other.lockKey());
                 other.writeUnenrolledAt(transaction, Instant.parse("2026-12-10T09:30:00Z"));
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("the enrolment in force")
+    class EnrolmentInForce {
+
+        private static final Instant LATER = Instant.parse("2027-01-10T09:30:00Z");
+
+        private void continued(Instant at) {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey());
+                store.continueEnrolment(transaction, at);
+            }
+        }
+
+        private void unenrolled(Instant at) {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey());
+                store.writeUnenrolledAt(transaction, at);
+            }
+        }
+
+        private ProjectStoreIdentity named(Instant enrolledAt) {
+            return ProjectStoreIdentity.builder().projectId(PROJECT).projectRoot(root()).displayName(name("shown-"))
+                    .createdAt(identity.createdAt()).enrolledAt(enrolledAt).build();
+        }
+
+        @Test
+        @DisplayName("began with the creation of a store whose identity names no instant")
+        void beginsWithTheCreation() {
+            create(named(null));
+
+            assertEquals(Optional.of(identity.createdAt()), store.enrolmentInForce(),
+                    "a new store knows when its enrolment began");
+        }
+
+        @Test
+        @DisplayName("goes on when the enrolment is written again, and begins anew behind an unenrolment")
+        void goesOnUntilItEnds() {
+            create(identity);
+
+            continued(LATER);
+            var goingOn = store.enrolmentInForce();
+            unenrolled(LATER);
+            var ended = store.enrolmentInForce();
+            continued(LATER.minusSeconds(5));
+
+            assertAll(
+                    () -> assertEquals(Optional.of(identity.createdAt()), goingOn, "the enrolment should go on"),
+                    () -> assertEquals(Optional.empty(), ended, "an unenrolled project has none in force"),
+                    () -> assertEquals(Optional.of(LATER), store.enrolmentInForce(),
+                            "a clock set back does not precede the end"));
+        }
+
+        @Test
+        @DisplayName("is unknown to an absent, an unreadable and an earlier identity record, and to the last until enrolled")
+        void isUnknown() throws Exception {
+            var absent = store.enrolmentInForce();
+            Files.createDirectories(store.root());
+            Files.writeString(store.identityFile(), "{\"format_version\":1", UTF_8);
+            var unreadable = store.enrolmentInForce();
+            Files.write(store.identityFile(), ProjectStoreIdentityCodec.write(named(null)));
+            var earlier = store.enrolmentInForce();
+
+            continued(LATER);
+
+            assertAll(
+                    () -> assertEquals(Optional.empty(), absent, "an absent record cannot tell"),
+                    () -> assertEquals(Optional.empty(), unreadable, "an unreadable record cannot tell"),
+                    () -> assertEquals(Optional.empty(), earlier, "a record without the instant cannot tell"),
+                    () -> assertEquals(Optional.of(LATER), store.enrolmentInForce(),
+                            "the next enrolment should record it"));
+        }
+
+        @Test
+        @DisplayName("begins at the project's latest grant where the clock lies before it, so that grant ends too")
+        void beginsNotBeforeTheLatestGrant() {
+            create(identity);
+            var workspace = JournalScope.workspace(base, PROJECT);
+            var grant = CoreGenerators.grantRecords().next().toBuilder().at(LATER).build();
+            var log = GrantLog.ofWorkspace(workspace);
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                Files.createDirectories(workspace.journalFile().getParent());
+                var write = ScopeTransaction.open(transaction, workspace, AuditSinkDoubles.capturing(newCapture()),
+                        Clock.fixed(LATER, ZoneOffset.UTC));
+                log.append(write, grant);
+                write.commit();
+                store.startEnrolment(transaction, LATER.minusSeconds(60));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+
+            assertAll(
+                    () -> assertEquals(Optional.of(LATER), store.enrolmentInForce(), "the cut covers the grant"),
+                    () -> assertEquals(List.of(grant), log.read().records(), "the line of the grant should stay"),
+                    () -> assertEquals(List.of(), log.read().grantedUnder(store), "the grant should have ended"));
         }
     }
 }

@@ -17,7 +17,8 @@ instant to measure the item's end from.
 
 == Decision
 
-`ProjectStore.writeUnenrolledAt` records or clears the identity's `unenrolled_at` under the project's workspace lock,
+`ProjectStore.writeUnenrolledAt` records the identity's `unenrolled_at`, and `startEnrolment` clears it
+(link:158-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 158]), under the project's workspace lock,
 which the caller acquires first in the total lock order. `Enrolments.unenrol` records the first instant (a repeated
 unenrolment keeps it) before it removes the enrolment; `Enrolments.enrol` clears it before it writes the enrolment. A
 project whose store was never created has nothing to mark, and a store whose identity record is unreadable is left as

@@ -1951,14 +1951,34 @@ every row of the table above, beside its resolving counterpart),
 [#_the_unenrolment_record]
 == The Unenrolment Record
 
-`ProjectStore.writeUnenrolledAt` records or clears the identity's `unenrolled_at` under the project's workspace lock,
+`ProjectStore.writeUnenrolledAt` records the identity's `unenrolled_at` under the project's workspace lock,
 which the caller acquires first in the total lock order. `Enrolments.unenrol` records the first instant — a repeated
-unenrolment keeps it — before it removes the enrolment, and `Enrolments.enrol` clears it before it writes the
-enrolment. A project whose store was never created has nothing to mark; a store whose identity record is unreadable is
+unenrolment keeps it — before it removes the enrolment, and `Enrolments.enrol` clears it, through `startEnrolment`,
+before it writes the enrolment. A project whose store was never created has nothing to mark; a store whose identity record is unreadable is
 left as it is and the enrolment is removed all the same, logged `PM_RUNTIME-166`, because the store's identity is no
 part of the enrolment. The store is a cleanup item from the unenrolment on, never residue.
 link:../adr/core-store/111-the-unenrolment-record-is-written-by-the-enrolment-acts.adoc[ADR core-store/111] records the
 order and the crash window.
+
+[#_the_enrolment_in_force]
+=== The Enrolment in Force
+
+`enrolled_at` of the identity says when the enrolment in force began, and `ProjectStore.enrolmentInForce()` answers it:
+empty for an unenrolled project and for a store that cannot tell (no identity record, an unreadable one, or one
+written before the instant was recorded). The grants given for the project count only after it.
+
+[horizontal]
+`create`:: Writes the instant of the creation where the identity names none.
+`startEnrolment(transaction, at)`:: Begins a new enrolment: clears `unenrolled_at` and records the latest of `at`, the
+unenrolment and the last grant given for the project, so a clock that was set back brings no grant back.
+`continueEnrolment(transaction, at)`:: Leaves the instant of an enrolment that goes on, and begins a new one behind an
+unenrolment or for a store that cannot tell.
+
+`Enrolments.enrol` starts an enrolment when no readable enrolment is on disk or the one on disk is released, and
+continues it otherwise. *The release of a project* (`PLAN-CL-13`) ends the project's grants by the same rule: it calls
+`startEnrolment` with the release instant, under the project's workspace lock and before it writes `released_at`. The
+grants given so far then count no more while the project is released, and the enrolment that clears the release begins
+anew on its own.
 
 [#_plan_archive]
 == The Plan Archive
@@ -4610,7 +4630,8 @@ An access outside the project exists only through an operator grant
   (`pending/<entry_id>/grants.jsonl`) and `ofWorkspace(workspace)` (`workspace/grants.jsonl`). `append` adds a line to
   the caller's `ScopeTransaction`. `read` answers every line with the torn tail's offset; `readVerified` answers lines
   only where the store matches the digest sidecar of its scope. `forStart` is the read of the grants that apply to a
-  start: the entry's and the project's.
+  start: the entry's and the project's, of which `Lines.grantedUnder(projectStore)` keeps the ones given under the
+  enrolment in force.
 `GrantAct`:: The operator's act: `grantToPlan`, `grantToStart` and `grantToProject`, each answering `Granted` or
   `Refused`.
 
@@ -4630,13 +4651,14 @@ try (var transaction = locks.openTransaction()) {
 === Invariants
 
 * *One writer.* `GrantAct` is the only caller of `GrantLog.append` in production code. In `pm-core` the only other
-  class that depends on the store is `PendingEntryCreation`, for the move, and no class assignable to `Primitive`
+  classes that depend on the store are `PendingEntryCreation`, for the move, and `ProjectStore`, which reads the lines
+  to place the cut of a new enrolment, and no class assignable to `Primitive`
   depends on the store or the act (`PrimitiveGrantIndependenceArchTest`). No main class of `pm-workflow` or of the
   git provider names either, so no primitive there reaches one, itself or through a helper
   (`PrimitiveGrantIndependenceTest` of each module). The guards read direct references; the registered set is the
   assembly's.
-* *A refused act writes nothing.* The refusals `own_project`, `project_not_enrolled`, `plan_ended` and
-  `access_not_read` are decided before a transaction is opened.
+* *A refused act writes nothing.* The refusals `own_project`, `project_not_enrolled`, `plan_ended`,
+  `enrolment_not_in_force` (a grant for the project whose store names no enrolment in force) and `access_not_read` are decided before a transaction is opened.
 * *An ended plan is refused as ended wherever it lies.* `grantToPlan` answers `plan_ended` for a plan whose live
   status is in a terminal phase and for a plan that has no live status and lies in the project's `archive/`, where
   `PlanArchive` moved it under the lock of its scope; the archived directory is not read. A plan that is in neither
@@ -4665,6 +4687,10 @@ try (var transaction = locks.openTransaction()) {
   answered by `readVerified`; `readIfVerified` says that the store could not be decided on. A store is not verified
   while a journal of its scope is open either, an absent one included, so a line whose audit record is still owed
   grants nothing until the recovery hands the record over.
+* *A grant given for the project ends with its enrolment.* A line counts only when it was given after
+  `ProjectStore.enrolmentInForce()`; the line stays. `grantToProject` stamps its line after that instant and compares
+  only the lines in force, so the same grant can be given again under a new enrolment
+  (link:../adr/core-store/158-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 158]).
 * *No revocation.* No record and no method takes a grant back; a plan's grant ends with the plan.
 
 === Failure Modes

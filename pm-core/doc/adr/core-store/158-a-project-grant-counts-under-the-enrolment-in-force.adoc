@@ -1,0 +1,58 @@
+= ADR 158: A Project Grant Counts Only Under the Enrolment in Force
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+A grant given for a project holds "until the project is released or unenrolled" (store-schemas/15-screening-and-grants.adoc
+§ Access Grant Record). An unenrolment keeps the machine store, and with it `workspace/grants.jsonl`, whose lines are
+appended and never removed. No reader asked under which enrolment a line was given, so after the project was enrolled
+again every grant of the ended enrolment admitted its reads once more, without an act of the operator.
+
+== Decision
+
+* The store identity `store.json` gets the member `enrolled_at`, the instant the enrolment in force began. A line of
+  the project's grant store counts only when its `at` lies after it, as a plan's lines count only after the plan's
+  `created_at` (link:155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR 155]).
+* `ProjectStore.enrolmentInForce()` is the one place that answers the instant and `GrantLog.Lines.grantedUnder` the one
+  rule over it; `GrantLog.forStart`, `AccessGrantCheck` and `GrantAct.grantToProject` all use them. An unenrolled
+  project, an absent or unreadable identity and a record without the member answer no instant, and then no line counts.
+* The member is written by the creation of the store and by `Enrolments.enrol` when the enrolment it writes is a new
+  one: no readable enrolment is on disk, the one on disk is released, or the store records an unenrolment or no
+  instant. Writing an enrolment again to change a value goes on with it and keeps the grants.
+* The instant is never earlier than the unenrolment or the project's latest grant, so a clock that was set back does
+  not bring a grant back. A new grant is stamped after the instant.
+* `format_version` stays 1. A record without the member is read, because refusing it would also refuse the enrolment
+  that repairs it; `enrolled_at: null` is refused.
+* `grantToProject` refuses `enrolment_not_in_force` where no instant is known: a line written then would count for
+  nothing, and the operator is told to enrol the project instead.
+
+== Alternatives Considered
+
+* *Removing the lines at the unenrolment, or a revoking record.* Rejected: the log is append-only and the
+  specification has no revoking record.
+* *Taking the instant from the enrolment file (`enrolled_at` there).* Rejected: it changes with every write of the file,
+  so a changed build setting would end the grants, and the file is gone while the project is unenrolled.
+* *Reading a store without the member as never unenrolled.* Rejected: such a store may have been unenrolled and
+  enrolled again, which leaves no trace in it. It fails closed, and one enrolment repairs it.
+
+== Consequences
+
+* Grants given for a project before this change count no more until the project is enrolled again and they are given
+  anew.
+* The release (`PLAN-CL-13`) ends the grants by calling `ProjectStore.startEnrolment` with the release instant; the
+  Scope Stores guide says so.
+* A plan's grants and the grants given once for a start are unchanged.
+
+== Source
+
+* plan `PLAN-CL-106-leftovers-of-five-landings` (pm-mcp-core-closure), deliverable 3
+* `EnrolmentsTest` (`endsTheProjectsGrants`, which failed at the merge base `29b11ae78`), `ProjectStoreTest`
+  (`EnrolmentInForce`), `GrantLogTest`, `GrantActTest`, `AccessGrantCheckTest`
