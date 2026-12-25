@@ -53,9 +53,9 @@ final class LinkRules {
     private static final String HTTPS = "https";
     private static final int HTTPS_PORT = 443;
 
-    /** The scheme, the authority, and the path with the query of a URI reference (RFC 3986, appendix B). */
+    /** The scheme, the authority, and the path with the query of a URI reference without its fragment (RFC 3986). */
     private static final Pattern PARTS =
-            Pattern.compile("^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?([^#]*)(?:#.*)?$", Pattern.DOTALL);
+            Pattern.compile("^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?(.*)$", Pattern.DOTALL);
 
     /** The two forms the specification gives: {@code [DATA]} and {@code {{secret}}}. */
     private static final Pattern PLACEHOLDER = Pattern.compile("\\[[A-Z][A-Z0-9_]*]|\\{\\{[^{}]*}}");
@@ -100,7 +100,7 @@ final class LinkRules {
     Judgement judge(String destination, Set<String> allowedOrigins) {
         var refusals = new ArrayList<String>();
         var flags = new ArrayList<String>();
-        var parts = PARTS.matcher(destination);
+        var parts = PARTS.matcher(withoutFragment(destination));
         if (!parts.matches()) {
             return new Judgement(List.of("link_malformed"), flags);
         }
@@ -175,6 +175,11 @@ final class LinkRules {
         } catch (URISyntaxException _) {
             return Optional.empty();
         }
+    }
+
+    private static String withoutFragment(String destination) {
+        var fragment = destination.indexOf('#');
+        return fragment < 0 ? destination : destination.substring(0, fragment);
     }
 
     private static String withoutEncodedBrackets(String text) {
