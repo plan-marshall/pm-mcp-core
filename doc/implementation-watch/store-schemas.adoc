@@ -875,21 +875,6 @@ and one security audit record, and loads the file with its valid sidecar. Open i
 under the sidecar of its earlier content is refused the same way.
 Source:: design review.
 
-== Machine Configuration Store (`<PM_MCP_BASE>/machine-config.json`)
-
-[#PM-WATCH-STORE-68]
-=== PM-WATCH-STORE-68: A key the machine configuration does not name is refused
-
-Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine Configuration Store]
-Hazard:: `machine-config.schema.json` closes the document (`additionalProperties: false`), but the codec accepts an
-undeclared top-level member and copies it through every write, so a misspelt key is kept without effect and the
-operator never learns that the setting they chose is not in force.
-Guard:: Reading a `machine-config.json` with an undeclared top-level member is refused naming the member; control: a
-document that carries every member the schema names is read and written back unchanged.
-Source:: design review.
-Not built: `MachineConfigurationSchemaParityTest` pins the codec's acceptance of an undeclared member as a deviation
-from the schema.
-
 == Knowledge Search Index (in memory, per project)
 
 [#PM-WATCH-STORE-69]

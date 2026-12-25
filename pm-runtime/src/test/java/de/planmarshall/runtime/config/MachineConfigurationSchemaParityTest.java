@@ -13,8 +13,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -23,10 +25,13 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -40,6 +45,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * {@code pm-runtime/src/main/resources/de/planmarshall/runtime/config/}, read from the class path through
  * {@link SchemaResource}.
  */
+@EnableGeneratorController
 @DisplayName("Machine configuration schema parity")
 class MachineConfigurationSchemaParityTest {
 
@@ -116,8 +122,8 @@ class MachineConfigurationSchemaParityTest {
     /**
      * The schema closes the document with {@code additionalProperties: false} and carries no member the section does
      * not name. This module's test scope carries no JSON-schema validator (CLAUDE.md forbids adding the dependency), so
-     * the refusal of an undeclared key is asserted structurally here; the codec's acceptance of one is the named
-     * deviation below.
+     * the refusal of an undeclared key is asserted structurally here; the codec's refusal of one is
+     * {@link ClosedMembers}.
      */
     @Test
     @DisplayName("the closed schema carries ecosystems and an unnamed key stays outside it")
@@ -254,38 +260,84 @@ class MachineConfigurationSchemaParityTest {
     }
 
     /**
-     * The strict reader accepts an undeclared top-level member and copies it through: that is a named deviation from
-     * the schema, which closes the document with {@code additionalProperties: false}. No JSON-schema validator is in
-     * the module's test scope and no dependency is added (CLAUDE.md), and no staged plan of the epic owns the rejecting
-     * case; the external {@code $ref} to {@code local-config.json#/$defs/settings} is checked by that file's own parity
-     * test.
+     * The schema closes the document with {@code additionalProperties: false}, and the strict reader holds the same
+     * set: every member the schema names is read or copied, any other one is refused by its name. No JSON-schema
+     * validator is in the module's test scope, so the two are compared through the codec's own answers.
      */
-    @Test
-    @DisplayName("a deviation: the strict reader accepts and keeps an undeclared top-level member")
-    void undeclaredTopLevelMemberIsAClosedDeviation() {
-        var document = ("{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,"
-                + "\"lsp_idle_timeout_seconds\":60,\"undeclared_member\":{\"kept\":true}}").getBytes(UTF_8);
-        var schema = SchemaResource.load(SCHEMA);
+    @Nested
+    @DisplayName("The closed set of top-level members")
+    class ClosedMembers {
 
-        var read = MachineConfigurationCodec.read(Path.of("machine-config.json"), document);
-        var written = document(MachineConfigurationCodec.write(Path.of("machine-config.json"), document,
-                ProviderDefaults.none(), read.revision()));
+        private static final Path FILE = Path.of("machine-config.json");
 
-        assertAll(
-                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
-                        "the schema closes the document to undeclared members"),
-                () -> assertTrue(written.containsKey("undeclared_member"),
-                        "the deviation: the reader keeps the undeclared member"),
-                () -> assertEquals(SchemaResource.object(SchemaResource.parse(
-                                "{\"kept\":true}")), SchemaResource.object(written.get("undeclared_member")),
-                        "the undeclared member is copied through unchanged"));
+        /** One value the schema admits for every member it names, in the schema's order. */
+        private static final String EVERY_MEMBER = """
+                {"format_version":1,"revision":7,"max_build_slots":2,"model_slots":3,"lsp_idle_timeout_seconds":60,\
+                "lsp_start_timeout_seconds":120,"lsp_request_timeout_seconds":60,"max_lsp_instances":3,\
+                "drain_timeout_seconds":600,"escalation_cap_seconds":1800,"progress_wait_max_seconds":1800,\
+                "audit_rotation":{"max_days":30},"harness_profiles":{},"proxy":{"https_proxy":"http://proxy:3128"},\
+                "web":{"enabled":false},"language":{"interface":"en"},"diagrams":{"format":"text"},\
+                "ecosystems":["general"],"harnesses":{"default":"harness-one"},"credentials":{"store":"os"},\
+                "providers":{"github":{"available":false,"variant":"native"}},\
+                "plan_defaults":{"landing":"landing.main","method":"%s","asking":"%s"},\
+                "sources":{"documents_mode":"copy"},"cleanup":{"plans_after_days":30,"epics_after_days":30,\
+                "logs_after_days":30,"reports_after_days":30,"unenrolled_after_days":30,"remind_after_days":3},\
+                "console":{"notify":true},"transcribe":{"methods":[]},"project_defaults":{}}"""
+                .formatted(PlanDefaults.shipped().method(), PlanDefaults.shipped().asking());
+
+        @Test
+        @DisplayName("an undeclared top-level member is refused by its name, on a read and on a write")
+        void undeclaredMemberIsRefused() {
+            var undeclared = "undeclared_" + CoreGenerators.lowerCaseWords(3, 12).next();
+            var document = EVERY_MEMBER.replace("\"console\":", "\"" + undeclared + "\":{\"kept\":true},\"console\":")
+                    .getBytes(UTF_8);
+
+            var read = assertThrows(StoreRefusal.class, () -> MachineConfigurationCodec.read(FILE, document),
+                    "a read refuses the undeclared member");
+            var none = ProviderDefaults.none();
+            var written = assertThrows(StoreRefusal.class,
+                    () -> MachineConfigurationCodec.write(FILE, document, none, 8),
+                    "a write refuses the undeclared member");
+
+            assertAll("the refusals name the member",
+                    () -> assertTrue(read.getMessage().contains(undeclared), "the refused read names the member"),
+                    () -> assertTrue(written.getMessage().contains(undeclared), "the refused write names the member"),
+                    () -> assertEquals(Boolean.FALSE, SchemaResource.load(SCHEMA).get("additionalProperties"),
+                            "the schema closes the document as well"));
+        }
+
+        @Test
+        @DisplayName("a document with every member the schema names is read and written back unchanged")
+        void everyDeclaredMemberIsKept() {
+            var document = EVERY_MEMBER.getBytes(UTF_8);
+            var properties = SchemaResource.object(SchemaResource.load(SCHEMA).get("properties"));
+
+            var read = MachineConfigurationCodec.read(FILE, document);
+            var written = MachineConfigurationCodec.write(FILE, document, read.providers(), read.revision());
+
+            assertAll("the declared members",
+                    () -> assertEquals(names(properties.keySet()), names(document(document).keySet()),
+                            "the document holds every declared member"),
+                    () -> assertEquals(EVERY_MEMBER, new String(written, UTF_8),
+                            "every declared member is written back"));
+        }
+
+        @Test
+        @DisplayName("the schema admits an http:// proxy and refuses an https:// one, as the proxy selector does")
+        void proxyIsHttpOnly() {
+            var proxy = SchemaResource.object(SchemaResource.object(SchemaResource.load(SCHEMA).get("properties"))
+                    .get("proxy"));
+            var address = SchemaResource.object(SchemaResource.object(proxy.get("properties")).get("https_proxy"));
+            var pattern = Pattern.compile(String.valueOf(address.get("pattern")));
+            var host = CoreGenerators.lowerCaseWords(3, 12).next() + ":3128";
+
+            assertAll("the scheme of the proxy",
+                    () -> assertFalse(pattern.matcher("https://" + host).find(), "an https:// proxy is refused"),
+                    () -> assertTrue(pattern.matcher("http://" + host).find(), "an http:// proxy is admitted"),
+                    () -> assertFalse(pattern.matcher("http://user@" + host).find(), "user information is refused"));
+        }
     }
 
-    /**
-     * The rejecting case and the external {@code $ref} to {@code local-config.json#/$defs/settings} are stated on the
-     * deviation test above, not closed: the codec's strict reader accepts an undeclared top-level member, and the module
-     * carries no JSON-schema validator in its test scope while no dependency is added.
-     */
     private static Map<?, ?> document(byte[] written) {
         return SchemaResource.object(SchemaResource.parse(new String(written, UTF_8)));
     }
