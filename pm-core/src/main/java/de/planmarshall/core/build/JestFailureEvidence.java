@@ -1,0 +1,86 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Whether the Jest parser filed a diagnostic for every failure the log states ({@link ParsedBuild#everyFailureFiled()}).
+ * <p>
+ * Jest states the failing tests in its {@code Tests:} lines and the failing suites in its {@code Test Suites:} lines. The
+ * parser files a block per failing test and one per suite that failed to run, so both numbers are compared with what was
+ * filed: the tests with the blocks that name a test, the suites with the files that hold a filed failure. A block of
+ * console output is filed as well and is no failure, so it counts for neither.
+ * <p>
+ * Two failing tests that leave one diagnostic are one filed test too few. A failure Jest prints in a line of its own, as
+ * a missed coverage threshold ({@code Jest: "global" coverage threshold for lines (80%) not met: 75%}), is counted
+ * nowhere, so a log with such a line has no evidence.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+class JestFailureEvidence {
+
+    /** The title of the block of a suite that failed before it ran a test. */
+    static final String SUITE_FAILED_TO_RUN = "Test suite failed to run";
+
+    /** The title of a block that holds what the tests of a suite wrote to the console. */
+    private static final String CONSOLE = "Console";
+
+    private static final String JEST_MESSAGE = "Jest: ";
+
+    private static final Pattern FAILED = Pattern.compile("\\b(\\d+) failed\\b");
+
+    private static final Pattern TOTAL = Pattern.compile("\\b\\d+ total\\b");
+
+    /**
+     * @param lines      the bounded log lines
+     * @param filed      the diagnostics the parser filed
+     * @param testCounts the counts the {@code Tests:} lines supplied, or {@code null} when the log has none
+     * @return whether the filed failing tests and suites are as many as the log states, with at least one
+     */
+    static boolean isComplete(List<String> lines, List<Diagnostic> filed, @Nullable TestCounts testCounts) {
+        var failures = filed.stream().filter(diagnostic -> !CONSOLE.equals(diagnostic.message())).toList();
+        if (failures.isEmpty() || !(testCounts instanceof TestCounts.Measured measured)
+                || lines.stream().anyMatch(line -> line.stripLeading().startsWith(JEST_MESSAGE))) {
+            return false;
+        }
+        long failingTests = failures.stream()
+                .filter(diagnostic -> !SUITE_FAILED_TO_RUN.equals(diagnostic.message())).count();
+        return failingTests == measured.failed() && everySuiteIsFiled(lines, failures);
+    }
+
+    private static boolean everySuiteIsFiled(List<String> lines, List<Diagnostic> failures) {
+        var suiteLines = startingWith(lines, JestOutputParser.SUITES_PREFIX);
+        if (suiteLines.size() != startingWith(lines, JestOutputParser.TESTS_PREFIX).size()
+                || !suiteLines.stream().allMatch(line -> TOTAL.matcher(line).find())) {
+            return false;
+        }
+        var stated = new ArrayList<String>();
+        for (var line : suiteLines) {
+            Matcher matcher = FAILED.matcher(line);
+            if (matcher.find()) {
+                stated.add(matcher.group(1));
+            }
+        }
+        long suites = failures.stream().map(Diagnostic::file).filter(Objects::nonNull).distinct().count();
+        return StatedCount.agrees(stated, suites);
+    }
+
+    private static List<String> startingWith(List<String> lines, String prefix) {
+        return lines.stream().map(String::strip).filter(line -> line.startsWith(prefix)).toList();
+    }
+}

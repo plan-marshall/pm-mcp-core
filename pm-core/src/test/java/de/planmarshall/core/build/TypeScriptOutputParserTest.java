@@ -11,11 +11,17 @@ package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The ported tests of {@link TypeScriptOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -69,6 +75,47 @@ class TypeScriptOutputParserTest extends ParsedBuildPortedTest {
                         "The file is kept when the position is dropped"),
                 () -> assertNull(build.diagnostics().getFirst().line(), "An unrepresentable line is absent"),
                 () -> assertNull(build.diagnostics().getFirst().column(), "The column follows its line"));
+    }
+
+    private static final String FIRST = "src/a.ts(1,2): error TS2322: Type 'string' is not assignable to type 'number'.\n";
+
+    private static final String SECOND = "src/b.ts:9:4 - error TS2339: Property 'x' does not exist on type 'Y'.\n";
+
+    @Test
+    @DisplayName("says that every failure is filed where each error line is filed and the count lines agree")
+    void everyFailureIsFiledByCount() {
+        // Contract: the count lines tsc prints at the end of a run and in its watch mode.
+        assertAll("the member of a TypeScript parse",
+                () -> assertTrue(TypeScriptOutputParser.parse(BuildLogFixtures.read(DIRECTORY,
+                        "npm-typescript-error-real.log")).everyFailureFiled(), "the recorded log files its three errors"),
+                () -> assertTrue(TypeScriptOutputParser.parse(FIRST + SECOND).everyFailureFiled(),
+                        "a run without a count line files each line"),
+                () -> assertTrue(TypeScriptOutputParser.parse(FIRST + "Found 1 error in src/a.ts:1\n" + SECOND
+                        + "Found 1 error. Watching for file changes.\n").everyFailureFiled(),
+                        "each count line counts the errors above it"),
+                () -> assertFalse(TypeScriptOutputParser.parse(FIRST + SECOND, true).everyFailureFiled(),
+                        "a cut log can have lost a failure"));
+    }
+
+    // Contract: the lines tsc and the other tools of the npm family print.
+    static Stream<Arguments> unprovenLogs() {
+        return Stream.of(
+                Arguments.of("no error", "Found 0 errors.\n"),
+                Arguments.of("an error without a file", FIRST + "error TS5023: Unknown compiler option 'x'.\n"),
+                Arguments.of("an error more than the lines", FIRST + "Found 2 errors in 2 files.\n"),
+                Arguments.of("an error less than the lines", FIRST + SECOND + "Found 1 error in src/b.ts:9\n"),
+                Arguments.of("a count too large to read", FIRST + "Found 99999999999999999999 errors in 2 files.\n"),
+                Arguments.of("a duplicate error", FIRST + FIRST + "Found 2 errors in 1 file.\n"),
+                Arguments.of("an ESLint summary", FIRST + "✖ 1 problem (1 error, 0 warnings)\n"),
+                Arguments.of("a Jest summary", FIRST + "Tests: 1 failed, 1 total\n"),
+                Arguments.of("an npm error", FIRST + "npm ERR! code ELIFECYCLE\n"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unprovenLogs")
+    @DisplayName("does not say that every failure is filed where a line, a count or another tool leaves it open")
+    void unprovenLogIsNotFiledCompletely(String name, String log) {
+        assertFalse(TypeScriptOutputParser.parse(log).everyFailureFiled(), name + " proves no complete parse");
     }
 
     @Override

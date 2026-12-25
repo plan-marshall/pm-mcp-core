@@ -1,0 +1,72 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+/**
+ * The tools of the npm family and the marker each of them leaves in a log, in the order a log is dispatched by.
+ * <p>
+ * A log is handed to one parser, the one of the first tool whose marker it carries ({@link #of(String)}). The findings of
+ * a second tool are then not read, so a parser says that it filed every failure
+ * ({@link ParsedBuild#everyFailureFiled()}) only of a log that carries no marker of another tool
+ * ({@link #isMarkedByAnother(String)}). The dispatch and that question read the same patterns, so they cannot disagree.
+ *
+ * @since 0.1
+ */
+public enum NpmTool {
+
+    /** The TypeScript compiler, by an {@code error TSnnnn}. */
+    TYPESCRIPT(Pattern.compile("\\berror TS\\d+\\b")),
+
+    /** ESLint, by a row of its stylish formatter or by its problem summary. */
+    ESLINT(Pattern.compile("(?m)^[ \\t]*\\d+:\\d+[ \\t]+(?:error|warning)\\b"),
+            Pattern.compile("[✖✗][ \\t]*\\d+[ \\t]+problems?")),
+
+    /** Jest, by a suite header or its test summary. */
+    JEST(Pattern.compile("(?m)^[ \\t]*(?:PASS|FAIL)[ \\t]+\\S+|^[ \\t]*Tests:[ \\t]+")),
+
+    /** A TAP producer, by the version line, a plan or a test line. */
+    TAP(Pattern.compile("(?m)^(?:TAP version \\d+|1\\.\\.\\d+|(?:not )?ok \\d+)")),
+
+    /** npm itself, by an error line or the summary of an install. */
+    NPM(Pattern.compile("(?m)^(?:npm ERR!|npm error) "), NpmErrorParser.INSTALL_SUMMARY);
+
+    private final List<Pattern> markers;
+
+    NpmTool(Pattern... markers) {
+        this.markers = List.of(markers);
+    }
+
+    /**
+     * @param log the log text
+     * @return the tool whose parser reads the log, the first one whose marker it carries; empty when it carries none
+     */
+    public static Optional<NpmTool> of(String log) {
+        Objects.requireNonNull(log, "log");
+        return Arrays.stream(values()).filter(tool -> tool.marks(log)).findFirst();
+    }
+
+    /**
+     * @param log the log text without ANSI escape sequences
+     * @return whether the log carries the marker of a tool of the family that is not this one
+     */
+    boolean isMarkedByAnother(String log) {
+        return Arrays.stream(values()).anyMatch(tool -> tool != this && tool.marks(log));
+    }
+
+    private boolean marks(String log) {
+        return markers.stream().anyMatch(marker -> marker.matcher(log).find());
+    }
+}

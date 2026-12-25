@@ -61,16 +61,19 @@ import de.planmarshall.core.build.Category;
 import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
+import de.planmarshall.core.build.EslintOutputParser;
 import de.planmarshall.core.build.ExaminedPopulation;
 import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.build.FootprintLabels.ModuleInput;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.GradleOutputParser;
+import de.planmarshall.core.build.JestOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.TestScopeDivergence;
+import de.planmarshall.core.build.TypeScriptOutputParser;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.discovery.BuildMapEntry;
@@ -2383,6 +2386,96 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: ");
+    }
+
+    /** Contract: the two failing tests recorded in {@code npm-jest-test-failure.log} of pm-core, without the source. */
+    private static final String JEST_FAILURES = """
+             FAIL  src/components/__tests__/Button.test.tsx
+              ● Button › should call onClick when clicked
+
+                expect(received).toHaveBeenCalledTimes(expected)
+                at Object.<anonymous> (src/components/__tests__/Button.test.tsx:17:25)
+
+             FAIL  src/utils/__tests__/validator.test.ts
+              ● validator › should validate email format
+
+                expect(received).toBe(expected) // Object.is equality
+                at Object.<anonymous> (src/utils/__tests__/validator.test.ts:13:43)
+
+             PASS  src/services/__tests__/api.test.ts
+
+            """;
+
+    /** Contract: the summary recorded in {@code npm-jest-test-failure.log} of pm-core. */
+    private static final String JEST_SUMMARY = """
+            Test Suites: 2 failed, 1 passed, 3 total
+            Tests:       2 failed, 5 passed, 7 total
+            """;
+
+    private ChangeLedgerRowStep.GateInput.GateInputBuilder npmInputBuilder(ParsedBuild parsed) {
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")));
+    }
+
+    @Test
+    @DisplayName("the recorded Jest failure on both sides gets a baseline_red row")
+    void recordedJestFailureIsBaselineRed() {
+        var baseRun = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
+        var plan = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
+        var input = npmInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    // Contract: what Jest prints for a failure that leaves no block of its own.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "Jest: \"global\" coverage threshold for lines (80%) not met: 75%",
+            "Test Suites: 1 failed, 1 total",
+            "✖ 1 problem (1 error, 0 warnings)"})
+    @DisplayName("an old Jest failure beside one the parser does not file gets no baseline_red row")
+    void unfiledFailureBesideOldJestFailuresIsNoBaselineRed(String unfiled) {
+        var baseRun = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
+        var plan = JestOutputParser.parse(JEST_FAILURES + unfiled + "\n\n" + JEST_SUMMARY);
+        var input = npmInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    static Stream<Arguments> npmLogsWithoutAPopulation() {
+        return Stream.of(
+                // Contract: the three errors and the count line recorded in npm-typescript-error-real.log of pm-core.
+                Arguments.of("TypeScript", TypeScriptOutputParser.parse("""
+                        packages/ui/src/components/Button.tsx(15,3): error TS2741: Property 'onClick' is missing.
+                        packages/core/src/utils/validator.ts(42,10): error TS2322: Type 'null' is not assignable.
+                        packages/core/src/index.ts(5,1): error TS2307: Cannot find module './missing'.
+
+                        Found 3 errors in 3 files.
+                        """)),
+                // Contract: a file and the summary as the stylish formatter prints them.
+                Arguments.of("ESLint", EslintOutputParser.parse("""
+                        /home/dev/sample-app/src/App.tsx
+                           8:1   error    'React' must be in scope when using JSX  react/react-in-jsx-scope
+                          45:10  error    img elements must have an alt prop       jsx-a11y/alt-text
+
+                        ✖ 2 problems (2 errors, 0 warnings)
+                        """).build()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("npmLogsWithoutAPopulation")
+    @DisplayName("a completely filed red of a tool that names no examined module stays a failed build row")
+    void redWithoutAnExaminedPopulationIsNoBaselineRed(String tool, ParsedBuild parsed) {
+        var input = npmInputBuilder(parsed).baseDiagnostics(parsed.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertTrue(parsed.everyFailureFiled(), tool + " files every failure of the log");
+        assertFailedRowWithoutProof(outcome, "population UNKNOWN");
     }
 
     /** Contract: the module of the footprint, as the selection and the row name it. */
