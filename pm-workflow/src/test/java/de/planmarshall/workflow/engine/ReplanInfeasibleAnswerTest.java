@@ -160,14 +160,14 @@ class ReplanInfeasibleAnswerTest {
             tasks.replaceAll(task -> task.taskId().equals(next.taskId()) ? task.start().complete() : task);
         }
         var end = EnvelopeEnd.builder().submitted(true).countedAttempts(0).reOfferBudget(2).build();
-        return EnvelopeReturn.evaluate(end, tasks, List.of(), plan.status().answeredInfeasibleTasks()).outcome();
+        return EnvelopeReturn.evaluate(end, tasks, List.of(), plan.settledInfeasible()).outcome();
     }
 
     private ReplanTriggers.Evaluation observedAgain(String... infeasible) {
         return ReplanTriggers.evaluate(plan.status(),
                 new ReplanTriggers.Checkpoint("execute.exit-barrier", EXECUTE, AT), new ReplanTriggers.Observed(
-                        new ReplanTriggers.Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of(infeasible)), null,
-                        null),
+                        new ReplanTriggers.Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of(infeasible),
+                                plan.settledInfeasible()), null, null),
                 ReplanFixtures.declarations());
     }
 
@@ -283,7 +283,7 @@ class ReplanInfeasibleAnswerTest {
             answered(ALONE, answering(answer));
 
             assertAll(
-                    () -> assertEquals(Set.of(ALONE), plan.status().answeredInfeasibleTasks(),
+                    () -> assertEquals(Set.of(ALONE), plan.settledInfeasible(),
                             "the infeasible task is answered"),
                     () -> assertEquals(EnvelopeReturn.Outcome.ALL_COMPLETE, atTheEnd(),
                             "the plan ends all_complete"),
@@ -303,6 +303,61 @@ class ReplanInfeasibleAnswerTest {
 
             assertInstanceOf(Accepted.class, submit(submitInput(submit).build()),
                     "the guard holds only its own trigger");
+        }
+    }
+
+    @Nested
+    @DisplayName("an infeasible task whose deliverable an earlier revision took out of the plan")
+    class DroppedDeliverable {
+
+        private Submit dropping(Change change) {
+            var followUps = change == Change.DEFERRED ? List.of(new FollowUpPlan(Generators.letterStrings(5, 20).next(),
+                    Generators.letterStrings(5, 20).next())) : List.<FollowUpPlan>of();
+            return new Defer(judgment(),
+                    new Revision(allKeptBut(changed(outline, 3, change)), List.of(), intentWithout("AC-3")), followUps);
+        }
+
+        /** The revision of a re-planning of another trigger, which names no infeasible task. */
+        private void droppedUnderAnotherTrigger(Change change) {
+            plan.infeasible(ALONE);
+            plan.pending(ReplanTrigger.Kind.MERGE_CONFLICT);
+            var submit = dropping(change);
+            var replan = assertInstanceOf(Accepted.class, submit(submitInput(submit).build()),
+                    "the submit is accepted").replan();
+            var input = ApplyInput.builder().projectId(PROJECT).planId(PLAN).phase(EXECUTE)
+                    .guards(plan.guards(submit)).replanId(replan.replanId()).taskId(ALONE)
+                    .intentContext(plan.context()).build();
+            var revised = assertInstanceOf(Revised.class, plan.committed(transaction -> ReplanApply.apply(
+                    plan.scope(), transaction, input, ReplanFixtures.nicePorts())), "the revision is applied");
+            plan.committed(transaction -> ReplanUnit.terminal(plan.scope(), transaction, replan.replanId(),
+                    revised.exit()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = Change.class, names = {"DEFERRED", "REMOVED"})
+        @DisplayName("is settled: it raises no trigger and the plan can complete")
+        void isSettled(Change change) {
+            droppedUnderAnotherTrigger(change);
+
+            assertAll(
+                    () -> assertEquals(PlanTaskRecord.Status.INFEASIBLE, plan.storedTask(ALONE).status(),
+                            "the task keeps its status and evidence"),
+                    () -> assertTrue(observedAgain(ALONE).trigger().isEmpty(), "the task raises no trigger"),
+                    () -> assertEquals(EnvelopeReturn.Outcome.ALL_COMPLETE, atTheEnd(),
+                            "the plan ends all_complete"));
+        }
+
+        @Test
+        @DisplayName("needs no answer of a revision whose trigger still names it")
+        void isNoLongerOwedAnAnswer() {
+            droppedUnderAnotherTrigger(Change.REMOVED);
+            plan.pendingInfeasible(ALONE);
+            var submit = new Reintegrate(judgment(),
+                    new Revision(List.of(ReplanFixtures.amended(outline, 1), kept(outline, 2)), List.of(), null),
+                    Reentry.EXECUTE);
+
+            assertInstanceOf(Accepted.class, submit(submitInput(submit).build()),
+                    "the dropped deliverable is not asked for again");
         }
     }
 
@@ -332,7 +387,7 @@ class ReplanInfeasibleAnswerTest {
             var raised = observedAgain(ALONE);
 
             assertAll(
-                    () -> assertTrue(plan.status().answeredInfeasibleTasks().isEmpty(),
+                    () -> assertTrue(plan.settledInfeasible().isEmpty(),
                             "the wait answers no infeasible task"),
                     () -> assertEquals(EnvelopeReturn.Outcome.INFEASIBLE_PENDING, atTheEnd(),
                             "the plan does not end all_complete"),
@@ -357,7 +412,7 @@ class ReplanInfeasibleAnswerTest {
                     new FreshnessVerdictSource.Freshness(FreshnessVerdictSource.State.FRESH, List.of()));
             EasyMock.replay(git, freshness);
             return ExitBarrier.evaluate(ExitBarrier.Input.builder().tasks(tasks)
-                    .answeredInfeasible(plan.status().answeredInfeasibleTasks()).sweepWorktreeSha(sha)
+                    .settledInfeasible(plan.settledInfeasible()).sweepWorktreeSha(sha)
                     .worktreeSha(sha).build(), git, freshness);
         }
 
@@ -416,7 +471,9 @@ class ReplanInfeasibleAnswerTest {
                     .andStubReturn(new VerificationDerivation.Derived(List.of("verify fixture")));
             replay(skills, verification);
             var derived = plan.committed(transaction -> TaskDerivation.deriveAfterLoopBack(transaction,
-                    plan.storedTasks(), outline, TaskDerivation.MethodVariant.TESTS_AFTER, skills, verification, AT));
+                    plan.storedTasks(),
+                    new TaskDerivation.LoopBack(outline, plan.status().infeasibleAnswers(), AT),
+                    TaskDerivation.MethodVariant.TESTS_AFTER, skills, verification));
             assertInstanceOf(TaskDerivation.Applied.class, derived, "the re-authored tasks are written");
         }
 
@@ -490,6 +547,55 @@ class ReplanInfeasibleAnswerTest {
                             "the plan ends all_complete"),
                     () -> assertTrue(observedAgain(DEPENDED_ON).trigger().isEmpty(),
                             "the settled task raises no trigger again"));
+        }
+
+        @Test
+        @DisplayName("that wrote no successor answers nothing: the trigger is raised again")
+        void withoutASuccessorIsRaisedAgain() {
+            plan.infeasible(ALONE);
+            answered(ALONE, reentry(3));
+
+            var before = observedAgain(ALONE);
+            reauthored();
+
+            assertAll(
+                    () -> assertEquals(ALONE, before.trigger().orElseThrow().evidenceKey(),
+                            "without a successor the task is not answered"),
+                    () -> assertEquals(ALONE, plan.storedTask("TASK-004").replaces(),
+                            "the derivation writes the successor"),
+                    () -> assertTrue(observedAgain(ALONE).trigger().isEmpty(), "the successor answers the task"));
+        }
+
+        @Test
+        @DisplayName("under another trigger is refused while a pending task waits for an unanswered infeasible one")
+        void otherCauseRefusedWithAWaitingTask() {
+            plan.infeasible(DEPENDED_ON);
+            plan.pending(ReplanTrigger.Kind.MERGE_CONFLICT);
+
+            var refused = assertInstanceOf(Refused.class, submit(submitInput(reentry(1)).build()),
+                    "the re-entry is refused before the budget");
+
+            assertAll(
+                    () -> assertEquals(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED, refused.check(),
+                            "the check names the unresolved dependency"),
+                    () -> assertTrue(refused.detail().contains("TASK-002") && refused.detail().contains(DEPENDED_ON),
+                            "the refusal names both tasks"));
+        }
+
+        @Test
+        @DisplayName("under another trigger leaves an unanswered infeasible task in place, and its trigger is raised")
+        void otherCauseKeepsTheTaskOpen() {
+            plan.infeasible(ALONE);
+            plan.pending(ReplanTrigger.Kind.MERGE_CONFLICT);
+            assertInstanceOf(Accepted.class, submit(submitInput(reentry(1)).build()), "the re-entry is taken");
+            plan.update(status -> status.withReplanPending(null));
+
+            reauthored();
+
+            assertAll(
+                    () -> assertEquals(3, plan.storedTasks().size(), "no task is derived for the infeasible one"),
+                    () -> assertEquals(ALONE, observedAgain(ALONE).trigger().orElseThrow().evidenceKey(),
+                            "the unanswered task raises its trigger"));
         }
 
         @Test

@@ -76,6 +76,7 @@ class GrantLogTest {
     private GrantLog ofEntry;
     private GrantLog ofWorkspace;
     private RecordingLockManager locks;
+    private ProjectStore project;
     private Capture<AuditEvent> auditEvents;
     private AuditSink audit;
 
@@ -92,6 +93,12 @@ class GrantLogTest {
         ofEntry = GrantLog.ofEntry(workspace, entryId);
         ofWorkspace = GrantLog.ofWorkspace(workspace);
         locks = new RecordingLockManager();
+        project = new ProjectStore(base, PROJECT);
+        // the enrolment began before every generated grant
+        try (var transaction = locks.openTransaction()) {
+            project.create(transaction, ProjectStoreIdentity.builder().projectId(PROJECT).projectRoot("/" + PROJECT)
+                    .displayName(PROJECT).createdAt(Instant.EPOCH).build());
+        }
         auditEvents = newCapture(CaptureType.ALL);
         audit = AuditSinkDoubles.capturing(auditEvents);
     }
@@ -172,11 +179,31 @@ class GrantLogTest {
                             "the entry reads its line alone"),
                     () -> assertEquals(List.of(workspaceGrant), ofWorkspace.read().records(),
                             "the workspace reads its line alone"),
-                    () -> assertEquals(List.of(entryGrant, workspaceGrant), GrantLog.forStart(workspace, entryId),
+                    () -> assertEquals(List.of(entryGrant, workspaceGrant), GrantLog.forStart(project, entryId),
                             "a start reads the entry's and the workspace's"),
                     () -> assertEquals(List.of(workspaceGrant),
-                            GrantLog.forStart(workspace, anotherEntry()),
+                            GrantLog.forStart(project, anotherEntry()),
                             "another start reads the workspace's alone"));
+        }
+
+        @Test
+        @DisplayName("of the project gives a start nothing once its enrolment ended, while the entry's grant stays")
+        void theProjectsGrantsEndWithItsEnrolment() {
+            var entryGrant = grant();
+            var workspaceGrant = grant();
+            append(ofEntry, entryGrant);
+            append(ofWorkspace, workspaceGrant);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(project.lockKey());
+                project.startEnrolment(transaction, workspaceGrant.at());
+            }
+
+            assertAll(
+                    () -> assertEquals(List.of(entryGrant), GrantLog.forStart(project, entryId),
+                            "the start keeps the entry's grant alone"),
+                    () -> assertEquals(List.of(workspaceGrant), ofWorkspace.read().records(),
+                            "the project's line stays in its store"));
         }
 
         @Test
@@ -305,7 +332,7 @@ class GrantLogTest {
             assertAll(
                     () -> assertEquals(List.of(), ofPlan.readVerified().records(), "an absent store has no line"),
                     () -> assertEquals(List.of(), ofPlan.read().entries(), "an absent store reads as empty"),
-                    () -> assertEquals(List.of(), GrantLog.forStart(workspace, entryId),
+                    () -> assertEquals(List.of(), GrantLog.forStart(project, entryId),
                             "a start without stores has no grant"));
         }
     }

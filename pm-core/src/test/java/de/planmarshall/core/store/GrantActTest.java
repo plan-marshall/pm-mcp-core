@@ -96,6 +96,7 @@ class GrantActTest {
     private RecordingLockManager locks;
     private Capture<AuditEvent> auditEvents;
     private AuditSink audit;
+    private ProjectStore projectStore;
 
     @BeforeEach
     void createProject() throws IOException {
@@ -120,6 +121,11 @@ class GrantActTest {
         Files.createDirectories(entries.entryDirectory(entryId));
         Files.writeString(entries.store(entryId), "{}");
         act = new GrantAct(base, projectId, enrolments, clock);
+        projectStore = new ProjectStore(base, projectId);
+        try (var transaction = locks.openTransaction()) {
+            projectStore.create(transaction, ProjectStoreIdentity.builder().projectId(projectId)
+                    .projectRoot("/" + projectId).displayName(projectId).createdAt(createdAt).build());
+        }
     }
 
     /** The enrolment listing reads the file names alone, so an enrolled project is a file of its id. */
@@ -261,12 +267,54 @@ class GrantActTest {
             assertAll(
                     () -> assertEquals(List.of(grant), GrantLog.ofWorkspace(workspace).readVerified().records(),
                             "the project's store should hold the line"),
-                    () -> assertEquals(List.of(grant), GrantLog.forStart(workspace, entryId),
+                    () -> assertEquals(List.of(grant), GrantLog.forStart(projectStore, entryId),
                             "every start of the project reads it"),
                     () -> assertFalse(event.details().containsKey("plan_id"), "a project grant names no plan"),
                     () -> assertFalse(event.details().containsKey("entry_id"), "a project grant names no entry"),
                     () -> assertEquals(projectId, event.details().get("project_id"),
                             "the record names the project"));
+        }
+
+        @Test
+        @DisplayName("given for the project again under a new enrolment appends its line, stamped after it began")
+        void toTheProjectUnderANewEnrolment() {
+            var request = request(GrantRecordGenerator.repo(), Access.READ);
+            var first = assertInstanceOf(Granted.class, toProject(request), "the grant should be accepted").grant();
+            var repeated = toProject(request);
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(projectStore.lockKey());
+                projectStore.startEnrolment(transaction, clock.instant());
+            }
+
+            var second = assertInstanceOf(Granted.class, toProject(request), "the grant should be accepted");
+
+            assertAll(
+                    () -> assertEquals(new Granted(first, false, true), repeated,
+                            "the same act under one enrolment writes nothing"),
+                    () -> assertTrue(second.appended(), "the ended line should be no earlier act"),
+                    () -> assertTrue(second.grant().at().isAfter(clock.instant()),
+                            "the grant should lie after the enrolment"),
+                    () -> assertEquals(List.of(second.grant()), GrantLog.forStart(projectStore, entryId),
+                            "a start should read the new grant alone"));
+        }
+
+        @Test
+        @DisplayName("for the project is refused enrolment_not_in_force while it is unenrolled, and writes nothing")
+        void toAnUnenrolledProject() throws Exception {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(projectStore.lockKey());
+                projectStore.writeUnenrolledAt(transaction, clock.instant());
+            }
+            var before = everything();
+
+            var outcome = toProject(request(GrantRecordGenerator.repo(), Access.READ));
+
+            assertAll(
+                    () -> assertEquals(new Refused(Refusal.ENROLMENT_NOT_IN_FORCE), outcome,
+                            "a grant without an enrolment is refused"),
+                    () -> assertEquals("enrolment_not_in_force", Refusal.ENROLMENT_NOT_IN_FORCE.code(),
+                            "the code of the refusal is the contract"),
+                    () -> assertEquals(before, everything(), "nothing should be written"));
         }
 
         @Test

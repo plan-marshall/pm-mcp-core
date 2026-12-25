@@ -2896,6 +2896,25 @@ successor of an infeasible task and its repointed dependent)
 Documentation (the answer to an infeasible task): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
 link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038]
 
+Implementation (an infeasible task is settled when its deliverable is no active one, by the
+revision that answered it, or by the successor that names it in `replaces`; the loop-back derivation writes one
+successor for each task a re-entry at the outline named that is not settled yet and whose deliverable the outline
+keeps):
+link:../pm-core/src/main/java/de/planmarshall/core/store/InfeasibleAnswers.java[InfeasibleAnswers],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionGuards.java[RevisionGuards],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanTriggers.java[ReplanTriggers]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanInfeasibleAnswerTest.java[ReplanInfeasibleAnswerTest]
+(`DroppedDeliverable`, the re-entry without a successor, the loop-back of another cause),
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest] (the
+successor of a second task of a profile and of a documentation task),
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusReplanAnswerTest.java[WorkflowStatusReplanAnswerTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
+link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038] (the amendment of 2026-12-25)
+
 Implementation (the exit barrier of the execute phase as the agreement of two gates read
 together — an infeasible task no re-planning has answered routes `none_runnable` also when no task is open, so the
 trigger is raised once more after a landed wait; open tasks behind an answered one are refused with the tasks named;
@@ -5945,11 +5964,14 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.ja
 Documentation: link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
 link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015]
 
-Implementation (the cross-project grant, as far as the library modules carry it: the grant record with its three target shapes and its codec against `grant-record.schema.json`, the three append-only `grants.jsonl` stores of a plan, a pending entry and the workspace under the digest sidecar, the move of the entry's lines into the new scope, the operator's act with its four refusals, and the check that holds an access without a grant as `precondition_unmet` with the reason `grant_missing` and implements `GrantCheckPort`; the `pm-operator grant-access` verb, the web act, the registration of the hold's act and the wiring of every access path through the check are owed outside):
+Implementation (the cross-project grant, as far as the library modules carry it: the grant record with its three target shapes and its codec against `grant-record.schema.json`, the three append-only `grants.jsonl` stores of a plan, a pending entry and the workspace under the digest sidecar, the move of the entry's lines into the new scope, the operator's act with its five refusals, the cut of the project's grants by the enrolment in force, and the check that holds an access without a grant as `precondition_unmet` with the reason `grant_missing` and implements `GrantCheckPort`; the `pm-operator grant-access` verb, the web act, the registration of the hold's act and the wiring of every access path through the check are owed outside):
 link:../pm-core/src/main/java/de/planmarshall/core/store/GrantRecord.java[GrantRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/GrantCodec.java[GrantCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/GrantLog.java[GrantLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/GrantAct.java[GrantAct],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java[ProjectStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStoreIdentity.java[ProjectStoreIdentity],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/Enrolments.java[Enrolments],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java[PendingEntryCreation],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryStore.java[PendingEntryStore],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/workspace/AccessGrantCheck.java[AccessGrantCheck]
@@ -5958,6 +5980,8 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/GrantCodec
 link:../pm-core/src/test/java/de/planmarshall/core/store/GrantSchemaParityTest.java[GrantSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/GrantLogTest.java[GrantLogTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/GrantActTest.java[GrantActTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreTest.java[ProjectStoreTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationTest.java[PendingEntryCreationTest],
 link:../pm-core/src/test/java/de/planmarshall/core/guard/PrimitiveGrantIndependenceArchTest.java[PrimitiveGrantIndependenceArchTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/PrimitiveGrantIndependenceTest.java[PrimitiveGrantIndependenceTest (pm-workflow)],
@@ -5968,6 +5992,7 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[S
 link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
 link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
 link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
+link:../pm-core/doc/adr/core-store/159-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR core-store/159],
 link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
 
 [#PM-SEC-3]
@@ -8230,10 +8255,12 @@ revision materialised from git objects into a scratch directory and the worktree
 `edges_partial` modules and the failed descriptors of each side; enrolled discovery jobs are not run for it, and the
 adapter of the tree read and the feed of the edge port are not implemented here):
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleCrawl.java[ModuleCrawl],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/LinkedFolders.java[LinkedFolders],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleEdgeSource.java[ModuleEdgeSource],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleEdge.java[ModuleEdge]
 
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest]
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery Developer Guide § The Crawl Over Two Trees], link:../pm-core/doc/adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR core-discovery/012]
 

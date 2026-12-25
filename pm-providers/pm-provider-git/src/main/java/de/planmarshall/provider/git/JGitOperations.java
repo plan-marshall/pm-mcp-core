@@ -35,18 +35,23 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.dircache.DirCacheIterator;
+import org.eclipse.jgit.errors.LockFailedException;
 import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
 import org.eclipse.jgit.errors.RevWalkException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.treewalk.FileTreeIterator;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.WorkingTreeIterator;
+import org.eclipse.jgit.treewalk.filter.PathFilter;
+import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.eclipse.jgit.util.FileUtils;
 import org.jspecify.annotations.Nullable;
 
@@ -94,6 +99,9 @@ public final class JGitOperations implements GitOperations {
 
     /** The file of a linked worktree's administration directory that locks it: git's own layout. */
     private static final String LOCK_FILE = "locked";
+
+    /** Git's lock file of an index, beside the index in the git directory of its worktree. */
+    private static final String INDEX_LOCK_FILE = "index.lock";
 
     private final RepositoryOperations repositories;
     private final WorktreeOperations worktrees;
@@ -181,7 +189,7 @@ public final class JGitOperations implements GitOperations {
                                 .createBranch(input.createBranch())
                                 .startPoint(input.startPoint())
                                 .build());
-        return added.isOk() ? GitResult.ok(toWorktree(Objects.requireNonNull(added.value()), null))
+        return added.isOk() ? GitResult.ok(toWorktree(Objects.requireNonNull(added.value()), null, false))
                 : withoutValue(added);
     }
 
@@ -193,17 +201,24 @@ public final class JGitOperations implements GitOperations {
             return withoutValue(listed);
         }
         var worktreesOfRoot = Objects.requireNonNull(listed.value());
-        if (worktreesOfRoot.stream().noneMatch(WorktreeOperations.Worktree::locked)) {
-            return GitResult.ok(worktreesOfRoot.stream().map(worktree -> toWorktree(worktree, null)).toList());
-        }
-        // only a locked worktree has a reason to read, and only then is the common directory asked for
         var opened = repositories.open(root);
         if (!opened.isOk()) {
             return withoutValue(opened);
         }
         var commonDir = Objects.requireNonNull(opened.value()).commonDir();
         return GitResult.ok(worktreesOfRoot.stream()
-                .map(worktree -> toWorktree(worktree, lockReason(commonDir, worktree).orElse(null))).toList());
+                .map(worktree -> toWorktree(worktree, lockReason(commonDir, worktree).orElse(null),
+                        indexLocked(commonDir, worktree))).toList());
+    }
+
+    /** Whether the lock file of a worktree's index stands in its git directory; false for one the library names not. */
+    private static boolean indexLocked(Path commonDir, WorktreeOperations.Worktree worktree) {
+        var name = worktree.name();
+        if (name == null && !worktree.main()) {
+            return false;
+        }
+        var gitDirectory = name == null ? commonDir : commonDir.resolve(WORKTREES_DIRECTORY).resolve(name);
+        return Files.exists(gitDirectory.resolve(INDEX_LOCK_FILE), LinkOption.NOFOLLOW_LINKS);
     }
 
     /**
@@ -319,22 +334,71 @@ public final class JGitOperations implements GitOperations {
         if (paths.isEmpty()) {
             return GitResult.ok(paths);
         }
-        try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
-            var onlyStaged = stagedOnly(repository, paths);
-            if (onlyStaged.isPresent()) {
-                return GitResult.of(GitOutcome.WORKTREE_DIRTY, onlyStaged.get());
-            }
-            var reset = git.reset();
-            paths.forEach(reset::addPath);
-            reset.call();
-            return GitResult.ok(paths);
+        try (Repository repository = openRepository(input.root())) {
+            // JGit's reset asks for the lock itself and wraps a refused one in a plain RuntimeException
+            return unstage(repository, repository.lockDirCache(), paths);
+        } catch (LockFailedException _) {
+            return GitResult.of(GitOutcome.WORKTREE_LOCKED, "the index of " + input.root() + " is locked");
         } catch (RepositoryNotFoundException _) {
             return CommitPathRefusals.refusedRepository(input.root());
         } catch (CapabilityRefusedException e) {
             return GitCoreMapping.capabilityRefused(e.getReason());
-        } catch (GitAPIException | IOException | JGitInternalException e) {
+        } catch (IOException e) {
             return failure(e);
         }
+    }
+
+    /**
+     * Puts the listed paths of a locked index back to {@code HEAD}, and releases the lock on every exit.
+     *
+     * @param repository the repository
+     * @param index      its index, whose lock this call holds
+     * @param paths      the listed paths
+     * @return {@code OK} with the paths, or {@code WORKTREE_DIRTY} with the path the index alone holds
+     * @throws IOException when the index, the head tree or a file cannot be read, or the index cannot be written
+     */
+    private static GitResult<List<String>> unstage(Repository repository, DirCache index, List<String> paths)
+            throws IOException {
+        try {
+            var onlyStaged = stagedOnly(repository, index, paths);
+            if (onlyStaged.isPresent()) {
+                return GitResult.of(GitOutcome.WORKTREE_DIRTY, onlyStaged.get());
+            }
+            var atHead = headEntries(repository, paths);
+            var entries = new ArrayList<DirCacheEntry>();
+            for (var position = 0; position < index.getEntryCount(); position++) {
+                var entry = index.getEntry(position);
+                if (!listedOrBelow(entry.getPathString(), paths)) {
+                    entries.add(entry);
+                }
+            }
+            entries.addAll(atHead);
+            rebuildIndex(index, entries);
+            return GitResult.ok(paths);
+        } finally {
+            index.unlock();
+        }
+    }
+
+    /** The index entries {@code HEAD} gives at and below the listed paths; none for an unborn head. */
+    private static List<DirCacheEntry> headEntries(Repository repository, List<String> paths) throws IOException {
+        var entries = new ArrayList<DirCacheEntry>();
+        var tree = repository.resolve(Constants.HEAD + "^{tree}");
+        if (tree == null) {
+            return entries;
+        }
+        try (var walk = new TreeWalk(repository)) {
+            walk.addTree(tree);
+            walk.setRecursive(true);
+            walk.setFilter(PathFilterGroup.createFromStrings(paths));
+            while (walk.next()) {
+                var entry = new DirCacheEntry(walk.getRawPath());
+                entry.setFileMode(walk.getFileMode(0));
+                entry.setObjectId(walk.getObjectId(0));
+                entries.add(entry);
+            }
+        }
+        return entries;
     }
 
     /**
@@ -344,28 +408,27 @@ public final class JGitOperations implements GitOperations {
      * staged removal, for good.
      *
      * @param repository the repository
+     * @param index      its index
      * @param paths      the listed paths
      * @return the path, empty when every staged entry is also the head's or the file's
      * @throws IOException when the index, the head tree or a file cannot be read
      */
-    private static Optional<String> stagedOnly(Repository repository, List<String> paths) throws IOException {
+    private static Optional<String> stagedOnly(Repository repository, DirCache index, List<String> paths)
+            throws IOException {
         var tree = repository.resolve(Constants.HEAD + "^{tree}");
-        var index = repository.readDirCache();
-        try (var formatter = new ObjectInserter.Formatter()) {
-            for (var path : paths) {
-                var entries = entriesAt(index, path);
-                for (var entry : entries) {
-                    var staged = entry.getObjectId();
-                    var entryPath = entry.getPathString();
-                    if (!staged.equals(headBlob(repository, tree, entryPath).orElse(null))
-                            && !staged.equals(fileBlob(repository, formatter, entryPath).orElse(null))) {
-                        return Optional.of(entryPath);
-                    }
+        for (var path : paths) {
+            var entries = entriesAt(index, path);
+            for (var entry : entries) {
+                var staged = entry.getObjectId();
+                var entryPath = entry.getPathString();
+                if (!staged.equals(headBlob(repository, tree, entryPath).orElse(null))
+                        && !staged.equals(fileBlob(repository, index, entryPath).orElse(null))) {
+                    return Optional.of(entryPath);
                 }
-                if (entries.isEmpty() && headBlob(repository, tree, path).isPresent()
-                        && fileBlob(repository, formatter, path).isPresent()) {
-                    return Optional.of(path);
-                }
+            }
+            if (entries.isEmpty() && headBlob(repository, tree, path).isPresent()
+                    && fileBlob(repository, index, path).isPresent()) {
+                return Optional.of(path);
             }
         }
         return Optional.empty();
@@ -388,13 +451,49 @@ public final class JGitOperations implements GitOperations {
         }
     }
 
-    /** The blob id of the regular file the worktree holds at a path; empty where it holds none. */
-    private static Optional<ObjectId> fileBlob(Repository repository, ObjectInserter.Formatter formatter, String path)
+    /**
+     * The id of the blob git would store for the regular file the worktree holds at a path: the line-ending conversion
+     * and the filters of its attributes are applied, as the staging applies them. The file itself is always read: an
+     * index entry that is marked assume-unchanged, or whose recorded state matches the file, does not answer for it.
+     *
+     * @return the id, empty where the worktree holds no regular file at the path
+     */
+    private static Optional<ObjectId> fileBlob(Repository repository, DirCache index, String path)
             throws IOException {
-        var file = repository.getWorkTree().toPath().resolve(path);
-        return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
-                ? Optional.of(formatter.idFor(Constants.OBJ_BLOB, Files.readAllBytes(file)))
-                : Optional.empty();
+        try (var walk = new TreeWalk(repository)) {
+            walk.setOperationType(TreeWalk.OperationType.CHECKIN_OP);
+            walk.setRecursive(true);
+            walk.setFilter(PathFilter.create(path));
+            var staged = walk.addTree(new DirCacheIterator(contentOnly(index, path)));
+            var files = new FileTreeIterator(repository);
+            files.setDirCacheIterator(walk, staged);
+            var worktree = walk.addTree(files);
+            while (walk.next()) {
+                var file = walk.getTree(worktree, WorkingTreeIterator.class);
+                if (file != null && path.equals(walk.getPathString())
+                        && file.getEntryFileMode().getObjectType() == Constants.OBJ_BLOB
+                        && !FileMode.SYMLINK.equals(file.getEntryFileMode())) {
+                    return Optional.of(file.getEntryObjectId());
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The staged content of one path, which the conversion of line ends asks for, without its recorded file state. */
+    private static DirCache contentOnly(DirCache index, String path) {
+        var content = DirCache.newInCore();
+        var staged = index.getEntry(path);
+        if (staged != null) {
+            var entry = new DirCacheEntry(path, staged.getStage());
+            entry.setFileMode(staged.getFileMode());
+            entry.setObjectId(staged.getObjectId());
+            entry.setUpdateNeeded(true);
+            var builder = content.builder();
+            builder.add(entry);
+            builder.finish();
+        }
+        return content;
     }
 
     @Override
@@ -1038,7 +1137,7 @@ public final class JGitOperations implements GitOperations {
     }
 
     private static Worktree toWorktree(
-            WorktreeOperations.Worktree worktree, @Nullable String lockReason) {
+            WorktreeOperations.Worktree worktree, @Nullable String lockReason, boolean indexLocked) {
         return Worktree.builder()
                 .path(worktree.path())
                 .name(worktree.name())
@@ -1048,6 +1147,7 @@ public final class JGitOperations implements GitOperations {
                 .locked(worktree.locked())
                 .prunable(worktree.prunable())
                 .lockReason(lockReason)
+                .indexLocked(indexLocked)
                 .build();
     }
 

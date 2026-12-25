@@ -554,6 +554,21 @@ reason, or with none, is somebody's lock: it stays and the prepare is refused `w
 `WORKTREE_LOCKED`. With all four directories held the prepare is refused `worktree_failed` and names them. The lock
 carries no owner, so a prepare cannot tell a stopped addition from one that runs now; running one landing twice at
 the same time stays the caller's to prevent.
+A stop while git writes the index:: Git writes an index through the lock file `index.lock` beside it, and a process that
+stops there leaves the file. `GitOperations.Worktree.indexLocked` tells it. The file says neither who wrote it nor
+whether that process still runs, so the prepare deletes neither the file nor the worktree, whose removal would take the
+file with it: it works in the landing's next directory and names the one it left (`leftover_index_locked: <path>`). An
+index whose lock is held when the staging is taken back is answered the same way, because `unstage` answers a held lock
+with `WORKTREE_LOCKED` and changes nothing. A lock taken after the listing on a leftover git removes at once is not
+seen: only a second run of the same landing takes one, which stays the caller's to prevent. Once the lock file is gone the leftover is cleared as the entry on the worktree
+of a landing says. A worktree a person locked still refuses the prepare, whatever its index.
+Converted line ends:: Where the attributes of the repository convert line ends (`text=auto`, `eol=crlf`), the bytes of a
+file are not the bytes git stores. `unstage` compares the staged content with what git would store for the file. A path
+git's status calls unchanged is the head's content when it differs from the stored bytes in its line ends alone, and
+the reset leaves such a file as git checked it out.
+An edit git does not report:: Git leaves a file out of its status when its index entry is marked assume-unchanged. The
+prepare reads the files at the set's paths before it removes a leftover, also one git calls clean, so such an edit is
+found and refused as `leftover_holds_foreign_content`; `unstage` reads the file in place of the marked entry.
 A branch that exists on the remote:: It carries the change only when its content at the set's paths equals the prepared
 change, differs from the base there, changes no document this prepare keeps and changes nothing but the set's paths
 since its merge base with the fetched base; then its head is pushed and reported again and no second commit is made. Any
@@ -575,7 +590,8 @@ The refusals:: `nothing_to_land` (an empty set, a commit that would change nothi
 request wants on the base, every document kept, no document of a removal on the base),
 `path_outside_set`, `base_unreachable`, `unit_changed`, `worktree_failed`, `commit_failed`, and `refused_push` with the head that was
 not accepted. A worktree that cannot be removed after the push changes no outcome; the result's detail names it
-(`worktree_not_removed`), and a directory the prepare walked around changes none either (`leftover_initializing`).
+(`worktree_not_removed`), and a directory the prepare walked around changes none either (`leftover_initializing`,
+`leftover_index_locked`).
 
 The push and the fetch run with no credential of the primitive's own; binding the project's git credential is owed to
 the assembly (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
@@ -585,7 +601,8 @@ byte-equal primary checkout) and `ShortLandingGitPrimitiveRecoveryTest` (a bare 
 expected version of a unit in the checkout and on the fetched base, the
 branch a `nothing_to_land` run would have left, the base that moved on the remote, the failed fetch, the leftover
 worktree of the same and of another landing, the landing stopped while its worktree is added, after its staging and
-by a commit that fails after it, the leftover with a person's staged edit and the one somebody locked, the rejected
+by a commit that fails after it, the leftover with a person's staged edit and the one somebody locked, the one with a locked index, the files
+with converted line ends, the edit behind an entry marked assume-unchanged, the rejected
 push, the removal of a document the base does not have, the repeat of a placing and of a removal of a unit under
 each landing and the unit with a third content, the removal with one bad path, the document edited
 after the intake under each landing); `EpicWorktreeTest` proves that `ensure()` runs the stranded-change guard and

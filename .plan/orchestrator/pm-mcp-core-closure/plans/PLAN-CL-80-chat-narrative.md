@@ -96,11 +96,11 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 ## Claim Labels
 
 - OBSERVED: no `chat.line.*` key, notice turn, `since_last_turn` or `lapsed` state exists in `pm-*/src/main` (path query at `820d9a5c`); the specification of the catalogue is `state-catalogue.adoc:148` and the proposal states `:140`. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — the proposal state `LAPSED` exists (`ChatReadBack.java:221`, PLAN-CL-75); the `chat.line.*` keys, the notice turn and `since_last_turn` are still missing.
-  - verdict: contradicted | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: ChatReadBack:221 LAPSED; no chat.line key, notice turn or since_last_turn offer
+  - verdict: contradicted | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: ChatReadBack:222 LAPSED; no chat.line key, notice turn or since_last_turn offer
 - OBSERVED: `CompositionEvent` carries `REPLAN("replan", Trigger.SERVER)` (`CompositionEvent.java:62`); the plan history and the epic ledger events are the sources the lines derive from.
   - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositionEvent:62
 - HYPOTHESIS: PLAN-CL-77 has written the full `queued_revision` member in `WorkflowStatus`, `WorkflowStatusCodec` and `status.schema.json` (its deliverable 2, grilling pass 3, B-13), so deliverable 3 adds behaviour only and no member; a member PLAN-CL-77 left out is reported through the inbox, not added here silently (verify-first, D3(a)).
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: QueuedRevision; WorkflowStatusCodec:242, :880; status.schema.json:315
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: QueuedRevision; WorkflowStatusCodec:389, :898, :922; status.schema.json:315
 - HYPOTHESIS: the instance version a plan's proposal is made against exists on the plan's instance header (`InstanceHeaderReader`) and moves on every accepted change (verify-first, D4(a)). Re-grounded 2026-12-25 at `402609c59` (cleanup): contradicted — `instance_version` moves only when a version is composed; D4(a) says what follows.
   - verdict: contradicted | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: status.schema.json:76-79 moves on composition only; ReplanApply about :655 revises without one
 - HYPOTHESIS: the catalogue's `chat.line.*` keys are specified in `state-catalogue.adoc` §148 onward in a table, so the code's enum follows that table row by row (verify-first, D1(a)).

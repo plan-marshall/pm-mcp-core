@@ -49,7 +49,7 @@ class ProjectStoreIdentityCodecTest {
     /** An enrolled project's identity in the canonical form (golden document). */
     static final String ENROLLED = "{\"format_version\":1,\"project_id\":\"pm-mcp-core\",\"project_root\":"
             + "\"/home/oliver/git/pm-mcp-core\",\"display_name\":\"plan-marshall/pm-mcp-core\",\"created_at\":"
-            + "\"2026-10-17T09:00:00Z\",\"unenrolled_at\":null}";
+            + "\"2026-10-17T09:00:00Z\",\"enrolled_at\":\"2026-10-17T09:00:00Z\",\"unenrolled_at\":null}";
 
     /** The same identity after the project was unenrolled. */
     static final String UNENROLLED = ENROLLED.replace("\"unenrolled_at\":null",
@@ -66,7 +66,7 @@ class ProjectStoreIdentityCodecTest {
      */
     static ProjectStoreIdentity identity(String projectId, String projectRoot) {
         return new ProjectStoreIdentity(projectId, projectRoot, "plan-marshall/" + projectId,
-                Instant.parse("2026-10-17T09:00:00Z"), null);
+                Instant.parse("2026-10-17T09:00:00Z"), Instant.parse("2026-10-17T09:00:00Z"), null);
     }
 
     @Nested
@@ -104,6 +104,19 @@ class ProjectStoreIdentityCodecTest {
         }
 
         @Test
+        @DisplayName("a record written before the enrolment instant existed is read without one and written back so")
+        void withoutTheEnrolmentInstant() {
+            var earlier = ENROLLED.replace("\"enrolled_at\":\"2026-10-17T09:00:00Z\",", "");
+
+            var identity = read(earlier);
+
+            assertAll(
+                    () -> assertNull(identity.enrolledAt(), "the record cannot tell its enrolment"),
+                    () -> assertArrayEquals(earlier.getBytes(UTF_8), ProjectStoreIdentityCodec.write(identity),
+                            "the record should be written back as it was"));
+        }
+
+        @Test
         @DisplayName("a generated identity round-trips, its display name with spaces, quotes and escapes")
         void generatedIdentity() {
             var createdAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
@@ -112,7 +125,7 @@ class ProjectStoreIdentityCodecTest {
                     "/" + Generators.letterStrings(1, 12).next() + "/" + Generators.letterStrings(1, 12).next(),
                     Generators.letterStrings(1, 20).next() + " \"" + Generators.letterStrings(1, 20).next()
                             + "\" \\ /;",
-                    createdAt, createdAt.plusSeconds(Generators.longs(1, 100_000L).next()));
+                    createdAt, createdAt, createdAt.plusSeconds(Generators.longs(1, 100_000L).next()));
 
             assertEquals(identity, ProjectStoreIdentityCodec.read(FILE, ProjectStoreIdentityCodec.write(identity)),
                     "a generated identity should round-trip");
@@ -161,6 +174,8 @@ class ProjectStoreIdentityCodecTest {
                         "n".repeat(129)), "The display name of a project has 1 to 128 characters, not 129"),
                 Arguments.of("a creation instant with an offset", ENROLLED.replace("2026-10-17T09:00:00Z",
                         "2026-10-17T11:00:00+02:00"), "'created_at' is not in the one shape of an instant"),
+                Arguments.of("a null enrolment instant", ENROLLED.replace("\"enrolled_at\":\"2026-10-17T09:00:00Z\"",
+                        "\"enrolled_at\":null"), "'enrolled_at' must be a string"),
                 Arguments.of("an unenrolment that is no instant", ENROLLED.replace("\"unenrolled_at\":null",
                         "\"unenrolled_at\":false"), "'unenrolled_at' must be a string"),
                 Arguments.of("a display name that is no string", ENROLLED.replace("\"plan-marshall/pm-mcp-core\"",
@@ -222,13 +237,13 @@ class ProjectStoreIdentityCodecTest {
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ProjectStoreIdentity(projectId, relative, name, createdAt, null),
+                            () -> new ProjectStoreIdentity(projectId, relative, name, createdAt, null, null),
                             "a relative root should not be built"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new ProjectStoreIdentity(projectId, root, name, null, null),
+                            () -> new ProjectStoreIdentity(projectId, root, name, null, null, null),
                             "a missing creation instant should fail"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new ProjectStoreIdentity(projectId, root, null, createdAt, null),
+                            () -> new ProjectStoreIdentity(projectId, root, null, createdAt, null, null),
                             "a missing display name should fail"));
         }
     }
