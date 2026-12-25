@@ -60,7 +60,6 @@ import org.junit.jupiter.api.TestFactory;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 

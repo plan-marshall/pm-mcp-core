@@ -12,7 +12,6 @@ package de.planmarshall.core.role;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Set;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +30,13 @@ class RoleCatalogTest {
         assertEquals("judge", RoleCatalog.JUDGE, "the judge keeps its role name");
         assertEquals("kit-labeller", RoleCatalog.KIT_LABELLER, "the labeller keeps its role name");
         assertEquals("screener", RoleCatalog.SCREENER, "the screener keeps its role name");
-        assertEquals(Set.of("screener", "judge", "kit-labeller"), RoleCatalog.SHIPPED_ZERO_TOOL_ROLES,
-                "the shipped zero_tool roles are the default roles");
+    }
+
+    @Test
+    @DisplayName("the shipped zero_tool roles are those of the specification's default roles")
+    void shippedZeroToolRoles() {
+        var roles = RoleCatalog.SHIPPED_ZERO_TOOL_ROLES;
+
+        assertEquals(Set.of("screener", "judge", "kit-labeller"), roles, "the set holds the zero_tool default roles");
     }
 }

@@ -83,15 +83,15 @@ class MachineQualificationSchemaParityTest {
     void boundsAreThoseOfTheSchema(String member) {
         var property = SchemaResource.object(properties().get(member));
         var minimum = bound(property, "minimum");
-        var maximum = property.containsKey("maximum") || property.containsKey("const")
-                ? bound(property, "maximum") : Long.MAX_VALUE;
+        var bounded = property.containsKey("maximum") || property.containsKey("const");
+        var maximum = bounded ? bound(property, "maximum") : Long.MAX_VALUE;
+        var beyond = bounded ? maximum + 1 : maximum;
 
         assertAll(
                 () -> assertTrue(reads(with(member, minimum)), "the lower bound of the schema is read"),
                 () -> assertFalse(reads(with(member, minimum - 1)), "a value below the lower bound is refused"),
                 () -> assertTrue(reads(with(member, maximum)), "the upper bound of the schema is read"),
-                () -> assertEquals(maximum == Long.MAX_VALUE, reads(with(member, maximum == Long.MAX_VALUE
-                                ? maximum : maximum + 1)), "only a value above a stated bound is refused"));
+                () -> assertEquals(!bounded, reads(with(member, beyond)), "a value above a stated bound is refused"));
     }
 
     private static long bound(Map<?, ?> property, String keyword) {
