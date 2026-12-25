@@ -61,7 +61,7 @@ for the `decomposition_pending` outcome.
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-decomposition.adoc[`epic-decomposition`], PLAN-CL-10 deliverables 3 to 5
+* Work package `epic-decomposition`, PLAN-CL-10 deliverables 3 to 5
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed]
 * `pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionChecks.java`, `DecompositionSubmits.java`,
   `DecompositionCommit.java`, `RecutEvaluation.java`

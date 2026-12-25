@@ -67,7 +67,7 @@ the entry's journal and job store are addressed by their specified locations.
 
 == Source
 
-* PLAN-CL-94 deliverable 2; work package `doc/plans/start-from-clients.adoc` and `doc/plans/runtime-control.adoc`.
+* PLAN-CL-94 deliverable 2; work package `doc/plans/start-from-clients.adoc` and `runtime-control`.
 * link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime
   Lifecycle § Per-Project Recovery].
 * link:../../../../doc/specification/filesystem-layout/02-machine-runtime.adoc#machine-scope-home[Filesystem Layout

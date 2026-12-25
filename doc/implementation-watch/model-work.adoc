@@ -86,7 +86,10 @@ the qualification digest equal once the override is merged into the launched pro
 profile, a machine profile and a project profile of the same `harness_id` equals the `profile_digest` the job record of
 a worker of that resolution carries (link:job-runtime.adoc#PM-WATCH-JOB-46[PM-WATCH-JOB-46]). The grading run reads the
 digest once, at its start, from the resolution its workers are launched with, and a profile installed during the run
-leaves the written record bound to the digest of the start.
+leaves the written record bound to the digest of the start. Covered: `RoleProfileDigestGuardTest` gives the three
+resolutions three qualification digests that each carry their document's digest, and `LaunchComposer` writes the role's
+digest into the worker block of the job record. Open: the control of the connection override, the test that compares the
+record's digest with that of the job record, and the test of a profile installed during the run.
 Source:: link:../../../plan-marshall-documentation/doc/articles/best-coding-harness.adoc[the analysis of "So What
 Actually Is the Best Coding Harness?"]: a fixed benchmark setup (a format bridge that dropped tool-call arguments,
 the models' context limits) and a new version moved one harness from 35.5 % to 51.9 %, a large part of it the setup.
@@ -301,19 +304,18 @@ Fixture:: 6 of 10 dispatches `voluntary_checkpoint` (60%); 4 of 5 (80%).
 Source:: PLAN-213.
 
 [#PM-WATCH-DISP-90]
-=== PM-WATCH-DISP-90: No producer supplies a task's `tools[]` yet
+=== PM-WATCH-DISP-90: No producer supplies a task's `tools[]`
 
 Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[Model Work § Deterministic Envelope Packing Algorithm] (Envelope Sharing),
 link:../specification/kits/05-delivery.adoc#kit-delivery[Kits § Delivery]
 Hazard:: `EnvelopePacker` closes an envelope on a different `tools` set and merges only equal ones, but no task record
-in either epic carries `tools[]` yet: every task is packed with an empty set, so tasks that will carry different tools
+carries `tools[]`: every task is packed with an empty set, so tasks that will carry different tools
 share an envelope and the kit's one-set-per-envelope rule stays unenforced until a source exists. `EnvelopeAllocator`
-passes `Set.of()` for every task today and must carry the task's selected tools once that producer exists.
+passes `Set.of()` for every task and must carry the task's selected tools once that producer exists.
 Guard:: When the task record carries the field, its producer passes the selected `tools[]` into
 `EnvelopePacker.PlannedTaskSummary` and `EnvelopeAllocator.summary` reads it instead of `Set.of()`; `EnvelopePackerTest`
 pins the set equality (order ignored), the empty set against itself and against a non-empty one, the closure on another
-set, the merge criterion, the over-budget task alone, the order and the ids. Until then the allocator supplies the empty
-set and the plan states that its input is empty.
+set, the merge criterion, the over-budget task alone, the order and the ids.
 Source:: PLAN-KIT-04 deliverable 4; `kits/05-delivery.adoc#kit-delivery`.
 
 == Task Completion, Usage & Spend
@@ -473,7 +475,7 @@ link:../specification/model-work/11-decision-records.adoc#corpus-export[§ Corpu
 link:../specification/store-schemas/18-decision-records.adoc#decision-record[Store Schemas § Decision-Log Record],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-19[PM-WF-19]
 Hazard:: A store that keeps one current object per decision updates its `choice` when a later decision departs from it, so the original decision, its decider, and its confidence are lost and the threshold it was taken against can no longer be calibrated; or the export reads the question record's `recommended` option, or the decision's first `choice`, as the reference, so an item teaches the model the recommendation the operator overruled or the decision a re-planning reverted, and an operator waiver read as a correction turns a policy override into a reference.
-Guard:: Scenario: a plan whose outline question the operator answers against the asker's recommendation, whose finding group is triaged `ACCEPT` then `FIX`, whose re-planning names the change-type decision in `corrects`, and whose blocking Q-Gate verdict is waived: `decision-log.jsonl` holds every `decided` line byte-identical, one `corrected` line per departure (causes `reverted`, `replanned`, `overridden`); the export takes the operator's `branch_key`, the triage `FIX`, no change-type item (skipped `corrected_without_choice`), and the Q-Gate item with the task's own verdict and the waiver only in `review.notes`; no item's input carries `recommended`, `recommendation_confidence`, the asker's rationale or the choice. Matched control: a decision without a correction is exported with its own choice and an unchanged line. Built here: the record and strict codec, the append-only log with appended `corrected` lines, the decider kinds and the facts snapshot (`DecisionRecordCodecTest`, `DecisionLogTest`, `DecisionFactsTest`, `StatusAmendmentSourceTest`). Remaining (owed to `PLAN-CL-34`, `PLAN-CL-37`, `PLAN-CL-43`, `PLAN-CL-48`, and the corpus export and `pm://plan/{plan_id}/decision-log` binding to `plan-marshall-mcp`): the decision points and their deciders, the producers of the `corrected` lines and the export.
+Guard:: Scenario: a plan whose outline question the operator answers against the asker's recommendation, whose finding group is triaged `ACCEPT` then `FIX`, whose re-planning names the change-type decision in `corrects`, and whose blocking Q-Gate verdict is waived: `decision-log.jsonl` holds every `decided` line byte-identical, one `corrected` line per departure (causes `reverted`, `replanned`, `overridden`); the export takes the operator's `branch_key`, the triage `FIX`, no change-type item (skipped `corrected_without_choice`), and the Q-Gate item with the task's own verdict and the waiver only in `review.notes`; no item's input carries `recommended`, `recommendation_confidence`, the asker's rationale or the choice. Matched control: a decision without a correction is exported with its own choice and an unchanged line. Built here: the record and strict codec, the append-only log with appended `corrected` lines, the decider kinds and the facts snapshot (`DecisionRecordCodecTest`, `DecisionLogTest`, `DecisionFactsTest`, `StatusAmendmentSourceTest`). The `corrected` lines of the causes `reverted`, `answered_differently` and `replanned` have their producers (`AdjudicationRecord`, `DecisionAnswerEndpoint`, `DecisionLogPort`). Remaining here: the producer of the cause `overridden` for an operator's waiver. Owed to `plan-marshall-mcp`: the decision points of its units, the corpus export and the `pm://plan/{plan_id}/decision-log` binding.
 Source:: design review.
 
 == Worker Launch
@@ -759,9 +761,9 @@ Anchor:: link:../specification/model-work/08-epic-coordination.adoc#plan-mailbox
 link:../specification/store-schemas/13-leases-integrity-testing.adoc#lock-free-snapshot-reads[Store Schemas § Lock-Free Snapshot Reads, Transaction Locks & Leases] (leaf locks)
 Hazard:: A mailbox appended under the plan lock inverts the lock order when an epic transaction writes it, and two
 unsynchronized writers append duplicates.
-Guard:: Concurrent `mailbox_send` and plan-side consumption acknowledgements keep every `message_id` unique; a torn
-last line is ignored by readers; the lock manager accepts the order epic lock -> mailbox leaf lock and records no
-`lock_order_violation`.
+Guard:: Concurrent `mailbox_send` and plan-side consumption acknowledgements keep every `message_id` unique. The lock
+order epic lock -> mailbox leaf lock and the torn last line are covered by `FileLockManagerTest`, `PlanMailboxTest` and
+`MessageLogTest`; a test with two concurrent writers is open.
 Source:: design review.
 
 [#PM-WATCH-DISP-37]
@@ -827,8 +829,8 @@ directories, the archive outcome predicates and the terminal epic-scope status o
 plan row starts while the archive flag is set, and the cancel with its task withdrawal, worker end and integrity direct
 entry). Task-offer protection while the archive flag is set is not tested here — `TaskProtocol.select` has no
 archive-flag check — and stays owed until its mechanism exists. `epic.commit-ledger` staging both roots and the
-`epic.landing` job are the assembly's and `PLAN-CL-84`'s; the scenario test through the real landing job is owed until
-that wiring lands.
+`epic.landing` job are the assembly's (`plan-marshall-mcp`), which owes the scenario test through the real landing job
+with that wiring.
 Source:: design review.
 
 [#PM-WATCH-DISP-53]
@@ -917,10 +919,10 @@ Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding 
 `\u200B` escape in a code block is written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
 U+202E with the field, names the summary and the body and asserts the summary character's position, writes nothing, and delivers the same texts without the characters;
 `HiddenCharactersTest` pins every class of the table with line feed and tab kept. The submit's own
-`hidden_characters` refusal is built by `PLAN-CL-57`: `LedgerTextCheck` in `pm-core` `core.text` applies the table with
+`hidden_characters` refusal is built too: `LedgerTextCheck` in `pm-core` `core.text` applies the table with
 no exception and is wired into the `pm-core` ledger writers (`EpicSpec`, `DecompositionDraftStore`, `ReviewDraftStore`),
 refusing with `hidden_characters`, field and position and writing nothing (`LedgerTextCheckTest`). The guard's ZWJ
-control is recorded by the operator's decision of 2026-12-14 (proposal A: keep the refusal): U+200D is `Cf`, so an
+control keeps the refusal: U+200D is `Cf`, so an
 emoji sequence joined by it is refused with `hidden_characters`; a hidden joiner can disguise text in an
 operator-facing summary; an emoji sequence containing U+200D is refused whether or not it is in a code block, and the
 only form the guard accepts is an ASCII `\u200D` escape, which displays the escape text and not the emoji.

@@ -12,31 +12,13 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The unit `chat`*, called by a state or hosted by its subject scope, with its states: link:../specification/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role: `chat`].
-. *Routing* to the subject's planning role, Chat disabled with its reason while the role does not qualify: § Chatting with the Planning Role, _Routing_.
-. *Data, never instructions*, and every change through a read-back: § Chatting with the Planning Role; link:../specification/model-work/06-envelopes-questions-deadlines.adoc#own-words[Model Work § Answers in the Operator's Own Words].
-. *Apply paths* of an epic, the decomposition draft and a register item: § Chatting with the Planning Role, _Apply paths_; link:../specification/model-work/08-epic-coordination.adoc#epic-surface-disjointness[Model Work § Staging-Time Surface Disjointness].
-. *Chat as an action* on a plan and an epic (UC-CTL-1, UC-CTL-2), an operator endpoint of both clients: § Chatting with the Planning Role.
-. *Chat inside a decision* (UC-PLN-2): § Chatting with the Planning Role, _Apply paths_, _A decision_.
-. *Chat while starting* (UC-STA-1, UC-STA-2), the description stored as a new source, the transcript moved or ended with the entry: § Chatting with the Planning Role, _A start_ and _Transcript_.
-. *Chat about ended work* and its follow-up plan: § Chatting with the Planning Role, _Ended work_; link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#ended-work[Runtime Model § Ended Work].
-. *The transcript* kept with its subject: § Chatting with the Planning Role, _Transcript_.
+. *The hosted chat as an instance of the engine* with a state of its own, beside the chat a state calls: link:../specification/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role: `chat`].
+. *Chat as an action* on a plan and an epic (UC-CTL-1, UC-CTL-2), an operator act of both clients: § Chatting with the Planning Role.
+. *The reason a turn is refused with*, computed at the turn, and a harness without resource tools offered no chat: § Chatting with the Planning Role, _Routing_.
+. *The end of an entry's chat* at the release of a project (link:epic-resource-and-release.adoc[`epic-resource-and-release`]) and at the creation of an epic (link:start-from-clients.adoc[`start-from-clients`]): § Chatting with the Planning Role, _A start_ and _Transcript_.
+. *The chat record of a start* consistent after its move with the entry, and the tests of the transcript's place: § Chatting with the Planning Role, _Transcript_.
 
-Built by PLAN-CL-76 (this repository), as framework-free rules with their tests: of task 1 the rule that a subject
-holds one open chat, kept by the chat record (`ChatRecordStore.open`; the hosted chat's own state is not built, ADR
-`workflow-chat/002`); task 4 for an epic (`EpicChatApply`, reached from `chat.apply` through `EpicChatApplyPath`), the draft's and an
-item's proposals carried to their caller; task 6 (`DecisionChat`); task 7 (`StartChat`, `EntryChatEnd` behind `core.spi.EntryChatEndPort`, called by the
-creation and the abandonment); task 8 (`EndedWorkChat`, `EndedWorkFollowUp`, the outcome `follow_up` of `start.open`);
-task 9 (the rules and refusals of `ChatTranscriptLocation`); and of task 2 the fourth closed reason
-`tool_set_advisory` with the reading tools of a chat's worker. Their `.pmwf` call states, the routes and the wiring
-are owed outside to `plan-marshall-mcp` (link:owed-outside.adoc[`owed-outside.adoc`]).
-
-Remaining here: the hosted chat as an instance of the engine with its own state (task 1); task 5, the act _chat_ as
-an operator endpoint; the call of `EntryChatEndPort` at the release of a project (PLAN-CL-13) and at the creation of
-an epic from an entry, which has no sequence in this repository yet (link:start-from-clients.adoc[`start-from-clients`]);
-the reason a turn is refused with, which the binding is handed and nothing here computes at the turn.
-
-Left out: a plan's revision from a chat (link:chat-plan-revision.adoc[`chat-plan-revision`]); the call stack (link:phase-sub-workflows.adoc[`phase-sub-workflows`]); the decomposition and review paths (link:epic-decomposition.adoc[`epic-decomposition`], link:epic-review.adoc[`epic-review`]); the release that deletes an entry (link:epic-resource-and-release.adoc[`epic-resource-and-release`]).
+Left out: a plan's revision from a chat (link:chat-plan-revision.adoc[`chat-plan-revision`]); the chat's narrative (link:chat-narrative.adoc[`chat-narrative`]); the unit's call states, the routes and the wiring (link:owed-outside.adoc[`owed-outside`]).
 
 == Trace
 
@@ -49,4 +31,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: no item is anchored to the sections the tasks name.
-* Tests: per subject and scope, routing, a turn, a read-back accepted and rejected, the end; a called chat reporting its caller's phase; no change without an accept; a plan's chat proposing no revision; an epic change a staged row that passed its checks; Chat disabled with its reason; in a decision, a proposed answer as own words through interpretation and read-back, no chat on a waiver request, an answer in another channel ending the chat, each routing case; in a start, only the description stored, the transcript moved at creation, gone with an abandoned or released entry, an open chat ended first, none for a recipe; ended work unchanged and its follow-up opening a new start.
+* Tests: a hosted chat opened, resumed after a restart and ended as an instance of its own, with its subject unchanged; the act refused with its reason for a subject that offers no chat; a turn refused with the reason of its routing case, a harness without resource tools among them; an open chat ended before an entry is released or becomes an epic; a chat record that moved with its start read, continued and closed at its new place.
