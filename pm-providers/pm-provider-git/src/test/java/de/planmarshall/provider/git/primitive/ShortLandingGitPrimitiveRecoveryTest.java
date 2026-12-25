@@ -174,10 +174,14 @@ class ShortLandingGitPrimitiveRecoveryTest {
 
     /** Adds the landing's own worktree at the base, as a run that stopped afterwards left it. */
     private Path leftoverOf(PrepareRequest request) throws IOException {
+        return leftoverAt(request, fixture.baseHead);
+    }
+
+    private Path leftoverAt(PrepareRequest request, String startPoint) throws IOException {
         var leftover = ShortLandingGitPrimitive.worktreePath(request);
         Files.createDirectories(leftover.getParent());
         assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
-                        .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
+                        .createBranch(false).startPoint(startPoint).build()).isOk(),
                 "the stopped run left its worktree");
         return leftover;
     }
@@ -1138,6 +1142,8 @@ class ShortLandingGitPrimitiveRecoveryTest {
         // git's own word for the lock of a worktree that is being added, and its lock file
         private static final String INITIALIZING = "initializing";
         private static final String LOCK_FILE = "locked";
+        // git's own layout: the lock file of a worktree's index in its administration directory
+        private static final String INDEX_LOCK = "index.lock";
         // fixture file name: something a directory holds that no addition wrote
         private static final String HELD_FILE = "held.txt";
 
@@ -1152,7 +1158,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
             // what an addition that stops in its checkout leaves: its lock, no index, the lock of the index it wrote
             Files.writeString(admin.resolve(LOCK_FILE), INITIALIZING, StandardCharsets.UTF_8);
             Files.delete(admin.resolve("index"));
-            Files.createFile(admin.resolve("index.lock"));
+            Files.createFile(admin.resolve(INDEX_LOCK));
 
             var result = primitive.prepare(request);
 
@@ -1306,6 +1312,139 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(Optional.of(content), fixture.originFile(result.head(), path),
                             "the landed commit carries the requested text"),
                     () -> assertNull(result.detail(), "no leftover is named in the detail"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "no leftover of the stopped run stays"));
+        }
+
+        @ParameterizedTest(name = "staged: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("stopped while git wrote the index: the locked leftover is walked around, named and not touched")
+        void stoppedWhileTheIndexIsWritten(boolean staged) throws Exception {
+            var path = unitPath();
+            var content = text();
+            var request = unit(MAIN, path, new UnitChange.Write(content), null);
+            var leftover = leftoverOf(request);
+            if (staged) {
+                ShortLandingRepository.write(leftover, path, content);
+                stage(leftover, path);
+            }
+            var lock = Files.createFile(adminOf(leftover).resolve(INDEX_LOCK));
+
+            var result = primitive.prepare(request);
+            var lockKept = Files.exists(lock);
+            var leftoverKept = Files.isDirectory(leftover);
+            Files.deleteIfExists(lock);
+            var repeated = primitive.prepare(request);
+
+            assertAll("the prepare beside a leftover with a locked index",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertEquals(Optional.of(content), fixture.originFile(result.head(), path),
+                            "the landed commit carries the requested text"),
+                    () -> assertEquals(ShortLandingGitPrimitive.LEFTOVER_INDEX_LOCKED + ": " + leftover,
+                            result.detail(), "the result names the locked leftover"),
+                    () -> assertTrue(lockKept, "the lock file is never deleted"),
+                    () -> assertTrue(leftoverKept, "the locked leftover is not removed"),
+                    () -> assertNull(repeated.detail(), "once unlocked it is no leftover to name"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "once unlocked the leftover is removed"));
+        }
+
+        @Test
+        @DisplayName("an index locked between the listing and the reset: the leftover is walked around as well")
+        void theIndexIsLockedBehindTheListing() throws Exception {
+            var path = unitPath();
+            var content = text();
+            var request = unit(MAIN, path, new UnitChange.Write(content), null);
+            var leftover = leftoverOf(request);
+            ShortLandingRepository.write(leftover, path, content);
+            stage(leftover, path);
+            var git = delegating(mock -> expect(mock.unstage(anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.WORKTREE_LOCKED, text())).once());
+
+            var result = over(git).prepare(request);
+
+            assertAll("the prepare beside an index locked late",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the prepare lands elsewhere"),
+                    () -> assertEquals(ShortLandingGitPrimitive.LEFTOVER_INDEX_LOCKED + ": " + leftover,
+                            result.detail(), "the result names the locked leftover"),
+                    () -> assertTrue(Files.isDirectory(leftover), "the locked leftover is not removed"));
+        }
+
+        @Test
+        @DisplayName("held for two reasons: the result names each directory behind its own reason")
+        void twoReasonsAreNamedApart() throws Exception {
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+            var leftover = leftoverOf(request);
+            Files.createFile(adminOf(leftover).resolve(INDEX_LOCK));
+            var claimed = ShortLandingGitPrimitive.worktreePath(request, 1);
+            Files.createDirectories(claimed);
+            Files.writeString(claimed.resolve(HELD_FILE), text(), StandardCharsets.UTF_8);
+
+            var result = primitive.prepare(request);
+
+            assertEquals(ShortLandingGitPrimitive.LEFTOVER_INITIALIZING + ": " + claimed + "; "
+                            + ShortLandingGitPrimitive.LEFTOVER_INDEX_LOCKED + ": " + leftover, result.detail(),
+                    "each directory stands behind its reason");
+        }
+
+        @Test
+        @DisplayName("stopped after the staging under text=auto: a unit with CRLF line ends is the landing's own")
+        void stoppedAfterTheStagingOfConvertedLineEnds() throws Exception {
+            // git's own attribute line: every text file is stored with LF
+            fixture.commitAndPush(".gitattributes", "* text=auto\n");
+            var path = unitPath();
+            var content = "# one\r\ntwo\r\n";
+            var request = unit(MAIN, path, new UnitChange.Write(content), null);
+            var leftover = leftoverAt(request, "origin/" + fixture.defaultBranch);
+            ShortLandingRepository.write(leftover, path, content);
+            stage(leftover, path);
+
+            var result = primitive.prepare(request);
+
+            assertAll("the prepare after a stop behind a converting staging",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertNull(result.detail(), "no leftover is named in the detail"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "no leftover of the stopped run stays"));
+        }
+
+        @Test
+        @DisplayName("stopped after the staging over a file checked out with converted line ends: the head's file is back")
+        void stoppedAfterTheStagingOverAConvertedCheckout() throws Exception {
+            // git's own attribute line: every text file is stored with LF and checked out with CRLF
+            fixture.commitAndPush(".gitattributes", "* text=auto eol=crlf\n");
+            var path = unitPath();
+            fixture.commitAndPush(path, "# one\r\n");
+            var content = "# one\r\ntwo\r\n";
+            var request = unit(MAIN, path, new UnitChange.Write(content), null);
+            var leftover = leftoverAt(request, "origin/" + fixture.defaultBranch);
+            ShortLandingRepository.write(leftover, path, content);
+            stage(leftover, path);
+
+            var result = primitive.prepare(request);
+
+            assertAll("the prepare after a stop over a converted checkout",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertNull(result.detail(), "no leftover is named in the detail"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "no leftover of the stopped run stays"));
+        }
+
+        @Test
+        @DisplayName("a file git checked out with converted line ends is the head's, not somebody's edit")
+        void aCheckedOutFileWithConvertedLineEndsIsTheHeads() throws Exception {
+            // git's own attribute line: every text file is stored with LF and checked out with CRLF
+            fixture.commitAndPush(".gitattributes", "* text=auto eol=crlf\n");
+            var first = "converted-a-" + Generators.letterStrings(4, 8).next() + ".md";
+            var second = "converted-b-" + Generators.letterStrings(4, 8).next() + ".md";
+            fixture.commitAndPush(first, "one\r\n");
+            fixture.commitAndPush(second, "two\r\n");
+            var request = removal(MAIN, stored(first, second), null);
+            var leftover = leftoverAt(request, "origin/" + fixture.defaultBranch);
+            Files.delete(leftover.resolve(first));
+
+            var result = primitive.prepare(request);
+
+            assertAll("the removal after a stop between its two deletions",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(result.head(), second),
+                            "the base branch lost the document"),
                     () -> assertTrue(fixture.onlyPrimaryWorktree(), "no leftover of the stopped run stays"));
         }
 
