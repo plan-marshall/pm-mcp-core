@@ -86,15 +86,18 @@ public record ActivityEventMapping(String kindPointer, Map<ActivityEntry.Kind, K
         // mapping is read from the profile, and it names exactly the fields that kind carries, the others null. A
         // builder would add a call per null and no check (developer guide core-queue.adoc).
         return switch (kind) {
-            case TEXT -> new KindMapping(match, text(declaration, "text"), null, List.of(), null, null, null, null);
+            case TEXT -> new KindMapping(match, text(declaration, "text"), null, List.of(), null, null, null, null,
+                    null);
             case TOOL_CALL -> new KindMapping(match, null, text(declaration, "tool"),
-                    array(declaration, "target"), null, null, null, null);
+                    array(declaration, "target"), null, null, null, null,
+                    optionalText(declaration, "call_id").orElse(null));
             case TOOL_RESULT -> new KindMapping(match, null, null, List.of(), text(declaration, "size"),
-                    optionalText(declaration, "is_error").orElse(null), null, null);
+                    optionalText(declaration, "is_error").orElse(null), null, null,
+                    optionalText(declaration, "call_id").orElse(null));
             case FILE_CHANGED -> new KindMapping(match, null, null, List.of(), null, null,
-                    text(declaration, "path"), null);
+                    text(declaration, "path"), null, null);
             case TURN -> new KindMapping(match, null, null, List.of(), null, null, null,
-                    optionalText(declaration, "stop_reason").orElse(null));
+                    optionalText(declaration, "stop_reason").orElse(null), null);
             default -> throw new IllegalArgumentException("Not a harness kind: " + kind);
         };
     }
@@ -146,12 +149,14 @@ public record ActivityEventMapping(String kindPointer, Map<ActivityEntry.Kind, K
      * @param isErrorPointer    the pointer to whether the call failed; {@code tool_result} only, may be {@code null}
      * @param pathPointer       the pointer to the changed path; {@code file_changed} only
      * @param stopReasonPointer the pointer to the turn's stop reason; {@code turn} only, may be {@code null}
+     * @param callIdPointer     the pointer to the harness's own id of the call; {@code tool_call} and
+     *                          {@code tool_result} only, {@code null} for a profile that declares none
      * @since 0.1
      */
     @Builder
     public record KindMapping(List<String> match, @Nullable String textPointer, @Nullable String toolPointer,
     List<String> targetPointers, @Nullable String sizePointer, @Nullable String isErrorPointer,
-    @Nullable String pathPointer, @Nullable String stopReasonPointer) {
+    @Nullable String pathPointer, @Nullable String stopReasonPointer, @Nullable String callIdPointer) {
 
         /** Copies the lists. */
         public KindMapping {

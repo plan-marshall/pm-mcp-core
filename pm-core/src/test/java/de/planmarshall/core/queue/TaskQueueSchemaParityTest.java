@@ -258,6 +258,24 @@ class TaskQueueSchemaParityTest {
         }
 
         @Test
+        @DisplayName("a tool call is valid with a call id and without one, and the id's bound is the schema's")
+        void callId() {
+            var validator = validator(SCHEMA);
+            var entry = ActivityEntry.builder().seq(1).attempt(1).source(Source.HARNESS)
+                    .kind(ActivityEntry.Kind.TOOL_CALL)
+                    .tool(new ActivityEntry.Tool(Generators.letterStrings(1, 32).next(), null))
+                    .at(QueueFixtures.AT).build();
+
+            assertAll(
+                    () -> assertValid(validator, ActivityEntryCodec.write(entry)),
+                    () -> assertValid(validator, ActivityEntryCodec.write(
+                            entry.withCallId(Generators.letterStrings(1, 32).next()))),
+                    () -> assertEquals(ActivityEntry.CALL_ID_BOUND, ((Number) SchemaResource.object(
+                            member(schema(SCHEMA), "call_id")).get("maxLength")).intValue(),
+                            "the call id ceiling is the record's"));
+        }
+
+        @Test
         @DisplayName("a destination with a line break is refused by the schema")
         void egressLineBreakRefused() {
             var validator = validator(SCHEMA);

@@ -139,6 +139,11 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code ecosystems} and {@code technologies} (the kit facts with their evidence) in place per standing rule R13 —
  * decided by ADR {@code pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc} (PLAN-KIT-08
  * deliverable 2).</li>
+ * <li>{@code de/planmarshall/core/queue/activity-entry.schema.json}: adds the optional {@code call_id} in place under
+ * {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc}, for PLAN-CL-102
+ * deliverable 8; {@code harness-profile-v1.schema.json} gains the optional pointer {@code call_id} of a tool call and
+ * of its result by the same ADR.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -193,9 +198,10 @@ class ConfigFileKindPinTest {
                         "89242b3ce7356736ff94032b5b8e5dfc7508978cff069b01888f5f2ede682145"));
         pins.put("de/planmarshall/core/profile/harness-profile-v1.schema.json",
                 n("a harness profile is a published contract pinned by schema_version, not format_version",
-                        "9b9c45714873f55faea7329b7dd670794586590beee17f632705c7f2e25a736e"));
+                        "7eb888ddcfc28e8bb0f0b9d7e3b8f46981f2260b7822a155cf99959c5b0bad1f"));
         pins.put("de/planmarshall/core/queue/activity-entry.schema.json",
-                p("f5f5d7101ecc49201c88f647901b944e73ff601fe44929ba3e9aa4f25109eb0b"));
+                a("pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc",
+                        "0b7780b301f77d1d8317b2a089ad7e2bcb1e284c8b2274d58d200075590117d7"));
         pins.put("de/planmarshall/core/queue/queue-task.schema.json",
                 p("63037af4313d5e3ab12ffe7687357741fbe077a943829a739287e7a8b5a4d4dd"));
         pins.put("de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json",

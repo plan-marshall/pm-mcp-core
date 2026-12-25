@@ -648,16 +648,16 @@ public class SecretRedactor {
     /**
      * Redacts the parts of an activity entry that are written to the journal.
      * <p>
-     * The text, the tool target, the link target and the egress destination are stripped of their terminal escape
-     * sequences
+     * The text, the tool target, the call id, the link target and the egress destination are stripped of their terminal
+     * escape sequences
      * ({@link BuildLogText#stripAnsi(String)}, the expression the unparsed-evidence excerpt uses) before they are
      * redacted, so an escape sequence that splits a label from its value ({@code ESC[1mpassword ESC[0m=value}) cannot
      * hide the value from the label patterns. The stored journal text therefore carries no escape sequence. The bound of
      * each part is applied after the redaction.
      *
      * @param entry an activity entry as the runtime read it
-     * @return the entry with its text, tool target, link target and egress destination stripped of escape sequences and
-     *         redacted
+     * @return the entry with its text, tool target, call id, link target and egress destination stripped of escape
+     *         sequences and redacted
      */
     public static ActivityEntry redact(ActivityEntry entry) {
         var masked = entry;
@@ -668,6 +668,9 @@ public class SecretRedactor {
         if (entry.tool() != null && entry.tool().target() != null) {
             masked = masked.withTool(new ActivityEntry.Tool(entry.tool().name(),
                     cutUtf16(stripAndRedact(entry.tool().target()), 1000).value()));
+        }
+        if (entry.callId() != null) {
+            masked = masked.withCallId(identifier(entry.callId(), ActivityEntry.CALL_ID_BOUND));
         }
         if (entry.link() != null && entry.link().target() != null) {
             masked = masked.withLink(new ActivityEntry.Link(entry.link().rel(),
@@ -687,8 +690,8 @@ public class SecretRedactor {
         if (entry.launchModel() == null && entry.servedModel() == null) {
             return entry;
         }
-        var launch = entry.launchModel() == null ? null : modelIdentifier(entry.launchModel());
-        var served = entry.servedModel() == null ? null : modelIdentifier(entry.servedModel());
+        var launch = entry.launchModel() == null ? null : identifier(entry.launchModel(), ActivityEntry.MODEL_BOUND);
+        var served = entry.servedModel() == null ? null : identifier(entry.servedModel(), ActivityEntry.MODEL_BOUND);
         if (launch != null && launch.equals(served)) {
             // Masking is not injective: two identifiers can collapse onto one text. The journal states the one pair
             // it can state and keeps the fact of the change.
@@ -717,12 +720,12 @@ public class SecretRedactor {
     }
 
     /**
-     * The masked identifier of a {@code model_differs} entry. Masking can empty a value (invisible characters removed),
+     * A masked identifier of an entry: a model of a {@code model_differs} entry or a call id. Masking can empty a value (invisible characters removed),
      * so an identifier that drops to nothing is masked whole instead of being rebuilt as an invalid one: the journal
      * never refuses an entry it was handed.
      */
-    private static String modelIdentifier(String identifier) {
-        var masked = cutUtf16(stripAndRedact(identifier), ActivityEntry.MODEL_BOUND).value();
+    private static String identifier(String identifier, int bound) {
+        var masked = cutUtf16(stripAndRedact(identifier), bound).value();
         return masked.isEmpty() ? REDACTED : masked;
     }
 
