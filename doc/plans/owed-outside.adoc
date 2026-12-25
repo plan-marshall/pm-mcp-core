@@ -91,6 +91,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
+|The callers of the deliverable labels and the task's kit
+|PLAN-KIT-13 (Standing Constraints)
+|Phase 3 calling `DeliverableLabeller` with the kit facts of the current modules, the module's build files, the Axis-D path claims and the machine's ecosystems, and recording the labels with their sources and the ecosystems left out in the outline record; the submission of the role `outline` with the two ``enum``s of `LabelChoices`; the outline gate that files the `KitFinding`s as `3-outline` findings and shows `TaskKitResolver.dryRun` in the plan view; Phase 4 calling `resolve` and recording `skills[]`, `tools[]` and the explanation; the `BoundSet` from the plan's bound items, with the bytes of the rendering the worker gets. The pure functions are in this repository (`pm-core`, `core.kit`).
+|`plan-marshall-mcp`
+|none
+
+|The recorded kits of the shipped catalogue
+|PLAN-KIT-13 (deliverable 5)
+|The build test that resolves the kits of the four fixture projects over the shipped descriptors and compares them with a recording, as `KitFixtureProjectsTest` of `pm-core` does over a synthetic catalogue.
+|`plan-marshall-mcp`
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).
@@ -1893,6 +1905,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |PLAN-CL-102 deliverable 8(e) (message `ui-improvements-orchestrator-008`)
 |The optional pointer `call_id` in `headless.events.kinds.tool_call` and `tool_result` of each shipped profile whose harness reports an id, and the member in the clients' copy of the profile schema and of the activity entry; without the pointer an entry has no `call_id` and a client pairs by order.
 |`pm-mcp-clients` (`pm-api`, `src/main/resources/profiles`)
+|none
+
+|`kit explain` of a task
+|PLAN-KIT-13 (Standing Constraints)
+|`pm-operator kit explain --task <task_id>`, which shows per item of the task's kit the label that matched and its trace to the module record's evidence, a changed file or the reason of the role `outline`. The data is `TaskKit.selections()` with its `LabelMatch`es in `pm-core`; the endpoint that serves the recorded explanation is `plan-marshall-mcp`'s.
+|`pm-mcp-clients`
 |none
 |===
 

@@ -1,0 +1,42 @@
+= 012: The bound counts bytes the caller measured and never cuts
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+The task kit bound counts the rendered skills, a reference by its section index, and the resident schemas of the tools.
+Rendering depends on the harness profile and the registry's copy, which `core.kit` does not know, and the package
+performs no I/O.
+
+== Decision
+
+The bytes come in as values: `BoundSkill` carries the bytes of its rendered text and of its section index, `BoundTool`
+those of its schema and description. `countedBytes()` of a selection is the one place that chooses between text and
+index. `TaskKitBound.BYTES` is `131072`; a kit of exactly that size passes.
+
+A kit above it gives the finding `KitAboveBound` with every item and its bytes, the largest first, and asks for the
+deliverable's split. The kit itself is unchanged. `TaskKitResolver.dryRun` returns each task's kit, the finding of each
+that is above the bound, and the union of the kits with the digests of the bound set.
+
+== Alternatives considered
+
+* Reading the skill's file here: the selection would depend on a store and could not be tested as a function.
+* Leaving out the largest item: the specification forbids a truncated delivery, and the worker would miss a rule nobody
+  reported as missing.
+
+== Consequences
+
+* The caller measures the bytes in the rendering it delivers; another rendering makes the bound's answer wrong.
+* The bound is provisional; a calibration changes the one constant and the specification.
+
+== Source
+
+PLAN-KIT-13 deliverable 3; link:../../../../doc/specification/timeouts/03-retention-harness-config.adoc#task-kit-bound[Timeouts & Budgets § Task Kit Bound].

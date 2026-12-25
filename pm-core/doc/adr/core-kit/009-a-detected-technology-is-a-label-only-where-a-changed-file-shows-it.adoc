@@ -1,0 +1,49 @@
+= 009: A detected technology is a label only where a changed file shows it
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+Kits § Plan and Task derives a technology with file globs only where one of the deliverable's affected files matches
+them. Two cases stay open. `sveltekit` is detected on the module `web` and has no globs, yet the second row of the
+match table gives a deliverable that changes no `*.svelte` file no technology at all. And a file that matches the globs
+can belong to somebody else: a narrower glob of another technology, or a path claim of another module, takes it
+(ADR core-kit/007).
+
+== Decision
+
+`DeliverableLabeller` narrows a detected technology by its own globs or, where it has none, by those of its nearest
+parent technology that has some; a technology without globs up to its ecosystem is always a label. A changed file shows
+the technology when it matches those globs and its attribution names that technology, names the deliverable's own
+module, or is a tie the technology contends in. A file another technology or another module takes does not show it.
+
+Each changed file adds the technology it is attributed to, with its ecosystem. A file a path claim gives to another
+module adds that module's ecosystems, read from its `ModuleKit`; a module without a record adds none. An ecosystem the
+machine lacks gives no label and is named in `leftOutEcosystems`.
+
+== Alternatives considered
+
+* Keeping every detected technology without globs: `svelte-standards` would reach the test of a page through the parent
+  of `sveltekit`, against the second row of the table.
+* Reading the globs alone, without the attribution: a `CHANGELOG.md` an operator's technology takes would still bring
+  `markdown`.
+* Dropping the technology on a tie: the module record shows it, and the tie says only that the file alone does not
+  decide.
+
+== Consequences
+
+* A `sveltekit` deliverable that changes only `*.ts` files gets no `sveltekit` item unless the role `outline` adds the
+  technology.
+* The caller passes the kit facts of every module a path claim can name.
+
+== Source
+
+PLAN-KIT-13 deliverable 1; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-task[Kits § Plan and Task: Automatic Selection].

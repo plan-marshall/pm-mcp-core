@@ -23,7 +23,7 @@ sentence of its `package-info.java`.
   formatter and the enrolled `asciidoctor` invocation and diagnostics parser.
 * `findings`: the provider-neutral findings contract, implemented by the provider modules.
 * `id`: the identifier types and their validation.
-* `kit`: the kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule, the layer order and the `provides` check.
+* `kit`: the kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule, the layer order, the `provides` check, the technology detection, the labels of a deliverable, and the kit of a task with its bound and explanation.
 * `log`: the log messages of the module, `CoreLogMessages` with the prefix `PM_CORE`; the one holder of another module that a module may log through.
 * `profile`: the client profiles: the loader of the profile documents of `pm-api`, their validation, the placeholders and the vocabulary translation.
 * `queue`: the task queue store of a project below `projects/<project_id>/queue/` and of the machine below `machine/queue/`, with the generation fence and the activity journal of a task.
@@ -119,7 +119,8 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
   and its source-scan guard.
 * link:doc/adr/core-kit/[`doc/adr/core-kit/`]: the kit's selection engine: the compiled vocabulary and its refusals, the
   task labels closure and match rule, the layer order, the `provides` check per level, the plain-name shipped-label
-  rules, the evidence of a detection rule, the file attribution and the detected kit of a project.
+  rules, the evidence of a detection rule, the file attribution, the detected kit of a project, the labels of a
+  deliverable, and the kit of a task with its bound and its explanation.
 * link:doc/adr/core-profile/[`doc/adr/core-profile/`]: the client profile validator, its digest and sidecar, the refused
   profile as a value, the bundle-managed paths as installation data, the schema literals named once per class, the
   endpoint profile, the ordered scan and list, the one verification gate, the idle margin and the long-context
