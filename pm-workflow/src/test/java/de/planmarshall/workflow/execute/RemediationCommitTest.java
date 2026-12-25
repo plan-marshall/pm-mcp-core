@@ -1,0 +1,295 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.execute;
+
+import static de.planmarshall.workflow.engine.ReplanFixtures.AT;
+import static org.easymock.EasyMock.createStrictMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.store.ChangeLedger;
+import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.core.store.RemediationCause;
+import de.planmarshall.workflow.engine.ReplanFixtures;
+import de.planmarshall.workflow.execute.ChainTailCommit.CommitCall;
+import de.planmarshall.workflow.execute.ChainTailCommit.EarlierCommit;
+import de.planmarshall.workflow.execute.ChainTailCommit.FixRound;
+import de.planmarshall.workflow.execute.RemediationCommit.Input;
+import de.planmarshall.workflow.execute.RemediationCommit.Settled;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.plan.BuildMapRouting;
+import de.planmarshall.workflow.plan.DeliverableBuildScope;
+
+/**
+ * The state {@code execute.remediation-commit} ({@link RemediationCommit}) over a real plan scope and handed-in
+ * results of {@code git.commit_and_push}.
+ */
+@EnableGeneratorController
+@EnableTestLogger
+@DisplayName("Remediation commit")
+class RemediationCommitTest {
+
+    @TempDir
+    Path base;
+
+    private ReplanFixtures plan;
+
+    private String commit;
+
+    private String path;
+
+    @BeforeEach
+    void createPlan() {
+        plan = new ReplanFixtures(base);
+        commit = ExecuteTestData.commit();
+        path = ExecuteTestData.path();
+    }
+
+    private void entered(RemediationCause cause) {
+        plan.committed(transaction -> {
+            RemediationEntry.write(plan.scope(), transaction, cause);
+            return null;
+        });
+    }
+
+    private Input.InputBuilder committing() {
+        return Input.builder().deliverableId("D1").message("fix: " + ExecuteTestData.text())
+                .call(new CommitCall.Done(commit, false, false, false)).changedPaths(List.of(path))
+                .worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
+    }
+
+    /** The repeated call after a stop: the commit is there, so the call finds nothing to commit. */
+    private Input.InputBuilder repeating() {
+        return committing().call(new CommitCall.Done(null, false, true, false)).changedPaths(List.of())
+                .earlier(new EarlierCommit(commit, List.of(path)));
+    }
+
+    private Settled settle(Input input) {
+        return plan.committed(transaction -> RemediationCommit.settle(plan.scope(), transaction, input));
+    }
+
+    private List<ChangeLedgerRecord> rows() {
+        return ExecuteTestData.rows(new ChangeLedger(plan.scope()));
+    }
+
+    @ParameterizedTest(name = "a commit for the cause {0}")
+    @EnumSource(value = RemediationCause.class, names = {"SWEEP", "FINALIZE", "EXIT_BARRIER"})
+    @DisplayName("a commit that belongs to no deliverable gives its two rows without one, and no build scope takes them")
+    void commitWithoutADeliverable(RemediationCause cause) {
+        entered(cause);
+
+        var settled = settle(committing().build());
+
+        var rows = rows();
+        BuildMapRouting routing = createStrictMock(BuildMapRouting.class);
+        replay(routing);
+        var scope = DeliverableBuildScope.of("D1", rows, List.of(), routing);
+        assertAll("The commit of no deliverable",
+                () -> assertEquals(RouteCommitCause.STATE_ID, settled.target(), "A done commit goes to the router"),
+                () -> assertEquals(List.of(Kind.CHANGE, Kind.COMMIT), rows.stream().map(ChangeLedgerRecord::kind)
+                        .toList(), "One change row and one commit row are written"),
+                () -> assertTrue(rows.stream().allMatch(row -> row.deliverableId() == null),
+                        "No row names a deliverable"),
+                () -> assertEquals(List.of(), scope.changedPaths(), "No deliverable's build takes the paths"),
+                () -> assertEquals(cause, plan.status().remediationCause(), "The cause stays for the router"));
+    }
+
+    @Test
+    @DisplayName("the fix of a deliverable's build names the deliverable, and its build scope takes the paths")
+    void fixOfADeliverable() {
+        entered(RemediationCause.DELIVERABLE);
+        var fix = new FixRound("build-failure", Generators.integers(1, 5).next());
+
+        var settled = settle(committing().fix(fix).build());
+
+        var rows = rows();
+        BuildMapRouting routing = createStrictMock(BuildMapRouting.class);
+        expect(routing.route(path)).andStubReturn(new BuildMapRouting.Module("pm-core"));
+        replay(routing);
+        var scope = DeliverableBuildScope.of("D1", rows, List.of(), routing);
+        assertAll("The fix of a deliverable",
+                () -> assertEquals(List.of("D1", "D1"), rows.stream().map(ChangeLedgerRecord::deliverableId).toList(),
+                        "Both rows name the deliverable"),
+                () -> assertEquals(List.of(path), scope.changedPaths(), "The deliverable's build takes the paths"),
+                () -> assertEquals(fix, settled.decision().fix(), "The fix round reaches the decision"));
+    }
+
+    @Test
+    @DisplayName("the fix of a deliverable's build without the deliverable is refused")
+    void fixOfADeliverableNamesIt() {
+        entered(RemediationCause.DELIVERABLE);
+        var given = committing().deliverableId(null).build();
+        var scope = plan.scope();
+        var transaction = plan.open(AT);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> RemediationCommit.settle(scope, transaction, given),
+                "The commit must name its deliverable");
+    }
+
+    @Test
+    @DisplayName("the dirty exit barrier writes exit_barrier, commits the real changes and carries no fix round")
+    void dirtyExitBarrier() {
+        var leftover = "target/" + ExecuteTestData.text();
+        var message = "chore: " + ExecuteTestData.text();
+        plan.committed(transaction -> {
+            ExitBarrier.settle(plan.scope(), transaction, ExitBarrier.Result.builder()
+                    .route(ExitBarrier.Route.DIRTY).dirtyPaths(List.of(path, leftover)).staleReasons(List.of())
+                    .tasks(List.of()).counts(Map.of()).unfinished(List.of()).build());
+            return null;
+        });
+        var cause = plan.status().remediationCause();
+
+        var call = RemediationCommit.call(message, List.of(path, leftover), List.of(leftover)).orElseThrow();
+        var settled = settle(committing().message(message).changedPaths(call.paths()).build());
+
+        var fixed = committing().fix(new FixRound("build-failure", 1)).build();
+        assertAll("The commit of the dirty tree",
+                () -> assertEquals(RemediationCause.EXIT_BARRIER, cause, "The dirty entry writes its cause"),
+                // message_mode, push_mode and message are the link arguments of git.commit_and_push
+                () -> assertEquals(Map.of("message_mode", "interactive", "push_mode", "never", "message", message),
+                        call.arguments(), "The call carries the handed-in message"),
+                () -> assertEquals(List.of(path), call.paths(), "The leftover is kept out of the commit"),
+                () -> assertEquals(List.of(List.of(path), List.of(path)), rows().stream()
+                        .map(ChangeLedgerRecord::changedPaths).toList(), "The rows carry the real changes"),
+                () -> assertNull(settled.decision().fix(), "A dirty tree belongs to no fix round"),
+                () -> assertThrows(IllegalArgumentException.class, () -> settle(fixed),
+                        "A fix round beside a dirty tree is refused"));
+    }
+
+    @Test
+    @DisplayName("a tree that holds build leftovers alone gives no call")
+    void leftoversAloneAreNotCommitted() {
+        assertEquals(Optional.empty(), RemediationCommit.call(ExecuteTestData.text(), List.of(path), List.of(path)),
+                "Leftovers alone are not committed");
+    }
+
+    @Test
+    @DisplayName("a commit without a cause of the state is refused before a row is staged")
+    void commitWithoutACauseIsRefused() {
+        var given = committing().build();
+        var scope = plan.scope();
+        var uncaused = plan.open(AT);
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settle(scope, uncaused, given),
+                "An absent cause is refused");
+        entered(RemediationCause.LAND_EXIT);
+        var foreign = plan.open(AT);
+
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settle(scope, foreign, given),
+                "A cause of another state is refused");
+    }
+
+    @Test
+    @DisplayName("a repeated state that commits again owes the rows of both commits, the earlier one first")
+    void rowsOfBothCommits() {
+        entered(RemediationCause.DELIVERABLE);
+        var commits = ExecuteTestData.commits(2);
+        commit = commits.getFirst();
+        var later = commits.getLast();
+        var added = path + ".added";
+
+        var settled = settle(repeating().call(new CommitCall.Done(later, false, false, false))
+                .changedPaths(List.of(added)).build());
+
+        assertAll("The two commits",
+                () -> assertEquals(later, settled.decision().commit(), "The decision names the new commit"),
+                () -> assertEquals(commit, settled.decision().recovered(), "The earlier commit is recovered"),
+                () -> assertEquals(List.of(commit, commit, later, later), rows().stream()
+                        .map(ChangeLedgerRecord::commitSha).toList(), "Each commit has its two rows"),
+                () -> assertEquals(List.of(path), rows().getFirst().changedPaths(), "The earlier rows keep their paths"));
+    }
+
+    @Test
+    @DisplayName("a refused commit is a returned cause and leaves the phase at hand_back")
+    void refusedCommitHandsBack() {
+        entered(RemediationCause.SWEEP);
+        // commit_failed is a cause of a server step-out of git.commit_and_push
+        var settled = settle(committing().call(new CommitCall.SteppedOut("commit_failed", ExecuteTestData.text()))
+                .build());
+
+        assertAll("The refused commit",
+                () -> assertEquals(RemediateBuildExit.HAND_BACK, settled.target(), "The phase ends at hand_back"),
+                () -> assertEquals("commit_failed", settled.decision().cause(), "The cause is returned"),
+                () -> assertEquals(List.of(), rows(), "No ledger row is written"));
+    }
+
+    @Test
+    @DisplayName("a repeated state that steps out still writes the rows of the earlier commit")
+    void stepOutKeepsTheEarlierCommit() {
+        entered(RemediationCause.SWEEP);
+        // push_failed is a cause of a server step-out of git.commit_and_push
+        var settled = settle(repeating().call(new CommitCall.SteppedOut("push_failed", ExecuteTestData.text()))
+                .build());
+
+        assertAll("The step-out after an earlier commit",
+                () -> assertEquals(RemediateBuildExit.HAND_BACK, settled.target(), "The phase ends at hand_back"),
+                () -> assertEquals("push_failed", settled.decision().cause(), "The cause is returned"),
+                () -> assertEquals(commit, settled.decision().recovered(), "The earlier commit is recovered"),
+                () -> assertEquals(List.of(commit, commit), rows().stream().map(ChangeLedgerRecord::commitSha)
+                        .toList(), "The ledger holds its two rows"));
+    }
+
+    @Test
+    @DisplayName("after a stop between the commit and its transition the rows are written exactly once")
+    void rowsOfAnEarlierCommitAreWrittenOnce() {
+        entered(RemediationCause.SWEEP);
+
+        var recovered = settle(repeating().build());
+        var again = settle(repeating().build());
+
+        assertAll("The repeated state",
+                () -> assertEquals(commit, recovered.decision().commit(), "The earlier commit is named"),
+                () -> assertEquals(commit, recovered.decision().recovered(), "The rows are those of an earlier attempt"),
+                () -> assertEquals(List.of(), again.decision().rows(), "A second repeat owes no row"),
+                () -> assertEquals(List.of(commit, commit), rows().stream().map(ChangeLedgerRecord::commitSha)
+                        .toList(), "The ledger holds the two rows once"),
+                () -> assertTrue(Stream.of(rows().getFirst(), rows().getLast()).allMatch(row -> row.changedPaths()
+                        .equals(List.of(path))), "Both rows carry the paths of the commit"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.COMMIT_ROWS_RECOVERED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a round below 1 and a class that is no remediation class are refused")
+    void fixRoundIsChecked() {
+        var unknown = ExecuteTestData.text();
+
+        assertAll("The fix round",
+                () -> assertThrows(IllegalArgumentException.class, () -> new FixRound("build-failure", 0),
+                        "A round counts from one"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new FixRound(unknown, 1),
+                        "An unknown class is refused"));
+    }
+}

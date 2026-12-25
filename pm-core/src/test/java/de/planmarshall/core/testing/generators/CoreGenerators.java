@@ -221,4 +221,9 @@ public class CoreGenerators {
     public static TypedGenerator<FollowUpRecord> followUpRecords() {
         return new FollowUpRecordGenerator();
     }
+
+    /** @return a generator of valid gap records of a generated cause */
+    public static GapRecordGenerator gapRecords() {
+        return new GapRecordGenerator();
+    }
 }

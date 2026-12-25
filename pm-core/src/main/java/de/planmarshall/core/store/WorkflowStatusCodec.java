@@ -89,7 +89,8 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * {@code setup_aspect} always, as {@code null} for a scope that
  * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold,
  * {@code counters} and {@code amendments} when they hold any entry (omitted when empty, as an absent one reads
- * empty), {@code replan_pending} when a trigger is pending and {@code replans} and {@code follow_ups} when they hold
+ * empty), {@code gaps} when a gap was recorded (omitted otherwise, each gap with every member, an unset one as
+ * {@code null}), {@code replan_pending} when a trigger is pending and {@code replans} and {@code follow_ups} when they hold
  * a record (omitted otherwise, as an absent one reads none; a stored {@code null} or {@code []} is rewritten without
  * the member), each re-planning record with every member, an unset one as {@code null}, and {@code outline_loop_backs}, {@code outline_review_revisions}, {@code policy_counters} and
  * {@code waiver_requests} (as {@code []} when no
@@ -239,6 +240,7 @@ public class WorkflowStatusCodec {
     private static final String REPLAN_PENDING = "replan_pending";
     private static final String REPLANS = "replans";
     private static final String FOLLOW_UPS = "follow_ups";
+    private static final String GAPS = "gaps";
     private static final String QUEUED_REVISION = "queued_revision";
     private static final String OUTLINE_GATE_PASSED = "outline_gate_passed";
     private static final String CHAT_ID = "chat_id";
@@ -257,7 +259,7 @@ public class WorkflowStatusCodec {
             WORKTREE_PATH, "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS,
             OUTLINE_REVIEW_REVISIONS, OUTLINE_GATE_PASSED, POLICY_COUNTERS, WAIVER_REQUESTS,
-            "gaps", REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION, "settle_trigger", WATCH_RESTARTS, "loop_backs",
+            GAPS, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION, "settle_trigger", WATCH_RESTARTS, "loop_backs",
             REMEDIATION_CAUSE, "refine_relaunch_count", "outline_relaunch_count", "metadata",
             AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
@@ -265,7 +267,7 @@ public class WorkflowStatusCodec {
     /** The members that only the status of a plan scope carries. */
     private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS,
             POLICY_COUNTERS, WAIVER_REQUESTS, WATCH_RESTARTS, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION,
-            OUTLINE_GATE_PASSED);
+            OUTLINE_GATE_PASSED, GAPS);
 
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
@@ -274,7 +276,7 @@ public class WorkflowStatusCodec {
             OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS,
             WAIVER_REQUESTS, AMENDMENTS, STEPS, WATCH_RESTARTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS,
             PENDING_CONDITION, UPDATED_AT, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION,
-            OUTLINE_GATE_PASSED, WORKTREE_PATH, REMEDIATION_CAUSE);
+            OUTLINE_GATE_PASSED, WORKTREE_PATH, REMEDIATION_CAUSE, GAPS);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -387,6 +389,7 @@ public class WorkflowStatusCodec {
             case QUEUED_REVISION -> writeQueuedRevision(generator, status.queuedRevision());
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
+            case GAPS -> writeGaps(generator, status.gaps());
             case REPLAN_PENDING -> writeReplanPending(generator, status.replanPending());
             case REPLANS -> writeReplans(generator, status.replans());
             case FOLLOW_UPS -> writeFollowUps(generator, status.followUps());
@@ -504,6 +507,18 @@ public class WorkflowStatusCodec {
         generator.writeArrayFieldStart(FOLLOW_UPS);
         for (var followUp : followUps) {
             ReplanCodec.writeFollowUp(generator, followUp);
+        }
+        generator.writeEndArray();
+    }
+
+    /** Writes the member {@code gaps}; an empty list is omitted, as an absent one reads empty. */
+    private static void writeGaps(JsonGenerator generator, List<GapRecord> gaps) throws IOException {
+        if (gaps.isEmpty()) {
+            return;
+        }
+        generator.writeArrayFieldStart(GAPS);
+        for (var gap : gaps) {
+            GapCodec.write(generator, gap);
         }
         generator.writeEndArray();
     }
@@ -1123,6 +1138,7 @@ public class WorkflowStatusCodec {
                             (element, name) -> ReplanCodec.readRecord(element, name, document)));
                     case FOLLOW_UPS -> status.followUps(isNull(parser) ? List.of()
                             : StrictJson.array(parser, field, ReplanCodec::readFollowUp));
+                    case GAPS -> status.gaps(StrictJson.array(parser, field, GapCodec::read));
                     case CI_WAITS -> status.ciWaits(
                             StrictJson.map(parser, field, WorkflowStatusCodec::readCiWait));
                     case ACTIVE_JOBS -> status.activeJobs(

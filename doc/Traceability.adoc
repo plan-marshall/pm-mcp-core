@@ -856,6 +856,29 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngine
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc[Workflow State Store and Engine Ports Developer Guide]
 
+Implementation (the routing of a build remediation in Phase 5 — the cause persisted
+by the transition that enters it, the fix tasks with their envelope, the commit of the fix, the two routers that read and
+clear the cause in their own transaction — and the budget check before every `decide`. The unit text, the routes, the
+tasks and the callers are the assembly's):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RemediationEntry.java[RemediationEntry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RemediateBuildExit.java[RemediateBuildExit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/AllocateRemediation.java[AllocateRemediation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RemediationCommit.java[RemediationCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RouteBuildCause.java[RouteBuildCause],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RouteCommitCause.java[RouteCommitCause],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOffer.java[RemediationOffer]
+
+Verified by (the routing of a build remediation): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RemediationEntryTest.java[RemediationEntryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/AllocateRemediationTest.java[AllocateRemediationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RemediationCommitTest.java[RemediationCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/ChainTailCommitTest.java[ChainTailCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RouteBuildCauseTest.java[RouteBuildCauseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RouteCommitCauseTest.java[RouteCommitCauseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationCallSitesTest.java[RemediationCallSitesTest]
+
+Documentation (the routing of a build remediation): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing],
+link:../pm-workflow/doc/adr/workflow-execute/002-a-router-reads-the-persisted-cause-and-clears-it-in-its-own-transaction.adoc[ADR workflow-execute/002]
+
 Implementation (the per-round record of the findings a remediation round carried — the
 class's `PolicyCounter` gains `rounds`, one `RoundRecord` per charged fix with its round, the finding ids its fix task
 carried and the fix commit where it exists, written in the charging transaction and kept across a renewal; the schema,
@@ -2690,7 +2713,9 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvari
 Documentation (the remediation unit contract): link:../pm-workflow/doc/developer/workflow-screening.adoc[Evidence Gathering and Screening Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_remediation_unit_contract[Workflow Verification Developer Guide § Remediation Unit Contract],
 link:../pm-workflow/doc/adr/workflow-verify/052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR workflow-verify/052],
-link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]
+link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001],
+link:../pm-workflow/doc/adr/workflow-screening/002-the-gatherings-use-the-kinds-of-the-envelope-schema.adoc[ADR workflow-screening/002]
+(the kinds of the schema for every class, unread checks and contradictory inputs)
 
 Implementation (the calculations of the execute parts the phases own, as pure functions: `composeRealized` returns
 the composition of the event `realized` over a resolved footprint; `VerificationScope` decides the scope of the sweep
@@ -2765,13 +2790,15 @@ a checkpoint hands in, `infeasible` and `merge_conflict` raised once per evidenc
 for a judged key and then takes the fallback) with the `replan.trigger` decision-log line of every measured trial
 merge; the thresholds and the budget read from the unit `replan` the plan instance binds by its digest; the exits of
 the unit with their routes at both call states, the decision of `replan.gather` between the task and the fallback with
-its `replan.budget` record, the conservative fallback per trigger with its gap, and the terminal that completes the
+its `replan.budget` record, the conservative fallback per trigger with its gap, stored as a typed record of the status by
+`StatusGapPort` and `GapAppender` (verified by `GapRecordTest`, `GapRecordSchemaParityTest`,
+`GapAppenderTest`, `ReplanUnitTest` and `ReplanApplyTest`), and the terminal that completes the
 record; the six actions and the guards of a revision, among them the reviewed criteria; the refusal of a prerequisite
 wait that closes a cycle; the accepting transaction of a submit, the apply of a revision in one transaction with the
 report after the commit, the same apply for a revision the operator accepted in a chat, and the end of a prerequisite
 wait by its persisted deadline; all of it as functions over the caller's transaction with declared ports. Not
 implemented here and owed to `plan-marshall-mcp`: the default text of the unit `replan`, the calls at the checkpoints
-and the run of the trial merge, the wiring of the ports with a writer of the gap records and the composition of the
+and the run of the trial merge, the wiring of the ports and the composition of the
 instance version, the task of `replan.review` with its facts and links, the states `replan.integrate-base` and
 `replan.hand-back`, and the queue and the task boundary of a chat revision; the staging of a follow-up in an epic is
 `EpicEndedPlanReaction`'s, traced below):

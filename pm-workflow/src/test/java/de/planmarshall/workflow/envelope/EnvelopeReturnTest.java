@@ -446,4 +446,38 @@ class EnvelopeReturnTest {
                             "A budget of zero closes on the second counted end"));
         }
     }
+
+    @Test
+    @DisplayName("the last fix ends the remediation also beside an unfinished task of its deliverable")
+    void lastFixEndsBesideAnUnfinishedTask() {
+        // TASK-1000 sorts before TASK-999, so the order of the plan names the unfinished task as the last one
+        var unfinished = task("TASK-999", "D1", Status.PENDING, List.of());
+        var fix = task("TASK-1000", "D1", Status.COMPLETED, List.of()).withEnvelopeId("envelope-2");
+        var end = EnvelopeEnd.builder().submitted(true).endedTaskId("TASK-1000").countedAttempts(0).reOfferBudget(2);
+
+        assertAll("The end of the fix",
+                () -> assertEquals(Outcome.REMEDIATION_CHAIN_TAIL, outcome(EnvelopeReturn.evaluate(
+                        end.remediationTasks(true).build(), List.of(unfinished, fix), List.of(), Set.of())),
+                        "The fix goes to the remediation commit"),
+                () -> assertEquals(Outcome.CONTINUE, outcome(EnvelopeReturn.evaluate(
+                        end.remediationTasks(false).build(), List.of(unfinished, fix), List.of(), Set.of())),
+                        "A plain task is judged by the order alone"));
+    }
+
+    @Test
+    @DisplayName("a fix that another one follows does not end the remediation, whichever envelope that one is in")
+    void followedFixDoesNotEnd() {
+        var first = task("TASK-004", "D1", Status.COMPLETED, List.of()).withEnvelopeId("envelope-2");
+        var second = task("TASK-005", "D1", Status.PENDING, List.of("TASK-004"));
+        var end = EnvelopeEnd.builder().submitted(true).endedTaskId("TASK-004").countedAttempts(0).reOfferBudget(2)
+                .remediationTasks(true).build();
+
+        assertAll("The end of the first fix",
+                () -> assertEquals(Outcome.CONTINUE, outcome(EnvelopeReturn.evaluate(end,
+                        List.of(first, second.withEnvelopeId("envelope-2")), List.of(), Set.of())),
+                        "The second fix of the envelope is open"),
+                () -> assertEquals(Outcome.CONTINUE, outcome(EnvelopeReturn.evaluate(end,
+                        List.of(first, second.withEnvelopeId("envelope-3")), List.of(), Set.of())),
+                        "The moved second fix is still open"));
+    }
 }
