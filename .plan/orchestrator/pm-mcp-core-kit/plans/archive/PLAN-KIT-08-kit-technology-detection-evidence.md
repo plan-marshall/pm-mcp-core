@@ -42,19 +42,19 @@ The module record carries no ecosystems or technologies, so KIT-05's default whi
 ## Claim Labels
 
 - OBSERVED: `DiscoveredModuleFacts` carries module id, path, packaging, dependencies, buildSystems, test flag, files, coordinates, parent, componentRefs, descriptorHash, no ecosystems or technologies — `pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java:53-56`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/domain/DiscoveredModuleFacts.java:53-56
+  - verdict: corroborated | checked_at: b862ef79d | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: core/domain/DiscoveredModuleFacts.java:53-56 at b862ef79d^
 - OBSERVED (re-grounded 2026-12-24 at `6cb93821a`): the technology vocabulary exists — `pm-core/src/main/java/de/planmarshall/core/kit/KitTechnology.java` and `KitVocabulary.java` (PLAN-KIT-06, #1151), `pm-runtime/src/main/java/de/planmarshall/runtime/kit/OperatorTechnology.java` (PLAN-KIT-09, #1163); no detector, no `DetectedKit` and no file attribution exist. Build on `KitTechnology` and its detection rule; the first wording of this claim ("no main code outside `domain/` mentions a technology") held at `2e4b02acc` only.
-  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: KitTechnology and KitVocabulary (KIT-06), OperatorTechnology (KIT-09) exist; claim reworded in place, no detector exists
+  - verdict: corroborated | checked_at: b862ef79d | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: reworded text holds at b862ef79d^: KitTechnology, KitVocabulary, OperatorTechnology exist, no detector, DetectedKit or attribution
 - OBSERVED: `ModuleDiscoveryFact.moduleValue` writes the module record — `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java:140-187`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/discovery/ModuleDiscoveryFact.java:137-200
+  - verdict: corroborated | checked_at: b862ef79d | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: core/discovery/ModuleDiscoveryFact.java:140-187 at b862ef79d^
 - OBSERVED: spec fixes the evidence record and "first predicate that held" — `doc/specification/kits/03-labels-and-match.adoc:61`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: doc/specification/kits/03-labels-and-match.adoc:61
+  - verdict: corroborated | checked_at: b862ef79d | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: doc/specification/kits/03-labels-and-match.adoc:61
 - HYPOTHESIS: the snapshot schema is a resource of `pm-core` whose file name is found before the change (`ModuleDiscoverySnapshot.java`); the sibling-carrier versus extended-record choice is an ADR of this plan.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; read-consistent: core/store/fact-module-discovery.schema.json, named at ModuleDiscoveryFact.java:60
+  - verdict: corroborated | checked_at: b862ef79d | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: fact-module-discovery.schema.json named at ModuleDiscoveryFact.java:60; ADR core-discovery/013
 - HYPOTHESIS: the glob claim machinery of Axis D (`PathClaimSet`, `PathOwnershipClaim`) can attribute a file to one technology — confirm in `core/domain/PathClaimSet.java` (verify before you build on it).
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; core/domain/PathClaimSet.java:27 exists, suitability not shown by reading
+  - verdict: contradicted | checked_at: b862ef79d | by: pm-mcp-core-kit/analyze | rescoped: no | evidence: PathClaim names a module and never a technology; it takes part as a rival claim (FileAttributor.java:102-107)
 - Verify-first clause: before scoping, read the open `PLAN-AR-*` surfaces for `core/discovery` and record the alignment; a refutation re-scopes deliverable 2.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction of the plan's verify-first
+  - verdict: unverifiable | checked_at: b862ef79d | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: #1219 touched no core/discovery file; PLAN-AR-31 (#1230) merged after #1221, whether it ran in parallel is not shown
 
 ## Expected Surface
 

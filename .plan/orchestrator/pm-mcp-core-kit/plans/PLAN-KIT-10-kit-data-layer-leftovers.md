@@ -45,19 +45,19 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
 ## Claim Labels
 
 - OBSERVED: `catalogue_unreadable` for an absent template when any entry was refused — `pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java:90-91`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/catalogue/TemplateVerdict.java:89-91
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: TemplateVerdict.java:90-91,98
 - OBSERVED: required members are `Set.of` — `pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java:72-77`; duplicate-key refusal is set on the release schema — `ServerTemplateCatalogue.java:108`; the pin is `CatalogueLoader.digest` — `ServerTemplateCatalogue.java:205-212`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/catalogue/ServerTemplateCatalogue.java:74-77, :108, :211-212
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: ServerTemplateCatalogue.java:72-77,108,212
 - OBSERVED: `ProjectKitTest` registers `https://cuioss.de/planmarshall-mcp/schemas/machine-config.json` and reads `../pm-runtime/src/main/resources/...` — `pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java:53-54`; the same relative read exists in `EffectiveConfigKeysSchemaParityTest.java:73`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/config/ProjectKitTest.java:52-54; EffectiveConfigKeysSchemaParityTest.java:73
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: ProjectKitTest.java:53-54; EffectiveConfigKeysSchemaParityTest.java:73
 - OBSERVED: `ConfigFileReader.projectKit` reads `local-config.kit` without checking the reading's kind — `pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java:244-251`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/config/ConfigFileReader.java:244-251
-- OBSERVED: the ecosystems codec — `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java:429,488,496,1280-1299`; ADR `pm-runtime/doc/adr/runtime-config/012-...adoc`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: MachineConfigurationCodec.java:429,488,496-512,1280-1301; ADR runtime-config/012
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: ConfigFileReader.java:244-251 checks the status, not the kind
+- OBSERVED: the ecosystems codec — `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java:414-432,490-491,499-515,1292-1314`; ADR `pm-runtime/doc/adr/runtime-config/012-...adoc`.
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: MachineConfigurationCodec.java:414-432,490-491,499-515,1292-1314 (moved by #1229)
 - HYPOTHESIS: the schema `$id` is `https://cuioss.de/plan-marshall-mcp/...`, the "spec says replaces as a whole" claim, the vacuous assertion, and the overlap and self-replacement acceptance — carried from the landing analysis; confirm each (verify before you build on it). Re-grounded 2026-12-24 at `6cb93821a`, by reading: the `$id` differs (`machine-config.schema.json:3` has `plan-marshall-mcp`, the test `planmarshall-mcp`), the assertion is vacuous (`MachineConfigurationSchemaParityTest.java:133`) and a self-replacement is accepted (`ProjectKit.java:201-231`); the "spec says replaces as a whole" part is REFUTED (the specification says `patch`), and deliverable 2 is re-worded for it.
-  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: the part 'spec says replaces as a whole' is refuted: 07-catalogues.adoc:104-106,279 say patch, the wording is the name of ServerTemplateCatalogueTest.java:216; the other three parts hold by reading; claim and deliverable 2 reworded
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: as reworded: machine-config.schema.json:3 against ProjectKitTest.java:54; kits say patch, 07-catalogues.adoc:104-106,279
 - Verify-first clause: deliverable 2 reads the Domain Extensions catalogue spec for replace versus patch before touching code.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction of the plan's verify-first
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction; the spec already answers it (patch)
 
 ## Expected Surface
 
