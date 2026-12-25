@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.execute;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -141,8 +142,9 @@ public class ChainTailCommit {
     }
 
     /**
-     * The commit an earlier attempt of the same state made before it stopped: the commit {@code HEAD} names, when its
-     * message is the one this state's call gives and the call made none.
+     * The commit an earlier attempt of the same state made before it stopped: the commit {@code HEAD} names
+     * before the call, when its message is the one this state's call gives. The caller of an interactive commit
+     * therefore stores the message before the commit: a repeated state that asks for a new message recognises nothing.
      *
      * @param commit       the commit
      * @param changedPaths the paths it changed, read from git
@@ -191,8 +193,8 @@ public class ChainTailCommit {
      * @param message            the handed-in message; set exactly for {@link MessageMode#INTERACTIVE}
      * @param call               the end of the call of {@code git.commit_and_push}
      * @param changedPaths       the paths the commit changed, read from git by the caller; empty without a commit
-     * @param earlier            the commit of an earlier attempt; read only when the call made none, {@code null}
-     *                           when there is none
+     * @param earlier            the commit of an earlier attempt; its rows are owed also when the call made another
+     *                           commit, {@code null} when there is none
      * @param fix                the fix round of a remediation commit; {@code null} for a commit that is no fix, and
      *                           always for {@link MessageMode#AUTO_DELIVERABLE}
      * @param ledger             the rows of the change ledger, read under the lock of the transition
@@ -243,7 +245,7 @@ public class ChainTailCommit {
      * @param landed whether the remote branch is gone because its pull request merged
      * @param cause  the cause of a step-out; {@code null} for {@link Exit#DONE}
      * @param reason the reason of a step-out; {@code null} for {@link Exit#DONE}
-     * @param recovered whether the rows are those of a commit an earlier attempt made
+     * @param recovered the commit of an earlier attempt whose rows are among the owed ones; {@code null} for none
      * @param fix    the handed-in fix round of the commit; {@code null} for a commit that is no fix
      * @param rows   the rows of the change ledger the commit owes, in the order they are written; empty without a
      *               commit, and when the ledger holds them already
@@ -251,7 +253,7 @@ public class ChainTailCommit {
      */
     @Builder
     public record Decision(Exit exit, @Nullable String commit, boolean pushed, boolean clean, boolean landed,
-    @Nullable String cause, @Nullable String reason, boolean recovered, @Nullable FixRound fix,
+    @Nullable String cause, @Nullable String reason, @Nullable String recovered, @Nullable FixRound fix,
     List<ChangeLedgerRecord> rows) {
 
         /** @throws NullPointerException if the exit or the rows are {@code null} */
@@ -303,12 +305,21 @@ public class ChainTailCommit {
             return Decision.builder().exit(Exit.DONE).pushed(done.pushed()).clean(done.clean()).landed(done.landed())
                     .rows(List.of()).build();
         }
-        var commit = made != null ? new EarlierCommit(made, input.changedPaths()) : Objects.requireNonNull(earlier);
-        var recorded = input.ledger().stream()
-                .anyMatch(row -> row.kind() == Kind.COMMIT && commit.commit().equals(row.commitSha()));
-        return Decision.builder().exit(Exit.DONE).commit(commit.commit()).pushed(done.pushed()).clean(false)
-                .landed(done.landed()).recovered(made == null && !recorded).fix(input.fix())
-                .rows(recorded ? List.of() : rows(input, commit)).build();
+        var owed = new ArrayList<ChangeLedgerRecord>();
+        String recovered = null;
+        if (earlier != null && !earlier.commit().equals(made) && !recorded(input, earlier.commit())) {
+            owed.addAll(rows(input, earlier));
+            recovered = earlier.commit();
+        }
+        if (made != null && !recorded(input, made)) {
+            owed.addAll(rows(input, new EarlierCommit(made, input.changedPaths())));
+        }
+        return Decision.builder().exit(Exit.DONE).commit(made != null ? made : earlier.commit()).pushed(done.pushed())
+                .clean(false).landed(done.landed()).recovered(recovered).fix(input.fix()).rows(owed).build();
+    }
+
+    private static boolean recorded(Input input, String commit) {
+        return input.ledger().stream().anyMatch(row -> row.kind() == Kind.COMMIT && commit.equals(row.commitSha()));
     }
 
     /**
@@ -324,8 +335,9 @@ public class ChainTailCommit {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(decision, "decision");
         if (!decision.rows().isEmpty()) {
-            if (decision.recovered()) {
-                LOGGER.warn(WorkflowLogMessages.WARN.COMMIT_ROWS_RECOVERED, decision.commit());
+            var recovered = decision.recovered();
+            if (recovered != null) {
+                LOGGER.warn(WorkflowLogMessages.WARN.COMMIT_ROWS_RECOVERED, recovered);
             }
             ledger.appendAll(transaction, decision.rows());
         }

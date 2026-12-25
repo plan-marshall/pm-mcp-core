@@ -65,7 +65,8 @@ class ChainTailCommitTest {
 
     private Input.InputBuilder input(MessageMode mode, CommitCall call) {
         return Input.builder().deliverableId(deliverable).mode(mode).call(call)
-                .changedPaths(List.of(ExecuteTestData.path())).ledger(List.of()).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
+                .changedPaths(List.of(ExecuteTestData.path())).ledger(List.of())
+                .worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
     }
 
     private List<ChangeLedgerRecord> recorded(Decision decision) {

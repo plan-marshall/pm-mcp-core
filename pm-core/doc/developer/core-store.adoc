@@ -120,9 +120,10 @@ status the transaction would write, so a gap and the change it explains commit t
 
 The engine computes a transition from a status it read before other parts of the transaction wrote. It writes through
 `WorkflowStatusStore.writeTransition(transaction, before, status)`, which keeps the staged members no transition moves
-(the counters, the amendments, the policy counters, the pending trigger, the re-planning, follow-up and gap records, the
-queued revision, the worktree path and the remediation cause). It refuses when both sides changed one member, or when the
-transaction staged any other member.
+(the counters, the amendments, the policy counters, the loop-back counts, the waiver requests, the
+pending trigger, the re-planning, follow-up and gap records, the queued revision, the worktree path and the remediation cause). It refuses when both sides changed one member, or when the
+transaction staged any other member. It returns the status the transaction writes, and the engine returns that one in its
+step, so the next advance does not write an older status over a gap or a cleared cause.
 
 === Invariants
 

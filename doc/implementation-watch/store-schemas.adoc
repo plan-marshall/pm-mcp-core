@@ -119,6 +119,19 @@ Guard:: Every persisted derived fact carries the `head_sha` it describes; reader
 
 Source:: plan-marshall review-apparatus epic § Archetype ("true when written, false when read").
 
+[#PM-WATCH-STORE-48]
+=== PM-WATCH-STORE-48: `finalize.reenter-execute` writes `remediation_cause` on entry
+
+Anchor:: link:../specification/store-schemas/02-workflow-state-store.adoc#remediation-cause[Store Schemas § Workflow State Store] (`remediation_cause`),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
+Hazard:: A re-entry from Finalize whose cause is held only in memory sends its fix commit to the build of a deliverable,
+or nowhere, after a restart.
+Guard:: Test for the cause `finalize`: the transition of `finalize.reenter-execute` writes the field in its own
+transaction, and a crash before the commit leaves it as it was. The entries of the causes `deliverable`, `sweep` and
+`exit_barrier` and both routers are covered (`RemediationEntryTest`, `RouteBuildCauseTest`, `RouteCommitCauseTest`).
+
+Source:: design review.
+
 [#PM-WATCH-STORE-50]
 === PM-WATCH-STORE-50: The hand-back's local form maps to `local_only`
 

@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.easymock.CaptureType;
@@ -125,9 +126,11 @@ class GapAppenderTest {
         var followUp = CoreGenerators.followUpRecords().next();
         var trigger = CoreGenerators.replanTriggers().next();
         var path = "/" + Generators.letterStrings(3, 20).next();
+        var charged = before.loopBackIteration() + 1;
 
         inTransaction(true, transaction -> {
-            store.update(transaction, status -> status.withReplans(List.of(replan)).withFollowUps(List.of(followUp))
+            store.update(transaction, status -> status.toBuilder().loopBackIteration(charged)
+                    .outlineLoopBacks(status.outlineLoopBacks() + 1).build().withReplans(List.of(replan)).withFollowUps(List.of(followUp))
                     .withReplanPending(trigger).withWorktreePath(path));
             IdentifierCounters.allocate(IdentifierCounters.Kind.REPLAN_ID, transaction);
             store.writeTransition(transaction, before, reached);
@@ -139,6 +142,9 @@ class GapAppenderTest {
                 () -> assertEquals(List.of(replan), stored.replans(), "the re-planning record should be kept"),
                 () -> assertEquals(List.of(followUp), stored.followUps(), "the follow-up should be kept"),
                 () -> assertEquals(trigger, stored.replanPending(), "the pending trigger should be kept"),
+                () -> assertEquals(charged, stored.loopBackIteration(), "the charged loop-back should be kept"),
+                () -> assertEquals(before.outlineLoopBacks() + 1, stored.outlineLoopBacks(),
+                        "the outline loop-back should be kept"),
                 () -> assertEquals(path, stored.worktreePath(), "the worktree path should be kept"),
                 () -> assertTrue(stored.counters().next(IdentifierCounters.Kind.REPLAN_ID) > 1,
                         "the allocated counter should be kept"));
@@ -163,12 +169,35 @@ class GapAppenderTest {
     }
 
     @Test
-    @DisplayName("a gap in a scope that is no plan is refused")
-    void refusesAnotherScope() {
-        var workspace = ReplanRecordTest.read(WorkflowStatusCodecTest.WORKSPACE);
-        var gaps = List.of(CoreGenerators.gapRecords().next());
+    @DisplayName("a transition that moved nothing writes nothing and answers the staged status")
+    void unmovedTransitionAnswersTheStagedStatus() {
+        var gap = CoreGenerators.gapRecords().next();
+        var answered = new ArrayList<WorkflowStatus>();
 
-        assertThrows(IllegalArgumentException.class, () -> workspace.withGaps(gaps),
-                "a workspace should hold no gap");
+        inTransaction(false, transaction -> answered.add(store.writeTransition(transaction, before, before)));
+        inTransaction(true, transaction -> {
+            GapAppender.append(transaction, gap);
+            answered.add(store.writeTransition(transaction, before, before));
+        });
+
+        assertAll(
+                () -> assertEquals(List.of(before, before.withGaps(List.of(gap))), answered,
+                        "the answer should be what the store holds"),
+                () -> assertEquals(answered.getLast(), stored(), "the gap should be stored"));
+    }
+
+    @Test
+    @DisplayName("a gap in a scope that is no plan is refused")
+    void refusesAnotherScope() throws IOException {
+        scope = JournalScope.workspace(base, "project-" + CoreGenerators.lowerCaseWords(3, 20).next());
+        Files.createDirectories(scope.journalFile().getParent());
+        store = new WorkflowStatusStore(scope);
+        var gap = CoreGenerators.gapRecords().next();
+
+        inTransaction(false, transaction -> {
+            store.write(transaction, ReplanRecordTest.read(WorkflowStatusCodecTest.WORKSPACE));
+            assertThrows(IllegalArgumentException.class, () -> GapAppender.append(transaction, gap),
+                    "a workspace should hold no gap");
+        });
     }
 }

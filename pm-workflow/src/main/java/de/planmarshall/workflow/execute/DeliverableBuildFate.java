@@ -142,15 +142,16 @@ public class DeliverableBuildFate {
 
     /**
      * Whether a re-run of the build settles the remediation of the deliverable: a {@code retry} of
-     * {@code remediation.build-failure} is {@code resolved} only when the whole end is green. A re-run that passes
-     * while the scope leaves a changed path unclaimed is not, because no build covered that path.
+     * {@code remediation.build-failure} is {@code resolved} only when {@link #settle} answered green for it. A re-run
+     * that passes while the scope leaves a changed path unclaimed is not, because no build covered that path; a failed
+     * one whose red a baseline-red proof covers is.
      *
-     * @param rerun the end of the re-run, with the end state the build scope decided
+     * @param rerun the fate {@link #settle} gave the re-run
      * @return whether the remediation may end {@code resolved}
-     * @throws NullPointerException if the re-run is {@code null}
+     * @throws NullPointerException if the fate is {@code null}
      */
-    public static boolean resolves(Input rerun) {
-        return of(Objects.requireNonNull(rerun, "rerun").end()) == Fate.GREEN;
+    public static boolean resolves(Fate rerun) {
+        return Objects.requireNonNull(rerun, "rerun") == Fate.GREEN;
     }
 
     /**

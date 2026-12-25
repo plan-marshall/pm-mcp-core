@@ -22,7 +22,7 @@ import java.util.Set;
  * accepted in {@code .marshall/sanity/markers.json}.
  * <p>
  * The step reads only the run's git {@link SanityRun.Input} values. Each occurrence is an item keyed by the digest of
- * the file's path, the marker and the digest of the added line's text, so a later commit that shifts line numbers
+ * the file's path, the marker and the digest of the redacted added line, so a later commit that shifts line numbers
  * leaves the key unchanged; the evidence names the redacted display path and the line.
  * The call markers {@code xit(}, {@code xdescribe(}, {@code fit(} and {@code fdescribe(} and the skip marker
  * {@code test.skip} match only where a word starts, so {@code exit(}, {@code benefit(}, {@code pytest.skip(} and

@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +46,8 @@ import de.planmarshall.core.store.TaskGraphValidator;
 import de.planmarshall.workflow.engine.RemediationAction;
 import de.planmarshall.workflow.engine.RemediationChoice;
 import de.planmarshall.workflow.engine.ReplanFixtures;
+import de.planmarshall.workflow.envelope.EnvelopeAllocator;
+import de.planmarshall.workflow.envelope.EnvelopeReturn;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.execute.AllocateRemediation.Allocated;
 import de.planmarshall.workflow.execute.AllocateRemediation.Input;
@@ -129,6 +133,30 @@ class AllocateRemediationTest {
                         plan.storedTask("TASK-005")), "The stored tasks are the returned ones"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                 WorkflowLogMessages.INFO.REMEDIATION_ALLOCATED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("the allocator leaves the fix tasks in their envelope, and its end is the remediation's chain tail")
+    void envelopeEndsAsTheRemediationsChainTail() {
+        var completed = completeTheChain();
+        var allocated = assertInstanceOf(Allocated.class, allocate(input(failure(1, FailureEnvelope.KIND_TEST))
+                .build()), "The fix task should be allocated");
+        var fix = allocated.tasks().getFirst();
+
+        var next = EnvelopeAllocator.allocate(List.of(completed, fix), Long.MAX_VALUE, Map.of(), Set.of(fix.taskId()));
+        var done = plan.storedTasks().stream()
+                .map(task -> task.taskId().equals(fix.taskId()) ? task.start().complete() : task).toList();
+        var end = EnvelopeReturn.EnvelopeEnd.builder().submitted(true).endedTaskId(fix.taskId()).reOfferBudget(1);
+
+        assertAll("The remediation envelope",
+                () -> assertEquals(List.of(), next.envelopes(), "The fix task is in no second envelope"),
+                () -> assertFalse(next.endsPhaseLoop(), "The waiting fix keeps the loop of the phase"),
+                () -> assertEquals(EnvelopeReturn.Outcome.REMEDIATION_CHAIN_TAIL,
+                        EnvelopeReturn.evaluate(end.remediationTasks(true).build(), done, List.of(), Set.of()).outcome(),
+                        "The marked end goes to the remediation commit"),
+                () -> assertEquals(EnvelopeReturn.Outcome.CHAIN_TAIL,
+                        EnvelopeReturn.evaluate(end.remediationTasks(false).build(), done, List.of(), Set.of()).outcome(),
+                        "An end that lost the mark is taken for a plain one"));
     }
 
     @Test

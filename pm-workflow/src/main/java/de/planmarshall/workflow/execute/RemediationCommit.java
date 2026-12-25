@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
@@ -55,15 +56,23 @@ public class RemediationCommit {
      * What the call commits.
      *
      * @param arguments the link arguments of {@code git.commit_and_push}
-     * @param paths     the real changes, sorted as handed in; a leftover of a build is not among them
+     * @param paths     the real changes in the order handed in, never empty; the caller binds them as the input
+     *                  {@code files}, because the call without that input commits the whole staging set, the leftovers
+     *                  included
      * @since 0.1
      */
     public record Call(Map<String, String> arguments, List<String> paths) {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if there is no path
+         */
         public Call {
             arguments = Map.copyOf(Objects.requireNonNull(arguments, "arguments"));
             paths = List.copyOf(Objects.requireNonNull(paths, "paths"));
+            if (paths.isEmpty()) {
+                throw new IllegalArgumentException("A commit names the paths it commits");
+            }
         }
     }
 
@@ -72,7 +81,8 @@ public class RemediationCommit {
      *
      * @param deliverableId      the deliverable the remediation belongs to; read for the cause {@code deliverable}
      *                           alone, where it is required
-     * @param message            the handed-in message
+     * @param message            the handed-in message, stored before the commit so that a repeated state hands in the
+     *                           same one
      * @param call               the end of the call of {@code git.commit_and_push}
      * @param changedPaths       the paths the commit changed, read from git by the caller; empty without a commit
      * @param earlier            the commit of an attempt that stopped before its transition; {@code null} for none
@@ -122,16 +132,17 @@ public class RemediationCommit {
      * @param message   the handed-in message
      * @param changes   the changed paths of the tree
      * @param leftovers the paths of them the artifact review found to be build leftovers; empty without a review
-     * @return the call
+     * @return the call; empty when the tree holds leftovers alone, and then nothing is committed
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if the message is blank
      */
-    public static Call call(String message, List<String> changes, List<String> leftovers) {
+    public static Optional<Call> call(String message, List<String> changes, List<String> leftovers) {
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(changes, "changes");
         Objects.requireNonNull(leftovers, "leftovers");
-        return new Call(ChainTailCommit.callArguments(MessageMode.INTERACTIVE, message),
-                changes.stream().filter(path -> !leftovers.contains(path)).toList());
+        var arguments = ChainTailCommit.callArguments(MessageMode.INTERACTIVE, message);
+        var paths = changes.stream().filter(path -> !leftovers.contains(path)).toList();
+        return paths.isEmpty() ? Optional.empty() : Optional.of(new Call(arguments, paths));
     }
 
     /**
@@ -144,7 +155,8 @@ public class RemediationCommit {
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if a commit for a deliverable names none, a dirty tree carries a fix round, or
      *                                  the message is blank
-     * @throws IllegalStateException    if the plan has no status
+     * @throws IllegalStateException    if the plan has no status, or its remediation cause is absent or none of this
+     *                                  state, so nothing says whether the commit belongs to the deliverable
      */
     public static Settled settle(JournalScope scope, ScopeTransaction transaction, Input input) {
         Objects.requireNonNull(scope, "scope");
@@ -152,6 +164,10 @@ public class RemediationCommit {
         Objects.requireNonNull(input, "input");
         var cause = new WorkflowStatusStore(scope).read(transaction).orElseThrow(() -> new IllegalStateException(
                 "The state %s has no status to read".formatted(STATE_ID))).remediationCause();
+        if (cause == null || cause == RemediationCause.LAND_EXIT) {
+            throw new IllegalStateException("The state %s is entered with a cause of its row, not with %s"
+                    .formatted(STATE_ID, cause));
+        }
         if (cause == RemediationCause.DELIVERABLE && input.deliverableId() == null) {
             throw new IllegalArgumentException("The commit of a deliverable's remediation names the deliverable");
         }

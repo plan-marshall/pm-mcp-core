@@ -134,8 +134,11 @@ The `Decision` carries the result `{commit?, pushed, clean, landed}`, the exit a
   names another tree.
 * A chain that changed nothing has no commit and owes no row; `clean` is reported as the call gave it.
 * A call can find nothing to commit because an earlier attempt committed and stopped before its transition. The caller
-  tells the two apart: it hands that commit in as `earlier` when `HEAD` carries the call's message. When the ledger
-  has no row of it, the decision owes both rows and says `recovered`; when it has them, none is written again. The
+  tells the two apart: it hands the commit `HEAD` names before the call in as `earlier` when that commit carries the
+  call's message. When the ledger has no row of it, the decision owes both rows and names the commit in `recovered`;
+  when it has them, none is written again. This holds also when the repeated call makes a commit of its own: then the
+  rows of both are owed, the earlier ones first. The message of an interactive commit is written by a model, so the
+  caller stores it before the commit; a message composed again would not recognise the first commit. The
   recovered rows carry the hash of the tree the repeated call found. Without them the build of the deliverable would
   end `succeeded` over an empty scope.
 * A server step-out of the call (a push that was refused, a push state that is unknown because the head moved, a
@@ -330,6 +333,9 @@ envelope-ready (remediation_chain_tail) --+
 exit-barrier (dirty) --exit_barrier-------+--> remediation-commit --> route-commit-cause
 ----
 
+A `retry` is `resolved` only when `DeliverableBuildFate.resolves` says so for the fate `settle` gave the re-run: a red
+that a baseline-red proof covers resolves, a pass beside an unclaimed path does not.
+
 `RemediateBuildExit`:: Maps each outcome of the call to its target. `waived` has none: a build failure is not waivable.
 No outcome writes or clears the cause. After `exhausted` and `stepped_out` it stays set until the next entry overwrites
 it, because no router runs on those ways.
@@ -353,13 +359,18 @@ status are not written. A plan the graph check refuses is answered as `Refused` 
 
 The caller hands in the skills, the commands and, for a failure that belongs to no deliverable, the one that carries
 the fix. The envelope must run next, and the caller hands its tasks to `EnvelopeReturn` as the remediation tasks, so
-its end is `remediation_chain_tail`.
+its end is `remediation_chain_tail`. No plan task record says that it is a fix, and the cause stays set also after a
+remediation that ended without one. The caller therefore stores the envelope id in the transaction of the allocation:
+an end that lost the mark is taken for a plain chain tail, and its cause is never routed. `EnvelopeAllocator` does not
+return the envelope, because its tasks are in one already.
 
 === Committing the Fix
 
 `RemediationCommit.call` builds the call of `git.commit_and_push` in the mode `interactive` without a push, with the
-message handed in and without the paths the artifact review named as build leftovers. `RemediationCommit.settle` takes
-the decision of `ChainTailCommit` and stages its rows in the transition's transaction. Only a commit of the cause
+message handed in and without the paths the artifact review named as build leftovers. The caller binds the paths as the
+input `files`, whose absence means the whole staging set. A tree of leftovers alone gives no call and nothing is
+committed. `RemediationCommit.settle` refuses an entry without a cause of its row. It takes the
+decision of `ChainTailCommit` and stages its rows in the transition's transaction. Only a commit of the cause
 `deliverable` names its deliverable: a row that named one for a fix of the sweep, of finalize or for a dirty tree would
 add foreign paths to that deliverable's build. The changes of a dirty tree carry no fix round. The cause stays set for
 `RouteCommitCause`.

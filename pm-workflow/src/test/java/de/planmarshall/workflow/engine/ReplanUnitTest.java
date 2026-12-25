@@ -476,6 +476,43 @@ class ReplanUnitTest {
         }
 
         @Test
+        @DisplayName("stores the spent policy and why the task ended with the gap")
+        void storesPolicyAndTaskReason() {
+            plan.update(status -> status.withReplanPending(ReplanTrigger.builder().kind(Kind.CEILING)
+                    .evidenceKey("ci-failure:initial").checkpoint("finalize.remediate-ci").phase(FINALIZE)
+                    .raisedAt(AT).build()));
+            ports = ReplanFixtures.portsWritingGaps();
+            var queueTaskId = CoreGenerators.replanRecords().next(DecidedBy.TASK).queueTaskId();
+
+            conservative(ConservativeInput.builder().reason(FallbackReason.ROLE_UNQUALIFIED).queueTaskId(queueTaskId)
+                    .phase(FINALIZE).committedWork(true).at(AT).build());
+
+            var gap = plan.status().gaps().getFirst();
+            assertAll(
+                    () -> assertEquals("ci-failure", gap.policy(), "the stored gap names the spent policy"),
+                    () -> assertEquals(queueTaskId, gap.queueTaskId(), "the stored gap names the task"),
+                    () -> assertEquals(GapRecord.TaskReason.ROLE_UNQUALIFIED, gap.taskReason(),
+                            "the stored gap names why the task ended"));
+        }
+
+        @Test
+        @DisplayName("refuses a gap whose cause or task reason lies outside its closed set")
+        void refusesAnUnknownValue() {
+            var known = ReplanPorts.Gap.builder().cause(ReplanPorts.Gap.INFEASIBLE).phase(EXECUTE)
+                    .stateId("replan.conservative").replanId("RP-1").recordedAt(AT);
+            var reason = known.taskReason("unknown_reason").build();
+            var cause = known.taskReason(null).cause("unknown_cause").build();
+            var transaction = plan.open(AT);
+            var port = new StatusGapPort();
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class, () -> port.write(transaction, reason),
+                            "an unknown task reason is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> port.write(transaction, cause),
+                            "an unknown cause is refused"));
+        }
+
+        @Test
         @DisplayName("a stop before the commit leaves neither the gap nor the re-planning record")
         void stopLeavesNoGap() {
             plan.pending(Kind.INFEASIBLE);

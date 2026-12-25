@@ -17,6 +17,7 @@ import static de.planmarshall.workflow.engine.EngineFixtures.parse;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -294,8 +295,28 @@ class EngineResumeTest {
 
         assertAll(
                 () -> assertEquals("execute.review", read().state(), "the transition is stored"),
-                () -> assertEquals(returned.status().withGaps(List.of(gap)), read(),
-                        "the gap is stored beside the transition"));
+                () -> assertEquals(List.of(gap), read().gaps(), "the gap is stored beside the transition"),
+                () -> assertEquals(read(), returned.status(), "the returned status is the stored one"));
+    }
+
+    @Test
+    @DisplayName("Should keep the gap of one transaction in the advance of the next")
+    void shouldKeepTheGapInTheNextAdvance() {
+        var started = committed(transaction -> persist(transaction, restart().engine()
+                .start(JournalScopeType.PLAN, PLAN_ID).status()));
+        var gap = CoreGenerators.gapRecords().next();
+        var first = committed(transaction -> {
+            GapAppender.append(transaction, gap);
+            return restart().engine().advance(started.status(), EVENTS.getFirst(), new WorkflowStatusStore(scope),
+                    transaction);
+        });
+
+        committed(transaction -> restart().engine().advance(first.status(), EVENTS.get(1),
+                new WorkflowStatusStore(scope), transaction));
+
+        assertAll(
+                () -> assertNotEquals("execute.review", read().state(), "the second transition is stored"),
+                () -> assertEquals(List.of(gap), read().gaps(), "the next advance keeps the gap"));
     }
 
     @Test

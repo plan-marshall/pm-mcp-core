@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -91,10 +90,10 @@ class RouteCommitCauseTest {
                 () -> assertInstanceOf(RemediationRoute.Unrouted.class, again, "The cause routes no second time"));
     }
 
-    @ParameterizedTest(name = "{0} is refused")
-    @EnumSource(value = RemediationCause.class, names = {"LAND_EXIT"})
+    @Test
     @DisplayName("a cause outside the row is refused, stays set and is logged")
-    void causeOutsideTheRowIsRefused(RemediationCause cause) {
+    void causeOutsideTheRowIsRefused() {
+        var cause = RemediationCause.LAND_EXIT;
         entered(cause);
 
         var route = route();

@@ -36,10 +36,11 @@ public final class StatusGapPort implements GapPort {
     public void write(ScopeTransaction transaction, Gap gap) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(gap, "gap");
+        var reason = gap.taskReason();
         GapAppender.append(transaction, GapRecord.builder().cause(causeOf(gap.cause())).policy(gap.policy())
                 .budget(gap.budget()).replanId(gap.replanId()).followUpId(gap.followUpId())
                 .queueTaskId(gap.queueTaskId())
-                .taskReason(gap.taskReason() == null ? null : taskReasonOf(gap.taskReason()))
+                .taskReason(reason == null ? null : taskReasonOf(reason))
                 .deliverableId(gap.deliverableId()).phase(gap.phase()).stateId(gap.stateId())
                 .recordedAt(gap.recordedAt()).build());
     }

@@ -67,7 +67,8 @@ class GapCodec {
         writeNullableString(generator, REPLAN_ID, gap.replanId());
         writeNullableString(generator, FOLLOW_UP_ID, gap.followUpId());
         writeNullableString(generator, QUEUE_TASK_ID, gap.queueTaskId());
-        writeNullableString(generator, TASK_REASON, gap.taskReason() == null ? null : gap.taskReason().wireName());
+        var reason = gap.taskReason();
+        writeNullableString(generator, TASK_REASON, reason == null ? null : reason.wireName());
         writeNullableString(generator, CONDITION, gap.condition());
         writeNullableString(generator, STEP_OUT_CAUSE, gap.stepOutCause());
         writeNullableString(generator, QUESTION_ID, gap.questionId());

@@ -71,8 +71,8 @@ instance with its units, configuration and facts, which are the caller's.
 
 The functions stage their changes of the status in the caller's transaction, and the engine may hold a status it read
 before them. `WorkflowStatusStore.writeTransition` therefore keeps the staged members no transition moves (the counters,
-the amendments, the policy counters, the re-planning, follow-up and gap records, the pending trigger, the queued
-revision, the worktree path and the remediation cause), and refuses a transition when the same member was changed on both
+the amendments, the policy counters, the loop-back counts, the waiver requests, the re-planning, follow-up and gap
+records, the pending trigger, the queued revision, the worktree path and the remediation cause), and refuses a transition when the same member was changed on both
 sides or another member was staged.
 
 A refusal the model can answer is a value (`ReplanApply.Refused`, `RevisionGuards.Rejected`,
@@ -98,8 +98,8 @@ pending trigger.
   added.
 * A new store a re-planning has to write through a foreign writer is a new port of `ReplanPorts`, not a dependency.
 * A caller must hand the same transaction to the function and to nothing that commits it in between.
-* The step the engine returns does not carry the members staged beside it: a caller reads the status again before it
-  opens the next transaction.
+* The step the engine returns carries the status the transaction writes, the members staged before the advance
+  included. A caller that stages a change after the advance reads the status again before it opens the next transaction.
 
 == Source
 

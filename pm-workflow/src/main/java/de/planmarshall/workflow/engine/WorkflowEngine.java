@@ -822,9 +822,23 @@ public final class WorkflowEngine {
         Objects.requireNonNull(transaction, "transaction");
         if (step.status() != before) {
             stamp(step.status().scopeType(), step.status().scopeId());
-            store.writeTransition(transaction, before, step.status());
         }
-        return step;
+        return withStatus(step, store.writeTransition(transaction, before, step.status()));
+    }
+
+    /** The step with the status the transaction writes, so the next advance starts from what the store holds. */
+    private static EngineStep withStatus(EngineStep step, WorkflowStatus written) {
+        if (written == step.status()) {
+            return step;
+        }
+        return switch (step) {
+            case EngineStep.Resting(_, var stateId, var awaited, var settlements) ->
+                new EngineStep.Resting(written, stateId, awaited, settlements);
+            case EngineStep.Ended(_, var outcomeId, var outcomeClass, var settlements) ->
+                new EngineStep.Ended(written, outcomeId, outcomeClass, settlements);
+            case EngineStep.ConditionRaised(_, var kind, var facts, var settlements) ->
+                new EngineStep.ConditionRaised(written, kind, facts, settlements);
+        };
     }
 
     private static boolean parked(WorkflowStatus status) {

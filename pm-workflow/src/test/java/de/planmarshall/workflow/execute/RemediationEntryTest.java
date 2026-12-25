@@ -13,11 +13,11 @@ import static de.planmarshall.workflow.engine.ReplanFixtures.AT;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.workflow.engine.RemediationOutcome;
@@ -132,6 +133,24 @@ class RemediationEntryTest {
                 "An outcome outside the row has no route");
     }
 
+    @Test
+    @DisplayName("a re-run that fails through the failures of the base alone resolves the remediation")
+    void provenRedResolves() {
+        var tree = ExecuteTestData.worktreeSha();
+        // module-tests is a gate kind of the build notation
+        var rerun = DeliverableBuildFate.Input.builder().deliverableId("D1").jobOutcome(Outcome.FAILED)
+                .jobId(ExecuteTestData.buildJobId()).gateKind("module-tests").worktreeSha(tree).at(AT).build();
+        var proof = ExecuteTestData.baselineRow("module-tests", tree, AT);
+        plan.committed(transaction -> {
+            new ChangeLedger(plan.scope()).append(transaction, proof);
+            return null;
+        });
+
+        var fate = plan.committed(transaction -> DeliverableBuildFate.settle(plan.scope(), transaction, rerun));
+
+        assertTrue(DeliverableBuildFate.resolves(fate), "A red the base has already is resolved");
+    }
+
     @ParameterizedTest(name = "a passed re-run whose scope ended {0} resolves: {1}")
     // indeterminate is the end of a build scope that leaves a changed path unclaimed
     @CsvSource({"indeterminate, false", "refused, false", ", true"})
@@ -141,6 +160,8 @@ class RemediationEntryTest {
                 .jobId(ExecuteTestData.buildJobId()).scopeEndState(scopeEndState)
                 .worktreeSha(ExecuteTestData.worktreeSha()).at(AT).build();
 
-        assertEquals(resolves, DeliverableBuildFate.resolves(rerun), "The scope of the re-run decides with it");
+        var fate = plan.committed(transaction -> DeliverableBuildFate.settle(plan.scope(), transaction, rerun));
+
+        assertEquals(resolves, DeliverableBuildFate.resolves(fate), "The scope of the re-run decides with it");
     }
 }

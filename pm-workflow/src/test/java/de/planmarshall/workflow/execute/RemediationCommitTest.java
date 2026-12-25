@@ -11,6 +11,7 @@ package de.planmarshall.workflow.execute;
 
 import static de.planmarshall.workflow.engine.ReplanFixtures.AT;
 import static org.easymock.EasyMock.createStrictMock;
+import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,8 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
-
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,7 +37,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
-import de.planmarshall.workflow.plan.BuildMapRouting;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
@@ -48,6 +48,7 @@ import de.planmarshall.workflow.execute.ChainTailCommit.FixRound;
 import de.planmarshall.workflow.execute.RemediationCommit.Input;
 import de.planmarshall.workflow.execute.RemediationCommit.Settled;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.plan.BuildMapRouting;
 import de.planmarshall.workflow.plan.DeliverableBuildScope;
 
 /**
@@ -132,9 +133,15 @@ class RemediationCommitTest {
 
         var settled = settle(committing().fix(fix).build());
 
+        var rows = rows();
+        BuildMapRouting routing = createStrictMock(BuildMapRouting.class);
+        expect(routing.route(path)).andStubReturn(new BuildMapRouting.Module("pm-core"));
+        replay(routing);
+        var scope = DeliverableBuildScope.of("D1", rows, List.of(), routing);
         assertAll("The fix of a deliverable",
-                () -> assertTrue(rows().stream().allMatch(row -> "D1".equals(row.deliverableId())),
+                () -> assertEquals(List.of("D1", "D1"), rows.stream().map(ChangeLedgerRecord::deliverableId).toList(),
                         "Both rows name the deliverable"),
+                () -> assertEquals(List.of(path), scope.changedPaths(), "The deliverable's build takes the paths"),
                 () -> assertEquals(fix, settled.decision().fix(), "The fix round reaches the decision"));
     }
 
@@ -163,7 +170,7 @@ class RemediationCommitTest {
         });
         var cause = plan.status().remediationCause();
 
-        var call = RemediationCommit.call(message, List.of(path, leftover), List.of(leftover));
+        var call = RemediationCommit.call(message, List.of(path, leftover), List.of(leftover)).orElseThrow();
         var settled = settle(committing().message(message).changedPaths(call.paths()).build());
 
         var fixed = committing().fix(new FixRound("build-failure", 1)).build();
@@ -178,6 +185,47 @@ class RemediationCommitTest {
                 () -> assertNull(settled.decision().fix(), "A dirty tree belongs to no fix round"),
                 () -> assertThrows(IllegalArgumentException.class, () -> settle(fixed),
                         "A fix round beside a dirty tree is refused"));
+    }
+
+    @Test
+    @DisplayName("a tree that holds build leftovers alone gives no call")
+    void leftoversAloneAreNotCommitted() {
+        assertEquals(Optional.empty(), RemediationCommit.call(ExecuteTestData.text(), List.of(path), List.of(path)),
+                "Leftovers alone are not committed");
+    }
+
+    @Test
+    @DisplayName("a commit without a cause of the state is refused before a row is staged")
+    void commitWithoutACauseIsRefused() {
+        var given = committing().build();
+        var uncaused = plan.open(AT);
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settle(plan.scope(), uncaused, given),
+                "An absent cause is refused");
+        entered(RemediationCause.LAND_EXIT);
+        var foreign = plan.open(AT);
+
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settle(plan.scope(), foreign, given),
+                "A cause of another state is refused");
+    }
+
+    @Test
+    @DisplayName("a repeated state that commits again owes the rows of both commits, the earlier one first")
+    void rowsOfBothCommits() {
+        entered(RemediationCause.DELIVERABLE);
+        var commits = ExecuteTestData.commits(2);
+        commit = commits.getFirst();
+        var later = commits.getLast();
+        var added = path + ".added";
+
+        var settled = settle(repeating().call(new CommitCall.Done(later, false, false, false))
+                .changedPaths(List.of(added)).build());
+
+        assertAll("The two commits",
+                () -> assertEquals(later, settled.decision().commit(), "The decision names the new commit"),
+                () -> assertEquals(commit, settled.decision().recovered(), "The earlier commit is recovered"),
+                () -> assertEquals(List.of(commit, commit, later, later), rows().stream()
+                        .map(ChangeLedgerRecord::commitSha).toList(), "Each commit has its two rows"),
+                () -> assertEquals(List.of(path), rows().getFirst().changedPaths(), "The earlier rows keep their paths"));
     }
 
     @Test
@@ -204,7 +252,7 @@ class RemediationCommitTest {
 
         assertAll("The repeated state",
                 () -> assertEquals(commit, recovered.decision().commit(), "The earlier commit is named"),
-                () -> assertTrue(recovered.decision().recovered(), "The rows are those of an earlier attempt"),
+                () -> assertEquals(commit, recovered.decision().recovered(), "The rows are those of an earlier attempt"),
                 () -> assertEquals(List.of(), again.decision().rows(), "A second repeat owes no row"),
                 () -> assertEquals(List.of(commit, commit), rows().stream().map(ChangeLedgerRecord::commitSha)
                         .toList(), "The ledger holds the two rows once"),
