@@ -221,10 +221,10 @@ public final class GitWithheldFiles implements WithheldFilesPort {
                     .forEach(listing.nested()::add);
             var linked = Files.isDirectory(repository.getCommonDirectory().toPath().resolve("worktrees"));
             return Optional.of(new Checkout(workTree, index, linked));
-        } catch (NoWorkTreeException | JGitInternalException | IllegalArgumentException e) {
-            requireGone(checkout, new IOException("The ignored files of '%s' cannot be listed".formatted(checkout), e));
-        } catch (IOException e) {
-            requireGone(checkout, e);
+        } catch (IOException | NoWorkTreeException | JGitInternalException | IllegalArgumentException e) {
+            // JGit names no path for a damaged index, and a nested repository is none the caller knows of.
+            requireGone(checkout, new IOException("The ignored files of '%s' cannot be listed: %s".formatted(checkout,
+                    e.getMessage()), e));
         }
         return Optional.empty();
     }

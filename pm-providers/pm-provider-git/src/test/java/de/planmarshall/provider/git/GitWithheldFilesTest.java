@@ -218,9 +218,12 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("a nested repository that cannot be read is a failure and never a shorter listing")
     void failsOnUnreadableNestedRepository() throws Exception {
-        Files.write(nested("clone").resolve(".git/index"), new byte[]{1, 2, 3});
+        var clone = nested("clone");
+        Files.write(clone.resolve(".git/index"), new byte[]{1, 2, 3});
 
-        assertThrows(IOException.class, () -> listed(repo), "a damaged nested index fails the listing");
+        var failure = assertThrows(IOException.class, () -> listed(repo), "a damaged nested index fails the listing");
+
+        assertTrue(failure.getMessage().contains(clone.toString()), "the failure names the damaged repository");
     }
 
     @ParameterizedTest(name = "the listing of its worktrees answers {0}")
