@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -33,6 +34,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,6 +70,7 @@ import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TestCounts;
+import de.planmarshall.core.build.TestScopeDivergence;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.discovery.BuildMapEntry;
@@ -112,8 +115,11 @@ class ChangeLedgerRowStepTest {
     /** Contract: the report text of a debt-only red whose input does not carry the only-failure fact. */
     private static final String ONLY_FAILURE_NOT_SHOWN = "coverage is not shown to be the gate's only failure";
 
-    /** Contract: the report text of a red whose baseline diagnostics are generic result lines alone. */
+    /** Contract: the report text of a red whose baseline diagnostics all name nothing that failed. */
     private static final String GENERIC_RESULT_LINES_ONLY = "say that the build failed and not what failed";
+
+    /** Contract: the report text of a red whose log states a failure the parse filed no diagnostic for. */
+    private static final String NOT_EVERY_FAILURE_FILED = "did not file a diagnostic for every failure the log states";
 
     /** Contract: the report text of a red with more measured failing tests than the baseline proves. */
     private static final String FAILING_TESTS_NOT_COVERED =
@@ -237,7 +243,12 @@ class ChangeLedgerRowStepTest {
                 .ignoredPaths(List.of())
                 .coverageLineRecords(new CoverageLineRecords(Map.of(), Set.of())).changedLines(ChangedLineSet.empty())
                 .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
-                .coverageFailures(List.of()).derived(derived());
+                .coverageFailures(List.of()).derived(derived()).selection(wholeTree().build());
+    }
+
+    /** The selection of a run over the whole tree without a filter or a skip property. */
+    private static TestScopeDivergence.Selection.SelectionBuilder wholeTree() {
+        return TestScopeDivergence.Selection.builder().testFilters(List.of());
     }
 
     private static ParsedBuild passingBuild() {
@@ -1593,8 +1604,7 @@ class ChangeLedgerRowStepTest {
     @Test
     @DisplayName("a successful run with UNKNOWN gate coverage stamps no fresh row")
     void unknownGateCoverageStampsNoFreshRow() {
-        var facts = GateFacts.derive(List.of(), List.of(), List.of(), Set.of("quality-gate"),
-                Set.of("quality-gate"));
+        var facts = GateFacts.derive(List.of(), List.of(), List.of(), null, null);
         var input = inputBuilder(passingBuild()).baseFacts(facts).build();
 
         var outcome = settle(step(input), Fate.SUCCEEDED);
@@ -1844,7 +1854,7 @@ class ChangeLedgerRowStepTest {
                                 "Execution failed for task ':styleCheck' (registered in build file 'build.gradle').",
                                 "BUILD FAILED in " + planRunTime),
                         plan.diagnostics().stream().map(Diagnostic::message).toList(),
-                        "the parser filed the generic lines alone"),
+                        "the filed lines name nothing that failed"),
                 () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
                 () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
                 () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
@@ -1855,7 +1865,7 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("a located Gradle compile error beside the generic lines keeps the baseline_red row in a second run")
+    @DisplayName("a located Gradle compile error beside lines that name nothing keeps the baseline_red row in a second run")
     void locatedGradleErrorBesideGenericLinesIsBaselineRed() {
         var baseRun = failingGradleCompile("5s");
         var plan = failingGradleCompile(Generators.integers(1, 59).next() + "m " + Generators.integers(6, 59).next()
@@ -1865,12 +1875,12 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         var rows = rows();
-        assertAll("the located error beside the generic lines",
-                () -> assertEquals(4, plan.diagnostics().size(), "the located error and three generic lines"),
+        assertAll("the located error beside lines that name nothing",
+                () -> assertEquals(4, plan.diagnostics().size(), "the located error and three lines that name nothing"),
                 () -> assertEquals(1, rows.size(), "one row is written for the red"),
                 () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
                 () -> assertTrue(report(outcome).contains("fingerprints accepted by the row: 4"),
-                        "the row accepts the generic lines too"));
+                        "the row accepts the lines that name nothing"));
     }
 
     @Test
@@ -2113,5 +2123,334 @@ class ChangeLedgerRowStepTest {
                         "the parser filed no located test failure"),
                 () -> assertEquals(1, rows.size(), "one row is written for the red"),
                 () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    /** Contract: the located compile error recorded in {@code gradle-failure-real.log} of pm-core, which is filed. */
+    private static final String OLD_COMPILE_ERROR = """
+            /Users/dev/project/src/main/java/com/example/api/GenshinService.java:45: error: cannot find symbol
+                private Logger logger = LoggerFactory.getLogger(GenshinService.class);
+                        ^
+              symbol:   class Logger
+              location: class com.example.api.GenshinService
+            """;
+
+    /** Contract: a compile error javac prints whose text is in no pattern of the Gradle parser, so it is not filed. */
+    private static final String UNFILED_COMPILE_ERROR = """
+            /Users/dev/project/src/main/java/com/example/api/Repository.java:12: error: missing return statement
+                }
+                ^
+            """;
+
+    /** Contract: the test lines recorded in {@code gradle-test-failure-real.log} of pm-core, without the frames. */
+    private static final String OLD_FAILING_TESTS = """
+            GenshinServiceTest > testGetCharacterById() FAILED
+                org.opentest4j.AssertionFailedError: expected: <Diluc> but was: <null>
+
+            GenshinServiceTest > testCalculateDamage() FAILED
+                java.lang.NullPointerException: Cannot invoke method on null object
+
+            5 tests completed, 2 failed
+            """;
+
+    /**
+     * Contract: the lines Gradle 9.8.1 prints around the output of its failed tasks, as recorded on 2026-12-24 with
+     * {@code --continue}: one section and one report block per task.
+     */
+    private static ParsedBuild failingGradleTasks(Map<String, String> outputByTask) {
+        var log = new StringBuilder();
+        outputByTask.forEach((task, output) -> log.append("> Task ").append(task).append(" FAILED\n").append(output)
+                .append('\n'));
+        log.append(outputByTask.size() == 1 ? "FAILURE: Build failed with an exception.\n\n"
+                : "FAILURE: Build completed with " + outputByTask.size() + " failures.\n\n");
+        var number = 0;
+        for (var task : outputByTask.keySet()) {
+            number++;
+            if (outputByTask.size() > 1) {
+                log.append(number).append(": Task failed with an exception.\n-----------\n");
+            }
+            log.append("* What went wrong:\nExecution failed for task '").append(task).append("'.\n\n");
+        }
+        return GradleOutputParser.parse(log.append("BUILD FAILED in 9s\n").toString());
+    }
+
+    private static Map<String, String> tasks(String... tasksAndOutputs) {
+        var tasks = new LinkedHashMap<String, String>();
+        for (var index = 0; index < tasksAndOutputs.length; index += 2) {
+            tasks.put(tasksAndOutputs[index], tasksAndOutputs[index + 1]);
+        }
+        return tasks;
+    }
+
+    private void assertFailedRowWithoutProof(Outcome outcome, String reason) {
+        var rows = rows();
+        assertAll("the failed row of a red the base does not explain",
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains(reason), "the report says why the base explains no red"));
+    }
+
+    // Contract: the two lines Gradle 9.8.1 printed on 2026-12-24 with --continue and with --stacktrace.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "1: Task failed with an exception.",
+            "org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':x'."})
+    @DisplayName("a line that names no failure explains no red, whatever its form")
+    void lineThatNamesNoFailureExplainsNoRed(String line) {
+        var unnamed = new Diagnostic(null, null, null, line, Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(unnamed))).baseDiagnostics(List.of(unnamed)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, GENERIC_RESULT_LINES_ONLY);
+    }
+
+    @Test
+    @DisplayName("an old compile error beside a new one the parser does not file gets no baseline_red row")
+    void unfiledCompileErrorBesideAnOldOneIsNoBaselineRed() {
+        var baseRun = failingGradleTasks(tasks(":compileJava", OLD_COMPILE_ERROR + "1 error\n"));
+        var plan = failingGradleTasks(tasks(":compileJava",
+                OLD_COMPILE_ERROR + UNFILED_COMPILE_ERROR + "2 errors\n"));
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    @Test
+    @DisplayName("an unfiled compile error of a second task of a --continue build gets no baseline_red row")
+    void unfiledCompileErrorOfASecondTaskIsNoBaselineRed() {
+        var baseRun = failingGradleTasks(tasks(":app:compileJava", OLD_COMPILE_ERROR + "1 error\n",
+                ":lib:compileJava", OLD_COMPILE_ERROR.replace("GenshinService.java", "Library.java") + "1 error\n"));
+        var plan = failingGradleTasks(tasks(":app:compileJava", OLD_COMPILE_ERROR + "1 error\n",
+                ":lib:compileJava", UNFILED_COMPILE_ERROR + "1 error\n"));
+        var input = gradleInputBuilder(plan).footprintModules(List.of(ModuleInput.gradle("app")))
+                .baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    @Test
+    @DisplayName("old failing tests beside a failing task whose findings are not filed get no baseline_red row")
+    void unfiledTaskBesideOldFailingTestsIsNoBaselineRed() {
+        var baseRun = failingGradleTasks(tasks(":test", OLD_FAILING_TESTS, ":styleCheck", RECORDED_FINDING + "\n"));
+        var plan = failingGradleTasks(tasks(":test", OLD_FAILING_TESTS, ":styleCheck",
+                RECORDED_FINDING.replace("Foo.java", "Bar.java") + "\n"));
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    @Test
+    @DisplayName("old compile errors and old failing tests that are all filed keep their baseline_red row")
+    void filedGradleFailuresOfTwoTasksAreBaselineRed() {
+        var failures = tasks(":compileIntegrationJava", OLD_COMPILE_ERROR + "1 error\n", ":test", OLD_FAILING_TESTS);
+        var baseRun = failingGradleTasks(failures);
+        var plan = failingGradleTasks(failures);
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("two failed tasks whose failures are all filed",
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    @Test
+    @DisplayName("the recorded Gradle compile failure with two errors on both sides keeps its baseline_red row")
+    void recordedGradleCompileFailureIsBaselineRed() {
+        // Contract: the two located errors, the warning and the count lines of gradle-failure-real.log of pm-core.
+        var output = OLD_COMPILE_ERROR + """
+
+                /Users/dev/project/src/main/java/com/example/api/GenshinService.java:50: error: incompatible types: \
+                String cannot be converted to int
+                    int count = "abc";
+                                ^
+                /Users/dev/project/src/main/java/com/example/api/Repository.java:78: warning: [deprecation] \
+                oldMethod() in BaseRepository has been deprecated
+                2 errors
+                1 warning
+                """;
+        var baseRun = failingGradleTasks(tasks(":compileJava", output));
+        var plan = failingGradleTasks(tasks(":compileJava", output));
+        var input = gradleInputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("the recorded compile failure on both sides",
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    /** Contract: the module of the footprint, as the selection and the row name it. */
+    private static final String MODIFIED_MODULE = "mod/core";
+
+    private static BuildRowMembers.Derived derivedOf(String... modules) {
+        return BuildRowMembers.Derived.builder().head(commit()).dirtyPaths(List.of()).testFiles(List.of())
+                .failedTests(List.of()).modules(List.of(modules)).build();
+    }
+
+    // Contract: the notations of the gates that claim tests, each with a selection that leaves tests out and the word
+    // of the report that names it.
+    static Stream<Arguments> selectionsThatLeaveTestsOut() {
+        return Stream.of("test", "module-tests", "verify", "coverage", "integration-tests").flatMap(gate -> Stream.of(
+                Arguments.of(gate, "a test filter", wholeTree().testFilters(List.of("SomeTest")).build(), "SomeTest"),
+                Arguments.of(gate, "a skipped-test property", wholeTree().skipTests(true).build(),
+                        "skipped-test property"),
+                Arguments.of(gate, "a switched-off test compilation", wholeTree().skipTestCompilation(true).build(),
+                        "skipped-test property")));
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("selectionsThatLeaveTestsOut")
+    @DisplayName("a passing gate whose selection left tests of a modified module out stamps no row")
+    void passingRunWithoutItsTestsStampsNoRow(String gate, String name, TestScopeDivergence.Selection selection,
+            String reason) {
+        gateKind = gate;
+        var input = inputBuilder(passingBuild()).selection(selection).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll(name,
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertTrue(rows().isEmpty(), "no fresh row is stamped for tests that did not run"),
+                () -> assertTrue(report(outcome).contains(reason), "the report names what left the tests out"),
+                () -> assertTrue(report(outcome).contains(MODIFIED_MODULE), "the report names the modified module"));
+    }
+
+    // Contract: the ledger's closed gate_kind set holds no "test", so a red of that gate can have no row at all.
+    static Stream<Arguments> recordableSelectionsThatLeaveTestsOut() {
+        return selectionsThatLeaveTestsOut().filter(arguments -> !"test".equals(arguments.get()[0]));
+    }
+
+    @Test
+    @DisplayName("a failing gate the ledger has no kind for never gets a baseline_red row")
+    void failingTestGateWithoutItsTestsHasNoRow() {
+        gateKind = "test";
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure))
+                .selection(wholeTree().skipTests(true).build()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertTrue(rows().isEmpty(), "no proof is recorded for tests that did not run");
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("recordableSelectionsThatLeaveTestsOut")
+    @DisplayName("a failing gate whose selection left tests of a modified module out gets a failed row and no proof")
+    void failingRunWithoutItsTestsIsNoBaselineRed(String gate, String name, TestScopeDivergence.Selection selection,
+            String reason) {
+        gateKind = gate;
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).selection(selection)
+                .build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, reason);
+    }
+
+    @Test
+    @DisplayName("a gate that claims no tests is stamped whatever the selection of its run")
+    void gateWithoutTestsIgnoresTheSelection() {
+        var input = inputBuilder(passingBuild()).selection(wholeTree().skipTests(true).build()).build();
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        assertEquals(1, rows().size(), "the quality gate runs no tests to leave out");
+    }
+
+    @Test
+    @DisplayName("a run scoped to the module its row names is stamped, also beside another modified module")
+    void scopeTheRowStatesIsNoDivergence() {
+        gateKind = "verify";
+        // Contract: a run scoped with -pl and -am, whose log names the module it builds beside the one it is scoped to.
+        var parsed = MavenOutputParser.parse("""
+                [INFO] Building Other Module 1.0-SNAPSHOT
+                [INFO] Building Core Engine 1.0-SNAPSHOT
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] BUILD SUCCESS
+                """);
+        var input = inputBuilder(parsed).derived(derivedOf(MODIFIED_MODULE))
+                .footprintModules(List.of(ModuleInput.maven(MODIFIED_MODULE, "Core Engine"),
+                        ModuleInput.maven("mod/other", "Other Module")))
+                .selection(wholeTree().moduleScope(MODIFIED_MODULE).build()).build();
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        var rows = rows();
+        assertAll("the row of a scoped run",
+                () -> assertEquals(1, rows.size(), "the scoped run stamps its row"),
+                () -> assertEquals(List.of(MODIFIED_MODULE), rows.getFirst().modules(), "the row states the scope"));
+    }
+
+    @Test
+    @DisplayName("a run scoped to the module its row names is still not stamped when a filter left tests out")
+    void statedScopeDoesNotCoverAFilter() {
+        gateKind = "verify";
+        var input = inputBuilder(passingBuild()).derived(derivedOf(MODIFIED_MODULE))
+                .selection(wholeTree().moduleScope(MODIFIED_MODULE).testFilters(List.of("SomeTest")).build()).build();
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        assertTrue(rows().isEmpty(), "the stated scope does not state the filter");
+    }
+
+    // Contract: the modules a row names that do not state a run scoped to mod/core or to mod/other.
+    static Stream<Arguments> unstatedScopes() {
+        return Stream.of(
+                Arguments.of("a whole-tree row", derivedOf(), MODIFIED_MODULE),
+                Arguments.of("a row of two modules", derivedOf(MODIFIED_MODULE, "mod/other"), MODIFIED_MODULE),
+                Arguments.of("a row of another module", derivedOf(MODIFIED_MODULE), "mod/other"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unstatedScopes")
+    @DisplayName("a run scoped to one module is not stamped under a row that does not state that scope")
+    void scopeTheRowDoesNotStateIsADivergence(String name, BuildRowMembers.Derived derived, String moduleScope) {
+        gateKind = "verify";
+        var input = inputBuilder(passingBuild()).derived(derived)
+                .selection(wholeTree().moduleScope(moduleScope).build()).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll(name,
+                () -> assertTrue(rows().isEmpty(), "the row would claim more than the run covered"),
+                () -> assertTrue(report(outcome).contains(moduleScope), "the report names the scope of the run"));
+    }
+
+    @Test
+    @DisplayName("a whole-tree run without a filter keeps its fresh row and its baseline_red row")
+    void wholeTreeRunIsStampedAsBefore() {
+        gateKind = "verify";
+        var failure = diagnostic();
+        var passing = inputBuilder(passingBuild()).build();
+        var failing = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).build();
+
+        settle(step(passing), Fate.SUCCEEDED);
+        step(failing).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        assertEquals(List.of(Kind.BUILD, Kind.BASELINE_RED), rows().stream().map(ChangeLedgerRecord::kind).toList(),
+                "both rows of the whole-tree runs are written");
+    }
+
+    @Test
+    @DisplayName("an input without a selection is refused")
+    void inputWithoutASelectionIsRefused() {
+        var builder = inputBuilder(passingBuild()).selection(null);
+
+        var refusal = assertThrows(NullPointerException.class, builder::build, "an unknown selection is refused");
+
+        assertEquals("selection", refusal.getMessage(), "the refusal names the missing member");
     }
 }

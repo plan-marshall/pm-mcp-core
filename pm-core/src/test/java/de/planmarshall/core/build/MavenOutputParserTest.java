@@ -11,8 +11,10 @@ package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -70,6 +72,55 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                         "a cut text's count is unmeasured"),
                 () -> assertInstanceOf(TestCounts.Measured.class, MavenOutputParser.parse(tail, false).testCounts(),
                         "an uncut text keeps its measured count"));
+    }
+
+    @Test
+    @DisplayName("every failure of a whole log is filed, and that is not claimed for a cut one")
+    void everyFailureOfAWholeLogIsFiled() {
+        // Contract: an error line in words no category of the parser holds.
+        var log = """
+                [ERROR] /w/src/main/java/p/C.java:[7,5] missing return statement
+                [INFO] BUILD FAILURE
+                """;
+
+        var whole = MavenOutputParser.parse(log);
+
+        assertAll("the member of a Maven parse",
+                () -> assertEquals(1, whole.diagnostics().size(), "an error line in any words is filed"),
+                () -> assertTrue(whole.everyFailureFiled(), "a whole log misses no failure"),
+                () -> assertFalse(MavenOutputParser.parse(log, true).everyFailureFiled(),
+                        "a cut log can have lost a failure"));
+    }
+
+    @Test
+    @DisplayName("an error line dropped beside a longer one with the same start leaves a failure unfiled")
+    void errorDroppedAsADuplicateOfAnotherIsUnfiled() {
+        // Contract: the goal lines of two modules that fail in one rule under --fail-at-end; their first 100 characters,
+        // which are what the diagnostics are deduplicated by, are equal.
+        var goal = "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:3.5.0:enforce (enforce) "
+                + "on project %s: Some Enforcer rules have failed.";
+
+        var twoModules = MavenOutputParser.parse(String.join("\n", goal.formatted("a"), goal.formatted("b"),
+                "[INFO] BUILD FAILURE"));
+        var printedTwice = MavenOutputParser.parse(String.join("\n", goal.formatted("a"), goal.formatted("a"),
+                "[INFO] BUILD FAILURE"));
+
+        assertAll("the member of a parse that dropped a line",
+                () -> assertEquals(1, twoModules.diagnostics().size(), "the second goal line is a duplicate"),
+                () -> assertFalse(twoModules.everyFailureFiled(), "the failure of module b is not filed"),
+                () -> assertTrue(printedTwice.everyFailureFiled(), "the same line printed twice loses nothing"));
+    }
+
+    @Test
+    @DisplayName("a failing test printed again with another run time leaves nothing unfiled")
+    void sameLineWithAnotherRunTimeIsNoOtherFailure() {
+        // Contract: surefire's line of one failing test, whose name is longer than what is deduplicated by.
+        var test = "[ERROR] de.example." + "a".repeat(100) + "Test.fails -- Time elapsed: %s s <<< FAILURE!";
+
+        var build = MavenOutputParser.parse(String.join("\n", test.formatted("0.1"), test.formatted("0.2"),
+                "[INFO] BUILD FAILURE"));
+
+        assertTrue(build.everyFailureFiled(), "the run time makes no other failure");
     }
 
     @Test

@@ -35,13 +35,13 @@ class ActivityEntryBuilderContractTest {
         var text = Generators.letterStrings(1, 20).next();
         var at = Instant.parse("2026-01-02T03:04:05Z");
 
-        // 13 empty members: tool, result, path, stopReason, usage, link, questionId, signal, egress, launchModel,
+        // 14 empty members: tool, result, callId, path, stopReason, usage, link, questionId, signal, egress, launchModel,
         // servedModel, end, unmappedLines
         var canonical = new ActivityEntry(seq, attempt, ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT,
-                text, false, null, null, null, null, null, null, null, null, null, null, null, null, null, at);
+                text, false, null, null, null, null, null, null, null, null, null, null, null, null, null, null, at);
         var built = ActivityEntry.builder().seq(canonical.seq()).attempt(canonical.attempt())
                 .source(canonical.source()).kind(canonical.kind()).text(canonical.text())
-                .truncated(canonical.truncated()).tool(canonical.tool()).result(canonical.result())
+                .truncated(canonical.truncated()).tool(canonical.tool()).result(canonical.result()).callId(canonical.callId())
                 .path(canonical.path()).stopReason(canonical.stopReason()).usage(canonical.usage())
                 .link(canonical.link()).questionId(canonical.questionId()).signal(canonical.signal())
                 .egress(canonical.egress()).launchModel(canonical.launchModel())
@@ -54,7 +54,7 @@ class ActivityEntryBuilderContractTest {
                 () -> {
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new ActivityEntry(seq, attempt, null, ActivityEntry.Kind.TEXT, text, false, null,
-                                    null, null, null, null, null, null, null, null, null, null, null, null, at),
+                                    null, null, null, null, null, null, null, null, null, null, null, null, null, at),
                             "the constructor refuses a null source");
                     var fromBuilder = assertThrows(NullPointerException.class,
                             () -> ActivityEntry.builder().seq(seq).attempt(attempt).kind(ActivityEntry.Kind.TEXT)

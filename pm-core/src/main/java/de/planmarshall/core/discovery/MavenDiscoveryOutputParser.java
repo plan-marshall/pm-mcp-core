@@ -10,13 +10,13 @@
 package de.planmarshall.core.discovery;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -36,9 +36,14 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
  * direct dependency whose {@code groupId:artifactId} is a reactor module's is a module dependency while every other one
  * is external with the scope Maven resolved it in.
  * <p>
- * A section the parser cannot read is a diagnostic of its module and never an empty dependency list posing as a parsed
- * one: a tree that ends with the output is truncated, a tree whose module coordinate never arrived states that, and a
- * module the output names without any dependency tree states that too. The Maven template prints no list of the project's
+ * Between a banner and its tree the build prints lines of its own, a download or a warning. The tree starts at the
+ * coordinate of the banner's module, and every line before it is skipped.
+ * <p>
+ * A module whose dependencies were not read completely is not reported ({@link DiscoveryJobOutput#reported()}), and its
+ * diagnostics say why: a tree that ends with the output is cut off, a tree whose module coordinate never arrived has no
+ * readable root, a branch without a readable coordinate, at any depth, hides a dependency, and a module can be named
+ * without any tree. A line inside a tree that is no branch hides none, so it is a diagnostic of a reported module. The
+ * Maven template prints no list of the project's
  * build plugins, so {@link DiscoveryJobOutput#plugins()} stays empty here.
  *
  * @since 0.1
@@ -47,6 +52,7 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
 public final class MavenDiscoveryOutputParser {
 
     private static final String INFO = "[INFO] ";
+    private static final String EMPTY_INFO = "[INFO]";
     private static final String PROFILE_HEADING = "Listing Profiles for Project: ";
     private static final String PROFILE_ENTRY = "  Profile Id: ";
     private static final String TREE_BANNER = "--- ";
@@ -82,20 +88,33 @@ public final class MavenDiscoveryOutputParser {
     }
 
     private static void read(Reading reading, State state, List<String> pending, String line) {
-        if (state.inTree) {
-            if (line.isEmpty() || isSectionEnd(line)) {
+        if (isSectionEnd(line)) {
+            reading.close(state, pending);
+            state.treeKey = "";
+            readHeading(reading, state, pending, line);
+        } else if (state.inTree) {
+            readTree(reading, state, pending, line);
+        } else if (looksLikeBranch(line)) {
+            reading.lostBranch(state.treeKey, line);
+        } else {
+            readHeading(reading, state, pending, line);
+        }
+    }
+
+    private static void readTree(Reading reading, State state, List<String> pending, String line) {
+        if (!state.expectRoot) {
+            if (line.isEmpty()) {
                 reading.close(state, pending);
-                if (!isSectionEnd(line)) {
-                    return;
-                }
-            } else if (state.expectRoot) {
-                reading.root(state, line, pending);
-                return;
             } else {
                 reading.dependency(state.treeKey, line);
-                return;
             }
+        } else if (isRoot(line, state.treeModule)) {
+            reading.root(state, line, pending);
         }
+    }
+
+    /** Reads a line outside a tree; the banner of a tree starts as the end of a section does. */
+    private static void readHeading(Reading reading, State state, List<String> pending, String line) {
         if (line.startsWith(PROFILE_HEADING)) {
             reading.profileHeading(line.substring(PROFILE_HEADING.length()), pending);
         } else if (line.startsWith(PROFILE_ENTRY)) {
@@ -108,7 +127,33 @@ public final class MavenDiscoveryOutputParser {
         }
     }
 
+    /**
+     * @param line   a line after a banner
+     * @param module the artifact id the banner names, empty when it names none
+     * @return whether the line is the root of the tree: a coordinate of the banner's module, or any coordinate where the
+     *         banner names no module
+     */
+    private static boolean isRoot(String line, String module) {
+        var fields = firstToken(line).split(":");
+        return fields.length >= MINIMUM_ROOT_FIELDS && Arrays.stream(fields).noneMatch(String::isBlank)
+                && (module.isEmpty() || module.equals(fields[1]));
+    }
+
+    private static String firstToken(String text) {
+        var end = text.indexOf(' ');
+        return end < 0 ? text : text.substring(0, end);
+    }
+
+    /** @return whether a line starts as a branch of a tree does, so that a dependency is lost when it is not read */
+    private static boolean looksLikeBranch(String line) {
+        var text = line.stripLeading();
+        return text.startsWith("+") || text.startsWith("\\") || text.startsWith("|");
+    }
+
     private static String strip(String raw) {
+        if (EMPTY_INFO.equals(raw)) {
+            return "";
+        }
         return raw.startsWith(INFO) ? raw.substring(INFO.length()) : raw;
     }
 
@@ -143,13 +188,19 @@ public final class MavenDiscoveryOutputParser {
         private final List<Dependency> direct = new ArrayList<>();
         private final List<String> diagnostics = new ArrayList<>();
         private boolean dependencyTree;
+        private boolean unread;
+
+        /** Records why the dependencies of the module are not known completely. */
+        private void unread(String reason) {
+            unread = true;
+            diagnostics.add(reason);
+        }
     }
 
     /** The facts of every module the output names, and the open profile heading. */
     private static final class Reading {
 
         private final Map<String, Facts> facts = new LinkedHashMap<>();
-        private final Set<String> modules = new LinkedHashSet<>();
         private @Nullable String profileKey;
 
         private void profileHeading(String coordinate, List<String> pending) {
@@ -164,7 +215,7 @@ public final class MavenDiscoveryOutputParser {
         }
 
         private void heading(String module, List<String> pending) {
-            var entry = facts.computeIfAbsent(module, key -> new Facts());
+            var entry = facts.computeIfAbsent(module, _ -> new Facts());
             entry.diagnostics.addAll(pending);
             pending.clear();
         }
@@ -202,18 +253,12 @@ public final class MavenDiscoveryOutputParser {
         /** Reads the module coordinate of an open tree and keys its dependencies by it. */
         private void root(State state, String line, List<String> pending) {
             state.expectRoot = false;
-            var fields = line.split(":");
-            if (fields.length < MINIMUM_ROOT_FIELDS) {
-                missingCoordinate(state.treeModule, pending);
-                return;
-            }
             var coordinate = groupAndArtifact(line);
             if (!facts.containsKey(coordinate)) {
                 heading(coordinate, pending);
             }
             var entry = facts.get(coordinate);
             entry.dependencyTree = true;
-            modules.add(coordinate);
             state.treeKey = coordinate;
             pending.clear();
         }
@@ -231,38 +276,51 @@ public final class MavenDiscoveryOutputParser {
                 pending.add("a dependency tree names no module");
                 return;
             }
-            var entry = facts.computeIfAbsent(module, key -> new Facts());
+            var entry = facts.computeIfAbsent(module, _ -> new Facts());
             entry.dependencyTree = true;
             entry.diagnostics.addAll(pending);
             pending.clear();
-            entry.diagnostics.add("the dependency tree of %s states no readable module coordinate".formatted(module));
+            entry.unread("the dependency tree of %s states no readable module coordinate".formatted(module));
         }
 
         private void dependency(String module, String line) {
             if (module.isEmpty()) {
                 return;
             }
-            var entry = facts.computeIfAbsent(module, key -> new Facts());
+            var entry = facts.computeIfAbsent(module, _ -> new Facts());
             entry.dependencyTree = true;
             if (line.startsWith(NO_DEPENDENCY)) {
                 return;
             }
             var branch = branch(line);
             if (branch.isEmpty()) {
-                entry.diagnostics.add("an unreadable dependency line: " + line.trim());
+                var reason = "an unreadable dependency line: " + line.trim();
+                if (looksLikeBranch(line)) {
+                    entry.unread(reason);
+                } else {
+                    entry.diagnostics.add(reason);
+                }
+                return;
+            }
+            var fields = branch.get().coordinate().split(":");
+            if (fields.length < MINIMUM_DEPENDENCY_FIELDS) {
+                entry.unread("an unreadable dependency coordinate: " + line.trim());
                 return;
             }
             if (branch.get().depth() != DIRECT_DEPTH) {
                 return;
             }
-            var fields = branch.get().coordinate().split(":");
-            if (fields.length < MINIMUM_DEPENDENCY_FIELDS) {
-                entry.diagnostics.add("an unreadable dependency coordinate: " + line.trim());
-                return;
-            }
             var groupAndArtifact = fields[0] + ":" + fields[1];
             var coordinate = groupAndArtifact + ":" + fields[fields.length - 2];
             entry.direct.add(new Dependency(groupAndArtifact, coordinate, fields[fields.length - 1]));
+        }
+
+        /** A branch after the empty line that ended a tree: the tree went on, so its module is not read completely. */
+        private void lostBranch(String module, String line) {
+            var entry = facts.get(module);
+            if (entry != null) {
+                entry.unread("a dependency line after the end of the tree of %s: %s".formatted(module, line.trim()));
+            }
         }
 
         /** Settles the sections the output left open and every module it named without a dependency tree. */
@@ -272,13 +330,13 @@ public final class MavenDiscoveryOutputParser {
             } else if (state.inTree && !state.treeKey.isEmpty()) {
                 var entry = facts.get(state.treeKey);
                 if (entry != null) {
-                    entry.diagnostics.add(
+                    entry.unread(
                             "the dependency tree of %s is truncated by the end of the output".formatted(state.treeKey));
                 }
             }
             facts.forEach((module, entry) -> {
                 if (!entry.dependencyTree) {
-                    entry.diagnostics.add("the output states no dependency tree of %s".formatted(module));
+                    entry.unread("the output states no dependency tree of %s".formatted(module));
                 }
             });
         }
@@ -290,10 +348,14 @@ public final class MavenDiscoveryOutputParser {
         }
 
         private DiscoveryJobOutput output(Facts entry) {
+            if (entry.unread) {
+                return DiscoveryJobOutput.builder().outcome(DiscoveryJobOutput.Outcome.RAN).reported(false)
+                        .diagnostics(entry.diagnostics).build();
+            }
             var moduleDependencies = new LinkedHashSet<String>();
             var external = new LinkedHashSet<ExternalDependency>();
             for (var dependency : entry.direct) {
-                if (modules.contains(dependency.module())) {
+                if (facts.containsKey(dependency.module())) {
                     moduleDependencies.add(dependency.module());
                 } else {
                     external.add(new ExternalDependency(dependency.coordinate(), dependency.scope()));
@@ -327,8 +389,7 @@ public final class MavenDiscoveryOutputParser {
                 return Optional.empty();
             }
             var value = text.substring(PLUS_BRANCH.length()).trim();
-            var end = value.indexOf(' ');
-            return Optional.of(new Branch(depth + 1, end < 0 ? value : value.substring(0, end)));
+            return Optional.of(new Branch(depth + 1, firstToken(value)));
         }
     }
 

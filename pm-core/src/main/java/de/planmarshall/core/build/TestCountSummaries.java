@@ -20,9 +20,8 @@ import lombok.experimental.UtilityClass;
 /**
  * The one contract that classifies a file-less test-count summary diagnostic of a build log across the parsers: a
  * Maven {@code Tests run: ...} line, a Gradle {@code N tests completed, M failed} line, a Jest
- * {@code Tests: ... total} line and a pytest summary line. Both the baseline-attribution side ({@link BaselineRedRow})
- * and the parser registry ({@code BuildLogParsers} in {@code pm-runtime}) read this contract, so a summary is never
- * mistaken for a located failure and the classifier does not drift between layers.
+ * {@code Tests: ... total} line and a pytest summary line. The baseline proof ({@link BaselineRedRow} and
+ * {@link BaselineVerdictEngine}) reads this contract, so a summary is never mistaken for a located failure.
  * <p>
  * {@link #counts(Diagnostic)} reads the failing count of a Maven and of a Gradle summary, the two the parsers file, so
  * the baseline match compares two summaries by that count and not by their totals ({@link BaselineVerdictEngine}). The

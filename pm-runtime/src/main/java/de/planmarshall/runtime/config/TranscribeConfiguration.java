@@ -25,8 +25,8 @@ import de.planmarshall.core.config.TranscribeMethods;
 /**
  * The machine's speech transcription value, {@code transcribe} of {@code machine-config.json} (Model Work Specification
  * § Speech Transcription (`transcribe`), Store Schemas § Machine Configuration Store): the methods the machine allows
- * ({@code browser}, {@code local}, {@code provider}), none by default (off), the local {@code whisper.cpp} program its
- * check recorded and the speech provider behind the {@code transcribe_provider} consent.
+ * ({@code browser}, {@code local}, {@code provider}), none by default (off), the local program {@code whisper-cli} with
+ * the model file its check recorded, and the speech provider behind the {@code transcribe_provider} consent.
  * <p>
  * The machine's methods are the outer bound a project may only narrow, and a method is allowed only after its consent:
  * {@code local} needs a recorded {@code localModel} (a withdrawn {@code scan_speech_model} leaves a checked local
@@ -68,29 +68,41 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
     }
 
     /**
-     * The local speech model the check recorded: the path and digest of its command and the real-time factor its
-     * check measured.
+     * The local speech model the check recorded: the path and digest of its command and of its model file, whether that
+     * model knows English only and the real-time factor its check measured.
      *
      * @param path           the absolute path of the program
      * @param sha256         the SHA-256 digest of the program
+     * @param modelPath      the absolute path of the model file the operator named
+     * @param modelSha256    the SHA-256 digest of the model file
+     * @param englishOnly    whether the model knows English only, so that it transcribes a request for {@code en} alone
      * @param realTimeFactor the time the check's sample took divided by the sample's length
      * @since 0.1
      */
-    public record LocalModel(String path, String sha256, double realTimeFactor) {
+    @Builder
+    public record LocalModel(String path, String sha256, String modelPath, String modelSha256, boolean englishOnly,
+    double realTimeFactor) {
 
-        /** @throws NullPointerException if path or digest is missing */
+        /**
+         * @throws NullPointerException     if a path or digest is missing
+         * @throws IllegalArgumentException if a path is blank, a digest is no SHA-256 or the factor is not positive
+         */
         public LocalModel {
-            Objects.requireNonNull(path, "path");
-            Objects.requireNonNull(sha256, "sha256");
-            if (path.isBlank()) {
-                throw new IllegalArgumentException("The local model path is blank");
-            }
-            if (!SHA256.matcher(sha256).matches()) {
-                throw new IllegalArgumentException("Not a SHA-256 digest of the local model: " + sha256);
-            }
-            if (realTimeFactor <= 0.0 || Double.isInfinite(realTimeFactor)) {
+            requireFile(path, "path", sha256, "sha256");
+            requireFile(modelPath, "modelPath", modelSha256, "modelSha256");
+            if (!Double.isFinite(realTimeFactor) || realTimeFactor <= 0.0) {
                 throw new IllegalArgumentException(
                         "The real-time factor must be a positive number: " + realTimeFactor);
+            }
+        }
+
+        private static void requireFile(String path, String pathName, String digest, String digestName) {
+            if (Objects.requireNonNull(path, pathName).isBlank()) {
+                throw new IllegalArgumentException("The %s of the local model is blank".formatted(pathName));
+            }
+            if (!SHA256.matcher(Objects.requireNonNull(digest, digestName)).matches()) {
+                throw new IllegalArgumentException(
+                        "The %s of the local model is no SHA-256 digest: %s".formatted(digestName, digest));
             }
         }
     }

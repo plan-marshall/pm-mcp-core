@@ -105,6 +105,9 @@ public class MachineConfigurationCodec {
     private static final String FIELD_LOCAL_MODEL = "local_model";
     private static final String FIELD_PATH = "path";
     private static final String FIELD_SHA256 = "sha256";
+    private static final String FIELD_MODEL_PATH = "model_path";
+    private static final String FIELD_MODEL_SHA256 = "model_sha256";
+    private static final String FIELD_ENGLISH_ONLY = "english_only";
     private static final String FIELD_REAL_TIME_FACTOR = "real_time_factor";
     private static final String FIELD_PROVIDER = "provider";
     private static final String FIELD_PROVIDER_ID = "provider_id";
@@ -627,6 +630,9 @@ public class MachineConfigurationCodec {
         generator.writeObjectFieldStart(FIELD_LOCAL_MODEL);
         generator.writeStringField(FIELD_PATH, model.path());
         generator.writeStringField(FIELD_SHA256, model.sha256());
+        generator.writeStringField(FIELD_MODEL_PATH, model.modelPath());
+        generator.writeStringField(FIELD_MODEL_SHA256, model.modelSha256());
+        generator.writeBooleanField(FIELD_ENGLISH_ONLY, model.englishOnly());
         generator.writeNumberField(FIELD_REAL_TIME_FACTOR, model.realTimeFactor());
         generator.writeEndObject();
     }
@@ -1033,19 +1039,26 @@ public class MachineConfigurationCodec {
             var seen = new HashSet<String>();
             @Nullable String path = null;
             @Nullable String sha256 = null;
+            @Nullable String modelPath = null;
+            @Nullable String modelSha256 = null;
+            var englishOnly = false;
             var factor = Double.NaN;
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = nextField(parser, seen);
                 switch (field) {
                     case FIELD_PATH -> path = string(parser, field);
                     case FIELD_SHA256 -> sha256 = string(parser, field);
+                    case FIELD_MODEL_PATH -> modelPath = string(parser, field);
+                    case FIELD_MODEL_SHA256 -> modelSha256 = string(parser, field);
+                    case FIELD_ENGLISH_ONLY -> englishOnly = bool(parser, field);
                     case FIELD_REAL_TIME_FACTOR -> factor = number(parser, field);
                     default -> throw undeclared(field);
                 }
             }
-            requireFields(seen, FIELD_LOCAL_MODEL, FIELD_PATH, FIELD_SHA256, FIELD_REAL_TIME_FACTOR);
+            requireFields(seen, FIELD_LOCAL_MODEL, FIELD_PATH, FIELD_SHA256, FIELD_MODEL_PATH, FIELD_MODEL_SHA256,
+                    FIELD_ENGLISH_ONLY, FIELD_REAL_TIME_FACTOR);
             try {
-                return new TranscribeConfiguration.LocalModel(path, sha256, factor);
+                return new TranscribeConfiguration.LocalModel(path, sha256, modelPath, modelSha256, englishOnly, factor);
             } catch (IllegalArgumentException | NullPointerException e) {
                 throw unreadable(DETAIL_FORMAT.formatted(FIELD_LOCAL_MODEL, e.getMessage()), e);
             }

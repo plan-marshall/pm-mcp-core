@@ -31,7 +31,8 @@ class ParsedBuildBuilderContractTest {
         var built = ParsedBuild.builder().diagnostics(canonical.diagnostics()).status(canonical.status())
                 .successMarker(canonical.successMarker()).testCounts(canonical.testCounts())
                 .noTestsRan(canonical.noTestsRan()).skippedTests(canonical.skippedTests())
-                .examinedPopulation(canonical.examinedPopulation()).build();
+                .examinedPopulation(canonical.examinedPopulation()).everyFailureFiled(canonical.everyFailureFiled())
+                .build();
 
         assertAll(
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),

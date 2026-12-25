@@ -85,6 +85,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
+|The callers of the technology detection, the file attribution and the detected kit
+|PLAN-KIT-08 (Standing Constraints; R24)
+|The assembly's caller that passes the machine's vocabulary (`KitVocabulary` with the operator's technologies of the machine store, PLAN-KIT-09) to `ModuleDiscovery.discover`, and the machine's `ecosystems` with the kit facts of the current crawl (`ModuleKit.of` per module of the snapshot) to `DetectedKit.of` for the project's onboarding and the default whitelist, never the stored records alone, which can lack the kit facts or hold outdated ones (ADR core-discovery/013); the same vocabulary for every crawl whose snapshot is stored, that of a discovery job included; the onboarding's choice for a module `DetectedKit.unlisted` names (add the ecosystem or leave the module with `general` items); the caller that passes the Axis-D path claims and a deliverable's changed files to `FileAttributor`; and the feed of a Maven or Gradle module's dependencies from a discovery job's facts to the detector, without which a rule on a dependency coordinate holds on an npm or pyproject module only. The pure detector, attribution and value are in this repository (`TechnologyDetector`, `FileAttributor`, `DetectedKit`, `ModuleDiscoveryFact.moduleKits`).
+|`plan-marshall-mcp`
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).
@@ -309,7 +315,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The commit-unit remainder
 |routing D11
-|The table of COMPILED DEFAULT values (an operator decision), the footprint checks (2) pinned build files changed and (3) the main-checkout baseline (`CommitSite` methods the assembly implements), and Rule 3 on `depends_on_config` (waits for documentation issue #71).
+|The footprint checks (2) pinned build files changed and (3) the main-checkout baseline (`CommitSite` methods the assembly implements), and Rule 3 on `depends_on_config` (waits for documentation issue #71).
 |`plan-marshall-mcp` (the assembly), `plan-marshall-documentation`, the operator
 |`commit-boundary`
 
@@ -507,13 +513,13 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The Q-Gate's unit text and the lane budget
 |PLAN-CL-44 (Provenance; Standing Constraints; R24)
-|The unit text of the Q-Gate, the light gate and `init.classify`; the call of `QgateBypass.decide` with the audit sink; the audit and decision-log appends of the light gate's returned `lane_budget` and `lane.budget` contents and the locking of its ratchet values; the read of the `outline.domain-narrowing` record's presence handed to `DomainTieRule.narrowOnce` and the append of that record, in the caller that wires `PLAN-CL-32`'s writer and the audit sink.
+|The unit text of the Q-Gate, the light gate and `init.classify`; the call of `QgateBypass.decide` with the audit sink and, where the caller can expand them, the expansions of the glob and directory forms of the affected files (an unexpanded form counts as more than three files and runs the gate; PLAN-CL-83 deliverable 8); the route of `PlanQGateVerdict`'s outcome `precondition_unmet` (a build map that refuses the second derivation, `reason` `build_map_unseeded` or `build_map_invalid`): the caller raises the condition `precondition_unmet` with that reason and the setup aspect `build_map` in its facts, routes it to no remediation and no `loop_back_outline`, and evaluates the gate again once the map is seeded (PLAN-CL-83 deliverable 8); the audit and decision-log appends of the light gate's returned `lane_budget` and `lane.budget` contents and the locking of its ratchet values; the read of the `outline.domain-narrowing` record's presence handed to `DomainTieRule.narrowOnce` and the append of that record, in the caller that wires `PLAN-CL-32`'s writer and the audit sink.
 |`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
 |none
 
 |The adapters of the ports of the build scope, the light gate and the tie rule
 |PLAN-CL-44 deliverables 2 to 5 (operator decision H1; ADRs `workflow-plan/042`, `043` and `046`)
-|The adapters behind three ports `pm-workflow` declares and tests with EasyMock only: `workflow.plan.BuildMapRouting` over the build map's route precedence and the owning-module lookup of `core.discovery` (module, build-neutral `no_module` or unclaimed per path); `workflow.classification.FileNeighbourSource` over the file-level neighbours resource of the module graph; `workflow.classification.DomainDetectionPort` over `DomainDetector` and `DomainNarrowing`. What only the real readers prove (that `.github/**` routes build-neutral, which module owns a path, the neighbours of a file, the union of a tie) is shown after the wiring.
+|The adapters behind three ports `pm-workflow` declares and tests with EasyMock only: `workflow.plan.BuildMapRouting` over the build map's route precedence and the owning-module lookup of `core.discovery` (module, build-neutral `no_module`, a claimed path no module owns, unclaimed, or the refusal of an absent or invalid map, per path); `workflow.classification.FileNeighbourSource` over the file-level neighbours resource of the module graph; `workflow.classification.DomainDetectionPort` over `DomainDetector` and `DomainNarrowing`. What only the real readers prove (that `.github/**` routes build-neutral, which module owns a path, the neighbours of a file, the union of a tie) is shown after the wiring.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
@@ -898,8 +904,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`start-from-clients`
 
 |The Phase 5 execute remainder
-|staged `PLAN-CL-83` (phase-5-execute-remainder)
-|The unit text of the Phase 5 states, the registration of the primitives, the routes and job wiring, the execution of the builds a sweep and a bisection run, the mapping of the bisection's `StartRequest` into the verified job, the call of the commit-and-push operation, the wiring of this plan's ports to `PLAN-AR-09`'s freshness gate and `PLAN-AR-11`'s proof, and the adapters of the worktree create, adopt and detached-worktree ports; the one adapter over the provider's worktree read (J4); the rendering of the verdict and of the culprit in the clients.
+|`PLAN-CL-83` (phase-5-execute-remainder)
+|The unit text of the Phase 5 states, the registration of the primitives (`build.localise-sweep` among them), the routes and job wiring, the execution of the builds a sweep and a bisection run, the mapping of the arguments `worktree`, `revision` and `step` of the bisection's `StartRequest` into the verified job and the build row of each probe bound to its commit, the call of the commit-and-push operation and the route of `stepped_out` to `hand_back`, the adapters of this plan's ports `BaselineRedSource` (over `PLAN-AR-11`'s proof) and `FreshnessVerdictSource` (over `PLAN-AR-09`'s freshness gate, with the working-tree hash of the real tree), and the adapter of `core.spi.PlanWorktrees` over the git provider (create, restore, find, the detached worktree and its removal, never by force); the one adapter over the provider's worktree read (J4); the hold of a build and of a constituent of the sweep whose ledger step failed, and gate inputs (`ChangeLedgerRowStep.GateInputs`) for every job of a gate, so that neither `DeliverableBuildFate.settle` nor `VerifySweepVerdict.of` reads an older baseline-red proof as the proof of that run; the routers that read and clear `remediation_cause` and its write for the causes `sweep`, `finalize` and `land_exit`; the condition `guard_indeterminate` raised for the barrier's route of that name, with no build enqueued; the write of `sweep_culprit` into the facts of the remediation decision; the rendering of the verdict and of the culprit in the clients.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`phase-sub-workflows`
 
@@ -1019,7 +1025,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The Maven and Gradle discovery jobs
 |staged `PLAN-AR-13` (discovery-jobs-of-maven-and-gradle)
-|The registration of the two discovery jobs, their lazy start when the key says `run`, the capture of the build-environment digest and of the user-settings digest, and the call of this plan's write path with the job's recorded output; the test that a discovery job never starts outside the job runtime (`PM-WATCH-EXT-6`).
+|The registration of the two discovery jobs, their lazy start when the key says `run`, the capture of the build-environment digest and of the user-settings digest, and the call of this plan's write path with the job's recorded output; the listing the caller hands to `DiscoveryJobKey` holds the build logic the job reads beside the descriptors (for Maven every file directly in a `.mvn` directory; for Gradle every `*.gradle` and `*.gradle.kts`, every `.toml` file, every file below a `buildSrc/` directory and below an included build, and every `.kts`, `.kt`, `.java` and `.groovy` file, PLAN-AR-31 deliverable 4, ADR `core-discovery/006`); the test that a discovery job never starts outside the job runtime (`PM-WATCH-EXT-6`).
 |`plan-marshall-mcp`
 |`domain-extensions-and-architecture`
 
@@ -1259,13 +1265,13 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The production caller of `SpeechModelCheck.probe`
 |PLAN-CL-98 deliverable 2(d)
-|The roles check state that reads the `scan_speech_model` consent from the consent gate and calls `SpeechModelCheck.probe(runner, base, program, digest, budget, consent)`; no production code in this repository calls it.
+|The roles check state that reads the `scan_speech_model` consent from the consent gate and calls `SpeechModelCheck.probe` with the program the search found and the model file the operator named; no production code in this repository calls it.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
 |The production caller of `SpeechTranscription.transcribeLocal`
 |PLAN-CL-98 deliverable 2(d)
-|The local transcription route/caller that calls the public `SpeechTranscription.transcribeLocal(model, recording)`, which returns `local_transcription_unavailable` until the launcher supports the required confinement; no production code in this repository calls it.
+|The local transcription route/caller that calls the public `SpeechTranscription.transcribeLocal` with the recording and the request's language, which returns `local_transcription_unavailable` until the launcher supports the required confinement; no production code in this repository calls it.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
@@ -1319,7 +1325,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The `GateInputs` adapter of the change-ledger row step
 |PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed), and staged `PLAN-AR-10` (gate-population-and-side-state), whose own row on the call of the ignored-path read PLAN-AR-28 deliverable 7 folded in here
-|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, the discovered modules (`discoveredModules`, whose directories anchor the side-state filter), coverage line records and their modification time, changed lines, the ignored-path listing (the gate's call of the ignored-path read, the item staged PLAN-AR-10 recorded), base diagnostics and `baseCommit`, and hands them to the step. The adapter also supplies the fact `coverageOnlyFailure`: whether the coverage threshold is the gate's only failure, which only the adapter can establish. It establishes the fact positively (the failing goal or check of the gate is the coverage one), never from the absence of other parsed failures or from measured test counts, because the step does not second-guess it; while it is `false` no `baseline_red` row rests on coverage debt alone (PLAN-AR-28 deliverable 6, ADR `core-build/024`).
+|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, the discovered modules (`discoveredModules`, whose directories anchor the side-state filter), coverage line records and their modification time, changed lines, the test selection of the invocation (`selection`: the module scope, the test filters, the skipped-test property and the switched-off test compilation the job's command line carried, read from the arguments and never assumed to be empty, because a run that left tests out is otherwise stamped as fresh evidence; PLAN-AR-31 deliverable 2, ADR `core-build/015`), the ignored-path listing (the gate's call of the ignored-path read, the item staged PLAN-AR-10 recorded), base diagnostics and `baseCommit`, and hands them to the step. The adapter also supplies the fact `coverageOnlyFailure`: whether the coverage threshold is the gate's only failure, which only the adapter can establish. It establishes the fact positively (the failing goal or check of the gate is the coverage one), never from the absence of other parsed failures or from measured test counts, because the step does not second-guess it; while it is `false` no `baseline_red` row rests on coverage debt alone (PLAN-AR-28 deliverable 6, ADR `core-build/024`).
 |`plan-marshall-mcp` (the assembly)
 |none
 
@@ -1694,6 +1700,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The engine holds the search and nothing here serves it: the resource `pm://project/knowledge{?q,module,kind}` with its TOON form over `KnowledgeSearch.search(q, module, kind)` (a `KnowledgeAnswer` or a `KnowledgeQuery.Refused`), one `KnowledgeSearch` kept per project so that its index lives between two queries, built with the project's `LessonStore`, `DecisionLogs.project`, the main checkout with its `FileInventorySource` and `ModuleGraph.moduleIds()`; the offer of the resource to the roles `refine`, `outline`, `replan` and `decompose` in their role skills; the delimiters around every text of a hit that carries the untrusted mark; the reader behind `FactsTrust` over the facts snapshots (`DecisionFacts` writes them and nothing reads the mark; until the reader exists every rationale of a role is marked); and the fill of `facts.adr_index` from `AdrFiles.read` and `AdrRecord.indexEntry`.
 |`plan-marshall-mcp` (`pm-mcp-server`, the resource routes, the role skills and the facts gathering)
 |`knowledge-search`
+
+|The wait rows' seam in the engine's ports
+|PLAN-CL-23; PLAN-CL-102 deliverable 6(b)
+|The assembly hands its `WaitSlices` instance to the engine as `Ports.waits` and to the operator's acts; without it no `wait` row is written and the figures of the waits stay at zero.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The restore of the metrics at the start
+|PLAN-CL-26; PLAN-CL-102 deliverable 6(b)
+|The start sequence calls `MetricsRecorder.restore()` and `restoreGauges()` once the recorder is wired, and the assembly records the live increment of `work.waits` (link:../../pm-runtime/doc/developer/runtime-metrics.adoc#_wait_rows_and_the_restored_figures[Runtime Metrics Developer Guide]).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The lane of a plan's settings change
+|PLAN-CL-94 deliverable 1; PLAN-CL-102 deliverable 6(b)
+|The route that builds `PlanSettingsChange.Validation` supplies the plan's lane from the version in force; with `null` an `adopt` plan's override of the landing axis is not refused (ADR `workflow-plan/033`).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The listing of the withheld secret files
+|PLAN-CL-102 deliverable 5 (package `job-confinement-and-environment`)
+|The assembly gives `GitWithheldFiles` of `pm-provider-git` to the job runner (`SubprocessJobRunner` builder, `withheldFiles`); without it every worker start logs `PM_RUNTIME-174` and withholds nothing.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`job-confinement-and-environment`
 |===
 
 == To `pm-mcp-clients`
@@ -1818,9 +1848,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
-|The real `pm-exec` and `whisper.cpp` runs and the program name
+|The real `pm-exec` run of a speech job
 |PLAN-CL-74 deliverable 4(c) and PLAN-CL-95 deliverable 5(d) (package `transcribe`)
-|The real launcher's speech confinement, the real `whisper.cpp` run with its model (the program name `whisper.cpp` against `whisper-cli` is decided on that run), on an operator host; the local path is proven against a scripted stand-in here.
+|The real launcher's speech confinement around `whisper-cli` with its model, on an operator host; the local path is proven against a scripted stand-in here. The program's name and its call are decided (ADR `runtime-job/038`).
 |the operator (an operator host)
 |none
 
@@ -1864,6 +1894,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The closed values of `chat_disabled_reason` (`ChatRouting.DisabledReason`; State Catalogue § Routing), each with its message, among them the new `tool_set_advisory` (the platform confines no job and the routed harness takes its `read_only` tool set as advice only; the operator's remedy is another harness or a confining platform); the guards a start names instead, `sources_not_stored` and `sources_not_screened`; the findings of a refused apply (`not_staged`, `unknown_plan`, `invalid_change`, `unreadable_queue_row`, `subject_not_named`, `invalid_description`, `no_apply_path`); the link from an applied follow-up to the start it opened (`entry_id`); a register's chat per register (`<epic_id>.findings`, `<epic_id>.watches`); and the display ordinal of a queue row at up to 69 characters.
 |`pm-mcp-clients` (the chat views)
 |`chat`
+
+|The launcher's option for a withheld file
+|PLAN-CL-102 deliverable 5(d) (package `job-confinement-and-environment`)
+|`pm-exec` parses `--withhold <absolute path>`, one per file, and refuses the worker each of them (its specification § Withheld Files names no option; the name is this repository's proposal, `JobConfinement.WITHHOLD`). The switch here is `JobConfinement.launcherArguments`, which then renders `withheldPaths`; until then the files are listed and logged and a worker can read them.
+|`pm-mcp-clients` (`pm-exec`, `exec-hardening`)
+|`job-confinement-and-environment`
+
+|The call id in the shipped harness profiles
+|PLAN-CL-102 deliverable 8(e) (message `ui-improvements-orchestrator-008`)
+|The optional pointer `call_id` in `headless.events.kinds.tool_call` and `tool_result` of each shipped profile whose harness reports an id, and the member in the clients' copy of the profile schema and of the activity entry; without the pointer an entry has no `call_id` and a client pairs by order.
+|`pm-mcp-clients` (`pm-api`, `src/main/resources/profiles`)
+|none
 |===
 
 == To `plan-marshall-documentation`
@@ -1972,7 +2014,7 @@ The requirements, use cases, roadmap, concept and user documentation.
 
 |The roadmap's Phase 4 remainder text
 |PLAN-CL-87 (Provenance; R24)
-|The "Remaining:" text of `doc/roadmap.adoc:615`: the logic of the Phase 4 remainder is shipped, the envelope packing and the second derivation over `target_files` included (`TaskDescriptionSubmission`, `TaskRevision`; PLAN-CL-44 Deliverable 3). Still open: the call from the states `plan.describe-tasks` and `plan.revise-tasks` with the persistence of the result (the assembly's line above) and the composition of the event `plan` (Unowned).
+|The "Remaining:" text of `doc/roadmap.adoc:615`: the logic of the Phase 4 remainder is shipped, the envelope packing and the second derivation over `target_files` included (`TaskDescriptionSubmission`, `TaskRevision`; PLAN-CL-44 Deliverable 3). Still open: the call from the states `plan.describe-tasks` and `plan.revise-tasks` with the persistence of the result (the assembly's line above) and the assembly's call that composes the event `plan` over the described tasks.
 |`plan-marshall-documentation` (`doc/roadmap.adoc`)
 |none
 |===
@@ -2084,10 +2126,10 @@ Items only the operator can close, on their own host or in their own accounts.
 |the operator (a host with the harness)
 |none
 
-|The run on a real `whisper.cpp`
-|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
-|The local model is proven against a scripted stand-in program, never a real `whisper.cpp`; the run on a real program with its model is owed on an operator host.
-|the operator (a host with the real `whisper.cpp`)
+|The run on a real `whisper-cli`
+|PLAN-CL-74 deliverable 4(c); PLAN-CL-102 deliverable 2 (the rest of former `PM-WATCH-DISP-91`)
+|The run of the runtime with a real `whisper-cli` and its models: the check on the shipped sample, `english_only` recorded for an English-only model, and a German recording transcribed in German by a multilingual one. The tests here prove the call and the check against a scripted stand-in.
+|the operator (a host with the real `whisper-cli`)
 |none
 |===
 
@@ -2129,16 +2171,10 @@ Items whose recipient repository has no package for them. The operator names the
 |this repository (`PLAN-CL-73` deliverable 1)
 |`project-onboarding-unit`
 
-|The cache kinds of the filesystem residue
-|PLAN-CL-31 deliverable 8 (leftover of PLAN-CL-29 and PLAN-CL-30)
-|The periodic sweep's filesystem residue removes the daemon store directories, the job-private directories and the disposable temporary files of `.marshall/local/temp/`; the cache kinds the specification names (`01-startup-recovery-drain.adoc` § Periodic Sweep, `13-leases-integrity-testing.adoc` § Evidence-Based Removal Sweeps: "temporary files and caches") are not built and no staged plan owns them. `FilesystemResidueSweep.java`, `SweepStep.FILESYSTEM_RESIDUE`, ADR `runtime-start/027`, the `runtime.start` developer guide and `doc/plans/cleanup.adoc` name this row.
-|this repository (`pm-runtime`, `runtime.start`), `unowned` until the operator or orchestrator names the plan that carries them
-|`cleanup`
-
 |The kit's git fetch of a pin and its destination class
 |PLAN-KIT-03 (Standing Constraints; `PM-WATCH-TOOL-30`; ADR `runtime-guard/001`)
 |The git fetch of an item's source at its pin by a bounded operation of kind `git`, its destination class on the closed outbound list, the lookup of a commit of a git source on `kit check`, and the recording fixture git host half of the `PM-WATCH-TOOL-30` Guard; the archive half (`ArchiveFetcher`, `ReleaseLookup`, `SourceCredential`, `KitFetchIT`) is in this repository's `pm-runtime` package `runtime.kit`.
-|`pm-mcp-core-providers` (the providers epic; no package of this index)
+|this repository (`pm-provider-git` and `pm-runtime` `runtime.kit`), `unowned` until a plan carries it: the providers epic `pm-mcp-core-providers`, which this row named, has ended without it
 |none
 
 |The merge path's states, routes, adapters and daemon wiring
@@ -2153,15 +2189,15 @@ Items whose recipient repository has no package for them. The operator names the
 |this repository (`pm-runtime`), `unowned` until a plan carries it
 
 |The live-read verification of a store inside a transition
-|PLAN-CL-17 landing L1-1; operator decision 2026-12-18 (PLAN-CL-87 Deliverable 6)
-|The verification of every store the engine reads inside a transition against its sidecar under the scope lock, raising `store_tampered` on the scope's next read: it needs a read hook in each `pm-core` store class that opens a `ScopeTransaction` and a read method on `ScopeTransaction`, which has none; building it is a plan of its own. Today `ScopeIntegrity.verifyAll` runs at startup recovery (`JournalRollForwardStep`), the transactional read of `LessonStore` verifies its own store under the scope lock and the lock-free reads of `PendingEntryStore` do not verify the sidecar (callers invoke its separate `verify` operation under the workspace lock); `IntegrityBreachRaise.raise` reads the store, so an unparseable `status.json` cannot take the breach and raising without reading is not built; the specification sentence is corrected to state what is built.
-|this repository (`pm-core` `core.store`), recipient `pm-mcp-core` (no plan yet; a future `pm-mcp-core` plan carries the read hooks on `ScopeTransaction` and the stores)
+|PLAN-CL-17 landing L1-1; operator decision 2026-12-23 (PLAN-CL-102 deliverable 6(e)), which replaces the one of 2026-12-18
+|A later improvement by the operator's decision, not work a plan owes: the verification of every store the engine reads inside a transition against its sidecar under the scope lock. It needs a read hook in each `pm-core` store class that opens a `ScopeTransaction` and a read method on `ScopeTransaction`. Checked today: every store of a scope at its recovery at startup (`ScopeIntegrity.verifyAll` through `JournalRollForwardStep`), the lesson store at each transactional read of `LessonStore`, and a pending entry's stores where a caller asks (`PendingEntryStore.verify`). `IntegrityBreachRaise.raise` reads the store, so an unparseable `status.json` cannot take the breach.
+|this repository (`pm-core` `core.store`), only by a new decision of the operator
 |none
 
-|The composition of the event `plan` over the task list
-|PLAN-CL-87 landing (m5); PLAN-CL-44 deliverable 3
-|`PlanInstanceComposer` takes a `CompositionRequest` without the task list, so the description submission of `plan.describe-tasks` composes no instance version of the event `plan`. Neither PLAN-CL-87 nor PLAN-CL-44 builds the change of the composer and its request; no staged plan names it.
-|this repository (`pm-workflow` `workflow.plan`), `unowned` until a plan carries it
+|The call that composes the event `plan` over the described tasks
+|PLAN-CL-87 landing (m5); PLAN-CL-44 deliverable 3; PLAN-CL-83 deliverable 7
+|The composer is built: `PlanFacts.tasks` carries the task ids and `PlanInstanceComposer.compose` takes a request of `CompositionEvent.PLAN` (`PlanInstanceComposerTest.planEventHoldsTheDescribedTasks`). The description submission of `plan.describe-tasks` composes nothing itself; owed is the caller's step that composes the event with the ids of the tasks `TaskDescriptionSubmission.Described` returns and persists the version.
+|`plan-marshall-mcp` (`pm-mcp-server`), the assembly
 |`phase-sub-workflows`
 
 |The archive reader of the kit's intake and the bounds of a tool

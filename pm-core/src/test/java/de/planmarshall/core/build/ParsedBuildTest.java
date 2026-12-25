@@ -88,6 +88,23 @@ class ParsedBuildTest {
     }
 
     @Test
+    @DisplayName("says that every failure was filed in its shorter shapes, and does not in a builder that is silent")
+    void everyFailureFiledDefaults() {
+        var unknown = ExaminedPopulation.unknown();
+        var silent = ParsedBuild.builder().diagnostics(List.of()).status(BuildStatus.FAILURE).skippedTests(List.of())
+                .examinedPopulation(unknown).build();
+
+        assertAll("the member of each shape",
+                () -> assertTrue(new ParsedBuild(List.of(), BuildStatus.FAILURE, false, null, false)
+                        .everyFailureFiled(), "the five-member shape sets the member"),
+                () -> assertTrue(new ParsedBuild(List.of(), BuildStatus.FAILURE, false, null, false, List.of())
+                        .everyFailureFiled(), "the six-member shape sets the member"),
+                () -> assertTrue(new ParsedBuild(List.of(), BuildStatus.FAILURE, false, null, false, List.of(), unknown)
+                        .everyFailureFiled(), "the seven-member shape sets the member"),
+                () -> assertFalse(silent.everyFailureFiled(), "a silent builder leaves the member false"));
+    }
+
+    @Test
     @DisplayName("refuses a null examinedPopulation in the canonical constructor and builder")
     void refusesNullExaminedPopulation() {
         var emptyDiagnostics = List.<Diagnostic>of();

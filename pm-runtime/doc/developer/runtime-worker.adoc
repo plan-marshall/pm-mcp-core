@@ -307,8 +307,10 @@ is the qualification's answer and not the form of the role's artifact.
 * *The offer.* `generationOf(queueTaskId)` answers the live generation a served turn belongs to and
   `isChatGeneration(generationId)` whether a generation is a chat's; the task protocol of `pm-workflow` reads both
   through `core.spi.ChatOfferBinding`, offers the turn to that generation alone and a chat generation no other task.
-  A turn bound to no generation is offered to no worker. `generationOf` takes no lock of the binding, so a worker's
-  wait never stands behind a chat worker's start.
+  A turn bound to no generation is offered to no worker. Both answer without a monitor, because the
+  offer asks inside the queue transaction and a start waits for the queue lock under the supervisor's monitor: no wait
+  stands behind a start of the same project. A chat's generation is one from before its spawn on
+  (link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]).
 
 * *A refused turn.* A turn whose `disabledReason` is set is refused before anything else (`Serving.Refused(reason)`):
   the binding renders no core and starts no worker, warm or fresh, so a chat whose role moved to a harness it may not
@@ -392,12 +394,14 @@ so it is never counted; the supervisor consults the guard for a role that has a 
   `MAX_HARNESS_ERROR` tail and redacts a minted job token, a minted worker secret, the user information of a URI and an
   e-mail address. The report goes to the audit log as `workerStartFailed`, to the assembly's clients on the declined
   `StartOutcome`, and nowhere to a model. `WorkerSupervisor` records a verifier or composition refusal through the
-  runner's refused-job path and releases the model slot BEFORE it counts, so a count that throws — the audit sink, or
-  the protocol's close at the hold — loses neither; a refusal of the runner itself is already the runner's record. A
+  runner's refused-job path and releases the model slot BEFORE it counts, so a count that throws, as the audit sink
+  can, loses neither; a refusal of the runner itself is already the runner's record. A
   batch of starts stops at the first request after which the guard holds, so one failure is counted once.
 * *Hold* — at `StartFailureGuard.HOLD_THRESHOLD` (three) consecutive failures the guard holds. It logs
-  `WORKER_START_GUARD_HELD` and closes the role's queued and new tasks through `WorkerProtocol.closeUnavailable` as
-  `lost` with the reason `role_unavailable`, with their conservative fallback (PM-WORK-6).
+  `WORKER_START_GUARD_HELD`. The supervisor calls `closeHeld` once its start holds no lock, and the guard closes the
+  role's queued and new tasks through `WorkerProtocol.closeUnavailable`, once per hold, as `lost` with the reason
+  `role_unavailable`, with their conservative fallback (PM-WORK-6;
+  link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]).
 * *Probe* — after `PROBE_BACKOFF` (1,800 seconds) the next start of the role on that harness is admitted as one probe
   instead of a hold. A probe that failed restarts the backoff; a probe that never produced a started worker — the caller
   declined it, the gate's decline included, or the start threw before the worker started — restarts it too

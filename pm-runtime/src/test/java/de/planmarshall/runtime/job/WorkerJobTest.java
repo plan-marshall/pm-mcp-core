@@ -11,15 +11,27 @@ package de.planmarshall.runtime.job;
 
 import static de.planmarshall.runtime.test.ProcessLiveness.alive;
 import static de.planmarshall.runtime.test.ProcessLiveness.awaitDead;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -44,6 +56,7 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
+import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
@@ -58,6 +71,7 @@ import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.ResolvedSkill;
 import de.planmarshall.runtime.launch.WorkerLaunch;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.security.JobTokens;
 import de.planmarshall.runtime.security.Secrets;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
@@ -74,6 +88,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  */
 @EnabledOnOs(OS.LINUX)
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Worker jobs of SubprocessJobRunner")
 class WorkerJobTest {
 
@@ -117,7 +132,11 @@ class WorkerJobTest {
         Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwx------"));
         home = FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT);
         tokens = new JobTokenStore();
-        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+        runner = runner(null);
+    }
+
+    private SubprocessJobRunner runner(@Nullable WithheldFilesPort withheldFiles) {
+        return SubprocessJobRunner.builder().withheldFiles(withheldFiles).base(fixture.base).lockManager(fixture.locks)
                 .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
                 .termination(new TerminationProtocol(ProcessGroupSignals.system())).environment(new WorkerEnvironment())
                 .probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser((kind, output, cut) -> new JobEvidence.ParseResult(
@@ -271,6 +290,64 @@ class WorkerJobTest {
                         "the bundle-managed file is a read path"),
                 () -> assertTrue(log.contains("--read " + grant + " "),
                         "the cross-project grant is a read path"));
+    }
+
+    @Test
+    @DisplayName("the ignored secret files of the project and of a granted project are withheld and logged by name")
+    void ignoredSecretFilesAreWithheld() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
+        var grant = Files.createDirectories(fixture.root.resolve("grant-" + Generators.letterStrings(3, 8).next()));
+        var secret = fixture.root.resolve(".env");
+        WithheldFilesPort port = createMock(WithheldFilesPort.class);
+        expect(port.withheldFiles(List.of(Path.of(fixture.enrolment().projectRoot()), grant)))
+                .andReturn(List.of(secret)).once();
+        replay(port);
+        runner = runner(port);
+
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class,
+                runner.startWorker(start("ok", List.of(), List.of(grant))), "the worker should be started").jobId();
+        runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+
+        var log = Files.readString(JobRecordStore.ofProject(fixture.base, fixture.project).logPath(jobId));
+        verify(port);
+        assertAll(
+                () -> LogAsserts.assertSingleLogMessagePresent(TestLogLevel.INFO,
+                        RuntimeLogMessages.INFO.WORKER_FILES_WITHHELD.format(jobId, List.of(secret))),
+                () -> assertFalse(log.contains(JobConfinement.WITHHOLD),
+                        "the launcher gets no option it does not parse"));
+    }
+
+    @Test
+    @DisplayName("a listing that fails fails the start: no worker is spawned and its token is revoked")
+    void failedListingFailsTheStart() throws Exception {
+        var reason = Generators.letterStrings(8, 32).next();
+        WithheldFilesPort port = createMock(WithheldFilesPort.class);
+        expect(port.withheldFiles(anyObject())).andThrow(new IOException(reason)).once();
+        replay(port);
+        runner = runner(port);
+        var request = start("ok");
+
+        var failure = assertThrows(UncheckedIOException.class, () -> runner.startWorker(request),
+                "the failed listing fails the start");
+
+        var settled = runner.awaitSettled(new JobId(generation), SETTLE_TIMEOUT).orElseThrow();
+        assertAll(
+                () -> assertEquals(reason, failure.getCause().getMessage(), "the listing's own failure is the cause"),
+                () -> assertEquals(Status.ENDED, settled.status(), "the job that never ran is settled"),
+                () -> assertNotEquals(Fate.SUCCEEDED, settled.fate(), "a worker that never ran did not succeed"),
+                () -> assertNull(settled.pid(), "no process was started for the worker"),
+                () -> assertTrue(tokens.revoked(generation), "the token of the failed start is revoked"));
+    }
+
+    @Test
+    @DisplayName("a runner without the listing starts the worker and reports that nothing is withheld")
+    void missingListingIsReported() {
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, runner.startWorker(start("ok")),
+                "the worker should be started").jobId();
+        runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+
+        LogAsserts.assertSingleLogMessagePresent(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.WITHHELD_FILES_NOT_LISTED.format(jobId));
     }
 
     /** @return a generated version of the form major.minor.patch */

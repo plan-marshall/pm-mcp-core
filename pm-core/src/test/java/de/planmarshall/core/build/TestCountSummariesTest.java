@@ -27,8 +27,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The shared test-count summary contract: a file-less summary line of Maven, Gradle, npm or pytest is recognised across
- * the baseline verdict and the parser registry, while a located diagnostic or arbitrary error prose is never mistaken
+ * The shared test-count summary contract: a file-less summary line of Maven, Gradle, npm or pytest is recognised by
+ * the baseline proof, while a located diagnostic or arbitrary error prose is never mistaken
  * for a summary. The literals are the build tools' contract output formats.
  */
 @EnableGeneratorController

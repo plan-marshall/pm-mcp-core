@@ -12,6 +12,7 @@ package de.planmarshall.core.queue;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -903,6 +904,24 @@ class SecretRedactorTest {
                         "the tool target's bearer value is masked"),
                 () -> assertEquals("src/secret/config.properties", SecretRedactor.redact(changed).path(),
                         "a path is not redacted"));
+    }
+
+    @Test
+    @DisplayName("a plain call id is kept and one that masking changes is left out")
+    void entryCallId() {
+        var plain = "call_" + Generators.letterStrings(4, 16).next();
+        var entry = ActivityEntry.builder().seq(1).attempt(1).source(ActivityEntry.Source.HARNESS)
+                .kind(ActivityEntry.Kind.TOOL_RESULT).result(new ActivityEntry.Result(0, false)).callId(plain)
+                .at(Instant.parse("2026-01-02T03:04:05Z")).build();
+        var labelled = entry.withCallId("password=" + Generators.letterStrings(12, 20).next());
+        var invisible = entry.withCallId("\u001b[0m");
+
+        assertAll(
+                () -> assertEquals(plain, SecretRedactor.redact(entry).callId(), "a plain call id is unchanged"),
+                () -> assertNull(SecretRedactor.redact(labelled).callId(), "an id that holds a secret is left out"),
+                () -> assertNull(SecretRedactor.redact(invisible).callId(), "an id masking empties is left out"),
+                () -> assertEquals(labelled.result(), SecretRedactor.redact(labelled).result(),
+                        "the entry itself is kept"));
     }
 
     @Test

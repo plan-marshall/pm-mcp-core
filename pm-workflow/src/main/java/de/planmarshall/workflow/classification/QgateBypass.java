@@ -9,8 +9,10 @@
  */
 package de.planmarshall.workflow.classification;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -28,9 +30,12 @@ import de.planmarshall.core.store.OutlineRecord;
  * &amp; Surgical Bypass).
  * <p>
  * The Q-Gate of the outline is bypassed if and only if all three conditions hold on the accepted outline: it has
- * exactly one deliverable, the distinct paths of that deliverable's affected files number at most
+ * exactly one deliverable, the distinct paths of that deliverable's affected files number at least one and at most
  * {@value #MAX_AFFECTED_FILES}, and the plan's derived {@code change_type} ({@link ChangeTypeDerivation}) is
- * {@code bug_fix}, {@code tech_debt} or {@code verification}. A bypass is recorded as the
+ * {@code bug_fix}, {@code tech_debt} or {@code verification}. An affected file written as a glob or as a directory
+ * names an unknown number of files: it counts as {@value #UNEXPANDED_FORM_FILES}, more than the limit, unless the
+ * caller hands in its expansion, whose paths are then counted. A deliverable that names no affected file is no
+ * surgical change and does not bypass. A bypass is recorded as the
  * {@value #AUDIT_EVENT} record of {@code audit.jsonl}, through the {@link AuditSink} port the caller holds. The
  * predicate reads no store: the outline and the derived type arrive as values.
  *
@@ -44,6 +49,11 @@ public class QgateBypass {
 
     /** The largest number of affected files a bypassed outline names. */
     public static final int MAX_AFFECTED_FILES = 3;
+
+    /** What a glob or a directory form counts as while its expansion is not handed in: more than the limit. */
+    public static final int UNEXPANDED_FORM_FILES = MAX_AFFECTED_FILES + 1;
+
+    private static final String GLOB_CHARACTERS = "*?[{";
 
     /** The detail of the audit record that holds the number of deliverables. */
     public static final String DETAIL_DELIVERABLE_COUNT = "deliverable_count";
@@ -62,7 +72,9 @@ public class QgateBypass {
      *
      * @param bypassed         whether the Q-Gate of the outline is bypassed
      * @param deliverableCount the number of deliverables of the accepted outline
-     * @param affectedFiles    the number of distinct paths the outline's deliverables name as affected files
+     * @param affectedFiles    the number of distinct paths the outline's deliverables name as affected files, a glob
+     *                         or directory form counted by its handed-in expansion or as
+     *                         {@value QgateBypass#UNEXPANDED_FORM_FILES}
      * @param changeType       the plan's derived change type
      * @since 0.1
      */
@@ -104,16 +116,50 @@ public class QgateBypass {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Decision decide(OutlineRecord outline, ChangeType planChangeType) {
+        return decide(outline, planChangeType, Map.of());
+    }
+
+    /**
+     * Decides the predicate with the expansions of the glob and directory forms the caller could expand, and records
+     * nothing.
+     *
+     * @param outline        the accepted outline record
+     * @param planChangeType the plan's derived change type
+     * @param expansions     per glob or directory form of the outline's affected files the paths it expands to; a
+     *                       form without an entry counts as {@value #UNEXPANDED_FORM_FILES}
+     * @return the decision
+     * @throws NullPointerException if an argument, an expansion or a path is {@code null}
+     */
+    public static Decision decide(OutlineRecord outline, ChangeType planChangeType,
+            Map<String, ? extends Collection<String>> expansions) {
         Objects.requireNonNull(outline, "outline");
         Objects.requireNonNull(planChangeType, "planChangeType");
+        Objects.requireNonNull(expansions, "expansions");
         var paths = new LinkedHashSet<String>();
+        var unexpanded = new LinkedHashSet<String>();
         for (var deliverable : outline.deliverables()) {
-            deliverable.affectedFiles().forEach(file -> paths.add(file.path()));
+            for (var file : deliverable.affectedFiles()) {
+                var path = file.path();
+                Collection<String> expansion = expansions.get(path);
+                if (!isForm(path)) {
+                    paths.add(path);
+                } else if (expansion == null) {
+                    unexpanded.add(path);
+                } else {
+                    expansion.forEach(expanded -> paths.add(Objects.requireNonNull(expanded, "path")));
+                }
+            }
         }
+        var affected = paths.size() + unexpanded.size() * UNEXPANDED_FORM_FILES;
         var deliverables = outline.deliverables().size();
-        var bypassed = deliverables == 1 && paths.size() <= MAX_AFFECTED_FILES
+        var bypassed = deliverables == 1 && affected >= 1 && affected <= MAX_AFFECTED_FILES
                 && BYPASSING_TYPES.contains(planChangeType);
-        return new Decision(bypassed, deliverables, paths.size(), planChangeType);
+        return new Decision(bypassed, deliverables, affected, planChangeType);
+    }
+
+    /** A glob metacharacter or a trailing slash: the path names a set of files, not one file. */
+    private static boolean isForm(String path) {
+        return path.endsWith("/") || path.chars().anyMatch(character -> GLOB_CHARACTERS.indexOf(character) >= 0);
     }
 
     /**
@@ -126,8 +172,23 @@ public class QgateBypass {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Decision decide(OutlineRecord outline, ChangeType planChangeType, AuditSink audit) {
+        return decide(outline, planChangeType, Map.of(), audit);
+    }
+
+    /**
+     * Decides the predicate with the handed-in expansions and records a bypass through the {@link AuditSink} port.
+     *
+     * @param outline        the accepted outline record
+     * @param planChangeType the plan's derived change type
+     * @param expansions     per glob or directory form the paths it expands to
+     * @param audit          the sink the {@value #AUDIT_EVENT} record is appended to
+     * @return the decision; a bypass has been recorded, a gate that runs records nothing
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Decision decide(OutlineRecord outline, ChangeType planChangeType,
+            Map<String, ? extends Collection<String>> expansions, AuditSink audit) {
         Objects.requireNonNull(audit, "audit");
-        var decision = decide(outline, planChangeType);
+        var decision = decide(outline, planChangeType, expansions);
         decision.auditEvent().ifPresent(audit::append);
         return decision;
     }

@@ -520,6 +520,10 @@ Keep chain-tail order (commit, then module build); `worktree_sha` includes `HEAD
 after the commit, and freshness is never relaxed to save a build.
 Fixture:: 722 s timeout, exit -1, sha `0b31f446…`; PR #1387: `stale build_scope_narrow` then `fresh` `not_necessary`
 on the same tree.
+Remaining:: The freshness derivation and its two tests are `core.build`'s and stay open here. The exit barrier
+(`ExitBarrier`, PLAN-CL-83) takes the verdict through a port and never relaxes it: a working-tree hash that moved
+after the sweep is `stale` also when the new tree has fresh evidence (`ExitBarrierTest.movedWorktreeShaIsStale`), and the
+order commit, then build is the route's, owed to `plan-marshall-mcp`.
 Source:: plan-marshall defects code-intelligence-substrate PLAN-CIS-052 fold-F001(1), epic Open Decision; truthful-signals
 (quality-aspect) PLAN-213 D4.
 
@@ -536,6 +540,9 @@ Guard:: Scenario per reason: an `undecidable` verdict with `unrecognized_build_n
 condition's own bounded retry re-evaluates the guard and its budget ends in the phase's fallback. Matched control: a
 `stale` verdict with `tree_modified_since_build` routes to `execute.verify-sweep` once, and the barrier passes after
 the build.
+Remaining:: `ExitBarrierTest.unreadableFreshnessGate` covers the route per reason (`guard_indeterminate`, never
+`stale`) and `cleanTreeWithStaleEvidence` the matched control. Open and owed to `plan-marshall-mcp`: that the route
+enqueues no verification build, the condition's bounded retry and its fallback, and the pass after the build.
 Source:: design review.
 
 [#PM-WATCH-PHASE-133]
@@ -1716,6 +1723,12 @@ Guard:: Scenario over three deliverable commits whose second breaks a cross-modu
 unchanged, and every probe has a build row bound to its commit; matched controls: a probe that times out yields
 `indeterminate`, a red not reproduced at `HEAD` yields `not_reproduced`, and a plan with one commit or a relocation
 override skips with its reason.
+Remaining:: `LocaliseSweepTest` covers the decision over doubles of the worktree port and the build port: the culprit
+at each position within the bound (three commits in at most three builds), a probe without a verdict as
+`indeterminate` with the commit named, `not_reproduced`, the skip for one commit, and that no operation of the plan's
+own worktree is called; `VerifySweepVerdictTest` covers that a relocation override is never `red_interaction`. Open
+and owed to `plan-marshall-mcp`: the scenario over a real repository (the plan's `HEAD` and status unchanged), the
+build row of each probe bound to its commit, and the probe build itself.
 Source:: Article analysis `agentic-graph-engineering` of plan-marshall-documentation (17 of 105 archived plans of plan-marshall with Maven logs had three or more failed builds in a
 row; plan-marshall has no localisation).
 

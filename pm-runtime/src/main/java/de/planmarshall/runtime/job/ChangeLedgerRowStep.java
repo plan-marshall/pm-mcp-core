@@ -17,7 +17,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -42,6 +44,7 @@ import de.planmarshall.core.build.PopulationCheck;
 import de.planmarshall.core.build.SideStateFilter;
 import de.planmarshall.core.build.TestCountSummaries;
 import de.planmarshall.core.build.TestCounts;
+import de.planmarshall.core.build.TestScopeDivergence;
 import de.planmarshall.core.build.UncoveredChanges;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.RoutePrecedence;
@@ -70,15 +73,19 @@ import de.planmarshall.core.store.StoreRefusal;
  * The step is registered through the replacement seam of
  * {@link JobSettlement#of(JobRecordStore, LockManager, java.util.Map)} by the assembly, which also supplies the
  * {@link GateInputs} adapter over the job's parsed build, footprint, coverage, side state and proof sources. The step
- * applies the examined-population check of {@link FootprintLabels}, the side-state filter, the uncovered-changes join
+ * asks {@link TestScopeDivergence} whether the test selection of a gate that claims tests left tests of a modified
+ * module out, applies the examined-population check of {@link FootprintLabels}, the side-state filter, the uncovered-changes join
  * and the baseline verdict engine, persists the {@code gate_facts} in the job record, and stamps exactly one row: a
  * passing whole-tree gate with complete coverage gets its fresh {@code build} row once (never twice), an all-baseline
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
- * assurance verdict, and a red that is not provably baseline-only, or that holds more failing tests than the baseline
+ * assurance verdict, a run whose selection left such tests out gets no fresh row and, where it failed, a failed
+ * {@code build} row instead of a {@code baseline_red} one, and a red that is not provably baseline-only, or that holds more failing tests than the baseline
  * proves, counted by test and not by line, records its plan-caused remainder and a failed {@code build} row for the
- * same {@code worktree_sha} and gate without a baseline row. A red whose baseline diagnostics are generic result lines
- * of the build tool alone ({@code BUILD FAILED}, {@code Failed to execute goal}) is not explained either, because the
- * plan and the base can fail in one task over different findings. A red whose verdict holds coverage debt and no error-severity
+ * same {@code worktree_sha} and gate without a baseline row. A red whose baseline diagnostics say that the build failed
+ * and not what failed ({@code BUILD FAILED}, {@code Failed to execute goal}) is not explained either, because the
+ * plan and the base can fail in one task over different findings; and neither is one whose parse did not file a
+ * diagnostic for every failure the log states ({@link ParsedBuild#everyFailureFiled()}), because the failure that is
+ * missing can be the plan's. A red whose verdict holds coverage debt and no error-severity
  * baseline diagnostic is baseline-only only when {@link GateInput#coverageOnlyFailure()} says that coverage is the
  * gate's only failure; without that fact it records a failed {@code build} row and the report says so. A warning that
  * is also on the base does not change either result, because a warning is no failure of the gate: the row of such a
@@ -101,6 +108,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static final String BUILD_ROW = "; build row ";
     private static final String FOR = " for ";
     private static final String WITHOUT_BASELINE_RED_ROW = " recorded without a baseline_red row; ";
+    /** The gates that claim tests, by their notation; the last two are no canonical verb of a build system. */
+    private static final Set<String> TEST_GATES = Set.of(CanonicalBuildVerb.TEST.wire(),
+            CanonicalBuildVerb.MODULE_TESTS.wire(), CanonicalBuildVerb.VERIFY.wire(), "coverage", "integration-tests");
     private static final BuildSystemRecords BUILD_SYSTEMS = BuildSystemRecords.compiled();
 
     private final JobRecordStore records;
@@ -204,6 +214,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      *                                 leaves it {@code false}, which fails closed: no {@code baseline_red} row then
      *                                 rests on coverage debt alone
      * @param derived                  the build-row members of the run
+     * @param selection                the test selection of the invocation: its module scope, its test filters and
+     *                                 whether a property switched the test execution or the test compilation off. The
+     *                                 module scope is named as {@link BuildRowMembers.Derived#modules()} names the
+     *                                 modules of the row, because the two are compared
      * @since 0.1
      */
     @Builder
@@ -227,7 +241,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     @Nullable Instant coverageReportModifiedAt,
     List<CoverageFailure> coverageFailures,
     boolean coverageOnlyFailure,
-    BuildRowMembers.Derived derived) {
+    BuildRowMembers.Derived derived,
+    TestScopeDivergence.Selection selection) {
 
         /**
          * Validates the required members and freezes the lists.
@@ -251,6 +266,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             Objects.requireNonNull(routePrecedence, "routePrecedence");
             coverageFailures = List.copyOf(Objects.requireNonNull(coverageFailures, "coverageFailures"));
             Objects.requireNonNull(derived, "derived");
+            Objects.requireNonNull(selection, "selection");
             if (baseDiagnostics != null) {
                 baseDiagnostics = List.copyOf(baseDiagnostics);
             }
@@ -487,7 +503,37 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return new LedgerSnapshot(List.copyOf(rows), List.copyOf(refusals));
     }
 
+    /**
+     * Why the test selection of the invocation withholds the row the run would get, or empty where it does not. Only a
+     * gate that claims tests is asked ({@link #TEST_GATES}), and {@link TestScopeDivergence#detectExclusion} decides for
+     * the modules of the footprint.
+     * <p>
+     * A run scoped to one module is no divergence where its row names that module and no other: the row states the
+     * scope, and the freshness gate reads it there. The scope is then left out of the question, while a filter and a
+     * skip property are still asked for, because no member of the row states them. A scope the row does not state is a
+     * divergence in every case, because the row would claim modules the run did not cover.
+     */
+    private static Optional<String> leftOutTests(GateInput input) {
+        if (!TEST_GATES.contains(input.gateKind())) {
+            return Optional.empty();
+        }
+        var selection = input.selection();
+        var moduleScope = selection.moduleScope();
+        boolean scopeStated = moduleScope == null || input.derived().modules().equals(List.of(moduleScope));
+        var modifiedModules = input.footprintModules().stream().map(FootprintLabels.ModuleInput::modulePath)
+                .collect(Collectors.toUnmodifiableSet());
+        var asked = scopeStated ? new TestScopeDivergence.Selection(null, selection.testFilters(),
+                selection.skipTests(), selection.skipTestCompilation()) : selection;
+        var exclusion = Optional.ofNullable(TestScopeDivergence.detectExclusion(modifiedModules, asked).reason());
+        return scopeStated ? exclusion : exclusion.or(() -> Optional.of("the run was scoped to " + moduleScope
+                + " and the modules of its row do not state that scope"));
+    }
+
     private Outcome stampPassing(GateInput input) {
+        var leftOut = leftOutTests(input);
+        if (leftOut.isPresent()) {
+            return new Outcome.Done("gate_facts persisted; gate not fresh: " + leftOut.get());
+        }
         var problem = populationProblem(input, true);
         if (problem != null) {
             return new Outcome.Done("gate_facts persisted; gate not fresh: " + problem);
@@ -520,7 +566,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
 
     @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the baseline-red write keeps the durable proof or reports failure
     private Outcome stampRed(JobRecord job, GateInput input) {
-        var problem = populationProblem(input, false);
+        var problem = leftOutTests(input).orElse(populationProblem(input, false));
         if (problem != null) {
             return stampFailedGateRow(input, "gate_facts persisted; failed build row ",
                     "; baseline attribution withheld from the ledger: " + problem);
@@ -602,11 +648,16 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     /**
      * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, more failing
      * tests than the baseline proves, coverage debt without the supplied fact that coverage is the gate's only failure
-     * (also where a warning of the base stands beside the debt), a baseline whose error-severity diagnostics are
-     * generic result lines of the build tool, or neither debt nor an error-severity baseline diagnostic that explains
+     * (also where a warning of the base stands beside the debt), a baseline whose error-severity diagnostics say that
+     * the build failed and not what failed, or neither debt nor an error-severity baseline diagnostic that explains
      * it. An error-severity test-count summary on the baseline explains no red and withholds the row of the debt
-     * beside it, so that red is reported as the last of these cases; a generic result line withholds it too, and that
-     * red is reported as the case before it.
+     * beside it, so that red is reported as the last of these cases; a line that names nothing withholds it too, and
+     * that red is reported as the case before it.
+     * <p>
+     * A failure of the base explains the red only where the parse filed every failure of the run
+     * ({@link ParsedBuild#everyFailureFiled()}); otherwise the row is a failed {@code build} row as well. A red that
+     * rests on the coverage debt does not read that member: it holds no error-severity diagnostic, and its proof is the
+     * supplied fact that coverage is the only failure.
      *
      * @return the outcome of the failed row, or empty where the baseline explains the red
      */
@@ -628,6 +679,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + " are not covered by baseline diagnostics; failed build row ",
                     WITHOUT_BASELINE_RED_ROW + factsText));
         }
+        if (BaselineRedRow.explainsRed(verdict, false) && !input.parsedBuild().everyFailureFiled()) {
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; the parser did not file a diagnostic "
+                    + "for every failure the log states, so a failure of the baseline explains no red; failed build "
+                    + "row ", WITHOUT_BASELINE_RED_ROW + factsText));
+        }
         if (BaselineRedRow.explainsRed(verdict, input.coverageOnlyFailure())) {
             return Optional.empty();
         }
@@ -636,10 +692,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + "only failure, so the baseline debt alone explains no red; failed build row ",
                     WITHOUT_BASELINE_RED_ROW + baselineDebtReport(verdict) + "; " + factsText));
         }
-        if (BaselineRedRow.holdsGenericResultLine(verdict)) {
+        if (BaselineRedRow.holdsUnnamedFailure(verdict)) {
             return Optional.of(stampFailedGateRow(input, "gate_facts persisted; the error-severity baseline "
-                    + "diagnostics are generic result lines of the build tool, which say that the build failed and "
-                    + "not what failed, so they explain no red; failed build row ",
+                    + "diagnostics say that the build failed and not what failed, so they explain no red; failed "
+                    + "build row ",
                     WITHOUT_BASELINE_RED_ROW + factsText));
         }
         return Optional.of(stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic "

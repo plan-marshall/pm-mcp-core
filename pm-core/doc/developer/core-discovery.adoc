@@ -149,8 +149,8 @@ bundle paths as its real path does.
 (`fact-module-discovery.schema.json`). Its `modules` are the Axis A projection `DiscoveredModuleFacts`: the module id,
 its path, its packaging, its declared dependencies, its build systems, whether it has a test directory, the
 module-relative paths that exist in it, its coordinate per build system, the module id its declared `<parent>`
-coordinate names, its outbound `component_refs` and the SHA-256 over its descriptor paths and content hashes (not the
-hash of any one descriptor file). A diagnostic names the descriptor path and the parse or refusal message, bounded to
+coordinate names, its outbound `component_refs`, the SHA-256 over its descriptor paths and content hashes (not the
+hash of any one descriptor file), and its kit facts (<<_the_kit_facts_of_a_module>>). A diagnostic names the descriptor path and the parse or refusal message, bounded to
 the 2000 characters the schema admits.
 
 `ModuleDiscoveryFact` maps the snapshot into the fact's value, provides the value schema of the kind
@@ -179,6 +179,27 @@ directory, the file sets and the plugin lists are read but not certified unchang
 The call of this write path from the setup unit `setup.discover-modules` is owed outside: it belongs to
 `plan-marshall-mcp` and is not built in this repository.
 
+=== The Kit Facts of a Module
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`ModuleDiscovery.discover` runs the detection rules of the kit vocabulary over every crawled module before it returns
+the snapshot (`TechnologyDetector`, link:core-kit.adoc#_technology_detection_and_its_evidence[Core Kit Developer Guide
+§ Technology Detection and Its Evidence]). The form with three arguments detects with the compiled seed
+(`KitVocabulary.seed()`); the form with a `KitVocabulary` detects the operator's technologies as well. Each
+`DiscoveredModuleFacts` then carries `ecosystems` and `technologies`, the detected technologies keyed by their label
+with the `TechnologyEvidence` of each. A module built with the builder and without them carries none.
+
+`ModuleDiscoveryFact` writes them into the module record as `ecosystems` (an array of labels) and `technologies` (an
+array of `technology`, `predicate` and `matched`), both sorted, and `ModuleDiscoveryFact.moduleKits(value)` reads a
+stored value back as one `ModuleKit` per module record. The members are optional in the schema: a record written
+before they existed reads as a module with neither. `DriftReport` does not read them.
+
+Pitfall: the store skips a write whose descriptor tree hash is unchanged, so a stored record gains the members only
+when a descriptor changes; neither a change of the operator's vocabulary nor a file that is no descriptor, such as a
+`Dockerfile`, refreshes it. Decide on the kit facts of a current crawl (`ModuleKit.of`), not on the stored ones, and
+pass the same vocabulary to every crawl whose snapshot is stored, that of a discovery job included
+(link:../adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013]).
+
 == The Discovery Jobs
 
 What a build tool computes is never parsed from its build files: the jobs of Maven and Gradle state it
@@ -194,19 +215,29 @@ carry this package's share of that contract, and the start of the job is owed ou
 * `DiscoveryJobKey` is the cache key of a job: the digest of the build system's own descriptor set, the digest of the
   resolved template, the digest of the captured build environment and the digest of the build tool's user settings file.
   `of(BuildSystem, Map, Argv, String, String)` computes the four digests from the crawl's confined file listing — the
-  descriptor set is selected by the build system's rule (Maven every `pom.xml`, `.mvn/maven.config`, `.mvn/jvm.config`;
-  Gradle `settings.gradle(.kts)`, every `build.gradle(.kts)`, `gradle.properties`, `gradle/libs.versions.toml` and every
-  version catalog a settings file names; npm `package.json`, `tsconfig.json` and its lock files; `pyproject`
+  descriptor set is selected by the build system's rule (Maven every `pom.xml` and every file directly in a `.mvn`
+  directory; Gradle every `*.gradle` and `*.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`, every version
+  catalog a settings file names, every file below a `buildSrc/` directory and every file below a build a settings file
+  names literally with `includeBuild`; npm `package.json`, `tsconfig.json` and its lock files; `pyproject`
   `pyproject.toml` and `uv.lock`, so an enrolled job of a build system without a compiled template still runs when its
   own descriptors change) — and `decision(recordedKey)` answers `REUSE` when the recorded entry carries the same key and
-  `RUN` otherwise. A file outside the set leaves the key unchanged, and a listed path that escapes the listing or is
-  absolute is no descriptor.
+  `RUN` otherwise. A settings file whose catalog import is an expression selects every `.toml` file of the listing, and one
+  whose `includeBuild` is an expression every file that ends with `.gradle`, `.kts`, `.kt`, `.java` or `.groovy`. That
+  is a run too many for a file the build does not read. A resource of a build included by an expression, such as
+  `build-logic/src/main/resources/rules.xml`, is in no key: its change alone reuses the recorded output. The caller's
+  listing has to hold these files. A file outside the set leaves the key unchanged, and a listed path that escapes the
+  listing or is absolute is no descriptor.
 * `MavenDiscoveryOutputParser` and `GradleDiscoveryOutputParser` parse the job's text into one
   `core.domain.DiscoveryJobOutput` per module, keyed by the identifier the build system uses (the Maven
   `groupId:artifactId`, never the bare artifact id, and the Gradle project path with `:` for the root project). Both
-  record a module's direct dependencies only, classify a direct
-  dependency whose coordinate names another module as a module dependency, and report a section they cannot read — a
-  truncated tree included — as a diagnostic of that module. The Gradle source sets come from the configurations' own
+  record a module's direct dependencies only, and classify a direct
+  dependency whose coordinate names another module as a module dependency. A module whose dependencies they did not read
+  completely (the tree or report is missing, has no readable root or is cut off by the end of the output, or a branch
+  line at any depth has no readable coordinate or stands after the empty line that ended its tree) is `reported: false` with the diagnostics that say why and no fact, so
+  `BuildSystemEdgeResolvers.deriveFromJobOutput` answers `NOT_RUN` and never `RAN` with missing edges. Between the banner
+  of a Maven tree and its root the parser skips every line that is not the root coordinate of that module, such as
+  `Downloading from central: …` or a warning. A line that costs no dependency (one inside a tree that is no branch, a
+  Gradle file dependency printed as `unspecified`) is a diagnostic of a module that stays reported. The Gradle source sets come from the configurations' own
   descriptions (`for source set 'main'`), and its applied plugins from a `plugins: [<id>]` property: Gradle 9 renders
   `plugins: Plugin collection` and names no id, so a compiled-template run states no plugin for either build system.
 * `DiscoveryJobFacts` merges one job result into the `module_discovery` fact as
@@ -216,9 +247,9 @@ carry this package's share of that contract, and the start of the job is owed ou
   keep separate entries and no entry carries the bare template name. A module of another build system is left untouched.
   The value carries `cache_key` and `outcome`
   and, for a job that ran, `reported` and the parsed facts; a module of the job's build system that the output does not
-  report carries `reported: false` and no dependency key, so a resolver reads its edges as unknown instead of as an
-  empty set, exactly as a job that could not run carries its outcome and the statement why. A module the output names
-  without a dependency section carries a diagnostic, which is the resolver's signal that the list is incomplete. A job
+  report, or whose dependencies the parser did not read completely, carries `reported: false`, the diagnostics where
+  there are any, and no dependency key, so a resolver reads its edges as unknown instead of as an
+  empty set, exactly as a job that could not run carries its outcome and the statement why. A job
   that never started has no allocated id and is recorded under `RESERVED_JOB_ID`. The merge is pure, matches a module by
   the build system's own identifier (its `groupId:artifactId` or project path, the crawl's module id last), keeps the
   other templates' entries and reads the value the store held before keyed by the module's path, so a second template

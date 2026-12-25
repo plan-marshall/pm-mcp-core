@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
@@ -65,7 +66,9 @@ public final class WorkerEnding {
     private final SupervisorEnvironment environment;
     private final BooleanSupplier workQueued;
     private final Runnable successor;
-    private final Map<String, Request> requests = new HashMap<>();
+
+    /** The requested ends. They change under this instance's monitor alone; {@link #endRequested} reads them without it. */
+    private final Map<String, Request> requests = new ConcurrentHashMap<>();
     private final Map<String, WorkerTimers.Cancellable> graces = new HashMap<>();
 
     /**
@@ -140,10 +143,13 @@ public final class WorkerEnding {
     }
 
     /**
+     * Takes no monitor: an offer asks inside its queue transaction, and a forced end reaches the job runner under this
+     * instance's monitor (ADR {@code runtime-worker/042}).
+     *
      * @param generationId the worker's generation
      * @return whether the generation's next wait is answered with {@code end}
      */
-    public synchronized boolean endRequested(String generationId) {
+    public boolean endRequested(String generationId) {
         Objects.requireNonNull(generationId, GENERATION_ID_ARGUMENT);
         return requests.containsKey(generationId);
     }

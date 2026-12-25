@@ -22,7 +22,12 @@ packs; neither had a caller.
 == Decision
 
 1. `describe` and `revise` take the port `core.spi.VerificationDerivation` and derive again per task, over the
-   declared paths plus the submitted `target_files`.
+   declared paths plus the submitted `target_files`. The declared paths are the task record's own member
+   `declared_paths` (PLAN-CL-83): the task derivation writes it and no description or revision changes it, so `revise`
+   and the Q-Gate derive over the declaration and not over an earlier submission
+   (`PlanTaskRecord.derivationPaths()`). Until PLAN-CL-83 the record kept the submitted `target_files` alone, and
+   this decision held for `describe` only. The member is optional in the schema; a record without it reads as its
+   `target_files` (format version 1 stays).
 2. The task's commands become the newly derived commands followed by its own commands the derivation does not repeat.
    The deliverable's declared command therefore stays, and the criteria are unchanged.
 3. A path the port returns unverified is carried in the result. A refusal of the build map refuses the submission with
@@ -32,7 +37,12 @@ packs; neither had a caller.
    the harness fallback and the long-context threshold, each absent as `null`, and the role, the `tools` set and the
    module of each deliverable. It resolves the budget, packs in the dependency order of `TaskGraphValidator` and stamps
    every task with its `envelope_id`.
-5. The composition of the event `plan` stays not built: the composer takes no task list.
+5. The composition of the event `plan` is the existing composer's: `PlanFacts.tasks` carries the task ids, they are
+   counted in the facts digest the header names, and `PlanInstanceComposer.compose` takes a request of
+   `CompositionEvent.PLAN` (`PlanInstanceComposerTest.planEventHoldsTheDescribedTasks` composes it over the described
+   tasks). The submission itself composes nothing: the caller, the assembly, composes the event with the ids of the
+   tasks `Described` returns (`doc/plans/owed-outside.adoc`). The earlier text of this item, that the composer takes
+   no task list, was wrong.
 
 == Alternatives Considered
 

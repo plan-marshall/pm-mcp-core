@@ -104,6 +104,44 @@ class GateCoverageTest {
         }
 
         @Test
+        @DisplayName("a dimension that could have run at this scope and was not attempted is degraded")
+        void dimensionThatCouldHaveRunIsDegraded() {
+            // Contract: registered dimension stems; the gate performs all three, and mypy needs a wider scope.
+            var facts = GateFacts.derive(List.of("ruff"), List.of(), List.of(), Set.of("ruff", "module-tests"),
+                    Set.of("ruff", "module-tests", "mypy"));
+
+            assertAll("the dimension that did not run",
+                    () -> assertEquals(GateCoverage.PARTIAL, facts.gateCoverage(), "the verdict is no longer complete"),
+                    () -> assertEquals(List.of("module-tests"),
+                            facts.degraded().stream().map(DegradedDimension::dimension).toList(),
+                            "the dimension that did not run is named"),
+                    () -> assertTrue(facts.degraded().getFirst().reason().contains("not attempted"),
+                            "the reason says that it was not attempted"),
+                    () -> assertEquals(List.of("mypy"), facts.uncovered().notAtThisScope(),
+                            "a dimension of a wider scope stays uncovered"));
+        }
+
+        @Test
+        @DisplayName("an attempted dimension and an undeclared scope degrade nothing")
+        void attemptedOrUndeclaredDimensionIsNotDegraded() {
+            // Contract: registered dimension stems, one checked with its scope suffix and one over an empty scope.
+            var attempted = GateFacts.derive(List.of("ruff [test]"), List.of(), List.of("module-tests"),
+                    Set.of("ruff", "module-tests"), Set.of("ruff", "module-tests"));
+            var undeclaredScope = GateFacts.derive(List.of("ruff"), List.of(), List.of(), null,
+                    Set.of("ruff", "module-tests"));
+            var undeclaredGate = GateFacts.derive(List.of("ruff"), List.of(), List.of(),
+                    Set.of("ruff", "module-tests"), null);
+
+            assertAll("the runs without a degraded dimension",
+                    () -> assertEquals(GateCoverage.COMPLETE, attempted.gateCoverage(),
+                            "every dimension of the gate was attempted"),
+                    () -> assertEquals(GateCoverage.COMPLETE, undeclaredScope.gateCoverage(),
+                            "an undeclared scope keeps the verdict"),
+                    () -> assertEquals(GateCoverage.COMPLETE, undeclaredGate.gateCoverage(),
+                            "an undeclared gate keeps the verdict"));
+        }
+
+        @Test
         @DisplayName("a non-partial verdict cannot carry a degraded dimension")
         void nonPartialRejectsDegraded() {
             var builder = GateFacts.builder()

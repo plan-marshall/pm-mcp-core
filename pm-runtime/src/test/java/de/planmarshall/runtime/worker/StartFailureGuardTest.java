@@ -25,11 +25,15 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -102,14 +106,19 @@ class StartFailureGuardTest {
 
         guard.startFailed(role, harness, failure);
         guard.startFailed(role, harness, failure);
+        guard.closeHeld(role, harness);
         var heldBefore = guard.holds(role, harness);
         guard.startFailed(role, harness, failure);
+        var closedByTheCount = List.copyOf(closed);
+        guard.closeHeld(role, harness);
+        guard.closeHeld(role, harness);
 
         assertAll(
                 () -> assertFalse(heldBefore, "two failures do not hold yet"),
                 () -> assertTrue(guard.holds(role, harness), "the third failure holds"),
+                () -> assertEquals(List.of(), closedByTheCount, "counting a failure closes no task itself"),
                 () -> assertEquals(List.of(role + "/" + harness), closed,
-                        "the hold closes the role's queued and new tasks"),
+                        "the hold closes the role's tasks exactly once"),
                 () -> assertEquals(3, audits.size(), "one audit record per counted failure"),
                 () -> assertEquals(AuditEvent.WORKER_START_FAILED, audits.getFirst().event(),
                         "the first audit record reports the start failure"),
@@ -121,6 +130,54 @@ class StartFailureGuardTest {
                         WARN.WORKER_START_GUARD_HELD.resolveIdentifierString()),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         "holds after 3 consecutive failures"));
+    }
+
+    @Test
+    @DisplayName("a second caller returns only once the close another caller began is done")
+    void aSecondCallerWaitsForTheClose() throws Exception {
+        var closing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        WorkerProtocol slow = createNiceMock(WorkerProtocol.class);
+        slow.closeUnavailable(role, harness);
+        expectLastCall().andAnswer(() -> {
+            closing.countDown();
+            assertTrue(release.await(10, TimeUnit.SECONDS), "the test releases the close");
+            return null;
+        }).once();
+        replay(slow);
+        var guard = new StartFailureGuard(project, List::of, slow, audits::add, clock());
+        for (var count = 0; count < StartFailureGuard.HOLD_THRESHOLD; count++) {
+            guard.startFailed(role, harness, failure);
+        }
+
+        var first = CompletableFuture.runAsync(() -> guard.closeHeld(role, harness), Thread::startVirtualThread);
+        assertTrue(closing.await(10, TimeUnit.SECONDS), "the first caller is closing the tasks");
+        var second = Thread.startVirtualThread(() -> guard.closeHeld(role, harness));
+        var bound = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        // a caller that did not wait would end, and one in another state ends the loop at the bound
+        while (second.getState() != Thread.State.BLOCKED && second.isAlive() && System.nanoTime() < bound) {
+            Thread.onSpinWait();
+        }
+        var reached = second.getState();
+        release.countDown();
+
+        assertEquals(Thread.State.BLOCKED, reached, "the second caller waits for the close");
+        first.get(10, TimeUnit.SECONDS);
+        assertTrue(second.join(Duration.ofSeconds(10)), "the second caller ends after the close");
+    }
+
+    @Test
+    @DisplayName("a hold that is cleared before its tasks are closed closes none")
+    void aClearedHoldClosesNothing() {
+        var guard = guard();
+
+        guard.startFailed(role, harness, failure);
+        guard.startFailed(role, harness, failure);
+        guard.startFailed(role, harness, failure);
+        guard.clear(role, harness);
+        guard.closeHeld(role, harness);
+
+        assertEquals(List.of(), closed, "the role is open again and keeps its tasks");
     }
 
     @Test
@@ -204,6 +261,7 @@ class StartFailureGuardTest {
         guard.holds(role, harness);
 
         guard.startFailed(role, harness, failure);
+        guard.closeHeld(role, harness);
         var heldBeforeTheRestart = guard.holds(role, harness);
         now.set(NOW.plus(StartFailureGuard.PROBE_BACKOFF.multipliedBy(2)).minusSeconds(1));
         var stillHeld = guard.holds(role, harness);
@@ -227,6 +285,7 @@ class StartFailureGuardTest {
         var rebuilt = new StartFailureGuard(project, () -> twoFailures, protocol, audits::add, clock());
         var heldBeforeTheThird = rebuilt.holds(role, harness);
         rebuilt.startFailed(role, harness, failure);
+        rebuilt.closeHeld(role, harness);
         var heldOnTheThird = rebuilt.holds(role, harness);
 
         var atThreshold = new StartFailureGuard(project,
@@ -344,6 +403,7 @@ class StartFailureGuardTest {
         guard.startFailed(role, harness, failure);
         guard.startFailed(role, harness, failure);
         guard.startFailed(role, harness, failure);
+        guard.closeHeld(role, harness);
     }
 
     /**

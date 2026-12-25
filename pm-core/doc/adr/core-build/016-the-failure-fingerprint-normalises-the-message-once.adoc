@@ -38,7 +38,8 @@ parser names a category.
 * One more thing takes no part in the value, for a failure of the class `build` that names no file: the run time of a
   line the build tool prints itself. The forms are a closed list, stated once in `BuildToolLines`: Maven's
   `Time elapsed: N s` (unit `s` or `sec`) in the line of a failing test (`<test> -- Time elapsed: N s <<< FAILURE!` or
-  `<<< ERROR!`, with or without the `--`) and in the count line of a test class
+  `<<< ERROR!` as surefire 3 prints it, and `<method>(<class>) Time elapsed: N s <<< FAILURE!` as surefire 2 does, the
+  one form read without the `--`) and in the count line of a test class
   (`Tests run: N, Failures: N, Errors: N, Skipped: N, Time elapsed: N s`, with its result marker and `-- in <class>`
   where surefire prints them), and Gradle's `BUILD FAILED in <duration>`, the duration being one or more of `Nh`, `Nm`,
   `Ns` and `Nms`. A form is matched on the whole normalised line; a line that is none of them keeps its run time, so a
@@ -110,6 +111,10 @@ changes and no stored fingerprint is migrated.
 The other parser families were read for the same thing against their recorded outputs below `ported/build`: pytest,
 Jest, TAP, ESLint, TypeScript and npm file no run time and no test count in a diagnostic, so the rule names no form of
 theirs (`BuildToolLinesTest`).
+
+The wording of the first form was corrected on the same day (PLAN-AR-31 deliverable 5): it said that the line is read
+"with or without" the two hyphens, while the code reads it without them only in the form of surefire 2. The rule itself
+is unchanged.
 
 == Source
 

@@ -94,6 +94,26 @@ class ActivityEventMappingTest {
     }
 
     @Test
+    @DisplayName("a call id pointer is read for a tool call and its result, and a profile without it has none")
+    void callIdPointer() {
+        var declared = ActivityEventMapping.of(JsonDocument.parse(EVENTS
+                .replace("\"tool\": \"/name\"", "\"call_id\": \"/id\", \"tool\": \"/name\"")
+                .replace("\"size\": \"/size\"", "\"call_id\": \"/tool_use_id\", \"size\": \"/size\"")
+                .getBytes(StandardCharsets.UTF_8), "events")).orElseThrow().kinds();
+        var undeclared = mapping().kinds();
+
+        assertAll(
+                () -> assertEquals("/id", declared.get(ActivityEntry.Kind.TOOL_CALL).callIdPointer(),
+                        "the tool_call kind reads its id at /id"),
+                () -> assertEquals("/tool_use_id", declared.get(ActivityEntry.Kind.TOOL_RESULT).callIdPointer(),
+                        "the tool_result kind reads /tool_use_id"),
+                () -> assertNull(undeclared.get(ActivityEntry.Kind.TOOL_CALL).callIdPointer(),
+                        "a call without the pointer keeps none"),
+                () -> assertNull(undeclared.get(ActivityEntry.Kind.TOOL_RESULT).callIdPointer(),
+                        "a result without the pointer keeps none"));
+    }
+
+    @Test
     @DisplayName("a null stop_reason pointer is kept as no pointer")
     void nullStopReasonPointer() {
         var mapping = ActivityEventMapping.of(JsonDocument.parse("""

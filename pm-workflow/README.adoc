@@ -20,6 +20,7 @@ All packages lie below `de.planmarshall.workflow`. Each line is the first senten
 * `dsl`: the line-oriented workflow language: it reads the text of a unit into the immutable tree of `ast` and prints a tree back to text.
 * `engine`: the deterministic interpreter of the state machine.
 * `envelope`: the task envelopes: the packing of plan tasks into envelopes by their predicted cost.
+* `execute`: the decisions of the execute phase beside the envelope: the worktree initialisation, the chain-tail commit, the fates of the deliverable build, the verdict of the verify sweep, the localising bisection and the exit barrier.
 * `epic`: the coordination of the plans of an epic.
 * `finalize`: the finalize steps: the descriptor of a step, the checks over the pipeline of steps, and the currency of a recorded verdict.
 * `hypermedia`: the hypermedia state engine: the representation of the current state, its link forms and link grammar, and the composite wait.
@@ -74,6 +75,7 @@ artifact.
 * link:doc/developer/workflow-engine.adoc[Workflow Engine (`workflow.engine`)]
 * link:doc/developer/workflow-envelope.adoc[Task Envelopes (`workflow.envelope`)]
 * link:doc/developer/workflow-epic.adoc[Epic Tokens (`workflow.epic`)]
+* link:doc/developer/workflow-execute.adoc[The Execute Phase (`workflow.execute`)]
 * link:doc/developer/workflow-finalize.adoc[Finalize Steps (`workflow.finalize`)]
 * link:doc/developer/workflow-hypermedia.adoc[Hypermedia Representation Forms (`workflow.hypermedia`)]
 * link:doc/developer/workflow-input.adoc[Workflow Inputs, Slots and Path Rules (`workflow.input`)]
@@ -103,6 +105,7 @@ artifact.
 * link:doc/adr/workflow-dsl/[`doc/adr/workflow-dsl/`]: the parser and printer of the workflow language.
 * link:doc/adr/workflow-engine/[`doc/adr/workflow-engine/`]: the interpreter of the state machine.
 * link:doc/adr/workflow-envelope/[`doc/adr/workflow-envelope/`]: the cost sizing, the size-to-token table, the envelope budget, the envelope entity and its return evaluation, and the verification of a submit.
+* link:doc/adr/workflow-execute/[`doc/adr/workflow-execute/`]: the exit of the execute phase is the agreement of two gates.
 * link:doc/adr/workflow-finalize/[`doc/adr/workflow-finalize/`]: the finalize step descriptor and the pipeline checks.
 * link:doc/adr/workflow-hypermedia/[`doc/adr/workflow-hypermedia/`]: the typed values of the representation forms.
 * link:doc/adr/workflow-input/[`doc/adr/workflow-input/`]: the input types, the path rules and the slot key.

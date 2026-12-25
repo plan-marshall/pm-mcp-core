@@ -88,6 +88,7 @@ public class PlanTaskCodec {
     private static final String FIELD_ENVELOPE_ID = "envelope_id";
     private static final String FIELD_SKILLS = "skills";
     private static final String FIELD_TARGET_FILES = "target_files";
+    private static final String FIELD_DECLARED_PATHS = "declared_paths";
     private static final String FIELD_VERIFICATION = "verification";
     private static final String FIELD_STEPS = "steps";
 
@@ -177,6 +178,7 @@ public class PlanTaskCodec {
         }
         writeStringArray(generator, FIELD_SKILLS, task.skills());
         writeStringArray(generator, FIELD_TARGET_FILES, task.targetFiles());
+        writeDeclaredPaths(generator, task.declaredPaths());
         if (task.verification() != null) {
             writeVerification(generator, task.verification());
         }
@@ -233,6 +235,14 @@ public class PlanTaskCodec {
         generator.writeEndArray();
         writeInstant(generator, FIELD_TAKEN_AT, snapshot.takenAt());
         generator.writeEndObject();
+    }
+
+    /** Writes the member only when the record carries it: a record written before the member has none. */
+    private static void writeDeclaredPaths(JsonGenerator generator, @Nullable List<String> declaredPaths)
+            throws IOException {
+        if (declaredPaths != null) {
+            writeStringArray(generator, FIELD_DECLARED_PATHS, declaredPaths);
+        }
     }
 
     private static void writeStringArray(JsonGenerator generator, String field, List<String> values)
@@ -301,6 +311,7 @@ public class PlanTaskCodec {
                 case FIELD_ENVELOPE_ID -> task.envelopeId(nullableString(parser, field).orElse(null));
                 case FIELD_SKILLS -> task.skills(stringList(parser, field));
                 case FIELD_TARGET_FILES -> task.targetFiles(stringList(parser, field));
+                case FIELD_DECLARED_PATHS -> task.declaredPaths(stringList(parser, field));
                 case FIELD_VERIFICATION -> task.verification(readVerification(parser));
                 case FIELD_STEPS -> steps = array(parser, field, PlanTaskCodec::readStep);
                 case FIELD_SNAPSHOT -> task.snapshot(readSnapshots(parser));

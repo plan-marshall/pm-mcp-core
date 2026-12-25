@@ -569,6 +569,18 @@ public final class RuntimeLogMessages {
                 .identifier(44)
                 .template("Removed the body of retired lesson '%s' (%s)")
                 .build();
+
+        /**
+         * Logged at the start of a worker whose project, or a project granted to it, holds ignored secret files: they
+         * are the withheld list of its confinement, which the launcher does not take yet; names the worker's job and the paths, never a content.
+         * <p>
+         * The component is {@code JobConfinementComposer}.
+         */
+        public static final LogRecord WORKER_FILES_WITHHELD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(45)
+                .template("Ignored secret files listed for worker job '%s', not yet withheld by the launcher: %s")
+                .build();
     }
 
     /** WARN level messages. */
@@ -1558,6 +1570,19 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(173)
                 .template("Grant stores of '%s' cannot be decided on and grant nothing: %s")
+                .build();
+
+        /**
+         * Logged at every worker start of a runner that was built without a {@code WithheldFilesPort}: the ignored
+         * secret files of the project are not listed, so the worker's confinement holds none; names the worker's
+         * job.
+         * <p>
+         * The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord WITHHELD_FILES_NOT_LISTED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(174)
+                .template("No listing of ignored secret files is wired, worker job '%s' has none listed")
                 .build();
     }
 

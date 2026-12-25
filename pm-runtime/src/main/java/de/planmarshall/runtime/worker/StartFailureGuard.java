@@ -13,9 +13,11 @@ import de.cuioss.tools.logging.CuiLogger;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
@@ -44,9 +46,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * <ul>
  *   <li><em>Count</em>: {@link #startFailed} counts one failure per role and harness and reports it, bounded and
  *       redacted, through the audit log and as its returned value;</li>
- *   <li><em>Hold</em>: at {@value #HOLD_THRESHOLD} consecutive failures the guard holds, and
- *       {@link WorkerProtocol#closeUnavailable} closes the role's queued and new tasks {@code lost} with the reason
- *       {@code role_unavailable};</li>
+ *   <li><em>Hold</em>: at {@value #HOLD_THRESHOLD} consecutive failures the guard holds, and {@link #closeHeld}, which
+ *       the supervisor calls once its start holds no monitor, closes the role's queued and new tasks {@code lost} with
+ *       the reason {@code role_unavailable} through {@link WorkerProtocol#closeUnavailable}, once per hold;</li>
  *   <li><em>Probe</em>: after the backoff the next start of the role on that harness is one probe instead of a hold,
  *       and a probe that fails or is declined before it starts restarts the backoff;</li>
  *   <li><em>Clear</em>: {@link #firstCall} resets the count on the first call of any worker of the role on the
@@ -83,6 +85,12 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
     private final InstantSource clock;
 
     private final Map<StartFailureState.Key, StartFailureState> states = new HashMap<>();
+
+    /** The holds whose tasks are not closed yet: entered by the failure that made the guard hold. */
+    private final Set<StartFailureState.Key> unclosed = new HashSet<>();
+
+    /** Held while a hold's tasks are closed, so a second caller returns after the close; taken by {@link #closeHeld} alone. */
+    private final Object closing = new Object();
 
     private final BiConsumer<String, String> retireFailures;
 
@@ -177,7 +185,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
     public synchronized void clear(String role, String harness) {
         Objects.requireNonNull(role, "role");
         Objects.requireNonNull(harness, "harness");
-        states.remove(new StartFailureState.Key(role, harness));
+        forget(new StartFailureState.Key(role, harness));
         retireFailures.accept(role, harness);
     }
 
@@ -192,16 +200,22 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      */
     @Override
     public synchronized void firstCall(String role, String harness) {
-        states.remove(new StartFailureState.Key(role, harness));
+        forget(new StartFailureState.Key(role, harness));
+    }
+
+    /** Opens the guard again: a hold that is gone closes no task any more. */
+    private void forget(StartFailureState.Key key) {
+        states.remove(key);
+        unclosed.remove(key);
     }
 
     /**
      * Counts one start failure of the role on the harness and reports it: the {@code WORKER_START_FAILED} record carries
      * the consecutive number and the bounded, redacted detail, and the guard hands one
-     * {@link AuditEvent#workerStartFailed} record to the audit log per counted failure. Reaching the hold closes the
-     * role's queued and new tasks through {@link WorkerProtocol#closeUnavailable} and logs
-     * {@code WORKER_START_GUARD_HELD}; a failure of a holding guard is a failed probe and restarts the backoff the same
-     * way.
+     * {@link AuditEvent#workerStartFailed} record to the audit log per counted failure. Reaching the hold logs
+     * {@code WORKER_START_GUARD_HELD} and leaves the role's queued and new tasks to be closed by {@link #closeHeld}; a
+     * failure of a holding guard is a failed probe and restarts the backoff the same way. No task is closed here,
+     * because the caller counts under the supervisor's monitor.
      *
      * @param role    the role whose start failed
      * @param harness the harness id of the harness the start failed on
@@ -227,7 +241,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                     .lastFailure(report.detail())
                     .build());
             LOGGER.warn(WARN.WORKER_START_GUARD_HELD, role, harness, counted);
-            protocol.closeUnavailable(role, harness);
+            unclosed.add(key);
         } else {
             states.put(key, StartFailureState.builder()
                     .consecutiveFailures(counted)
@@ -238,6 +252,26 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                     .build());
         }
         return report;
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The hold is taken under this guard's monitor and its tasks are closed outside it, so two callers close them once
+     * and no count or read of the guard waits for the queue lock. A caller that finds the close begun by another returns
+     * once it is done. A hold that was cleared before it was taken closes nothing.
+     */
+    @Override
+    public void closeHeld(String role, String harness) {
+        synchronized (closing) {
+            if (takeUnclosed(new StartFailureState.Key(role, harness))) {
+                protocol.closeUnavailable(role, harness);
+            }
+        }
+    }
+
+    private synchronized boolean takeUnclosed(StartFailureState.Key key) {
+        return unclosed.remove(key);
     }
 
     /**

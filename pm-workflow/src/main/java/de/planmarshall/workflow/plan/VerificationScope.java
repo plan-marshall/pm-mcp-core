@@ -28,9 +28,11 @@ import de.planmarshall.workflow.finalize.FootprintResolver;
  * <p>
  * The {@link BuildMapRouting} assigns each changed path: the modules that claim a path are the modules to build and
  * verify; a path routed build-neutral is {@value #NO_MODULE}, which neither blocks nor widens and is listed in the
- * decision; a path no route claims is listed too and never silently dropped. A deleted or renamed path that a module
- * claims widens the scope to the whole tree, because a relocation can break an import or a reference of another
- * module. Only the change the plan made widens: the function reads the relocated paths of the realized change and
+ * decision; a path no route claims is listed too and never passes as built: the modules of the claimed paths are still
+ * scoped, and the decision {@linkplain Decision#leavesUnclaimed() says} that a change is left nobody can build. A
+ * deleted or renamed path that a module claims widens the scope to the whole tree, because a relocation can break an
+ * import or a reference of another module, and so does a path a route claims and no module owns. A build map that is
+ * absent or invalid yields {@link Kind#REFUSED} with the map's reason and scopes nothing. Only the change the plan made widens: the function reads the relocated paths of the realized change and
  * takes no declared intent, so a declared {@code delete} widens nothing.
  * <p>
  * {@link #ofRealized} scopes the end-of-phase sweep over the realized footprint, which is read through the footprint
@@ -57,7 +59,10 @@ public class VerificationScope {
         WHOLE_TREE("whole_tree"),
 
         /** The changed paths are not known, so no scope is decided. */
-        INDETERMINATE("indeterminate");
+        INDETERMINATE("indeterminate"),
+
+        /** The build map is absent or invalid, so no path is routed. */
+        REFUSED("refused");
 
         private final String wireName;
 
@@ -79,7 +84,8 @@ public class VerificationScope {
      *                  hold the change, while every module is built
      * @param noModule  the changed paths classified {@value VerificationScope#NO_MODULE}, sorted
      * @param unclaimed the changed paths no route claims, sorted
-     * @param widenedBy the relocated paths a module claims, which widened the scope, sorted
+     * @param widenedBy the paths that widened the scope, sorted: the relocated paths a module claims and the paths a
+     *                  route claims and no module owns
      * @param reason    why the scope is what it is
      * @since 0.1
      */
@@ -99,9 +105,17 @@ public class VerificationScope {
             Objects.requireNonNull(reason, "reason");
         }
 
-        /** @return whether the decision runs no build: a known change that no module claims */
+        /**
+         * @return whether the decision runs no build and leaves nothing unbuilt: a known change of build-neutral paths
+         *         alone, or no change at all. A path no route claims is no such change
+         */
         public boolean buildsNothing() {
-            return kind == Kind.MODULES && modules.isEmpty();
+            return kind == Kind.MODULES && modules.isEmpty() && unclaimed.isEmpty();
+        }
+
+        /** @return whether a changed path is left that no route claims, so the change cannot pass as built */
+        public boolean leavesUnclaimed() {
+            return !unclaimed.isEmpty();
         }
     }
 
@@ -152,7 +166,8 @@ public class VerificationScope {
      * @param relocatedPaths the deleted and renamed paths among the change; a relocated path is a changed path, also
      *                       when {@code changedPaths} does not repeat it
      * @param routing        the routes of the build map
-     * @return the scope decision, {@link Kind#MODULES} or {@link Kind#WHOLE_TREE}
+     * @return the scope decision, {@link Kind#MODULES} or {@link Kind#WHOLE_TREE}, or {@link Kind#REFUSED} with the
+     *         reason of the first refused path in path order
      * @throws NullPointerException if an argument, a path or an answer of the routing is {@code null}
      */
     public static Decision of(Collection<String> changedPaths, Collection<String> relocatedPaths,
@@ -177,19 +192,27 @@ public class VerificationScope {
                     }
                 }
                 case BuildMapRouting.NoModule() -> noModule.add(path);
+                case BuildMapRouting.Unowned() -> widenedBy.add(path);
                 case BuildMapRouting.Unclaimed() -> unclaimed.add(path);
+                case BuildMapRouting.Refused(var refusal) -> {
+                    return Decision.builder().kind(Kind.REFUSED).modules(List.of()).noModule(List.of())
+                            .unclaimed(List.of()).widenedBy(List.of()).reason(refusal).build();
+                }
             }
         }
         var wholeTree = !widenedBy.isEmpty();
+        var scoped = wholeTree
+                ? "a deleted or renamed path a module claims, or a claimed path no module owns, widens the scope to"
+                + " the whole tree"
+                : "the modules that claim the changed paths";
         return Decision.builder()
                 .kind(wholeTree ? Kind.WHOLE_TREE : Kind.MODULES)
                 .modules(new ArrayList<>(modules))
                 .noModule(noModule)
                 .unclaimed(unclaimed)
                 .widenedBy(widenedBy)
-                .reason(wholeTree
-                        ? "a deleted or renamed path a module claims widens the scope to the whole tree"
-                        : "the modules that claim the changed paths")
+                .reason(unclaimed.isEmpty() ? scoped
+                        : scoped + "; no route of the build map claims " + String.join(", ", unclaimed))
                 .build();
     }
 }

@@ -174,6 +174,26 @@ link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_resolver_and_the_
 link:../pm-core/doc/adr/core-store/128-the-epic-ledger-resolver-confines-every-path-and-creates-the-ledger-directory.adoc[ADR core-store/128],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/015-the-shared-epic-worktree-is-ensured-and-never-removed-by-an-operation.adoc[ADR provider-git-primitive/015]
 
+Implementation (PLAN-CL-83 deliverable 1: the worktree initialisation of a plan as a decision over the port
+`PlanWorktrees` — the worktree and the typed status member `worktree_path` reconciled by the next run after a stop at
+either point,
+an unrecorded worktree adopted, a deleted one created again from the plan's branch, never a second branch — and the
+typed members `worktree_path` and `remediation_cause` of the status. Not implemented here: the adapter of the port
+over the git provider and the state's unit and routes, which are the assembly's (`doc/plans/owed-outside.adoc`)):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/WorktreeInit.java[WorktreeInit],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/PlanWorktrees.java[PlanWorktrees],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/RemediationCause.java[RemediationCause]
+
+Verified by (PLAN-CL-83): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/WorktreeInitTest.java[WorktreeInitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/PlanWorktreesTest.java[PlanWorktreesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest]
+
+Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_worktree_initialisation[Execute Phase Developer Guide § The Worktree Initialisation],
+link:../pm-core/doc/developer/core-spi.adoc#_the_plan_worktree_port[Service Provider Interfaces § The Plan Worktree Port],
+link:../pm-core/doc/developer/core-store.adoc#_the_worktree_path_and_the_remediation_cause[Scope Stores Developer Guide § The Worktree Path and the Remediation Cause]
+
 [#PM-ARCH-6]
 === PM-ARCH-6: Filesystem State Persistence & Cache-Only Process Memory
 
@@ -892,6 +912,28 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanCountersTest
 
 Documentation (PLAN-CL-43): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_budget[Workflow Engine Developer Guide § The Budget, Its Renewal and the Conservative Fallback],
 link:../pm-workflow/doc/adr/workflow-engine/035-a-trigger-is-raised-once-per-evidence-by-its-key.adoc[ADR workflow-engine/035]
+
+Implementation (PLAN-CL-83 deliverables 2 to 4: the decisions that lead into a build remediation, over handed-in
+values and ports — the four fates of the per-deliverable build, the build row of a job that did not succeed handed in
+where the ledger lacks it, a failed build under a baseline-red proof of its tree passed, and the cause `deliverable`; the
+verdict of the verify sweep with its four exits, a constituent without a verdict charged as red, the baseline-red
+proof through a port with the recorded row as fallback; and the localising bisection in a job-private detached
+worktree within its build cap, a probe red only by a failure fingerprint of the sweep, settling the fact
+`sweep_culprit`. Not implemented here: the builds themselves, the
+mapping of the bisection's arguments into the build job, the adapters and the routes, which are the assembly's
+(`doc/plans/owed-outside.adoc`)):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/DeliverableBuildFate.java[DeliverableBuildFate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/VerifySweepVerdict.java[VerifySweepVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/BaselineRedSource.java[BaselineRedSource],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/LocaliseSweep.java[LocaliseSweep]
+
+Verified by (PLAN-CL-83): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/DeliverableBuildFateTest.java[DeliverableBuildFateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/VerifySweepVerdictTest.java[VerifySweepVerdictTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/LocaliseSweepTest.java[LocaliseSweepTest]
+
+Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_fates_of_the_deliverable_build[Execute Phase Developer Guide § The Fates of the Deliverable Build],
+link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_verdict_of_the_verify_sweep[Execute Phase Developer Guide § The Verdict of the Verify Sweep],
+link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_localising_bisection[Execute Phase Developer Guide § The Localising Bisection]
 
 [#PM-WF-8]
 === PM-WF-8: Asynchronous Job Links & Wait Transitions
@@ -2674,6 +2716,19 @@ Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_realize
 Plan Developer Guide § The Realized Composition and the Verification Scope],
 link:../pm-workflow/doc/adr/workflow-plan/042-the-scope-of-a-verification-follows-the-realized-footprint.adoc[ADR workflow-plan/042]
 
+Implementation (PLAN-CL-83 deliverable 2: the chain-tail commit as a pure decision over the handed-in end of the
+call of `git.commit_and_push` — the link arguments of both call sites, the result `{commit?, pushed, clean, landed}`,
+the two ledger rows of a commit, both with its paths, its origin and the hash of the tree it was made on, written in
+one append, and a server step-out returned as `stepped_out` with its
+cause. Not implemented here: the call of the operation and the route to `hand_back`, which are the assembly's):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/ChainTailCommit.java[ChainTailCommit],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedger.java[ChangeLedger]
+
+Verified by (PLAN-CL-83): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/ChainTailCommitTest.java[ChainTailCommitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerTest.java[ChangeLedgerTest]
+
+Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_chain_tail_commit[Execute Phase Developer Guide § The Chain-Tail Commit]
+
 [#PM-WF-17]
 === PM-WF-17: Dynamic Re-Planning of a Running Plan
 
@@ -2813,6 +2868,20 @@ successor of an infeasible task and its repointed dependent)
 
 Documentation (PLAN-CL-104): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
 link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038] (the amendment of 2026-12-23)
+
+Implementation (PLAN-CL-83 deliverable 5: the exit barrier of the execute phase as the agreement of two gates read
+together — an infeasible task no re-planning has answered routes `none_runnable` also when no task is open, so the
+trigger is raised once more after a landed wait; open tasks behind an answered one are refused with the tasks named;
+a gate that cannot be read is never a pass. Not implemented here: the state's unit, the routes and the adapters of
+the two ports, which are the assembly's):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/ExitBarrier.java[ExitBarrier],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/FreshnessVerdictSource.java[FreshnessVerdictSource]
+
+Verified by (PLAN-CL-83): link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/ExitBarrierTest.java[ExitBarrierTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanInfeasibleAnswerTest.java[ReplanInfeasibleAnswerTest]
+
+Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_exit_barrier[Execute Phase Developer Guide § The Exit Barrier],
+link:../pm-workflow/doc/adr/workflow-execute/001-the-exit-is-the-agreement-of-two-gates.adoc[ADR workflow-execute/001]
 
 Implementation (PLAN-CL-12: the staging of a re-plan's follow-up in the plan's epic, as one queue row with `follow_up`
 set and the next `position`, under the epic lock and the staging check; a follow-up that fails a check stays the
@@ -3601,12 +3670,17 @@ link:../pm-workflow/doc/developer/workflow-decision.adoc#_the_chat_inside_a_deci
 Implementation (speech transcription, Model Work § Speech Transcription (`transcribe`): the role's machine value
 `transcribe` with its allowed methods, local model and provider; `TranscribeMethods` narrowing the machine's methods
 and refusing a widening; `ConsentKind`'s `scan_speech_model`, `transcribe_browser` and `transcribe_provider` with the
-provider binding; the local model's search and check, the `speech` job and the provider's call; the `POST
+provider binding; the local model's search and its check on recorded speech, the call with its model, language and no
+timestamps, nothing heard, the `speech` job and the provider's call; the `POST
 /api/v1/transcriptions` route and the `roles.speech*` unit text are owed to `plan-marshall-mcp`, the browser
 recognition and the `pm-api` consent kinds to `pm-mcp-clients`): link:../pm-core/src/main/java/de/planmarshall/core/config/TranscribeMethods.java[TranscribeMethods],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/TranscribeConfiguration.java[TranscribeConfiguration],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechModelCheck.java[SpeechModelCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechTranscription.java[SpeechTranscription],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechSample.java[SpeechSample],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechLanguage.java[SpeechLanguage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/HeardSpeech.java[HeardSpeech],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechJobRun.java[SpeechJobRun],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechLogs.java[SpeechLogs],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java[SpeechProviderClient]
 
@@ -3614,11 +3688,14 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/Transcrib
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/TranscribeConfigurationTest.java[TranscribeConfigurationTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechModelCheckTest.java[SpeechModelCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechTranscriptionTest.java[SpeechTranscriptionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechSampleTest.java[SpeechSampleTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/HeardSpeechTest.java[HeardSpeechTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechLogsTest.java[SpeechLogsTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderClientTest.java[SpeechProviderClientTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
-link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030]
+link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030],
+link:../pm-runtime/doc/adr/runtime-job/038-the-speech-call-names-its-model-and-the-model-is-verified.adoc[ADR runtime-job/038]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
@@ -4195,6 +4272,47 @@ link:../pm-core/doc/adr/core-kit/005-shipped-skill-plain-names-follow-the-item-i
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-26[PM-WATCH-TOOL-26],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-29[PM-WATCH-TOOL-29]
 
+Implementation (PLAN-KIT-08's share: technology detection with its evidence, file attribution and the detected kit
+facts of a project. `TechnologyDetector` runs the detection rules of the vocabulary's technologies over the facts of one
+module: the module's ecosystems are those of its build systems, a technology is evaluated on a module of its own
+ecosystem and a technology of `general` on every module, and each detected technology carries its `TechnologyEvidence`,
+the first predicate of the rule that held with what it matched; a technology without a rule is refused and no
+confidence is derived. `ModuleDiscovery.discover` runs the detector with the crawl, with the compiled seed or a given
+vocabulary; `DiscoveredModuleFacts` carries `ecosystems` and `technologies`, the module record of
+`fact-module-discovery.schema.json` carries them as optional members in place under format version 1, and
+`ModuleDiscoveryFact.moduleKits` reads a stored value back as `ModuleKit`, a record without the members as none.
+`FileAttributor` attributes a changed file to at most one technology by the technologies' file globs and the path
+claims of Axis D, the more literal claim winning and a tie naming its contenders, and joins the ecosystems the files'
+technologies bring. `DetectedKit` is the union of the modules' ecosystems and technologies within the machine's
+ecosystems, `general` always present and a module of another ecosystem listed. The crawl reads no dependency of a Maven
+or Gradle descriptor, so a rule on a dependency coordinate holds there only with a discovery job's facts, which nothing
+here feeds to the detector; the caller that passes the machine's vocabulary and ecosystems, the path claims and the
+onboarding's choice for an unlisted module are owed outside to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TechnologyDetector.java[TechnologyDetector],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/TechnologyEvidence.java[TechnologyEvidence],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/WhenPredicate.java[WhenPredicate],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java[ModuleDiscoveryFact],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/ModuleKit.java[ModuleKit],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/FileAttributor.java[FileAttributor],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/FileAttribution.java[FileAttribution],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java[DetectedKit]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/kit/TechnologyDetectorTest.java[TechnologyDetectorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/FileAttributorTest.java[FileAttributorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/DetectedKitTest.java[DetectedKitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleKitFactTest.java[ModuleKitFactTest]
+
+Documentation: link:../pm-core/doc/developer/core-kit.adoc#_technology_detection_and_its_evidence[Core Kit Developer Guide § Technology Detection and Its Evidence],
+link:../pm-core/doc/developer/core-kit.adoc#_file_attribution[Core Kit Developer Guide § File Attribution],
+link:../pm-core/doc/developer/core-kit.adoc#_the_detected_kit_of_a_project[Core Kit Developer Guide § The Detected Kit of a Project],
+link:../pm-core/doc/developer/core-discovery.adoc#_the_kit_facts_of_a_module[Core Discovery Developer Guide § The Kit Facts of a Module],
+link:../pm-core/doc/adr/core-kit/006-a-detection-rule-holds-as-a-whole-and-its-first-predicate-is-the-evidence.adoc[ADR core-kit/006],
+link:../pm-core/doc/adr/core-kit/007-the-more-literal-claim-takes-a-file-and-a-tie-takes-none.adoc[ADR core-kit/007],
+link:../pm-core/doc/adr/core-kit/008-the-detected-kit-names-what-the-machine-leaves-out.adoc[ADR core-kit/008],
+link:../pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013]
+
 Implementation (PLAN-KIT-09's share: the machine's kit stores. The registry `kit/registry.json` and the operator's
 vocabulary `kit/vocabulary.json` are closed documents under `locks/kit.lock`, changed by revision with the first change
 winning; a shipped item is switched off or replaced and never recorded; a removal is refused `item_in_use` naming the
@@ -4612,7 +4730,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderCl
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SshAgentResolverTest.java[SshAgentResolverTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
-link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030]
+link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030],
+link:../pm-runtime/doc/adr/runtime-job/038-the-speech-call-names-its-model-and-the-model-is-verified.adoc[ADR runtime-job/038]
 
 [#PM-EXEC-5]
 === PM-EXEC-5: Git & Provider Operations: Native and CLI Variants
@@ -4940,7 +5059,8 @@ and the recorded parity population as the typed `gate_facts` object written in t
 divergence detection and the run-time skips the parsers record per module; and the failure fingerprint — the envelope's
 build kind mapped from the category and its message bound — with the baseline verdict engine, its occurrence-counted
 match, its severity floor, its fail-closed rule and the per-module baseline debt beside the plan-caused coverage
-failures; the settlement `ChangeLedgerRowStep` applies them and stamps the ledger, persists the gate facts and writes
+failures; the settlement `ChangeLedgerRowStep` asks the divergence detection before it writes a row of a gate that
+claims tests (PLAN-AR-31), applies the verdict and stamps the ledger, persists the gate facts and writes
 the `baseline_red` row or the fresh build row, with `DiagnosticPaths` relativising paths before fingerprinting and
 `BaseResultSource`/`BaselineWorktreePlan`/`BaselineWorktrees` declaring the proof sources and the baseline worktree
 lifecycle; the CI implementation of the primary proof and the port implementations remain outside): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
@@ -5163,9 +5283,10 @@ build tool prints itself — Maven's `Time elapsed: N s` of a failing test and o
 `BUILD FAILED in …`, the closed list of `BuildToolLines` — so the same failing test of a second run is the base's,
 while the stored envelope message keeps its run time and every other class keeps its fingerprint; a test-count summary
 of Maven or Gradle is matched by its failing count, read by `TestCountSummaries.counts`, and is plan-caused only above
-the base's count or without a counterpart; a generic result line of the build tool (`BUILD FAILED`,
-`Failed to execute goal <goal> on project …`) explains no red in `BaselineRedRow.explainsRed`, so a red whose baseline holds such lines
-alone stays a failed `build` row whose report says so; the step counts the failing tests the baseline proves by test
+the base's count or without a counterpart; a line that says that the build failed and not what failed
+(`BUILD FAILED`, `Failed to execute goal <goal> on project …`) explains no red in `BaselineRedRow.explainsRed`, so a red
+whose baseline holds such lines alone stays a failed `build` row whose report says so (the closed list of these lines is
+replaced by the rule of PLAN-AR-31 below); the step counts the failing tests the baseline proves by test
 and not by line; the description of `proof_source` in the schema says "no error-severity baseline diagnostic"; the
 Javadoc of `PM_RUNTIME-207` states which steps run after a failed step):
 link:../pm-core/src/main/java/de/planmarshall/core/build/FailureFingerprint.java[FailureFingerprint],
@@ -5206,6 +5327,75 @@ link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-me
 link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017 (amended 2026-12-24)],
 link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024],
 link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035]
+
+Implementation (PLAN-AR-31: a baseline diagnostic explains a red only where it names what failed —
+`BuildToolLines.namesWhatFailed`: it has a file, names a failing test or names the unresolved artifact — in place of the
+closed list of generic result lines, and only where `ParsedBuild.everyFailureFiled` says that the parser filed a
+diagnostic for every failure the log states; the Maven parser sets the member unless the log was cut or the
+deduplication dropped an error with other words, the Gradle parser
+by counting the evidence of each failed task in `GradleFailureEvidence`, the other parsers leave it `false`; the step
+asks `TestScopeDivergence.detectExclusion` with the selection of the invocation before it writes a row of a gate that
+claims tests, and `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
+whose dependency tree or report was not read completely is `reported: false` with its diagnostics, so its edges are
+`NOT_RUN`; the key of a discovery job covers `buildSrc/`, the included builds, every Gradle script and the files of
+`.mvn/`; the unused `BuildLogParsers.isTestCountSummary` is removed; the `GateInputs` adapter that supplies the selection
+and the listing the key reads are owed to `plan-marshall/plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/build/BuildToolLines.java[BuildToolLines],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-core/src/main/java/de/planmarshall/core/build/ParsedBuild.java[ParsedBuild],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GradleFailureEvidence.java[GradleFailureEvidence],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GradleOutputParser.java[GradleOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/MavenOutputParser.java[MavenOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java[GateFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParser.java[MavenDiscoveryOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParser.java[GradleDiscoveryOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobFacts.java[DiscoveryJobFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobKey.java[DiscoveryJobKey],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java[ModuleDiscoverySnapshot],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveryJobOutput.java[DiscoveryJobOutput],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildLogParsers.java[BuildLogParsers]
+
+Verified by (each settled end to end: `1: Task failed with an exception.` and the `TaskExecutionException` line alone on
+both sides, an old located compile error beside a new one the parser does not file, with one task and with
+`--continue` over two, and an old failing test beside a failing task whose findings are not filed, all a failed `build`
+row; the controls that keep their `baseline_red` row, the recorded Maven and Gradle logs among them; the evidence of
+a Gradle test task, a compile task and any other task; a passing and a failing run with a test filter, a skipped-test
+property and a switched-off test compilation, the scope the row states and the one it does not; the dimension that was
+not attempted; the download and warning lines before the root of a Maven tree, the missing, cut-off and unreadable
+tree and report, through the resolver and through the stored form; one test per rule of the key, and the `README.md`
+that leaves it unchanged; the catch table of ADR 035):
+link:../pm-core/src/test/java/de/planmarshall/core/build/BuildToolLinesTest.java[BuildToolLinesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/GradleFailureEvidenceTest.java[GradleFailureEvidenceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/ParsedBuildTest.java[ParsedBuildTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/ParsedBuildBuilderContractTest.java[ParsedBuildBuilderContractTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/MavenOutputParserTest.java[MavenOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/GateCoverageTest.java[GateCoverageTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParserTest.java[MavenDiscoveryOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParserTest.java[GradleDiscoveryOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobFactsTest.java[DiscoveryJobFactsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobKeyTest.java[DiscoveryJobKeyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveryJobOutputTest.java[DiscoveryJobOutputTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java[BuildSystemEdgeResolversTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildLogParsersTest.java[BuildLogParsersTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/CatchAuditAdrTest.java[CatchAuditAdrTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_baseline_proof_sources_and_the_baseline_worktree_lifecycle[Build Output Parsers Developer Guide § Baseline Proof Sources and the Baseline Worktree Lifecycle],
+link:../pm-core/doc/developer/core-build.adoc#_the_test_scope_divergence_and_the_recorded_skips[Build Output Parsers Developer Guide § The Test-Scope Divergence and the Recorded Skips],
+link:../pm-core/doc/developer/core-discovery.adoc#_the_discovery_jobs[Core Discovery Developer Guide § The Discovery Jobs],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[Job Runtime Developer Guide § Change Ledger Row Settlement],
+link:specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime Specification § Parsers and Gates (items 2 to 4)],
+link:specification/domain-extensions/03-module-discovery.adoc[Domain Extensions Specification § Module Discovery],
+link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017 (amended a second time 2026-12-24)],
+link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006 (amended 2026-12-24)],
+link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035],
+link:plans/owed-outside.adoc[Owed Outside]
 
 [#PM-SVC-1]
 === PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record
@@ -5888,6 +6078,8 @@ link:../pm-runtime/doc/adr/runtime-job/027-the-advance-takes-only-what-the-job-d
 
 Implementation (the runtime side of the confinement and the job environment: the write set, the extra read paths and the read-denied paths composed from the verified enrolment and passed to `pm-exec` as `--write`/`--read`/`--deny-read`; the listed read set of a worker (`WorkerReadSet`: the compiled system locations, the installation prefix with its reduction and symlink resolution, the bundle-managed files, the profile's `headless.readable_paths` and a read-only cross-project grant, with `--listed-read` and no denial) and the credential-location rule that leaves a grant out (`CredentialLocations`, `ProfileValidator` refusing a `readable_paths` or `writable_paths` entry of that kind); the per-kind socket list (`--socket`: a worker's runtime socket, a `git` job's SSH and GPG agent sockets, the daemon store of the jobs that use it, a `build` job's engine sockets under the opt-in, never the session bus); the role-scoped write set of a worker, a `writer` writing its plan worktree and `.marshall/local/temp/` and a `read_only`, chat or `zero_tool` worker no path of the project, carried by `WorkerStart` from `WorkerSupervisor`; the per-project daemon store keyed by the first 16 hex characters of the SHA-256 over the sorted write set; the container-engine opt-in withholding the container variables and denying the engine's sockets without it; the session bus socket denied and its variables never passed; the environment table built from scratch per job kind and the probe environment; the worker egress proxy with its `headless.endpoints` allowlist, matched by name (ASCII case-insensitive, one trailing dot removed, an IP literal compared as an address), its resolved address checked (`address_not_public`) and the tunnel opened to exactly that address, and one `egress_refused` audit record per refused destination with the closed reason; the credential rule on a worker's write set and on its project-root read grant; the job record's `partial(abi=2)` level, its `seccomp` member and the rule that `confined` implies ABI 3 or more, with the launch report reading the launcher's real members; the enrolment's egress members (`egress_hosts`, `build_network`, `build_credential_files`, with the compiled `pip` files in `CredentialLocations` and the `build_network_opened`/`build_network_closed` audit records); the build and project-script egress proxy over `WorkerEgressProxy` with record mode, the build-tool argument pointing and environment rows, the failure-envelope sentence naming a refused host and `egress_hosts` (wiring into the job failure output owed with the plan failure envelope), and the listed build read set adding only the named credential files to build jobs and never to a worker; the supervisor's production start, `WorkerStart` proxy URL, stop with the generation and shaped, deduplicated `egress` activity entries; and the confinement self-check's result mapping, its effect on the recorded level and its refusal under the fixed probe key `probe:self-check` (`SelfCheckResult`, `ConfinementSelfCheck`; applying the result at a runtime start and the status and audit records are owed with the mode). Not implemented yet: the proxy's forwarding through `proxy.https_proxy` (link:implementation-watch/job-runtime.adoc#PM-WATCH-JOB-50[PM-WATCH-JOB-50]); the self-check mode itself and its on-host run, and the runtime-status and `confinement_self_check` audit wiring (link:implementation-watch/job-runtime.adoc#PM-WATCH-JOB-45[PM-WATCH-JOB-45]); and the CLI half of the git identity. The Landlock and Seatbelt enforcement, the network namespace and the egress tunnel enforcement are `pm-exec` work in `pm-mcp-clients` and are not implemented here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinement.java[JobConfinement],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/WorkerReadSet.java[WorkerReadSet],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WithheldFilesPort.java[WithheldFilesPort],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitWithheldFiles.java[GitWithheldFiles] (the ignored secret files of a worker, listed and logged; the refusal is `pm-exec`'s),
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java[JobConfinementComposer],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildDaemonStore.java[BuildDaemonStore],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java[JobEnvironmentComposer],
@@ -5905,6 +6097,7 @@ Verified by (the confinement and the environment): link:../pm-runtime/src/test/j
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/JobConfinementComposerTest.java[JobConfinementComposerTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/WorkerReadSetTest.java[WorkerReadSetTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/WorkerJobTest.java[WorkerJobTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitWithheldFilesTest.java[GitWithheldFilesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ProbeJobTest.java[ProbeJobTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/CredentialLocationsTest.java[CredentialLocationsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
@@ -5919,7 +6112,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerEgressActi
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartTest.java[WorkerSupervisorStartTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java[EnrolmentCodecTest]
 
-Documentation (the confinement and the environment): link:../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Developer Guide § Confinement and Job Environment (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-write-set[Developer Guide § The Write Set of a Worker (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Developer Guide § The Read Set and the Socket List of a Worker (`runtime.job`)], link:../pm-core/doc/developer/core-profile.adoc#credential-locations[Harness Profiles Developer Guide § Readable Paths and the Credential-Location Rule (`core.profile`)], link:../pm-runtime/doc/adr/runtime-job/014-confinement-and-environment-composed-outside-the-launcher.adoc[ADR runtime-job/014], link:../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020], link:../pm-runtime/doc/adr/runtime-job/021-the-worker-reads-only-its-listed-set.adoc[ADR runtime-job/021], link:../pm-runtime/doc/adr/runtime-job/022-the-socket-list-bounds-connect.adoc[ADR runtime-job/022], link:../pm-runtime/doc/adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR runtime-job/031], link:../pm-runtime/doc/adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR runtime-job/032], link:../pm-core/doc/adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021], link:../pm-runtime/doc/developer/runtime-job.adoc#build-egress[Developer Guide § Build Egress and the Build Read Set]
+Documentation (the confinement and the environment): link:../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Developer Guide § Confinement and Job Environment (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-write-set[Developer Guide § The Write Set of a Worker (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Developer Guide § The Read Set and the Socket List of a Worker (`runtime.job`)], link:../pm-core/doc/developer/core-profile.adoc#credential-locations[Harness Profiles Developer Guide § Readable Paths and the Credential-Location Rule (`core.profile`)], link:../pm-runtime/doc/adr/runtime-job/014-confinement-and-environment-composed-outside-the-launcher.adoc[ADR runtime-job/014], link:../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020], link:../pm-runtime/doc/adr/runtime-job/021-the-worker-reads-only-its-listed-set.adoc[ADR runtime-job/021], link:../pm-runtime/doc/adr/runtime-job/022-the-socket-list-bounds-connect.adoc[ADR runtime-job/022], link:../pm-runtime/doc/adr/runtime-job/039-the-withheld-files-are-listed-and-logged-until-the-launcher-parses-them.adoc[ADR runtime-job/039], link:../pm-providers/pm-provider-git/doc/adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR provider-git/025], link:../pm-runtime/doc/adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR runtime-job/031], link:../pm-runtime/doc/adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR runtime-job/032], link:../pm-core/doc/adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021], link:../pm-runtime/doc/developer/runtime-job.adoc#build-egress[Developer Guide § Build Egress and the Build Read Set]
 
 Implementation (the record of the worker egress: the job record's `egress` for a worker (`enforced` or `unenforced`) and for a `build` or `project_script` job (`enforced`, `open` or `unenforced`), `egress_hosts` for a build job, the worker block's `endpoints`, `profile_source` and `profile_digest`, and the `egress` activity entry of a refused destination produced by `WorkerEgressActivity` and masked like a link target; the worker's proxy in production with its stop when the generation ends; the enforcement itself and the launch-report member remain `pm-exec`'s and outside this repository): link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java[JobRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecordCodec.java[JobRecordCodec],
@@ -8575,6 +8768,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerEndingTest
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerDrainParticipantTest.java[WorkerDrainParticipantTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerRecyclingTest.java[WorkerRecyclingTest] (the four triggers, the idle yield, and the hold-ended notification before the fence and the release),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartFailureGuardTest.java[StartFailureGuardTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerStartLockOrderTest.java[WorkerStartLockOrderTest] (an offer inside a queue transaction beside a start that reaches the hold),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/HarnessStartSpacingTest.java[HarnessStartSpacingTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartSpacingInterleavingTest.java[StartSpacingInterleavingTest] (the waiting start outside the registry monitor, the owner that alone releases the turn, the bound that hands it on, the three release sites and the throwing runner),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartFailureTest.java[WorkerSupervisorStartFailureTest] (each counted launch refusal, the uncounted update evidence, the throwing count and the batch that stops at the hold),
@@ -8599,7 +8793,8 @@ link:../pm-runtime/doc/adr/runtime-worker/021-the-persisted-end-reason-is-the-co
 link:../pm-runtime/doc/adr/runtime-worker/022-the-end-is-recorded-onto-the-registered-generation.adoc[ADR runtime-worker/022],
 link:../pm-runtime/doc/adr/runtime-worker/024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR runtime-worker/024],
 link:../pm-runtime/doc/adr/runtime-worker/025-a-launch-refused-before-its-spawn-counts-except-the-update-evidence.adoc[ADR runtime-worker/025],
-link:../pm-runtime/doc/adr/runtime-worker/026-the-attempt-end-is-appended-once-across-a-retried-completion.adoc[ADR runtime-worker/026]
+link:../pm-runtime/doc/adr/runtime-worker/026-the-attempt-end-is-appended-once-across-a-retried-completion.adoc[ADR runtime-worker/026],
+link:../pm-runtime/doc/adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR runtime-worker/042]
 
 [#PM-WORK-4]
 === PM-WORK-4: Consultation through the Server
@@ -8833,6 +9028,7 @@ link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.a
 link:../pm-core/doc/adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR core-queue/010],
 link:../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR core-queue/012],
 link:../pm-core/doc/adr/core-queue/013-the-observed-file-change-carries-the-runtime-source.adoc[ADR core-queue/013],
+link:../pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc[ADR core-queue/015],
 link:../pm-runtime/doc/adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR runtime-worker/010],
 link:../pm-runtime/doc/adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR runtime-worker/028],
 link:../pm-runtime/doc/adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR runtime-worker/029],

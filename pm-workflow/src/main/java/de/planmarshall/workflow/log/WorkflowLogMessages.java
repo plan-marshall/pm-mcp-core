@@ -179,6 +179,17 @@ public final class WorkflowLogMessages {
                 .identifier(107)
                 .template("The delivered answer of task %s is unreadable; the task is kept and its close refused")
                 .build();
+
+        /**
+         * Logged by the worktree initialisation of the execute phase when the worktree the status records is gone
+         * while the plan's branch exists; names the plan, the recorded path and the branch. The worktree is created
+         * again on that branch and recorded; no second branch is created. The component is {@code WorktreeInit}.
+         */
+        public static final LogRecord WORKTREE_RECREATED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(108)
+                .template("The worktree of plan '%s' recorded at %s is gone and is recreated from its branch '%s'")
+                .build();
     }
 
     /** ERROR level messages. */

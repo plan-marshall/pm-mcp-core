@@ -1,0 +1,7 @@
+{
+  "resources": {
+    "includes": [
+      { "pattern": "\\Qde/planmarshall/runtime/speech/speech-sample-en.wav\\E" }
+    ]
+  }
+}

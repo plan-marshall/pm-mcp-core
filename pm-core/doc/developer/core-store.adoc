@@ -74,7 +74,8 @@ version in force of a plan (`instance_version`, see <<_the_instance_version_in_f
 <<_the_ci_wait_record>>), the scope's identifier counters (`counters`, see
 <<_identifier_counters_and_the_allocator>>), the intent amendments (`amendments`, see
 <<_the_decision_log_and_its_decider_kinds>>), the typed step records (`steps`, see <<_typed_step_records>>) and
-`updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; a
+`updated_at`, and the worktree path and the remediation cause of a plan (`worktree_path`, `remediation_cause`, see
+<<_the_worktree_path_and_the_remediation_cause>>). Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; a
 document carrying a member outside the schema is refused as an undeclared member, and no schema member is owed (see
 <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
 constructor checks every closed value, so a copy with a value outside the schema cannot be built.
@@ -154,6 +155,19 @@ and `pr_merged` are the hand-back of a plan whose pull request was observed clos
 |`JournalRecovery` of the scope completes or discards the transaction: the store holds the previous or the new document,
 never a mix.
 |===
+
+[#_the_worktree_path_and_the_remediation_cause]
+=== The Worktree Path and the Remediation Cause
+
+`worktree_path` and `remediation_cause` are typed members of a plan's status (PLAN-CL-83). `worktreePath()` is the
+canonical absolute path of the plan's worktree root, `null` while the plan has none; `remediationCause()` is a
+`RemediationCause` (`deliverable`, `sweep`, `finalize`, `exit_barrier`, `land_exit`), `null` while no remediation is in
+flight. The constructor refuses either on a scope that is not a plan and a blank path. The codec reads both strictly:
+a path that is no string and a cause outside the closed set are refused, and a `null` reads like an absent member. It
+writes a member only when it holds a value, so a status that never had one is written as before and
+`status.schema.json` is unchanged. The writers are in `pm-workflow`: `WorktreeInit` records the path, and the
+transitions that enter a remediation write the cause
+(link:../../../pm-workflow/doc/developer/workflow-execute.adoc[Execute Phase Developer Guide]).
 
 === Adding a Typed Member
 
@@ -2170,7 +2184,9 @@ link:../adr/core-store/043-qualification-settings-replaced-in-place.adoc[ADR 043
 * *Unmeasured is never zero*: a usage figure the harness did not report is `unmeasured` with its reason, and the derived
   total of a row with an unmeasured applicable component is `unmeasured`.
 * *Append-only ledgers*: the change ledger only grows; a torn tail is repaired by the JSONL store before the next
-  append and the repair is handed to the audit sink.
+  append and the repair is handed to the audit sink. A transaction takes the ledger as an append target once:
+  `ChangeLedger.append` adds one row, and `ChangeLedger.appendAll` adds the rows one transition owes, in their order,
+  as the `change` row and the `commit` row of a commit.
 * *A foreign member stays*: the metrics codec keeps a row kind it does not own, and the qualification codec keeps every
   member of the operator's document it does not own.
 * *The learned blend is named*: a budget derived from a learned value carries the observation count it rests on, and a

@@ -1,0 +1,67 @@
+= ADR 038: The speech call names its model, the model is verified, and the check hears speech
+:nofooter:
+
+== Status
+
+Accepted. Succeeds link:035-the-local-speech-refusal-and-the-wrapper-contract.adoc[ADR 035] for the call of the program,
+its search and its check; the refusal `local_transcription_unavailable`, the staging of the recording and the scrub of
+the job log stay as ADR 035 states them.
+
+== Date
+
+2026-12-24
+
+== Context
+
+The wrapper of ADR 035 passed the recording alone (`-f`). Left to its defaults, `whisper-cli` takes an English-only model
+from a path relative to its working directory, takes the speech for English and writes the time of every segment into
+the text. The check ran a generated 440 Hz tone and accepted any text that is not blank: a program that works answers a
+tone with nothing or a sound note, one that invents words passed. A program installed as a symbolic link, which is how a
+package manager installs it, was refused. A run of the real program (`whisper.cpp` at `c331e9ca`, models `base` and
+`base.en`) showed that it answers silence with an invented `you` and a tone with `(crickets chirping)`, and that it says
+that a model knows English only as a warning on standard error, and only when it was not told `en`.
+
+== Decision
+
+* *The call is an argument vector.* `SpeechStart.arguments` answers `-m <model> -f <recording> -l <language or auto> -nt`.
+  The wrapper is a fixed script that runs the arguments it is given (`exec "$@"`), so no value is ever shell text. A language is two lower-case letters or absent (`SpeechLanguage`), checked before anything starts, so it
+  cannot be read as an option.
+* *The model file is verified like the program.* `transcribe.local_model` holds `model_path` and `model_sha256`. Both
+  files are compared with their digests before every run; either mismatch refuses the job with
+  `executable_digest_mismatch`. The model file is in the read set of the speech job.
+* *The program is the file a link leads to.* `SpeechModelCheck` looks for `whisper-cli` on the login `PATH`, resolves
+  every link, and records the path and digest of the real file. The start still refuses a recorded path that is a link.
+* *The check hears speech.* The sample is 30 s of a public-domain recording, shipped with its source, licence and digest
+  beside it. The check passes from half of its words on, compared without case and punctuation and each word counted at
+  most as often as it is spoken, and names the shortfall. It calls the program with `auto` by the path a dictation uses
+  and records `english_only` from the program's warning, whose wording is a compiled constant with its source.
+* *Nothing heard is decided in one place.* `HeardSpeech` decides for both methods, before the transcription whether every
+  30 ms window lies below the silence level, and after it whether the text holds a letter or digit outside bracketed,
+  parenthesised or starred passages. A recording that is no 16-bit PCM WAV cannot be measured and is never called silent.
+* *An interrupt ends the run and never its clean-up.* `SpeechJobRun` clears the flag while it cancels the job, reads and
+  scrubs the log, and restores it before it returns: on an interrupted thread every file channel closes itself, so the
+  start threw and the scrub left the transcript in the job log.
+
+== Alternatives Considered
+
+* *A reason code of its own for a changed model.* Not taken: the operator's act is the same, the check of the local
+  method again, which records both files anew.
+* *Reading the model's vocabulary to decide `english_only`.* Not taken: it needs a parser of the model format, while the
+  program states it.
+* *A level over the whole recording.* Not taken: one short word in a long pause counts as silence and is lost.
+* *Treating a recording that cannot be measured as silent.* Not taken: it would drop what the operator said.
+
+== Consequences
+
+* A `local_model` recorded before this change lacks the new members and is refused by the reader; no version of the
+  runtime has recorded one, because the local method is still refused.
+* A new wording of the program's warning makes an English-only model look multilingual; the constant names its source.
+* The run of the real program under the real launcher stays owed in `doc/plans/owed-outside.adoc`.
+
+== Source
+
+* PLAN-CL-102 deliverables 1 to 4 and 6(f); work package `transcribe-real-program`
+* link:../../../../doc/specification/model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work § Speech
+  Transcription (`transcribe`)]
+* `SpeechStart.java`, `SpeechModelCheck.java`, `SpeechSample.java`, `HeardSpeech.java`, `SpeechJobRun.java`,
+  `SpeechLanguage.java`, `TranscribeConfiguration.java`

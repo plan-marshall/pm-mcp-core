@@ -1,0 +1,54 @@
+= ADR 039: The withheld files are listed and logged at every worker start until the launcher parses them
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A file git ignores and does not track and whose name is on the compiled list (`.env*`, `*.pem`, `*.key`) is not readable
+for a worker. The runtime lists the files at every worker start and the launcher refuses them. `pm-runtime` depends on
+`pm-core` alone and holds no git, and `pm-exec` knows no option for such a file: its parser refuses an unknown one, so
+rendering it would end every worker start with the usage exit `64`.
+
+== Decision
+
+* *A port of its own.* `WithheldFilesPort` of `core.spi` lists the files of a list of project roots; its adapter is
+  `GitWithheldFiles` of `pm-provider-git`. The existing git ports did not serve: they answer the whole status, whose
+  cost and failures are those of reading changed content (ADR `provider-git/025`).
+* *Listed inside the launch.* `SubprocessJobRunner` asks for the project root and every root granted across projects
+  before it composes the confinement. A listing that cannot be read fails the start: nothing is spawned, the job is
+  settled, and the failure reaches the caller.
+* *Composed and logged, not rendered.* `JobConfinement.withheldPaths` holds the files and `PM_RUNTIME-45` names them with
+  the job. `JobConfinement.WITHHOLD` (`--withhold`, one per file) is the name proposed to the launcher;
+  `launcherArguments` leaves it out until `Command.parse` of `pm-exec` knows it. The switch is that one method, and
+  `doc/plans/owed-outside.adoc` names it.
+* *No port, no listing, and it is said.* A runner built without the port starts its workers and logs `PM_RUNTIME-174` at
+  each start, because the assembly does not wire the port yet and nothing is refused by the launcher either.
+* *Workers only.* `JobConfinementComposer` sets the paths for a worker and leaves them empty for every other job.
+
+== Alternatives Considered
+
+* *Render the option now.* Not taken: no worker would start.
+* *Refuse a worker start without the port.* Not taken: it would stop every worker of the assembly for a protection the
+  launcher does not give yet. The row of the register makes the port required together with the switch.
+* *A deny list by name alone.* Not taken: it refuses a tracked `.env`, which is the project's work.
+
+== Consequences
+
+* Until the launcher parses the option, a worker can read the files; the log record says which. `PM-WATCH-JOB-54` keeps
+  the confined runs that prove the refusal.
+* Every worker start walks the names of its checkouts once (ADR `provider-git/025` holds the measure). The supervisor
+  starts a worker under its monitor, so an offer of the same project waits that long at most.
+
+== Source
+
+* PLAN-CL-102 deliverable 5
+* link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#withheld-secret-files[Job Runtime §
+  Worker Read Set]
+* `WithheldFilesPort.java`, `JobConfinement.java`, `JobConfinementComposer.java`, `SubprocessJobRunner.java`

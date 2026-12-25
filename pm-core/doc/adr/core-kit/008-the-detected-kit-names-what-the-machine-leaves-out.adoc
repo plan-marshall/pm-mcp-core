@@ -1,0 +1,42 @@
+= 008: The detected kit of a project names what the machine leaves out
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+Kits § Ecosystems First: a project's ecosystems are those its modules show, within the machine's; a module of another
+ecosystem is named at the project's onboarding with a choice, and nothing is decided silently. `general` is always
+chosen. The default whitelist of a project's kit (PLAN-KIT-05) needs the detected facts as one typed value.
+
+== Decision
+
+`DetectedKit.of(modules, machineEcosystems, vocabulary)` joins the `ModuleKit` of every module: the ecosystems that the
+machine holds, with `general` always added, and the technologies whose ecosystem the machine holds. An ecosystem of a
+module that the machine lacks is not joined; the module is listed in `unlisted` with that ecosystem, ordered by module
+id and ecosystem. The vocabulary places a technology in its ecosystem, and a technology it does not hold is left out. A
+project without modules gives `DetectedKit.empty()`, which holds `general` alone.
+
+== Alternatives considered
+
+* Dropping a module of another ecosystem: the onboarding could not name it.
+* Storing the ecosystem of each technology in the module record: a second copy of what the vocabulary states.
+* An empty value without `general`: every reader would have to add it.
+
+== Consequences
+
+* The same module is listed once per ecosystem the machine lacks.
+* A module without an ecosystem is not unlisted; its tasks get `general` items.
+* The value is computed from stored records or from a crawl; it is not stored.
+
+== Source
+
+PLAN-KIT-08 deliverable 4; link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-ecosystems-first[Kits §
+Ecosystems First].

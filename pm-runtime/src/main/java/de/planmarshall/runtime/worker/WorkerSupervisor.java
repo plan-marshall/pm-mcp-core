@@ -92,7 +92,16 @@ public final class WorkerSupervisor implements GradingWorkers {
     private final SupervisorEnvironment environment;
     private final ModelSlots chatSlots;
     private final Object startLock = new Object();
-    private final Map<String, WorkerGeneration> generations = new LinkedHashMap<>();
+
+    /**
+     * The registry, in start order. It changes and is iterated under this supervisor's monitor alone; a single read of
+     * {@link #liveGeneration} needs no more than the map's own lock, which no thread holds while it waits.
+     */
+    private final Map<String, WorkerGeneration> generations = Collections.synchronizedMap(new LinkedHashMap<>());
+
+    /** The generations started for a chat, entered before the spawn, so the first call of a chat's worker finds its own. */
+    private final Set<String> chatGenerations = ConcurrentHashMap.newKeySet();
+
     private final Map<String, WorkerEgressProxy> egressProxies = new ConcurrentHashMap<>();
     private final AtomicReference<Consumer<WorkerGeneration>> observationBegin =
             new AtomicReference<>(_ -> {
@@ -210,6 +219,17 @@ public final class WorkerSupervisor implements GradingWorkers {
         for (var request : requests) {
             requireSameRole(role, request.role());
         }
+        try {
+            return startLocked(role, requests, endedGenerationIds);
+        } finally {
+            // closing tasks waits for the queue lock: no monitor is held meanwhile
+            environment.startGuard().closeHeld(role.artifact().name(), role.harness());
+        }
+    }
+
+    /** Starts the requests under the start lock and settles the probe the guard admitted to them. */
+    private List<StartOutcome> startLocked(EffectiveRole role, List<WorkerStartRequest> requests,
+            Collection<String> endedGenerationIds) {
         synchronized (startLock) {
             var roleName = role.artifact().name();
             var harness = role.harness();
@@ -254,6 +274,29 @@ public final class WorkerSupervisor implements GradingWorkers {
     public synchronized Optional<WorkerGeneration> generation(String generationId) {
         Objects.requireNonNull(generationId, "generationId");
         return Optional.ofNullable(generations.get(generationId));
+    }
+
+    /**
+     * Reads one generation without this supervisor's monitor, for an offer: it holds the queue lock, which a start waits
+     * for under that monitor when the job runner writes the worker's record (ADR {@code runtime-worker/042}).
+     *
+     * @param generationId the worker's generation
+     * @return whether the generation is registered and not terminal
+     */
+    boolean liveGeneration(String generationId) {
+        var generation = generations.get(generationId);
+        return generation != null && !generation.terminal();
+    }
+
+    /**
+     * Tells a chat's generation without this supervisor's monitor, as {@link #liveGeneration} does. A generation counts
+     * from before its spawn on, because its worker can call before the start has registered it.
+     *
+     * @param generationId the worker's generation
+     * @return whether the generation was started for a chat
+     */
+    boolean chatGeneration(String generationId) {
+        return chatGenerations.contains(generationId);
     }
 
     /** @return the registered generations in start order */
@@ -465,6 +508,9 @@ public final class WorkerSupervisor implements GradingWorkers {
                     environment.slots().release(lease);
                     throw failure;
                 }
+                if (request.chat() != null) {
+                    chatGenerations.add(generationId);
+                }
                 var result = startWorker(role, block, launch, lease, request, proxy);
                 if (result instanceof JobRunner.StartResult.Refused refused) {
                     environment.slots().release(lease);
@@ -487,6 +533,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     proxy.close();
                 }
                 if (!started && !spawned) {
+                    chatGenerations.remove(generationId);
                     environment.spacing().ended(harness, generationId);
                 }
             }
@@ -496,7 +543,7 @@ public final class WorkerSupervisor implements GradingWorkers {
     /**
      * Records a launch the runtime refused before its spawn, releases its model slot and, where the specification
      * counts the refusal, counts it into the role's start-failure guard. The refusal is recorded and the slot released
-     * FIRST, so a guard whose count throws — the audit sink or the protocol's close at the hold — neither loses the
+     * FIRST, so a guard whose count throws, as the audit sink can, neither loses the
      * refusal nor leaks the slot; the count's bounded, redacted report travels on the declined outcome, which is where
      * the assembly's clients read the operator-facing text. A refusal write that throws is the runner's own failure:
      * the slot is still released, and the refusal record and its count are lost with that failure, which is stated here

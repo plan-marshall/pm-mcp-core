@@ -28,11 +28,17 @@ Surgical Bypass]).
 2. A blocking mechanical finding is filed as `major` and blocking, a non-blocking one as `minor`; both are `open` and
    `pending`.
 3. The verdict is `blocking` when a blocking mechanical finding exists, whether or not it is filed, so an evaluation
-   without the seam cannot pass a bundle the checks refuse.
+   without the seam cannot pass a bundle the checks refuse. A refusal of the build map (`build_map_unseeded`,
+   `build_map_invalid`) is not a finding (PLAN-CL-83, correcting the rule of PLAN-CL-44, which filed it as an
+   ordinary blocking finding that stayed pending after the map was seeded): the result is the outcome
+   `precondition_unmet` with the refusal as its `reason`, it carries no mechanical finding, and nothing is filed.
 4. The overloads without the filer stay and name the filing `not_filed`; the one without the derivation port runs the
    checks that read the bundle alone, for a caller that holds no build map.
 5. The bypass predicate is `QgateBypass` in `workflow.classification`, beside `ChangeTypeDerivation`, whose value it
-   reads; it appends the record `phase-3-outline:qgate-bypass` through the existing `AuditSink` port.
+   reads; it appends the record `phase-3-outline:qgate-bypass` through the existing `AuditSink` port. It counts files,
+   not path strings (PLAN-CL-83): an affected file written as a glob (`*`, `?`, `[`, `{`) or as a directory (a
+   trailing `/`) counts as four, more than the limit of three, unless the caller hands in its expansion, whose paths
+   are counted; a deliverable that names no affected file does not bypass.
 
 == Alternatives Considered
 

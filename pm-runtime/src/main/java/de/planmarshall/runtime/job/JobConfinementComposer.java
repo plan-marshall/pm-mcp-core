@@ -249,7 +249,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * <p>
      * The worker's read set is the composition of {@code workerReadSet} plus its job-private directory and the runtime
      * socket ({@link WorkerReadSet}); its {@code --deny-read} list is empty, because nothing is enumerated that a denial
-     * could subtract, and the launcher refuses that combination. A {@code build} or {@code project_script} job also
+     * could subtract, and the launcher refuses that combination. The ignored secret files the read set names are the
+     * worker's withheld list and are logged with the job by their paths; no other kind has one. A {@code build} or {@code project_script} job also
      * composes a listed read set; every other kind keeps the enumerated read set.
      *
      * @param enrolment           the verified enrolment of the job's project
@@ -302,6 +303,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var read = new ArrayList<Path>();
         var readOnly = new ArrayList<Path>();
         var sockets = new ArrayList<Path>();
+        var withheld = List.<Path>of();
         var listed = false;
         var jobPrivate = jobPrivate(jobId);
         switch (jobId.kind()) {
@@ -338,11 +340,15 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 sockets.add(base.resolve(RUNTIME_SOCKET));
                 read.addAll(workerReadPaths(jobId, workerReadSet));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
+                withheld = workerReadSet.withheldFiles();
+                if (!withheld.isEmpty()) {
+                    LOGGER.info(RuntimeLogMessages.INFO.WORKER_FILES_WITHHELD, jobId, withheld);
+                }
                 listed = true;
             }
         }
         var denied = listed ? List.<Path>of() : denied(enrolment);
-        return new JobConfinement(write, read, readOnly, denied, listed, sockets);
+        return new JobConfinement(write, read, readOnly, denied, listed, sockets, withheld);
     }
 
     /**
@@ -826,16 +832,18 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /**
      * Composes the confinement of a speech job, which is verified against the path and digest of its local model's
      * check: it writes only the system temporary directory and the device nodes, reads its job-private directory and
-     * has no socket on its list (no network).
+     * its model file, wherever the operator keeps it, and has no socket on its list (no network).
      *
-     * @param jobId the id of the speech job
+     * @param jobId     the id of the speech job
+     * @param modelFile the absolute path of the verified model file
      * @return the confinement
      */
-    public JobConfinement forSpeech(JobId jobId) {
+    public JobConfinement forSpeech(JobId jobId, Path modelFile) {
         Objects.requireNonNull(jobId, ARG_JOB_ID);
+        absolute(modelFile, "modelFile");
         var jobPrivate = jobPrivate(jobId);
-        return new JobConfinement(List.of(systemTemp, deviceRoot), List.of(jobPrivate), List.of(),
-                denied(null), false, List.of());
+        return new JobConfinement(List.of(systemTemp, deviceRoot), List.of(jobPrivate, modelFile), List.of(),
+                denied(null), false, List.of(), List.of());
     }
 
     /** Adds a probe's write path unless it equals, contains or lies inside the runtime base directory. */

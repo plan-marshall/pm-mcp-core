@@ -28,19 +28,20 @@ class ActivityEventMappingBuilderContractTest {
     @DisplayName("the kind mapping builder builds the constructor's value and refuses alike")
     void shouldBuildKindMappingLikeTheConstructorAndRefuseAlike() {
         var canonical = new ActivityEventMapping.KindMapping(List.of("text"), "/text", null, List.of(), null, null,
-                null, null);
+                null, null, null);
         var built = ActivityEventMapping.KindMapping.builder().match(canonical.match())
                 .textPointer(canonical.textPointer()).toolPointer(canonical.toolPointer())
                 .targetPointers(canonical.targetPointers()).sizePointer(canonical.sizePointer())
                 .isErrorPointer(canonical.isErrorPointer()).pathPointer(canonical.pathPointer())
-                .stopReasonPointer(canonical.stopReasonPointer()).build();
+                .stopReasonPointer(canonical.stopReasonPointer()).callIdPointer(canonical.callIdPointer())
+                .build();
 
         assertAll(
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
                 () -> {
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new ActivityEventMapping.KindMapping(null, "/text", null, List.of(), null, null,
-                                    null, null),
+                                    null, null, null),
                             "the constructor refuses a null match");
                     var fromBuilder = assertThrows(NullPointerException.class,
                             () -> ActivityEventMapping.KindMapping.builder().textPointer("/text")
