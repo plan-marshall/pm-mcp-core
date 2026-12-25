@@ -78,7 +78,7 @@ public class ExitBarrier {
     /** The reason of a freshness verdict {@code undecidable} that names no reason. */
     public static final String FRESHNESS_UNDECIDABLE = "freshness_undecidable";
 
-    /** The reason of open tasks that wait behind an answered infeasible task. */
+    /** The reason of open tasks that wait behind a settled infeasible task. */
     public static final String SUCCESSORS_WAITING = "answered_infeasible_successors_waiting";
 
     /** The stale reasons no sweep clears. */
@@ -225,15 +225,15 @@ public class ExitBarrier {
         result.remediationCause().ifPresent(cause -> RemediationEntry.write(scope, transaction, cause));
     }
 
-    /** The route of a plan with open tasks: runnable, waiting behind an answered task, or none runnable. */
+    /** The route of a plan with open tasks: runnable, waiting behind a settled infeasible task, or none runnable. */
     private static Route tasksRoute(Input input, List<String> unsettled) {
         var held = input.tasks().stream().anyMatch(task -> task.status() == Status.IN_PROGRESS);
         if (held || !PlanTaskRecord.runnableTasks(input.tasks()).isEmpty()) {
             return Route.RUNNABLE_OPEN;
         }
-        var answeredHolds = unsettled.isEmpty() && input.tasks().stream()
+        var settledHolds = unsettled.isEmpty() && input.tasks().stream()
                 .anyMatch(task -> task.status() == Status.INFEASIBLE);
-        return answeredHolds ? Route.GUARD_INDETERMINATE : Route.NONE_RUNNABLE;
+        return settledHolds ? Route.GUARD_INDETERMINATE : Route.NONE_RUNNABLE;
     }
 
     /**

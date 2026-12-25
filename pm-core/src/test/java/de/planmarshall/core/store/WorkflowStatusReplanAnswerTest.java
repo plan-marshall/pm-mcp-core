@@ -100,7 +100,7 @@ class WorkflowStatusReplanAnswerTest {
         void othersAnswerNothing(Action action, Outcome outcome) {
             var status = withReplans(judged(FIRST, action, outcome));
 
-            assertTrue(status.infeasibleAnswers().equals(InfeasibleAnswers.none()), "no infeasible task is answered");
+            assertEquals(InfeasibleAnswers.none(), status.infeasibleAnswers(), "no infeasible task is answered");
         }
 
         @Test
@@ -108,7 +108,7 @@ class WorkflowStatusReplanAnswerTest {
         void openAnswersNothing() {
             var status = withReplans(judged(FIRST, Action.REINTEGRATE_IN_PLAN, null));
 
-            assertTrue(status.infeasibleAnswers().equals(InfeasibleAnswers.none()), "an open re-planning answers nothing");
+            assertEquals(InfeasibleAnswers.none(), status.infeasibleAnswers(), "an open re-planning answers nothing");
         }
 
         @Test

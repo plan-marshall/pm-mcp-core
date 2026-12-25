@@ -428,7 +428,8 @@ boolean outlineGatePassed,
      * settle its tasks, and a task that got none is judged again.
      *
      * @param evidenceKey an evidence key of the trigger {@code infeasible}
-     * @return whether a record other than such a wait or such a re-entry carries the trigger {@code infeasible} with that key
+     * @return whether a record other than such a wait or such a re-entry carries the trigger {@code infeasible} with
+     *         that key
      * @throws NullPointerException if the key is {@code null}
      */
     public boolean infeasibleJudged(String evidenceKey) {

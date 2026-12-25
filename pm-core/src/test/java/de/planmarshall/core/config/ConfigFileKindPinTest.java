@@ -119,8 +119,9 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code pm-workflow/doc/adr/workflow-plan/045-describe-tasks-derives-again-and-packs-from-handed-in-values.adoc},
  * for PLAN-CL-83 deliverable 7; and adds the optional member {@code replaces} in place under
  * {@code format_version: 1} per standing rule R13 — decided by the amendment of 2026-12-25 of ADR
- * {@code pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc},
- * for PLAN-CL-106 deliverable 1, which the pin names since.</li>
+ * {@code
+ * pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc}, for
+ * PLAN-CL-106 deliverable 1, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/status.schema.json}: adds the optional members {@code outline_gate_passed} and
  * {@code queued_revision} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc},

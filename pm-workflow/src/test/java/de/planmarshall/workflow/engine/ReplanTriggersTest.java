@@ -171,12 +171,15 @@ class ReplanTriggersTest {
         @DisplayName("is raised once per evidence: a judged set of tasks raises nothing, a new set raises anew")
         void oncePerEvidence() {
             replay(decisionLog);
-            var observed = new Observed(new Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of("TASK-002"), Set.of()), null, null);
+            var observed = new Observed(
+                    new Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of("TASK-002"), Set.of()), null, null);
             judge(check(ENVELOPE_RETURN, observed).trigger().orElseThrow());
 
-            var again = check(EXIT_BARRIER, new Observed(new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-002"), Set.of()), null, null));
+            var again = check(EXIT_BARRIER, new Observed(
+                    new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-002"), Set.of()), null, null));
             var afterAgain = plan.status().pendingReplan();
-            var anew = check(EXIT_BARRIER, new Observed(new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-002", "TASK-003"), Set.of()), null, null));
+            var anew = check(EXIT_BARRIER, new Observed(
+                    new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-002", "TASK-003"), Set.of()), null, null));
 
             assertAll(
                     () -> assertTrue(again.trigger().isEmpty(), "the judged evidence raises no trigger"),
@@ -189,7 +192,8 @@ class ReplanTriggersTest {
         @DisplayName("a checkpoint is refused while the unit has not judged the pending trigger")
         void refusedWhilePending() {
             replay(decisionLog);
-            var observed = new Observed(new Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of("TASK-002"), Set.of()), null, null);
+            var observed = new Observed(
+                    new Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of("TASK-002"), Set.of()), null, null);
             check(ENVELOPE_RETURN, observed);
             var transaction = plan.open(AT);
             var scope = plan.scope();
@@ -365,7 +369,8 @@ class ReplanTriggersTest {
         void infeasibleFirst() {
             replay(decisionLog);
 
-            var evaluation = check(EXIT_BARRIER, new Observed(new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-001"), Set.of()), Ceiling.named("analysis", "exhausted"), trialMerge(20)));
+            var evaluation = check(EXIT_BARRIER, new Observed(
+                    new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-001"), Set.of()), Ceiling.named("analysis", "exhausted"), trialMerge(20)));
 
             assertEquals(Kind.INFEASIBLE, evaluation.trigger().orElseThrow().kind(), "infeasible is raised first");
             verify(decisionLog);

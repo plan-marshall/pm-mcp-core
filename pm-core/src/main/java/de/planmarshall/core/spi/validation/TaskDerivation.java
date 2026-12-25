@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -64,9 +65,9 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * {@link OutlineValidator} runs {@link #derive} as its derivation dry-run, writing nothing. At {@code plan.derive-tasks}
  * {@link #deriveAtEntry} writes all tasks in one atomic batch through {@link PlanTaskWriter} and writes nothing when task
  * files exist; {@link #deriveAfterLoopBack} adds only the new tasks to a revised outline, keeps the completed and
- * infeasible tasks, writes each infeasible task the re-entry answers a successor of its own, and sets the non-completed tasks of a deliverable the outline dropped to {@code removed} with
- * {@code disposition.by: outline_gate}. The filing of a derivation failure as a blocking finding and the gate's
- * evaluation of the dry-run are not built here.
+ * infeasible tasks, writes each infeasible task the re-entry answers a successor of its own, and sets the non-completed
+ * tasks of a deliverable the outline dropped to {@code removed} with {@code disposition.by: outline_gate}. The filing
+ * of a derivation failure as a blocking finding and the gate's evaluation of the dry-run are not built here.
  *
  * @since 0.1
  */
@@ -441,8 +442,10 @@ public class TaskDerivation {
      * for the successor instead.</li>
      * <li>A task a re-planning has answered already is history like a removed one: out of the chain, without another
      * successor.</li>
-     * <li>A task no re-planning has answered keeps its place in the chain and its profile counts as present, so this
-     * loop-back does not hide it. A nonterminal task that waits for it makes the graph refused.</li>
+     * <li>A task no re-planning has answered is judged by the re-planning of its own trigger, so this loop-back does
+     * not hide it: its profile counts as present and no task is derived for it. It is no member of the chain, so no
+     * task is newly linked to it, but a nonterminal task that waits for it already keeps waiting and makes the graph
+     * refused.</li>
      * </ul>
      * Everything is staged in the caller's transaction; a refused graph stages nothing.
      *
@@ -476,11 +479,11 @@ public class TaskDerivation {
                 return failure.get();
             }
         }
-        var loop = new LoopContext();
+        var loop = new LoopContext(state.unanswered());
         var sequences = new LinkedHashMap<Integer, List<ChainItem>>();
         for (var deliverable : revised.deliverables()) {
             var sequence = revisedSequence(deliverable,
-                    state.byDeliverable().getOrDefault("D" + deliverable.number(), List.of()),
+                    chainMembers(state, deliverable),
                     createdByDeliverable.getOrDefault(deliverable.number(), List.of()), variant);
             sequences.put(deliverable.number(), sequence);
             if (!sequence.isEmpty()) {
@@ -566,6 +569,12 @@ public class TaskDerivation {
             }
         }
         return ExistingState.builder().kept(kept).removedTasks(removed).byDeliverable(byDeliverable).owed(owed).build();
+    }
+
+    /** The existing tasks of the deliverable's chain: every one but an infeasible task no re-planning has answered. */
+    private static List<PlanTaskRecord> chainMembers(ExistingState state, Deliverable deliverable) {
+        return state.byDeliverable().getOrDefault("D" + deliverable.number(), List.of()).stream()
+                .filter(task -> task.status() != PlanTaskRecord.Status.INFEASIBLE).toList();
     }
 
     private static void keepDroppedTask(PlanTaskRecord task, Instant now, List<PlanTaskRecord> kept,
@@ -742,6 +751,12 @@ public class TaskDerivation {
     @Builder
     private record ExistingState(List<PlanTaskRecord> kept, List<PlanTaskRecord> removedTasks,
     Map<String, List<PlanTaskRecord>> byDeliverable, Map<String, List<PlanTaskRecord>> owed) {
+
+        /** The infeasible tasks no re-planning has answered; the answered and the owed ones are in no deliverable. */
+        private List<PlanTaskRecord> unanswered() {
+            return byDeliverable.values().stream().flatMap(List::stream)
+                    .filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE).toList();
+        }
     }
 
     /** One task a deliverable needs: its profile and, for a successor, the infeasible task it replaces. */
@@ -917,6 +932,14 @@ public class TaskDerivation {
         private final Map<Integer, String> nonterminalTails = new LinkedHashMap<>();
         private final Map<String, PlanTaskRecord> amendedById = new LinkedHashMap<>();
         private final List<PlanTaskRecord> created = new ArrayList<>();
+        private final Set<String> unansweredIds;
+        private final Set<Integer> unansweredDeliverables;
+
+        private LoopContext(List<PlanTaskRecord> unanswered) {
+            unansweredIds = unanswered.stream().map(PlanTaskRecord::taskId).collect(Collectors.toUnmodifiableSet());
+            unansweredDeliverables = unanswered.stream().map(task -> parseDeliverable(task.deliverableId()))
+                    .collect(Collectors.toUnmodifiableSet());
+        }
 
         private void putTail(int deliverableNumber, String taskId) {
             tails.put(deliverableNumber, taskId);
@@ -970,6 +993,9 @@ public class TaskDerivation {
                 int deliverableNumber, LoopContext loop) {
             for (var prerequisite : deliverable.depends()) {
                 var tail = loop.tail(prerequisite);
+                if (tail.isEmpty() && loop.unansweredDeliverables.contains(prerequisite)) {
+                    continue;
+                }
                 if (tail.isEmpty()) {
                     return Optional.of(new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
                             + ": deliverable %d depends on %d, which has no task"
@@ -1026,6 +1052,8 @@ public class TaskDerivation {
                     return failure;
                 }
             }
+            task.derivationDependsOn().stream().filter(loop.unansweredIds::contains)
+                    .forEach(dependency -> addDependency(required, dependency));
             var dependsOn = new ArrayList<>(task.dependsOn());
             dependsOn.removeAll(task.derivationDependsOn());
             for (var dependency : required) {

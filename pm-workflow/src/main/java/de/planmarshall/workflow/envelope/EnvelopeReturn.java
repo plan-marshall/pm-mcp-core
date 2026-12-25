@@ -158,8 +158,8 @@ public class EnvelopeReturn {
      * @param tasks         the plan-task records
      * @param openQuestions the open question records, empty when none is open
      * @param settledInfeasible the ids of the settled infeasible plan tasks
-     *                      ({@link de.planmarshall.core.store.InfeasibleAnswers#settled}): such a task neither raises {@code infeasible_pending} again nor keeps the plan
-     *                      from being complete
+     *                      ({@link de.planmarshall.core.store.InfeasibleAnswers#settled}): such a task neither raises
+     *                      {@code infeasible_pending} again nor keeps the plan from being complete
      * @return the evaluation
      * @throws NullPointerException     if an argument or a task is {@code null}
      * @throws IllegalArgumentException if the task graph is corrupt

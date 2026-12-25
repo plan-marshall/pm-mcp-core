@@ -1184,7 +1184,8 @@ class ReplanApplyTest {
 
             var raised = ReplanTriggers.evaluate(status,
                     new ReplanTriggers.Checkpoint("execute.exit-barrier", EXECUTE, AT),
-                    new ReplanTriggers.Observed(new ReplanTriggers.Infeasible("infeasible_pending", List.of("TASK-001"), plan.settledInfeasible()), null, null),
+                    new ReplanTriggers.Observed(
+                            new ReplanTriggers.Infeasible("infeasible_pending", List.of("TASK-001"), plan.settledInfeasible()), null, null),
                     ReplanFixtures.declarations());
             var atEnd = EnvelopeReturn.evaluate(end, finished, List.of(), plan.settledInfeasible());
             var control = EnvelopeReturn.evaluate(end, finished, List.of(), Set.of());
@@ -1209,7 +1210,8 @@ class ReplanApplyTest {
 
             var raised = ReplanTriggers.evaluate(plan.status(),
                     new ReplanTriggers.Checkpoint("execute.exit-barrier", EXECUTE, AT),
-                    new ReplanTriggers.Observed(new ReplanTriggers.Infeasible("infeasible_pending", List.of("TASK-001", "TASK-003"), plan.settledInfeasible()), null, null),
+                    new ReplanTriggers.Observed(
+                            new ReplanTriggers.Infeasible("infeasible_pending", List.of("TASK-001", "TASK-003"), plan.settledInfeasible()), null, null),
                     ReplanFixtures.declarations());
 
             assertEquals("TASK-003", raised.trigger().orElseThrow().evidenceKey(),

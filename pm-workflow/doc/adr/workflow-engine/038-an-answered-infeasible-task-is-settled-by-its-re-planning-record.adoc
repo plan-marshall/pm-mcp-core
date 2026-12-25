@@ -83,9 +83,11 @@ profile no other task of the deliverable had, and never for a `documentation` ta
 * A record with the exit `reauthor` answers a task only when a plan task `replaces` it. `deriveAfterLoopBack` is handed
   the answers and writes one successor per task the re-entry named, of the same profile. `infeasibleJudged` no longer
   counts a `reauthor` record, so a named task without a successor is judged again, bounded by `replan_budget`.
-* An infeasible task that no re-planning answered keeps its place in the chain at a loop-back of another cause. It used
-  to leave the chain, and a task derived for its profile hid it. `RevisionGuards.waitsForUnanswered` refuses a
-  re-entry at the outline while a pending task waits for such a task.
+* An infeasible task that no re-planning answered is not hidden by a loop-back of another cause: its profile counts as
+  present, where a task derived for its profile used to hide it. It is no member of the chain, so no task is newly
+  linked to it. A task derived beside it can therefore run first; the trigger of the infeasible task is raised
+  once nothing runnable is left, and the plan does not complete before it is answered. A pending task that waits for it already
+  keeps waiting, and `RevisionGuards.waitsForUnanswered` refuses a re-entry at the outline while there is one.
 
 Rejected: matching a successor by deliverable and profile, because a second task of the profile makes the match
 ambiguous; and admitting the edge from a pending task to an infeasible one in `TaskGraphValidator`, because every other

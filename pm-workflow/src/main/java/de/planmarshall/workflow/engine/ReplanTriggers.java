@@ -46,7 +46,8 @@ import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
  * exit barrier, with the ids of the infeasible plan tasks. The outcome is taken as the value the caller hands in and
  * never derived here from the plan-task statuses. The evidence key is the sorted set of the task ids, without the
  * settled ones ({@link Infeasible#settled()}): a task a re-planning has answered, or whose deliverable the outline no
- * longer holds as active, is no evidence of a new trigger, and a task that became infeasible afterwards raises one with a key of its own.</li>
+ * longer holds as active, is no evidence of a new trigger, and a task that became infeasible afterwards raises one with
+ * a key of its own.</li>
  * <li>{@code ceiling}: the {@code exhausted} outcome of a remediation call, taken as
  * {@link LoopBackBudget.Charge.Exhausted} or as the outcome name. The evidence key is the policy class and the renewal
  * it was spent in. An exhausted call always raises the trigger, also for a key a record already judged: the unit then

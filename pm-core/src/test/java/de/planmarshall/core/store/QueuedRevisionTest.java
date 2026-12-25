@@ -343,7 +343,7 @@ class QueuedRevisionTest {
             var status = withReplans(judged("TASK-002", ReplanRecord.Outcome.HAND_BACK), merge,
                     CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.OPERATOR));
 
-            assertTrue(status.infeasibleAnswers().equals(InfeasibleAnswers.none()), "no infeasible task is answered");
+            assertEquals(InfeasibleAnswers.none(), status.infeasibleAnswers(), "no infeasible task is answered");
         }
     }
 }

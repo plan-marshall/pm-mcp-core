@@ -945,7 +945,8 @@ revision does is answer it (link:../adr/workflow-engine/038-an-answered-infeasib
   (`TaskDerivation.LoopBack`). Each task a re-entry at the outline named gets a successor of its own, whatever other
   task of the deliverable has its profile and for a `documentation` task too, and a pending task that waited for it
   through a derivation-owned edge waits for the successor; a deliverable the re-authored outline drops takes its
-  pending tasks with it. An infeasible task that no re-planning has answered keeps its place in the chain.
+  pending tasks with it. An infeasible task that no re-planning has answered gets no successor and hides nothing: its
+  profile counts as present, no task is newly linked to it, and one that waits for it already keeps waiting.
 * A task whose deliverable the outline no longer holds as active is settled as well: an earlier revision removed or
   deferred the work, and no revision can name the deliverable again. `InfeasibleAnswers.settled(tasks, outline)` joins
   the two rules; nothing else is stored.

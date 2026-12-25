@@ -790,6 +790,46 @@ class TaskDerivationTest {
         }
 
         @Test
+        @DisplayName("links no dependent to an infeasible task nobody answered, but to the task that ended before it")
+        void dependentIsNotLinkedToAnUnansweredTask() {
+            var one = deliverable(1, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            var unanswered = infeasible(
+                    another(task(initial, "TASK-001"), "TASK-003", PlanTaskRecord.Profile.IMPLEMENTATION));
+            var existing = List.of(task(initial, "TASK-001").start().complete(), task(initial, "TASK-002"), unanswered);
+
+            var tasks = applied(existing, loopBack(outline(one, two)));
+
+            assertEquals(List.of("TASK-001"), task(tasks, "TASK-002").dependsOn(),
+                    "The dependent waits for the completed task alone");
+        }
+
+        @Test
+        @DisplayName("derives the new tasks beside an infeasible task nobody answered without an edge to it")
+        void newTasksAreNotLinkedToAnUnansweredTask() {
+            var one = deliverable(1, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var existing = List.of(infeasible(task(derive(one), "TASK-001")));
+            var widened = deliverable(1, one.intentGloss(), List.of(),
+                    List.of(Profile.IMPLEMENTATION, Profile.VERIFICATION), List.of("pm-core/src/main/java/A.java"),
+                    List.of());
+            var two = deliverable(2, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+
+            var laterProfile = applied(existing, loopBack(outline(widened)));
+            var dependent = applied(existing, loopBack(outline(one, two)));
+
+            assertAll("The new tasks",
+                    () -> assertEquals(List.of(), task(laterProfile, "TASK-002").dependsOn(),
+                            "A later profile has no edge to the task"),
+                    () -> assertEquals(List.of(), task(dependent, "TASK-002").dependsOn(),
+                            "A dependent deliverable has no edge to it"));
+        }
+
+        @Test
         @DisplayName("refuses the graph when a pending task waits for an infeasible task nobody answered")
         void dependentOfAnUnansweredTaskIsRefused() {
             var one = implementing();

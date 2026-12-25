@@ -267,8 +267,9 @@ public class RevisionGuards {
 
     /**
      * Holds a re-entry at the outline to what the derivation after it can link. An infeasible task that no re-planning
-     * has answered keeps its place in the chain of its deliverable, and the graph check refuses a pending task that
-     * waits for it. The derivation would find that when the loop-back budget is spent, so it is refused here.
+     * has answered gets no successor, and the derivation links no task to it anew, but a pending task that waits for it
+     * already keeps waiting, which the graph check refuses. The derivation would find that when the loop-back budget is
+     * spent, so it is refused here.
      *
      * @param input    what the guards read
      * @param passed   what the guards gave for the revision
@@ -653,7 +654,8 @@ public class RevisionGuards {
                 .title(task.title()).profile(task.profile()).status(Status.PENDING)
                 .dependsOn(task.dependsOn().stream().map(dependency -> keys.getOrDefault(dependency, dependency))
                         .toList())
-                .derivationDependsOn(List.of()).replaces(task.replaces()).skills(task.skills()).targetFiles(task.targetFiles())
+                .derivationDependsOn(List.of()).replaces(task.replaces()).skills(task.skills())
+                .targetFiles(task.targetFiles())
                 .verification(task.verification()).steps(steps).build();
     }
 
