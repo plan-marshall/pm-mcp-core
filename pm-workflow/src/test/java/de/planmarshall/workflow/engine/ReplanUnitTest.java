@@ -46,6 +46,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.GapRecord;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
 import de.planmarshall.core.store.ReplanRecord.DecidedBy;
@@ -452,6 +453,42 @@ class ReplanUnitTest {
                     () -> assertEquals("hand_back", line.choice(), "the logged choice is the action"),
                     () -> assertEquals("budget_spent", line.reason(), "the logged reason is the fallback's"));
             verify(ReplanFixtures.mocks(ports));
+        }
+
+        @ParameterizedTest(name = "{0} -> {1}")
+        @CsvSource({"INFEASIBLE, INFEASIBLE", "CEILING, EXHAUSTED"})
+        @DisplayName("stores the gap with the re-planning record of the same transaction")
+        void storesTheGap(Kind kind, GapRecord.Cause cause) {
+            plan.pending(kind);
+            ports = ReplanFixtures.portsWritingGaps();
+
+            conservative(ConservativeInput.builder().reason(FallbackReason.BUDGET_SPENT).phase(EXECUTE)
+                    .committedWork(true).at(AT).build());
+
+            var gap = plan.status().gaps().getFirst();
+            assertAll(
+                    () -> assertEquals(1, plan.status().gaps().size(), "one gap is stored for the fallback"),
+                    () -> assertEquals(cause, gap.cause(), "the stored gap carries the cause"),
+                    () -> assertEquals("RP-1", gap.replanId(), "the stored gap names the re-planning"),
+                    () -> assertEquals("replan.conservative", gap.stateId(), "the stored gap names its state"),
+                    () -> assertEquals(AT, gap.recordedAt(), "the stored gap carries its instant"),
+                    () -> assertTrue(plan.status().replan("RP-1").isPresent(), "the record is stored with the gap"));
+        }
+
+        @Test
+        @DisplayName("a stop before the commit leaves neither the gap nor the re-planning record")
+        void stopLeavesNoGap() {
+            plan.pending(Kind.INFEASIBLE);
+            var before = plan.status();
+            var transaction = plan.open(AT);
+
+            ReplanUnit.conservative(plan.scope(), transaction, ConservativeInput.builder()
+                    .reason(FallbackReason.BUDGET_SPENT).phase(EXECUTE).committedWork(true).at(AT).build(),
+                    ReplanFixtures.portsWritingGaps());
+
+            assertAll(
+                    () -> assertEquals(before, plan.status(), "the stored status is unchanged"),
+                    () -> assertTrue(plan.status().gaps().isEmpty(), "no gap is stored without the commit"));
         }
 
         @Test

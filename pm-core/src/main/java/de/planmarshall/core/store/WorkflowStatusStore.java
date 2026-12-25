@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 /**
@@ -159,6 +160,70 @@ public final class WorkflowStatusStore {
             transaction.replace(storePath, document);
         }
         return updated;
+    }
+
+    /**
+     * Adds the status a transition reached, computed from the status the caller read before it. A change another part
+     * of the same transaction staged in the meantime is kept when it concerns a member no transition moves: the
+     * identifier counters, the amendments, the policy counters, the pending trigger, the re-planning, follow-up and
+     * gap records, the queued revision, the worktree path and the remediation cause. A gap and the transition it
+     * explains therefore commit together, and neither write replaces the other.
+     *
+     * @param transaction an open transaction of this store's scope
+     * @param before      the status the transition was computed from
+     * @param status      the status the transition reached
+     * @throws IllegalArgumentException as {@link #write(ScopeTransaction, WorkflowStatus)}; also if the transaction
+     *                                  holds a change of another member already, or both sides changed one member
+     * @throws IllegalStateException    if the transaction was committed
+     */
+    public void writeTransition(ScopeTransaction transaction, WorkflowStatus before, WorkflowStatus status) {
+        Objects.requireNonNull(before, "before");
+        Objects.requireNonNull(status, "status");
+        var staged = read(transaction).filter(_ -> transaction.isTarget(store()))
+                .filter(current -> withRecordsOf(current, before).equals(before)).orElse(null);
+        if (staged == null) {
+            write(transaction, status);
+            return;
+        }
+        update(transaction, _ -> status.toBuilder()
+                .counters(kept(before, staged, status, WorkflowStatus::counters))
+                .amendments(kept(before, staged, status, WorkflowStatus::amendments))
+                .policyCounters(kept(before, staged, status, WorkflowStatus::policyCounters))
+                .replanPending(kept(before, staged, status, WorkflowStatus::pendingReplan).orElse(null))
+                .replans(kept(before, staged, status, WorkflowStatus::replans))
+                .followUps(kept(before, staged, status, WorkflowStatus::followUps))
+                .gaps(kept(before, staged, status, WorkflowStatus::gaps))
+                .queuedRevision(kept(before, staged, status, current -> Optional.ofNullable(current.queuedRevision()))
+                        .orElse(null))
+                .worktreePath(kept(before, staged, status, current -> Optional.ofNullable(current.worktreePath()))
+                        .orElse(null))
+                .remediationCause(kept(before, staged, status,
+                        current -> Optional.ofNullable(current.remediationCause())).orElse(null))
+                .build());
+    }
+
+    /** The status with the members {@link #writeTransition} keeps taken from another one. */
+    private static WorkflowStatus withRecordsOf(WorkflowStatus status, WorkflowStatus other) {
+        return status.toBuilder().counters(other.counters()).amendments(other.amendments())
+                .policyCounters(other.policyCounters()).replanPending(other.replanPending()).replans(other.replans())
+                .followUps(other.followUps()).gaps(other.gaps()).queuedRevision(other.queuedRevision())
+                .worktreePath(other.worktreePath()).remediationCause(other.remediationCause()).build();
+    }
+
+    private static <T> T kept(WorkflowStatus before, WorkflowStatus staged, WorkflowStatus status,
+            Function<WorkflowStatus, T> member) {
+        var original = member.apply(before);
+        var reached = member.apply(status);
+        var other = member.apply(staged);
+        if (other.equals(original) || other.equals(reached)) {
+            return reached;
+        }
+        if (!reached.equals(original)) {
+            throw new IllegalArgumentException(
+                    "The transaction and the transition both changed one member of the status: %s and %s"
+                            .formatted(other, reached));
+        }
+        return other;
     }
 
     /**

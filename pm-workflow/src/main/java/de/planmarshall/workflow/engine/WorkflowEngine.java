@@ -822,7 +822,7 @@ public final class WorkflowEngine {
         Objects.requireNonNull(transaction, "transaction");
         if (step.status() != before) {
             stamp(step.status().scopeType(), step.status().scopeId());
-            store.write(transaction, step.status());
+            store.writeTransition(transaction, before, step.status());
         }
         return step;
     }
