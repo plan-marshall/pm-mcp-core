@@ -60,6 +60,10 @@ again every grant of the ended enrolment admitted its reads once more, without a
 * The release of a project does not end its grants yet: no release handler exists. `PLAN-CL-13` builds it and must call
   `ProjectStore.startEnrolment` with the release instant; the Scope Stores guide says so.
 * A plan's grants and the grants given once for a start are unchanged.
+* The instant is as trustworthy as `store.json`. The digest sidecar of the workspace covers `grants.jsonl` and not the
+  identity record (the list of the covered stores in the Store Schemas specification, § Store Digest Verification), so
+  an edit of `enrolled_at` by hand, or an old copy of the file put back, brings the grants given after the older instant
+  back without a mismatch. Covering the record would change that list and is not decided here.
 
 == Source
 

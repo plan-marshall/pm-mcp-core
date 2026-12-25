@@ -558,8 +558,9 @@ A stop while git writes the index:: Git writes an index through the lock file `i
 stops there leaves the file. `GitOperations.Worktree.indexLocked` tells it. The file says neither who wrote it nor
 whether that process still runs, so the prepare deletes neither the file nor the worktree, whose removal would take the
 file with it: it works in the landing's next directory and names the one it left (`leftover_index_locked: <path>`). An
-index locked between the listing and the reset is answered the same way, because `unstage` answers a held lock with
-`WORKTREE_LOCKED` and changes nothing. Once the lock file is gone the leftover is cleared as the entry on the worktree
+index whose lock is held when the staging is taken back is answered the same way, because `unstage` answers a held lock
+with `WORKTREE_LOCKED` and changes nothing. A lock taken after the listing on a leftover git removes at once is not
+seen: only a second run of the same landing takes one, which stays the caller's to prevent. Once the lock file is gone the leftover is cleared as the entry on the worktree
 of a landing says. A worktree a person locked still refuses the prepare, whatever its index.
 Converted line ends:: Where the attributes of the repository convert line ends (`text=auto`, `eol=crlf`), the bytes of a
 file are not the bytes git stores. `unstage` compares the staged content with what git would store for the file. A path

@@ -2897,7 +2897,8 @@ link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-s
 
 Implementation (an infeasible task is settled when its deliverable is no active one, by the
 revision that answered it, or by the successor that names it in `replaces`; the loop-back derivation writes one
-successor for each task a re-entry at the outline named):
+successor for each task a re-entry at the outline named that is not settled yet and whose deliverable the outline
+keeps):
 link:../pm-core/src/main/java/de/planmarshall/core/store/InfeasibleAnswers.java[InfeasibleAnswers],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],

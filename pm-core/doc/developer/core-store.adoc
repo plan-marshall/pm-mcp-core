@@ -1979,7 +1979,7 @@ order and the crash window.
 
 `enrolled_at` of the identity says when the enrolment in force began, and `ProjectStore.enrolmentInForce()` answers it:
 empty for an unenrolled project and for a store that cannot tell (no identity record, an unreadable one, or one
-written before the instant was recorded). The grants given for the project count only after it.
+without the instant, as a store written before it was recorded). The grants given for the project count only after it.
 
 [horizontal]
 `create`:: Writes the instant of the creation where the identity names none.

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import org.jspecify.annotations.Nullable;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -395,7 +396,7 @@ class ProjectStoreTest {
             }
         }
 
-        private ProjectStoreIdentity named(Instant enrolledAt) {
+        private ProjectStoreIdentity named(@Nullable Instant enrolledAt) {
             return ProjectStoreIdentity.builder().projectId(PROJECT).projectRoot(root()).displayName(name("shown-"))
                     .createdAt(identity.createdAt()).enrolledAt(enrolledAt).build();
         }
