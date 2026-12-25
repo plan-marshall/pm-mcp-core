@@ -17,9 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonToken;
-
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.LandingEnvelope;

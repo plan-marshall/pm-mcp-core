@@ -101,12 +101,12 @@ class UnplannedChangesSectionTest {
                 ChangeMapFixtures.unresolved("the worktree is gone"));
 
         assertEquals(new BodySection.Rendered("## Unplanned Changes", """
-                ## Unplanned Changes
-
-                No unplanned change is recorded.
-
-                The realized footprint is not measured (the worktree is gone): \
-                the list holds what was recorded and may not be all."""), section,
+                        ## Unplanned Changes
+                        
+                        No unplanned change is recorded.
+                        
+                        The realized footprint is not measured (the worktree is gone): \
+                        the list holds what was recorded and may not be all."""), section,
                 "An unmeasured footprint is not left out");
     }
 
