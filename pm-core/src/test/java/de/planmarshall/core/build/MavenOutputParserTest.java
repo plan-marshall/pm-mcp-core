@@ -137,7 +137,7 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
 
         assertAll("two modules with failing tests",
                 () -> assertEquals(1, build.diagnostics().stream()
-                        .filter(diagnostic -> diagnostic.message().contains("Failed to execute goal")).count(),
+                                .filter(diagnostic -> diagnostic.message().contains("Failed to execute goal")).count(),
                         "the second goal line is a duplicate"),
                 () -> assertTrue(build.everyFailureFiled(), "each failing test has its own filed line"));
     }

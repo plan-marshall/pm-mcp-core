@@ -427,7 +427,7 @@ class MavenDiscoveryOutputParserTest {
             assertAll("a tree in other characters",
                     () -> assertFalse(output.reported(), "a tree that cannot be read reports no module"),
                     () -> assertEquals(List.of("an unreadable dependency line: "
-                            + line.substring("[INFO]".length()).strip()), output.diagnostics(),
+                                    + line.substring("[INFO]".length()).strip()), output.diagnostics(),
                             "the line is the diagnostic of the module"));
         }
 

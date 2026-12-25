@@ -111,7 +111,7 @@ class PythonFailureEvidence {
     private static boolean isUncounted(String line) {
         return UNCOUNTED.stream().anyMatch(pattern -> pattern.matcher(line).find())
                 || ERROR_COUNT.matcher(line).find() && !MYPY_COUNT.matcher(line).matches()
-                        && !RUFF_COUNT.matcher(line).matches();
+                && !RUFF_COUNT.matcher(line).matches();
     }
 
     private static List<String> stated(List<String> lines, Pattern count) {

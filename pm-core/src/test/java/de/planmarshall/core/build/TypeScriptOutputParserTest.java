@@ -91,7 +91,7 @@ class TypeScriptOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertTrue(TypeScriptOutputParser.parse(FIRST + SECOND).everyFailureFiled(),
                         "a run without a count line files each line"),
                 () -> assertTrue(TypeScriptOutputParser.parse(FIRST + "Found 1 error in src/a.ts:1\n" + SECOND
-                        + "Found 1 error. Watching for file changes.\n").everyFailureFiled(),
+                                + "Found 1 error. Watching for file changes.\n").everyFailureFiled(),
                         "each count line counts the errors above it"),
                 () -> assertFalse(TypeScriptOutputParser.parse(FIRST + SECOND, true).everyFailureFiled(),
                         "a cut log can have lost a failure"));
