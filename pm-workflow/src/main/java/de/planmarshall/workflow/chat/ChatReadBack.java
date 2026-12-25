@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.chat;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -90,7 +91,7 @@ public final class ChatReadBack {
             proposals.put(openProposalId, open.toBuilder().state(State.REPLACED).build());
         }
         var proposal = Proposal.builder()
-                .proposalId("p-%04d".formatted(++proposalSequence))
+                .proposalId(String.format(Locale.ROOT, "p-%04d", ++proposalSequence))
                 .turnId(turnId)
                 .change(change)
                 .state(State.OPEN)

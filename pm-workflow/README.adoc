@@ -115,7 +115,8 @@ artifact.
 * link:doc/adr/workflow-envelope/[`doc/adr/workflow-envelope/`]: the cost sizing, the size-to-token table, the envelope budget, the envelope entity and its return evaluation, and the verification of a submit.
 * link:doc/adr/workflow-epic/[`doc/adr/workflow-epic/`]: the surface check, the staging population, the next work, the epic's
   settings, archive, cancel, decomposition and registers, the review commit and the epic branch.
-* link:doc/adr/workflow-execute/[`doc/adr/workflow-execute/`]: the exit of the execute phase is the agreement of two gates.
+* link:doc/adr/workflow-execute/[`doc/adr/workflow-execute/`]: the exit of the execute phase is the agreement of two gates; a
+  router reads the persisted remediation cause and clears it in its own transaction.
 * link:doc/adr/workflow-finalize/[`doc/adr/workflow-finalize/`]: the finalize step descriptor and the pipeline checks.
 * link:doc/adr/workflow-hypermedia/[`doc/adr/workflow-hypermedia/`]: the typed values of the representation forms.
 * link:doc/adr/workflow-input/[`doc/adr/workflow-input/`]: the input types, the path rules and the slot key.

@@ -14,7 +14,7 @@ Accepted
 The status document `mcp/status.json` has a closed schema (`additionalProperties: false`) with more than forty
 members. The workflow engine owns a small part of them: the position (`scope_type`, `scope_id`, `phase`, `state`,
 `call_stack`), the loop-back accounting, the retry counts, the bindings of the current state, the condition overlay and
-`updated_at`. The other members (`metadata`, `steps`, `counters`, `gaps`, `branch_pushed_at` and more) are written by
+`updated_at`. The other members (`metadata`, `steps`, `counters`, `branch_pushed_at` and more) are written by
 components of later packages. Later packages must be able to add their members without a format change, and the engine
 must never rewrite what another component owns.
 

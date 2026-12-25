@@ -16,9 +16,9 @@ to `plan-marshall-mcp`.
 
 == The Item Model
 
-`SanityItem` is one item a step found: its `step` id, its stable `key` (`<step>:<identity>`; never a line number for
-markers, hidden characters or model instructions, while the credential key includes the line's position and a digest
-of its redacted line, never a commit id or the credential-bearing text), its
+`SanityItem` is one item a step found: its `step` id, its stable `key` (`<step>:<identity>`; never a line number, which a
+later commit shifts, and never a commit id; the keys of the steps `markers` and `added-lines` digest the redacted line, because a digest
+over a line that holds a weak secret can be guessed), its
 closed `kind` (`marker`, `hidden_characters`, `model_instruction`, `credential_shaped`, `dependency_added`,
 `dependency_removed`, `fix_red_missing`), its evidence, whether the step supports `accept_kind` and the optional
 `group`. `SanityItem.of` builds the key from the step id and an identity; a transitive dependency item carries the
@@ -75,7 +75,7 @@ missing port is `indeterminate`.
 markers, skipped tests and the four focus/skip call markers) the project has not accepted in `markers.json`. The four focus/skip call markers `xit(`, `xdescribe(`, `fit(` and `fdescribe(` match only where a word starts, so
 `exit(` and `benefit(` are no item; `test.skip` likewise matches only where a word starts, so `pytest.skip(` and
 `unittest.skip` give one item each. Each occurrence is a `marker` item keyed by the digest of the file's path, the marker and the SHA-256
-digest of the line's text (with an occurrence suffix when identical lines repeat in one file), with a redacted display
+digest of the redacted line (with an occurrence suffix when identical lines repeat in one file), with a redacted display
 path in its evidence, supporting `accept_kind`.
 
 |`added-lines`
@@ -136,7 +136,7 @@ an unchanged `HEAD` is the same.
 `SanityRunTest` covers key stability across a line shift, the decided-item filter and the fix-answered item, the
 unreadable input and retry budget, the question grouping and the registry. `MarkersStepTest` covers every marker
 literal of the specification's literal fixture list, the accepted kind and the negative controls. `AddedLinesStepTest`
-covers every hidden-character class with its controls, the independent provider-prefix table fixture, the instruction
+covers every hidden-character class with its controls, the keys that survive a line shift and hide a redacted value, the independent provider-prefix table fixture, the instruction
 rules and the credential stage across commits. `DependenciesStepTest` covers added direct and transitive coordinates
 grouped under the direct dependency, removed ones, plugins, changed versions, the accepted baseline and a failing
 listing. `FixProofStepTest` covers the proving red run, the changed test, no red run, another test's red run, another

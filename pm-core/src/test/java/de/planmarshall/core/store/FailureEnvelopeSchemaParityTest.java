@@ -19,11 +19,17 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -112,6 +118,44 @@ class FailureEnvelopeSchemaParityTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> sampleFull().toBuilder().kind("made_up").build(),
                         "build class should refuse an undeclared kind"));
+    }
+
+    /**
+     * The closed kinds of a class as the description of {@code kind} lists them: the lists {@code a|b|c}, a kind added
+     * with {@code or}, or the one kind of a class that has no list.
+     */
+    private static Set<String> kindsOf(FailureClass failureClass) {
+        var property = SchemaResource.object(SchemaResource.object(SchemaResource.load(RESOURCE).get("properties"))
+                .get("kind"));
+        var listed = Arrays.stream(String.valueOf(property.get("description")).replace("Closed per class: ", "")
+                .split("; ")).filter(part -> part.startsWith(failureClass.wireName() + " ")).findFirst().orElseThrow()
+                .substring(failureClass.wireName().length() + 1);
+        return Pattern.compile("[a-z_]+(?:\\|[a-z_]+)+| or [a-z_]+|^[a-z_]+\\.$").matcher(listed).results()
+                .flatMap(match -> Arrays.stream(match.group().replace(" or ", "").replace(".", "").split("\\|")))
+                .collect(Collectors.toSet());
+    }
+
+    private static boolean accepts(FailureClass failureClass, String kind) {
+        try {
+            return kind.equals(sampleFull().toBuilder().failureClass(failureClass).kind(kind).build().kind());
+        } catch (IllegalArgumentException _) {
+            return false;
+        }
+    }
+
+    @ParameterizedTest(name = "class {0}")
+    @EnumSource(FailureClass.class)
+    @DisplayName("every class accepts each kind the schema lists for it and refuses every other")
+    void kindsAreClosedForEveryClass(FailureClass failureClass) {
+        var listed = kindsOf(failureClass);
+        // the kinds of the other classes, and names the gatherings once used that the schema never listed
+        var candidates = Stream.concat(Arrays.stream(FailureClass.values()).flatMap(other -> kindsOf(other).stream()),
+                Stream.of("timed_out", "gate_failed", "findings", "not_wired", "refused_hard"));
+
+        assertAll("The kinds of the class",
+                () -> assertEquals(listed, failureClass.kinds(), "the class declares the kinds of the schema"),
+                () -> assertEquals(listed, candidates.filter(kind -> accepts(failureClass, kind))
+                        .collect(Collectors.toSet()), "the record accepts the kinds of the schema"));
     }
 
     @Test

@@ -111,7 +111,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:phase-sub-workflows.adoc[`phase-sub-workflows`]
-|The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), the plan's history and the builder check. Open: the remediation states of Phase 5
+|The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), the plan's history, the builder check and the remediation states of Phase 5, whose unit text and routes are owed outside to `plan-marshall-mcp`. Open: no task; its file is deleted together with the links three ADRs hold to it
 |`open`
 |
 |Milestones 3, 7, 8, 9 and 10, per task; the client work of `pm-mcp-clients`
@@ -315,13 +315,13 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |Milestone 8
 
 |link:remediation-units.adoc[`remediation-units`]
-|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam; the gather jobs, the unit text and the seam's adapters are owed outside to `plan-marshall-mcp`. Open: the evidence gathering against the closed kinds of the failure envelope, and the choice checked against the offered set
+|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam; the gather jobs, the unit text and the seam's adapters are owed outside to `plan-marshall-mcp`. Open: the choice checked against the offered set
 |`open`
 |`decision-engine`
 |Milestones 8, 9 and 10
 
 |link:re-planning.adoc[`re-planning`]
-|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, the budgets and fallback, and the apply path of a revision from a chat, as functions over the caller's transaction; their wiring is owed outside to `plan-marshall-mcp`. Open: the typed gap records of a fallback, and an answer for every infeasible task
+|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, the budgets and fallback, and the apply path of a revision from a chat, as functions over the caller's transaction; their wiring is owed outside to `plan-marshall-mcp`. Open: an answer for every infeasible task
 |`open`
 |
 |Milestones 9 and 10

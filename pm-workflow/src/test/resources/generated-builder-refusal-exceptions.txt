@@ -98,4 +98,6 @@ de.planmarshall.workflow.envelope.OffTrackReport=validated
 de.planmarshall.workflow.envelope.TaskSubmitVerification$Completed=null
 de.planmarshall.workflow.envelope.TaskSubmitVerification$Submission=null
 de.planmarshall.workflow.execute.DeliverableBuildFate$Input=validated
+de.planmarshall.workflow.execute.AllocateRemediation$Input=null
 de.planmarshall.workflow.knowledge.KnowledgeSearch$Sources=null
+de.planmarshall.workflow.screening.EvidenceGathering$MergeConflictInput=validated

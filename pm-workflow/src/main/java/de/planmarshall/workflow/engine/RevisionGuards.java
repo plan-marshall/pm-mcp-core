@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.engine;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -446,10 +447,10 @@ public class RevisionGuards {
     private static Optional<Rejected> createTasks(Input input, Revision revision, Map<Integer, Change> changes,
             List<PlanTaskRecord> created) {
         var keys = new HashMap<String, String>();
-        var next = input.tasks().stream().mapToInt(task -> Integer.parseInt(task.taskId().substring(5))).max()
-                .orElse(0);
+        var next = PlanTaskRecord.highestTaskNumber(input.tasks());
         for (var task : revision.newTasks()) {
-            if (keys.put(task.key(), "TASK-%03d".formatted(++next)) != null) {
+            next = next.add(BigInteger.ONE);
+            if (keys.put(task.key(), PlanTaskRecord.taskIdOf(next)) != null) {
                 return Optional.of(Rejected.of(NEW_TASK_INVALID,
                         "the new task key '%s' is used twice".formatted(task.key())));
             }
