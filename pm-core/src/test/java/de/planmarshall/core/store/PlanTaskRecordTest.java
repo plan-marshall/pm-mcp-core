@@ -26,6 +26,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -103,6 +105,7 @@ class PlanTaskRecordTest {
                 .predictedCostBasis(PredictedCostBasis.UNCALIBRATED)
                 .envelopeId("envelope-1")
                 .declaredPaths(List.of(path(), path()))
+                .replaces("TASK-003")
                 .verification(Verification.builder()
                         .commands(List.of(title()))
                         .criteria(List.of(title()))
@@ -133,7 +136,7 @@ class PlanTaskRecordTest {
             assertAll("The full record",
                     () -> assertTrue(violations.isEmpty(), "The written record passes its schema"),
                     () -> assertEquals(planTask, readBack, "The record round-trips through the codec"),
-                    () -> assertEquals(18, SchemaParity.members(document).size(),
+                    () -> assertEquals(19, SchemaParity.members(document).size(),
                             "The full record writes every schema member"),
                     () -> assertEquals(
                             SchemaParity.properties(schemaObject).stream()
@@ -189,6 +192,15 @@ class PlanTaskRecordTest {
                     () -> assertEquals(declared, readBack.declaredPaths(), "The round trip keeps the member"),
                     () -> assertEquals(List.of(declared.getFirst(), declared.getLast(), submitted),
                             readBack.derivationPaths(), "Declared paths lead, each path once"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"TASK-007", "TASK-7", "D2"})
+        @DisplayName("a task replaces another task of the plan, named by its id")
+        void refusesNoOtherTaskAsReplaced(String replaces) {
+            var task = base("TASK-007", "D2", Status.PENDING).replaces(replaces);
+
+            assertThrows(IllegalArgumentException.class, task::build, "The replaced task is refused");
         }
 
         @Test

@@ -39,6 +39,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 
@@ -47,6 +48,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -398,6 +401,213 @@ class ChangeMapTest {
                             "Both modules are not comparable"),
                     () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(),
                             "Only the module both sides can see is added"),
+                    () -> assertEquals(State.COMPLETE, map.state(), "The map stays complete"));
+        }
+
+        /** How the documentation folder stands on one side: absent, a real folder, or a link to {@code content}. */
+        private enum Docs {
+            ABSENT, REAL, LINKED
+        }
+
+        private void docs(Path root, Docs docs) throws IOException {
+            write(root, "content/guide.adoc", "= Guide\n");
+            switch (docs) {
+                case REAL -> write(root, "docs/guide.adoc", "= Guide\n");
+                case LINKED -> {
+                    if (root.equals(worktree)) {
+                        Files.createSymbolicLink(root.resolve("docs"), root.resolve("content"));
+                    } else {
+                        baseEntriesNotRead.add("docs");
+                    }
+                }
+                case ABSENT -> {
+                    // The project has no documentation folder on this side.
+                }
+            }
+        }
+
+        @ParameterizedTest(name = "{0} at the base, {1} at the head, with a root README: {2}")
+        @CsvSource({"LINKED, LINKED, false", "LINKED, LINKED, true", "ABSENT, LINKED, false", "ABSENT, LINKED, true",
+                "LINKED, ABSENT, false", "LINKED, ABSENT, true", "REAL, LINKED, false", "LINKED, REAL, false"})
+        @DisplayName("names a documentation folder behind a link as not comparable, never as added or removed")
+        void namesALinkedDocumentationFolder(Docs base, Docs head, boolean readme) throws Exception {
+            docs(baseFixture, base);
+            docs(worktree, head);
+            if (readme) {
+                write(baseFixture, "README.adoc", "= Project\n");
+                write(worktree, "README.adoc", "= Project\n");
+            }
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("documentation"), map.delta().modulesNotComparable(),
+                            "The linked folder is named once"),
+                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "No documentation is added"),
+                    () -> assertEquals(List.of("legacy"), map.delta().modulesRemoved(),
+                            "No documentation is removed"),
+                    () -> assertEquals(State.COMPLETE, map.state(), "The map stays complete"));
+        }
+
+        @Test
+        @DisplayName("adds a real new documentation folder (control)")
+        void addsARealDocumentationFolder() throws Exception {
+            docs(baseFixture, Docs.ABSENT);
+            docs(worktree, Docs.REAL);
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("documentation", "fresh"), map.delta().modulesAdded(),
+                            "The new documentation folder is added"),
+                    () -> assertTrue(map.delta().modulesNotComparable().isEmpty(), "Every module is comparable"));
+        }
+
+        @Test
+        @DisplayName("says nothing of a documentation link that yields no module and still stands (control)")
+        void ignoresALinkWithoutDocumentation() throws Exception {
+            Files.createDirectories(worktree.resolve("empty"));
+            Files.createSymbolicLink(worktree.resolve("docs"), worktree.resolve("empty"));
+            baseEntriesNotRead.add("docs");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertTrue(map.delta().modulesNotComparable().isEmpty(), "A link without documentation is not named");
+        }
+
+        @Test
+        @DisplayName("compares the documentation of a real docs folder beside a doc link to it (control)")
+        void comparesARealFolderBesideALink() throws Exception {
+            docs(baseFixture, Docs.REAL);
+            docs(worktree, Docs.REAL);
+            Files.createSymbolicLink(worktree.resolve("doc"), worktree.resolve("docs"));
+            baseEntriesNotRead.add("doc");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertTrue(map.delta().modulesNotComparable().isEmpty(), "Both sides show the folder at one path");
+        }
+
+        @Test
+        @DisplayName("compares a docs folder that is also an npm module beside a doc link to it")
+        void comparesAMergedFolderBesideALink() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                docs(root, Docs.REAL);
+                write(root, "docs/package.json", "{ \"name\": \"site\" }");
+            }
+            Files.createSymbolicLink(worktree.resolve("doc"), worktree.resolve("docs"));
+            baseEntriesNotRead.add("doc");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of(), map.delta().modulesNotComparable(), "Both sides hold the module"),
+                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "The module is not added"),
+                    () -> assertEquals(List.of("legacy"), map.delta().modulesRemoved(), "The module is not removed"));
+        }
+
+        @Test
+        @DisplayName("names a bundle that is also an npm module as not comparable when a link takes its place")
+        void namesAMergedBundleBehindALink() throws Exception {
+            marketplace(baseFixture, true);
+            marketplace(worktree, true);
+            for (var place : List.of("marketplace/bundles/linked/", "shared/linked/")) {
+                write(baseFixture, place + ".claude-plugin/plugin.json", "{ \"name\": \"linked\" }");
+                write(baseFixture, place + "package.json", "{ \"name\": \"linked\" }");
+            }
+            write(worktree, "shared/linked/package.json", "{ \"name\": \"linked\" }");
+            Files.createSymbolicLink(worktree.resolve("marketplace/bundles/linked"),
+                    worktree.resolve("shared/linked"));
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(1, map.delta().modulesNotComparable().size(), "The replaced bundle is named"),
+                    () -> assertEquals(List.of("legacy"), map.delta().modulesRemoved(), "No bundle is removed"));
+        }
+
+        @Test
+        @DisplayName("names a removed docs link with its path where the head gives the name to another module")
+        void namesARemovedLinkBesideAModuleOfItsName() throws Exception {
+            docs(baseFixture, Docs.LINKED);
+            docs(worktree, Docs.ABSENT);
+            write(worktree, "site/package.json", "{ \"name\": \"documentation\" }");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("documentation (docs)"), map.delta().modulesNotComparable(),
+                            "The removed link carries its path"),
+                    () -> assertEquals(List.of("documentation", "fresh"), map.delta().modulesAdded(),
+                            "The new module keeps its name"));
+        }
+
+        @Test
+        @DisplayName("names a linked bundle of the base with its path where the head gives its name to another module")
+        void namesALinkedBundleBesideAModuleOfItsName() throws Exception {
+            marketplace(baseFixture, true);
+            baseEntriesNotRead.add("marketplace/bundles/linked");
+            marketplace(worktree, false);
+            write(worktree, "site/package.json", "{ \"name\": \"linked\" }");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("linked (marketplace/bundles/linked)"),
+                            map.delta().modulesNotComparable(), "The bundle of the base carries its path"),
+                    () -> assertEquals(List.of("fresh", "linked"), map.delta().modulesAdded(),
+                            "The new module keeps its name"));
+        }
+
+        @Test
+        @DisplayName("names the bundles of a marketplace manifest that is a link as not comparable")
+        void namesTheBundlesOfALinkedManifest() throws Exception {
+            marketplace(worktree, false);
+            var manifest = worktree.resolve("marketplace/.claude-plugin/marketplace.json");
+            Files.move(manifest, worktree.resolve("manifest.json"));
+            Files.createSymbolicLink(manifest, worktree.resolve("manifest.json"));
+            baseEntriesNotRead.add("marketplace/.claude-plugin/marketplace.json");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("kept"), map.delta().modulesNotComparable(),
+                            "The linked bundle is named"),
+                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "No kept bundle is added"));
+        }
+
+        private static void marketplace(Path root, boolean withLinked) throws IOException {
+            write(root, "marketplace/.claude-plugin/marketplace.json", """
+                    { "name": "plan-marshall", "plugins": [ { "name": "kept", "source": "./bundles/kept" }%s ] }
+                    """.formatted(withLinked ? ", { \"name\": \"linked\", \"source\": \"./bundles/linked\" }" : ""));
+            write(root, "marketplace/bundles/kept/.claude-plugin/plugin.json", "{ \"name\": \"kept\" }");
+            write(root, "shared/linked/.claude-plugin/plugin.json", "{ \"name\": \"linked\" }");
+        }
+
+        @ParameterizedTest(name = "linked at the base: {0}, at the head: {1}")
+        @CsvSource({"true, true", "false, true", "true, false"})
+        @DisplayName("names a bundle folder behind a link as not comparable, never as added or removed")
+        void namesALinkedBundleFolder(boolean base, boolean head) throws Exception {
+            marketplace(baseFixture, base);
+            marketplace(worktree, head);
+            if (base) {
+                baseEntriesNotRead.add("marketplace/bundles/linked");
+            }
+            if (head) {
+                Files.createSymbolicLink(worktree.resolve("marketplace/bundles/linked"),
+                        worktree.resolve("shared/linked"));
+            }
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("linked"), map.delta().modulesNotComparable(),
+                            "The linked bundle is named once"),
+                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "No kept bundle is added"),
+                    () -> assertEquals(List.of("legacy"), map.delta().modulesRemoved(), "No bundle is removed"),
+                    () -> assertEquals(Optional.empty(), map.delta().partialCause(), "No descriptor failed"),
+                    () -> assertTrue(map.delta().edgesPartial().stream().noneMatch(id -> id.contains("(")),
+                            "The place of the link is no module of its own"),
                     () -> assertEquals(State.COMPLETE, map.state(), "The map stays complete"));
         }
 

@@ -94,7 +94,7 @@ class ExitBarrierTest {
     }
 
     private Input.InputBuilder input(PlanTaskRecord... tasks) {
-        return Input.builder().tasks(List.of(tasks)).answeredInfeasible(Set.of()).sweepWorktreeSha(sha)
+        return Input.builder().tasks(List.of(tasks)).settledInfeasible(Set.of()).sweepWorktreeSha(sha)
                 .worktreeSha(sha);
     }
 
@@ -156,7 +156,7 @@ class ExitBarrierTest {
     @MethodSource("taskGates")
     @DisplayName("the pending-tasks gate routes from the table of task states over a clean and fresh tree")
     void tasksGateFollowsTheTable(String name, List<PlanTaskRecord> tasks, Set<String> answered, Route expected) {
-        var given = Input.builder().tasks(tasks).answeredInfeasible(answered).sweepWorktreeSha(sha)
+        var given = Input.builder().tasks(tasks).settledInfeasible(answered).sweepWorktreeSha(sha)
                 .worktreeSha(sha).build();
 
         var result = evaluate(given, "", FRESH);
@@ -168,7 +168,7 @@ class ExitBarrierTest {
     @DisplayName("an answered infeasible task whose successors still wait is refused with the tasks named")
     void waitingSuccessorsAreNamed() {
         var given = input(infeasible("TASK-001"), task("TASK-002", "TASK-001"))
-                .answeredInfeasible(Set.of("TASK-001")).build();
+                .settledInfeasible(Set.of("TASK-001")).build();
 
         var result = evaluate(given, "", FRESH);
 
@@ -349,7 +349,7 @@ class ExitBarrierTest {
         var tasks = new ArrayList<PlanTaskRecord>(List.of(completed("TASK-001"), infeasible("TASK-002"),
                 task("TASK-003")));
 
-        var result = evaluate(Input.builder().tasks(tasks).answeredInfeasible(Set.of()).sweepWorktreeSha(sha)
+        var result = evaluate(Input.builder().tasks(tasks).settledInfeasible(Set.of()).sweepWorktreeSha(sha)
                 .worktreeSha(sha).build(), "", FRESH);
 
         assertAll("The reported tasks",
@@ -369,7 +369,7 @@ class ExitBarrierTest {
     void passListsTheAnsweredTask() {
         var answered = infeasible("TASK-002");
 
-        var result = evaluate(input(completed("TASK-001"), answered).answeredInfeasible(Set.of("TASK-002")).build(),
+        var result = evaluate(input(completed("TASK-001"), answered).settledInfeasible(Set.of("TASK-002")).build(),
                 "", FRESH);
 
         assertAll("The pass beside an answered task",

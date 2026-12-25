@@ -45,7 +45,7 @@ transaction takes it.
   chat's turn and the supervision pass's for a successor. `closeUnavailable` therefore calls neither the guard nor the
   chat binding.
 * The mark leaves with a close that succeeded, so the tasks are closed once per hold. A close the store or its lock
-  refuses is logged (`PM_RUNTIME-175`) and keeps the mark: the start keeps its result and the next one closes the tasks. A
+  refuses is logged (`PM_RUNTIME-177`) and keeps the mark: the start keeps its result and the next one closes the tasks. A
   fault outside the contract of `closeUnavailable` keeps the mark too and is passed on. A failure counted during a close
   has a mark of its own and is closed after it.
 * A hold can be cleared while its close waits for the queue lock. `closeUnavailable` takes the question `stillHeld` and

@@ -89,6 +89,7 @@ public class PlanTaskCodec {
     private static final String FIELD_SKILLS = "skills";
     private static final String FIELD_TARGET_FILES = "target_files";
     private static final String FIELD_DECLARED_PATHS = "declared_paths";
+    private static final String FIELD_REPLACES = "replaces";
     private static final String FIELD_VERIFICATION = "verification";
     private static final String FIELD_STEPS = "steps";
 
@@ -179,6 +180,9 @@ public class PlanTaskCodec {
         writeStringArray(generator, FIELD_SKILLS, task.skills());
         writeStringArray(generator, FIELD_TARGET_FILES, task.targetFiles());
         writeDeclaredPaths(generator, task.declaredPaths());
+        if (task.replaces() != null) {
+            generator.writeStringField(FIELD_REPLACES, task.replaces());
+        }
         if (task.verification() != null) {
             writeVerification(generator, task.verification());
         }
@@ -188,13 +192,7 @@ public class PlanTaskCodec {
         }
         generator.writeEndArray();
         if (task.snapshot() != null) {
-            generator.writeObjectFieldStart(FIELD_SNAPSHOT);
-            writeSnapshot(generator, FIELD_START, task.snapshot().start());
-            writeSnapshot(generator, FIELD_END, task.snapshot().end());
-            if (task.snapshot().endOrder() != null) {
-                generator.writeNumberField(FIELD_END_ORDER, task.snapshot().endOrder());
-            }
-            generator.writeEndObject();
+            writeSnapshots(generator, task.snapshot());
         }
         if (task.submit() != null) {
             TaskSubmitCodec.writeSubmit(generator, FIELD_SUBMIT, task.submit());
@@ -204,6 +202,16 @@ public class PlanTaskCodec {
         }
         if (task.ownCalls() != null) {
             TaskSubmitCodec.writeRecorded(generator, FIELD_OWN_CALLS, task.ownCalls());
+        }
+        generator.writeEndObject();
+    }
+
+    private static void writeSnapshots(JsonGenerator generator, PlanTaskRecord.Snapshots snapshot) throws IOException {
+        generator.writeObjectFieldStart(FIELD_SNAPSHOT);
+        writeSnapshot(generator, FIELD_START, snapshot.start());
+        writeSnapshot(generator, FIELD_END, snapshot.end());
+        if (snapshot.endOrder() != null) {
+            generator.writeNumberField(FIELD_END_ORDER, snapshot.endOrder());
         }
         generator.writeEndObject();
     }
@@ -312,6 +320,7 @@ public class PlanTaskCodec {
                 case FIELD_SKILLS -> task.skills(stringList(parser, field));
                 case FIELD_TARGET_FILES -> task.targetFiles(stringList(parser, field));
                 case FIELD_DECLARED_PATHS -> task.declaredPaths(stringList(parser, field));
+                case FIELD_REPLACES -> task.replaces(string(parser, field));
                 case FIELD_VERIFICATION -> task.verification(readVerification(parser));
                 case FIELD_STEPS -> steps = array(parser, field, PlanTaskCodec::readStep);
                 case FIELD_SNAPSHOT -> task.snapshot(readSnapshots(parser));

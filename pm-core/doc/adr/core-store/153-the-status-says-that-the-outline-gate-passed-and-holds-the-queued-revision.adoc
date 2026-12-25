@@ -32,7 +32,7 @@ plan. Both are members of `status.schema.json`, whose format version stays 1.
   reads it strictly and omits the member when none is queued. `chat_open` is derived and never stored.
 * The record, the codec, the schema and `WorkflowStatusSchemaParityTest` change together. The digest pin of the schema
   in `ConfigFileKindPinTest` names this ADR, as an in-place change of a version 1 schema requires.
-* `WorkflowStatus.answeredInfeasibleTasks()` is derived from the re-planning records and adds no member
+* `WorkflowStatus.infeasibleAnswers()` is derived from the re-planning records and adds no member
   (ADR workflow-engine/038).
 
 == Alternatives Considered

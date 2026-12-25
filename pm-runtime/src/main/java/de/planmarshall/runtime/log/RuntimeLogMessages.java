@@ -965,6 +965,21 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
+         * Logged when an enrolment cannot roll the open journal of the project's workspace forward before it begins;
+         * names the project and the cause. The enrolment is written all the same, because the start recovers enrolled
+         * projects only and a refusal would keep the project out for good; the journal is left in place. An enrolment that
+         * begins this way records no instant, so no grant of the project counts until the journal is settled and the
+         * project is enrolled again.
+         * <p>
+         * The component is {@code Enrolments}.
+         */
+        public static final LogRecord ENROL_JOURNAL_NOT_RECOVERED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(175)
+                .template("Enrolment of '%s' written beside a workspace journal that was not rolled forward: %s")
+                .build();
+
+        /**
          * Logged when a move between the credential stores fails before the switch: a copy, a read-back or the
          * verification of a sidecar under the moved integrity key failed. The copies are deleted from the target while
          * the old store is recorded, so the clean-up never deletes from the recorded store, and the old store is
@@ -1560,9 +1575,9 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when a grant store cannot be decided on (its digest sidecar or the plan's status is unreadable, or
-         * the store is reached through a symbolic link) and therefore grants nothing; names the scope that asked and
-         * the cause.
+         * Logged when a grant store cannot be decided on (its digest sidecar or the plan's status is unreadable,
+         * the store is reached through a symbolic link, or it holds grants and names no enrolment in force) and
+         * therefore grants nothing; names the scope that asked and the cause.
          * <p>
          * The component is {@code AccessGrantCheck}.
          */
@@ -1586,18 +1601,6 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when the queued tasks of a role whose start-failure guard holds could not be closed; the next start of
-         * the role on that harness tries again; names the role, the harness and the cause.
-         * <p>
-         * The component is {@code StartFailureGuard}.
-         */
-        public static final LogRecord WORKER_TASKS_NOT_CLOSED = LogRecordModel.builder()
-                .prefix(PREFIX)
-                .identifier(175)
-                .template("Tasks of role '%s' on harness '%s' are not closed yet, the next start tries again: %s")
-                .build();
-
-        /**
          * Logged when a worker took its next task while neither its log nor the length of it could be read, so the
          * lines written around that hand-over are given to neither task, and when the attempt of a task was never begun,
          * so its lines have no attempt to lie under; names their number and the two tasks, never a line.
@@ -1608,6 +1611,18 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(176)
                 .template("%s lines of a worker belong to no task, written between task '%s' and task '%s'")
+                .build();
+
+        /**
+         * Logged when the queued tasks of a role whose start-failure guard holds could not be closed; the next start of
+         * the role on that harness tries again; names the role, the harness and the cause.
+         * <p>
+         * The component is {@code StartFailureGuard}.
+         */
+        public static final LogRecord WORKER_TASKS_NOT_CLOSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(177)
+                .template("Tasks of role '%s' on harness '%s' are not closed yet, the next start tries again: %s")
                 .build();
     }
 

@@ -72,14 +72,24 @@ class WorkflowStatusReplanAnswerTest {
     class Answered {
 
         @ParameterizedTest(name = "{0} that ended {1}")
-        @CsvSource({"REINTEGRATE_IN_PLAN, DONE", "REINTEGRATE_IN_PLAN, REENTERED", "REINTEGRATE_IN_PLAN, REAUTHOR",
+        @CsvSource({"REINTEGRATE_IN_PLAN, DONE", "REINTEGRATE_IN_PLAN, REENTERED",
                 "SPLIT_CHANGE, REENTERED", "DEFER_TO_FOLLOW_UP_PLAN, DONE"})
-        @DisplayName("are the tasks of a revision that ended with the plan going on or back at the outline")
+        @DisplayName("are the tasks of a revision that ended with the plan going on")
         void revisionAnswers(Action action, Outcome outcome) {
             var status = withReplans(judged(FIRST + "," + SECOND, action, outcome));
 
-            assertEquals(Set.of(FIRST, SECOND), status.answeredInfeasibleTasks(),
+            assertEquals(Set.of(FIRST, SECOND), status.infeasibleAnswers().revised(),
                     "every task of the key is answered");
+        }
+
+        @Test
+        @DisplayName("of a re-entry at the outline are owed a successor, unless another re-planning answered them")
+        void reentryAtTheOutlineOwesSuccessors() {
+            var status = withReplans(judged(FIRST + "," + SECOND, Action.REINTEGRATE_IN_PLAN, Outcome.REAUTHOR),
+                    judged(SECOND, Action.REINTEGRATE_IN_PLAN, Outcome.REENTERED));
+
+            assertEquals(new InfeasibleAnswers(Set.of(SECOND), Set.of(FIRST)), status.infeasibleAnswers(),
+                    "only the unanswered task is owed a successor");
         }
 
         @ParameterizedTest(name = "{0} that ended {1}")
@@ -90,7 +100,7 @@ class WorkflowStatusReplanAnswerTest {
         void othersAnswerNothing(Action action, Outcome outcome) {
             var status = withReplans(judged(FIRST, action, outcome));
 
-            assertTrue(status.answeredInfeasibleTasks().isEmpty(), "no infeasible task is answered");
+            assertEquals(InfeasibleAnswers.none(), status.infeasibleAnswers(), "no infeasible task is answered");
         }
 
         @Test
@@ -98,7 +108,7 @@ class WorkflowStatusReplanAnswerTest {
         void openAnswersNothing() {
             var status = withReplans(judged(FIRST, Action.REINTEGRATE_IN_PLAN, null));
 
-            assertTrue(status.answeredInfeasibleTasks().isEmpty(), "an open re-planning answers nothing");
+            assertEquals(InfeasibleAnswers.none(), status.infeasibleAnswers(), "an open re-planning answers nothing");
         }
 
         @Test
@@ -107,7 +117,7 @@ class WorkflowStatusReplanAnswerTest {
             var status = withReplans(judged(FIRST, Action.WAIT_FOR_PREREQUISITE, Outcome.DONE),
                     judged(FIRST, Action.REINTEGRATE_IN_PLAN, Outcome.REENTERED));
 
-            assertEquals(Set.of(FIRST), status.answeredInfeasibleTasks(), "the second judgment answers the task");
+            assertEquals(Set.of(FIRST), status.infeasibleAnswers().revised(), "the second judgment answers the task");
         }
     }
 
@@ -116,9 +126,9 @@ class WorkflowStatusReplanAnswerTest {
     class Judged {
 
         @ParameterizedTest(name = "{0} that ended {1}")
-        @CsvSource({"REINTEGRATE_IN_PLAN, REENTERED", "REINTEGRATE_IN_PLAN, REAUTHOR", "HAND_BACK, HAND_BACK",
+        @CsvSource({"REINTEGRATE_IN_PLAN, REENTERED", "HAND_BACK, HAND_BACK",
                 "WAIT_FOR_PREREQUISITE, HAND_BACK", "WAIT_FOR_PREREQUISITE, STEPPED_OUT"})
-        @DisplayName("stands for every record but a wait the plan went on from")
+        @DisplayName("stands for a record that ended with an answer or a hand-back")
         void stands(Action action, Outcome outcome) {
             var status = withReplans(judged(FIRST, action, outcome));
 
@@ -135,6 +145,14 @@ class WorkflowStatusReplanAnswerTest {
             assertAll(() -> assertFalse(status.infeasibleJudged(FIRST), "the key is judged once more"),
                     () -> assertTrue(status.replanJudged(ReplanTrigger.Kind.INFEASIBLE, FIRST),
                             "the record still carries the trigger"));
+        }
+
+        @Test
+        @DisplayName("does not stand for a re-entry at the outline: a task without a successor is judged again")
+        void reentryIsJudgedAgain() {
+            var status = withReplans(judged(FIRST, Action.REINTEGRATE_IN_PLAN, Outcome.REAUTHOR));
+
+            assertFalse(status.infeasibleJudged(FIRST), "the key is judged once more");
         }
 
         @Test
