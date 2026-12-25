@@ -11,7 +11,7 @@ link:../../Specification.adoc[Specification] » link:../store-schemas.adoc[Store
 [#task-queue]
 == Task Queue (`<PM_MCP_BASE>/projects/<project_id>/queue/`)
 
-Every piece of model work of a project is a queue task, persisted in the project's task queue until a worker of its role has served it (`PM-WORK-2`). The protocol that moves a task (offer, acknowledgement, execution, consultation, submit, fencing) is specified in link:../model-work/02-task-protocol.adoc[Model Work Specification, Task Protocol]; this part holds its records. The queue directory holds one queue task record per task (<<queue-task-record>>); the activity of a task's worker is journaled in the plan's store (<<activity-journal>>).
+Every piece of model work of a project is a queue task, persisted in the project's task queue until a worker of its role has served it (`PM-WORK-2`). The protocol that moves a task (offer, acknowledgement, execution, consultation, submit, fencing) is specified in link:../model-work/02-task-protocol.adoc[Model Work Specification, Task Protocol]; this part holds its records. The queue directory holds one queue task record per task (<<queue-task-record>>), beside it the answer delivered to that task (<<delivered-answer>>), and the fenced generations (<<generation-fences>>); the activity of a task's worker is journaled in the plan's store (<<activity-journal>>).
 
 * *One Queue per Project*: Tasks of every scope of the project (plans, epics, the workspace scope and the entries it hosts) share the queue, ordered per role: consultation tasks first, then work tasks in creation order (link:../model-work/02-task-protocol.adoc#queue-task[Model Work Specification, Queue Task]). The queue is per project because a worker serves one project (its job record's scope is `project`, xref:10-job-and-lesson-records.adoc#job-record[Job Record]). The tasks of the machine scope, which has no project, are kept the same way in the machine's own queue `<PM_MCP_BASE>/machine/queue/`, under its own queue lock (link:../workflow-dsl/01-grammar.adoc#machine-scope[Workflow DSL Specification, Machine Scope]).
 * *Lock and Write*: Every write runs under the queue lock `locks/queue.lock` (xref:13-leases-integrity-testing.adoc#lock-free-snapshot-reads[Lock-Free Snapshot Reads, Transaction Locks & Leases (`PM-IMPL-7`)]) as an atomic write-and-rename of the one record it changes (xref:01-format-and-session-log.adoc#format-versioning[Format Versioning & Atomic Write Discipline]). A transition that creates or settles a task holds its scope lock and takes the queue lock after it; the offer, the acknowledgement, the consultation, and the fence take the queue lock alone. Queue records are not part of a scope's transaction journal and not covered by a digest sidecar, like the job records.
@@ -38,6 +38,19 @@ The schema of a queue task record is the file `queue-task.schema.json` in `pm-co
 ----
 include::../../../pm-core/src/main/resources/de/planmarshall/core/queue/queue-task.schema.json[]
 ----
+
+[#delivered-answer]
+=== Delivered Answer (`queue/<queue_task_id>.answer.json`)
+
+The answer delivered to a task lies beside its queue task record, so a runtime restart loses no answer: a task suspended for its answer is still offered with it afterwards.
+
+* *Contents*: `format_version`, the queue task id, the question id, the generation that received the answer (`null` without an attempt or a lease), the instant of the delivery, and the answer items with their closed kind. The optional `bound_to` names the queue task to which the answer of a closed task was handed with an offer. An unknown, duplicated, or missing member or another format version is refused.
+* *Write and Removal*: The record is written under the queue lock in the transaction that decides the delivery. The sweep after a runtime start removes the record of a task that no longer exists.
+
+[#generation-fences]
+=== Fenced Generations (`queue/fences.json`)
+
+The generations the supervisor fenced, with the instant of each, written under the queue lock. A late call of a fenced generation is therefore refused after a runtime restart as well.
 
 [#activity-journal]
 === Activity Journal (`tasks/activity/<queue_task_id>.jsonl`)

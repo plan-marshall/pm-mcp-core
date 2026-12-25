@@ -120,16 +120,15 @@ Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#
 link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#_declarative_recipe_descriptor_schema[§ Declarative Recipe Descriptor Schema],
 link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#project-script-schemas[§ Normative Input & Output JSON Schemas for `project_script`],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1]
-Hazard:: A schema that no codec reads validates nothing: a domain or recipe descriptor, or a project script's input or
-output, is read member by member where it is used, so an undeclared member is accepted, a missing one becomes a default,
-and the fail-closed descriptor loading the specification states never runs.
-Guard:: One codec per schema (the descriptor codec of `core.domain`, the recipe codec of `core.recipe`, the
-project-script codec of `runtime.job`) that validates the document against its closed schema before any reader sees it.
-Table tests per codec: a document with an undeclared member, one without a required member, and one with a value outside
-its enum are refused with the schema path named; matched control: every shipped descriptor, and a project-script input
-and output of the fixture project, decode to the same values they encode from.
+Hazard:: A schema that no codec reads validates nothing: a project script's input or output is read member by member
+where it is used, so an undeclared member is accepted and a missing one becomes a default.
+Guard:: The project-script codec of `runtime.job` validates the document against its closed schema before any reader
+sees it. Table test: a document with an undeclared member, one without a required member, and one with a value outside
+its enum are refused with the schema path named; matched control: a project-script input and output of the fixture
+project decode to the same values they encode from. The descriptor readers are covered by
+`DomainDescriptorValidatorTest`, `DomainDescriptorSchemaParityTest` and `RecipeDescriptorCodecTest`; the shipped
+descriptors as matched control are owed to `plan-marshall-mcp`, which holds them.
 Source:: design review.
-
 
 [#PM-WATCH-EXT-12]
 === PM-WATCH-EXT-12: A recipe over a compliant tree ends as an explicit no-op
@@ -155,18 +154,18 @@ Hazard:: The dominant finalize finding class (about two thirds) was a set restat
 definition: a hard-coded literal beside the symbol that defines the set, a test table hand-mirroring an exported
 production set, exclusive-quantifier prose ("only", "every", "exactly N", "closed vocabulary") contradicted by the
 code. No surfacer detector covered it.
-Guard:: The domain selection's in-repo half is built by `PLAN-CL-57` (`SurfacerSelection` in `pm-workflow`'s
+Guard:: The domain selection is built (`SurfacerSelection` in `pm-workflow`'s
 `workflow.sanity`): the surfacers and retrospective aspects that run are those of the domains `domain-detect` finds in
 the realized change at the step (taken as a value), never of the plan's recorded domains, and a round records
 `reviewed`, `not_covered` (`no_covered_content_class` with the uncovered classes, or `zero_detectors`) or `not_run`
 (`no_domain_surfacer`); neither of the last two is ever clean or passed; `*.adoc` is its own content class `asciidoc`;
 matched control: a plan whose recorded domain has a surfacer but whose realized change touches only domains without a
 registered surfacer records `not_run`; a re-round at an unchanged `HEAD` records the same outcome and reason
-(`SurfacerSelectionTest`). Rewritten to the detector remainder it keeps — the restated-set and closed-set-literal
+(`SurfacerSelectionTest`). What remains is the detectors: the restated-set and closed-set-literal
 detectors, the stale-count/ordinal-prose detector over `asciidoc`, their corpora and round accounting, target-class
-seeding, the removed-guard detector, the consumers outside the footprint, and the `domain-detect` operation
-(`PLAN-AR-07`), the self-review step and the report engine — owed to the packages that build the detectors and the
-step (a package not cut yet).
+seeding, the removed-guard detector and the consumers outside the footprint, together with the self-review step and the
+report engine that run them. No surfacer detector exists in this repository, and the step's unit text and routes are owed to
+`plan-marshall-mcp`.
 Fixture:: 17 findings from 2 detectors reduce to one shape (self-review `cae00c` … `037198`; CodeRabbit PR #1539
 `f97bff`, `3bcf06`, `15ddea`); `7fa03a` four stale counts; `037198` "closed population of 3" when there were 4.
 Escapes `a1ebb0`, `986369`, `bc1344`, `df7702`: 4 of 5 escapes closed-set literals, 0 of 21 detectors covering the
@@ -431,7 +430,7 @@ Guard:: The configuration reader checks that the root of every team file and of 
 before any field access: a team file fails validation with `config_invalid` naming the file; `local-config.json` is
 reported with source `invalid`, never folded into the defaults, and `setup.check-operator-files` exits `malformed`;
 fixtures `null`, `[]`, `"x"`.
-Reason:: Restored by PLAN-CL-59 deliverable 8: the root check is built and covered by `ConfigFileReaderTest`
+Reason:: The root check is built and covered by `ConfigFileReaderTest`
 (non-object fixtures for all three kinds); `setup.check-operator-files` exiting `malformed` and a production
 `invalid` source for the operator file are not built here and stay owed.
 Source:: plan-marshall truthful-signals (quality-aspect) PLAN-218 D1.
@@ -451,17 +450,6 @@ shipped step appears as one offered hunk and changes nothing until adopted; a de
 Fixture:: TokenSheriff#745 (`default:verify:coverage` removed, restored by sync); curated
 `{quality-gate, module-tests}` with `coverage` back-filled (2026-09-22 reproduction).
 Source:: plan-marshall truthful-signals PLAN-TRUTH-168 D1, D3.
-
-[#PM-WATCH-EXT-32]
-=== PM-WATCH-EXT-32: `{module}` is the only template placeholder
-
-Anchor:: link:../specification/domain-extensions/06-configuration.adoc#enrolled-argument-templates[Domain Extensions § Tier 2: Enrolled Argument Templates & Slot Cap]
-Hazard:: A template placeholder other than `{module}` (for example `{profile}`) is substituted from an
-unvalidated source or left in the argument vector literally.
-Guard:: Enrolment validation refuses a template that contains any placeholder other than `{module}`, naming the
-template and the placeholder; control: a template naming its build profile literally (`-Pintegration-tests`) is
-accepted.
-Source:: design review.
 
 [#PM-WATCH-EXT-38]
 === PM-WATCH-EXT-38: A removed guard is found by construct, not by count
@@ -511,11 +499,12 @@ outside the root including a symlinked `.marshall` directory, the unreadable doc
 refusal, the schema-derived validation agreement and the single-reader architecture guard; the `NOFOLLOW_LINKS`
 replacement race is stated but not exercised by a test). `ArchitectureQueriesOverviewTest` proves the degraded module answer
 names the refused file and the rule, including a `module_path` mismatch refused as `subject_mismatch`. The sanity-check team
-files `.marshall/sanity/dependencies.json` and `.marshall/sanity/markers.json` now carry their closed schemas in
+files `.marshall/sanity/dependencies.json` and `.marshall/sanity/markers.json` carry their closed schemas in
 `pm-core/src/main/resources/de/planmarshall/core/store/` (`SanityTeamFiles`, consequence class `refuse_lifecycle`), with
 a refusing fixture per rule in `SanityTeamFilesTest` and both kinds listed in the population test
-(`ConfigConsequenceClassTest`), built by `PLAN-CL-57`; ADR `core-store/125`. Remaining: the population test over every
-reader of `.marshall/` and every operator file reader, owed to the plans that build those kinds and the assembly.
+(`ConfigConsequenceClassTest`); ADR `core-store/125`. Remaining: the population test over every
+reader of `.marshall/` and every operator file reader, owed by this repository for the readers it holds and by the
+assembly (`plan-marshall-mcp`) for its own.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 
 == Catalogues as Data
@@ -569,8 +558,8 @@ added to the team-settable members of one catalogue, or a descriptor that defaul
 widens the team's reach without a change of the specification.
 Remaining:: Descriptors declare their team-settable members explicitly and every other member is operator-only; the
 review-bot reader refuses a project configuration carrying `review.bot_registry` as `unknown_config_key`. The team-file
-fixtures per operator-only member of the other catalogues are owed to the plans that add those catalogues and to the
-assembly's team-file readers.
+fixtures per operator-only member of the other catalogues are open here, and those of the assembly's team-file readers
+are owed to `plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-EXT-47]
@@ -597,7 +586,7 @@ resource-level fixture are owed to `plan-marshall-mcp` / `pm-mcp-server` (`doc/p
 tests cover the in-memory findings, degraded lower record, shipped-implementation equality, schema parity and mention
 bound. For the build-system, domain-descriptor and language-server records the parity and closed-set ties are
 `BuildSystemRecordsParityTest`, `DomainDescriptorSchemaParityTest`, `BuildSystemRecordValidatorTest` and
-`LanguageServerRecordValidatorTest` (PLAN-AR-22; the independent ties re-pointed by PLAN-AR-26), and the assembly's
+`LanguageServerRecordValidatorTest`, and the assembly's
 shipped domain records with `domains.index` remain owed outside to `plan-marshall-mcp`.
 Source:: design review.
 
@@ -666,14 +655,13 @@ whose heading carries an attribute reference (`== The {product} guide`), has an 
 the one the checker derives from the literal title with the default settings, so a valid anchor is reported as
 `asciidoc.anchor`.
 Guard:: Named as outside the verb's scope in ADR core-domain/006; no test covers the attribute-dependent ids because
-reading the document attributes is not built. The false anchor error for such a document remains until a later plan
-reads the attributes. An inline footnote macro is outside the scope too: Asciidoctor numbers footnotes in document
+reading the document attributes is not built. The false anchor error for such a document remains as long as the
+attributes are not read. An inline footnote macro is outside the scope too: Asciidoctor numbers footnotes in document
 order (`foo footnote:[note] bar` → `_foo_1_bar`) while the checker leaves the macro text, so a heading carrying one
-gets a different id and a false `asciidoc.anchor` error; no test covers it. PLAN-AR-20 fixed the recorded pure-title
-differences (the fixture's entity reference, inline macro, replacement, empty title and combining marks) and PLAN-AR-21
-fixed the numeric character references with two or more digits (a single-digit one stays literal), the named entity
+gets a different id and a false `asciidoc.anchor` error; no test covers it. The pure-title
+rules (entity reference, inline macro, replacement, empty title and combining marks), the numeric character references with two or more digits (a single-digit one stays literal), the named entity
 references (letters-only names dropped, digit-bearing names such as `&abc123;` literal), the `(C)`, `(R)` and
 `(TM)` replacements, the image macro, the unstripped angle-bracket tag name and the
-repeated empty title's `_2` suffix, recording the 2026-12-17 and 2026-12-18 runs in `section-ids.tsv`; only the
+repeated empty title's `_2` suffix are covered by the recorded ids of `section-ids.tsv`; only the
 attribute-dependent scope and the footnote macro counter remain.
 Source:: PLAN-AR-17 deliverable 2(b); PLAN-AR-20 deliverable 2; PLAN-AR-21 deliverable 3.

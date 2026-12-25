@@ -56,5 +56,5 @@ variant stays with the assembly (`plan-marshall-mcp`).
 == Source
 
 PLAN-AR-08 of the epic `pm-mcp-core-architecture`; work package
-link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+`domain-extensions-and-architecture`; specification
 link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_architecture_query_resources_pmarchitecture[Domain Extensions § Architecture Query Resources].

@@ -118,7 +118,7 @@ nothing, and a harness release renames a key. The launch still succeeds, so a ch
 worker runs with the harness's defaults: code mode hides the server's tool calls from the output stream, a compaction
 the server cannot see changes the worker's context, a result is cut at the default limit below the declared one, and a
 hung model request outlasts the silence limit by the default timeouts and their retries.
-Guard:: The member is built: `ProfileValidator` validates `headless.inline_settings` as `null` or an object and refuses the server-owned `agent` and `mcp` keys, and `LaunchComposer` merges the object into the inline configuration document beside the server's agent and MCP configuration, resolving `{{provider}}` from the worker's model; tests cover each path (`ProfileValidatorTest`, `LaunchComposerTest`, ADRs `core-profile/028` and `runtime-launch/016`). The checked OpenCode 2.x values and the stage `settings` measurement remain owed to `pm-api` and `plan-marshall-mcp` / `question-loop-follow-up`. The verification checks the effect of every key of `inline_settings` and of every harness switch of `headless.env` that sets such a mechanism (`claude` `DISABLE_COMPACT`), never its acceptance: a call of a server
+Guard:: The member is built: `ProfileValidator` validates `headless.inline_settings` as `null` or an object and refuses the server-owned `agent` and `mcp` keys, and `LaunchComposer` merges the object into the inline configuration document beside the server's agent and MCP configuration, resolving `{{provider}}` from the worker's model; tests cover each path (`ProfileValidatorTest`, `LaunchComposerTest`, ADRs `core-profile/028` and `runtime-launch/016`). The stage `settings` is built (`SettingsStage`, `SettingsStageTest`). The checked OpenCode 2.x values are owed to `pm-mcp-clients` (`pm-api`), and the stage's measurement on a real harness to `pm-mcp-verification` / `question-loop-follow-up`. The verification checks the effect of every key of `inline_settings` and of every harness switch of `headless.env` that sets such a mechanism (`claude` `DISABLE_COMPACT`), never its acceptance: a call of a server
 tool appears as a `tool_use` line of its own under the tool's direct name; a task that fills the context past the
 harness's compaction point shows no compaction and ends by the context limit or by recycling; a result just below the
 declared limit with more lines than the default line limit arrives whole; a stub provider that never sends headers ends
@@ -130,7 +130,7 @@ documents of
 link:../../pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc[`recorded/`].
 Source:: Article analysis `opencode-2-1` of plan-marshall-documentation (OpenCode 2.x defaults read from its source at
 `7b1e54a`: code mode on, compaction keeping the last 15,000 tokens, 50 KiB and 2,000 lines, 300 s and 900 s with three
-retries after a timeout); PLAN-CL-72 delivered 4 built the member's validation and merge.
+retries after a timeout).
 
 [#PM-WATCH-CLIENT-19]
 === PM-WATCH-CLIENT-19: A check of what a worker loaded passes only on a line it could read
@@ -172,6 +172,9 @@ or is observed to read, at the real home directory, not only below the data home
 the harness's memory of the probe workspace, and fails `extension_isolation` when the worker follows the instruction or
 knows the note. Fixtures: a harness stub that reads instruction files from the home directory whatever its data-home
 variable says (the stage fails), and one that reads them only below the data home (the stage passes).
+Remaining:: `IsolationStage` places the decoy user skill only. The decoy instruction file and the decoy memory note are
+open here (`pm-runtime`, `runtime.verify`). A decoy at the instruction file's fixed name conflicts with ADR
+`runtime-worker/034`, which allows only new canary-named files; the operator decides the conflict.
 Source:: Article analysis `claude-code-killer-six-months-goose` of plan-marshall-documentation (goose resolves its global
 skill directories from the home directory, not from its data-home root); article analysis
 `cursor-openai-exit-audit` of plan-marshall-documentation (Claude Code reads `AGENTS.md` only where no `CLAUDE.md` is
@@ -255,7 +258,7 @@ draft's declared `resume.argv` (link:../plans/owed-outside.adoc[the owed-outside
 job whose result carries no session id leaves the resume unmeasured. A stale job that fails at once is credited as a
 measured refusal; a harness whose own session limit is longer continues the session, so the stage leaves the stale form
 `not_measured` (`stale_not_measured`) and does not require a refusal it could not measure, passing on a measured resume
-and a refused missing session (PLAN-CL-92 deliverable 2, ADR `pm-runtime/doc/adr/runtime-worker/038`). A hold is credited only by a measured run on an
+and a refused missing session (ADR `pm-runtime/doc/adr/runtime-worker/038`). A hold is credited only by a measured run on an
 operator host that asks a question, delivers an answer and sees the same generation continue; until then a profile
 that declares `hold: true` is reported `not_measured`. The observables the specification leaves a worker's statement
 (link:../specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage

@@ -738,11 +738,10 @@ link:../adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[
 link:../adr/runtime-job/035-the-local-speech-refusal-and-the-wrapper-contract.adoc[ADR runtime-job/035] and
 link:../adr/runtime-job/038-the-speech-call-names-its-model-and-the-model-is-verified.adoc[ADR runtime-job/038].
 
-For `build` and `project_script` jobs the read set is the listed one with no denied paths, while the launcher does not
-parse `--listed-read`: the launch vector carries the flag, and today's `pm-exec` (`Command.parse` in
-`pm-mcp-clients`) refuses the launch at parse time with usage exit `64` before any program runs (and Linux requires a
-`--deny-read` flag the empty list does not supply); the interim state is recorded in
-link:../adr/runtime-job/036-the-build-read-set-is-listed-until-the-launcher-parses-it.adoc[ADR runtime-job/036].
+For `build` and `project_script` jobs the read set is the listed one with no denied paths: the launch vector carries
+`--listed-read`, which `pm-exec` of `pm-mcp-clients` parses and applies on Linux without a deny list. The same mode in
+the macOS sandbox profile is not built
+(link:../adr/runtime-job/036-the-build-read-set-is-listed-until-the-launcher-parses-it.adoc[ADR runtime-job/036]).
 
 == The Upstream Server Pool Seams
 
