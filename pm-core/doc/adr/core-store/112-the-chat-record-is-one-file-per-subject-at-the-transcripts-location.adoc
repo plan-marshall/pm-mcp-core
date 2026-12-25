@@ -60,6 +60,18 @@ that reads it; the turn-record section is the later turn plan's.
   mapping without a second implementation.
 * A later plan adding a subject kind extends the enum, schema and mapping together.
 
+== Amendment (PLAN-CL-76, 2026-12-24)
+
+* The scope gets the fourth closed value `entry` (`ChatRecord.ScopeType.ENTRY`): a decision asked while a plan or an
+  epic is started has the scope of its pending entry, and its record and transcript lie in
+  `pending/<entry_id>/chat/`. The record stays at version 1; the schema's enum and conditionals carry the value.
+* `ChatTranscriptLocation` owns the rules of the location: `directory` refuses a project store root with a segment
+  `.marshall`, `directoryOutside` refuses a location at or below an epic's ledger directory, and `ofDecision` maps a
+  decision's journal scope to its record scope and refuses the machine and the lessons scope, which take no operator
+  decision.
+* The close of a record whose directory could not be forced is remembered by the chat's id and cleared by the next
+  open of the subject, so a record that was replaced is never taken for the unforced one.
+
 == Source
 
 Plan `PLAN-CL-75-chat-engine` deliverable 2; state-catalogue.adoc § Transcript (`state-catalogue.adoc:173`);

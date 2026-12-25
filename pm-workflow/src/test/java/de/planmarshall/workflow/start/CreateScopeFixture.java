@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.start;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
@@ -48,6 +49,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
+import de.planmarshall.core.spi.EntryChatEndPort;
 import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.spi.ReferencesCreatePort;
@@ -434,8 +436,17 @@ final class CreateScopeFixture {
     }
 
     Stores stores(CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports) {
+        EntryChatEndPort noChat = createMock(EntryChatEndPort.class);
+        expect(noChat.end(anyObject())).andReturn(new EntryChatEndPort.EndResult.Ended(0)).anyTimes();
+        replay(noChat);
+        return stores(captureRefs, references, reports, noChat);
+    }
+
+    Stores stores(CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports,
+            EntryChatEndPort chatEnd) {
         return Stores.builder().base(base).projectId(projectId).lockManager(locks).auditSink(audit).clock(clock)
-                .ledgers(ledgers).captureRefs(captureRefs).references(references).reports(reports).build();
+                .ledgers(ledgers).captureRefs(captureRefs).references(references).reports(reports).chatEnd(chatEnd)
+                .build();
     }
 
     /** @return a sequence that is stopped after the step of the index, as a crash stops it */

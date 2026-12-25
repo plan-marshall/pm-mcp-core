@@ -17,8 +17,15 @@ pull request's base-branch write (`StartSources.writePullRequestBaseBranch`), th
 (`InitOptionsNeed`) and the project's `settings.epic` (`EpicSettingsStore`). Their `.pmwf` units, the `/api/v1` routes
 and the primitive registration are owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
 
-Remaining task 7: *Room for the choice Chat* at `start.sources` and `start-epic.sources`, the entry's `chat/` kept: it
-belongs to PLAN-CL-76 (the chat). The specification sections are those linked below:
+Built by PLAN-CL-76 (this repository): task 7, *Room for the choice Chat* at `start.sources` and
+`start-epic.sources`, the entry's `chat/` kept: the offer and the one change (`StartChat`), the chat ended before the
+entry moves or is deleted (`EntryChatEnd` behind `core.spi.EntryChatEndPort`, called by `CreateScopeSequence` and
+`EntryAbandonment`). Their call states and call sites are owed outside to `plan-marshall-mcp`
+(`doc/plans/owed-outside.adoc`).
+
+No task remains here. The package stays open until its completion conditions below are checked as a whole; the
+creation of an epic from an entry has no sequence in this repository, so the end of the chat at `start-epic.create`
+is built as the port's rule and called by no sequence yet. The specification sections are those linked below:
 link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#start-from-clients[State Catalogue § Starting
 from the Clients], link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-source[§ Source
 Units], link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#issues[§ Issues by Number or URL],

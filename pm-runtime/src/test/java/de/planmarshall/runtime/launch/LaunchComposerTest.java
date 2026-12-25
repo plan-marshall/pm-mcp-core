@@ -38,6 +38,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.ProfileValidator;
@@ -603,13 +605,17 @@ class LaunchComposerTest {
     class ChatWorker {
 
         // The tool names are the contract of the tool sets: pm_build is a writer's PM-MCP tool, the others every
-        // read_only role names; write_file stands for a harness tool, which the class does not bound by name.
+        // read_only role names; read_file is a reading tool of a harness and write_file is none, so a chat's worker
+        // keeps the first and loses the second.
         private EffectiveRole writerWithBuild() {
+            return roleWith(RoleClass.WRITER, List.of("read_file", "write_file", "pm_wait", "pm_state", "pm_do",
+                    "pm_skill", "pm_skill_file", "pm_build", "pm_lsp"));
+        }
+
+        private EffectiveRole roleWith(RoleClass roleClass, List<String> tools) {
             var roleSkills = List.of(new RoleSkill(LaunchFixtures.ROLE_SKILL, skills.resolve(LaunchFixtures.ROLE_SKILL)
                     .orElseThrow().digest()));
-            var artifact = new RoleArtifact(1, "replan", "the planning role", RoleClass.WRITER,
-                    List.of("read_file", "write_file", "pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file",
-                            "pm_build", "pm_lsp"),
+            var artifact = new RoleArtifact(1, "replan", "the planning role", roleClass, tools,
                     "claude", "standard", new EffortValue(null), RoleForm.FRESH, 1, List.of(LaunchFixtures.ROLE_SKILL),
                     null, 60, null, new RoleArtifact.Questions(0, 0), Map.of());
             return new EffectiveRole(artifact, "claude", "standard", new EffortValue(null), roleSkills, "1.5", null,
@@ -656,6 +662,49 @@ class LaunchComposerTest {
                     () -> assertTrue(String.join(" ", control.argv()).contains("pm_build"),
                             "outside a chat the writer keeps pm_build"));
             verify(port);
+        }
+
+        /** The tools a launch enforces: the comma-separated argument that names the PM-MCP tool pm_state. */
+        private static List<String> toolsOf(WorkerLaunch launch) {
+            return launch.argv().stream().filter(argument -> argument.contains("pm_state")).findFirst()
+                    .map(argument -> List.of(argument.split(","))).orElseThrow();
+        }
+
+        // The tool names are the contract: the reading and writing tools of the claude harness, and one tool no
+        // supported harness names.
+        private static final List<String> HARNESS_TOOLS = List.of("Read", "Grep", "Write", "Edit", "Bash",
+                "NotebookRewrite", "pm_state");
+
+        @Test
+        @DisplayName("a writer with Read, Grep, Write, Edit and Bash runs a chat with Read and Grep alone")
+        void writerRunsAChatWithItsReadingToolsAlone() {
+            var role = roleWith(RoleClass.WRITER, HARNESS_TOOLS);
+            ChatCorePort port = createMock(ChatCorePort.class);
+            replay(port);
+
+            var launch = new LaunchComposer().compose(warm(role, new ChatLaunch(chat(), port, core())));
+
+            var tools = toolsOf(launch);
+            assertAll("the chat's tools",
+                    () -> assertTrue(tools.containsAll(List.of("Read", "Grep", "pm_state")),
+                            "the reading tools stay"),
+                    () -> assertFalse(tools.contains("Write") || tools.contains("Edit") || tools.contains("Bash"),
+                            "no writing harness tool reaches the chat"),
+                    () -> assertFalse(tools.contains("NotebookRewrite"),
+                            "a tool that is not on the list is dropped"));
+            verify(port);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = RoleClass.class, names = {"WRITER", "READ_ONLY"})
+        @DisplayName("the control: the role's own launch outside a chat keeps every tool it names")
+        void ownLaunchKeepsItsTools(RoleClass roleClass) {
+            var launch = new LaunchComposer().compose(warm(roleWith(roleClass, HARNESS_TOOLS), null));
+
+            var tools = toolsOf(launch);
+            assertAll("the role's own tools",
+                    () -> assertEquals(roleClass, launch.roleClass(), "the role runs with its own class"),
+                    () -> assertTrue(tools.containsAll(HARNESS_TOOLS), "the role's own launch is unchanged"));
         }
 
         @Test

@@ -1,0 +1,45 @@
+= ADR 043: A Turn Its Routing Refuses Is Refused and Primes Nothing
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+`ChatWorkerBinding` serves each turn of an open chat by the chat's generation and primes a new one when the routed
+role's configuration digest changed. A role can move to a harness on which a chat may not run: where the platform
+confines no job and the harness takes its `read_only` tool set as advice only, the routing disables the chat with
+`tool_set_advisory` (ADR `workflow-model/005`). A binding that only saw the changed digest primed a new generation on
+that harness. The routing is the engine's, which `pm-runtime` may not depend on.
+
+== Decision
+
+`ChatWorkerBinding.Turn` carries the nullable `disabledReason`, the routing's closed reason for the routed role as it
+is now. `serve` answers `Serving.Refused(reason)` for such a turn before anything else: it renders no core and starts
+no worker, warm or fresh. The generation the chat was served by before is ended, unless it still writes the reply of
+an open turn. Where it was ended, the binding keeps nothing of the chat, and the turn that is served once the reason
+is gone primes a new generation with the cause `first_turn`. Where a reply is still open, the binding keeps the
+generation: a turn served after the reason is gone, by the same configuration digest, goes to that generation without
+a new core, and once its idle release has come the next generation has the cause `released`.
+
+== Alternatives Considered
+
+* *Answer `Declined`.* Rejected: a declined turn stays queued and is served again; a refused one is not served while
+  the reason holds.
+* *Let the binding read the harness profiles and the platform's confinement.* Rejected: the routing decides once, in
+  the engine, with the qualification; a second decision here could disagree with the offer the client was shown.
+* *End the chat.* Rejected: the operator may move the role back; the chat and its transcript stay.
+
+== Consequences
+
+* Whoever builds a turn asks the routing first and hands its reason in; the assembly wires that.
+* A refused turn's task is closed by its caller with the reason; the binding binds it to no generation.
+
+== Source
+
+PLAN-CL-76 deliverable 8 (f); Model Work § Tool Sets and § The Chat Worker; State Catalogue § Routing.

@@ -104,9 +104,9 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |
 |Milestone 4
 
-|link:decision-engine.adoc[`decision-engine`]
+|`decision-engine`
 |Decisions as the operator meets them: structure, interpretation, support, channels
-|`open`
+|`done`
 |`start-source-intake` (the entry's decision logs and their move)
 |Milestone 7; the client work of `pm-mcp-clients`
 
@@ -135,7 +135,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch is unowned
 |Milestones 3, 10, and 12; the client work of `pm-mcp-clients`
 
 |link:start-from-clients.adoc[`start-from-clients`]
-|Starting work from the clients: the bootstraps of a plan and an epic driven by the clients, the setup gate, sources as a list and the other sources, options asked when needed. Built by PLAN-CL-59 in this repository except task 7 (the chat room of `start.sources`, PLAN-CL-76); the units, routes and primitive registration are owed to `plan-marshall-mcp`
+|Starting work from the clients: the bootstraps of a plan and an epic driven by the clients, the setup gate, sources as a list and the other sources, options asked when needed. Built by PLAN-CL-59 in this repository and, for the chat room of `start.sources` and `start-epic.sources` (task 7), by PLAN-CL-76; the units, routes and primitive registration are owed to `plan-marshall-mcp`. Open for the package's own completion conditions, which no plan has checked as a whole
 |`open`
 |`project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
 |Milestones 7, 10, and 12; the client work of `pm-mcp-clients`

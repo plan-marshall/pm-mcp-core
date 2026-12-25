@@ -19,6 +19,10 @@
  * The package writes stores of {@code core.store} and calls git, the {@code references.json} factory and the operator
  * report through ports of {@code pm-core}; the assembly wires their adapters, registers the unit and writes the plan's
  * own record.
+ * <p>
+ * {@link de.planmarshall.workflow.start.EntryAbandonment} deletes an abandoned pending entry with its transcript.
+ * Both it and the creation end a chat about the entry that is still open first, through
+ * {@link de.planmarshall.core.spi.EntryChatEndPort}.
  *
  * @since 0.1
  */

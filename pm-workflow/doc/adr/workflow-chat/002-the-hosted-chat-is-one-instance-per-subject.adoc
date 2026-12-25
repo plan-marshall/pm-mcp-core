@@ -48,6 +48,16 @@ not the sub-workflow `chat` with the exits `ended` and `proposed`.
 * A second open for a subject is an explicit refusal, never a second concurrent instance.
 * The compiled unit `chat` remains non-designable; the project and machine levels never replace it.
 
+== Amendment (PLAN-CL-76, 2026-12-24)
+
+`HostedChats`, `HostedChat`, `HostedState` and `SubjectPosition` are removed. No state and no caller used the holder:
+it kept its entries in memory, beside the chat record that already states the rule durably. That a subject holds one
+open chat is `ChatRecordStore.open`'s rule: a second open of one subject kind and id within its scope answers the
+chat that is open and mints none, and equal ids of two scopes are two subjects (`ChatSubjectOneOpenChatTest`). The
+specification's "one chat at a time per subject" is met by answering the open chat, not by a refusal. The hosted
+chat's own state, apart from its subject's, is not built here; it is the instance model of the engine, which the
+assembly's call site of the act _chat_ needs. `calledChatPhase` and `validateUnit` are unchanged.
+
 == Source
 
 Plan `PLAN-CL-75-chat-engine` deliverable 4; state-catalogue.adoc § Chatting with the Planning Role; workflow-dsl
