@@ -327,7 +327,7 @@ class EndedWorkFollowUpTest {
             var entryId = entries.allocate(transaction);
             var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN).createdAt(now)
                     .updatedAt(now).bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.sources")
-                            .callStack(List.of()).facts("{}").options("{}").build())
+                    .callStack(List.of()).facts("{}").options("{}").build())
                     .build();
             StartSources.createWithDescription(transaction, entries, entry, text, origin, now);
             assertThrows(IllegalStateException.class, transaction::commit, "the write should stop half way");
