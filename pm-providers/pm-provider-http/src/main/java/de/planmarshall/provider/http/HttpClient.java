@@ -17,7 +17,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Clock;
-import java.time.Duration;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -49,7 +49,8 @@ import org.jspecify.annotations.Nullable;
  *   <li><b>Rate limits</b>: {@code 429}, and {@code 403} with an exhausted
  *       {@code x-ratelimit-remaining} or a {@code Retry-After}, are {@link Outcome#RATE_LIMITED} with
  *       the reset instant from {@code Retry-After}, {@code x-ratelimit-reset} or
- *       {@code ratelimit-reset}.</li>
+ *       {@code ratelimit-reset}. An answer that names none, or none that can be read, leaves the instant
+ *       absent; no other one is assumed.</li>
  * </ul>
  * Every request carries the connect timeout ({@value #CONNECT_TIMEOUT_SECONDS} s) and the read timeout
  * ({@value #READ_TIMEOUT_SECONDS} s) of the outbound HTTPS calls.
@@ -62,8 +63,6 @@ public final class HttpClient implements AutoCloseable {
     public static final int CONNECT_TIMEOUT_SECONDS = 10;
     /** Read timeout of every request, in seconds. */
     public static final int READ_TIMEOUT_SECONDS = 60;
-    /** Wait applied to a rate limit that names no reset instant. */
-    static final Duration DEFAULT_RATE_LIMIT_WAIT = Duration.ofSeconds(60);
 
     private static final Pattern LINK_NEXT = Pattern.compile("<([^>]+)>\\s*;[^,]*rel=\"?next\"?");
     private static final String AUTHORIZATION = "Authorization";
@@ -266,7 +265,7 @@ public final class HttpClient implements AutoCloseable {
                     .body(response.body())
                     .etag(etag.orElse(null))
                     .next(null)
-                    .resetAt(resetAt(headers))
+                    .resetAt(resetAt(headers).orElse(null))
                     .detail("rate limited")
                     .build();
         }
@@ -289,21 +288,23 @@ public final class HttpClient implements AutoCloseable {
                 || headers.firstValue("Retry-After").isPresent());
     }
 
-    private Instant resetAt(HttpHeaders headers) {
-        Instant now = clock.instant();
-        Optional<Long> retryAfter = headers.firstValue("Retry-After").flatMap(HttpClient::seconds);
-        if (retryAfter.isPresent()) {
-            return now.plusSeconds(retryAfter.get());
-        }
-        return headers.firstValue("x-ratelimit-reset").or(() -> headers.firstValue("ratelimit-reset"))
-                .flatMap(HttpClient::seconds).map(Instant::ofEpochSecond)
-                .orElse(now.plus(DEFAULT_RATE_LIMIT_WAIT));
+    private Optional<Instant> resetAt(HttpHeaders headers) {
+        return headers.firstValue("Retry-After").flatMap(value -> secondsAfter(clock.instant(), value))
+                .or(() -> headers.firstValue("x-ratelimit-reset").or(() -> headers.firstValue("ratelimit-reset"))
+                        .flatMap(value -> secondsAfter(Instant.EPOCH, value)));
     }
 
-    private static Optional<Long> seconds(String value) {
+    /**
+     * @param start the instant the seconds count from
+     * @param value the header's value
+     * @return the instant that many seconds later; empty for a value that is no count of seconds or that no instant
+     *         can hold
+     */
+    private static Optional<Instant> secondsAfter(Instant start, String value) {
         try {
-            return Optional.of(Long.parseLong(value.trim()));
-        } catch (NumberFormatException _) {
+            long seconds = Long.parseLong(value.trim());
+            return seconds < 0 ? Optional.empty() : Optional.of(start.plusSeconds(seconds));
+        } catch (NumberFormatException | DateTimeException | ArithmeticException _) {
             return Optional.empty();
         }
     }

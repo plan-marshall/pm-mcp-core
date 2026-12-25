@@ -42,6 +42,7 @@ import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.runtime.job.BuildDaemonStore;
+import de.planmarshall.runtime.lock.StaleLeaseSweep.EmptyPopulation;
 
 /**
  * The residue steps of the filesystem (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Periodic
@@ -62,7 +63,12 @@ import de.planmarshall.runtime.job.BuildDaemonStore;
  * and its target is untouched. A removal never selects from a name that fails to parse: a daemon directory whose name
  * is not a write-set digest, and a job directory whose name is not a job id, are never selected.
  * <p>
- * The listing and the removal share one selection function ({@link #select(String, Instant)}): the listing names the
+ * A pass that removed nothing reports why by one of the codes of {@link EmptyPopulation}, over all directories of the
+ * step: {@code all_kept} when an item was listed and stays, else {@code root_unreadable} when a directory is a link or a
+ * job store cannot be read, else {@code nothing_listed} when one exists, else {@code root_absent}. The items kept without
+ * evidence, and what was not read, are named behind the code. A directory that cannot be listed fails the step.
+ * <p>
+ * The listing and the removal share one selection function ({@code select}): the listing names the
  * candidates of that selection and the removal applies the same selection, so what the list names is what the pass
  * removes while the evidence stays as it was read.
  *
@@ -156,11 +162,10 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     public RecoveryStep.Outcome run(String projectId, Instant at) {
         Objects.requireNonNull(at, "at");
         var swept = new ArrayList<String>();
-        var skipped = new ArrayList<String>();
+        var population = new Population();
         try {
-            var selection = select(projectId, at);
-            skipped.addAll(selection.skipped());
-            for (var selected : selection.selected()) {
+            var selection = select(projectId, at, population);
+            for (var selected : selection) {
                 var candidate = selected.candidate();
                 removeRecorded(candidate.kind(), candidate.id(), candidate.evidence(), selected.removal(), swept);
             }
@@ -168,7 +173,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             return new RecoveryStep.Outcome.Failed(
                     "filesystem residue not swept: " + e.getClass().getSimpleName() + ": " + e.getMessage());
         }
-        return new RecoveryStep.Outcome.Done(report(swept, skipped));
+        return new RecoveryStep.Outcome.Done(report(swept, population));
     }
 
     /**
@@ -177,49 +182,95 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     @Override
     public List<Candidate> list(String projectId, Instant at) {
         Objects.requireNonNull(at, "at");
-        return select(projectId, at).candidates();
+        return select(projectId, at, new Population()).stream().map(Selected::candidate).toList();
     }
 
     /** One selected removal with the candidate it answers to the listing. */
     private record Selected(Candidate candidate, Runnable removal) {
     }
 
+    /** What one pass found in the directories of its step: what a report of a pass without a removal is made of. */
+    private static final class Population {
+
+        private final List<String> skipped = new ArrayList<>();
+        private boolean rootPresent;
+        private boolean rootUnreadable;
+        private boolean itemListed;
+
+        /** An item of the step that exists, whatever is decided about it. */
+        private void listed() {
+            itemListed = true;
+        }
+
+        /** An item that exists and stays for want of evidence. */
+        private void keptWithoutEvidence(String item) {
+            listed();
+            skipped.add(item);
+        }
+
+        /** A directory or store of the step that exists and is not read. */
+        private void unreadable(String root) {
+            rootUnreadable = true;
+            skipped.add(root);
+        }
+
+        /**
+         * @param directory a directory of the step
+         * @param label     its name in the report
+         * @return whether the directory exists as one a sweep reads; a link in its place is reported and not followed
+         */
+        private boolean readable(Path directory, String label) {
+            if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                rootPresent = true;
+                return true;
+            }
+            if (Files.isSymbolicLink(directory)) {
+                unreadable(label + LINKED_PATH);
+            }
+            return false;
+        }
+
+        /** @return why nothing was removed; meaningful only for a pass without a removal */
+        private EmptyPopulation empty() {
+            if (itemListed) {
+                return EmptyPopulation.ALL_KEPT;
+            }
+            if (rootUnreadable) {
+                return EmptyPopulation.ROOT_UNREADABLE;
+            }
+            return rootPresent ? EmptyPopulation.NOTHING_LISTED : EmptyPopulation.ROOT_ABSENT;
+        }
+    }
+
     /** The one selection the listing and the removal share. */
-    private record SweepSelection(List<Selected> selected, List<String> skipped) {
-
-        private List<Candidate> candidates() {
-            return selected.stream().map(Selected::candidate).toList();
-        }
-    }
-
-    private SweepSelection select(String projectId, Instant at) {
+    private List<Selected> select(String projectId, Instant at, Population population) {
         var selected = new ArrayList<Selected>();
-        var skipped = new ArrayList<String>();
         if (name == Name.ROTATED_AUDIT_FILES) {
-            selectRotatedAuditFiles(at, selected, skipped);
+            selectRotatedAuditFiles(at, selected, population);
         } else {
-            selectDaemonStores(projectId, selected, skipped);
-            selectJobDirectories(projectId, selected, skipped);
-            selectTemporaryFiles(projectId, selected, skipped);
+            selectDaemonStores(projectId, selected, population);
+            selectJobDirectories(projectId, selected, population);
+            selectTemporaryFiles(projectId, selected, population);
         }
-        return new SweepSelection(List.copyOf(selected), List.copyOf(skipped));
+        return List.copyOf(selected);
     }
 
-    private void selectDaemonStores(String projectId, List<Selected> selected, List<String> skipped) {
+    private void selectDaemonStores(String projectId, List<Selected> selected, Population population) {
         var directory = base.resolve("projects").resolve(projectId).resolve(DAEMONS);
-        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+        if (!population.readable(directory, DAEMONS)) {
             return;
         }
         var current = currentDaemonDigests.get();
         for (var store : entries(directory)) {
+            population.listed();
             var digest = store.getFileName().toString();
             if (!DIGEST.matcher(digest).matches()) {
-                skipped.add(store.getFileName() + " (not a write-set digest)");
+                population.keptWithoutEvidence(store.getFileName() + " (not a write-set digest)");
             } else if (!current.contains(digest)) {
                 if (daemonProcesses.lives(store)) {
-                    skipped.add(store.getFileName() + " (a daemon process is recorded)");
+                    population.keptWithoutEvidence(store.getFileName() + " (a daemon process is recorded)");
                 } else if (linkBelow(base, store).isPresent()) {
-                    skipped.add(store.getFileName() + LINKED_PATH);
+                    population.keptWithoutEvidence(store.getFileName() + LINKED_PATH);
                 } else {
                     selected.add(new Selected(new Candidate(DAEMON_STORE, digest,
                             "write-set digest no longer the project's"), () -> removeTree(store)));
@@ -228,27 +279,30 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         }
     }
 
-    private void selectJobDirectories(String projectId, List<Selected> selected, List<String> skipped) {
-        selectJobDirectories(JobRecordStore.ofProject(base, projectId), selected, skipped);
-        selectJobDirectories(JobRecordStore.ofMachine(base), selected, skipped);
+    private void selectJobDirectories(String projectId, List<Selected> selected, Population population) {
+        selectJobDirectories(JobRecordStore.ofProject(base, projectId), selected, population);
+        selectJobDirectories(JobRecordStore.ofMachine(base), selected, population);
     }
 
-    private void selectJobDirectories(JobRecordStore store, List<Selected> selected, List<String> skipped) {
+    private void selectJobDirectories(JobRecordStore store, List<Selected> selected, Population population) {
         List<JobRecord> records;
         try {
             records = store.records();
         } catch (StoreRefusal | UncheckedIOException unreadable) {
-            skipped.add(store.directoryPath() + " (job records " + unreadable.getClass().getSimpleName() + ")");
+            population.unreadable(store.directoryPath() + " (job records " + unreadable.getClass().getSimpleName()
+                    + ")");
             return;
         }
+        population.readable(store.directoryPath(), "job records");
         for (var job : records) {
             if (job.status().isSettled()) {
                 var directory = base.resolve(RUN_JOBS).resolve(job.jobId().value());
                 if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                    population.listed();
                     if (job.endedAt() == null) {
-                        skipped.add(job.jobId().value() + " (no recorded instant)");
+                        population.keptWithoutEvidence(job.jobId().value() + " (no recorded instant)");
                     } else if (linkBelow(base, directory).isPresent()) {
-                        skipped.add(job.jobId().value() + LINKED_PATH);
+                        population.keptWithoutEvidence(job.jobId().value() + LINKED_PATH);
                     } else {
                         selected.add(new Selected(new Candidate(JOB_DIRECTORY, job.jobId().value(),
                                 "job settled, ended at " + job.endedAt()), () -> removeTree(directory)));
@@ -258,17 +312,18 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         }
     }
 
-    private void selectTemporaryFiles(String projectId, List<Selected> selected, List<String> skipped) {
+    private void selectTemporaryFiles(String projectId, List<Selected> selected, Population population) {
         var identity = new ProjectStore(base, projectId).readIdentity();
         if (identity instanceof ProjectStore.Present(var present)) {
             var root = Path.of(present.projectRoot());
             var temp = root.resolve(TEMP);
             if (linkBelow(root, temp).isPresent()) {
-                skipped.add(TEMP + LINKED_PATH);
-            } else if (Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
+                population.unreadable(TEMP + LINKED_PATH);
+            } else if (population.readable(temp, TEMP)) {
                 for (var entry : entries(temp)) {
+                    population.listed();
                     if (linkBelow(root, entry).isPresent()) {
-                        skipped.add(entry.getFileName() + LINKED_PATH);
+                        population.keptWithoutEvidence(entry.getFileName() + LINKED_PATH);
                     } else {
                         selected.add(new Selected(new Candidate(TEMPORARY, entry.getFileName().toString(),
                                 "disposable temporary file of the project"), () -> removeTree(entry)));
@@ -276,16 +331,13 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
                 }
             }
         } else if (identity instanceof ProjectStore.Unreadable(var refusal)) {
-            skipped.add("project store (" + refusal.getMessage() + ")");
+            population.unreadable("project store (" + refusal.getMessage() + ")");
         }
     }
 
-    private void selectRotatedAuditFiles(Instant at, List<Selected> selected, List<String> skipped) {
-        if (auditRetainDays == 0) {
-            return;
-        }
+    private void selectRotatedAuditFiles(Instant at, List<Selected> selected, Population population) {
         var logs = base.resolve(LOGS);
-        if (!Files.isDirectory(logs, LinkOption.NOFOLLOW_LINKS)) {
+        if (!population.readable(logs, LOGS)) {
             return;
         }
         var cutoff = at.minus(auditRetainDays, ChronoUnit.DAYS);
@@ -293,18 +345,26 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             var fileName = file.getFileName().toString();
             if (fileName.startsWith(AUDIT_PREFIX) && fileName.endsWith(AUDIT_SUFFIX)
                     && !AUDIT_INDEX.equals(fileName)) {
-                if (linkBelow(base, file).isPresent()) {
-                    skipped.add(fileName + LINKED_PATH);
-                } else {
-                    var checkpoint = checkpoint(file);
-                    if (checkpoint == null) {
-                        skipped.add(fileName + " (checkpoint unreadable)");
-                    } else if (checkpoint.timestamp().isBefore(cutoff)) {
-                        selected.add(new Selected(new Candidate(ROTATED_AUDIT, fileName,
-                                "checkpoint at " + checkpoint.timestamp()), () -> removeFile(file)));
-                    }
+                population.listed();
+                if (auditRetainDays > 0) {
+                    selectRotatedAuditFile(file, cutoff, selected, population);
                 }
             }
+        }
+    }
+
+    private void selectRotatedAuditFile(Path file, Instant cutoff, List<Selected> selected, Population population) {
+        var fileName = file.getFileName().toString();
+        if (linkBelow(base, file).isPresent()) {
+            population.keptWithoutEvidence(fileName + LINKED_PATH);
+            return;
+        }
+        var checkpoint = checkpoint(file);
+        if (checkpoint == null) {
+            population.keptWithoutEvidence(fileName + " (checkpoint unreadable)");
+        } else if (checkpoint.timestamp().isBefore(cutoff)) {
+            selected.add(new Selected(new Candidate(ROTATED_AUDIT, fileName,
+                    "checkpoint at " + checkpoint.timestamp()), () -> removeFile(file)));
         }
     }
 
@@ -422,18 +482,10 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         }
     }
 
-    private static String report(List<String> swept, List<String> skipped) {
-        if (swept.isEmpty() && skipped.isEmpty()) {
-            return "none";
-        }
-        if (swept.isEmpty()) {
-            return "all kept, skipped no evidence: " + String.join(", ", skipped);
-        }
-        var report = new StringBuilder("removed ").append(swept.size()).append(" (")
-                .append(String.join(", ", swept)).append(')');
-        if (!skipped.isEmpty()) {
-            report.append("; skipped no evidence: ").append(String.join(", ", skipped));
-        }
-        return report.toString();
+    private static String report(List<String> swept, Population population) {
+        var report = swept.isEmpty() ? population.empty().code()
+                : "removed " + swept.size() + " (" + String.join(", ", swept) + ")";
+        return population.skipped.isEmpty() ? report
+                : report + "; skipped no evidence: " + String.join(", ", population.skipped);
     }
 }
