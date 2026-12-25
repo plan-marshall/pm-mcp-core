@@ -178,7 +178,7 @@ Read by the orchestrator at `eff863f8b` (2026-12-25); the plan re-grounds each c
 
 - Depends on: none
 - Waits outside this epic: none.
-- Overlaps: `runtime-worker.adoc` with `PLAN-CL-107`; three watch files, Model Work 08 and the pin test of `pm-runtime` with `PLAN-CL-108`; Phase Workflows 05 and its watch with `PLAN-CL-85`; `MachineConfigurationCodec`, its schema and the parity test with `PLAN-KIT-10` of `pm-mcp-core-kit`, whose claims cite lines of the codec. The gate decides at emit; the later plan merges `main` first.
+- Overlaps: `SelfReviewSubmission.java` with `PLAN-CL-60`, which lands first; `runtime-worker.adoc`, `runtime-job.adoc` and four specification files with `PLAN-CL-107`; three specification files with `PLAN-CL-106`, and two with `PLAN-CL-88`; Workflow DSL 04 and its watch with `PLAN-CL-110`; three watch files, Model Work 08 and the pin test of `pm-runtime` with `PLAN-CL-108`; Phase Workflows 05 and its watch with `PLAN-CL-85`; `MachineConfigurationCodec`, its schema and the parity test with `PLAN-KIT-10` of `pm-mcp-core-kit`, whose claims cite lines of the codec. The gate decides at emit; the later plan merges `main` first.
 
 ## Hand-Off Command
 
