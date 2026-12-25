@@ -311,7 +311,7 @@ class KnowledgeIndexTest {
 
     @Test
     @DisplayName("a directory whose name is no identifier is no plan and no epic, and every kind is searched")
-    void strayDirectoriesArePassedOver() throws Exception {
+    void strayDirectoriesArePassedOver() {
         var word = fixture.word();
         fixture.lesson(fixture.words(3), fixture.word(), word, false, START);
         fixture.adr("doc/adr/907-%s.adoc".formatted(fixture.word()), fixture.words(3), "Accepted", word);
