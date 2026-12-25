@@ -127,7 +127,7 @@ although every step succeeded, and the command after it is then not run: read th
   exceeds. Run it once more with an explicit higher `--timeout`; the end of the log says whether a test had failed by
   then: a failed test is a failure to fix before the retry, never one a green retry passes over. Never blindly retry a
   `killed` one.
-- A run of the tests of one module is the one build that takes a `--timeout` from the start:
+- A run of the tests of one module takes a `--timeout` from the start, as the full builds on macOS do (below):
   `"test -pl <module> -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=<pattern>" --timeout 900`. Without `-am` the
   modules below come from `~/.m2`, stale or missing, and the build does not compile; with it, the surefire flag lets
   their tests pass without a match. `-Dtest` applies to every module of the reactor: name the classes of this module by
@@ -139,6 +139,13 @@ although every step succeeded, and the command after it is then not run: read th
   Before a commit, name the module's whole base package (`de/planmarshall/workflow/**/*Test`: 6600 tests in under a
   minute), not only the package you work on: the scan tests that check assertion messages, builders and test doubles
   lie in another package, and tests that were green in their own package failed there, which cost three more runs.
+- On macOS four tests fail on `main` as well and pass on Linux: `conflictAndUnchangedControl`, `machinePlaceAndRemove`
+  and `projectRemovalValidatesNextLevel` of `UnitPlacementTest` (`pm-workflow`), and
+  `EpicWorktreeTest.deletedWorktreeRecreated` (`pm-provider-git`). The temporary directory lies behind the link `/var`
+  to `/private/var` there. A plain build stops at the first of them and never reaches `pm-runtime`, which cost two runs. So
+  on macOS give every full build `--fail-at-end` and, because the project has not measured that command, an explicit
+  bound: `--command-args "verify -Ppre-commit --fail-at-end" --timeout 3600` (32 minutes on a loaded machine). Its
+  status is then `error` also when nothing is wrong: read the log. A test that no longer fails is taken off this list.
 - Read `status`, `errors` and `log_file` of every result. The answer of `build_server wait` holds no test count: it
   is at the end of the log `log_file` names.
 - One wait per Bash call: a build, a `build_server wait`, a `ci checks wait` or a `wait-for-queue-settle` is the only
@@ -205,9 +212,12 @@ although every step succeeded, and the command after it is then not run: read th
    run of the checks. Add every build the spec or the standing rules it names require (R01, for a plan that works a
    package: `verify -Pcoverage` and `verify -Pintegration-tests`). Run the integration tests as `CLAUDE.md`, _Build
    Commands_ scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change touches. All green at the
-   head. Before every run of this gate, `git fetch origin main` and merge it when it moved as gate 6 says, so that one
-   run of the builds covers your change and the merge. Read the answer before you submit the build, in a call of its
-   own: a call that fetched, counted and built in one chain started a build of 11 minutes on a head already behind.
+   head. On macOS a full build counts as green when the log names the four tests listed under _Builds_ as its only
+   failures and its reactor summary shows every module as run. In the two modules of those tests the phases after the
+   tests did not run, the coverage check among them: for these the checks of the pull request are the evidence. Name the
+   four in the pull request body. Before every run of this gate, `git fetch origin main` and merge it when it moved as
+   gate 6 says, so that one run of the builds covers your change and the merge. Read the answer before you submit the
+   build, in a call of its own: a call that fetched, counted and built in one chain started a build of 11 minutes on a head already behind.
 2. Have one fresh agent, with `plan-marshall:persona-code-reviewer` loaded, check the diff against every "Done when" and
    against the Sonar rules gate 5 lists as shown by no local build. When the change adds state that is kept from one
    call to the next, ask it also for every place that state is dropped or rebuilt, and for what each leaves behind when
@@ -321,7 +331,11 @@ although every step succeeded, and the command after it is then not run: read th
 6. `git fetch origin main`. If `origin/main` moved in a path outside `.plan/orchestrator/`, or the pull request reports
    a conflict, merge it into the branch and pass gates 1 and 3 to 5 again. Gate 1 after such a merge is the same as
    before it: a green `verify -Ppre-commit` that rewrote nothing, with the builds the rules add, and no plain `verify`
-   on top. A move confined to the orchestrator ledger needs no merge: it brings no source, and the merge queue builds
+   on top. `main` can move faster than a full round of local builds, up to 45 minutes: it moved three times in one run,
+   and each time the builds started again. So when the head before the merge had passed gate 1, push the merge as soon
+   as the tests of the modules it touches are green, and run gate 1 beside the checks and the review. Enqueue only when
+   gate 1, the checks and gate 5 are all met at that same head; a file gate 1 rewrites or a failure it finds is a new
+   head. A move confined to the orchestrator ledger needs no merge: it brings no source, and the merge queue builds
    the merge. Then `ci pr merge-queue --pr-number <N>`
    and `ci pr wait-for-queue-settle --pr-number <N> --timeout 540`, until it settles `merged`. A `settle: timeout` with
    the pull request still in the queue is no failure, another pull request may be ahead of it: call it again. Confirm
