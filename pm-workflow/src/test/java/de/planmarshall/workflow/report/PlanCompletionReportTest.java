@@ -45,6 +45,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.OwnCall;
 import de.planmarshall.core.store.PlanHistoryCodec;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanLocation;
@@ -56,7 +57,11 @@ import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.testing.generators.OwnCallGenerator;
+import de.planmarshall.workflow.finalize.ChangeMap;
+import de.planmarshall.workflow.finalize.ChangeMapDelta;
 import de.planmarshall.workflow.finalize.ChangeSize;
+import de.planmarshall.workflow.finalize.OwnCallsSection.Listed;
 import de.planmarshall.workflow.report.CompletionSections.Decision;
 import de.planmarshall.workflow.report.CompletionSections.Deliverables;
 import de.planmarshall.workflow.report.CompletionSections.FixBalanceRound;
@@ -168,6 +173,39 @@ class PlanCompletionReportTest {
                             "an unwired re-planning port is not built"),
                     () -> assertEquals(notBuilt(), unwired.decisions(),
                             "an unwired decisions port is not built"));
+        }
+
+        @Test
+        @DisplayName("carries the own calls, shortcuts first, and the change map, or says not built without a reader")
+        void ownCallsAndChangeMap() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of());
+            var design = new Listed("TASK-001", new OwnCall.Recorded("D-0001", OwnCallGenerator.design().build()));
+            var shortcut = new Listed("TASK-002",
+                    new OwnCall.Recorded("D-0002", OwnCallGenerator.shortcut("pkg/__init__.py").build()));
+            var later = new Listed("TASK-002", new OwnCall.Recorded("D-0003", OwnCallGenerator.design().build()));
+            var map = new ChangeMap(ChangeMap.State.INDETERMINATE,
+                    ChangeMapDelta.withoutTrees(ChangeMapDelta.ThirdParty.unchanged()),
+                    ChangeMap.Reach.builder().notComputed("no map").touched(List.of()).dependents(List.of()).build(),
+                    List.of(), "the footprint is not measured", null);
+            CompletionSections.OwnCallsReader ownCalls = createMock(CompletionSections.OwnCallsReader.class);
+            expect(ownCalls.read(anyObject(Path.class))).andReturn(List.of(later, design, shortcut));
+            CompletionSections.ChangeMapReader changeMap = createMock(CompletionSections.ChangeMapReader.class);
+            expect(changeMap.read(anyObject(Path.class))).andReturn(map);
+            replay(ownCalls, changeMap);
+
+            var wired = built(read(planId,
+                    CompletionSections.builder().ownCalls(ownCalls).changeMap(changeMap).build()));
+            var unwired = built(read(planId));
+
+            assertAll("the own calls and the change map",
+                    () -> assertEquals(new CompletionSection.Built<>(List.of(shortcut, design, later)),
+                            wired.ownCalls(), "the three own calls stand shortcuts first"),
+                    () -> assertEquals(new CompletionSection.Built<>(map), wired.changeMap(),
+                            "the change map comes from its port"),
+                    () -> assertEquals(notBuilt(), wired.decisions(), "the own calls are no decisions"),
+                    () -> assertEquals(notBuilt(), unwired.ownCalls(), "own calls without a reader are not built"),
+                    () -> assertEquals(notBuilt(), unwired.changeMap(), "a map without a reader is not built"));
         }
 
         @Test
