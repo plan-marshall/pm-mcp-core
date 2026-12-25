@@ -18,6 +18,9 @@ Amended in place on 2026-12-23 (PLAN-AR-29 deliverable 1): a warning that is als
 Alternatives and the Consequences below state the amended rule, and the section _Amendment of 2026-12-23_ says what
 changed and why.
 
+Amended in place on 2026-12-24 (PLAN-AR-31 deliverable 1): an error-severity baseline diagnostic explains a red only
+where it names what failed and the parser filed every failure. The rule for coverage debt is unchanged.
+
 == Date
 
 2026-12-21
@@ -38,8 +41,8 @@ returns an empty `baseline`, every diagnostic in `planCaused`, every coverage fa
 and an empty `baselineDebt`; the facts state the counts. Unchanged-module coverage debt is reported only when the base
 is usable.
 
-`BaselineRedRow.explainsRed(verdict, coverageOnlyFailure)` explains a red only through an error-severity, non-summary
-baseline diagnostic, or through an unchanged-module coverage debt beside the fact that coverage is the gate's only
+`BaselineRedRow.explainsRed(verdict, coverageOnlyFailure)` explains a red only through an error-severity baseline
+diagnostic that names what failed and is no test-count summary (ADR `core-build/017`, second amendment of 2026-12-24), or through an unchanged-module coverage debt beside the fact that coverage is the gate's only
 failure. Beside the fact, the debt explains the red when the verdict holds no plan-caused diagnostic, no plan-caused
 coverage failure and no error-severity baseline diagnostic. A warning that is also on the base does not matter, because
 a warning is no failure of the gate; an error-severity test-count summary on the baseline still withholds the row,
@@ -50,7 +53,8 @@ records a failed `build` row and reports that coverage is not shown to be the ga
 baseline warning stands beside the debt. The caller establishes the fact positively (the failing goal or check of the
 gate is the coverage one), never from the absence of other parsed failures or from measured test counts, and the step
 does not second-guess it: with the fact, a debt-only red is stamped also where the parser measured no test count. A red
-that an error-severity baseline diagnostic explains does not need the fact, and its row keeps the supplied proof source
+that an error-severity baseline diagnostic explains does not need the fact; it needs a parse that filed a diagnostic for
+every failure the log states (`ParsedBuild.everyFailureFiled`), which a red that rests on debt is not asked for. Its row keeps the supplied proof source
 and the fingerprints of every baseline diagnostic and every debt finding. `ChangeLedgerRowStep` reports a warnings-only
 baseline without debt as `no error-severity baseline diagnostic explains the red` instead of a zero plan-caused count.
 A warning the base does not show is plan-caused like every other diagnostic the base does not show, so beside debt it
@@ -96,9 +100,9 @@ withholds it. The production `GateInputs` adapter is owed to the assembly (`doc/
 until it supplies the fact every debt-only red is a failed `build` row. The schema's `base_commit` and `proof_source`
 descriptions state what each row rests on, and the Javadoc of `ChangeLedgerRecord.Baseline` states the same rule: both
 word the base of a debt-only row as a readable base with no error-severity baseline diagnostic (the schema description
-since 2026-12-24, PLAN-AR-30 deliverable 3; `ConfigFileKindPinTest` pins the reworded file). A generic result line of
-the build tool is such an error-severity diagnostic and withholds the debt-only row as well, although it explains no
-red itself (ADR `core-build/017`, amended 2026-12-24).
+since 2026-12-24, PLAN-AR-30 deliverable 3; `ConfigFileKindPinTest` pins the reworded file). A line that
+says that the build failed and not what failed is such an error-severity diagnostic and withholds the debt-only row as
+well, although it explains no red itself (ADR `core-build/017`, amended 2026-12-24).
 
 == Amendment of 2026-12-22
 
@@ -121,10 +125,19 @@ result failed closed and blamed a good change. The rule now asks for no error-se
 an empty baseline, and the row of such a red accepts the debt alone. This ADR is amended in place again, because the
 rest of its decision stands. No format version changes: the row and its `proof_source` values are unchanged.
 
+== Amendment of 2026-12-24
+
+The Decision said that every error-severity, non-summary baseline diagnostic explains a red. PLAN-AR-30 took a closed
+list of generic lines out of that, and PLAN-AR-31 replaced the list: the diagnostic must name what failed, and the parse
+must have filed a diagnostic for every failure the log states. The rule and its reasons are stated in ADR
+`core-build/017`; this record is amended where it repeated the older one. What it decides about coverage debt, the
+fail-closed verdict and the proof sources stands, and no format version changes.
+
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 4]
 * Work package: `doc/plans/README.adoc` (package `build-parsers-and-gate-honesty`)
 * Tests: `BaselineVerdictEngineTest`, `BaselineVerdictMatchTest`, `BaselineRedRowTest`, `ChangeLedgerRowStepTest`
 * Amendment of 2026-12-22: PLAN-AR-28 deliverable 6 (the landing analysis of PLAN-AR-23, findings L3-1 and L2-1)
+* Amendment of 2026-12-24: PLAN-AR-31 deliverable 1; tests `BaselineRedRowTest`, `ChangeLedgerRowStepTest`
 * Amendment of 2026-12-23: PLAN-AR-29 deliverable 1 (the landing analysis of PLAN-AR-23, finding L3-2)

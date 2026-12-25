@@ -719,7 +719,10 @@ the empty boundary, which certifies nothing. `GateFacts` types all ten members o
 * `uncovered` — the dimensions the run did not cover, split into `not_at_this_scope` (the gate performs them, but not at
   this scope), `not_by_this_gate` (no invocation of the gate performs them) and `undeclared` (the candidate dimensions of
   a caller that did not state its scope). A degraded dimension is excluded from both derived sets, because the `PARTIAL`
-  verdict already reports it.
+  verdict already reports it. A dimension the gate performs, that could have run at this scope and was not attempted is
+  in neither set: `GateFacts.derive` adds it to `degraded` with the reason `not attempted, although it could have run at
+  this scope`, so a run that left it out is `PARTIAL` and never `COMPLETE`. A caller that did not state its scope gets no
+  such entry, because then nothing says what could have run.
 * `parity_population` — the recorded local-gate-versus-CI dimensions, ported from `_gate_coverage.py` at commit
   `88fcfc9ef`. It is a recorded literal, not a derivation, and it is never empty: a parity table over nothing reads as
   perfect parity.
@@ -743,6 +746,13 @@ single isolated module. `classifyDivergence` calls a pair divergent exactly when
 run did not. `detectExclusion` decides the specification's question from the invocation's `Selection`: a skipped-test
 property, a test-name filter, or a module scope that leaves a modified module out excludes that module's tests; a
 whole-tree run with no filter and no skip property is the matched control.
+
+`ChangeLedgerRowStep` asks `detectExclusion` before it writes a row of a gate that claims tests (`test`,
+`module-tests`, `verify`, `coverage`, `integration-tests`), with the `Selection` its `GateInput` carries: a passing run
+that left tests of a modified module out gets no row, a failing one a failed `build` row and never a `baseline_red`
+one. A run scoped to one module whose row names that module is not rejected for the scope, because the row states it and
+`FreshnessGate` reads it there; a scope the row does not state is a divergence
+(link:../../../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[Job Runtime Developer Guide § Change Ledger Row Settlement]).
 
 `ParsedBuild` carries `skipped_tests`: the tests that skipped themselves at run time, with the module label the parser
 read the test under, and with the reason the log printed (`null` where it printed none), cut to the schema's bound when
@@ -788,8 +798,8 @@ that names no file (ADR `core-build/016`, amended 2026-12-24). Two runs of one f
 these lines, so with it in the value the base proof failed on the clock alone. `BuildToolLines` states the forms once, as
 a closed list:
 
-* Maven's line of a failing test, `<test> -- Time elapsed: N s <<< FAILURE!` or `<<< ERROR!`, with or without the `--`
-  (surefire 2 prints `<test>(<class>) Time elapsed: N sec <<< FAILURE!`).
+* Maven's line of a failing test, `<test> -- Time elapsed: N s <<< FAILURE!` or `<<< ERROR!`, as surefire 3 prints it, and
+  `<method>(<class>) Time elapsed: N s <<< FAILURE!` as surefire 2 does, the one form read without the `--`.
 * Maven's count line of a test class, `Tests run: N, Failures: N, Errors: N, Skipped: N, Time elapsed: N s`, with
   `<<< FAILURE!` or `<<< ERROR!` and `-- in <class>` after it where surefire prints them.
 * Gradle's banner `BUILD FAILED in <duration>`, the duration being one or more of `Nh`, `Nm`, `Ns` and `Nms`.
@@ -900,8 +910,10 @@ The table is deliberately narrow: an entry that would hide a worker-created file
   every coverage failure to the plan.
 * *A summary is matched by its failing count, never above the base's.* A run with more passing or fewer failing tests
   makes no summary plan-caused; one more failing test does.
-* *A line that only says the build failed explains no red.* A generic result line matches like every other diagnostic
-  and withholds the `baseline_red` row where no other error-severity baseline diagnostic stands beside it.
+* *Only a line that names what failed explains a red.* Every other line matches like every other diagnostic, and a red
+  whose error-severity baseline diagnostics are such lines alone gets no `baseline_red` row.
+* *A baseline failure explains nothing while another failure may stand unfiled beside it.* Where
+  `ParsedBuild.everyFailureFiled` is `false`, a red a baseline error would explain is a failed `build` row.
 * *One failure has one fingerprint.* A diagnostic's kind is the envelope's closed build kind and its message is bounded at
   the envelope's bound, so the envelope's value and the diagnostic's value agree for one failure.
 
@@ -995,25 +1007,75 @@ no `baseline_red` row is written (ADR `core-build/024`).
 plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
 degraded assurance verdict. A `baseline_red` row needs a baseline explanation for the red: `BaselineRedRow.explainsRed`
-requires an error-severity baseline diagnostic that is neither a test-count summary nor a generic result line of the
-build tool, or an unchanged-module coverage debt beside the supplied fact that coverage is the gate's only failure
-(`coverageOnlyFailure`). A generic result line (`BuildToolLines.isGenericResult`: Gradle's
-`FAILURE: Build failed with an exception.`, `Execution failed for task '<task>'…` and `BUILD FAILED`, Maven's
-`Failed to execute goal <goal> on project …` of a plugin goal) says that the build failed and not what failed; Maven's
-`Failed to execute goal on project …`, printed where no goal ran, names the artifact that could not be resolved and is
-no generic line. The Gradle parser files only the lines its
-patterns know, so a task that fails over findings of a tool it has no pattern for leaves those three lines alone, on the
-plan and on the base alike, whatever the findings were; a red whose baseline holds such lines alone is therefore not
-explained, the step records a failed `build` row and its report says that the lines say that the build failed and not
-what failed. Maven's line has the same hole where a goal prints its findings at a level the parser does not file. A
-located baseline error beside the generic lines still explains the red, and the row then accepts the generic lines'
-fingerprints with the others. The step also counts the failing tests the baseline proves by test and not by line
+requires an error-severity baseline diagnostic that names what failed and is no test-count summary, or an
+unchanged-module coverage debt beside the supplied fact that coverage is the gate's only failure
+(`coverageOnlyFailure`).
+
+A diagnostic names what failed (`BuildToolLines.namesWhatFailed`) when it has a file, when it is the line that names a
+failing test (`BuildToolLines.isFailingTest`), or when it names the artifact that could not be resolved (a
+`DEPENDENCY_ERROR`, and Maven's `Failed to execute goal on project …`, printed where no goal ran). Every other line
+without a file says that the build failed and not what failed, whatever its wording: Gradle's `BUILD FAILED`,
+`1: Task failed with an exception.` and `Execution failed for task '<task>'…`, Maven's
+`Failed to execute goal <goal> on project …` of a plugin goal, and every form nobody has listed. The rule names what is
+evidence and not what is none, so a line in an unforeseen form fails closed. A red whose error-severity baseline
+diagnostics are such lines alone is a failed `build` row, and its report says so
+(`BaselineRedRow.holdsUnnamedFailure`). The lines without a file the other parser families file are read by the same rule:
+
+[cols="1,3"]
+|===
+|Parser |Lines without a file
+
+|pytest, mypy, ruff, ESLint, TypeScript
+|None: every error names its file.
+
+|Jest
+|A failing test of a log that names no test file, filed as `<suite> › <test>`: it names the test.
+
+|TAP
+|`not ok` without a location. Its text is free and can be a suite, so it names nothing.
+
+|npm
+|`ERESOLVE` and `E404` are filed with the file `package.json`. Every other code is filed as `CODE: code CODE` and names no
+package.
+|===
+
+Beside the evidence itself the parse must be complete. `ParsedBuild.everyFailureFiled` says whether the parser filed a
+diagnostic for every failure the log states. Where it is `false`, a red that a baseline error would explain is a failed
+`build` row whose report says that the parser did not file a diagnostic for every failure: a new failure in words the
+parser does not know can stand beside the old one the base explains. A builder that does not set the member leaves it
+`false`; the shorter constructors of `ParsedBuild` set it to `true`.
+
+* *Maven* sets it, because the parser files every `[ERROR]` and `[WARNING]` line, with two exceptions: the log was cut, or
+  an error line was dropped as the duplicate of another one that starts with the same 100 characters and goes on in other
+  words (`DiagnosticCollector.collectAll`). With `--fail-at-end` the goal lines of two failing modules can be such a pair.
+  The same line printed again, also with another run time, loses nothing. A finding a
+  plugin prints at `[INFO]` only is not filed, and the parser does not know of it: that is a limit of the proof.
+* *Gradle* sets it by count (`GradleFailureEvidence`), because the parser files only the lines its patterns know. The log
+  must name at least one failed task, and no block `What went wrong:` may be without one. A failed test task needs its
+  count line, `N tests completed, M failed`, and as many filed lines that name a failing test; a failed compile task needs
+  its `N errors` or `1 error` line and as many filed located compile errors. Any other failed task states no number and
+  has no evidence.
+* *The other parsers* do not know whether they filed every failure and leave the member `false`.
+
+The rule gives up some rows that would be true: a Kotlin compile error (the compiler prints no count line), a dependency
+that a Gradle task could not resolve, an enforcer rule of Maven, and every red of the other parsers. They are failed
+`build` rows, because in doubt a failure is the plan's. The test is what is compared, not its cause: a test that
+fails on the base and fails on the plan for another reason counts as the base's failure. The fingerprint of a line
+without a file holds no module, so a test of one name that fails in module `a` on the base and in module `b` on the plan
+counts as the base's failure as well. A red that rests on coverage
+debt is not asked for the member, and its rule is unchanged (ADR `core-build/024`).
+
+The step also counts the failing tests the baseline proves by test and not by line
 (`ChangeLedgerRowStep.unattributedFailingTests`). `BuildToolLines.failingTests` reads the baseline's diagnostics as two groups and counts each by
 what it names: the test failures with a file by their place (the file with its line where the message holds that line itself, as Maven's `<Class>.<method>:<line>` does; the file, the line and the message where it does not or has no line, which for Jest and pytest is the name of the test or its own error, so two tests that fail in one shared line are two tests), and the lines that name the test (`BuildToolLines.isFailingTest`) by their text
 without the run time. Surefire prints the place of one failing test under its class and again under `Failures:`, and
 once more for every run of a repeated test, which is one place. One test has at most one entry in each group, so the larger group is the count. A test failure without a
-file that names no test in a form of the closed list, such as a TAP `not ok` without a location, which can be a suite,
-proves none. A red
+file that names no test in a form `isFailingTest` knows, such as a TAP `not ok` without a location, which can be a suite,
+proves none. A test
+that fails at two lines of its file, as a repeated test can, has two places and counts twice. No wrong row follows from
+it: the plan's lines are matched against the base's one by one before anything is counted, so a new failing test whose
+lines are filed is plan-caused whatever the count is, and one whose lines are not filed raises the failing count of the
+summary above the base's. A red
 with more failing tests than that is a failed `build` row: the measured count, or, where the parser measured none, the failing tests the summaries of the run state, added up: such a log is cut or ambiguous, the scope of a summary is not in its line, and a class summary beside the summary of a whole run is then not taken for the same tests, so the step asks for more proof rather than for less; a summary the parser dropped as a duplicate of another, equal to it in the first 100 characters of its message, is not among them (`TestCountSummaries.statedFailing`). Beside the fact, the debt explains the red when
 the verdict holds no plan-caused diagnostic, no plan-caused coverage failure and no error-severity baseline diagnostic:
 a warning that is also on the base does not matter, because a warning is no failure of the gate, while an

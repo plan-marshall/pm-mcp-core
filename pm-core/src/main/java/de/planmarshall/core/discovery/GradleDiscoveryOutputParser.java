@@ -37,9 +37,13 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
  * configuration it is resolved in. The source sets come from the configurations' own descriptions ({@code for source
  * set 'main'}, {@code for source set 'test'}), and the applied plugins from a {@code plugins: [<id>]} property the report
  * states — Gradle 9 prints {@code plugins: Plugin collection} and then names no id, so a compiled-template run leaves
- * {@link DiscoveryJobOutput#plugins()} empty. A dependency body the parse cannot read is a diagnostic of the project and
- * never an empty dependency list posing as a parsed one; an output that ends without the build's closing line is
- * truncated and yields that diagnostic too.
+ * {@link DiscoveryJobOutput#plugins()} empty.
+ * <p>
+ * A project whose dependencies were not read completely is not reported ({@link DiscoveryJobOutput#reported()}), and its
+ * diagnostics say why: the output holds no dependency report of it, it ends without the build's closing line inside that
+ * report, or a line of a tree, at any depth, has no readable coordinate or stands under no configuration. An output
+ * that ends without the closing line after the report costs no dependency, so it is a diagnostic of a reported project;
+ * so is a dependency on files, which Gradle prints as {@code unspecified} because it has no coordinate.
  *
  * @since 0.1
  */
@@ -72,12 +76,16 @@ public final class GradleDiscoveryOutputParser {
     private static final String GENERATED = "@";
     private static final String ROOT_PATH = ":";
     private static final String CONSTRAINT = "(c)";
+    /** What Gradle prints in the place of the coordinate of a dependency on files. */
+    private static final String FILE_DEPENDENCY = "unspecified";
     private static final int DIRECT_DEPTH = 1;
     private static final int MINIMUM_DASHES = 40;
     private static final Pattern SOURCE_SET_NAME = Pattern.compile("source set '([^']+)'");
     private static final Pattern FEATURE_NAME = Pattern.compile("the '([^']+)' feature");
     private static final Pattern PROPERTY_LINE = Pattern.compile("^[A-Za-z][A-Za-z0-9_.]*: .*$");
-    private static final Pattern CONFIGURATION_LINE = Pattern.compile("^[A-Za-z][A-Za-z0-9_.]*( \\([a-z]\\))?$");
+    private static final Pattern CONFIGURATION_LINE = Pattern.compile("^[A-Za-z_][A-Za-z0-9_.-]*$");
+    /** The mark Gradle prints behind a heading, such as {@code (n)} for a configuration that is not resolved. */
+    private static final Pattern HEADING_MARK = Pattern.compile(" \\([a-z]\\)$");
 
     /** The reporting task a section of the output belongs to. */
     private enum Section {
@@ -184,7 +192,7 @@ public final class GradleDiscoveryOutputParser {
 
     private static Optional<String> projectPath(String line, String currentProject) {
         if (line.startsWith(ROOT_PROJECT)) {
-            return quotedName(line, ROOT_PROJECT).map(ignored -> ROOT_PATH);
+            return quotedName(line, ROOT_PROJECT).map(_ -> ROOT_PATH);
         }
         if (line.startsWith(PROJECT)) {
             var expected = PROJECT + currentProject + QUOTE;
@@ -248,7 +256,7 @@ public final class GradleDiscoveryOutputParser {
 
     private static String configurationName(String line) {
         var end = line.indexOf(CONFIGURATION_SEPARATOR);
-        return end < 0 ? line.trim() : line.substring(0, end).trim();
+        return HEADING_MARK.matcher(line.substring(0, end < 0 ? line.length() : end).trim()).replaceFirst("");
     }
 
     private static Optional<Branch> branch(String line) {
@@ -272,6 +280,9 @@ public final class GradleDiscoveryOutputParser {
         var coordinate = end < 0 ? value : value.substring(0, end);
         if (value.contains(CONSTRAINT)) {
             return Optional.of(new Branch(depth + 1, coordinate, Kind.CONSTRAINT));
+        }
+        if (FILE_DEPENDENCY.equals(coordinate)) {
+            return Optional.of(new Branch(depth + 1, coordinate, Kind.FILES));
         }
         return Optional.of(new Branch(depth + 1, coordinate,
                 coordinate.split(PROJECT_SEPARATOR).length >= 2 ? Kind.EXTERNAL : Kind.UNREADABLE));
@@ -305,6 +316,13 @@ public final class GradleDiscoveryOutputParser {
         private final Set<ExternalDependency> externalDependencies = new LinkedHashSet<>();
         private final List<String> diagnostics = new ArrayList<>();
         private boolean dependencyReport;
+        private boolean unread;
+
+        /** Records why the dependencies of the project are not known completely. */
+        private void unread(String reason) {
+            unread = true;
+            diagnostics.add(reason);
+        }
     }
 
     /** The facts of every project the output names. */
@@ -313,7 +331,7 @@ public final class GradleDiscoveryOutputParser {
         private final Map<String, Facts> facts = new LinkedHashMap<>();
 
         private Facts factsOf(String project) {
-            return facts.computeIfAbsent(project, key -> new Facts());
+            return facts.computeIfAbsent(project, _ -> new Facts());
         }
 
         private void project(String project) {
@@ -419,10 +437,15 @@ public final class GradleDiscoveryOutputParser {
         }
 
         private void dependency(String project, String configuration, Branch branch) {
+            var entry = factsOf(project);
+            if (branch.kind() == Kind.UNREADABLE) {
+                entry.unread("an unreadable dependency coordinate of %s: %s".formatted(configuration,
+                        branch.coordinate()));
+                return;
+            }
             if (branch.depth() != DIRECT_DEPTH) {
                 return;
             }
-            var entry = factsOf(project);
             switch (branch.kind()) {
                 case PROJECT -> entry.moduleDependencies.add(branch.coordinate());
                 case EXTERNAL -> entry.externalDependencies.add(new ExternalDependency(branch.coordinate(),
@@ -430,14 +453,14 @@ public final class GradleDiscoveryOutputParser {
                 case CONSTRAINT -> {
                     // A constraint is no dependency: it states a version another dependency resolves to.
                 }
-                case UNREADABLE -> entry.diagnostics.add(
-                        "an unreadable dependency coordinate of %s: %s".formatted(configuration,
-                                branch.coordinate()));
+                case FILES -> entry.diagnostics.add(
+                        "a dependency of %s on files, which has no coordinate".formatted(configuration));
+                case UNREADABLE -> throw new IllegalStateException("an unreadable branch is answered before");
             }
         }
 
         private void unreadable(String project, String diagnostic) {
-            factsOf(project).diagnostics.add(diagnostic);
+            factsOf(project).unread(diagnostic);
         }
 
         private void dependencyReport(String project) {
@@ -446,28 +469,38 @@ public final class GradleDiscoveryOutputParser {
 
         private void truncated(State state) {
             if (!state.closed && !facts.isEmpty()) {
-                factsOf(state.project).diagnostics.add(
-                        "the output of %s ends without the build's closing line".formatted(state.project));
+                var entry = factsOf(state.project);
+                var reason = "the output of %s ends without the build's closing line".formatted(state.project);
+                if (state.section == Section.DEPENDENCIES) {
+                    entry.unread(reason);
+                } else {
+                    entry.diagnostics.add(reason);
+                }
             }
             facts.forEach((project, entry) -> {
                 if (!entry.dependencyReport) {
-                    entry.diagnostics.add("the output states no dependency report of %s".formatted(project));
+                    entry.unread("the output states no dependency report of %s".formatted(project));
                 }
             });
         }
 
         private Map<String, DiscoveryJobOutput> outputs() {
             var outputs = new LinkedHashMap<String, DiscoveryJobOutput>();
-            facts.forEach((project, entry) -> outputs.put(project, DiscoveryJobOutput.builder()
-                    .outcome(DiscoveryJobOutput.Outcome.RAN)
-                    .reported(true)
-                    .plugins(entry.plugins)
+            facts.forEach((project, entry) -> outputs.put(project, output(entry)));
+            return outputs;
+        }
+
+        private static DiscoveryJobOutput output(Facts entry) {
+            var output = DiscoveryJobOutput.builder().outcome(DiscoveryJobOutput.Outcome.RAN)
+                    .reported(!entry.unread).diagnostics(entry.diagnostics);
+            if (entry.unread) {
+                return output.build();
+            }
+            return output.plugins(entry.plugins)
                     .sourceSets(List.copyOf(entry.sourceSets))
                     .moduleDependencies(List.copyOf(entry.moduleDependencies))
                     .externalDependencies(List.copyOf(entry.externalDependencies))
-                    .diagnostics(entry.diagnostics)
-                    .build()));
-            return outputs;
+                    .build();
         }
     }
 
@@ -482,6 +515,8 @@ public final class GradleDiscoveryOutputParser {
         EXTERNAL,
         /** A dependency constraint, which the report states is no dependency. */
         CONSTRAINT,
+        /** A dependency on files, which Gradle prints without a coordinate. */
+        FILES,
         /** A line of the tree the parser cannot read as a coordinate. */
         UNREADABLE
     }

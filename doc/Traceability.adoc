@@ -5008,7 +5008,8 @@ and the recorded parity population as the typed `gate_facts` object written in t
 divergence detection and the run-time skips the parsers record per module; and the failure fingerprint — the envelope's
 build kind mapped from the category and its message bound — with the baseline verdict engine, its occurrence-counted
 match, its severity floor, its fail-closed rule and the per-module baseline debt beside the plan-caused coverage
-failures; the settlement `ChangeLedgerRowStep` applies them and stamps the ledger, persists the gate facts and writes
+failures; the settlement `ChangeLedgerRowStep` asks the divergence detection before it writes a row of a gate that
+claims tests (PLAN-AR-31), applies the verdict and stamps the ledger, persists the gate facts and writes
 the `baseline_red` row or the fresh build row, with `DiagnosticPaths` relativising paths before fingerprinting and
 `BaseResultSource`/`BaselineWorktreePlan`/`BaselineWorktrees` declaring the proof sources and the baseline worktree
 lifecycle; the CI implementation of the primary proof and the port implementations remain outside): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
@@ -5231,9 +5232,10 @@ build tool prints itself — Maven's `Time elapsed: N s` of a failing test and o
 `BUILD FAILED in …`, the closed list of `BuildToolLines` — so the same failing test of a second run is the base's,
 while the stored envelope message keeps its run time and every other class keeps its fingerprint; a test-count summary
 of Maven or Gradle is matched by its failing count, read by `TestCountSummaries.counts`, and is plan-caused only above
-the base's count or without a counterpart; a generic result line of the build tool (`BUILD FAILED`,
-`Failed to execute goal <goal> on project …`) explains no red in `BaselineRedRow.explainsRed`, so a red whose baseline holds such lines
-alone stays a failed `build` row whose report says so; the step counts the failing tests the baseline proves by test
+the base's count or without a counterpart; a line that says that the build failed and not what failed
+(`BUILD FAILED`, `Failed to execute goal <goal> on project …`) explains no red in `BaselineRedRow.explainsRed`, so a red
+whose baseline holds such lines alone stays a failed `build` row whose report says so (the closed list of these lines is
+replaced by the rule of PLAN-AR-31 below); the step counts the failing tests the baseline proves by test
 and not by line; the description of `proof_source` in the schema says "no error-severity baseline diagnostic"; the
 Javadoc of `PM_RUNTIME-207` states which steps run after a failed step):
 link:../pm-core/src/main/java/de/planmarshall/core/build/FailureFingerprint.java[FailureFingerprint],
@@ -5274,6 +5276,75 @@ link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-me
 link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017 (amended 2026-12-24)],
 link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024],
 link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035]
+
+Implementation (PLAN-AR-31: a baseline diagnostic explains a red only where it names what failed —
+`BuildToolLines.namesWhatFailed`: it has a file, names a failing test or names the unresolved artifact — in place of the
+closed list of generic result lines, and only where `ParsedBuild.everyFailureFiled` says that the parser filed a
+diagnostic for every failure the log states; the Maven parser sets the member unless the log was cut or the
+deduplication dropped an error with other words, the Gradle parser
+by counting the evidence of each failed task in `GradleFailureEvidence`, the other parsers leave it `false`; the step
+asks `TestScopeDivergence.detectExclusion` with the selection of the invocation before it writes a row of a gate that
+claims tests, and `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
+whose dependency tree or report was not read completely is `reported: false` with its diagnostics, so its edges are
+`NOT_RUN`; the key of a discovery job covers `buildSrc/`, the included builds, every Gradle script and the files of
+`.mvn/`; the unused `BuildLogParsers.isTestCountSummary` is removed; the `GateInputs` adapter that supplies the selection
+and the listing the key reads are owed to `plan-marshall/plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/build/BuildToolLines.java[BuildToolLines],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-core/src/main/java/de/planmarshall/core/build/ParsedBuild.java[ParsedBuild],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GradleFailureEvidence.java[GradleFailureEvidence],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GradleOutputParser.java[GradleOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/MavenOutputParser.java[MavenOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java[GateFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParser.java[MavenDiscoveryOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParser.java[GradleDiscoveryOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobFacts.java[DiscoveryJobFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryJobKey.java[DiscoveryJobKey],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java[ModuleDiscoverySnapshot],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveryJobOutput.java[DiscoveryJobOutput],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildLogParsers.java[BuildLogParsers]
+
+Verified by (each settled end to end: `1: Task failed with an exception.` and the `TaskExecutionException` line alone on
+both sides, an old located compile error beside a new one the parser does not file, with one task and with
+`--continue` over two, and an old failing test beside a failing task whose findings are not filed, all a failed `build`
+row; the controls that keep their `baseline_red` row, the recorded Maven and Gradle logs among them; the evidence of
+a Gradle test task, a compile task and any other task; a passing and a failing run with a test filter, a skipped-test
+property and a switched-off test compilation, the scope the row states and the one it does not; the dimension that was
+not attempted; the download and warning lines before the root of a Maven tree, the missing, cut-off and unreadable
+tree and report, through the resolver and through the stored form; one test per rule of the key, and the `README.md`
+that leaves it unchanged; the catch table of ADR 035):
+link:../pm-core/src/test/java/de/planmarshall/core/build/BuildToolLinesTest.java[BuildToolLinesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/GradleFailureEvidenceTest.java[GradleFailureEvidenceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/ParsedBuildTest.java[ParsedBuildTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/ParsedBuildBuilderContractTest.java[ParsedBuildBuilderContractTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/MavenOutputParserTest.java[MavenOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/GateCoverageTest.java[GateCoverageTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParserTest.java[MavenDiscoveryOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/GradleDiscoveryOutputParserTest.java[GradleDiscoveryOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobFactsTest.java[DiscoveryJobFactsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/DiscoveryJobKeyTest.java[DiscoveryJobKeyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveryJobOutputTest.java[DiscoveryJobOutputTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java[BuildSystemEdgeResolversTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildLogParsersTest.java[BuildLogParsersTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/CatchAuditAdrTest.java[CatchAuditAdrTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_baseline_proof_sources_and_the_baseline_worktree_lifecycle[Build Output Parsers Developer Guide § Baseline Proof Sources and the Baseline Worktree Lifecycle],
+link:../pm-core/doc/developer/core-build.adoc#_the_test_scope_divergence_and_the_recorded_skips[Build Output Parsers Developer Guide § The Test-Scope Divergence and the Recorded Skips],
+link:../pm-core/doc/developer/core-discovery.adoc#_the_discovery_jobs[Core Discovery Developer Guide § The Discovery Jobs],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[Job Runtime Developer Guide § Change Ledger Row Settlement],
+link:specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime Specification § Parsers and Gates (items 2 to 4)],
+link:specification/domain-extensions/03-module-discovery.adoc[Domain Extensions Specification § Module Discovery],
+link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017 (amended a second time 2026-12-24)],
+link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005 (amended 2026-12-24)],
+link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006 (amended 2026-12-24)],
+link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035],
+link:plans/owed-outside.adoc[Owed Outside]
 
 [#PM-SVC-1]
 === PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record

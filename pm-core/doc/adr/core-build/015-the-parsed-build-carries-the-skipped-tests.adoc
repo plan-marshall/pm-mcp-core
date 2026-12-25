@@ -8,6 +8,10 @@ link:018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive
 `SkippedTest.recorded` returns empty for a blank label instead of throwing, and Jest and pytest derive their module from
 one shared derivation that skips empty path segments.
 
+Amended in place on 2026-12-24 (PLAN-AR-31 deliverable 2): the settlement step asks `detectExclusion` before it writes
+a row, and a dimension that could have run and was not attempted is degraded. The Decision and the Consequences below
+state it, and the section _Amendment of 2026-12-24_ says what changed and why.
+
 == Date
 
 2026-12-12
@@ -47,6 +51,15 @@ port; the difference is recorded here.
   specification's question from the invocation's `Selection`: a skipped-test property, a test-name filter, or a module
   scope that leaves a modified module out is a divergence; a whole-tree run with no filter and no skip property is the
   matched control.
+* `ChangeLedgerRowStep` asks `detectExclusion` for the gates that claim tests (`test`, `module-tests`, `verify`,
+  `coverage`, `integration-tests`) before it writes a row. The `Selection` of the invocation is a required member of its
+  `GateInput`, so no adapter can leave it out unnoticed. A passing run that left tests of a modified module out gets no
+  row; a failing one gets a failed `build` row and never a `baseline_red` one.
+* A run scoped to one module whose row names that module and no other is no divergence for its scope, because the row
+  states it and the freshness gate reads it there. A filter and a skip property are still asked for, because no member
+  of the row states them. A scope the row does not state is a divergence.
+* `GateFacts.derive` adds a dimension the gate performs, that could have run at this scope and was not attempted to
+  `degraded` with that reason, so the verdict is `PARTIAL`. A caller that states no scope gets no such entry.
 * A recorded skip changes no `gate_coverage` and is never rendered: it is a fact of the parse, not a degradation.
 
 == Alternatives Considered
@@ -66,14 +79,24 @@ port; the difference is recorded here.
 * A gate result can persist the run's run-time skips per module, with `null` where the log gives no reason.
 * The Maven parser records no skip name; a consumer must not read an empty `skipped_tests` of a Maven run as "no test
   skipped", only as "the log names none".
-* A test filter or a skip property on a run whose footprint touches a modified module is a divergence the settlement can
-  reject; an unmapped footprint path falls back to the whole tree rather than a confident scoped target.
+* A test filter or a skip property on a run whose footprint touches a modified module is a divergence the settlement
+  rejects; an unmapped footprint path falls back to the whole tree rather than a confident scoped target.
 * PLAN-AR-10 extends `ParsedBuild` with the module list; the two plans touch the same record and the later one merges
   the base and extends.
+
+== Amendment of 2026-12-24
+
+The detection was ported and tested, and nothing called it: a `verify` run with `-DskipTests` or with a test filter was
+stamped as a fresh `build` row, and `FreshnessGate` read that row as proof for tests that had not run. A failing run of
+that kind could be excused by the base although its tests were never executed. In the same way a dimension that could
+have run and was left out appeared nowhere: it was in no part of the uncovered split, and the verdict stayed `COMPLETE`.
+The step now asks before it writes, and the dimension is named. The ledger's closed `gate_kind` set holds no `test`, so
+a red run of a gate of that notation has no row at all, with or without this change; no format version changes.
 
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 3]
 * Developer guide: link:../../developer/core-build.adoc[`core.build` § The test-scope divergence and the recorded skips]
 * Work package: link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package], task 1
+* Amendment of 2026-12-24: PLAN-AR-31 deliverable 2; tests `ChangeLedgerRowStepTest`, `GateCoverageTest`
 * Original: `plan-marshall` `script-shared/scripts/build/_test_scope_divergence.py` at `88fcfc9ef`
