@@ -1097,22 +1097,26 @@ link:../pm-core/doc/adr/core-store/085-the-pending-entry-record-keeps-format-ver
 link:../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]
 
 Implementation (documents as a source of a start, checked, copied or moved into the entry's source directory with
-origin, size and digest, the mode from the machine's `sources.documents_mode`, and the removal request of a moved
-tracked file; an epic's sources copied into its git-tracked ledger by the creation, with the header's source list and
+origin, size and digest, the mode from the machine's `sources.documents_mode` and the origin of the request, git's own
+metadata excluded; the originals of a move recorded in the entry and removed only after the creation; an epic's sources copied into its git-tracked ledger by the creation, with the header's source list and
 their reader; the entries of a project listed and an entry resolved by its id alone; the write order of
-`start.create-scope` for a plan with the recovery of its capture ref, epic row and lesson claim; the routes, the unit
+`start.create-scope` for a plan with the recovery of its capture ref, epic row, lesson claim and document moves; the routes, the unit
 `source-documents`, the git adapters and the registration of `start.create-scope` are `pm-mcp-server`'s):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsCheck.java[DocumentsCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsIntake.java[DocumentsIntake],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/GitMetadata.java[GitMetadata],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsListing.java[DocumentsListing],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/PendingEntryIndex.java[PendingEntryIndex],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MovedDocuments.java[MovedDocuments],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MovedDocumentsCompletion.java[MovedDocumentsCompletion],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/TrackedPathPort.java[TrackedPathPort],
 link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSources.java[EpicSources],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java[PendingEntryCreation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/CreateScopeSequence.java[CreateScopeSequence],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/CaptureRefReconciler.java[CaptureRefReconciler],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/EpicRowStartedReconciler.java[EpicRowStartedReconciler],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/LessonClaimReconciler.java[LessonClaimReconciler]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/LessonClaimReconciler.java[LessonClaimReconciler],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/MovedDocumentsReconciler.java[MovedDocumentsReconciler]
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsCheckTest.java[DocumentsCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsIntakeTest.java[DocumentsIntakeTest],
@@ -1121,7 +1125,9 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/PendingEntryIndex
 link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationEpicTest.java[PendingEntryCreationEpicTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSourcesTest.java[EpicSourcesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeSequenceTest.java[CreateScopeSequenceTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeReconcilersTest.java[CreateScopeReconcilersTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeReconcilersTest.java[CreateScopeReconcilersTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeMovedDocumentsTest.java[CreateScopeMovedDocumentsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MovedDocumentsCompletionTest.java[MovedDocumentsCompletionTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-documents-intake.adoc[Documents Intake Developer Guide],
 link:../pm-runtime/doc/developer/runtime-entry.adoc[Pending Entry Reader and Index Developer Guide],
@@ -1130,7 +1136,31 @@ Sources in Its Ledger], link:../pm-workflow/doc/developer/workflow-start.adoc[St
 link:../pm-runtime/doc/adr/runtime-entry/002-documents-are-checked-by-their-real-path-and-a-move-deletes-after-the-commit.adoc[ADR runtime-entry/002],
 link:../pm-runtime/doc/adr/runtime-entry/004-an-entry-id-two-projects-hold-is-ambiguous-at-the-top-level.adoc[ADR runtime-entry/004],
 link:../pm-core/doc/adr/core-store/152-an-epics-sources-are-copied-into-its-ledger-by-the-creation.adoc[ADR core-store/152],
+link:../pm-core/doc/adr/core-store/160-a-document-move-becomes-final-with-the-creation.adoc[ADR core-store/160],
 link:../pm-workflow/doc/adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001]
+
+Implementation (an external source of a start screened once stored: the fetched text cleaned before it is stored, a rate
+limit answered with its reset instant, the batch from the stored files, the verdict in the manifest, the causes of a
+screening that failed, the retry, the acceptance, and the one reading a model gets; the units and their waits, the
+screener job and the adapters are `plan-marshall-mcp`'s):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceScreening.java[SourceScreening],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceBatch.java[SourceBatch],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/ScreenerAnswer.java[ScreenerAnswer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/ScreeningVerdicts.java[ScreeningVerdicts],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PullRequestFlags.java[PullRequestFlags],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/InstructionFiles.java[InstructionFiles],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PullRequestChange.java[PullRequestChange],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/FlaggedChanges.java[FlaggedChanges],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/IngestionValidationPort.java[IngestionValidationPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/SourceScreeningTest.java[SourceScreeningTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/PullRequestFlagsTest.java[PullRequestFlagsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/ScreenerAnswerTest.java[ScreenerAnswerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceFetchTest.java[StartSourceFetchTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-screening.adoc#_the_screening_of_a_stored_source[Evidence Gathering and Screening Developer Guide § The Screening of a Stored Source],
+link:../pm-workflow/doc/adr/workflow-screening/002-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/002]
 
 Implementation (the start gate of `start.open` / `start-epic.open` and the re-check of `start.create-scope`, the
 source offers and the per-kind source logic, and the options asked when needed; the `.pmwf` units and their routes
@@ -2376,17 +2406,15 @@ only while it holds its stored digest, and the pure `ShortLanding` sequence per 
 refusal causes its constants name, the check of a unit's expected version where the change takes effect among them; the `ShortLandingWait` settlement from the observation first, the one
 cause set `LandingFailureCause` it shares with the hold record, the stall bound, the retry with the operator's act and
 the `landing_failed` hold; the `ShortLandingStates` in-flight port keyed per landing; the `RemovalRequest` value with
-the digest of each stored document, filled by the documents intake; the `CaptureRefPort` and `ReferencesCreatePort`
-declarations; the compiled sub-workflows, their unit text, the registration, the callers, the wait loop, the instances
+the digest of each stored document, filled by the documents intake; the `CaptureRefPort` declaration; the compiled sub-workflows, their unit text, the registration, the callers, the wait loop, the instances
 behind the in-flight view, the push credential, the pull-request adapter and the hold rendering are owed outside to
-`plan-marshall-mcp`; the `CreateScopeSequence` and its reconcilers are not built):
+`plan-marshall-mcp`):
 link:../pm-core/src/main/java/de/planmarshall/core/spi/ShortLandingKind.java[ShortLandingKind],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/ShortLandingGitPort.java[ShortLandingGitPort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/RemovalRequest.java[RemovalRequest],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/LandingFailureCause.java[LandingFailureCause],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/InFlightLandingStatePort.java[InFlightLandingStatePort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/CaptureRefPort.java[CaptureRefPort],
-link:../pm-core/src/main/java/de/planmarshall/core/spi/ReferencesCreatePort.java[ReferencesCreatePort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicLandingPort.java[EpicLandingPort],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/ShortLandingGitPrimitive.java[ShortLandingGitPrimitive],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLanding.java[ShortLanding],
@@ -4057,6 +4085,17 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreUntrustedCit
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
+
+Implementation (the end of a claim at its plan's end: retired `applied` where the plan landed its changes, released on
+every other end, and recovered from the ended plans; the call at the landing and the registration of the reconciler are
+owed to `plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonClaimEnd.java[LessonClaimEnd],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java[PlanEndActs]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonClaimEndTest.java[LessonClaimEndTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_end_of_a_claim[Scope Stores Developer Guide § The End of a Claim],
+link:../pm-core/doc/adr/core-store/159-one-function-ends-a-claim-by-what-the-plan-did.adoc[ADR core-store/159]
 
 Implementation (the second half of the lesson lifecycle, as far as `pm-core` and `pm-runtime` carry it and not yet
 wired into the runtime `pm-mcpd`: the maintenance submits `merge`, `supersede` and `retire` and the corpus routing
@@ -5798,6 +5837,35 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsListingT
 
 Documentation: link:../pm-runtime/doc/developer/runtime-documents-intake.adoc[Documents Intake Developer Guide],
 link:../pm-core/doc/adr/core-store/151-a-third-party-source-carries-no-verdict.adoc[ADR core-store/151],
+link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-the-listener-of-the-request.adoc[ADR runtime-entry/003]
+
+Implementation (the share of a start's external sources: no model but the screener gets a source before its verdict is
+`clean` or the operator accepted it, a failed screening is never `clean`, the acceptance is audited, and a pull request
+of another author that changes an instruction file or a protected path waits for the operator whatever the screener
+says, with the shown diff as what an acceptance covers; a device on the network attaches documents by copy and learns
+nothing outside the checkout; the files an instruction file imports are not resolved):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceScreening.java[SourceScreening],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceBatch.java[SourceBatch],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/ScreenerAnswer.java[ScreenerAnswer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/ScreeningVerdicts.java[ScreeningVerdicts],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PullRequestFlags.java[PullRequestFlags],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/InstructionFiles.java[InstructionFiles],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PullRequestChange.java[PullRequestChange],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/FlaggedChanges.java[FlaggedChanges],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/IngestionValidationPort.java[IngestionValidationPort],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsCheck.java[DocumentsCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsIntake.java[DocumentsIntake]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/SourceScreeningTest.java[SourceScreeningTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/PullRequestFlagsTest.java[PullRequestFlagsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/ScreenerAnswerTest.java[ScreenerAnswerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceFetchTest.java[StartSourceFetchTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsCheckTest.java[DocumentsCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsIntakeTest.java[DocumentsIntakeTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-screening.adoc#_the_screening_of_a_stored_source[Evidence Gathering and Screening Developer Guide § The Screening of a Stored Source],
+link:../pm-workflow/doc/adr/workflow-screening/002-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/002],
 link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-the-listener-of-the-request.adoc[ADR runtime-entry/003]
 
 [#PM-SEC-2]

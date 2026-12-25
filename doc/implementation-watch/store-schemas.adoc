@@ -99,7 +99,7 @@ Hazard:: An abandoned or interrupted start leaves a pending entry, a claim, a so
 later start resumes stale state or a lesson stays claimed by a plan that never existed.
 Guard:: Scenario per way an entry ends (the scope created, the entry abandoned, the project released) and per crash
 point, through the assembly's `start.create-scope` and the clients: each end deletes the entry's directory
-(`pending/<entry_id>/` with its record, sources, decisions, and chat), for a created scope in the fixed write order after
+(`pending/<entry_id>/` with its record, sources, decisions, chat, and record of moved documents), for a created scope in the fixed write order after
 the new plan scope, the epic queue row, and the lesson claim; a crash between the plan's commit and the entry's
 deletion is recovered because the new scope carries the entry id (ADR `core-store/086`); the assembly's plan-id
 derivation refuses the entry form as it refuses the `baseline-` one (ADR `core-store/092`); an entry is never removed by
@@ -772,14 +772,13 @@ Hazard:: The flag is taken from the lesson's `sources[]` kinds instead of from w
 delivered, so a lesson written from a plan whose review comments were screened `clean` is trusted; or a revision, a
 merge, or a body replaced by the lesson review recomputes the flag and turns it back to `false`; or `source-lesson`
 stores a flagged lesson as trusted and a model reads it before the screener.
-Guard:: Scenario over a plan whose findings store holds one `github_pr` comment screened `clean`: its `lessons-capture`
-writes a lesson with `derived_from_untrusted: true`; a body revision by the lesson review that reads no untrusted text
-keeps it `true`; choosing it at a start passes level 1 and the screener, and with a screener verdict `suspicious` the
-start waits in `source-lesson.flagged`. Matched controls: a lesson of a plan whose facts held no untrusted text is
-`false` and stored without screening. A merge of a flagged and an unflagged lesson keeps `true`
-(`LessonMaintenance.merge`).
-Source:: Article analysis `context-collapse` of plan-marshall-documentation (Copilot memory written from a summarized
-web page and reused in every later session).
+Guard:: The engine half is built: the mark is kept by a revision and a merge (`LessonStoreUntrustedCitationTest`,
+`LessonMaintenanceTest`), and a marked lesson chosen at a start is cleaned, stored untrusted and read by no model before
+its verdict, an unmarked one stored without screening (`StartSourceLessonLocalTest`, `SourceScreeningTest`). What is left
+to watch is the caller, link:../plans/owed-outside.adoc[owed to `plan-marshall-mcp`]: `lessons-capture` hands `LessonSubmission` the facts of what the
+writing task was really given, so a plan whose findings hold one `github_pr` comment screened `clean` writes a lesson with
+`derived_from_untrusted: true`, and `source-lesson` enters `source-lesson.flagged` on `suspicious`. Matched control: a
+lesson of a plan whose facts held no untrusted text is `false`.
 
 == Project Enrolment Store (`<PM_MCP_BASE>/enrolments/<project_id>.json`)
 
