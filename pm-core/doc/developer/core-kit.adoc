@@ -9,7 +9,8 @@
 |Specification |link:../../../doc/specification/kits/03-labels-and-match.adoc#kit-labels[Kits § Labels: Four Axes, One Question Each],
 link:../../../doc/specification/kits/03-labels-and-match.adoc#kit-match-rule[Kits § The Match Rule],
 link:../../../doc/specification/kits/03-labels-and-match.adoc#kit-provides[Kits § `provides`: One Job, One Item],
-link:../../../doc/specification/kits/01-items-and-registry.adoc#kit-shipped-labels[Kits § Labels of the Shipped Skills]
+link:../../../doc/specification/kits/01-items-and-registry.adoc#kit-shipped-labels[Kits § Labels of the Shipped Skills],
+link:../../../doc/specification/kits/04-levels-and-selection.adoc#kit-task[Kits § Plan and Task: Automatic Selection]
 |Decisions |link:../adr/core-kit/001-the-kit-vocabulary-is-compiled-from-declarations-and-operator-technologies.adoc[ADR core-kit/001],
 link:../adr/core-kit/002-task-labels-close-parents-and-implied-concerns.adoc[ADR core-kit/002],
 link:../adr/core-kit/003-kit-items-order-by-layer-and-refine.adoc[ADR core-kit/003],
@@ -17,16 +18,21 @@ link:../adr/core-kit/004-the-provides-check-runs-per-level-with-replacements.ado
 link:../adr/core-kit/005-shipped-skill-plain-names-follow-the-item-id-grammar.adoc[ADR core-kit/005],
 link:../adr/core-kit/006-a-detection-rule-holds-as-a-whole-and-its-first-predicate-is-the-evidence.adoc[ADR core-kit/006],
 link:../adr/core-kit/007-the-more-literal-claim-takes-a-file-and-a-tie-takes-none.adoc[ADR core-kit/007],
-link:../adr/core-kit/008-the-detected-kit-names-what-the-machine-leaves-out.adoc[ADR core-kit/008]
+link:../adr/core-kit/008-the-detected-kit-names-what-the-machine-leaves-out.adoc[ADR core-kit/008],
+link:../adr/core-kit/009-a-detected-technology-is-a-label-only-where-a-changed-file-shows-it.adoc[ADR core-kit/009],
+link:../adr/core-kit/010-an-addition-outside-the-choices-is-refused-and-one-without-a-file-is-a-finding.adoc[ADR core-kit/010],
+link:../adr/core-kit/011-a-tool-passes-its-server-and-itself-and-a-verification-gets-no-item.adoc[ADR core-kit/011],
+link:../adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-and-never-cuts.adoc[ADR core-kit/012],
+link:../adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013]
 |===
 
 == Purpose
 
 `de.planmarshall.core.kit` holds the kit's selection engine as plain values: the closed label vocabulary, the task
 labels closure and match rule, the layer order and the `provides` check over an enabled set, the detection of the
-technologies on a module with its evidence, the attribution of a changed file, and the detected kit facts of a project.
-It is framework-free and performs no I/O; the registry, level operations and per-task selection of the later plans
-build on these values.
+technologies on a module with its evidence, the attribution of a changed file, the detected kit facts of a project, the
+labels of a deliverable, and the kit of a task with its bound and its explanation. It is framework-free and performs no
+I/O; the registry and the level operations build on these values.
 
 == The Label Vocabulary
 
@@ -154,7 +160,7 @@ a trailing `/` (ADR core-kit/007).
 * a module's path claim wins: `module`, and no technology, so a `SKILL.md` under a claimed `skills` is the plugin
   module's and not `markdown`;
 * the most literal claims belong to different owners, a technology and a module of one name included: neither, and
-  `contenders` lists the owners in order (`tied()`);
+  `contenders` lists the owners in order (`tied()`), `contendingTechnologies` those of them that are technologies;
 * no claim matches: neither, and no contender.
 
 `ecosystems(moduleEcosystems, paths)` joins the module's ecosystems with those of the files' technologies: a
@@ -176,6 +182,86 @@ vocabulary)` joins them within the machine's ecosystems:
 
 A project without modules gives `DetectedKit.empty()`, which holds `general` alone (ADR core-kit/008).
 
+== Labels of a Deliverable
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`DeliverableLabeller(attributor, machineEcosystems, modules)` derives the labels of a deliverable. The input is a
+`DeliverableScope`: the `ModuleKit` of its module, the module's build files, and the files the deliverable changes; a
+file it only reads is none of them. `label(scope, additions)` returns `DeliverableLabels`, in which every label is a
+`SourcedLabel`:
+
+[cols="2,4,3",options="header"]
+|===
+|Label |Rule |Source
+|ecosystem of the module |every ecosystem of the module record |`ModuleRecord`
+|technology of the module |a detected technology, narrowed by the changed files (below) |`Detected` with its evidence
+|technology of a file |the technology the changed file is attributed to, with its ecosystem |`ChangedFile`
+|ecosystem of another module |a file a path claim gives to another module brings that module's ecosystems |`ChangedFile`
+|concern |implied by one of the technologies or by a parent of it |`ImpliedBy`
+|concern or technology of the role `outline` |one of `choices(module)`, with a reason |`AddedByOutline`
+|===
+
+A detected technology with globs is a label only where a changed file shows it: the file matches the globs, and neither
+another technology's narrower glob nor another module's path claim takes it. In a tie the technology's own glob is part
+of, and under a path claim of the deliverable's own module, the detection stands. A technology without globs is narrowed by those of its nearest parent
+that has some, so `sveltekit` goes with `*.svelte`; `quarkus` and `junit` have none up to their ecosystem and are always
+labels (ADR core-kit/009).
+
+An ecosystem the machine lacks gives no label; `leftOutEcosystems` names it, so that the outline can show it.
+
+`LabelChoices` holds the values of the ``enum``s of the role's submission. An addition outside them is refused with an
+`IllegalArgumentException`. An introduced technology that is neither derived nor the parent of a derived one, and for which the deliverable changes neither a
+build file nor a file of the technology's own globs, is the finding `KitFinding.IntroductionWithoutFile`; the label
+stays (ADR core-kit/010).
+
+== The Kit of a Task
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`TaskKitResolver(vocabulary, bound)` selects the kit of a `KitTask` from the `BoundSet`, the items the plan bound at its
+start. `resolve(task)` closes the deliverable's labels with the task's activity, matches every item, and orders the
+result with `KitOrder`. The same input gives an equal `TaskKit`.
+
+* `TaskActivity` maps the wire name of a task's profile to its activity label. A review state is `REVIEW`. A
+  `VERIFICATION` has no label and gets an empty kit, without the universal items too.
+* A `BoundSkill` is one skill: its item, its `skill://pm/.../SKILL.md` URI, its digest, its bytes, and whether it is a
+  reference. `TaskKit.skillUris()` is the `skills[]` of the task record; `referenceUris()` names the ones of which the
+  worker gets the section index only.
+* A `BoundServer` is one MCP server with the `BoundTool`s its whitelist allows. A tool is selected when the server
+  matches and the tool's own labels, if it has any, pass every axis: a tool narrows its server and never widens it.
+  `TaskKit.toolNames()` is the `tools[]` of the task record, in the names of `UpstreamToolName`
+  (`pm_up_<server_id>_<tool>`), which the intake of `pm-runtime` uses as well (ADR core-kit/011).
+
+`BoundSet` refuses two items of one id or of one `provides`: the levels settle both when they change, never the
+selection.
+
+== The Task Kit Bound and the Dry-Run
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`TaskKitBound.check(kit)` holds the bytes of a kit against `131072`: the text of a skill, the section index of a
+reference, and the resident schema of a tool. A kit above it is the finding `KitFinding.KitAboveBound`, which names every
+item with its bytes, the largest first, and asks for the deliverable's split. The kit is never cut. The caller measures
+the bytes in the rendering it delivers and passes them in (ADR core-kit/012).
+
+`TaskKitResolver.dryRun(tasks)` returns a `PlanKit`: the kit of each task, their union as `PlanKit.Item`s, each with the
+content digest the item has in the bound set and, for a server, the tools the plan's tasks get, and the findings of the bound.
+
+== The Explanation of an Item
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`TaskKit.selections()` lists the selected skills and tools as `KitSelection`s. Each carries one `LabelMatch` per label
+the item shares with the task; an axis the item names no label of has none. The `trace` of a match starts with the
+sources of the label and follows every technology a source names: `ui` leads over `svelte`, which implies it, and
+`sveltekit`, whose parent `svelte` is, to the `Detected` source with the predicate and the coordinate. So a wrongly
+detected technology is found at its cause (ADR core-kit/013).
+
+== The Recorded Kits of the Fixture Projects
+
+`KitFixtureProjectsTest` resolves the kits of four fixture projects (a Maven module with Quarkus and JUnit, a SvelteKit
+module, an AsciiDoc tree, and all three) for every activity over a synthetic catalogue, and compares them with
+`src/test/resources/de/planmarshall/core/kit/recorded-kits.txt`. A changed label that changes a kit fails the test until
+the recording changes in the same pull request. The modules state their evidence and are not crawled. The same check
+over the shipped catalogue belongs to the assembly's build.
+
 == Build and Test
 
 * Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-core -am"`
@@ -183,5 +269,6 @@ A project without modules gives `DetectedKit.empty()`, which holds `general` alo
   instructions are in the repository's root `README.md`).
 
 The package's tests are `KitVocabularyTest`, `TaskLabelsTest`, `ProvidesCheckTest`, `KitSpecificationTest`,
-`TechnologyDetectorTest`, `FileAttributorTest` and `DetectedKitTest` in `de.planmarshall.core.kit`,
+`TechnologyDetectorTest`, `FileAttributorTest`, `DetectedKitTest`, `DeliverableLabellerTest`, `TaskKitResolverTest`,
+`TaskKitBoundTest`, `BoundSetTest` and `KitFixtureProjectsTest` in `de.planmarshall.core.kit`,
 `ShippedLabelsCheckTest` in `de.planmarshall.core.domain` and `ModuleKitFactTest` in `de.planmarshall.core.discovery`.
