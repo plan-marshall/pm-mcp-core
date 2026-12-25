@@ -289,7 +289,8 @@ public class MavenOutputParser {
                 bounded.contains(NO_TESTS_MARKER));
         // Surefire and Failsafe print a skipped COUNT and no skipped-test name, so the parse records none and says so
         // Every [ERROR] and [WARNING] line is filed, so a failure is missing only where the read cut the head of the log or
-        // where an error was dropped as the duplicate of another one that starts with the same words
+        // where an error was dropped as the duplicate of another one that starts with the same words; the goal lines of two
+        // projects with failing tests or compile errors lose none, because each of those has a line of its own
         return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(),
                 ExaminedPopulation.of(examinedModules(lines)), !cut && !collected.errorLost());
     }

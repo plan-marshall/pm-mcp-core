@@ -111,6 +111,96 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertTrue(printedTwice.everyFailureFiled(), "the same line printed twice loses nothing"));
     }
 
+    /** Contract: the goal line of a plugin goal that failed in one project, as Maven prints it under --fail-at-end. */
+    private static String goalLine(String goal, String project, String ending) {
+        return "[ERROR] Failed to execute goal org.apache.maven.plugins:%s on project %s: %s".formatted(goal, project, ending);
+    }
+
+    private static final String SUREFIRE = "maven-surefire-plugin:3.7.0:test (default-test)";
+
+    private static final String COMPILER = "maven-compiler-plugin:3.16.0:compile (default-compile)";
+
+    private static final String TEST_FAILURES = "There are test failures.";
+
+    @Test
+    @DisplayName("the failing tests of two modules are all filed although their goal lines are one diagnostic")
+    void goalLinesOfTwoModulesWithFailingTestsLoseNothing() {
+        // Contract: the lines recorded on 2026-12-23 for two modules with failing tests, without the frames.
+        var build = MavenOutputParser.parse(String.join("\n",
+                "[ERROR] probe.a.ATest.fails -- Time elapsed: 0.087 s <<< FAILURE!",
+                "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0",
+                "[ERROR] probe.b.BTest.fails -- Time elapsed: 0.065 s <<< FAILURE!",
+                "[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0",
+                "[INFO] BUILD FAILURE",
+                goalLine(SUREFIRE, "pm-workflow", TEST_FAILURES),
+                goalLine(SUREFIRE, "pm-provider-git", TEST_FAILURES)));
+
+        assertAll("two modules with failing tests",
+                () -> assertEquals(1, build.diagnostics().stream()
+                        .filter(diagnostic -> diagnostic.message().contains("Failed to execute goal")).count(),
+                        "the second goal line is a duplicate"),
+                () -> assertTrue(build.everyFailureFiled(), "each failing test has its own filed line"));
+    }
+
+    @Test
+    @DisplayName("the compile errors of two modules are all filed although their goal lines are one diagnostic")
+    void goalLinesOfTwoModulesThatDoNotCompileLoseNothing() {
+        // Contract: the lines Maven printed on 2026-12-25 for two modules that do not compile.
+        var build = MavenOutputParser.parse(String.join("\n",
+                "[ERROR] /w/a/src/main/java/p/A.java:[1,39] cannot find symbol",
+                "[ERROR] /w/b/src/main/java/p/B.java:[1,51] cannot find symbol",
+                "[INFO] BUILD FAILURE",
+                goalLine(COMPILER, "a", "Compilation failure"),
+                goalLine(COMPILER, "b", "Compilation failure")));
+
+        assertAll("two modules that do not compile",
+                () -> assertEquals(3, build.diagnostics().size(), "two compile errors and one goal line are filed"),
+                () -> assertTrue(build.everyFailureFiled(), "each compile error has its own filed line"));
+    }
+
+    // Contract: goal lines of Maven whose first 100 characters are equal, so the second one is dropped.
+    static Stream<Arguments> goalLinePairs() {
+        return Stream.of(
+                Arguments.of("two modules with failing tests", goalLine(SUREFIRE, "a", TEST_FAILURES),
+                        goalLine(SUREFIRE, "b", TEST_FAILURES), true),
+                Arguments.of("two modules that do not compile", goalLine(COMPILER, "a", "Compilation failure"),
+                        goalLine(COMPILER, "b", "Compilation failure"), true),
+                Arguments.of("two modules with several compile errors",
+                        goalLine(COMPILER, "a", "Compilation failure: Compilation failure: "),
+                        goalLine(COMPILER, "b", "Compilation failure: Compilation failure: "), true),
+                Arguments.of("two compile failures with another ending", goalLine(COMPILER, "a", "Compilation failure"),
+                        goalLine(COMPILER, "b", "Compilation failure: Compilation failure: "), false),
+                Arguments.of("two crashed test processes",
+                        goalLine(SUREFIRE, "a", "The forked VM terminated without properly saying goodbye."),
+                        goalLine(SUREFIRE, "b", "The forked VM terminated without properly saying goodbye."), false),
+                Arguments.of("two missed coverage checks",
+                        goalLine("jacoco-maven-plugin:0.8.13:check (jacoco-check-of-the-merged-report)", "a",
+                                "Coverage checks have not been met. See log for details."),
+                        goalLine("jacoco-maven-plugin:0.8.13:check (jacoco-check-of-the-merged-report)", "b",
+                                "Coverage checks have not been met. See log for details."), false),
+                Arguments.of("two executions of one plugin",
+                        goalLine("maven-surefire-plugin:3.7.0:test (first-execution-with-a-long-name-one)", "a",
+                                TEST_FAILURES),
+                        goalLine("maven-surefire-plugin:3.7.0:test (first-execution-with-a-long-name-two)", "b",
+                                TEST_FAILURES), false),
+                Arguments.of("a goal line without its project",
+                        goalLine("maven-surefire-plugin:3.7.0:test (an-execution-with-a-long-name)", "a", TEST_FAILURES),
+                        goalLine("maven-surefire-plugin:3.7.0:test (an-execution-with-a-long-name)", "b", TEST_FAILURES)
+                                .replace(" on project b: ", " in module b: "), false));
+    }
+
+    @ParameterizedTest(name = "{0}: {3}")
+    @MethodSource("goalLinePairs")
+    @DisplayName("a dropped goal line loses a failure unless its ending says that its failures have lines of their own")
+    void droppedGoalLineLosesAFailure(String name, String filed, String dropped, boolean everyFailureFiled) {
+        var build = MavenOutputParser.parse(String.join("\n", filed, dropped, "[INFO] BUILD FAILURE"));
+
+        assertAll(name,
+                () -> assertEquals(1, build.diagnostics().size(), "the second goal line is a duplicate"),
+                () -> assertEquals(everyFailureFiled, build.everyFailureFiled(),
+                        "the member says whether a failure was lost"));
+    }
+
     @Test
     @DisplayName("a failing test printed again with another run time leaves nothing unfiled")
     void sameLineWithAnotherRunTimeIsNoOtherFailure() {

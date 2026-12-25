@@ -2291,6 +2291,100 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
     }
 
+    /** Contract: the lines Maven and surefire print for a module with one failing test, with its count line. */
+    private static String mavenFailingTest(String test, int testsRun) {
+        return """
+                [ERROR] probe.%1$s -- Time elapsed: 0.087 s <<< FAILURE!
+                org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
+                [ERROR] Tests run: %2$d, Failures: 1, Errors: 0, Skipped: 0
+                """.formatted(test, testsRun);
+    }
+
+    /**
+     * Contract: the goal lines Maven printed under --fail-at-end for modules that fail in one goal, as recorded on
+     * 2026-12-23 (surefire) and 2026-12-25 (the compiler); they are equal in their first 100 characters.
+     */
+    private static ParsedBuild failingMavenModules(String goal, String ending, String failures, String... projects) {
+        var log = new StringBuilder("[INFO] Building Core Engine 1.0-SNAPSHOT\n").append(failures)
+                .append("[INFO] BUILD FAILURE\n");
+        for (var project : projects) {
+            log.append("[ERROR] Failed to execute goal org.apache.maven.plugins:").append(goal).append(" on project ")
+                    .append(project).append(": ").append(ending).append('\n');
+        }
+        return MavenOutputParser.parse(log.toString());
+    }
+
+    private static final String SUREFIRE_GOAL = "maven-surefire-plugin:3.7.0:test (default-test)";
+
+    private static final String TEST_FAILURES = "There are test failures.";
+
+    private void assertBaselineRedRow() {
+        var rows = rows();
+        assertAll("the row of a red the base explains",
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    @Test
+    @DisplayName("the same failing tests of two Maven modules on both sides get a baseline_red row")
+    void failingTestsOfTwoMavenModulesAreBaselineRed() {
+        var failures = mavenFailingTest("a.ATest.fails", 13) + mavenFailingTest("b.BTest.fails", 17);
+        var baseRun = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, failures, "a", "b");
+        var plan = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, failures, "a", "b");
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    @Test
+    @DisplayName("the same compile errors of two Maven modules on both sides get a baseline_red row")
+    void compileErrorsOfTwoMavenModulesAreBaselineRed() {
+        var goal = "maven-compiler-plugin:3.16.0:compile (default-compile)";
+        var failures = """
+                [ERROR] /w/a/src/main/java/p/A.java:[1,39] cannot find symbol
+                [ERROR] /w/b/src/main/java/p/B.java:[1,51] cannot find symbol
+                """;
+        var baseRun = failingMavenModules(goal, "Compilation failure", failures, "a", "b");
+        var plan = failingMavenModules(goal, "Compilation failure", failures, "a", "b");
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    @Test
+    @DisplayName("a second Maven module that fails on the plan side alone with a new test gets no baseline_red row")
+    void newFailingTestOfASecondMavenModuleIsNoBaselineRed() {
+        var old = mavenFailingTest("a.ATest.fails", 13);
+        var baseRun = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, old, "a");
+        var plan = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, old + mavenFailingTest("b.BTest.fails", 17), "a", "b");
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: ");
+    }
+
+    @Test
+    @DisplayName("a second Maven module whose test process crashed gets no baseline_red row")
+    void crashedTestProcessOfASecondMavenModuleIsNoBaselineRed() {
+        var crash = "The forked VM terminated without properly saying goodbye. VM crash or System.exit called?";
+        var old = mavenFailingTest("a.ATest.fails", 13);
+        var baseRun = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, old, "a");
+        var plan = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, old
+                + "[ERROR] Failed to execute goal org.apache.maven.plugins:" + SUREFIRE_GOAL + " on project a: "
+                + TEST_FAILURES + "\n[ERROR] Failed to execute goal org.apache.maven.plugins:" + SUREFIRE_GOAL
+                + " on project b: " + crash + "\n");
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: ");
+    }
+
     /** Contract: the module of the footprint, as the selection and the row name it. */
     private static final String MODIFIED_MODULE = "mod/core";
 
