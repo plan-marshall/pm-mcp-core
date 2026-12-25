@@ -218,7 +218,7 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   - After PLAN-CL-13 has landed: the glyph set (message `-006`).
   [keep: open_item — closes when `-008` and `-006` are answered; question 4 above]
 - **Question P-1 of the clients** (`doc/input_from_clients.adoc` in plan-marshall-documentation): once it is answered, the description of `paired_by` in `web-devices.schema.json` follows it (message `ui-improvements-orchestrator-008`).
-  [keep: open_item — closes when P-1 is answered and the description agrees]
+  [keep: open_item — P-1 is answered (operator, 2026-12-25, ## Decisions); closes when PLAN-CL-108 has landed and the documentation's pull request has merged]
 - **Knowledge search** (`PM-TOOL-3`): landed 2026-12-24 with PLAN-CL-103 (history.md:1370-1371).
   > ↪ Archived to history.md § "Watches" — landed; what is left of it is PLAN-CL-106 D6
 - PLAN-V2-52 operator questions: closed (history.md:1006-1007).
