@@ -74,6 +74,9 @@ although every step succeeded, and the command after it is then not run: read th
    this:
    - Do the whole work on the first branch. Then one commit returns the files of the second part to the state of
      `main`; keep their list and their diff in the progress directory.
+   - Before the first push, search the first part for what only the second one brings: links to its new files (an ADR in
+     `doc/Traceability.adoc`) and its rows in `doc/plans/owed-outside.adoc`. Two such leftovers cost a commit of their
+     own.
    - The first pull request passes every gate and merges. Its body says which "Done when" waits for a later part;
      _Gates_ 2 and 3 check and prove the ones it covers. The "Done when" are met across the parts, and the last part's
      body proves the whole spec.
@@ -162,6 +165,9 @@ although every step succeeded, and the command after it is then not run: read th
   ADRs, the developer documentation and the specification for the old rule and correct every place in the same commit.
   One fix broke a rule of the spec, and another left the old order in a Javadoc comment and an ADR: each cost a further
   push with all gates.
+- A lock order, stated by the spec, an ADR or you, is checked against every place that takes one of the locks, also in
+  the classes called while a lock is held. A deadlock fix and its ADR rested on an order the job runner broke at every
+  start: it cost a major review finding, a second design and another round of all gates.
 - A result shape the spec fixes is closed: when a reviewer asks for a member it does not have, do not add it. Answer
   the finding with that reason and name it in the landing's Residue; the shape changes in the specification first.
 - Keep the progress file current: decisions, evidence, what is done. After a restart or a compaction, read it.
@@ -190,7 +196,8 @@ although every step succeeded, and the command after it is then not run: read th
    skips no test, so it compiled and tested the head. When it rewrote a file, review every diff it made and commit it,
    then build with `"verify"`, the full verify `CLAUDE.md`, _Build Commands_ asks for after a resulting diff:
    OpenRewrite runs after the compiler (phase `process-test-classes`), so the rewritten sources were not compiled or
-   tested. Where the rules ask for `verify -Pcoverage` anyway, that build is this one: the profile adds JaCoCo to
+   tested. Look at rewritten comparisons of floating-point numbers above all: `!(x > 0.0)` became `x <= 0.0`, which
+   lets NaN through, in two classes. Write `!Double.isFinite(x) || x <= 0.0`, with a test for NaN. Where the rules ask for `verify -Pcoverage` anyway, that build is this one: the profile adds JaCoCo to
    `verify` and nothing else. Commit your change before each run, so that `git status` shows only what the gate
    rewrote. Whether it rewrote one is read from `git status` in the worktree, after every run of this gate and before
    the push: a green run has reindented a single wrapped line of a test, and a head pushed without that rewrite costs
@@ -213,7 +220,9 @@ although every step succeeded, and the command after it is then not run: read th
    a second failure has a cause to find. Before that one rerun, ask the failing service itself whether it answers again
    (`curl -s -o /dev/null -w '%{http_code}' <the URL from the log>`): during an outage of the JDK provider (HTTP 403 in
    `setup-java`) the rerun was spent for nothing. An outage that lasts is reported to the user, who decides on the
-   matrix. No checks at all on a new head mean a conflict with `main`, on which the workflows do not start: read
+   matrix. A job that runs far longer than its earlier runs hangs: cancel its run and, when the cancel has no effect,
+   force it (`gh api -X POST repos/plan-marshall/pm-mcp-core/actions/runs/<id>/force-cancel`), then use the one rerun.
+   One such job ran for 28 minutes, ignored the cancel and left no log. No checks at all on a new head mean a conflict with `main`, on which the workflows do not start: read
    `mergeable` of the pull request and merge `main` (6.) instead of waiting.
    A required reviewer may start on its own when the pull request opens: post its trigger comment
    (`ci pr reply`) only when neither `ci pr reviews` nor its status comment shows a review by the time
@@ -241,12 +250,15 @@ although every step succeeded, and the command after it is then not run: read th
      included: whether a review arrived is read from the times of the reviewer's own entries in `ci pr reviews`. Your
      replies in a thread are listed there too, as reviews of the account that posted them.
    - A reviewer can answer your reply within a minute, also in a thread you have resolved, and `review-gate` counts that
-     thread as handled. Read the answers before the next push: one held a valid follow-up to a fix, was read a push
-     later and cost one more.
+     thread as handled. Read the answers before the next push, and once more right before `ci pr merge-queue`: one held a
+     valid follow-up to a fix, was read a push later and cost one more; another was read only after the pull request was
+     in the queue.
    - Rate limit: wait as long as the reviewer's message says, or 90 minutes when it names no time. `wait-for-comments`
      lists the reviewer under `rate_limited_bots`: the wait is `eta_seconds` from `written_at`, the last edit of its
      status comment and not its creation, and `stale: true` says that it has passed. Trigger again only once it reports
-     `stale: true`: a trigger two minutes before the end of the wait was refused again. Never merge without the required
+     `stale: true`: a trigger two minutes before the end of the wait was refused again. CodeRabbit's limit holds for the
+     whole account, one included review per hour, so a review of another session's pull request uses it up too: two
+     refused triggers cost about two hours. Never merge without the required
      review; after three tries, ask the user.
    - A required reviewer that refuses the size: split the pull request (Setup 1). An optional one that refuses it
      (Sourcery, by changed lines) is named in the landing and is no reason to split.
@@ -314,7 +326,9 @@ although every step succeeded, and the command after it is then not run: read th
    and `ci pr wait-for-queue-settle --pr-number <N> --timeout 540`, until it settles `merged`. A `settle: timeout` with
    the pull request still in the queue is no failure, another pull request may be ahead of it: call it again. Confirm
    with `ci pr view` that the state reads `merged` with a merge commit. If the queue drops it, find out why, fix it,
-   pass the gates again and enqueue again.
+   pass the gates again and enqueue again. The cause can lie outside the change: a run of the queue was cancelled at the
+   20-minute limit of its job while Maven still downloaded, before any test ran. Then nothing is fixed: enqueue again,
+   and pass the gates first only if `main` moved.
 7. This repository is never released: its modules deploy as `SNAPSHOT` on every merge to `main`, to the
    organisation's registry only (`CLAUDE.md`, _Publishing Only to the Organisation's Registry_). Never add or change a
    deployment target or a release setting.
