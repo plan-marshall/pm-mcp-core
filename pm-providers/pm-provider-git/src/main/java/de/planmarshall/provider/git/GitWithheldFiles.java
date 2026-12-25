@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.errors.NoWorkTreeException;
@@ -48,7 +50,8 @@ public final class GitWithheldFiles implements WithheldFilesPort {
     private record Checkout(Path workTree, DirCache index) {
 
         private boolean tracks(Path file) {
-            return index.getEntry(workTree.relativize(file).toString().replace('\\', '/')) != null;
+            var names = StreamSupport.stream(workTree.relativize(file).spliterator(), false).map(Path::toString);
+            return index.getEntry(names.collect(Collectors.joining("/"))) != null;
         }
     }
 

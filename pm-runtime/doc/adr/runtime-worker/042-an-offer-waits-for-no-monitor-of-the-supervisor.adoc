@@ -58,6 +58,8 @@ transaction takes it.
 * An offer no longer waits for a start of the same project that is in its launch.
 * Between the third failure and the close, another thread can see the guard hold while the role's tasks are still
   queued. A start in that time is refused by the hold.
+* A hold that is cleared before its mark was taken closes nothing. A first call or a new configuration has opened the role
+  by then, so its waiting tasks are served and not closed as lost. Before this decision they were closed first.
 * A hold that is cleared after its mark was taken, while the close waits for the queue lock, still has its tasks closed,
   and with them a task queued in that moment. Before this decision the clear waited for the close, so only the task
   queued in between is new. Excluding it needs a check of the hold inside the queue transaction of

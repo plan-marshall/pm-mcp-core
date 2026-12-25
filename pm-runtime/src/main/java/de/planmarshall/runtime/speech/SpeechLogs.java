@@ -17,6 +17,7 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
@@ -210,13 +211,13 @@ public class SpeechLogs {
         }
     }
 
+    /** Fails when the log cannot be reached or written; a log that is not there keeps nothing. */
     private static void truncateToFirstLine(Path log) throws IOException {
-        if (!Files.exists(log)) {
-            return;
-        }
         try (var channel = FileChannel.open(log, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
             var firstLineEnd = firstLineEnd(channel, channel.size());
             channel.truncate(firstLineEnd < 0 ? 0 : firstLineEnd);
+        } catch (NoSuchFileException _) {
+            // nothing was written, so nothing is left
         }
     }
 

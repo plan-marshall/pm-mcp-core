@@ -17,7 +17,6 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -26,6 +25,7 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -34,7 +34,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -153,12 +152,17 @@ class StartFailureGuardTest {
 
         var first = CompletableFuture.runAsync(() -> guard.closeHeld(role, harness), Thread::startVirtualThread);
         assertTrue(closing.await(10, TimeUnit.SECONDS), "the first caller is closing the tasks");
-        var second = CompletableFuture.runAsync(() -> guard.closeHeld(role, harness), Thread::startVirtualThread);
-
-        assertThrows(TimeoutException.class, () -> second.get(200, TimeUnit.MILLISECONDS),
-                "the second caller waits for the close");
+        var second = Thread.startVirtualThread(() -> guard.closeHeld(role, harness));
+        // a caller that did not wait would end, so the loop ends either way
+        while (second.getState() != Thread.State.BLOCKED && second.isAlive()) {
+            Thread.onSpinWait();
+        }
+        var reached = second.getState();
         release.countDown();
-        CompletableFuture.allOf(first, second).get(10, TimeUnit.SECONDS);
+
+        assertEquals(Thread.State.BLOCKED, reached, "the second caller waits for the close");
+        first.get(10, TimeUnit.SECONDS);
+        assertTrue(second.join(Duration.ofSeconds(10)), "the second caller ends after the close");
     }
 
     @Test

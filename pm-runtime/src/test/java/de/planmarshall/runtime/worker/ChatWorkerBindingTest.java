@@ -304,7 +304,7 @@ class ChatWorkerBindingTest {
                 queue.updateAll(records -> {
                     offering.countDown();
                     await(spawning);
-                    answers.set(new Answers(binding.generationOf(firstTurn.queueTaskId()),
+                    answers.set(new Answers(binding.generationOf(firstTurn.queueTaskId()).orElseThrow(),
                             binding.isChatGeneration(starting.get())));
                     return records;
                 });
@@ -315,7 +315,7 @@ class ChatWorkerBindingTest {
                     Thread::startVirtualThread);
 
             assertAll("neither thread waits for the other",
-                    () -> assertEquals(new Answers(Optional.of(first.generationId()), true),
+                    () -> assertEquals(new Answers(first.generationId(), true),
                             assertDoesNotThrow(() -> offer.get(BOUND_SECONDS, TimeUnit.SECONDS),
                                     "the offer ends within its bound"),
                             "the offer knows the bound and the starting chat"),
@@ -344,7 +344,7 @@ class ChatWorkerBindingTest {
         }
 
         /** What the binding answered inside the queue transaction of an offer. */
-        private record Answers(Optional<String> generationOfTurn, boolean startingIsChat) {
+        private record Answers(String generationOfTurn, boolean startingIsChat) {
         }
     }
 

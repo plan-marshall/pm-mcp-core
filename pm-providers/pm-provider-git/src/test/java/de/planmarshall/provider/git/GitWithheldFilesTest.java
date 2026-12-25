@@ -128,6 +128,19 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
 
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a backslash in a file's name is no directory separator")
+    void backslashIsPartOfAName() throws Exception {
+        write("config/secret.txt", text());
+        commit(text());
+        write("config\\secret.txt", text());
+        Files.createSymbolicLink(repo.resolve(".env"), Path.of("config\\secret.txt"));
+
+        assertEquals(List.of("repo/.env", "repo/config\\secret.txt"), listed(repo),
+                "the untracked target is listed beside its link");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a link whose target cannot be reached is a failure and never a link to nothing")
     void failsOnUnreachableTarget() throws Exception {
         write("target/secret.txt", text());
