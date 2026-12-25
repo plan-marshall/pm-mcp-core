@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.store.JobId;
+import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
 import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
@@ -97,6 +100,34 @@ class WorkerSupervisorStartFailureTest {
                 () -> assertEquals(1, countedFailures(), "the refusal counts one start failure"),
                 () -> assertFalse(guard.holds(role.artifact().name(), role.harness()),
                         "one refused launch does not hold the guard"));
+    }
+
+    @Test
+    @DisplayName("a listing of secret files that always fails holds the role, closes its tasks and names the cause")
+    void aFailedListingIsCounted() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var guard = guard();
+        var cause = RuntimeGenerators.words().next();
+        fixture.startFailure = new WithheldFilesUnlistedException(JobId.random(JobId.Kind.LLM), new IOException(cause));
+        var supervisor = new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));
+
+        var outcomes = new ArrayList<WorkerSupervisor.StartOutcome>();
+        for (var start = 0; start < StartFailureGuard.HOLD_THRESHOLD; start++) {
+            outcomes.addAll(supervisor.start(List.of(fixture.freshRequest(role))));
+        }
+        var refused = supervisor.start(List.of(fixture.freshRequest(role)));
+
+        assertAll(
+                () -> assertEquals(StartFailureGuard.HOLD_THRESHOLD, outcomes.size(), "every start is answered"),
+                () -> assertTrue(outcomes.stream().map(WorkerSupervisor.StartOutcome.Declined.class::cast)
+                                .allMatch(declined -> declined.reason() == WorkerStartRefusal.LAUNCH_REFUSED
+                                        && declined.report() != null && declined.report().detail().contains(cause)),
+                        "every failure is reported with its cause"),
+                () -> assertEquals(List.of(new WorkerSupervisor.StartOutcome.Declined(
+                        WorkerStartRefusal.ROLE_GUARD_HELD, null)), refused, "the third failure holds the role"),
+                () -> assertEquals(List.of(role.artifact().name() + "/" + role.harness()), fixture.closedUnavailable,
+                        "the role's tasks are closed once"),
+                () -> assertEquals(fixture.claimed, fixture.released, "no failed start keeps its model slot"));
     }
 
     @Test

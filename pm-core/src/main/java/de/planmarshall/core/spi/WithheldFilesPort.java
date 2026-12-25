@@ -37,8 +37,9 @@ public interface WithheldFilesPort {
     }
 
     /**
-     * Lists the withheld files of project roots: of each root's checkout and of every linked worktree below it. A
-     * directory git ignores as a whole is not searched, a tracked file is never listed, and a symbolic link is listed
+     * Lists the withheld files of project roots: of each root's checkout, of every linked worktree below it, and of every
+     * repository within them, a submodule or an untracked clone, by that repository's own rules. A directory git ignores
+     * as a whole is not searched, one that is deleted while the listing runs holds no file, a tracked file is never listed, and a symbolic link is listed
      * together with the untracked file it names where that file lies in one of the checkouts read. A root without git
      * has no ignored file.
      *

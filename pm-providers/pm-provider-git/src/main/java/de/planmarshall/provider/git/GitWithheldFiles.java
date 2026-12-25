@@ -17,6 +17,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -38,7 +41,7 @@ import de.planmarshall.core.spi.WithheldFilesPort;
 /**
  * The git adapter of {@link WithheldFilesPort}: it reads the ignored entries of every checkout through
  * {@link WorktreeStatusReader#ignoredEntries}, which reports a directory ignored as a whole as one entry and does not
- * enter it.
+ * enter it. A repository within a checkout, a submodule or a clone, is a checkout of its own.
  *
  * @since 0.1
  */
@@ -46,8 +49,21 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
     private final GitOperations git;
 
-    /** A checkout that was read: the worktree its index entries are relative to, and that index. */
-    private record Checkout(Path workTree, DirCache index) {
+    /**
+     * What was found so far.
+     *
+     * @param checkouts the checkouts that were read, by their real path
+     * @param secrets   the ignored entries whose name is a secret's
+     * @param nested    the repositories found within a checkout, still to be read
+     */
+    private record Listing(Map<Path, Checkout> checkouts, SortedSet<Path> secrets, Queue<Path> nested) {
+    }
+
+    /**
+     * A checkout that was read: the worktree its index entries are relative to, that index, and whether its repository
+     * has linked worktrees.
+     */
+    private record Checkout(Path workTree, DirCache index, boolean linked) {
 
         private boolean tracks(Path file) {
             var names = StreamSupport.stream(workTree.relativize(file).spliterator(), false).map(Path::toString);
@@ -62,19 +78,23 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
     @Override
     public List<Path> withheldFiles(List<Path> projectRoots) throws IOException {
-        var checkouts = new LinkedHashMap<Path, Checkout>();
-        var secrets = new TreeSet<Path>();
+        var listing = new Listing(new LinkedHashMap<>(), new TreeSet<>(), new ArrayDeque<>());
         for (var root : projectRoots) {
-            for (var checkout : checkouts(root)) {
-                if (!checkouts.containsKey(checkout)) {
-                    checkouts.put(checkout, read(checkout, secrets));
-                }
+            readAll(checkoutsOf(root), listing);
+        }
+        while (!listing.nested().isEmpty()) {
+            var repository = listing.nested().remove();
+            readAll(List.of(repository), listing);
+            var checkout = listing.checkouts().get(repository);
+            // only a repository with linked worktrees is asked for them: git answers none for some nested layouts
+            if (checkout != null && checkout.linked()) {
+                readAll(checkoutsOf(repository), listing);
             }
         }
         var withheld = new TreeSet<Path>();
-        for (var secret : secrets) {
+        for (var secret : listing.secrets()) {
             if (Files.isSymbolicLink(secret)) {
-                target(secret).filter(target -> untracked(target, checkouts)).ifPresent(withheld::add);
+                target(secret).filter(target -> untracked(target, listing.checkouts())).ifPresent(withheld::add);
             }
             // a link to a directory or to nothing names no file that could be read
             if (Files.isRegularFile(secret)) {
@@ -82,6 +102,31 @@ public final class GitWithheldFiles implements WithheldFilesPort {
             }
         }
         return List.copyOf(withheld);
+    }
+
+    private static void readAll(List<Path> checkouts, Listing listing) throws IOException {
+        for (var checkout : checkouts) {
+            if (!listing.checkouts().containsKey(checkout)) {
+                read(checkout, listing).ifPresent(found -> listing.checkouts().put(checkout, found));
+            }
+        }
+    }
+
+    /** As {@link #checkouts}; none for a root that was deleted while its worktrees were listed. */
+    private List<Path> checkoutsOf(Path root) throws IOException {
+        try {
+            return checkouts(root);
+        } catch (IOException e) {
+            requireGone(root, e);
+            return List.of();
+        }
+    }
+
+    /** Passes the failure on unless the directory it was met in is gone, which holds no file any more. */
+    private static void requireGone(Path directory, IOException failure) throws IOException {
+        if (!Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            throw failure;
+        }
     }
 
     /** The checkout of a root and every linked worktree below it; none for a root that does not exist or has no git. */
@@ -102,13 +147,20 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         checkouts.add(root);
         for (var worktree : Objects.requireNonNull(listed.value())) {
             if (!worktree.prunable() && isPresent(worktree.path(), root)) {
-                var path = worktree.path().toRealPath();
-                if (path.startsWith(root) && !path.equals(root)) {
-                    checkouts.add(path);
-                }
+                realPath(worktree.path()).filter(path -> path.startsWith(root) && !path.equals(root))
+                        .ifPresent(checkouts::add);
             }
         }
         return checkouts;
+    }
+
+    /** The real path of a worktree; empty for one that was removed since it was listed. */
+    private static Optional<Path> realPath(Path worktree) throws IOException {
+        try {
+            return Optional.of(worktree.toRealPath());
+        } catch (NoSuchFileException _) {
+            return Optional.empty();
+        }
     }
 
     /** Whether a linked worktree is there; one below the root that cannot be reached is a failure. */
@@ -136,22 +188,32 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         return false;
     }
 
-    /** Adds the ignored entries of a checkout whose name is a secret's, and answers how to tell a tracked file. */
-    private static Checkout read(Path checkout, TreeSet<Path> secrets) throws IOException {
+    /**
+     * Adds the ignored entries of a checkout whose name is a secret's and the repositories found within it, and answers
+     * how to tell a tracked file; empty for a checkout that was deleted meanwhile.
+     */
+    private static Optional<Checkout> read(Path checkout, Listing listing) throws IOException {
         try (Repository repository = CommitPathRefusals.open(checkout)) {
             var workTree = repository.getWorkTree().toPath().toRealPath();
             var index = repository.readDirCache();
-            for (var entry : WorktreeStatusReader.ignoredEntries(repository, index)) {
+            var found = WorktreeStatusReader.ignoredEntries(repository, index);
+            for (var entry : found.entries()) {
                 var path = workTree.resolve(entry);
                 if (!entry.endsWith("/") && path.startsWith(checkout)
                         && WithheldFilesPort.isSecretName(path.getFileName().toString())) {
-                    secrets.add(path);
+                    listing.secrets().add(path);
                 }
             }
-            return new Checkout(workTree, index);
+            found.repositories().stream().map(workTree::resolve).filter(path -> path.startsWith(checkout))
+                    .forEach(listing.nested()::add);
+            var linked = Files.isDirectory(repository.getCommonDirectory().toPath().resolve("worktrees"));
+            return Optional.of(new Checkout(workTree, index, linked));
         } catch (NoWorkTreeException | JGitInternalException | IllegalArgumentException e) {
-            throw new IOException("The ignored files of '%s' cannot be listed".formatted(checkout), e);
+            requireGone(checkout, new IOException("The ignored files of '%s' cannot be listed".formatted(checkout), e));
+        } catch (IOException e) {
+            requireGone(checkout, e);
         }
+        return Optional.empty();
     }
 
     /** The file a symbolic link leads to; empty for one that leads nowhere or to no regular file, never for one denied. */

@@ -327,7 +327,7 @@ class WorkerJobTest {
         runner = runner(port);
         var request = start("ok");
 
-        var failure = assertThrows(UncheckedIOException.class, () -> runner.startWorker(request),
+        var failure = assertThrows(WithheldFilesUnlistedException.class, () -> runner.startWorker(request),
                 "the failed listing fails the start");
 
         var settled = runner.awaitSettled(new JobId(generation), SETTLE_TIMEOUT).orElseThrow();

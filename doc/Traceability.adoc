@@ -6038,6 +6038,7 @@ Implementation (the runtime side of the confinement and the job environment: the
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/WorkerReadSet.java[WorkerReadSet],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/WithheldFilesPort.java[WithheldFilesPort],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitWithheldFiles.java[GitWithheldFiles] (the ignored secret files of a worker, listed and logged; the refusal is `pm-exec`'s),
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/WithheldFilesUnlistedException.java[WithheldFilesUnlistedException] (a listing that failed, counted as a start failure),
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java[JobConfinementComposer],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildDaemonStore.java[BuildDaemonStore],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java[JobEnvironmentComposer],

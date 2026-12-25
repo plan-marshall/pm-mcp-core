@@ -127,6 +127,8 @@ Consumer<ActivityEntry.Egress> egressActivity) {
         /**
          * @param request the composed launch and its budget
          * @return the started job, or the refusal of the runner
+         * @throws de.planmarshall.runtime.job.WithheldFilesUnlistedException if the ignored secret files of the worker's
+         *         projects cannot be listed; no worker runs, and the supervisor counts it as a start failure
          */
         JobRunner.StartResult startWorker(WorkerStart request);
 

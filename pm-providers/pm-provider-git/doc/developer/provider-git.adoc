@@ -241,9 +241,10 @@ commit admits a glob character as a literal name, because JGit stages it literal
 filter must not be a glob.
 
 `GitWithheldFiles` is no operation of the contract but the adapter of `WithheldFilesPort` of `core.spi`: the ignored,
-untracked files named `.env*`, `*.pem` or `*.key` of each project root's checkout and of every linked worktree below it.
+untracked files named `.env*`, `*.pem` or `*.key` of each project root's checkout, of every linked worktree below it, and
+of every repository within them (a submodule, an untracked clone), each by its own ignore rules and index.
 It reads `WorktreeStatusReader.ignoredEntries`, a walk of names that enters no directory ignored as a whole and reads no
-content (link:../adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR 025]).
+content; a directory that is deleted meanwhile holds no file (link:../adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR 025]).
 
 The four operations join the read family of the `git` local operation class; `merge-base` and `blame` are the two names the
 list did not carry (link:{spec}/timeouts/01-job-budgets-and-waits.adoc#git-local-budget[Timeouts & Budgets § `git` local

@@ -39,6 +39,7 @@ import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
+import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.job.WorkerStart;
 import de.planmarshall.runtime.launch.HarnessEnrolment;
@@ -512,14 +513,13 @@ public final class WorkerSupervisor implements GradingWorkers {
                     chatGenerations.add(generationId);
                 }
                 var result = startWorker(role, block, launch, lease, request, proxy);
-                if (result instanceof JobRunner.StartResult.Refused refused) {
+                if (result instanceof Launched.Refused(String detail)) {
                     environment.slots().release(lease);
-                    var report = environment.startGuard().startFailed(role.artifact().name(), harness,
-                            refused.reason());
+                    var report = environment.startGuard().startFailed(role.artifact().name(), harness, detail);
                     return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
                 }
                 spawned = true;
-                var job = ((JobRunner.StartResult.Started) result).jobId();
+                var job = ((Launched.Started) result).jobId();
                 var generation = register(role, request, launch, job, lease);
                 if (proxy != null) {
                     egressProxies.put(generationId, proxy);
@@ -589,12 +589,13 @@ public final class WorkerSupervisor implements GradingWorkers {
      * job, so the slot is released and the failure passes on; a runner that refuses releases nothing here — the caller
      * releases the slot and the spacing turn, because no worker of the start is left. A started worker keeps the slot
      * for the generation. The release runs in a {@code finally} guarded by whether the start returned, so no failure of
-     * the start needs to be caught.
+     * the start needs to be caught, but one: secret files that cannot be listed are a refusal of this start, which the
+     * guard counts with its cause. Passed on, it would leave a role whose listing always fails waiting without an end.
      * <p>
      * The start carries the launch's role class and, for a start in a plan worktree, the launch's working directory as
      * the plan worktree, so the worker's write set follows its role class.
      */
-    private JobRunner.StartResult startWorker(EffectiveRole role, HeadlessBlock block, WorkerLaunch launch,
+    private Launched startWorker(EffectiveRole role, HeadlessBlock block, WorkerLaunch launch,
             ModelSlots.Lease lease, WorkerStartRequest request, @Nullable WorkerEgressProxy egressProxy) {
         var returned = false;
         try {
@@ -614,11 +615,27 @@ public final class WorkerSupervisor implements GradingWorkers {
                             : null)
                     .build());
             returned = true;
-            return result;
+            return switch (result) {
+                case JobRunner.StartResult.Started(JobId jobId) -> new Launched.Started(jobId);
+                case JobRunner.StartResult.Refused(String reason) -> new Launched.Refused(reason);
+            };
+        } catch (WithheldFilesUnlistedException failure) {
+            returned = true;
+            return new Launched.Refused(failure.getMessage());
         } finally {
             if (!returned) {
                 environment.slots().release(lease);
             }
+        }
+    }
+
+    /** What the runner made of a composed launch: its job, or why none runs, as the guard reports it. */
+    private sealed interface Launched {
+
+        record Started(JobId jobId) implements Launched {
+        }
+
+        record Refused(String detail) implements Launched {
         }
     }
 

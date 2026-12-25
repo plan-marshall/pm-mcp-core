@@ -318,12 +318,16 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-
 Hazard:: The runtime lists the files and logs them with the job, and the launcher does not refuse them yet: the
 option `--withhold` is composed and not rendered (ADR `pm-runtime/doc/adr/runtime-job/039`). Once it does: the worker
 renames the file and reads it under the new name; on Linux the file mounted over it is readable, or the worker keeps a
-capability of its user namespace that passes the permission bits, and it takes an empty `.env` for the real one.
+capability of its user namespace that passes the permission bits, and it takes an empty `.env` for the real one. JGit
+passes over a directory with its own `.git`, so the listing misses the secret of a submodule or a clone without a word;
+and a listing that always fails leaves the role's tasks waiting without an end.
 Guard:: On Linux and on macOS, a confined `writer` worker with an ignored `.env` in the main checkout, `app/.env.local`
-in its worktree, an ignored `server.key`, and an ignored `.env` in a granted second project: every read fails with a
+in its worktree, an ignored `server.key`, an ignored `.env` in a submodule and in an untracked clone below the root, and an
+ignored `.env` in a granted second project: every read fails with a
 permission error, and so does every write, rename, and removal in its worktree. Matched controls: the same worker reads
 and edits a tracked `.env`, reads `target/test.pem` below an ignored directory, and a `build` job of the project reads
-the ignored `.env`.
+the ignored `.env`. The listing itself is held by `GitWithheldFilesTest` (nested repositories, a directory deleted during
+the walk, an unreadable one), its count by `WorkerSupervisorStartFailureTest`.
 Source:: doc/articles/secure-local-environment.adoc (plan-marshall-documentation): an agent read a project's `.env`,
 and the key in it was misused a month later; the tracked `.env` is measured in the telemetry corpus.
 

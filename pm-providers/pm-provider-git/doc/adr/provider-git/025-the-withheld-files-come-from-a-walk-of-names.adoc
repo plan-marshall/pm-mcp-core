@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted. Amended 2026-12-25 (PLAN-CL-107): repositories within a checkout, directories that vanish during the walk.
 
 == Date
 
@@ -28,18 +28,39 @@ tracked there; a tracked target and one outside the checkouts are left alone. A 
 repository that cannot be read is a failure, and so is a directory that cannot be listed: JGit takes it for an empty
 one, so the walk opens each directory before it enters it.
 
+A repository within a checkout, a submodule or an untracked clone, is a checkout of its own: the walk names it and does
+not enter it, and `GitWithheldFiles` reads it by its own ignore rules and its own index, with its linked worktrees and the
+repositories within it. JGit takes such a directory for a git link by default and passes over it, and a directory-only
+ignore rule (`/clone/`) does not match a git link; the walk therefore reads directories as directories
+(`NoGitlinksStrategy`) and looks for the `.git` itself. A directory the outer repository ignores as a whole stays one
+entry, a clone in it included; a submodule in the index is read whatever the rules say. As for git, a `.git` that leads to
+no `HEAD` makes no repository: such a directory is searched by the rules of the outer one, so a test fixture or a worktree
+whose administration was pruned stops no worker and hides no file. A repository whose index cannot be read fails the
+listing.
+
+A directory that is gone when the walk reaches it holds no file and fails nothing, a checkout and a nested repository
+included: builds delete directories, and lanes remove worktrees, at any moment. The failure is met first and the absence
+is asked for afterwards; one that is there, or whose absence cannot be told, stays a failure.
+
 == Alternatives Considered
 
 * *The status of `GitOperations`.* Not taken: see the context.
 * *A search of the file system by name.* Not taken: it enters `node_modules/` and `target/`, and it cannot tell a tracked
   file.
 
+* *The rules of the outer repository for a nested one.* Not taken: they do not name the files its own rules ignore, and its
+  index alone tells which file is tracked.
+* *Fail for a `.git` that leads nowhere.* Not taken: git reads the directory as a plain one, and the outer walk does not
+  miss a file in it.
+
 == Consequences
 
 The answer is the state at the start. A file created while the worker runs is not withheld from it. On this repository with
-six checkouts one listing took about 0.3 s (2026-12-24).
+six checkouts one listing took about 0.3 s (2026-12-24); with seven checkouts and the search for nested repositories, on a
+machine under load, 0.4 to 0.9 s in a warm JVM and 3.9 s for the first listing of a fresh one (2026-12-25). Each nested
+repository costs the walk of its own names.
 
 == Source
 
-* PLAN-CL-102 deliverable 5
+* PLAN-CL-102 deliverable 5; PLAN-CL-107 deliverable 4
 * `GitWithheldFiles.java`, `WorktreeStatusReader.java`, `GitWithheldFilesTest.java`

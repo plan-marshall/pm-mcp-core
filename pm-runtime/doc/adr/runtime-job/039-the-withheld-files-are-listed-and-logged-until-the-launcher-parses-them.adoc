@@ -23,7 +23,9 @@ rendering it would end every worker start with the usage exit `64`.
   cost and failures are those of reading changed content (ADR `provider-git/025`).
 * *Listed inside the launch.* `SubprocessJobRunner` asks for the project root and every root granted across projects
   before it composes the confinement. A listing that cannot be read fails the start: nothing is spawned, the job is
-  settled, and the failure reaches the caller.
+  settled, and the failure reaches the caller as `WithheldFilesUnlistedException`. The supervisor declines the start with
+  it and counts it for the start-failure guard with its cause, so a role whose listing always fails is held and its tasks
+  are closed and named (PLAN-CL-107).
 * *Composed and logged, not rendered.* `JobConfinement.withheldPaths` holds the files and `PM_RUNTIME-45` names them with
   the job. `JobConfinement.WITHHOLD` (`--withhold`, one per file) is the name proposed to the launcher;
   `launcherArguments` leaves it out until `Command.parse` of `pm-exec` knows it. The switch is that one method, and
@@ -49,7 +51,7 @@ rendering it would end every worker start with the usage exit `64`.
 
 == Source
 
-* PLAN-CL-102 deliverable 5
+* PLAN-CL-102 deliverable 5; PLAN-CL-107 deliverable 4
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#withheld-secret-files[Job Runtime §
   Worker Read Set]
 * `WithheldFilesPort.java`, `JobConfinement.java`, `JobConfinementComposer.java`, `SubprocessJobRunner.java`

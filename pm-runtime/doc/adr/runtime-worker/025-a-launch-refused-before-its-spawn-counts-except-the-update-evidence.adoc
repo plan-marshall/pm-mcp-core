@@ -38,7 +38,9 @@ counted again.
 Every launch the runtime refuses before its spawn counts one start failure of the role on the harness, with one
 exception: a refusal of `harness_update_unverified` counts nothing. The supervisor's own declines — a held guard, an
 ineligible harness, no model slot — are no launch refusal and count nothing. `WorkerSupervisor.countsAsStartFailure`
-carries the rule.
+carries the rule. Since PLAN-CL-107 a start whose ignored secret files cannot be listed counts as well
+(`WithheldFilesUnlistedException`, ADR `runtime-job/039`): it was passed on before, so a role whose listing always failed
+was never held.
 
 The refusal is recorded through the runner's refused-job path and the model slot is released BEFORE the count runs, so
 a count that throws neither loses the record nor leaks the slot; the count's bounded, redacted `StartFailureReport`

@@ -9,22 +9,34 @@
  */
 package de.planmarshall.provider.git;
 
+import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createStrictMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.dircache.DirCacheEditor;
+import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.lib.FileMode;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.treewalk.WorkingTreeIterator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,14 +44,17 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.spi.WithheldFilesPort;
 
 /**
  * The ignored secret files of a real repository (Job Runtime Specification § Worker Read Set, _Ignored secret files are
  * withheld_): listed in the main checkout, in every linked worktree below it and in every further root; never a tracked
- * file, never the content of a directory ignored as a whole; a link with the untracked file it names; and a listing that
- * cannot be read is a failure, while a root without git has none. The file names are the contract: the compiled list.
+ * file, never the content of a directory ignored as a whole; a link with the untracked file it names; a repository within
+ * a checkout by its own rules; and a listing that cannot be read is a failure, while a root without git and a directory
+ * that is gone have none. The file names are the contract: the compiled list.
  */
 @EnableGeneratorController
 @DisplayName("Withheld files of a git project")
@@ -86,6 +101,187 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                 "each ignored secret file of each checkout is listed");
     }
 
+    private Path nested(String name) throws IOException {
+        var nested = repo.resolve(name);
+        assertTrue(git.init(nested, branch).isOk(), "the nested repository is initialised");
+        Files.writeString(nested.resolve(".gitignore"), ".env\n/own/\n");
+        Files.writeString(nested.resolve("README.md"), text());
+        commitIn(nested, text());
+        Files.writeString(nested.resolve(".env"), text());
+        return nested;
+    }
+
+    @Test
+    @DisplayName("an ignored secret in an untracked clone below the root is listed, by the clone's own rules")
+    void listsAnUntrackedClone() throws Exception {
+        var clone = nested("clone");
+        Files.writeString(clone.resolve("server.pem"), text());
+        Files.createDirectories(clone.resolve("own"));
+        Files.writeString(clone.resolve("own/.env"), text());
+        var inner = nested("clone/deep/inner");
+
+        assertAll(
+                () -> assertEquals(List.of("repo/clone/.env", "repo/clone/deep/inner/.env"), listed(repo),
+                        "a clone and one within it are searched, each by its rules"),
+                () -> assertTrue(Files.exists(inner.resolve(".git")), "the inner clone is a repository"));
+    }
+
+    @Test
+    @DisplayName("an ignored secret in a submodule is listed, also where the outer rules would ignore the submodule")
+    void listsASubmodule() throws Exception {
+        write(".gitignore", ".env*\n/ignored-sub/\n");
+        for (var name : List.of("ignored-sub", "sub")) {
+            var submodule = nested(name);
+            // git keeps the administration of a submodule in the outer repository and leaves a pointer to it
+            var administration = repo.resolve(".git/modules").resolve(name);
+            Files.createDirectories(administration.getParent());
+            Files.move(submodule.resolve(".git"), administration);
+            Files.writeString(submodule.resolve(".git"), "gitdir: ../.git/modules/" + name + "\n");
+        }
+        var commit = commitId();
+        try (var opened = Git.open(repo.toFile())) {
+            var index = opened.getRepository().lockDirCache();
+            var editor = index.editor();
+            for (var name : List.of("ignored-sub", "sub")) {
+                editor.add(new DirCacheEditor.PathEdit(name) {
+
+                    @Override
+                    public void apply(DirCacheEntry entry) {
+                        entry.setFileMode(FileMode.GITLINK);
+                        entry.setObjectId(ObjectId.fromString(commit));
+                    }
+                });
+            }
+            assertTrue(editor.commit(), "the submodules are in the index");
+        }
+
+        assertEquals(List.of("repo/ignored-sub/.env", "repo/sub/.env"), listed(repo),
+                "a tracked submodule is searched whatever the outer rules say");
+    }
+
+    @Test
+    @DisplayName("a clone in a directory the outer repository ignores as a whole is not searched")
+    void leavesAnIgnoredClone() throws Exception {
+        nested("target/clone");
+        write(".gitignore", ".env*\n/target/\n/clone/\n");
+        nested("clone");
+
+        assertEquals(List.of(), listed(repo), "an ignored directory stays one entry");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"gitdir: ../nowhere", "no pointer", "gitdir: \u0000", "directory"})
+    @DisplayName("a directory whose .git is no repository is searched by the outer rules, as git does")
+    void searchesADirectoryWithoutARepository(String content) throws Exception {
+        write("fixture/.env", text());
+        var dotGit = repo.resolve("fixture/.git");
+        if ("directory".equals(content)) {
+            Files.createDirectories(dotGit);
+        } else {
+            Files.writeString(dotGit, content);
+        }
+
+        assertEquals(List.of("repo/fixture/.env"), listed(repo), "the secret beside it is not missed");
+    }
+
+    @Test
+    @DisplayName("a nested repository that cannot be read is a failure and never a shorter listing")
+    void failsOnUnreadableNestedRepository() throws Exception {
+        Files.write(nested("clone").resolve(".git/index"), new byte[]{1, 2, 3});
+
+        assertThrows(IOException.class, () -> listed(repo), "a damaged nested index fails the listing");
+    }
+
+    @ParameterizedTest(name = "the listing of its worktrees answers {0}")
+    @EnumSource(value = GitOutcome.class, names = {"OK", "FAILED"})
+    @DisplayName("a nested repository that is gone when the listing reaches it holds no file and fails nothing")
+    void leavesAVanishedRepository(GitOutcome outcome) throws Exception {
+        write(".env", text());
+        var first = nested("first");
+        var second = nested("second");
+        // a repository with linked worktrees is asked for them, which is when a build deletes both
+        Files.createDirectories(first.resolve(".git/worktrees"));
+        GitOperations vanishing = createMock(GitOperations.class);
+        expect(vanishing.worktreeList(repo)).andReturn(GitResult.ok(List.of()));
+        expect(vanishing.worktreeList(first)).andAnswer(() -> {
+            delete(first);
+            delete(second);
+            return outcome == GitOutcome.OK ? GitResult.ok(List.of()) : GitResult.of(outcome, text());
+        });
+        replay(vanishing);
+
+        var files = new GitWithheldFiles(vanishing).withheldFiles(List.of(repo));
+
+        assertEquals(List.of(repo.resolve(".env")), files, "the files that are there are listed");
+        verify(vanishing);
+    }
+
+    @Test
+    @DisplayName("a linked worktree of a nested repository is listed like one of the root")
+    void listsTheWorktreesOfANestedRepository() throws Exception {
+        var clone = nested("clone");
+        var worktree = clone.resolve("own").resolve(names.next());
+        Files.createDirectories(worktree.getParent());
+        assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(clone).path(worktree)
+                .branch(names.next()).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+        Files.writeString(worktree.resolve(".env"), text());
+
+        assertEquals(List.of("repo/clone/.env", "repo/clone/own/" + worktree.getFileName() + "/.env"), listed(repo),
+                "a worktree below an ignored directory of the clone is listed");
+    }
+
+    private static void delete(Path directory) throws IOException {
+        try (var paths = Files.walk(directory)) {
+            for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(path);
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "a file is in its place: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("a directory that is deleted during the walk holds no file and fails nothing")
+    void leavesAVanishedDirectory(boolean replaced) throws Exception {
+        write("a/.env", text());
+        write("b/.env", text());
+        write("c/.env", text());
+        var gone = repo.resolve("b");
+        try (var repository = CommitPathRefusals.open(repo)) {
+            var entries = WorktreeStatusReader.ignoredEntries(repository, repository.readDirCache(), directory -> {
+                if (directory.equals(gone)) {
+                    delete(gone);
+                    if (replaced) {
+                        Files.writeString(gone, text());
+                    }
+                }
+                Files.newDirectoryStream(directory).close();
+            });
+
+            assertEquals(Set.of("a/.env", "c/.env"), entries.entries(), "the walk goes on behind the gap");
+        }
+    }
+
+    @ParameterizedTest(name = "the directory is gone: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("ignore rules that cannot be read fail the listing unless their directory is gone")
+    void rulesOfAVanishedDirectory(boolean gone) throws Exception {
+        var directory = gone ? repo.resolve("gone") : repo;
+        var failure = new FileNotFoundException(text());
+        WorkingTreeIterator entry = createMock(WorkingTreeIterator.class);
+        expect(entry.isEntryIgnored()).andThrow(failure);
+        replay(entry);
+        var path = directory.resolve(".env");
+
+        if (gone) {
+            assertFalse(WorktreeStatusReader.isIgnored(entry, path), "a file that is gone is not ignored");
+        } else {
+            assertEquals(failure, assertThrows(FileNotFoundException.class,
+                    () -> WorktreeStatusReader.isIgnored(entry, path), "unreadable rules are a failure"),
+                    "the failure is passed on as it is");
+        }
+        verify(entry);
+    }
+
     @Test
     @DisplayName("a tracked file, a file git does not ignore and a file in a wholly ignored directory are not listed")
     void leavesProjectFiles() throws Exception {
@@ -99,13 +295,14 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         assertEquals(List.of(), listed(repo), "the project's own files stay readable");
     }
 
-    @Test
+    @ParameterizedTest(name = "the directory''s mode is {0}")
+    @ValueSource(strings = {"---------", "r--------"})
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a directory that cannot be read is a failure and never a shorter listing")
-    void failsOnUnreadableDirectory() throws Exception {
+    void failsOnUnreadableDirectory(String mode) throws Exception {
         write("app/.env.local", text());
         var app = repo.resolve("app");
-        Files.setPosixFilePermissions(app, PosixFilePermissions.fromString("---------"));
+        Files.setPosixFilePermissions(app, PosixFilePermissions.fromString(mode));
         try {
             assertThrows(IOException.class, () -> listed(repo), "the listing of an unreadable directory fails");
         } finally {

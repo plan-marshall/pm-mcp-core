@@ -379,8 +379,8 @@ so it is never counted; the supervisor consults the guard for a role that has a 
 
 * *Count* — `startFailed(role, harness, logTail)` counts one failure per role and harness. A launch the runtime refuses
   before its spawn counts: the four enrolment-store refusals (`harness_store_unreadable`, `harness_tampered`,
-  `harness_version_unsupported`, `harness_not_enrolled`), a launch the composer cannot compose and a start the runner
-  refuses. A refusal of `harness_update_unverified` counts nothing, and neither does a start the supervisor declines
+  `harness_version_unsupported`, `harness_not_enrolled`), a launch the composer cannot compose, a start the runner
+  refuses, and one whose ignored secret files cannot be listed (`WithheldFilesUnlistedException`, reported with its cause). A refusal of `harness_update_unverified` counts nothing, and neither does a start the supervisor declines
   itself (ADR `runtime-worker/025`). The
   link:{src}/StartFailureReport.java[`StartFailureReport`] bounds the worker's own error text to the job record's
   `MAX_HARNESS_ERROR` tail and redacts a minted job token, a minted worker secret, the user information of a URI and an
