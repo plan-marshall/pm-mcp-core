@@ -54,6 +54,8 @@ public record CorpusViolation(String subject, Rule rule, String detail) {
         RUBRIC_ITEMS("rubric_items"),
         /** A context file an item names does not exist. */
         CONTEXT_FILE("context_file"),
+        /** An item of the topic {@code kit-item} names a role that is no shipped {@code zero_tool} role. */
+        KIT_ITEM_ROLE("kit_item_role"),
         /** The provenance, review, grading or tags of an item name a transient tool, stage or local path. */
         TRANSIENT_NAME("transient_name"),
         /** The manifest of a source is absent or breaks its format. */
