@@ -135,17 +135,16 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
     /**
      * The checkout of a root and every linked worktree of its repository below one of the bounds; none for a root
-     * without git. The repository is asked by the directory that holds its {@code .git}, because the listing searches
-     * no parent directory for it.
+     * without git.
      *
      * @param bounds the real paths of the project roots, which bound the listing for a nested repository too
      */
     private List<Path> checkouts(Path root, List<Path> bounds) throws IOException {
-        var repository = enclosingRepository(root);
-        if (repository.isEmpty()) {
+        var gitRoot = gitRoot(root);
+        if (gitRoot.isEmpty()) {
             return List.of();
         }
-        var listed = git.worktreeList(repository.get());
+        var listed = git.worktreeList(gitRoot.get());
         if (!listed.isOk()) {
             throw new IOException("The worktrees of '%s' cannot be listed: %s (%s)".formatted(root, listed.outcome(),
                     listed.detail()));
@@ -189,8 +188,11 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         }
     }
 
-    /** The directory, the root or one above it, that holds the {@code .git}, readable or not; empty without one. */
-    private static Optional<Path> enclosingRepository(Path root) throws IOException {
+    /**
+     * The directory whose {@code .git} holds the root, readable or not: the root itself or the nearest one above it. The
+     * library searches no parent directory, so a root below a repository's is listed from there.
+     */
+    private static Optional<Path> gitRoot(Path root) throws IOException {
         for (@Nullable Path directory = root; directory != null; directory = directory.getParent()) {
             if (exists(directory.resolve(".git"))) {
                 return Optional.of(directory);
