@@ -318,7 +318,7 @@ is the qualification's answer and not the form of the role's artifact.
   confines no job and the harness takes its `read_only` tool set as advice), which the caller reads from the
   engine's `ChatRouting` and hands in; the binding does not decide it. The generation the chat was served by before
   is ended, unless it still writes the reply of an open turn
-  (link:../adr/runtime-worker/042-a-turn-its-routing-refuses-is-refused-and-primes-nothing.adoc[ADR 042]).
+  (link:../adr/runtime-worker/043-a-turn-its-routing-refuses-is-refused-and-primes-nothing.adoc[ADR 043]).
 
 A declined start (`Serving.Declined`) binds nothing; the caller serves the turn again. Nothing here is wired: the
 assembly constructs the binding, the chat's slots and the port's implementation

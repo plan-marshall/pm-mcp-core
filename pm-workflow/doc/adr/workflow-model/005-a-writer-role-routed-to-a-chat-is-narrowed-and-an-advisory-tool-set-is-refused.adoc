@@ -76,5 +76,5 @@ a chat and that the chat is offered disabled with that reason; it names the rule
   set, a writer role's `Write`, `Edit` and `Bash` therefore do not reach the chat, also where the platform confines
   no job.
 * *A role that moves to a refused harness.* The chat's next turn is refused and nothing is primed for it
-  (link:../../../../pm-runtime/doc/adr/runtime-worker/042-a-turn-its-routing-refuses-is-refused-and-primes-nothing.adoc[ADR
-  runtime-worker/042]).
+  (link:../../../../pm-runtime/doc/adr/runtime-worker/043-a-turn-its-routing-refuses-is-refused-and-primes-nothing.adoc[ADR
+  runtime-worker/043]).
