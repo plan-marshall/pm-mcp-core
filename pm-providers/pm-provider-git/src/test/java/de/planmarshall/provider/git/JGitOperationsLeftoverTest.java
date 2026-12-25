@@ -26,11 +26,13 @@ import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.git.document.core.RepositoryOperations;
 import de.cuioss.git.document.core.worktrees.JGitWorktreeOperations;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.ObjectId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -50,6 +52,9 @@ class JGitOperationsLeftoverTest extends JGitOperationsFixtures {
 
     // git's own layout: the lock file of a linked worktree's administration directory
     private static final String LOCK_FILE = "locked";
+
+    // git's own layout: the lock file of the main worktree's index
+    private static final String INDEX_LOCK = ".git/index.lock";
 
     private Worktree add(String name) {
         // fixture path: the worktree directory of the enrolled project
@@ -223,6 +228,31 @@ class JGitOperationsLeftoverTest extends JGitOperationsFixtures {
         }
     }
 
+    private ObjectId stagedId(String path) throws IOException {
+        try (var jgit = Git.open(repo.toFile())) {
+            return jgit.getRepository().readDirCache().getEntry(path).getObjectId();
+        }
+    }
+
+    @Test
+    @DisplayName("staged content behind an entry marked assume-unchanged is told from the file: the index stays")
+    void unstageReadsTheFileOfAnAssumedEntry() throws Exception {
+        var atHead = Files.readString(repo.resolve("README.md"), StandardCharsets.UTF_8);
+        write("README.md", text());
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.add().addFilepattern("README.md").call();
+            assumeUnchanged(jgit.getRepository(), "README.md");
+        }
+        write("README.md", atHead);
+        var staged = stagedId("README.md");
+
+        var refused = git.unstage(new UnstageInput(repo, List.of("README.md")));
+
+        assertAll("the unstage beside an assumed entry",
+                () -> assertEquals(GitOutcome.WORKTREE_DIRTY, refused.outcome(), "the unstage is refused"),
+                () -> assertEquals(staged, stagedId("README.md"), "the staged content stays"));
+    }
+
     @Test
     @DisplayName("a staged removal of a file the head and the worktree hold is not put back either")
     void unstageKeepsAStagedRemoval() throws Exception {
@@ -237,6 +267,72 @@ class JGitOperationsLeftoverTest extends JGitOperationsFixtures {
             assertAll("the unstage beside a staged removal",
                     () -> assertEquals(GitOutcome.WORKTREE_DIRTY, removal.outcome(), "the unstage is refused"),
                     () -> assertTrue(status.getRemoved().contains("README.md"), "the staged removal stays"));
+        }
+    }
+
+    @Test
+    @DisplayName("the listing tells a locked index of a linked worktree and of the main one")
+    void listsALockedIndex() throws Exception {
+        var lockedName = names.next();
+        var locked = add(lockedName);
+        var free = add(names.next());
+        Files.createFile(repo.resolve(".git/worktrees").resolve(lockedName).resolve("index.lock"));
+        var mainBefore = git.worktreeList(repo).value().getFirst();
+        Files.createFile(repo.resolve(INDEX_LOCK));
+
+        assertAll("the index lock of each worktree",
+                () -> assertTrue(listed(locked).indexLocked(), "the locked index is told"),
+                () -> assertFalse(listed(locked).locked(), "the worktree itself is not locked"),
+                () -> assertFalse(listed(free).indexLocked(), "an index without the file is free"),
+                () -> assertFalse(mainBefore.indexLocked(), "the main index is free before"),
+                () -> assertTrue(git.worktreeList(repo).value().getFirst().indexLocked(),
+                        "the locked index of the main worktree is told"));
+    }
+
+    @Test
+    @DisplayName("a held index lock is answered like any refusal: WORKTREE_LOCKED, the lock and the index stay")
+    void unstageBesideAHeldIndexLock() throws Exception {
+        var added = file();
+        write(added, text());
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.add().addFilepattern(added).call();
+        }
+        var lock = Files.createFile(repo.resolve(INDEX_LOCK));
+
+        var locked = git.unstage(new UnstageInput(repo, List.of(added)));
+
+        try (var jgit = Git.open(repo.toFile())) {
+            var status = jgit.status().call();
+            assertAll("the unstage beside a held lock",
+                    () -> assertEquals(GitOutcome.WORKTREE_LOCKED, locked.outcome(), "the held lock is the answer"),
+                    () -> assertTrue(Files.exists(lock), "the lock file is not deleted"),
+                    () -> assertTrue(status.getAdded().contains(added), "the staged file stays staged"));
+        }
+    }
+
+    @Test
+    @DisplayName("a file whose line endings git converts is the staged content: under text=auto a CRLF file is unstaged")
+    void unstageComparesWhatGitStores() throws Exception {
+        // git's own attribute line: every text file is stored with LF
+        write(".gitattributes", "* text=auto\n");
+        write("README.md", "one\r\ntwo\r\n");
+        commit(text());
+        var added = file();
+        write(added, "three\r\nfour\r\n");
+        write("README.md", "five\r\nsix\r\n");
+        try (var jgit = Git.open(repo.toFile())) {
+            jgit.add().addFilepattern(added).addFilepattern("README.md").call();
+        }
+
+        var unstaged = git.unstage(new UnstageInput(repo, List.of(added, "README.md")));
+
+        try (var jgit = Git.open(repo.toFile())) {
+            var status = jgit.status().call();
+            assertAll("the unstage of converted files",
+                    () -> assertEquals(GitOutcome.OK, unstaged.outcome(), "the unstage answers OK"),
+                    () -> assertTrue(status.getUntracked().contains(added), "the new file is untracked again"),
+                    () -> assertTrue(status.getModified().contains("README.md"), "the change stays in the file"),
+                    () -> assertTrue(status.getChanged().isEmpty(), "no change stays in the index"));
         }
     }
 

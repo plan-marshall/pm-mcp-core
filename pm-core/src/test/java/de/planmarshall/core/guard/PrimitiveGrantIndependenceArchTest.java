@@ -32,6 +32,7 @@ import de.planmarshall.core.spi.Primitive;
 import de.planmarshall.core.store.GrantAct;
 import de.planmarshall.core.store.GrantLog;
 import de.planmarshall.core.store.PendingEntryCreation;
+import de.planmarshall.core.store.ProjectStore;
 
 /**
  * Guards that the access grant is the operator channel's alone (PM-SEC-2, PM-SEC-6; Store Schemas § Access Grant
@@ -92,8 +93,18 @@ class PrimitiveGrantIndependenceArchTest {
                         .anyMatch(dependency -> A_GRANT_WRITER.test(dependency.getTargetClass())))
                 .map(JavaClass::getName).collect(Collectors.toCollection(TreeSet::new));
 
-        assertEquals(Set.of(PendingEntryCreation.class.getName()), dependents,
-                "only the creation's move reaches the grant store");
+        assertEquals(Set.of(PendingEntryCreation.class.getName(), ProjectStore.class.getName()), dependents,
+                "only the move and the enrolment's cut reach the store");
+    }
+
+    @Test
+    @DisplayName("the project store reads the grants for the enrolment's cut and calls no write of theirs")
+    void theProjectStoreOnlyReadsTheGrants() {
+        var called = classes.get(ProjectStore.class).getMethodCallsFromSelf().stream()
+                .filter(call -> A_GRANT_WRITER.test(call.getTargetOwner()))
+                .map(call -> call.getTarget().getName()).collect(Collectors.toCollection(TreeSet::new));
+
+        assertEquals(Set.of("ofWorkspace", "read", "records"), called, "the project store should only read grants");
     }
 
     @Test

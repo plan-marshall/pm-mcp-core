@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
@@ -40,11 +41,14 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -57,8 +61,16 @@ import de.planmarshall.core.service.LiveWork.Item;
 import de.planmarshall.core.service.LiveWork.Kind;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.GrantAct;
+import de.planmarshall.core.store.GrantLog;
+import de.planmarshall.core.store.GrantRecord;
+import de.planmarshall.core.store.GrantRecord.Access;
+import de.planmarshall.core.store.GrantRecord.RepoTarget;
 import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.IdentityGlyph;
+import de.planmarshall.core.store.JournalRecovery;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PairRecovery;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
@@ -71,10 +83,14 @@ import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
 import de.planmarshall.core.store.ProjectMark;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
 import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.store.TransactionJournal;
+import de.planmarshall.core.store.WaiverRecord.Channel;
+import de.planmarshall.core.store.WaiverRecord.Operator;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
@@ -83,6 +99,7 @@ import de.planmarshall.runtime.enrolment.Enrolments.ScopeActiveException;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.workspace.AccessGrantCheck;
 
 /**
  * The operator writes of the enrolment store (PM-EXEC-2, PM-MIG-1, PM-IMPL-7): {@code enrol} writes a file and a
@@ -602,6 +619,10 @@ class EnrolmentsTest {
     @DisplayName("unenrol")
     class Unenrol {
 
+        // the target of the grants, by the grammar of a repository target
+        private static final String REPOSITORY = "acme/sibling";
+        private static final String FORGE = "forge.example";
+
         private ProjectStore createProjectStore() {
             var projectStore = new ProjectStore(base, PROJECT);
             try (var transaction = locks.openTransaction()) {
@@ -719,11 +740,215 @@ class EnrolmentsTest {
         }
 
         @Test
+        @DisplayName("ends the project's grants: after a new enrolment only a grant given under it admits a start")
+        void endsTheProjectsGrants() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            createProjectStore();
+            Files.createDirectories(JournalScope.workspace(base, PROJECT).journalFile().getParent());
+            grantToProject();
+            var underTheFirst = isGranted();
+
+            enrolments.enrol(enrolment(false, null), false);
+            var afterAnotherWrite = isGranted();
+            enrolments.unenrol(PROJECT);
+            var unenrolled = isGranted();
+            enrolments.enrol(enrolment(false, null), false);
+            var underTheSecond = isGranted();
+            grantToProject();
+            var grantedAgain = isGranted();
+
+            assertAll(
+                    () -> assertTrue(underTheFirst, "control: the grant admits a start"),
+                    () -> assertTrue(afterAnotherWrite, "control: an enrolment never ended keeps its grants"),
+                    () -> assertFalse(unenrolled, "an unenrolled project has no grant in force"),
+                    () -> assertFalse(underTheSecond, "the grant of the ended enrolment admits nothing"),
+                    () -> assertTrue(grantedAgain, "the grant under the new enrolment admits a start"));
+        }
+
+        @Test
+        @DisplayName("ends a grant whose write stopped behind its journal, also when the clock is set back afterwards")
+        void endsAGrantThatIsOnlyJournaled() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            createProjectStore();
+            var workspace = JournalScope.workspace(base, PROJECT);
+            var grant = grantStoppedBehindItsJournal(workspace);
+
+            enrolments.unenrol(PROJECT);
+            enrolments.enrol(enrolment(false, null), false);
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                JournalRecovery.recover(transaction, workspace, sink);
+            }
+
+            assertAll("the grant of the ended enrolment",
+                    () -> assertEquals(List.of(grant), GrantLog.ofWorkspace(workspace).read().records(),
+                            "control: the line is in the store"),
+                    () -> assertFalse(isGranted(), "it admits nothing under the new enrolment"));
+        }
+
+        /** A grant for the project, an hour ahead of the clock, whose write stopped before it was applied. */
+        private GrantRecord grantStoppedBehindItsJournal(JournalScope workspace) throws IOException {
+            Files.createDirectories(workspace.journalFile().getParent());
+            var later = Clock.offset(clock, Duration.ofHours(1));
+            var grant = CoreGenerators.grantRecords().next().toBuilder().at(later.instant())
+                    .target(new RepoTarget(REPOSITORY, FORGE)).access(Access.READ).build();
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                var write = ScopeTransaction.open(transaction, workspace, sink, later, (step, _) -> {
+                    if (step == ScopeTransaction.Step.JOURNAL) {
+                        throw new IllegalStateException("the process stops behind the journal");
+                    }
+                });
+                GrantLog.ofWorkspace(workspace).append(write, grant);
+                assertThrows(IllegalStateException.class, write::commit, "the write stops behind its journal");
+            }
+            return grant;
+        }
+
+        @Test
+        @DisplayName("is enrolled again beside a workspace journal that lost its staged file, which is logged")
+        void enrolsBesideAJournalThatCannotBeApplied() throws Exception {
+            var projectStore = createProjectStore();
+            var workspace = JournalScope.workspace(base, PROJECT);
+            grantStoppedBehindItsJournal(workspace);
+            var journal = Files.readAllBytes(workspace.journalFile());
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                for (var target : TransactionJournal.read(workspace.journalFile(), journal).targets()) {
+                    Files.delete(workspace.resolve(target.stagedPath()));
+                }
+            }
+
+            enrolments.enrol(enrolment(false, null), false);
+
+            assertAll("the enrolment beside the journal",
+                    () -> assertEquals(Optional.empty(), projectStore.enrolmentInForce(),
+                            "no instant is recorded, so no grant counts"),
+                    () -> assertArrayEquals(journal, Files.readAllBytes(workspace.journalFile()),
+                            "the journal is left in place"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            WARN.ENROL_JOURNAL_NOT_RECOVERED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("keeps a journaled grant out also when its journal is rolled forward only after the enrolment")
+        void endsAGrantWhoseJournalIsRecoveredLater() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            createProjectStore();
+            var workspace = JournalScope.workspace(base, PROJECT);
+            var grant = grantStoppedBehindItsJournal(workspace);
+            enrolments.unenrol(PROJECT);
+            var journal = Files.readAllBytes(workspace.journalFile());
+            Files.writeString(workspace.journalFile(), "{");
+            enrolments.enrol(enrolment(false, null), false);
+            Files.write(workspace.journalFile(), journal);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                JournalRecovery.recover(transaction, workspace, sink);
+            }
+            var recoveredLater = isGranted();
+            enrolments.enrol(enrolment(false, null), false);
+            var enrolledAgain = isGranted();
+            grantToProject();
+
+            assertAll("the grant of the ended enrolment",
+                    () -> assertEquals(grant, GrantLog.ofWorkspace(workspace).read().records().getFirst(),
+                            "control: the line is in the store"),
+                    () -> assertFalse(recoveredLater, "it admits nothing once its journal is applied"),
+                    () -> assertFalse(enrolledAgain, "it admits nothing after the next enrolment"),
+                    () -> assertTrue(isGranted(), "a grant under the next enrolment admits a start"));
+        }
+
+        @Test
+        @DisplayName("goes on beside a workspace journal that cannot be read: the enrolment and its grants stay in force")
+        void goesOnBesideAnUnreadableJournal() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            var inForce = projectStore.enrolmentInForce();
+            var journal = JournalScope.workspace(base, PROJECT).journalFile();
+            Files.createDirectories(journal.getParent());
+            Files.writeString(journal, "{");
+
+            enrolments.enrol(enrolment(false, null), false);
+
+            assertAll("the enrolment written again",
+                    () -> assertTrue(inForce.isPresent(), "control: an enrolment is in force"),
+                    () -> assertEquals(inForce, projectStore.enrolmentInForce(), "the enrolment goes on"));
+        }
+
+        @Test
+        @DisplayName("is enrolled again beside a workspace journal that cannot be read, which is logged")
+        void enrolsBesideAnUnreadableJournal() throws Exception {
+            var projectStore = createProjectStore();
+            var journal = JournalScope.workspace(base, PROJECT).journalFile();
+            Files.createDirectories(journal.getParent());
+            Files.writeString(journal, "{");
+
+            enrolments.enrol(enrolment(false, null), false);
+
+            assertAll("the enrolment beside the journal",
+                    () -> assertTrue(Files.exists(store.file(PROJECT)), "the project is enrolled"),
+                    () -> assertEquals(Optional.empty(), projectStore.enrolmentInForce(),
+                            "no instant is recorded, so no grant counts"),
+                    () -> assertEquals("{", Files.readString(journal), "the journal is left in place"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            WARN.ENROL_JOURNAL_NOT_RECOVERED.resolveIdentifierString()));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("keeps the enrolment when the store can be read and its unenrolment cannot be recorded")
+        void keepsTheEnrolmentWithoutARecord() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            var writable = Files.getPosixFilePermissions(projectStore.root());
+            Files.setPosixFilePermissions(projectStore.root(), PosixFilePermissions.fromString("r-x------"));
+            try {
+                assumeFalse(Files.isWritable(projectStore.root()), "the user writes into a read-only directory");
+
+                assertThrows(UncheckedIOException.class, () -> enrolments.unenrol(PROJECT),
+                        "the unenrolment reports that it failed");
+            } finally {
+                Files.setPosixFilePermissions(projectStore.root(), writable);
+            }
+
+            assertAll("the project after the failed unenrolment",
+                    () -> assertTrue(Files.exists(store.file(PROJECT)), "the project stays enrolled"),
+                    () -> assertTrue(enrolments.unenrol(PROJECT), "the repeated unenrolment removes it"),
+                    () -> assertEquals(Optional.empty(), projectStore.enrolmentInForce(), "no enrolment is in force"));
+        }
+
+        /** The operator's grant of one repository for the project, the same act every time. */
+        private void grantToProject() {
+            var workspace = JournalScope.workspace(base, PROJECT);
+            var request = GrantAct.Request.builder().target(new RepoTarget(REPOSITORY, FORGE)).access(Access.READ)
+                    .reason("read the issues of the sibling").operator(new Operator(Channel.CLI, null, "dev")).build();
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                assertInstanceOf(GrantAct.Granted.class, new GrantAct(base, PROJECT, store, clock)
+                        .grantToProject(transaction, sink, request), "the operator's grant should be accepted");
+            }
+        }
+
+        private boolean isGranted() {
+            return new AccessGrantCheck(base, PROJECT, FORGE).check(AccessGrantCheck.Question.builder()
+                    .target(new RepoTarget(REPOSITORY, FORGE)).access(Access.READ)
+                    .entryId(new EntryId("ent-0123456789abcdef")).build()) instanceof AccessGrantCheck.Granted;
+        }
+
+        @ParameterizedTest(name = "a directory in the place of the record: {0}")
+        @ValueSource(booleans = {false, true})
         @DisplayName("removes the enrolment and warns when the store's identity is unreadable")
-        void removesDespiteAnUnreadableStoreIdentity() throws Exception {
+        void removesDespiteAnUnreadableStoreIdentity(boolean directory) throws Exception {
             enrolments.enrol(enrolment(false, null), false);
             var root = Files.createDirectories(base.resolve("projects").resolve(PROJECT));
-            Files.writeString(root.resolve(ProjectStore.IDENTITY_FILE), "{\"project_root\":\"/r\"}");
+            var identity = root.resolve(ProjectStore.IDENTITY_FILE);
+            if (directory) {
+                Files.createDirectory(identity);
+            } else {
+                Files.writeString(identity, "{\"project_root\":\"/r\"}");
+            }
 
             var removed = enrolments.unenrol(PROJECT);
 

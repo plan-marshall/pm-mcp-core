@@ -30,6 +30,9 @@ Standing rule R22 point 7: every minor without a carrier is dispositioned here b
   - The rows of one epic change are written one by one, so a failure in the middle leaves a part of it. The ledger has no journal by ADR `core-store/095`, its history is git, and a repeated apply converges.
   - The lock map of `ChatRecordStore` is never emptied: one lock per record path, no functional effect, as in `ChatTranscriptStore`.
 
+- **Rests of PLAN-CL-88** (orchestrator, 2026-12-25; `landings/PLAN-CL-88.md`, minors 2, 4 to 7 and 10): the log line before the commit, the uncommitted fixes beside an infeasible last one (as for an ordinary chain), the two review kinds told apart by their text, the long task title, one assertion message, and the missing test of a linked worktree below a further root.
+- **A root inside a directory an outer repository ignores as a whole lists no secret file** (message `pm-mcp-core-kit-001`; orchestrator, 2026-12-25): a project's root is a git toplevel, and a secret in a wholly ignored directory is an accepted residual risk of Job Runtime 02 § Worker Read Set (`PM-SEC-5`).
+
 ## Folded into a staged plan
 
 - **The fix balance (`net_worse`) of the completion report** (operator, 2026-12-11, grilling G2): built by PLAN-CL-85, which waits on the diff-hunk read of PLAN-PV-09 and the round records of PLAN-CL-41.

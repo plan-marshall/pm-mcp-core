@@ -66,6 +66,13 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
   (`WORKTREE_DIRTY`). A person's staged edit whose file is back at the head is so not lost: the check of the files
   alone did not see it, and the reset of the index would have dropped it. The release of the addition's lock reads
   the lock again right before it deletes it.
+* Amended 2026-12-25 (`PLAN-CL-106`): a leftover whose index is locked (`index.lock`, as a stop while git writes the
+  index leaves it) is walked around and named `leftover_index_locked`, and neither the lock file nor the worktree is
+  removed; once the lock is gone the leftover is cleared like any other. `GitOperations.unstage` takes the lock of
+  the index itself and answers a held one with `WORKTREE_LOCKED`, because JGit's `ResetCommand` wraps the refused lock
+  in a plain `RuntimeException`. It compares the staged content with what git would store for the file, so a file
+  whose line ends the attributes convert is the landing's own, and the reset leaves a file git calls unchanged as it
+  was checked out.
 
 == Alternatives Considered
 
@@ -78,6 +85,8 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
 * *Removing a leftover locked `initializing` whenever its files equal the base, a half-written checkout included.*
   Rejected: the lock names no owner, so an addition that runs now looks the same, and a comparison of our own would
   replace the library's judgement of what a clean worktree is. The status the library's removal asks is the one test.
+* *Deleting an `index.lock` that is old enough.* Rejected: its age does not say that nobody holds it, and a deleted
+  lock under a running git process loses the index that process writes.
 * *Refusing the prepare until a person removes the locked leftover.* Rejected: a landing must not wait for a person
   where nothing of anybody's is at stake; the directory is named so that the person can remove it later.
 * *Changing the library to release its lock after a stop.* Not needed: the reason of the lock is readable in git's own
@@ -93,7 +102,8 @@ tests failed at `f8fabe0de` for seven of the nine behaviours and held for two (a
 removal landed under `landing.main`). The tests of the two amendments failed at the merge base `49148e3ec` for the
 landing stopped while its worktree is added, before it is registered, with a kept lock, after its staging and by a
 commit that fails after it; the leftover with a person's staged edit and the one somebody locked were refused before
-and after. A directory that stays locked with a half-written checkout is removed by a person; each prepare names it.
+and after. The tests of the amendment of `PLAN-CL-106` failed at the merge base `29b11ae78`, the ones of the locked
+index with JGit's `RuntimeException`. A directory that stays locked with a half-written checkout is removed by a person; each prepare names it.
 The push and the fetch run without a credential of the primitive's own; binding
 the project's credential is owed to the assembly (`doc/plans/owed-outside.adoc`).
 
@@ -103,4 +113,5 @@ the project's credential is owed to the assembly (`doc/plans/owed-outside.adoc`)
 * landing `PLAN-CL-82`, findings S1 to S4
 * plan `PLAN-CL-105-landing-answer-and-grant-leftovers` (pm-mcp-core-closure), deliverable 1; landing `PLAN-CL-66`,
   finding M1
+* plan `PLAN-CL-106-leftovers-of-five-landings` (pm-mcp-core-closure), deliverable 2
 * State Catalogue § Short Landings; requirement PM-WF-16

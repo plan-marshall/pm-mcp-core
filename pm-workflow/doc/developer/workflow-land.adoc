@@ -41,9 +41,9 @@ request whose every document was kept is `nothing_to_land`. Under `landing.main`
 document the base branch does not have is left out of the commit and is named in `kept` too while the primary
 checkout still holds it, and a removal with no document on the base is `nothing_to_land`; `landing.files` reads no
 base branch and removes the document from the primary checkout. `Landed` and `PullRequestOpened` also carry `leftover`:
-why the short-lived worktree is still there after the push, when it could not be removed, and which directory an
-addition that stopped left behind and the prepare walked around (`leftover_initializing`); the landing stays a
-success. A `Refused` that comes after the push, `pull_request_head_mismatch`, carries `leftover` as well and `pushed`,
+why the short-lived worktree is still there after the push, when it could not be removed, and which directory of
+an earlier run the prepare walked around, one an addition that stopped left behind (`leftover_initializing`) or one
+whose index is locked (`leftover_index_locked`); the landing stays a success. A `Refused` that comes after the push, `pull_request_head_mismatch`, carries `leftover` as well and `pushed`,
 the commit this landing pushed to its branch, beside `head`, the other head the pull request reports; where the
 remote branch is now is the caller's to read.
 
