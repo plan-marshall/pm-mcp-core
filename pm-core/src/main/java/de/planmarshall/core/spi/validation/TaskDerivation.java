@@ -13,12 +13,16 @@ import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -27,6 +31,7 @@ import de.planmarshall.core.domain.SkillLoadingAxis;
 import de.planmarshall.core.spi.VerificationDerivation;
 import de.planmarshall.core.spi.VerificationDerivation.Derived;
 import de.planmarshall.core.spi.VerificationDerivation.Refused;
+import de.planmarshall.core.store.InfeasibleAnswers;
 import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.OutlineRecord.Deliverable;
 import de.planmarshall.core.store.PlanTaskCodec;
@@ -56,14 +61,15 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * paths derives a command fails with {@value #VERIFICATION_PATHS_UNVERIFIED}, naming the paths, instead of deriving an
  * empty command list; a deliverable verified in part derives its tasks and is flagged in
  * {@link Applied#unverified()} with the paths the port returned unverified; an implementing or testing task whose
- * deliverable declares no criterion fails with {@value #VERIFICATION_CRITERION_MISSING}.
+ * deliverable declares no criterion fails with {@value #VERIFICATION_CRITERION_MISSING}, unless it is the successor of
+ * a task that has one, which it carries.
  * <p>
  * {@link OutlineValidator} runs {@link #derive} as its derivation dry-run, writing nothing. At {@code plan.derive-tasks}
  * {@link #deriveAtEntry} writes all tasks in one atomic batch through {@link PlanTaskWriter} and writes nothing when task
  * files exist; {@link #deriveAfterLoopBack} adds only the new tasks to a revised outline, keeps the completed and
- * infeasible tasks, and sets the non-completed tasks of a deliverable the outline dropped to {@code removed} with
- * {@code disposition.by: outline_gate}. The filing of a derivation failure as a blocking finding and the gate's
- * evaluation of the dry-run are not built here.
+ * infeasible tasks, writes each infeasible task the re-entry answers a successor of its own, and sets the non-completed
+ * tasks of a deliverable the outline dropped to {@code removed} with {@code disposition.by: outline_gate}. The filing
+ * of a derivation failure as a blocking finding and the gate's evaluation of the dry-run are not built here.
  *
  * @since 0.1
  */
@@ -261,13 +267,23 @@ public class TaskDerivation {
         return linkAndValidate(planning);
     }
 
+    private static PlanTaskRecord.Profile taskProfile(OutlineRecord.Profile profile) {
+        return switch (profile) {
+            case IMPLEMENTATION -> PlanTaskRecord.Profile.IMPLEMENTATION;
+            case MODULE_TESTING -> PlanTaskRecord.Profile.MODULE_TESTING;
+            case INTEGRATION_TESTING -> PlanTaskRecord.Profile.INTEGRATION_TESTING;
+            case VERIFICATION -> PlanTaskRecord.Profile.VERIFICATION;
+        };
+    }
+
     private static Optional<Result> planDeliverable(Deliverable deliverable, DerivationContext context,
             Planning planning) {
         var profiles = orderedProfiles(deliverable.profiles(), context.variant());
         var paths = declaredPaths(deliverable);
         var deliverablePlanned = new ArrayList<Planned>();
         for (var profile : profiles) {
-            var plan = planTask(deliverable, profile, paths, context, planning.nextId());
+            var plan = planTask(deliverable, new Wanted(taskProfile(profile), null), paths, context,
+                    planning.nextId());
             if (plan instanceof TaskFailed(var result)) {
                 return Optional.of(result);
             }
@@ -280,39 +296,69 @@ public class TaskDerivation {
         return Optional.empty();
     }
 
-    private static TaskPlan planTask(Deliverable deliverable, OutlineRecord.Profile profile, List<String> paths,
+    /**
+     * Plans one task. A documentation task, which only the successor of an infeasible one is, needs neither a
+     * verification command nor a criterion.
+     */
+    private static TaskPlan planTask(Deliverable deliverable, Wanted wanted, List<String> paths,
             DerivationContext context, String taskId) {
+        var profile = wanted.profile();
+        var documentation = profile == PlanTaskRecord.Profile.DOCUMENTATION;
         var derived = context.verification().derive(paths);
         if (derived instanceof Refused(String refusalReason)) {
             return new TaskFailed(new PreconditionUnmet(PreconditionUnmet.BUILD_MAP_ASPECT, refusalReason));
         }
         var commands = ((Derived) derived).commands();
         var unverified = ((Derived) derived).unverified();
-        if (commands.isEmpty() && !unverified.isEmpty()) {
+        if (!documentation && commands.isEmpty() && !unverified.isEmpty()) {
             return new TaskFailed(new Failed(
                     "%s: no declared path of deliverable %d derives a verification command, unverified %s"
                             .formatted(VERIFICATION_PATHS_UNVERIFIED, deliverable.number(), unverified)));
         }
-        if (commands.isEmpty() && !deliverable.verification().isEmpty()) {
+        if (!documentation && commands.isEmpty() && !deliverable.verification().isEmpty()) {
             return new TaskFailed(new Failed(
                     "%s: %s declares a verification command but derive-verification returned none"
                             .formatted("verification_commands_missing", deliverable.number())));
         }
         var allCommands = new ArrayList<>(commands);
         deliverable.verification().forEach(command -> allCommands.add(command.command()));
-        var criteria = deliverable.verification().stream()
-                .map(OutlineRecord.Verification::criterion).toList();
-        if (criteria.stream().allMatch(String::isBlank) && profile != OutlineRecord.Profile.VERIFICATION) {
+        var criteria = criteria(deliverable, wanted);
+        if (!documentation && criteria.stream().allMatch(String::isBlank)
+                && profile != PlanTaskRecord.Profile.VERIFICATION) {
             return new TaskFailed(new Failed(
                     "%s: deliverable %d declares no criterion for its %s task"
                             .formatted(VERIFICATION_CRITERION_MISSING, deliverable.number(), profile.wireName())));
         }
-        var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
-                ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
-                : distinct(Objects.requireNonNull(context.skills().resolve(deliverable.domain(), profile),
-                "resolved skills"));
-        return new TaskPlanned(new Planned(taskId, deliverable, profile, List.copyOf(allCommands), criteria,
-                skillsForTask, paths), unverified);
+        return new TaskPlanned(new Planned(taskId, deliverable, wanted, List.copyOf(allCommands), criteria,
+                skills(deliverable, wanted, context), paths), unverified);
+    }
+
+    /**
+     * The criteria of a planned task: the deliverable's own. A successor whose revised deliverable declares none
+     * carries the criteria of the task it replaces, because the loop-back that names that task owes it a successor.
+     */
+    private static List<String> criteria(Deliverable deliverable, Wanted wanted) {
+        var declared = deliverable.verification().stream().map(OutlineRecord.Verification::criterion).toList();
+        var replaced = wanted.replaced();
+        var replacedVerification = replaced == null ? null : replaced.verification();
+        return replacedVerification != null && declared.stream().allMatch(String::isBlank)
+                ? replacedVerification.criteria()
+                : declared;
+    }
+
+    /**
+     * The skills of a planned task. No outline profile names a documentation task, so the resolution cannot be asked
+     * for one: the successor carries the skills of the task it replaces.
+     */
+    private static List<String> skills(Deliverable deliverable, Wanted wanted, DerivationContext context) {
+        if (wanted.profile() == PlanTaskRecord.Profile.VERIFICATION) {
+            return List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI);
+        }
+        var replaced = wanted.replaced();
+        return profileOf(wanted.profile())
+                .map(profile -> distinct(Objects.requireNonNull(
+                        context.skills().resolve(deliverable.domain(), profile), "resolved skills")))
+                .orElseGet(() -> replaced == null ? List.of() : replaced.skills());
     }
 
     private static Result linkAndValidate(Planning planning) {
@@ -398,48 +444,60 @@ public class TaskDerivation {
      * nonterminal task (including a new task after completed history), retires only superseded derivation-owned edges
      * recorded in {@code derivationDependsOn} while preserving task-owned dependencies, and sets the non-completed tasks
      * of a deliverable the outline dropped to {@code removed} with {@code disposition.by: outline_gate}; a completed or
-     * infeasible task keeps its status and evidence. An infeasible task of a retained deliverable is history like a
-     * removed one: it is no member of the deliverable's chain, so the profile it held is derived anew as its successor
-     * and the nonterminal tasks that waited for it through a derivation-owned edge wait for the successor instead
-     * (PM-WF-17: the re-authored tasks settle the infeasible one). Everything is staged in the caller's transaction; a
-     * refused graph stages nothing.
+     * infeasible task keeps its status and evidence.
+     * <p>
+     * What becomes of an infeasible task of a retained deliverable depends on what the re-plannings did about it
+     * ({@link LoopBack#answers()}, PM-WF-17):
+     * <ul>
+     * <li>A task the re-entry at the outline named gets a successor of its own, which names it in
+     * {@code replaces}: of the same profile, also where another task of the deliverable holds that profile or the
+     * revised deliverable no longer declares it, and for a {@code documentation} task as well. It is no member of the
+     * deliverable's chain any more, so the nonterminal tasks that waited for it through a derivation-owned edge wait
+     * for the successor instead.</li>
+     * <li>A task a re-planning has answered already is history like a removed one: out of the chain, without another
+     * successor.</li>
+     * <li>A task no re-planning has answered is judged by the re-planning of its own trigger, so this loop-back does
+     * not hide it: its profile counts as present and no task is derived for it. It is no member of the chain, so no
+     * task is newly linked to it, but a nonterminal task that waits for it already keeps waiting and makes the graph
+     * refused.</li>
+     * </ul>
+     * Everything is staged in the caller's transaction; a refused graph stages nothing.
      *
      * @param transaction  the open transaction of the plan scope
      * @param existing     the plan's existing tasks
-     * @param revised      the revised outline record
+     * @param loopBack     the revised outline with what the re-plannings answered
      * @param variant      the plan's bound method variant
      * @param skills       the skill resolution
      * @param verification the verification-command derivation port
-     * @param now          the instant the removal disposition is recorded at
      * @return the resulting tasks or the refusal
      */
     public static Result deriveAfterLoopBack(ScopeTransaction transaction, List<PlanTaskRecord> existing,
-            OutlineRecord revised, MethodVariant variant, SkillResolution skills,
-            VerificationDerivation verification, Instant now) {
+            LoopBack loopBack, MethodVariant variant, SkillResolution skills,
+            VerificationDerivation verification) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(existing, "existing");
-        Objects.requireNonNull(revised, "revised");
+        Objects.requireNonNull(loopBack, "loopBack");
         Objects.requireNonNull(verification, "verification");
-        Objects.requireNonNull(now, "now");
+        var revised = loopBack.revised();
         if (existing.isEmpty()) {
             return deriveAtEntry(transaction, existing, revised, variant, skills, verification);
         }
         var context = new DerivationContext(variant, skills, verification);
         var planning = new Planning(PlanTaskRecord.highestTaskNumber(existing));
-        var state = classifyExisting(existing, revised, now);
+        var state = classifyExisting(existing, loopBack);
         var createdByDeliverable = new LinkedHashMap<Integer, List<Planned>>();
         for (var deliverable : revised.deliverables()) {
-            var failure = planMissingProfiles(deliverable, context, state.byDeliverable(),
+            var failure = planMissingProfiles(deliverable, context, state,
                     createdByDeliverable, planning);
             if (failure.isPresent()) {
                 return failure.get();
             }
         }
-        var loop = new LoopContext();
+        var loop = new LoopContext(state.unanswered());
         var sequences = new LinkedHashMap<Integer, List<ChainItem>>();
         for (var deliverable : revised.deliverables()) {
             var sequence = revisedSequence(deliverable,
-                    state.byDeliverable().getOrDefault("D" + deliverable.number(), List.of()),
+                    chainMembers(state, deliverable),
                     createdByDeliverable.getOrDefault(deliverable.number(), List.of()), variant);
             sequences.put(deliverable.number(), sequence);
             if (!sequence.isEmpty()) {
@@ -469,9 +527,33 @@ public class TaskDerivation {
         return new Applied(finalTasks, planning.flags());
     }
 
-    private static ExistingState classifyExisting(List<PlanTaskRecord> existing, OutlineRecord revised, Instant now) {
+    /**
+     * What a loop-back to the outline hands the derivation.
+     *
+     * @param revised the revised outline record
+     * @param answers what the re-plannings of the plan did about its infeasible tasks
+     *                ({@link de.planmarshall.core.store.WorkflowStatus#infeasibleAnswers()})
+     * @param now     the instant the removal disposition is recorded at
+     * @since 0.1
+     */
+    public record LoopBack(OutlineRecord revised, InfeasibleAnswers answers, Instant now) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public LoopBack {
+            Objects.requireNonNull(revised, "revised");
+            Objects.requireNonNull(answers, "answers");
+            Objects.requireNonNull(now, "now");
+        }
+    }
+
+    private static ExistingState classifyExisting(List<PlanTaskRecord> existing, LoopBack loopBack) {
+        var answered = loopBack.answers().answered(existing);
+        var owedIds = loopBack.answers().owedSuccessor(existing);
+        var owed = new LinkedHashMap<String, List<PlanTaskRecord>>();
         var outlineNumbers = new LinkedHashSet<Integer>();
-        for (var deliverable : revised.deliverables()) {
+        for (var deliverable : loopBack.revised().deliverables()) {
             outlineNumbers.add(deliverable.number());
         }
         var kept = new ArrayList<PlanTaskRecord>();
@@ -480,15 +562,24 @@ public class TaskDerivation {
         for (var task : existing) {
             if (outlineNumbers.contains(parseDeliverable(task.deliverableId()))) {
                 kept.add(task);
-                if (task.status() != PlanTaskRecord.Status.REMOVED
-                        && task.status() != PlanTaskRecord.Status.INFEASIBLE) {
+                var infeasible = task.status() == PlanTaskRecord.Status.INFEASIBLE;
+                if (infeasible && owedIds.contains(task.taskId())) {
+                    owed.computeIfAbsent(task.deliverableId(), _ -> new ArrayList<>()).add(task);
+                } else if (task.status() != PlanTaskRecord.Status.REMOVED
+                        && !(infeasible && answered.contains(task.taskId()))) {
                     byDeliverable.computeIfAbsent(task.deliverableId(), _ -> new ArrayList<>()).add(task);
                 }
             } else {
-                keepDroppedTask(task, now, kept, removed);
+                keepDroppedTask(task, loopBack.now(), kept, removed);
             }
         }
-        return new ExistingState(kept, removed, byDeliverable);
+        return ExistingState.builder().kept(kept).removedTasks(removed).byDeliverable(byDeliverable).owed(owed).build();
+    }
+
+    /** The existing tasks of the deliverable's chain: every one but an infeasible task no re-planning has answered. */
+    private static List<PlanTaskRecord> chainMembers(ExistingState state, Deliverable deliverable) {
+        return state.byDeliverable().getOrDefault("D" + deliverable.number(), List.of()).stream()
+                .filter(task -> task.status() != PlanTaskRecord.Status.INFEASIBLE).toList();
     }
 
     private static void keepDroppedTask(PlanTaskRecord task, Instant now, List<PlanTaskRecord> kept,
@@ -503,16 +594,16 @@ public class TaskDerivation {
     }
 
     private static Optional<Result> planMissingProfiles(Deliverable deliverable, DerivationContext context,
-            Map<String, List<PlanTaskRecord>> existingByDeliverable,
+            ExistingState state,
             Map<Integer, List<Planned>> createdByDeliverable, Planning planning) {
-        var present = presentProfiles(
-                existingByDeliverable.getOrDefault("D" + deliverable.number(), List.of()));
-        var missing = orderedProfiles(deliverable.profiles(), context.variant()).stream()
-                .filter(profile -> !present.contains(profile)).toList();
+        var deliverableId = "D" + deliverable.number();
+        var wantedTasks = wanted(deliverable, context.variant(),
+                presentProfiles(state.byDeliverable().getOrDefault(deliverableId, List.of())),
+                state.owed().getOrDefault(deliverableId, List.of()));
         var paths = declaredPaths(deliverable);
         var deliverablePlanned = new ArrayList<Planned>();
-        for (var profile : missing) {
-            var plan = planTask(deliverable, profile, paths, context, planning.nextId());
+        for (var wanted : wantedTasks) {
+            var plan = planTask(deliverable, wanted, paths, context, planning.nextId());
             if (plan instanceof TaskFailed(var result)) {
                 return Optional.of(result);
             }
@@ -527,6 +618,41 @@ public class TaskDerivation {
         return Optional.empty();
     }
 
+    /**
+     * The tasks the deliverable still needs, in the order of its chain: one successor per infeasible task it owes one,
+     * and one task per declared profile that neither a task of the chain nor a successor holds.
+     */
+    private static List<Wanted> wanted(Deliverable deliverable, MethodVariant variant,
+            Set<OutlineRecord.Profile> present, List<PlanTaskRecord> owed) {
+        var profiles = new ArrayList<>(deliverable.profiles());
+        presentProfiles(owed).stream().filter(profile -> !profiles.contains(profile)).forEach(profiles::add);
+        var wanted = new ArrayList<Wanted>();
+        for (var profile : chainOrder(profiles, variant)) {
+            var successors = owed.stream().filter(task -> task.profile() == profile)
+                    .map(task -> new Wanted(profile, task)).toList();
+            wanted.addAll(successors);
+            var missing = profileOf(profile)
+                    .filter(outlined -> deliverable.profiles().contains(outlined) && !present.contains(outlined));
+            if (successors.isEmpty() && missing.isPresent()) {
+                wanted.add(new Wanted(profile, null));
+            }
+        }
+        return wanted;
+    }
+
+    /**
+     * The profiles of a deliverable's chain in their order. A documentation task has no outline profile; its place is
+     * after the working tasks and before the verification.
+     */
+    private static List<PlanTaskRecord.Profile> chainOrder(List<OutlineRecord.Profile> profiles,
+            MethodVariant variant) {
+        var order = new ArrayList<>(orderedProfiles(profiles, variant).stream().map(TaskDerivation::taskProfile)
+                .toList());
+        var verification = order.indexOf(PlanTaskRecord.Profile.VERIFICATION);
+        order.add(verification < 0 ? order.size() : verification, PlanTaskRecord.Profile.DOCUMENTATION);
+        return order;
+    }
+
     private static LinkedHashSet<OutlineRecord.Profile> presentProfiles(List<PlanTaskRecord> tasks) {
         var present = new LinkedHashSet<OutlineRecord.Profile>();
         for (var task : tasks) {
@@ -537,72 +663,62 @@ public class TaskDerivation {
 
     private static List<ChainItem> revisedSequence(Deliverable deliverable, List<PlanTaskRecord> existingTasks,
             List<Planned> plannedTasks, MethodVariant variant) {
-        var profiles = mergedProfiles(deliverable, existingTasks);
+        var profiles = mergedProfiles(deliverable, existingTasks, plannedTasks);
         var existingByProfile = existingByProfile(existingTasks);
-        var plannedByProfile = plannedByProfile(plannedTasks);
         var sequence = new ArrayList<ChainItem>();
         var included = new LinkedHashSet<String>();
-        for (var profile : orderedProfiles(profiles, variant)) {
-            addProfileItem(sequence, included, profile, existingByProfile, plannedByProfile);
+        for (var profile : chainOrder(profiles, variant)) {
+            addProfileItems(sequence, included, existingByProfile.get(profile),
+                    plannedTasks.stream().filter(planned -> planned.wanted().profile() == profile).toList());
         }
-        appendRemaining(sequence, included, existingTasks, plannedTasks);
+        appendRemaining(sequence, included, existingTasks);
         return sequence;
     }
 
     private static List<OutlineRecord.Profile> mergedProfiles(Deliverable deliverable,
-            List<PlanTaskRecord> existingTasks) {
+            List<PlanTaskRecord> existingTasks, List<Planned> plannedTasks) {
         var profiles = new ArrayList<>(deliverable.profiles());
-        for (var task : existingTasks) {
-            var profile = profileOf(task.profile());
-            if (profile.isPresent() && !profiles.contains(profile.get())) {
-                profiles.add(profile.get());
-            }
-        }
+        Stream.concat(existingTasks.stream().map(PlanTaskRecord::profile),
+                plannedTasks.stream().map(planned -> planned.wanted().profile()))
+                .flatMap(profile -> profileOf(profile).stream()).distinct()
+                .filter(profile -> !profiles.contains(profile)).forEach(profiles::add);
         return profiles;
     }
 
-    private static Map<OutlineRecord.Profile, PlanTaskRecord> existingByProfile(List<PlanTaskRecord> existingTasks) {
-        var existingByProfile = new LinkedHashMap<OutlineRecord.Profile, PlanTaskRecord>();
+    /** The first existing task of each outline profile; every other existing task follows the chain's profiles. */
+    private static Map<PlanTaskRecord.Profile, PlanTaskRecord> existingByProfile(List<PlanTaskRecord> existingTasks) {
+        var existingByProfile = new EnumMap<PlanTaskRecord.Profile, PlanTaskRecord>(PlanTaskRecord.Profile.class);
         for (var task : existingTasks) {
-            profileOf(task.profile()).ifPresent(profile -> existingByProfile.putIfAbsent(profile, task));
+            if (profileOf(task.profile()).isPresent()) {
+                existingByProfile.putIfAbsent(task.profile(), task);
+            }
         }
         return existingByProfile;
     }
 
-    private static Map<OutlineRecord.Profile, Planned> plannedByProfile(List<Planned> plannedTasks) {
-        var plannedByProfile = new LinkedHashMap<OutlineRecord.Profile, Planned>();
-        for (var planned : plannedTasks) {
-            plannedByProfile.put(planned.profile(), planned);
-        }
-        return plannedByProfile;
-    }
-
-    private static void addProfileItem(List<ChainItem> sequence, LinkedHashSet<String> included,
-            OutlineRecord.Profile profile, Map<OutlineRecord.Profile, PlanTaskRecord> existingByProfile,
-            Map<OutlineRecord.Profile, Planned> plannedByProfile) {
-        var existing = existingByProfile.get(profile);
-        if (existing != null) {
+    /**
+     * Adds the tasks of one profile to the chain. A successor stands where the task it replaces stood: behind a task
+     * that has ended, and ahead of one that is still to run and may have waited for the replaced task.
+     */
+    private static void addProfileItems(List<ChainItem> sequence, LinkedHashSet<String> included,
+            @Nullable PlanTaskRecord existing, List<Planned> planned) {
+        if (existing != null && existing.status().terminal()) {
             sequence.add(new ExistingItem(existing));
-            included.add(existing.taskId());
-            return;
         }
-        var planned = plannedByProfile.get(profile);
-        if (planned != null) {
-            sequence.add(new PlannedItem(planned));
-            included.add(planned.id());
+        planned.forEach(task -> sequence.add(new PlannedItem(task)));
+        if (existing != null) {
+            if (!existing.status().terminal()) {
+                sequence.add(new ExistingItem(existing));
+            }
+            included.add(existing.taskId());
         }
     }
 
     private static void appendRemaining(List<ChainItem> sequence, LinkedHashSet<String> included,
-            List<PlanTaskRecord> existingTasks, List<Planned> plannedTasks) {
+            List<PlanTaskRecord> existingTasks) {
         for (var task : existingTasks) {
             if (included.add(task.taskId())) {
                 sequence.add(new ExistingItem(task));
-            }
-        }
-        for (var planned : plannedTasks) {
-            if (included.add(planned.id())) {
-                sequence.add(new PlannedItem(planned));
             }
         }
     }
@@ -637,8 +753,19 @@ public class TaskDerivation {
         return Optional.empty();
     }
 
+    @Builder
     private record ExistingState(List<PlanTaskRecord> kept, List<PlanTaskRecord> removedTasks,
-    Map<String, List<PlanTaskRecord>> byDeliverable) {
+    Map<String, List<PlanTaskRecord>> byDeliverable, Map<String, List<PlanTaskRecord>> owed) {
+
+        /** The infeasible tasks no re-planning has answered; the answered and the owed ones are in no deliverable. */
+        private List<PlanTaskRecord> unanswered() {
+            return byDeliverable.values().stream().flatMap(List::stream)
+                    .filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE).toList();
+        }
+    }
+
+    /** One task a deliverable needs: its profile and, for a successor, the infeasible task it replaces. */
+    private record Wanted(PlanTaskRecord.Profile profile, @Nullable PlanTaskRecord replaced) {
     }
 
     private record DerivationContext(MethodVariant variant, SkillResolution skills,
@@ -745,17 +872,13 @@ public class TaskDerivation {
     }
 
     private static PlanTaskRecord toRecord(Planned planned, List<String> dependsOn) {
-        var profile = switch (planned.profile()) {
-            case IMPLEMENTATION -> PlanTaskRecord.Profile.IMPLEMENTATION;
-            case MODULE_TESTING -> PlanTaskRecord.Profile.MODULE_TESTING;
-            case INTEGRATION_TESTING -> PlanTaskRecord.Profile.INTEGRATION_TESTING;
-            case VERIFICATION -> PlanTaskRecord.Profile.VERIFICATION;
-        };
+        var replaced = planned.wanted().replaced();
         return PlanTaskRecord.builder()
                 .taskId(planned.id())
                 .deliverableId("D" + planned.deliverable().number())
                 .title(planned.deliverable().intentGloss())
-                .profile(profile)
+                .profile(planned.wanted().profile())
+                .replaces(replaced == null ? null : replaced.taskId())
                 .status(PlanTaskRecord.Status.PENDING)
                 .dependsOn(dependsOn)
                 .derivationDependsOn(List.copyOf(dependsOn))
@@ -815,6 +938,14 @@ public class TaskDerivation {
         private final Map<Integer, String> nonterminalTails = new LinkedHashMap<>();
         private final Map<String, PlanTaskRecord> amendedById = new LinkedHashMap<>();
         private final List<PlanTaskRecord> created = new ArrayList<>();
+        private final Set<String> unansweredIds;
+        private final Set<Integer> unansweredDeliverables;
+
+        private LoopContext(List<PlanTaskRecord> unanswered) {
+            unansweredIds = unanswered.stream().map(PlanTaskRecord::taskId).collect(Collectors.toUnmodifiableSet());
+            unansweredDeliverables = unanswered.stream().map(task -> parseDeliverable(task.deliverableId()))
+                    .collect(Collectors.toUnmodifiableSet());
+        }
 
         private void putTail(int deliverableNumber, String taskId) {
             tails.put(deliverableNumber, taskId);
@@ -868,6 +999,9 @@ public class TaskDerivation {
                 int deliverableNumber, LoopContext loop) {
             for (var prerequisite : deliverable.depends()) {
                 var tail = loop.tail(prerequisite);
+                if (tail.isEmpty() && loop.unansweredDeliverables.contains(prerequisite)) {
+                    continue;
+                }
                 if (tail.isEmpty()) {
                     return Optional.of(new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
                             + ": deliverable %d depends on %d, which has no task"
@@ -924,6 +1058,8 @@ public class TaskDerivation {
                     return failure;
                 }
             }
+            task.derivationDependsOn().stream().filter(loop.unansweredIds::contains)
+                    .forEach(dependency -> addDependency(required, dependency));
             var dependsOn = new ArrayList<>(task.dependsOn());
             dependsOn.removeAll(task.derivationDependsOn());
             for (var dependency : required) {
@@ -959,7 +1095,7 @@ public class TaskDerivation {
     }
 
     @Builder
-    private record Planned(String id, Deliverable deliverable, OutlineRecord.Profile profile,
+    private record Planned(String id, Deliverable deliverable, Wanted wanted,
     List<String> commands, List<String> criteria, List<String> skills, List<String> paths) {
     }
 }

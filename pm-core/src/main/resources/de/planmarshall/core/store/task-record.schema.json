@@ -55,6 +55,7 @@
     "skills": { "type": "array", "items": { "type": "string" } },
     "target_files": { "type": "array", "items": { "type": "string" } },
     "declared_paths": { "type": "array", "items": { "type": "string" }, "description": "The paths the task derivation declared for the task. Written by the derivation and changed by no description or revision, which replace target_files; the later derivations read both. Optional: a record without it reads as its target_files." },
+    "replaces": { "type": "string", "pattern": "^TASK-[0-9]{3,}$", "description": "The infeasible plan task whose work this task takes over. Written by the task derivation after a re-entry at the outline and by a re-planning whose new task replaces one. Optional: a task that replaces none has no such member." },
     "verification": {
       "type": "object",
       "required": ["commands", "criteria"],

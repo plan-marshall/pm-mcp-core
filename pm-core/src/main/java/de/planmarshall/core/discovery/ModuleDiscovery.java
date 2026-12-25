@@ -78,7 +78,7 @@ public final class ModuleDiscovery {
     static final String GRADLE_BUILD = "build.gradle";
     static final String GRADLE_BUILD_KTS = "build.gradle.kts";
     static final String TSCONFIG = "tsconfig.json";
-    private static final String MARKETPLACE_JSON = "marketplace/.claude-plugin/marketplace.json";
+    static final String MARKETPLACE_JSON = "marketplace/.claude-plugin/marketplace.json";
     private static final String PLUGIN_JSON = ".claude-plugin/plugin.json";
     static final String MAIN_JAVA = "src/main/java";
     static final String TEST_JAVA = "src/test/java";
@@ -101,8 +101,8 @@ public final class ModuleDiscovery {
     private static final String MAVEN = "maven";
     private static final String GRADLE = "gradle";
     private static final String PYPROJECT_FAMILY = "pyproject";
-    private static final String DOCUMENTATION = "documentation";
-    private static final String MARSHALL_PLUGIN = "marshall-plugin";
+    static final String DOCUMENTATION = "documentation";
+    static final String MARSHALL_PLUGIN = "marshall-plugin";
     private static final String IGNORED_PATHS = "ignoredPaths";
 
     /** The build-system records of the shipped catalogue and the descriptor names they attribute. */

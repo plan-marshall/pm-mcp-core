@@ -45,8 +45,9 @@ import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
  * <li>{@code infeasible}: the return outcome {@code infeasible_pending} of an envelope, or {@code none_runnable} of the
  * exit barrier, with the ids of the infeasible plan tasks. The outcome is taken as the value the caller hands in and
  * never derived here from the plan-task statuses. The evidence key is the sorted set of the task ids, without the
- * tasks a re-planning has answered ({@link WorkflowStatus#answeredInfeasibleTasks()}): an answered task is no evidence
- * of a new trigger, and a task that became infeasible afterwards raises one with a key of its own.</li>
+ * settled ones ({@link Infeasible#settled()}): a task a re-planning has answered, or whose deliverable the outline no
+ * longer holds as active, is no evidence of a new trigger, and a task that became infeasible afterwards raises one with
+ * a key of its own.</li>
  * <li>{@code ceiling}: the {@code exhausted} outcome of a remediation call, taken as
  * {@link LoopBackBudget.Charge.Exhausted} or as the outcome name. The evidence key is the policy class and the renewal
  * it was spent in. An exhausted call always raises the trigger, also for a key a record already judged: the unit then
@@ -57,9 +58,10 @@ import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
  * decision-log port, raised or not; a checkpoint whose fetch failed hands in no trial merge and records nothing.</li>
  * </ul>
  * A trigger of {@code infeasible} or {@code merge_conflict} is raised once per evidence: never when a re-planning
- * record of the plan carries the same kind and key. One record does not hold an {@code infeasible} trigger back: a
- * wait for a prerequisite that ended with the plan going on answered no task, so the trigger is raised and judged once
- * more ({@link WorkflowStatus#infeasibleJudged(String)}). The raised trigger is written to the status member
+ * record of the plan carries the same kind and key. Two records do not hold an {@code infeasible} trigger back: a
+ * wait for a prerequisite that ended with the plan going on, which answered no task, and a re-entry at the outline
+ * whose derivation left a named task without a successor. The trigger is then raised and judged once more
+ * ({@link WorkflowStatus#infeasibleJudged(String)}). The raised trigger is written to the status member
  * {@code replan_pending} in the transaction of the checkpoint, where the unit reads it.
  *
  * @since 0.1
@@ -114,8 +116,11 @@ public class ReplanTriggers {
      *
      * @param outcome the outcome name the envelope return or the exit barrier gave
      * @param taskIds the ids of the plan tasks of status {@code infeasible}
+     * @param settled the ids of the settled ones among them, as
+     *                {@link de.planmarshall.core.store.InfeasibleAnswers#settled} gives them over the plan's tasks and
+     *                its outline
      */
-    public record Infeasible(String outcome, List<String> taskIds) {
+    public record Infeasible(String outcome, List<String> taskIds, Set<String> settled) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -123,11 +128,13 @@ public class ReplanTriggers {
         public Infeasible {
             Objects.requireNonNull(outcome, "outcome");
             taskIds = List.copyOf(taskIds);
+            settled = Set.copyOf(settled);
         }
 
-        /** The return without the tasks a re-planning has answered, which are no evidence of a new trigger. */
-        Infeasible without(Set<String> answered) {
-            return new Infeasible(outcome, taskIds.stream().filter(taskId -> !answered.contains(taskId)).toList());
+        /** The return without the settled tasks, which are no evidence of a new trigger. */
+        Infeasible unsettled() {
+            return new Infeasible(outcome, taskIds.stream().filter(taskId -> !settled.contains(taskId)).toList(),
+                    Set.of());
         }
 
         boolean raises() {
@@ -280,8 +287,7 @@ public class ReplanTriggers {
         if (status.pendingReplan().isPresent()) {
             throw new IllegalStateException("the plan carries a pending trigger the unit has not judged yet");
         }
-        var infeasible = observed.infeasible() == null ? null
-                : observed.infeasible().without(status.answeredInfeasibleTasks());
+        var infeasible = observed.infeasible() == null ? null : observed.infeasible().unsettled();
         if (infeasible != null && infeasible.raises() && !status.infeasibleJudged(infeasible.evidenceKey())) {
             return new Evaluation(trigger(Kind.INFEASIBLE, infeasible.evidenceKey(), checkpoint).build(), List.of());
         }

@@ -110,11 +110,11 @@ nothing is cut; the parent walk of `GitWithheldFiles` fails closed on an unreada
 
 ## Follow-Ups
 
-Routing applied: the `default` plan profile, Handling leftovers. Nothing is staged by this run without the operator's word.
+Routing applied: the `default` plan profile, Handling leftovers. F1 and F6 were staged on the operator's word.
 
-- F1 (major): reported to the operator on 2026-12-25, one Open Defect in `epic.md`. Proposed carrier: PLAN-KIT-12, the staged plan on
-  `core/kit`, as deliverable 7 with F7 (the two sentences) and F2, F3 as edges of the same class.
-- F6: the missing owner of the labels in the outline record and of the explanation in the task record is reported to the operator. Proposed carrier: PLAN-KIT-16 as deliverable 5.
+- F1 (major): reported to the operator on 2026-12-25, one Open Defect in `epic.md`. Carrier since the operator's
+  yes of 2026-12-25: PLAN-KIT-12 deliverable 7, with F7 (the two sentences) and F2, F3 as edges of the same class.
+- F6: the missing owner of the labels in the outline record and of the explanation in the task record was reported to the operator. Carrier since the operator's yes of 2026-12-25: PLAN-KIT-16 deliverable 5.
 - F5: an input of PLAN-KIT-12, a claim of its spec.
-- F2, F3, F4, F7, I2, I3: stay in this record and in one Watch.
+- F4, I2, I3: stay in this record and in one Watch.
 - I1: sent to `pm-mcp-core-closure` as a finding.

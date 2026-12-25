@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -351,7 +352,8 @@ public class ReplanApply {
 
     /**
      * Everything that may refuse a revision, asked without a write: the guards, the answer a revision under the
-     * trigger {@code infeasible} owes every task the trigger names, the outline loop-back budget of a
+     * trigger {@code infeasible} owes every task the trigger names, for a re-entry at the outline that no pending task
+     * waits for an infeasible one nobody answered, the outline loop-back budget of a
      * re-entry at the outline, the acceptance of a revised intent by the intent record, and whether the declared
      * files can be re-derived from the revised outline. The submit of the re-planning task, the accept of a revision
      * in a chat and the apply all ask it, so a submit the apply would refuse is refused before its record is written
@@ -383,7 +385,9 @@ public class ReplanApply {
         if (unanswerable.isPresent()) {
             return unanswerable.get();
         }
-        var unanswered = RevisionGuards.unanswered(guards, passed, namedInfeasible(guards, status));
+        var named = namedInfeasible(guards, status);
+        var unanswered = RevisionGuards.unanswered(guards, passed, named)
+                .or(() -> RevisionGuards.waitsForUnanswered(guards, passed, released(guards, status, named)));
         if (unanswered.isPresent()) {
             return Refused.of(unanswered.get());
         }
@@ -472,6 +476,14 @@ public class ReplanApply {
                 .map(task -> new Refused(RevisionGuards.INVALID_LINK_ARGS, RevisionGuards.REPLACED_TASK_INVALID,
                         "the new task '%s' replaces %s, which the pending trigger does not name as infeasible"
                                 .formatted(task.key(), task.replaces())));
+    }
+
+    /** The infeasible tasks that leave their chain at the next re-entry at the outline. */
+    private static Set<String> released(RevisionGuards.Input guards, WorkflowStatus status, Set<String> named) {
+        var released = new HashSet<>(status.infeasibleAnswers().answered(guards.tasks()));
+        released.addAll(status.infeasibleAnswers().reauthored());
+        released.addAll(named);
+        return released;
     }
 
     /**

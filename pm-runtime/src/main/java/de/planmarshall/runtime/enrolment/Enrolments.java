@@ -32,6 +32,8 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.JournalRecovery;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PairRecovery;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectStore;
@@ -157,7 +159,13 @@ public final class Enrolments {
      * under the workspace lock after the audit record is owed and before the enrolment is written (Timeouts &amp;
      * Budgets § One Cleanup, Unenrolment): a
      * store known to the cleanup as an unenrolled project's is an enrolled project's again from this act on, and a
-     * refused audit preparation leaves the instant as it was. The file
+     * refused audit preparation leaves the instant as it was. The same write ends the grants given for the project
+     * under an earlier enrolment ({@link ProjectStore#startEnrolment}): when no readable enrolment is on disk, when
+     * the one on disk is released, and when the store records an unenrolment or no instant of its enrolment. An
+     * enrolment written again without having ended goes on and keeps them. An open journal of the workspace is rolled
+     * forward first, so a grant that is journaled and not yet applied ends too; one that cannot be rolled forward is
+     * logged and left in place, and an enrolment that begins beside it records no instant, so no grant of the project
+     * counts until it is enrolled again. The file
      * and its sidecar are
      * staged completely before the first rename; a stopped write is settled by the project's recovery
      * ({@code EnrolmentIntegrityStep}) or by the next write of the project, and the check refuses a mismatched pair.
@@ -186,7 +194,10 @@ public final class Enrolments {
             transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
-            var wasOpen = buildNetworkOpen(transaction, projectId);
+            var stored = storedEnrolment(transaction, projectId);
+            var wasOpen = stored.filter(earlier -> earlier.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN)
+                    .isPresent();
+            var goesOn = stored.filter(earlier -> earlier.releasedAt() == null).isPresent();
             var isOpen = written.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
@@ -199,7 +210,12 @@ public final class Enrolments {
             if (networkEvent != null) {
                 store.oweAudit(transaction, projectId, networkEvent.notConfirmed());
             }
-            projectStore.writeUnenrolledAt(transaction, null);
+            var begins = recoverWorkspace(transaction, projectId) ? clock.instant() : null;
+            if (goesOn) {
+                projectStore.continueEnrolment(transaction, begins);
+            } else {
+                projectStore.startEnrolment(transaction, begins);
+            }
             store.write(transaction, written, sidecar);
             store.confirmAudit(transaction, projectId, event);
             if (networkEvent != null) {
@@ -215,19 +231,38 @@ public final class Enrolments {
         return written;
     }
 
-    /** @return whether the stored enrolment currently opts into the open build network */
-    private boolean buildNetworkOpen(LockTransaction transaction, String projectId) {
-        if (!Files.isRegularFile(store.file(projectId), LinkOption.NOFOLLOW_LINKS)) {
-            return false;
-        }
+    /**
+     * Rolls an open journal of the project's workspace forward, so the enrolment that begins ends every grant an
+     * earlier one gave: a grant journaled and not yet applied would else appear behind the enrolment, with an instant
+     * after it where the clock was set back. A journal that cannot be rolled forward is logged and does not refuse the
+     * enrolment, because the start recovers enrolled projects only.
+     *
+     * @return whether every grant given so far is in the store; {@code false} when the journal may still bring one
+     */
+    private boolean recoverWorkspace(LockTransaction transaction, String projectId) {
         try {
-            var bytes = store.readFile(transaction, projectId);
-            if (bytes.isEmpty()) {
+            var recovered = JournalRecovery.recover(transaction, JournalScope.workspace(store.base(), projectId),
+                    auditSink);
+            if (recovered instanceof JournalRecovery.InvariantViolation violation) {
+                LOGGER.warn(WARN.ENROL_JOURNAL_NOT_RECOVERED, projectId, violation.stores());
                 return false;
             }
-            return store.decode(projectId, bytes.get()).buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
-        } catch (StoreRefusal | UncheckedIOException _) {
+            return true;
+        } catch (StoreRefusal | UncheckedIOException notRecovered) {
+            LOGGER.warn(notRecovered, WARN.ENROL_JOURNAL_NOT_RECOVERED, projectId, notRecovered.getMessage());
             return false;
+        }
+    }
+
+    /** @return the enrolment on disk; empty where there is none or it cannot be read */
+    private Optional<ProjectEnrolment> storedEnrolment(LockTransaction transaction, String projectId) {
+        if (!Files.isRegularFile(store.file(projectId), LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        try {
+            return store.readFile(transaction, projectId).map(bytes -> store.decode(projectId, bytes));
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return Optional.empty();
         }
     }
 
@@ -269,7 +304,9 @@ public final class Enrolments {
      * @throws ScopeActiveException if the project has live work, naming it; nothing was removed then. An audit sink
      *                              that fails to record the refusal does not replace it: its failure is a suppressed
      *                              exception of the refusal
-     * @throws UncheckedIOException if a file cannot be removed or the intent file cannot be written; a file that cannot
+     * @throws UncheckedIOException if the unenrolment instant cannot be written into the readable identity record of
+     *                              the store, and then nothing was removed; or if a file cannot be removed or
+     *                              the intent file cannot be written; a file that cannot
      *                              be removed leaves the {@code enrolment_removed} record owed unconfirmed. A refused
      *                              audit append is not one of them: the record then stays owed and is handed over
      *                              later
@@ -296,15 +333,30 @@ public final class Enrolments {
      * Records the store's unenrolment instant under the workspace lock the caller holds: the first instant a store
      * records stays, so a repeated unenrolment does not move the cleanup window. A store whose identity record does
      * not exist has nothing to mark. An unreadable identity record is left as it is and does not block the removal of
-     * the enrolment: the store's identity is no part of the enrolment, and a broken one is the operator's to repair.
+     * the enrolment: the store's identity is no part of the enrolment, a broken one is the operator's to repair, and no
+     * grant of the project counts under it. A readable record that cannot be written ends the act before anything is
+     * removed, because its grants would go on counting for a project that is no longer enrolled.
      */
     private void markUnenrolled(ProjectStore projectStore, LockTransaction transaction) {
+        if (isToBeMarked(projectStore)) {
+            projectStore.writeUnenrolledAt(transaction, clock.instant());
+        }
+    }
+
+    /** Whether the store has an identity record to mark that is not marked yet; one that cannot be read is logged. */
+    private static boolean isToBeMarked(ProjectStore projectStore) {
         try {
-            var recorded = projectStore.readIdentity();
-            var first = recorded instanceof ProjectStore.Present(var present) ? present.unenrolledAt() : null;
-            projectStore.writeUnenrolledAt(transaction, first == null ? clock.instant() : first);
-        } catch (StoreRefusal | UncheckedIOException unreadableIdentity) {
+            return switch (projectStore.readIdentity()) {
+                case ProjectStore.Present(var identity) -> identity.unenrolledAt() == null;
+                case ProjectStore.Absent _ -> false;
+                case ProjectStore.Unreadable(var refusal) -> {
+                    LOGGER.warn(WARN.UNENROL_STORE_NOT_MARKED, refusal.getMessage());
+                    yield false;
+                }
+            };
+        } catch (UncheckedIOException unreadableIdentity) {
             LOGGER.warn(WARN.UNENROL_STORE_NOT_MARKED, unreadableIdentity.getMessage());
+            return false;
         }
     }
 
