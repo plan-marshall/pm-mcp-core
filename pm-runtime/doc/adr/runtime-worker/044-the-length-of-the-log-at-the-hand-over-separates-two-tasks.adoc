@@ -33,16 +33,19 @@ beginning.
   same. A task whose attempt is never begun, because its facts could not be read before it closed, still ends the lines
   of the task before it. Its own lines have no attempt to lie under: they are given to no other task, and their number
   is named.
-* *Lines written without a task belong to none.* What a warm worker writes between the close of one task and the next
+* *Lines written without a task belong to none.* What a warm worker writes between the close of one attempt and the next
   hand-over is passed over, as the specification accounts a turn to the task held at it. The lines of its start, before
-  its first task, are the exception: the pump reads that task from the begin of the log.
+  its first task, are the exception: the pump reads that task from the begin of the log. The attempt closes with the
+  pump's close and not with the task's: the answer to the submission and the end of that turn are written after the task
+  closed and are still its lines.
 * *The pass reads the lease where it is told.* A call leases a task and tells the pump of it under the monitor of the
   calls. `SupervisionPass` reads the present lease under the same monitor, so it begins no attempt before its hand-over
   is noted. A close names the number of hand-overs it read before that lease (`WorkerActivityPump.offers`), and the pump
   closes nothing when a task was handed over since. Without that, a pass that had read the worker without a task and then
   waited for the call ended the attempt the call had just begun.
 * *A task whose facts are missing does not hold up the one before.* Each pass, the last one of an ended worker included,
-  closes the attempts before it (`closePrevious`).
+  closes the attempts before it (`closePrevious`). When the worker has ended, the number of that task's lines is named
+  too (`leaveUnopened`).
 * *Without a length the lines are in doubt.* When the length cannot be had either, the pump takes the first one it can
   learn afterwards, at the latest the length of the next hand-over. The lines between the last line it read and that
   length may be of either task: they are given to neither, the old attempt gets its end, and `PM_RUNTIME-176` names

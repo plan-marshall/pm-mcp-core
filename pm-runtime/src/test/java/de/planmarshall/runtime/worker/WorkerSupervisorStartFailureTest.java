@@ -155,6 +155,7 @@ class WorkerSupervisorStartFailureTest {
         }
 
         assertAll(
+                () -> assertEquals(StartFailureGuard.HOLD_THRESHOLD + 1, outcomes.size(), "every start has an outcome"),
                 () -> assertTrue(outcomes.stream().map(WorkerSupervisor.StartOutcome.Declined.class::cast)
                                 .allMatch(declined -> declined.reason() == WorkerStartRefusal.LAUNCH_REFUSED
                                         && declined.report() != null && declined.report().detail().contains(cause)),

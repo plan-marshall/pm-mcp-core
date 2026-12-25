@@ -22,6 +22,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
@@ -51,6 +52,9 @@ final class WorktreeStatusReader {
 
     /** More than a {@code .git} pointer holds: the longest path of the supported platforms and its prefix. */
     private static final int MAX_POINTER_BYTES = 8192;
+
+    /** What git accepts as the content of a {@code HEAD}: a reference below {@code refs/} or the id of a commit. */
+    private static final Pattern HEAD_CONTENT = Pattern.compile("ref:\\s*refs/|[0-9a-fA-F]{40}");
 
     /**
      * Reads the status of an opened repository.
@@ -202,8 +206,9 @@ final class WorktreeStatusReader {
 
     /**
      * Whether a directory is a repository of its own: its {@code .git} is a git directory or the pointer to one. As for
-     * git, a {@code .git} that leads to no {@code HEAD}, object store and references makes none, and the directory
-     * belongs to the outer repository. A git directory that is there and cannot be read is a failure.
+     * git, a {@code .git} that leads to no {@code HEAD} with a reference or a commit, no object directory or no
+     * directory of references makes none, and the directory belongs to the outer repository. A git directory that is
+     * there and cannot be read is a failure.
      */
     private static boolean isRepository(Path directory) throws IOException {
         var dotGit = directory.resolve(Constants.DOT_GIT);
@@ -221,11 +226,17 @@ final class WorktreeStatusReader {
     }
 
     private static boolean isGitDirectory(Path gitDirectory) throws IOException {
-        if (Files.notExists(gitDirectory.resolve(Constants.HEAD))) {
+        var head = gitDirectory.resolve(Constants.HEAD);
+        if (Files.notExists(head) || Files.isDirectory(head) || !HEAD_CONTENT.matcher(head(head)).lookingAt()) {
             return false;
         }
         var common = commonDirectory(gitDirectory);
-        return !Files.notExists(common.resolve(Constants.OBJECTS)) && !Files.notExists(common.resolve("refs"));
+        return mayBeDirectory(common.resolve(Constants.OBJECTS)) && mayBeDirectory(common.resolve("refs"));
+    }
+
+    /** Whether a directory is there or cannot be looked at: one that is denied is never taken for an absent one. */
+    private static boolean mayBeDirectory(Path path) {
+        return !Files.notExists(path) && !Files.isRegularFile(path);
     }
 
     /** The directory that holds the objects and references: another one for a linked worktree, else the given one. */

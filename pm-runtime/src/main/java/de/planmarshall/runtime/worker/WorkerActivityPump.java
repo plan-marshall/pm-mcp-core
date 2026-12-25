@@ -52,6 +52,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  */
 public final class WorkerActivityPump {
 
+    /** Stands in a message where the worker held no task. */
+    private static final String NO_TASK = "none";
+
     private static final String QUEUE_TASK_ARGUMENT = "queueTaskId";
 
     private static final CuiLogger LOGGER = new CuiLogger(WorkerActivityPump.class);
@@ -221,12 +224,9 @@ public final class WorkerActivityPump {
      *         task or the tail cannot be read yet
      */
     public synchronized Optional<ActivityEntry> close(String generationId, JobLog log) {
-        Objects.requireNonNull(log, "log");
-        var last = lastHandover();
-        if (!closeHandedOver(generationId, log)) {
+        if (!closePrevious(generationId, log)) {
             return Optional.empty();
         }
-        last.filter(handover -> handover.attempt() != null).ifPresent(this::track);
         return Optional.ofNullable(closeTracked(generationId, log, null).entry());
     }
 
@@ -244,15 +244,34 @@ public final class WorkerActivityPump {
     }
 
     /**
-     * Closes the attempts before the task handed over last, whose own attempt cannot be begun yet because its facts
-     * cannot be read. That task still starts at its hand-over when it is begun later.
+     * Closes the attempts before the task handed over last and needs no fact of that task. Its own attempt goes on when
+     * it was begun; when it was not, because its facts cannot be read yet, it still starts at its hand-over when it is
+     * begun later.
      *
      * @param generationId the worker's generation
      * @param log          the worker's job log
+     * @return whether no attempt before the last hand-over is open any more
      */
-    synchronized void closePrevious(String generationId, JobLog log) {
+    synchronized boolean closePrevious(String generationId, JobLog log) {
         Objects.requireNonNull(log, "log");
-        closeHandedOver(generationId, log);
+        var last = lastHandover();
+        if (!closeHandedOver(generationId, log)) {
+            return false;
+        }
+        last.filter(handover -> handover.attempt() != null).ifPresent(this::track);
+        return true;
+    }
+
+    /**
+     * Names the number of the lines of a task whose attempt was never begun, when its worker has ended: no hand-over
+     * follows that would name them.
+     *
+     * @param log the worker's job log
+     */
+    synchronized void leaveUnopened(JobLog log) {
+        if (unopened != null && log.readLines(offset) instanceof JobLog.Lines lines) {
+            passOver(unopened, null, lines);
+        }
     }
 
     /**
@@ -476,9 +495,10 @@ public final class WorkerActivityPump {
      */
     private void passOver(@Nullable String closed, @Nullable Handover handover, JobLog.Lines lines) {
         var count = lines.lines().size() - (batchOffset == offset ? batchSkipped : 0);
-        if (count > 0 && handover != null && (!handover.exact() || unopened != null)) {
+        if (count > 0 && (unopened != null || handover != null && !handover.exact())) {
             LOGGER.warn(RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE, count,
-                    Objects.requireNonNullElse(closed == null ? unopened : closed, "none"), handover.queueTaskId());
+                    Objects.requireNonNullElse(closed == null ? unopened : closed, NO_TASK),
+                    handover == null ? NO_TASK : handover.queueTaskId());
         }
         nextBatch(lines);
     }

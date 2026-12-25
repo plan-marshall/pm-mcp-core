@@ -597,6 +597,23 @@ class WorkerActivityPumpTest {
         }
 
         @Test
+        @DisplayName("a begun task whose facts are gone keeps its lines and its end behind an unreadable tail")
+        void aBegunTaskWithoutItsFactsIsClosed() throws Exception {
+            lock();
+            pump.begin(next, generation, 1, new JobLog(log));
+            unlock();
+            line("reply");
+
+            pump.closePrevious(generation, new JobLog(log));
+            pump.close(generation, new JobLog(log));
+
+            assertAll("both attempts are closed with their own lines",
+                    () -> assertEquals(List.of("first", "tail"), texts(task), "the old task keeps its own lines"),
+                    () -> assertEquals(List.of("reply"), texts(next), "the new task keeps its line"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(next)).size(), "the new attempt ends once"));
+        }
+
+        @Test
         @DisplayName("a close decided before a hand-over leaves the attempt of the new task open")
         void aLateCloseLeavesTheNewTaskOpen() {
             var offers = pump.offers();

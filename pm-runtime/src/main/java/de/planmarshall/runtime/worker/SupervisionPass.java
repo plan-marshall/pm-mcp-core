@@ -346,6 +346,10 @@ public final class SupervisionPass {
                 // The task closed before the job settled: the tail and the attempt's end still belong to that task.
                 closeAttempt(generation, jobs);
             }
+            var pump = active.get(generationId);
+            if (pump != null) {
+                pump.leaveUnopened(new JobLog(jobs.logPath(generation.jobId())));
+            }
         }
         // The classification reads the settled record, which is I/O: it happens before the monitor is taken, so a
         // deadline of another generation never waits for it.

@@ -37,10 +37,10 @@ beside the clone, in a directory the outer repository ignores, is known to the c
 for a git link by default and passes over it, and a directory-only ignore rule (`/clone/`) does not match a git link;
 the walk therefore reads directories as directories (`NoGitlinksStrategy`) and looks for the `.git` itself. A directory
 the outer repository ignores as a whole stays one entry, a clone in it included; a submodule in the index is read
-whatever the rules say. As for git, a `.git` that leads to no `HEAD`, object store and `refs` makes no repository: such
-a directory is searched by the rules of the outer one, so a test fixture or a worktree whose administration was pruned
-stops no worker and hides no file. A repository whose index cannot be read, or whose format JGit does not know, fails
-the listing.
+whatever the rules say. As for git, a `.git` that leads to no usable `HEAD`, object directory and `refs` directory makes
+no repository: such a directory is searched by the rules of the outer one, so a test fixture or a worktree whose
+administration was pruned stops no worker and hides no file. A repository whose index cannot be read, or whose format
+JGit does not know, fails the listing.
 
 A directory that is gone when the walk reaches it holds no file and fails nothing, a checkout and a nested repository
 included: builds delete directories, and lanes remove worktrees, at any moment. The failure is met first and the absence

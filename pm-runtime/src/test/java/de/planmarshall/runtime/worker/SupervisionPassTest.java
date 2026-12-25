@@ -507,7 +507,7 @@ class SupervisionPassTest {
         lease();
         append(text("first"));
         calls.taskClosed(generation.generationId(), task);
-        offerAnother(false);
+        var next = offerAnother(false);
         append(text("lost"));
         settle(generation);
 
@@ -515,7 +515,9 @@ class SupervisionPassTest {
 
         assertAll("the closed task keeps its tail and its end",
                 () -> assertEquals(List.of("first"), texts(journal, task), "the old task keeps its own line only"),
-                () -> assertEquals(1, attemptEnds(journal, task), "the old attempt ends once"));
+                () -> assertEquals(1, attemptEnds(journal, task), "the old attempt ends once"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE.format(1, next, "none")));
     }
 
     @Test

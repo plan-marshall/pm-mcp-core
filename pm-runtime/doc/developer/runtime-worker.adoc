@@ -1158,9 +1158,11 @@ the `attempt_end` entry with the count of unmatched lines when the attempt ends
 attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task. The
 hand-over of the next task is noted with the length of the log, and the attempt before is closed up to it: a tail the
 log cannot serve for a reason that may heal keeps that attempt open, and once it can be read the lines before the
-hand-over go to the old task and those after it to the new one. Lines a worker writes while it holds no task belong to
-none. The lines in doubt, where the length could not be had, and those of a task whose attempt was never begun are given
-to no task and are named by their number (`PM_RUNTIME-176`;
+hand-over go to the old task and those after it to the new one. What a worker writes after its submission still goes to
+the closed task, until the pump closes that attempt or the next task is handed over; what it writes after that, while it
+holds no task, belongs to none, and the lines of its start are read with its first task. The lines in doubt, where the
+length could not be had, and those of a task whose attempt was never begun are given to no task and are named by their
+number (`PM_RUNTIME-176`;
 link:../adr/runtime-worker/044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]). So no line is
 ever attributed to a task that did not write it. The served-model watch restarts at the start of the next `pump`, never
 inside `finish` or `close`: the attempt's `served()` stays readable after `finish` and after a `close`, until the next

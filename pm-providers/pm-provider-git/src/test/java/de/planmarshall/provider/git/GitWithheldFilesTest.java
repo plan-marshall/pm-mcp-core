@@ -188,6 +188,33 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         assertEquals(List.of("repo/fixture/.env"), listed(repo), "the secret beside it is not missed");
     }
 
+    @ParameterizedTest(name = "{0} is {1}")
+    @CsvSource({"objects,a file", "refs,a file", "HEAD,no reference", "HEAD,a directory", "HEAD,a foreign reference"})
+    @DisplayName("a .git whose parts are of the wrong kind is no repository, as for git 2.53.0")
+    void searchesADirectoryWithADamagedRepository(String part, String damage) throws Exception {
+        var damaged = nested("fixture").resolve(".git").resolve(part);
+        delete(damaged);
+        switch (damage) {
+            case "a directory" -> Files.createDirectories(damaged);
+            case "a foreign reference" -> Files.writeString(damaged, "ref: elsewhere/main\n");
+            default -> Files.writeString(damaged, "none\n");
+        }
+        Files.writeString(repo.resolve("fixture/.env.outer"), text());
+
+        assertEquals(List.of("repo/fixture/.env", "repo/fixture/.env.outer"), listed(repo),
+                "the outer rules decide on every file");
+    }
+
+    @Test
+    @DisplayName("a nested repository whose HEAD names a commit is searched by its own rules")
+    void searchesADetachedRepository() throws Exception {
+        var clone = nested("clone");
+        Files.writeString(clone.resolve(".git/HEAD"), commitId() + "\n");
+        Files.writeString(clone.resolve(".env.outer"), text());
+
+        assertEquals(List.of("repo/clone/.env"), listed(repo), "the clone does not ignore the other file");
+    }
+
     @Test
     @DisplayName("a nested repository that cannot be read is a failure and never a shorter listing")
     void failsOnUnreadableNestedRepository() throws Exception {
