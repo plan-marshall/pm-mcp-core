@@ -7,7 +7,8 @@ Accepted
 
 == Date
 
-2026-12-24
+2026-12-24, amended 2026-12-25 (PLAN-CL-106: the hold ends with its reason, a `prerequisite` follow-up is ordered before its
+source, the epic told under one lock hold)
 
 == Context
 
@@ -35,20 +36,24 @@ Several decisions were open, and three of them are corrections of what the work 
 * *A proposal goes through `RecutEvaluation` and nowhere else.* An applied proposal is done. One that needs the review
   is saved as the epic's decomposition draft, where the review finds it; it is not saved over another open draft, and
   the answer says whether it waits.
-* *A plan that ended without landing holds its transitive dependants* with the reason `prerequisite_ended`. A row that
-  is held already keeps its hold, a terminal row is not written, and no inbox transition is written: the record stays
-  `pending` for the `coordinate` task.
+* *A plan that ended without landing holds its transitive dependants* with the reason `prerequisite_ended`: the rows
+  that have not started and rely on it directly or through rows that have not started. A started row meets the end of its
+  prerequisite in its own wait and is not held, nor is what waits for it. A row that is held already keeps its hold, a
+  plan whose row has shipped since holds nothing, and no inbox transition is written: the record stays
+  `pending` for the `coordinate` task. The hold is lifted in the write after which its reason is gone
+  (`PrerequisiteHolds`); any other hold stays.
 * *A follow-up is staged under the staging check or stays a proposal.* The caller hands in the declared surface it
   derived from the moved deliverables, the section and the done-when. Without a surface, with an unknown source row, a
   plan id in use, an ordinal above the bound, a section anchor in use, an unreadable claim section, or a refusal of
   `EpicStagingCheck`, the
   call answers `Proposal` with the code and writes nothing. A `split` and a `deferred` follow-up carry the continued
   plan as their one prerequisite; a `prerequisite` follow-up carries none, because the continued plan waits for it.
-  It is unordered with that plan, so one on that plan's surface stays a proposal (`surface_overlap`); an edge read
-  only by the staging check was built and removed in review, because admission does not know it and would hold the
-  staged row for the overlap with its own source.
-  The section is written before the row, and a row with the same `follow_up.source_plan_id` and `follow_up_id` is
-  answered as staged already.
+  The live row of the continued plan gains it as a prerequisite, under the same lock, so the staging check admits both on
+  one surface, and `EpicAdmission` holds no row for the overlap with a running plan that depends on it. An edge read only
+  by the staging check was built and removed in an earlier review, because the admission did not know it; now the edge is
+  stored and both read it.
+  The section is written before the row and the row before the edge. A row with the same `follow_up.source_plan_id` and
+  `follow_up_id` is answered as staged already, and a missing edge is completed by that call.
 * *The three predicates read values.* `predicates(landings, inbox)` answers `landing_unanalyzed` (a recorded landing
   without analysis), `rows_impacted` (an analysed landing whose re-cut is not applied) and `message_pending` (an inbox
   message in the state `pending`) from the landing states and the inbox fold the caller supplies.
@@ -59,9 +64,12 @@ Several decisions were open, and three of them are corrections of what the work 
   the request queue, `settings_changed`, the planned starts) end with the process: after a restart the reports repeat
   and a pending request is lost (operator decision 2026-12-19).
 * *The epic is told after the act's commit, as the act's last step.* `PlanSettingsChange` registers the follow with
-  `ScopeTransaction.afterCommit`; `PlanEndActs` calls it after its report. A follow that fails leaves the act carried
+  `ScopeTransaction.afterCommit`; `PlanEndActs` calls it after its report, also when a step behind the
+  commit failed. `EpicPlanFollow` appends the record and moves the row under one hold of the epic lock, and writes
+  neither for a plan that is not `orchestrated`. A follow that fails leaves the act carried
   out and the epic untold (an I/O failure of the settings follow is logged by the commit and reaches no caller), and
-  `EpicPlanFollow.onOutcome` writes a live row only.
+  `EpicPlanFollow.onOutcome` writes a live row only. The reconciliation pass makes good an untold end and the row of a
+  started plan; the record of an untold pause, start, revision or settings change is lost.
 * *`epic.recut_applied` is reported at least once, before the last row write.* An evaluation that finds the proposal
   applied already writes nothing and reports nothing. A crash between the report and the last write is followed by a
   second report when the evaluation is repeated; the reader of the operator's reports tolerates it. A last write that
@@ -90,9 +98,12 @@ Several decisions were open, and three of them are corrections of what the work 
 * A proposal that needs the review while another draft is open is not persisted; the caller keeps it or raises it
   again.
 * A follow-up that stays a proposal is not retried by the engine; the re-plan's record is the proposal.
-* A hold placed by this reaction is lifted by the operator's decision, not by the engine.
+* A hold placed by this reaction stands while its reason stands; an operator who wants the row to go on without the ended
+  plan re-cuts the edge away.
+* With a `parallelization_scope` of 1 a running source that waits for its `prerequisite` follow-up holds the one slot, so
+  the follow-up waits with the reason `scope` until the operator raises the scope or takes _next plan_.
 
 == Source
 
-PLAN-CL-12 deliverables 2 to 5; work package `epic-auto`, task T5; the landings of PLAN-CL-08 (majors M1, M2, M7) and
+PLAN-CL-12 deliverables 2 to 5; PLAN-CL-106 deliverables 7 and 8; work package `epic-auto`, task T5; the landings of PLAN-CL-08 (majors M1, M2, M7) and
 PLAN-CL-10 (major M4); operator decision 2026-12-19 (the lifetime of the in-memory guarantees).

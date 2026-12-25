@@ -2126,11 +2126,15 @@ that settles a `handed_back` row from one observation of its pull request, deriv
 selects `reconciled`; the reaction on an ended plan with the overlap facts of the landing analysis, the proposal through
 the return evaluation, the hold `prerequisite_ended` and the predicates `landing_unanalyzed`, `rows_impacted` and
 `message_pending`; an admitted row counted as running within its pass and a failed start giving its slot back; the
-report `epic.recut_applied` at least once, by an evaluation that has a row to write and before its last write. The in-memory guarantees of `EpicNextWork` end with
+report `epic.recut_applied` at least once, by an evaluation that has a row to write and before its last write.
+PLAN-CL-106: a damaged lesson or a failing derivation does not end the pass, the hold is lifted with its reason, the
+merge of a handed-back plan is annotated once on its landing message, an untold end is told once and a started row takes
+its plan's activity, and the admission exempts a row its running plan depends on. The in-memory guarantees of `EpicNextWork` end with
 the process. Owed to `plan-marshall-mcp`: the observation through `ci.pr-observe`, the derivation of the landing facts,
 the landing states, the units `epic.next-work`, `epic.analyze-landing` and `coordinate`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicReconciliation.java[EpicReconciliation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/PrerequisiteHolds.java[PrerequisiteHolds],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RecutEvaluation.java[RecutEvaluation],
@@ -2141,7 +2145,7 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest] (`reconciled`, two overlapping rows in one pass, the failed start, the restart),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RecutEvaluationTest.java[RecutEvaluationTest] (an applied proposal evaluated again)
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RecutEvaluationTest.java[RecutEvaluationTest] (an applied proposal evaluated again, the hold lifted with its edge)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reconciliation_pass[Epic Package Developer Guide § The Reconciliation Pass],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reaction_on_an_ended_plan[§ The Reaction on an Ended Plan],
@@ -2939,13 +2943,14 @@ Documentation (the exit barrier): link:../pm-workflow/doc/developer/workflow-exe
 link:../pm-workflow/doc/adr/workflow-execute/001-the-exit-is-the-agreement-of-two-gates.adoc[ADR workflow-execute/001]
 
 Implementation (the staging of a re-plan's follow-up in the plan's epic, as one queue row with `follow_up`
-set and the next `position`, under the epic lock and the staging check; a follow-up that fails a check stays the
+set and the next `position`, under the epic lock and the staging check; a `prerequisite` follow-up is written as a
+prerequisite of its source's row under the same lock; a follow-up that fails a check stays the
 recorded proposal. The declared surface of the row is the caller's input, because the follow-up record carries none;
 its derivation from the moved deliverables and the call after the revision's apply are owed to `plan-marshall-mcp`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction] (`stageFollowUp`)
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest] (each kind staged as one row, the repeat,
-the overlapping follow-up refused, the detached plan with its orchestrated control)
+the overlapping follow-up refused, the edge of a `prerequisite` follow-up and its completion, the detached plan with its orchestrated control)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reaction_on_an_ended_plan[Epic Package Developer Guide § The Reaction on an Ended Plan],
 link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018]
@@ -3395,7 +3400,8 @@ link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.ad
 
 Implementation (of the settings acts, the next-plan refusal and the epic-told wiring of the operator's acts on plans:
 pause, start, cancel, abandon and a settings change each tell the epic as their last step, after their own commit, a
-failing follow leaving the act carried out and a terminal row unchanged; what is owed
+failing follow leaving the act carried out and a terminal row unchanged; the record and the row written under one hold
+of the epic lock, and the end told also when a later step of it failed; what is owed
 outside is in
 link:plans/owed-outside.adoc[the owed-outside register]):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs],
@@ -3409,10 +3415,10 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettingsChan
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest] (the row
-moved by the activity and by every outcome, a terminal row left unchanged),
+moved by the activity and by every outcome, a terminal row left unchanged, a hold of another writer kept),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActsTest.java[PlanActivityActsTest] (pause and start: the row moved, the inbox record appended,
 after the commit),
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest] (cancel and abandon),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest] (cancel and abandon, a damaged lesson, a failed worker end),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanSettingsChangeTest.java[PlanSettingsChangeTest] (told after the commit, nothing told by a rollback)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set],

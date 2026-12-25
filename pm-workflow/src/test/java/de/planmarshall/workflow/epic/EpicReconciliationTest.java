@@ -19,13 +19,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,9 +47,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.EpicInbox;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LandingEnvelope;
+import de.planmarshall.core.store.LandingEnvelopeCodec;
 import de.planmarshall.core.store.LandingRecord;
 import de.planmarshall.core.store.LandingStore;
 import de.planmarshall.core.store.Lesson;
@@ -55,8 +61,10 @@ import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LessonSubmission;
+import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.EpicReconciliation.HandedBack;
 import de.planmarshall.workflow.epic.EpicReconciliation.LandingFacts;
@@ -90,6 +98,7 @@ class EpicReconciliationTest {
     Path base;
 
     private String projectId;
+    private String epicId;
     private String planId;
     private String pushedHead;
     private Path ledgerDirectory;
@@ -97,6 +106,7 @@ class EpicReconciliationTest {
     private AuditSink audit;
     private EpicQueueStore queue;
     private LandingStore landings;
+    private EpicInbox inbox;
     private JournalScope lessonScope;
     private LessonStore lessons;
     private EpicReconciliation reconciliation;
@@ -106,7 +116,7 @@ class EpicReconciliationTest {
     void setUp() throws IOException {
         var suffix = Generators.integers(1_000, 999_999).next();
         projectId = "project-" + suffix;
-        var epicId = "epic-" + suffix;
+        epicId = "epic-" + suffix;
         planId = "plan-" + suffix;
         pushedHead = WorkflowGenerators.commitShas().next();
         ledgerDirectory = base.resolve("ledger").resolve(epicId);
@@ -117,6 +127,7 @@ class EpicReconciliationTest {
         var epicScope = JournalScope.epic(base, projectId, epicId);
         queue = new EpicQueueStore(ledgerDirectory, epicScope.lockKey(), locks);
         landings = new LandingStore(ledgerDirectory, epicScope.lockKey(), locks);
+        inbox = new EpicInbox(ledgerDirectory, epicScope.lockKey(), locks);
         lessonScope = JournalScope.lessons(base, projectId);
         Files.createDirectories(lessonScope.pathBase());
         lessons = new LessonStore(lessonScope);
@@ -146,7 +157,17 @@ class EpicReconciliationTest {
     }
 
     private Pass pass(Map<String, HandedBack> handedBack) {
-        return Pass.builder().landingFacts(deriving()).handedBack(handedBack).endedOutcomes(Map.of()).at(AT).build();
+        return pass(handedBack, deriving());
+    }
+
+    /** A pass with nothing observed; a test sets what its case observes. */
+    private static Pass.PassBuilder passing(LandingFacts facts) {
+        return Pass.builder().landingFacts(facts).handedBack(Map.of()).endedPlans(Map.of()).activities(Map.of())
+                .at(AT);
+    }
+
+    private static Pass pass(Map<String, HandedBack> handedBack, LandingFacts facts) {
+        return passing(facts).handedBack(handedBack).build();
     }
 
     private static PullRequestObservation observed(PullRequestObservation.State state, @Nullable String mergedHead) {
@@ -154,14 +175,14 @@ class EpicReconciliationTest {
     }
 
     private HandedBack mergedAtLastPush(@Nullable LessonId lessonId) {
-        return new HandedBack(observed(PullRequestObservation.State.MERGED, pushedHead), pushedHead, lessonId);
+        return new HandedBack(observed(PullRequestObservation.State.MERGED, pushedHead), pushedHead, lessonId, null);
     }
 
     private HandedBack unmerged(Unmerged kind, LessonId lessonId) {
         return switch (kind) {
             case MERGED_WITH_ANOTHER_HEAD -> new HandedBack(observed(PullRequestObservation.State.MERGED,
-                    WorkflowGenerators.commitShas().next()), pushedHead, lessonId);
-            case CLOSED -> new HandedBack(observed(PullRequestObservation.State.CLOSED, null), pushedHead, lessonId);
+                    WorkflowGenerators.commitShas().next()), pushedHead, lessonId, null);
+            case CLOSED -> new HandedBack(observed(PullRequestObservation.State.CLOSED, null), pushedHead, lessonId, null);
             case NO_PULL_REQUEST -> HandedBack.withoutPullRequest();
         };
     }
@@ -197,6 +218,285 @@ class EpicReconciliationTest {
     private Lesson lesson(LessonId lessonId) {
         return assertInstanceOf(LessonResolution.Found.class, lessons.get(lessonId),
                 "the lesson resolves in the store").lesson();
+    }
+
+    private static EpicReconciliation.EndedPlan ended(PlanOutcome outcome) {
+        return EpicReconciliation.EndedPlan.builder().outcome(outcome).reason("the operator ended it").channel("cli")
+                .build();
+    }
+
+    private void landHandedBack(String landedPlan) {
+        var members = new LinkedHashMap<>(CoreGenerators.landingEnvelopes(landedPlan).next().members());
+        members.put(LandingEnvelopeCodec.FIELD_IDENTITY, """
+                {"plan_id":"%s","outcome":"handed_back","landing":"full","plan_sources":["description"],\
+                "recipe":null,"prs":[7],"merge_state":{"value":"open","provenance":"derived"},"owed":[]}"""
+                .formatted(landedPlan));
+        landings.append(audit, new LandingRecord(LandingRecord.FORMAT_VERSION, landedPlan,
+                new LandingEnvelope(members)));
+    }
+
+    private String notifyLanding(String landedPlan) {
+        return inbox.appendMessage(audit, AT.minusSeconds(20),
+                new MessageEvent.Sender(MessageEvent.Scope.PLAN, landedPlan), MessageEvent.Kind.LANDING_NOTIFICATION,
+                "the plan was handed back", "the landing", null).messageId();
+    }
+
+    private void process(String messageId) {
+        for (var event : List.of(MessageEvent.Event.CLAIMED, MessageEvent.Event.PROCESSED)) {
+            inbox.appendTransition(audit, MessageEvent.builder().formatVersion(MessageEvent.FORMAT_VERSION)
+                    .event(event).messageId(messageId).at(AT.minusSeconds(10)).by(epicId)
+                    .outcome(event == MessageEvent.Event.PROCESSED ? "analyzed" : null).build());
+        }
+    }
+
+    private List<MessageEvent> eventsOf(MessageEvent.Event event) {
+        return inbox.fold().messages().stream().flatMap(message -> message.events().stream())
+                .filter(found -> found.event() == event).toList();
+    }
+
+    private HandedBack mergedWithFacts(String mergeCommit) {
+        return new HandedBack(observed(PullRequestObservation.State.MERGED, pushedHead), pushedHead, null,
+                new EpicReconciliation.MergeFacts(7, mergeCommit));
+    }
+
+    /** Changes the file of a lesson outside a transaction, so its digest no longer is the recorded one. */
+    private void tamper(LessonId lessonId) throws IOException {
+        Files.writeString(lessons.store(lessonId), "\nedited by hand\n", StandardCharsets.UTF_8,
+                StandardOpenOption.APPEND);
+    }
+
+    private EpicQueueRow createDependant(String rowPlanId, List<String> prerequisites) {
+        var row = createRow(rowPlanId, EpicQueueRow.Status.STAGED)
+                .withStaging(prerequisites, new EpicQueueRow.DeclaredSurface(List.of(rowPlanId + ".java"), List.of()),
+                        AT.minusSeconds(60))
+                .withHeld(new EpicQueueRow.Held(EpicEndedPlanReaction.PREREQUISITE_ENDED, AT.minusSeconds(30)),
+                        AT.minusSeconds(30));
+        queue.replace(row);
+        return row;
+    }
+
+    private EpicLaunchability.Verdict launchability(String rowPlanId, String landedPlan) {
+        var rows = new LinkedHashMap<String, EpicQueueRow>();
+        queue.list().rows().forEach(row -> rows.put(row.planId(), row));
+        return EpicLaunchability.evaluate(rows.get(rowPlanId), rows, EpicLaunchability.Facts.builder()
+                .landings(Map.of(landedPlan, new EpicLaunchability.LandingState(landings.contains(landedPlan), true,
+                        true))).build());
+    }
+
+    @Nested
+    @DisplayName("One fault")
+    class OneFault {
+
+        @Test
+        @DisplayName("in a lesson file settles both merged rows, retires the sound lesson and changes no damaged one")
+        void tamperedLessonDoesNotStopThePass() throws Exception {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var second = "second-" + planId;
+            createRow(second, EpicQueueRow.Status.HANDED_BACK);
+            var damaged = createLesson();
+            var sound = createLesson();
+            tamper(damaged);
+            var before = Files.readString(lessons.store(damaged), StandardCharsets.UTF_8);
+
+            var result = reconciliation.run(pass(Map.of(planId, mergedAtLastPush(damaged), second,
+                    mergedAtLastPush(sound))));
+
+            assertAll("a pass over a damaged and a sound lesson",
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(planId),
+                            "the row of the damaged lesson is merged"),
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(second),
+                            "the row of the sound lesson is merged"),
+                    () -> assertEquals(LessonFrontMatter.Status.RETIRED, lesson(sound).frontMatter().status(),
+                            "the sound lesson is retired"),
+                    () -> assertEquals(before, Files.readString(lessons.store(damaged), StandardCharsets.UTF_8),
+                            "the damaged lesson stays as it is"),
+                    () -> assertEquals(2, result.landingsWritten().size(), "both landings are derived"),
+                    () -> assertEquals(List.of(new EpicReconciliation.LessonLeft(planId,
+                                    new LessonResolution.Unavailable(damaged, LessonResolution.Refusal.STORE_TAMPERED,
+                                            null))), result.lessonsLeft(), "the damaged lesson is named with its state"));
+        }
+
+        @Test
+        @DisplayName("in the derivation of one landing leaves that row unlanded and derives the others")
+        void failingDerivationLeavesTheOthers() {
+            createRow(planId, EpicQueueRow.Status.MERGED);
+            var second = "z-" + planId;
+            createRow(second, EpicQueueRow.Status.MERGED);
+            var derive = deriving();
+            var pass = pass(Map.of(), derivedPlanId -> {
+                if (derivedPlanId.equals(planId)) {
+                    throw new UncheckedIOException(new IOException("the archive cannot be read"));
+                }
+                return derive.derive(derivedPlanId);
+            });
+
+            var result = reconciliation.run(pass);
+
+            assertAll("a pass whose first derivation fails",
+                    () -> assertEquals(List.of(second), result.landingsWritten(), "the other row is derived"),
+                    () -> assertEquals(List.of(planId), result.stillUnlanded(), "the failed row stays unlanded"),
+                    () -> assertEquals(List.of(planId), result.failures().stream()
+                            .map(EpicReconciliation.Failure::planId).toList(), "the failed row is named"));
+        }
+
+        @Test
+        @DisplayName("in the inbox leaves the end untold and named, and the row follows all the same")
+        void unreadableInboxLeavesTheEndUntold() throws Exception {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            Files.writeString(inbox.store(), "{\"format_version\":1,\n", StandardCharsets.UTF_8);
+
+            var result = reconciliation.run(passing(deriving())
+                    .endedPlans(Map.of(planId, ended(PlanOutcome.CANCELLED))).build());
+
+            assertAll("the end beside an unreadable inbox line",
+                    () -> assertEquals(EpicQueueRow.Status.CANCELLED, statusOf(planId), "the row follows the end"),
+                    () -> assertEquals(List.of(), result.endsTold(), "no record is appended on a guess"),
+                    () -> assertEquals(List.of(planId), result.failures().stream()
+                            .map(EpicReconciliation.Failure::planId).toList(), "the untold end is named"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The merge of a plan whose landing says handed_back")
+    class MergedAfterHandBack {
+
+        @Test
+        @DisplayName("is annotated once over two passes, and the landing stays as it is")
+        void annotatedOnce() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            landHandedBack(planId);
+            var before = landings.list().records();
+            var messageId = notifyLanding(planId);
+            process(messageId);
+            var mergeCommit = WorkflowGenerators.commitShas().next();
+            var pass = pass(Map.of(planId, mergedWithFacts(mergeCommit)));
+
+            var first = reconciliation.run(pass);
+            var second = reconciliation.run(pass);
+
+            var annotations = eventsOf(MessageEvent.Event.ANNOTATION);
+            assertAll("the merge facts in the ledger",
+                    () -> assertEquals(1, annotations.size(), "two passes write one annotation"),
+                    () -> assertEquals(messageId, annotations.getFirst().messageId(),
+                            "it annotates the plan's landing message"),
+                    () -> assertEquals("%s pull_request=7 merge_commit=%s head=%s".formatted(
+                                    EpicReconciliation.MERGED_NOTE, mergeCommit, pushedHead),
+                            annotations.getFirst().note(), "the note holds the three merge facts"),
+                    () -> assertEquals(before, landings.list().records(), "the one landing is unchanged"),
+                    () -> assertEquals(List.of(planId), first.mergesAnnotated(), "the first pass names it"),
+                    () -> assertFalse(second.reconciled(), "the second pass writes nothing"));
+        }
+
+        @Test
+        @DisplayName("stays owed while the message is not processed, and a later pass annotates it")
+        void owedUntilProcessed() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            landHandedBack(planId);
+            var messageId = notifyLanding(planId);
+            var pass = pass(Map.of(planId, mergedWithFacts(WorkflowGenerators.commitShas().next())));
+
+            var pending = reconciliation.run(pass);
+            process(messageId);
+            var withoutFacts = reconciliation.run(pass(Map.of()));
+            var later = reconciliation.run(pass);
+
+            assertAll("the passes around the processing",
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(planId), "the row is merged at once"),
+                    () -> assertEquals(List.of(planId), pending.mergeFactsOwed(), "the pending message is owed"),
+                    () -> assertEquals(List.of(planId), withoutFacts.mergeFactsOwed(), "missing facts stay owed"),
+                    () -> assertEquals(List.of(planId), later.mergesAnnotated(), "the later pass annotates"),
+                    () -> assertEquals(1, eventsOf(MessageEvent.Event.ANNOTATION).size(), "it is one annotation"));
+        }
+    }
+
+    @Nested
+    @DisplayName("What an act of the operator left untold")
+    class UntoldActs {
+
+        @ParameterizedTest
+        @EnumSource(value = PlanOutcome.class, names = {"CANCELLED", "ABANDONED", "ABORTED"})
+        @DisplayName("is appended by one pass for an end, and by the next pass not again")
+        void missingEndIsToldOnce(PlanOutcome outcome) {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var pass = passing(deriving()).endedPlans(Map.of(planId, ended(outcome)))
+                    .build();
+
+            var first = reconciliation.run(pass);
+            var second = reconciliation.run(pass);
+
+            var told = eventsOf(MessageEvent.Event.MESSAGE);
+            assertAll("the end the follow did not tell",
+                    () -> assertEquals(1, told.size(), "two passes append one record"),
+                    () -> assertEquals(EpicPlanFollow.inboxKindFor(outcome).orElseThrow(), told.getFirst().kind(),
+                            "the record has the kind of the end"),
+                    () -> assertEquals(planId, told.getFirst().sender().id(), "the sender is the plan"),
+                    () -> assertEquals("channel=cli reason=the operator ended it", told.getFirst().body(),
+                            "the body is the one of the follow"),
+                    () -> assertEquals(List.of(planId), first.endsTold(), "the pass names the told end"),
+                    () -> assertFalse(second.reconciled(), "the second pass writes nothing"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(WorkflowStatus.Activity.class)
+        @DisplayName("is made good for the row of a live plan, which takes its activity, and no record is made up")
+        void rowTakesTheActivity(WorkflowStatus.Activity activity) {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var staged = "staged-" + planId;
+            createRow(staged, EpicQueueRow.Status.STAGED);
+            var pass = passing(deriving())
+                    .activities(Map.of(planId, activity, staged, activity)).build();
+
+            reconciliation.run(pass);
+
+            assertAll("the rows of two live plans",
+                    () -> assertEquals(EpicPlanFollow.statusFor(activity), statusOf(planId),
+                            "the started row takes the activity"),
+                    () -> assertEquals(EpicQueueRow.Status.STAGED, statusOf(staged),
+                            "a staged row is the start's to move"),
+                    () -> assertEquals(List.of(), eventsOf(MessageEvent.Event.MESSAGE), "no record is made up"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The hold prerequisite_ended")
+    class PrerequisiteHold {
+
+        @Test
+        @DisplayName("is lifted with the merge of the handed-back plan, and stays for a row that relies on another end")
+        void liftedWithItsReason() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var cancelled = "cancelled-" + planId;
+            createRow(cancelled, EpicQueueRow.Status.CANCELLED);
+            var dependant = "dependant-" + planId;
+            createDependant(dependant, List.of(planId));
+            var through = "through-" + planId;
+            createDependant(through, List.of(dependant));
+            var both = "both-" + planId;
+            var stillHeld = createDependant(both, List.of(planId, cancelled));
+
+            reconciliation.run(pass(Map.of(planId, mergedAtLastPush(null))));
+
+            assertAll("the dependants of a merged and of a cancelled plan",
+                    () -> assertNull(queue.read(dependant).orElseThrow().held(), "the hold ends with its reason"),
+                    () -> assertInstanceOf(EpicLaunchability.Launchable.class, launchability(dependant, planId),
+                            "the dependant is launchable after the landing"),
+                    () -> assertNull(queue.read(through).orElseThrow().held(), "a transitive hold ends as well"),
+                    () -> assertEquals(stillHeld, queue.read(both).orElseThrow(),
+                            "a row that relies on a cancelled plan stays"));
+        }
+
+        @Test
+        @DisplayName("is the only one that is lifted: an operator's hold stays")
+        void operatorHoldStays() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var dependant = "dependant-" + planId;
+            var operatorHold = new EpicQueueRow.Held("operator", AT.minusSeconds(30));
+            queue.replace(createDependant(dependant, List.of(planId)).withHeld(operatorHold, AT.minusSeconds(30)));
+
+            reconciliation.run(pass(Map.of(planId, mergedAtLastPush(null))));
+
+            assertEquals(operatorHold, queue.read(dependant).orElseThrow().held(), "the operator's hold is kept");
+        }
     }
 
     @Nested
@@ -288,7 +588,7 @@ class EpicReconciliationTest {
         void openThenMerged() {
             createRow(planId, EpicQueueRow.Status.HANDED_BACK);
             var lessonId = createLesson();
-            var open = new HandedBack(observed(PullRequestObservation.State.OPEN, pushedHead), pushedHead, lessonId);
+            var open = new HandedBack(observed(PullRequestObservation.State.OPEN, pushedHead), pushedHead, lessonId, null);
 
             var whileOpen = reconciliation.run(pass(Map.of(planId, open)));
             var statusWhileOpen = statusOf(planId);
@@ -318,9 +618,9 @@ class EpicReconciliationTest {
             var unpushed = "unpushed-" + planId;
             createRow(unpushed, EpicQueueRow.Status.HANDED_BACK);
             var unavailable = new HandedBack(observed(PullRequestObservation.State.UNAVAILABLE, null), pushedHead,
-                    null);
+                    null, null);
             var mergedWithoutPush = new HandedBack(observed(PullRequestObservation.State.MERGED, pushedHead), null,
-                    null);
+                    null, null);
 
             var result = reconciliation.run(pass(Map.of(planId, unavailable, unpushed, mergedWithoutPush)));
 
@@ -384,8 +684,7 @@ class EpicReconciliationTest {
         @DisplayName("stays listed while its facts cannot be derived, and that pass is not reconciled")
         void underivedStaysUnlanded() {
             createRow(planId, EpicQueueRow.Status.MERGED);
-            var pass = Pass.builder().handedBack(Map.of()).endedOutcomes(Map.of())
-                    .landingFacts(_ -> Optional.empty()).at(AT).build();
+            var pass = passing(_ -> Optional.empty()).build();
 
             var result = reconciliation.run(pass);
 
@@ -415,8 +714,7 @@ class EpicReconciliationTest {
             var foreignPlan = "foreign-" + planId;
             var foreign = new LandingRecord(LandingRecord.FORMAT_VERSION, foreignPlan,
                     CoreGenerators.landingEnvelopes(foreignPlan).next());
-            var pass = Pass.builder().handedBack(Map.of()).endedOutcomes(Map.of())
-                    .landingFacts(_ -> Optional.of(foreign)).at(AT).build();
+            var pass = passing(_ -> Optional.of(foreign)).build();
 
             var result = reconciliation.run(pass);
 
@@ -435,9 +733,9 @@ class EpicReconciliationTest {
             var otherHead = WorkflowGenerators.commitShas().next();
             var mergedElsewhere = new HandedBack(PullRequestObservation.builder()
                             .state(PullRequestObservation.State.MERGED).headSha(pushedHead).mergedHeadSha(otherHead).build(),
-                    pushedHead, null);
+                    pushedHead, null, null);
             var mergedByHead = new HandedBack(PullRequestObservation.builder()
-                    .state(PullRequestObservation.State.MERGED).headSha(pushedHead).build(), pushedHead, null);
+                    .state(PullRequestObservation.State.MERGED).headSha(pushedHead).build(), pushedHead, null, null);
 
             reconciliation.run(pass(Map.of(planId, mergedElsewhere, byHead, mergedByHead)));
 
@@ -472,8 +770,8 @@ class EpicReconciliationTest {
         @DisplayName("takes the status the outcome table of EpicPlanFollow gives")
         void followsTheOneTable(PlanOutcome outcome) {
             createRow(planId, EpicQueueRow.Status.RUNNING);
-            var pass = Pass.builder().handedBack(Map.of()).landingFacts(_ -> Optional.empty())
-                    .endedOutcomes(Map.of(planId, outcome)).at(AT).build();
+            var pass = passing(_ -> Optional.empty())
+                    .endedPlans(Map.of(planId, ended(outcome))).build();
 
             var result = reconciliation.run(pass);
 
@@ -491,9 +789,9 @@ class EpicReconciliationTest {
             var merged = createRow(planId, EpicQueueRow.Status.MERGED);
             var handedBack = "handed-" + planId;
             var already = createRow(handedBack, EpicQueueRow.Status.HANDED_BACK);
-            var pass = Pass.builder().handedBack(Map.of()).landingFacts(_ -> Optional.empty())
-                    .endedOutcomes(Map.of(planId, PlanOutcome.CANCELLED, handedBack, PlanOutcome.HANDED_BACK))
-                    .at(AT).build();
+            var pass = passing(_ -> Optional.empty())
+                    .endedPlans(Map.of(planId, ended(PlanOutcome.CANCELLED), handedBack,
+                            ended(PlanOutcome.HANDED_BACK))).build();
 
             var result = reconciliation.run(pass);
 

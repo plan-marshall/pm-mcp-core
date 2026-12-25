@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -255,6 +256,28 @@ class RecutEvaluationTest {
                 () -> assertEquals(List.of(FILE_D), committed(planA).declaredSurface().paths(),
                         "the surface is amended"));
         verify(reports);
+    }
+
+    @Test
+    @DisplayName("a recut that takes away the edge to an ended plan lifts the hold prerequisite_ended with it")
+    void amendmentLiftsTheHold() {
+        var ended = "ended-" + suffix;
+        queue.create(position -> committedRow(ended, position, List.of(), FILE_D).withStatus(Status.CANCELLED, AT));
+        var held = new EpicQueueRow.Held(EpicEndedPlanReaction.PREREQUISITE_ENDED, AT);
+        queue.replace(committed(planA).withStaging(List.of(ended), committed(planA).declaredSurface(), AT)
+                .withHeld(held, AT));
+        queue.replace(committed(planB).withStaging(List.of(ended), committed(planB).declaredSurface(), AT)
+                .withHeld(held, AT));
+        var amended = Row.builder().planId(planA).replaces(planA).workstreamId("ws-one").prerequisites(List.of())
+                .declaredSurface(committed(planA).declaredSurface()).specSection(planA)
+                .doneWhen(committed(planA).doneWhen()).editedByOperator(false).build();
+
+        var outcome = evaluation(reportOnce()).evaluate(proposal(List.of(amended), Map.of(), List.of()), view);
+
+        assertInstanceOf(Applied.class, outcome, "the amendment is applied");
+        assertAll("the rows held for the cancelled plan",
+                () -> assertNull(committed(planA).held(), "the hold ends with its reason"),
+                () -> assertEquals(held, committed(planB).held(), "a row that keeps the edge stays held"));
     }
 
     @ParameterizedTest

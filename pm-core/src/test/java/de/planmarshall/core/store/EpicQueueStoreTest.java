@@ -152,6 +152,39 @@ class EpicQueueStoreTest {
     }
 
     @Test
+    @DisplayName("update reads and writes a row under one hold of the epic lock and answers the stored row")
+    void updateChangesOneRow() {
+        var created = create(row());
+        var before = locks.acquisitions().size();
+
+        var updated = store.update(created.planId(), stored -> stored.withPosition(5, stored.updatedAt()));
+
+        assertAll("the updated row",
+                () -> assertEquals(before + 1, locks.acquisitions().size(), "the lock is taken once"),
+                () -> assertEquals(5, updated.orElseThrow().position(), "the changed row is answered"),
+                () -> assertEquals(updated, store.read(created.planId()), "the changed row is stored"),
+                () -> assertEquals(Optional.empty(), store.update("plan-absent", stored -> stored),
+                        "an absent row is answered as empty"));
+    }
+
+    @Test
+    @DisplayName("update writes nothing for an equal row and refuses a change of the plan id")
+    void updateRefusesAnotherPlanId() throws Exception {
+        var created = create(row());
+        var written = Files.getLastModifiedTime(fileOf(created.planId()));
+
+        store.update(created.planId(), stored -> stored);
+        assertThrows(IllegalArgumentException.class,
+                () -> store.update(created.planId(), stored -> copyOf(stored).planId("plan-other").build()),
+                "a change of the plan id is refused");
+
+        assertAll("the row after two updates without a change",
+                () -> assertEquals(written, Files.getLastModifiedTime(fileOf(created.planId())),
+                        "the file is not written again"),
+                () -> assertEquals(created, store.read(created.planId()).orElseThrow(), "the row is unchanged"));
+    }
+
+    @Test
     @DisplayName("a create past the greatest integer position is refused")
     void createRefusesAnExhaustedPosition() {
         var created = create(row());

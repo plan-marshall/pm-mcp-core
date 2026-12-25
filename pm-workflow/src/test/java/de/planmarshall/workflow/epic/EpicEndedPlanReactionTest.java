@@ -498,6 +498,37 @@ class EpicEndedPlanReactionTest {
         }
 
         @ParameterizedTest
+        @EnumSource(value = Status.class, names = {"MERGED", "COMPLETED"})
+        @DisplayName("and whose row has shipped since holds nothing when the reaction comes late")
+        void lateReactionHoldsNothing(Status shipped) {
+            stage(planA, shipped, List.of(), FILE_A);
+            var dependant = stage(planB, Status.STAGED, List.of(planA), FILE_B);
+
+            var held = reaction().endedWithoutLanding(planA, EpicLinkage.State.ORCHESTRATED, AT);
+
+            assertAll("the late reaction",
+                    () -> assertEquals(List.of(), held, "no row is named held"),
+                    () -> assertEquals(dependant, committed(planB), "the dependant is unchanged"));
+        }
+
+        @Test
+        @DisplayName("and was the follow-up of a running source holds neither the source nor who waits for the source")
+        void runningSourceIsNotHeld() {
+            stage(planA, Status.CANCELLED, List.of(), FILE_A);
+            var source = stage(planB, Status.RUNNING, List.of(planA), FILE_B);
+            var behind = stage(planC, Status.STAGED, List.of(planB), FILE_C);
+            var reaction = reaction();
+
+            var held = reaction.endedWithoutLanding(planA, EpicLinkage.State.ORCHESTRATED, AT);
+
+            assertAll("the end of a prerequisite follow-up",
+                    () -> assertEquals(List.of(), held, "no row is named held"),
+                    () -> assertEquals(source, committed(planB), "the running source is unchanged"),
+                    () -> assertEquals(behind, committed(planC), "the row behind the source is unchanged"),
+                    () -> assertEquals(List.of(), reaction.endsOwedAReaction(), "no reaction is owed for it"));
+        }
+
+        @ParameterizedTest
         @EnumSource(value = EpicLinkage.State.class, names = "ORCHESTRATED", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("and is not orchestrated holds no row")
         void notOrchestratedHoldsNothing(EpicLinkage.State linkage) {
@@ -594,16 +625,39 @@ class EpicEndedPlanReactionTest {
         }
 
         @Test
-        @DisplayName("of the kind prerequisite on the surface of its source stays a proposal, surface_overlap")
-        void prerequisiteFollowUpOnItsSourcesSurfaceStaysAProposal() {
+        @DisplayName("of the kind prerequisite on its source's surface is staged, and its source gains it")
+        void prerequisiteFollowUpIsOrderedBeforeItsSource() {
             stage(planA, Status.RUNNING, List.of(), FILE_A);
-            var prerequisite = staging(FollowUpRecord.Kind.PREREQUISITE, FILE_A).build();
+            var request = staging(FollowUpRecord.Kind.PREREQUISITE, FILE_A).build();
 
-            var result = reaction().stageFollowUp(prerequisite);
+            var result = reaction().stageFollowUp(request);
 
-            assertEquals(EpicStagingCheck.SURFACE_OVERLAP,
-                    assertInstanceOf(Proposal.class, result, "the unordered overlap is a proposal").refusal(),
-                    "the refusal is the surface overlap");
+            var row = assertInstanceOf(Staged.class, result, "the ordered follow-up is staged").row();
+            assertAll("the follow-up its source waits for",
+                    () -> assertEquals(List.of(), row.prerequisites(), "the new row waits for nothing"),
+                    () -> assertEquals(List.of(request.planId()), committed(planA).prerequisites(),
+                            "the source's row names the follow-up"),
+                    () -> assertEquals(Status.RUNNING, committed(planA).status(), "the source keeps running"));
+        }
+
+        @Test
+        @DisplayName("of the kind prerequisite whose edge an interrupted staging left out gets it by the repeated call")
+        void interruptedEdgeIsCompleted() {
+            var source = stage(planA, Status.RUNNING, List.of(), FILE_A);
+            var request = staging(FollowUpRecord.Kind.PREREQUISITE, FILE_D).build();
+            reaction().stageFollowUp(request);
+            queue.replace(source);
+
+            var repeated = reaction().stageFollowUp(request);
+            var afterRepeat = committed(planA);
+            reaction().stageFollowUp(request);
+
+            assertAll("the staging after a stop between its writes",
+                    () -> assertTrue(assertInstanceOf(Staged.class, repeated, "the repeat is answered")
+                            .alreadyStaged(), "the repeat finds the row"),
+                    () -> assertEquals(2, queue.list().rows().size(), "the follow-up is one row"),
+                    () -> assertEquals(List.of(request.planId()), afterRepeat.prerequisites(), "it is one edge after the repeat"),
+                    () -> assertEquals(afterRepeat, committed(planA), "a third call writes nothing"));
         }
 
         @Test

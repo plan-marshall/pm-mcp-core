@@ -188,15 +188,16 @@ class EpicNextWorkTest {
             var next = new EpicNextWork(PROJECT, epicId, sink, Map.of(Outcome.MESSAGE_PENDING, () -> true));
 
             var wroteRow = next.run(runRequest(header, settings, List.of()).toBuilder()
-                    .reconciliation(new EpicReconciliation.Result(List.of(), List.of(planId), List.of())).build());
+                    .reconciliation(EpicReconciliation.Result.builder().rowsWritten(List.of(planId)).build()).build());
             var wroteLanding = next.run(runRequest(header, settings, List.of()).toBuilder()
-                    .reconciliation(new EpicReconciliation.Result(List.of(planId), List.of(), List.of(planId)))
+                    .reconciliation(EpicReconciliation.Result.builder().unlandedShipped(List.of(planId))
+                            .landingsWritten(List.of(planId)).build())
                     .build());
             var wroteNothing = next.run(runRequest(header, settings, List.of()).toBuilder()
-                    .reconciliation(new EpicReconciliation.Result(List.of(planId), List.of(), List.of())).build());
+                    .reconciliation(EpicReconciliation.Result.builder().unlandedShipped(List.of(planId)).build()).build());
             next.request(Outcome.REVIEW_REQUESTED);
             var requestFirst = next.run(runRequest(header, settings, List.of()).toBuilder()
-                    .reconciliation(new EpicReconciliation.Result(List.of(), List.of(planId), List.of())).build());
+                    .reconciliation(EpicReconciliation.Result.builder().rowsWritten(List.of(planId)).build()).build());
             var owed = next.run(runRequest(header, settings, List.of()));
             var afterOwed = next.run(runRequest(header, settings, List.of()));
 

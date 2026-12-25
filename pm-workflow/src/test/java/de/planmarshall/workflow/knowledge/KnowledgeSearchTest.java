@@ -463,7 +463,7 @@ class KnowledgeSearchTest {
             var answer = ask(word);
 
             assertAll("a successor that is a match of its own",
-                    () -> assertEquals(List.of("904", "903"), identifiers(answer), "it is listed ahead, ahead of the hit"),
+                    () -> assertEquals(List.of("904", "903"), identifiers(answer), "the successor is listed ahead"),
                     () -> assertEquals(2, answer.total(), "both records match the query"),
                     () -> assertTrue(answer.hits().getFirst().excerpt().contains(word),
                             "its excerpt holds its own match"));

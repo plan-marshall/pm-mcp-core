@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.IntFunction;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import de.planmarshall.core.service.InternalFaultException;
@@ -152,6 +153,43 @@ public final class EpicQueueStore {
             }
             ensureDirectory();
             storeFile.write(transaction, EpicQueueRowCodec.write(row));
+        }
+    }
+
+    /**
+     * Changes one row under one hold of the epic lock: the row is read, changed and written in one transaction, so a
+     * write of another holder of the lock is never lost between the read and the write. The change runs under the lock,
+     * so it may read this queue and write another store the epic lock guards. A change that answers an equal row writes
+     * nothing.
+     *
+     * @param planId the row's plan id
+     * @param change answers the row to write from the stored one; it keeps the {@code plan_id}
+     * @return the row as it is stored afterwards; empty, without a call of the change, if it does not exist
+     * @throws StoreRefusal             if the row is unreadable
+     * @throws IllegalArgumentException if the change answers another {@code plan_id}
+     * @throws UncheckedIOException     if the row cannot be read or written
+     * @throws InternalFaultException   if the lock of the row must not be acquired by the transaction
+     */
+    public Optional<EpicQueueRow> update(String planId, UnaryOperator<EpicQueueRow> change) {
+        Objects.requireNonNull(change, "change");
+        var file = fileOf(planId);
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(epicLock);
+            var storeFile = new AtomicStoreFile(file, epicLock);
+            var document = storeFile.read(transaction);
+            if (document.isEmpty()) {
+                return Optional.empty();
+            }
+            var current = decoded(file, document.get());
+            var changed = Objects.requireNonNull(change.apply(current), "changed row");
+            if (!changed.planId().equals(planId)) {
+                throw new IllegalArgumentException("The plan_id of a stored row cannot change: %s, not %s"
+                        .formatted(planId, changed.planId()));
+            }
+            if (!changed.equals(current)) {
+                storeFile.write(transaction, EpicQueueRowCodec.write(changed));
+            }
+            return Optional.of(changed);
         }
     }
 
