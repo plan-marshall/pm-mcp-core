@@ -13,17 +13,26 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.build.FailureFingerprint;
@@ -31,9 +40,11 @@ import de.planmarshall.core.findings.CheckResults;
 import de.planmarshall.core.findings.CheckResults.CheckResult;
 import de.planmarshall.core.findings.CheckResults.Status;
 import de.planmarshall.core.store.FailureEnvelope.FailureClass;
+import de.planmarshall.core.store.FailureEnvelopeCodec;
 import de.planmarshall.workflow.screening.EvidenceGathering.AnalysisInput;
 import de.planmarshall.workflow.screening.EvidenceGathering.BaseVerdict;
 import de.planmarshall.workflow.screening.EvidenceGathering.ConflictedPath;
+import de.planmarshall.workflow.screening.EvidenceGathering.Gathered;
 import de.planmarshall.workflow.screening.EvidenceGathering.MergeConflictInput;
 import de.planmarshall.workflow.screening.EvidenceGathering.ProviderFinding;
 import de.planmarshall.workflow.screening.EvidenceGathering.QGateFinding;
@@ -80,8 +91,8 @@ class EvidenceGatheringTest {
                 () -> assertEquals(FailureClass.CI, gathered.envelopes().getFirst().failureClass(),
                         "the first envelope is of class ci"),
                 () -> assertEquals("compile", gathered.envelopes().getFirst().kind(), "the check kind is kept"),
-                () -> assertEquals("timed_out", gathered.envelopes().get(1).kind(),
-                        "a timed-out check carries kind timed_out"),
+                () -> assertEquals("unknown", gathered.envelopes().get(1).kind(),
+                        "a timed-out check has no kind of its own"),
                 () -> assertEquals("infra", gathered.envelopes().get(2).kind(),
                         "an unsettled constituent carries the infra no-verdict kind"),
                 () -> assertEquals(FailureFingerprint.of("ci", "compile", null, "compilation failed"),
@@ -103,9 +114,9 @@ class EvidenceGatheringTest {
         assertAll("the analysis gather",
                 () -> assertEquals(2, gathered.envelopes().size(), "both gate failure and finding are envelopes"),
                 () -> assertEquals("undecidable", gathered.noVerdictKind(), "the no-verdict kind is undecidable"),
-                () -> assertEquals("gate_failed", gathered.envelopes().getFirst().kind(),
-                        "a failed gate condition is gate_failed"),
-                () -> assertEquals("findings", gathered.envelopes().get(1).kind(), "a finding is kind findings"),
+                () -> assertEquals("gate_condition", gathered.envelopes().getFirst().kind(),
+                        "a failed condition is a gate_condition"),
+                () -> assertEquals("issue", gathered.envelopes().get(1).kind(), "a provider finding is an issue"),
                 () -> assertEquals("A.java", gathered.envelopes().get(1).file(), "the finding file is kept"));
     }
 
@@ -127,7 +138,7 @@ class EvidenceGatheringTest {
                         "the review no-verdict kind is evidence_missing"),
                 () -> assertEquals("evidence_missing", gathered.envelopes().getFirst().kind(),
                         "missing evidence carries its kind"),
-                () -> assertEquals("inline", gathered.envelopes().get(1).kind(), "the finding kind is kept"),
+                () -> assertEquals("finding", gathered.envelopes().get(1).kind(), "a review finding is a finding"),
                 () -> assertTrue(gathered.envelopes().get(1).waivable(), "a non-security review finding is waivable"));
 
         var security = EvidenceGathering.gatherReview(GATHER_STATE, null, RECORDED_AT,
@@ -137,7 +148,7 @@ class EvidenceGatheringTest {
     }
 
     @Test
-    @DisplayName("the merge-conflict gather yields path envelopes and the undecidable kind")
+    @DisplayName("the merge-conflict gather yields path envelopes and the kind conflict")
     void mergeConflictGather() {
         var input = MergeConflictInput.builder()
                 .baseSha("base").remoteSha("remote").rebaseClean(false)
@@ -149,7 +160,7 @@ class EvidenceGatheringTest {
 
         assertAll("the merge-conflict gather",
                 () -> assertEquals(1, gathered.envelopes().size(), "one envelope per conflicted path"),
-                () -> assertEquals("undecidable", gathered.noVerdictKind(), "the no-verdict kind is undecidable"),
+                () -> assertEquals("conflict", gathered.noVerdictKind(), "an unobserved conflict stays a conflict"),
                 () -> assertEquals(FailureClass.MERGE_CONFLICT, gathered.envelopes().getFirst().failureClass(),
                         "the envelope is of class merge_conflict"),
                 () -> assertEquals("C.java", gathered.envelopes().getFirst().file(), "the conflicted path is file"),
@@ -163,7 +174,7 @@ class EvidenceGatheringTest {
     }
 
     @Test
-    @DisplayName("the Q-Gate gather yields finding envelopes and the evidence_missing kind")
+    @DisplayName("the Q-Gate gather yields finding envelopes and the kind finding")
     void qgateGather() {
         var input = QGateInput.builder().phase("phase-3-outline")
                 .findings(List.of(QGateFinding.builder().ruleId("QG-1").file("D.java").line(7)
@@ -174,8 +185,8 @@ class EvidenceGatheringTest {
 
         assertAll("the Q-Gate gather",
                 () -> assertEquals(1, gathered.envelopes().size(), "one envelope per blocking finding"),
-                () -> assertEquals("evidence_missing", gathered.noVerdictKind(),
-                        "the Q-Gate no-verdict kind is evidence_missing"),
+                () -> assertEquals("finding", gathered.noVerdictKind(),
+                        "unread Q-Gate findings are kind finding"),
                 () -> assertEquals(FailureClass.QGATE, gathered.envelopes().getFirst().failureClass(),
                         "the envelope is of class qgate"),
                 () -> assertEquals("finding", gathered.envelopes().getFirst().kind(), "a finding is kind finding"));
@@ -300,5 +311,118 @@ class EvidenceGatheringTest {
                         "the envelope is baseline when its source matches"),
                 () -> assertFalse(gatheredWithOther.envelopes().getFirst().baseline(),
                         "another check's base red does not mark baseline"));
+    }
+
+    /** The closed kinds of each class, as the description of {@code kind} in failure-envelope.schema.json lists them. */
+    private static final Map<FailureClass, Set<String>> SCHEMA_KINDS = Map.of(
+            FailureClass.CI, Set.of("compile", "test", "lint", "policy", "unknown", "infra"),
+            FailureClass.REVIEW, Set.of("finding", "evidence_missing"),
+            FailureClass.ANALYSIS, Set.of("gate_condition", "issue", "undecidable"),
+            FailureClass.MERGE_CONFLICT, Set.of("conflict", "remote_moved"),
+            FailureClass.QGATE, Set.of("finding"));
+
+    static Stream<Arguments> everyGathering() {
+        var checks = Arrays.stream(Status.values()).map(status -> CheckResult.builder().name(status.wireName())
+                .status(status).build()).toList();
+        return Stream.of(
+                Arguments.of("ci", 5, (Supplier<Gathered>) () -> EvidenceGathering.gatherCi(GATHER_STATE, null,
+                        RECORDED_AT, CheckResults.builder().headSha("head").source("ci").checks(checks).build(), null)),
+                Arguments.of("analysis", 2, (Supplier<Gathered>) () -> EvidenceGathering.gatherAnalysis(GATHER_STATE,
+                        null, RECORDED_AT, AnalysisInput.builder().provider("sonar")
+                                .failedGateConditions(List.of("new_coverage")).findings(List.of(ProviderFinding
+                                        .builder().ruleId("S1").message("an issue").build())).build())),
+                Arguments.of("undecidable analysis", 1, (Supplier<Gathered>) () -> EvidenceGathering.gatherAnalysis(
+                        GATHER_STATE, null, RECORDED_AT, AnalysisInput.builder().provider("sonar").undecidable(true)
+                                .failedGateConditions(List.of()).findings(List.of()).build())),
+                Arguments.of("review", 4, (Supplier<Gathered>) () -> EvidenceGathering.gatherReview(GATHER_STATE, null,
+                        RECORDED_AT, ReviewInput.builder().reviewer("bot").notWired(true).evidenceMissing(true)
+                                .refusedHard(true).findings(List.of(ReviewFinding.builder().id("F-1").kind("inline")
+                                        .author("bot").text("a finding").build())).build())),
+                Arguments.of("merge conflict", 1, (Supplier<Gathered>) () -> EvidenceGathering.gatherMergeConflict(
+                        GATHER_STATE, null, RECORDED_AT, MergeConflictInput.builder().baseSha("base")
+                                .remoteSha("remote").conflicts(List.of(ConflictedPath.builder().path("C.java")
+                                        .message("conflict").build())).build())),
+                Arguments.of("unobserved merge conflict", 1, (Supplier<Gathered>) () -> EvidenceGathering
+                        .gatherMergeConflict(GATHER_STATE, null, RECORDED_AT, MergeConflictInput.builder()
+                                .baseSha("base").remoteSha("remote").conflicts(List.of()).build())),
+                Arguments.of("qgate", 1, (Supplier<Gathered>) () -> EvidenceGathering.gatherQGate(GATHER_STATE, null,
+                        RECORDED_AT, QGateInput.builder().phase("plan").findings(List.of(QGateFinding.builder()
+                                .ruleId("QG-1").message("a finding").build())).build())),
+                Arguments.of("unread qgate", 1, (Supplier<Gathered>) () -> EvidenceGathering.gatherQGate(GATHER_STATE,
+                        null, RECORDED_AT, QGateInput.builder().phase("plan").evidenceMissing(true)
+                                .findings(List.of()).build())));
+    }
+
+    @ParameterizedTest(name = "the gathering of {0}")
+    @MethodSource("everyGathering")
+    @DisplayName("every kind a gathering emits is a kind of the envelope schema for its class")
+    void everyKindIsAKindOfTheSchema(String name, int count, Supplier<Gathered> gathering) {
+        var gathered = gathering.get();
+
+        var failureClass = gathered.envelopes().getFirst().failureClass();
+        assertAll(name,
+                () -> assertEquals(count, gathered.envelopes().size(), "every failure gives its envelope"),
+                () -> assertTrue(gathered.envelopes().stream().allMatch(
+                                envelope -> SCHEMA_KINDS.get(envelope.failureClass()).contains(envelope.kind())),
+                        "every emitted kind is one of the schema"),
+                () -> assertTrue(SCHEMA_KINDS.get(failureClass).contains(gathered.noVerdictKind()),
+                        "the no-verdict kind is one of the schema"));
+    }
+
+    @Test
+    @DisplayName("an empty check result was not read and never routes resolved")
+    void emptyCheckResultIsNotResolved() {
+        var results = CheckResults.builder().headSha("head").source("ci").checks(List.of()).build();
+        var green = CheckResults.builder().headSha("head").source("ci")
+                .checks(List.of(CheckResult.builder().name("build").status(Status.SUCCESS).build())).build();
+
+        var gathered = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, null);
+        var unread = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, null, null);
+        var passed = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, green, null);
+
+        var noBase = new BaseVerdict(Map.of());
+        assertAll("The check result that was not read",
+                () -> assertEquals(Route.DECIDE, EvidenceGathering.route(gathered.envelopes(), noBase),
+                        "an empty result reaches decide"),
+                () -> assertEquals(Route.DECIDE, EvidenceGathering.route(unread.envelopes(), noBase),
+                        "an unread result reaches decide"),
+                () -> assertEquals("infra", gathered.envelopes().getFirst().kind(), "its kind is the no-verdict kind"),
+                () -> assertEquals(Route.RESOLVED, EvidenceGathering.route(passed.envelopes(), noBase),
+                        "a passed check still resolves"));
+    }
+
+    @Test
+    @DisplayName("a clean rebase beside conflicts and an analysis with nothing to analyse are refused")
+    void contradictoryInputIsRefused() {
+        var clean = MergeConflictInput.builder().baseSha("base").remoteSha("remote").rebaseClean(true)
+                .conflicts(List.of(ConflictedPath.builder().path("C.java").message("conflict").build()));
+        var empty = AnalysisInput.builder().provider("sonar").failedGateConditions(List.of()).findings(List.of());
+
+        assertAll("The refused inputs",
+                () -> assertThrows(IllegalArgumentException.class, clean::build,
+                        "a clean rebase has no conflicted path"),
+                () -> assertThrows(IllegalArgumentException.class, empty::build,
+                        "an analysis without a failure is refused"));
+    }
+
+    @Test
+    @DisplayName("a base verdict read from a document of the schema matches the gathering of the same failure")
+    void baseVerdictOfTheSchemaMatches() {
+        // the document is written from the schema: gate_condition is its kind of a failed quality-gate condition
+        var message = "gate condition 'new_coverage' failed";
+        var fingerprint = FailureFingerprint.of("analysis", "gate_condition", null, message);
+        var document = """
+                {"format_version":1,"failure_id":"FL-9","gather_job_id":null,"gather_state_id":"base","class":"analysis",\
+                "kind":"gate_condition","source":"sonar","file":null,"line":null,"message":"%s","fingerprint":"%s",\
+                "excerpt_uri":null,"baseline":false,"gate":null,"waivable":true,"recorded_at":"2026-01-01T00:00:00Z"}"""
+                .formatted(message, fingerprint);
+        var base = FailureEnvelopeCodec.read(Path.of("failures.jsonl"), document.getBytes(StandardCharsets.UTF_8));
+
+        var gathered = EvidenceGathering.gatherAnalysis(GATHER_STATE, null, RECORDED_AT, AnalysisInput.builder()
+                .provider("sonar").failedGateConditions(List.of("new_coverage")).findings(List.of()).build());
+
+        assertEquals(Route.BASELINE_RED, EvidenceGathering.route(gathered.envelopes(),
+                        new BaseVerdict(Map.of(base.source(), Set.of(base.fingerprint())))),
+                "the base shows the same failure");
     }
 }

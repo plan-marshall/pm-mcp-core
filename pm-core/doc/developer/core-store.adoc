@@ -4894,8 +4894,11 @@ core-store/121].
 
 * `FailureEnvelope` holds all 15 payload fields of `failure-envelope.schema.json` alongside `format_version = 1`,
   enforcing schema patterns (`FL-\d+`, `^[bcgp]-[0-9a-f]{16}$`, 64-hex `fingerprint`), single-line 400-code-point
-  `message` bound, `line >= 1`, closed `FailureClass`, and closed `BUILD_KINDS` (`compile`, `test`, `quality_gate`,
-  `arch_gate`, `unparsed`) for class `build`.
+  `message` bound, `line >= 1`, closed `FailureClass`, and a `kind` out of the closed set of its class
+  (`FailureClass.kinds()`, the sets the schema states in the description of `kind`), because the kind is part of the
+  fingerprint a base verdict is matched by
+  (link:../../../pm-workflow/doc/adr/workflow-screening/002-the-gatherings-use-the-kinds-of-the-envelope-schema.adoc[ADR
+  `workflow-screening/002`]).
 
 * `FailureEnvelopeCodec` reads and writes one envelope line via `StrictJson`, always emitting required nullable
   `gather_job_id`, defaulting optional `baseline` to `false` on read, and refusing duplicate, undeclared, or

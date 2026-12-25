@@ -19,11 +19,15 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -112,6 +116,37 @@ class FailureEnvelopeSchemaParityTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> sampleFull().toBuilder().kind("made_up").build(),
                         "build class should refuse an undeclared kind"));
+    }
+
+    /** The part of the description of {@code kind} that lists the closed kinds of one class. */
+    private static String kindsOf(FailureClass failureClass) {
+        var property = SchemaResource.object(SchemaResource.object(SchemaResource.load(RESOURCE).get("properties"))
+                .get("kind"));
+        return Arrays.stream(String.valueOf(property.get("description")).replace("Closed per class: ", "").split("; "))
+                .filter(part -> part.startsWith(failureClass.wireName() + " ")).findFirst().orElseThrow();
+    }
+
+    @ParameterizedTest(name = "class {0}")
+    @EnumSource(FailureClass.class)
+    @DisplayName("every class refuses a kind the schema does not list and accepts each one it does")
+    void kindsAreClosedForEveryClass(FailureClass failureClass) {
+        // the kinds of every class together, as the schema lists them
+        var candidates = List.of("compile", "test", "lint", "policy", "unknown", "infra", "quality_gate", "arch_gate",
+                "unparsed", "finding", "evidence_missing", "gate_condition", "issue", "undecidable", "conflict",
+                "remote_moved", "timed_out", "gate_failed", "findings", "not_wired", "refused_hard");
+        var listed = kindsOf(failureClass);
+        var expected = candidates.stream().filter(kind -> !"timed_out".equals(kind))
+                .filter(kind -> Pattern.compile("\\b" + kind + "\\b").matcher(listed).find()).toList();
+
+        var accepted = candidates.stream().filter(kind -> {
+            try {
+                return kind.equals(sampleFull().toBuilder().failureClass(failureClass).kind(kind).build().kind());
+            } catch (IllegalArgumentException _) {
+                return false;
+            }
+        }).toList();
+
+        assertEquals(expected, accepted, "the record accepts the kinds of the schema");
     }
 
     @Test

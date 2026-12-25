@@ -2692,7 +2692,9 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvari
 Documentation (PLAN-CL-41): link:../pm-workflow/doc/developer/workflow-screening.adoc[Evidence Gathering and Screening Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_remediation_unit_contract[Workflow Verification Developer Guide § Remediation Unit Contract],
 link:../pm-workflow/doc/adr/workflow-verify/052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR workflow-verify/052],
-link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]
+link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001],
+link:../pm-workflow/doc/adr/workflow-screening/002-the-gatherings-use-the-kinds-of-the-envelope-schema.adoc[ADR workflow-screening/002]
+(PLAN-CL-88: the kinds of the schema for every class, unread checks and contradictory inputs)
 
 Implementation (the calculations of the execute parts the phases own, as pure functions: `composeRealized` returns
 the composition of the event `realized` over a resolved footprint; `VerificationScope` decides the scope of the sweep
