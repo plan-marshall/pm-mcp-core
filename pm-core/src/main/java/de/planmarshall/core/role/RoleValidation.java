@@ -56,16 +56,30 @@ public final class RoleValidation {
             "web_search", "web_fetch");
 
     /**
+     * The harness tools a chat's worker may hold: the file-reading and search tools of the supported harnesses by their
+     * exact names, the rows {@code read_file}, {@code search_code} and {@code find_files} of the placeholder table
+     * (Harness Profiles § Normative Placeholder Syntax &amp; Resolution Table). The list is closed: a harness tool that
+     * is not on it is dropped from a chat's launch, so an unknown name fails closed.
+     */
+    public static final Set<String> READING_HARNESS_TOOLS = Set.of("Read", "Grep", "Glob", "read", "grep", "glob",
+            "view_file", "grep_search", "find_by_name", "read_file", "grep_files", "list_dir");
+
+    /**
      * The tools a chat's worker runs with, whatever the class of the role its chat routes to (Model Work § Tool Sets):
      * of the role's tools those the {@code read_only} class allows. A PM-MCP tool outside the {@code read_only} set is
-     * dropped; the harness tools stay as the artifact names them, since the class bounds them by the harness's own
-     * {@code read_only} mode and the worker's confinement, not by a name list.
+     * dropped, and of the harness tools only those on {@link #READING_HARNESS_TOOLS} stay: a tool that writes a file or
+     * runs a command, and every name the list does not know, is dropped. Where the platform confines no job, an
+     * enforced tool set enforces exactly this list, so the worker cannot write the checkout.
      *
      * @param tools the tools of the role's artifact
-     * @return the tools of the {@code read_only} class among them, in their order
+     * @return the reading tools among them, in their order
      */
     public static List<String> readOnlyTools(List<String> tools) {
-        return tools.stream().filter(tool -> !tool.startsWith("pm_") || READ_ONLY_TOOLS.contains(tool)).toList();
+        return tools.stream().filter(RoleValidation::readOnly).toList();
+    }
+
+    private static boolean readOnly(String tool) {
+        return tool.startsWith("pm_") ? READ_ONLY_TOOLS.contains(tool) : READING_HARNESS_TOOLS.contains(tool);
     }
 
     /**

@@ -138,6 +138,13 @@ import org.junit.jupiter.api.io.TempDir;
  * decided by the amendment of 2026-12-23 of ADR
  * {@code pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc}, for PLAN-CL-104
  * deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/store/chat-record.schema.json}: adds the scope type {@code entry}, the scope of a
+ * decision asked in a pending entry, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc}
+ * (amended) and PLAN-CL-76; {@code de/planmarshall/core/store/queue-row.schema.json} raises the bound of
+ * {@code ordinal} to 69, {@code PLAN-} and the longest plan id — decided by ADR
+ * {@code pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc} and PLAN-CL-76
+ * deliverable 2(d).</li>
  * <li>{@code de/planmarshall/core/store/fact-module-discovery.schema.json}: adds the optional module members
  * {@code ecosystems} and {@code technologies} (the kit facts with their evidence) in place per standing rule R13 —
  * decided by ADR {@code pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc} (PLAN-KIT-08
@@ -247,7 +254,8 @@ class ConfigFileKindPinTest {
                 a("pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc",
                         "7fd6f2053f94efa0d73690a656ad12bff41cbf6fc5f3630c5e6c0a326074097d"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
-                p("9add9fcef723623c15481e01219eff2e082fa88bcc6be181fef3a1d3e3ac0d23"));
+                a("pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc",
+                        "aa445f4b50079d20934a49c7206e0afeb42b91570673866cb4568062eb6adea7"));
         pins.put("de/planmarshall/core/store/chat-turn.schema.json",
                 p("70cc338eeccc6c9a179f14ce163a9d991c3f0c87c387c12beb4a8ce78daf15a6"));
         pins.put("de/planmarshall/core/store/cleanup-event.schema.json",
@@ -330,8 +338,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
                 p("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
-                a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "ddad32f8d9909c8f2633e49cf3aa940ac95cada639086e672fc622714d948492"));
+                a("pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc",
+                        "4757f23b54f5a987048851e0b12faa02ade5f5af0357c9c154542417d75c7b39"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 p("a3b450ec29d226ecf25d8cdb90e8987e11cc7ed79e58cd2353c227e73f572d13"));
         pins.put("de/planmarshall/core/store/register-item.schema.json",

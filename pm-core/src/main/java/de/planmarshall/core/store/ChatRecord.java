@@ -142,6 +142,8 @@ public record ChatRecord(ChatId chatId, Subject subject, String role, Scope scop
         PLAN("plan", true),
         /** An epic scope, named by its epic id. */
         EPIC("epic", true),
+        /** The pending entry of a start, named by its entry id; the scope of a decision asked in the entry. */
+        ENTRY("entry", true),
         /** The project's workspace scope, which has no id. */
         WORKSPACE("workspace", false);
 
@@ -176,7 +178,7 @@ public record ChatRecord(ChatId chatId, Subject subject, String role, Scope scop
      * The scope of a chat.
      *
      * @param type the type of the scope
-     * @param id   the plan or epic id; {@code null} for the workspace scope
+     * @param id   the plan, epic or entry id; {@code null} for the workspace scope
      * @since 0.1
      */
     public record Scope(ScopeType type, @Nullable String id) {

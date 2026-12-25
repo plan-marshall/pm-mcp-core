@@ -495,7 +495,7 @@ public class RecipeStart {
                 var refusalDetail = detail != null ? detail : file;
                 yield new CreationRefused(reason, refusalDetail);
             }
-            case StartGate.Ready _ -> null;
+            case StartGate.Ready _, StartGate.FollowUp _ -> null;
         };
     }
 

@@ -16,6 +16,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ChatRecord;
+import de.planmarshall.core.store.EpicRegisterItem;
 
 /**
  * The closed set of subjects a chat can be about (state-catalogue.adoc § Chatting with the Planning Role).
@@ -75,8 +76,9 @@ public sealed interface ChatSubject
             case Register register -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, register.epicId());
             case RegisterItem item -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, item.epicId());
             case EndedEpic epic -> new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, epic.epicId());
-            case Decision _, StartPlan _, StartEpic _, EndedPlan _ ->
-                new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, null);
+            case StartPlan start -> new ChatRecord.Scope(ChatRecord.ScopeType.ENTRY, start.entryId());
+            case StartEpic start -> new ChatRecord.Scope(ChatRecord.ScopeType.ENTRY, start.entryId());
+            case Decision _, EndedPlan _ -> new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, null);
         };
     }
 
@@ -180,16 +182,19 @@ public sealed interface ChatSubject
     }
 
     /**
-     * An epic's register.
+     * One register of an epic: its findings or its watches. Each register holds one chat at a time, so the subject's
+     * id names the register beside the epic.
      *
-     * @param epicId the epic id
+     * @param epicId   the epic id
+     * @param register which register of the epic
      * @since 0.1
      */
-    record Register(String epicId) implements ChatSubject {
+    record Register(String epicId, EpicRegisterItem.Register register) implements ChatSubject {
 
-        /** @throws NullPointerException if the id is {@code null} */
+        /** @throws NullPointerException if a component is {@code null} */
         public Register {
             Objects.requireNonNull(epicId, "epicId");
+            Objects.requireNonNull(register, "register");
         }
 
         @Override
@@ -197,9 +202,10 @@ public sealed interface ChatSubject
             return ChatRecord.SubjectKind.REGISTER;
         }
 
+        /** @return the epic id and the register's name, {@code <epic_id>.<register>} */
         @Override
         public String id() {
-            return epicId;
+            return epicId + "." + register.wireName();
         }
     }
 

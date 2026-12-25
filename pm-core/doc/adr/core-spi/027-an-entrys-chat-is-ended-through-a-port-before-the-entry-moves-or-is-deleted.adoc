@@ -1,0 +1,51 @@
+= ADR 027: An Entry's Chat Is Ended through a Port before the Entry Moves or Is Deleted
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A pending entry keeps the transcript of its chat in `pending/<entry_id>/chat/`. The creation of a plan or an epic moves
+that directory into the new scope, the abandonment deletes it with the entry, and the release of the project deletes
+every entry. A chat that is still open then, with a turn that is being written, either writes into a directory that
+is gone or leaves the entry behind as one that changed after the move (`ENTRY_CHANGED_KEPT`). The chat's live state,
+its reply and its unaccepted proposal, is held by the engine and the daemon; the release of a project is decided in
+`pm-runtime`, which may not depend on the engine.
+
+== Decision
+
+`core.spi.EntryChatEndPort` is the one step that ends an entry's chat: `end(EndRequest(entryId, event))` with the
+closed events `CREATION`, `ABANDONMENT` and `RELEASE`, answered `Ended(chats)` or `Refused(reason)`. Every caller that
+moves or deletes an entry calls it first and goes on only for `Ended`. The engine's implementation is
+`workflow.chat.EntryChatEnd`: for the entry's plan start and epic start subject it stops a running reply, writes a
+turn a stopped daemon left streaming as stopped, drops the unaccepted proposal and closes the record `ended`.
+
+== Alternatives Considered
+
+* *Let each caller close the chat record itself.* Rejected: a record closed under a reply that is still written loses
+  the reply's end, and three callers would repeat the order of the steps.
+* *End the chat inside `PendingEntryStore.remove`.* Rejected: the store holds no live reply and no proposal, and
+  `pm-core` may not call the engine.
+* *Refuse the creation while a chat is open and ask the operator to end it.* Rejected: the operator's act that creates
+  the plan is the end of the conversation about its start.
+
+== Consequences
+
+* A caller that cannot end the chat keeps the entry whole: a refused step is before the first write.
+* The release of a project (PLAN-CL-13) calls the port with `RELEASE`; until it lands that event has no caller here.
+* A chat inside a decision of the entry lies in the entry's chat directory and is ended by the same step, with the
+  chat about the start. Its closed record moves with the entry and is history in the new scope: the record store
+  answers a closed record of the scope `entry` as no chat of the plan or the epic, so the decision opens a new chat
+  there.
+* The engine's implementation answers a record or a turn it cannot read or write as `Refused` with the reason; the
+  port's caller never sees an exception of the stores.
+
+== Source
+
+PLAN-CL-76 deliverable 4; State Catalogue § Starting a Plan (`start.create`, `start.abandoned`) and § Transcript.
