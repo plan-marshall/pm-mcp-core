@@ -153,8 +153,9 @@ class StartFailureGuardTest {
         var first = CompletableFuture.runAsync(() -> guard.closeHeld(role, harness), Thread::startVirtualThread);
         assertTrue(closing.await(10, TimeUnit.SECONDS), "the first caller is closing the tasks");
         var second = Thread.startVirtualThread(() -> guard.closeHeld(role, harness));
-        // a caller that did not wait would end, so the loop ends either way
-        while (second.getState() != Thread.State.BLOCKED && second.isAlive()) {
+        var bound = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        // a caller that did not wait would end, and one in another state ends the loop at the bound
+        while (second.getState() != Thread.State.BLOCKED && second.isAlive() && System.nanoTime() < bound) {
             Thread.onSpinWait();
         }
         var reached = second.getState();
