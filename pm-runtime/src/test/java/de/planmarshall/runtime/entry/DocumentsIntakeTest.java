@@ -22,17 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.cuioss.test.juli.LogAsserts;
-import de.cuioss.test.juli.TestLogLevel;
-import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
@@ -41,7 +36,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,10 +51,10 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditSink;
-import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.spi.TrackedPathPort;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.MovedDocuments;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.PendingEntryStore.Integrity;
@@ -81,6 +75,8 @@ import de.planmarshall.runtime.entry.DocumentsCheck.Refusal;
 import de.planmarshall.runtime.entry.DocumentsCheck.Refused;
 import de.planmarshall.runtime.entry.DocumentsCheck.Root;
 import de.planmarshall.runtime.entry.DocumentsCheck.Roots;
+import de.planmarshall.runtime.entry.DocumentsIntake.AnswerRefused;
+import de.planmarshall.runtime.entry.DocumentsIntake.Answered;
 import de.planmarshall.runtime.entry.DocumentsIntake.Ask;
 import de.planmarshall.runtime.entry.DocumentsIntake.Decided;
 import de.planmarshall.runtime.entry.DocumentsIntake.Failed;
@@ -88,7 +84,6 @@ import de.planmarshall.runtime.entry.DocumentsIntake.Outcome;
 import de.planmarshall.runtime.entry.DocumentsIntake.Stored;
 import de.planmarshall.runtime.entry.LoopbackOnly.Origin;
 import de.planmarshall.runtime.lock.FileLockManager;
-import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -97,8 +92,8 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * {@code source-documents.mode} and {@code source-documents.store}), on a pending entry of a workspace in a test base
  * with the lock manager of the runtime: a refused pick stores nothing, the mode is asked or decided by the machine's
  * value, a copy and a move store the documents with their manifest entry, the manifest verifies every stored file, a
- * pick marked as written by others is recorded third-party, and a move deletes an original only after the commit and
- * never a file git tracks.
+ * pick marked as written by others is recorded third-party, and a move deletes nothing: it records its originals in the
+ * entry for the completion after the creation.
  * <p>
  * The refusal codes, the reference {@code documents/<n>}, the origin names and the layout
  * {@code pending/<entry>/sources/documents/<n>/} are the contract. The project, the entry, the instant and the contents
@@ -106,7 +101,6 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * generated word.
  */
 @EnableGeneratorController
-@EnableTestLogger
 @DisplayName("Documents intake")
 class DocumentsIntakeTest {
 
@@ -185,7 +179,8 @@ class DocumentsIntakeTest {
     }
 
     private Admitted checked(boolean byOthers, Path... paths) {
-        return assertInstanceOf(Admitted.class, DocumentsCheck.check(roots, new Pick(List.of(paths), byOthers)),
+        return assertInstanceOf(Admitted.class, DocumentsCheck.check(roots, new Pick(List.of(paths), byOthers),
+                        Origin.TERMINAL_CLIENT),
                 "the pick of the fixture should be admitted");
     }
 
@@ -253,7 +248,8 @@ class DocumentsIntakeTest {
             var existing = write(checkout.resolve(name("a")));
             var missing = checkout.resolve(name("m"));
 
-            var checked = DocumentsCheck.check(roots, new Pick(List.of(existing, missing), false));
+            var checked = DocumentsCheck.check(roots, new Pick(List.of(existing, missing), false),
+                    Origin.TERMINAL_CLIENT);
 
             assertEquals(new Refused(List.of(new Refusal(missing.toString(), "not_found"))), checked,
                     "the pick with a missing path is refused");
@@ -386,7 +382,7 @@ class DocumentsIntakeTest {
         @Test
         @DisplayName("the machine value ask opens the wait with copy preselected")
         void askPreselectsCopy() {
-            assertEquals(new Ask(DocumentsMode.COPY), DocumentsIntake.mode(DocumentsMode.ASK),
+            assertEquals(new Ask(DocumentsMode.COPY), DocumentsIntake.mode(DocumentsMode.ASK, Origin.LOOPBACK_LISTENER),
                     "the wait of the mode preselects copy");
         }
 
@@ -394,7 +390,7 @@ class DocumentsIntakeTest {
         @EnumSource(value = DocumentsMode.class, names = {"COPY", "MOVE"})
         @DisplayName("a stored copy or move decides the mode and skips the wait")
         void storedModeIsDecided(DocumentsMode stored) {
-            assertEquals(new Decided(stored), DocumentsIntake.mode(stored), "a stored mode skips the wait");
+            assertEquals(new Decided(stored), DocumentsIntake.mode(stored, Origin.TERMINAL_CLIENT), "a stored mode skips the wait");
         }
 
         @Test
@@ -402,24 +398,24 @@ class DocumentsIntakeTest {
         void answerAlwaysWritesTheMachineValue() {
             var before = configuration.read().documentsMode();
 
-            var answer = DocumentsIntake.answer(configuration, DocumentsMode.MOVE, true);
+            var answer = DocumentsIntake.answer(configuration, DocumentsMode.MOVE, true, Origin.TERMINAL_CLIENT);
 
             assertAll(
                     () -> assertEquals(DocumentsMode.ASK, before, "the machine asks before the answer"),
-                    () -> assertEquals(DocumentsMode.MOVE, answer, "the answer is the mode of the pick"),
+                    () -> assertEquals(new Answered(DocumentsMode.MOVE), answer, "the answer is the mode of the pick"),
                     () -> assertEquals(DocumentsMode.MOVE, configuration.read().documentsMode(),
                             "the answer is the machine's value now"),
                     () -> assertEquals(new Decided(DocumentsMode.MOVE),
-                            DocumentsIntake.mode(configuration.read().documentsMode()),
+                            DocumentsIntake.mode(configuration.read().documentsMode(), Origin.TERMINAL_CLIENT),
                             "the next pick skips the wait"));
         }
 
         @Test
         @DisplayName("an answer with always replaces an earlier machine value at its revision")
         void answerAlwaysReplacesAnEarlierValue() {
-            DocumentsIntake.answer(configuration, DocumentsMode.MOVE, true);
+            DocumentsIntake.answer(configuration, DocumentsMode.MOVE, true, Origin.TERMINAL_CLIENT);
 
-            DocumentsIntake.answer(configuration, DocumentsMode.COPY, true);
+            DocumentsIntake.answer(configuration, DocumentsMode.COPY, true, Origin.TERMINAL_CLIENT);
 
             assertEquals(DocumentsMode.COPY, configuration.read().documentsMode(),
                     "the later answer is the machine's value");
@@ -428,14 +424,40 @@ class DocumentsIntakeTest {
         @Test
         @DisplayName("an answer without always leaves the machine's value at ask")
         void answerOnceLeavesTheMachineValue() {
-            var answer = DocumentsIntake.answer(configuration, DocumentsMode.COPY, false);
+            var answer = DocumentsIntake.answer(configuration, DocumentsMode.COPY, false, Origin.TERMINAL_CLIENT);
 
             assertAll(
-                    () -> assertEquals(DocumentsMode.COPY, answer, "the answer is the mode of the pick"),
+                    () -> assertEquals(new Answered(DocumentsMode.COPY), answer, "the answer is the mode of the pick"),
                     () -> assertEquals(DocumentsMode.ASK, configuration.read().documentsMode(),
                             "the machine still asks for the mode"),
                     () -> assertFalse(Files.exists(configuration.store()),
                             "an answer for once writes no configuration"));
+        }
+
+        @ParameterizedTest(name = "the machine value {0}")
+        @EnumSource(DocumentsMode.class)
+        @DisplayName("a device on the network gets copy, whatever the machine's value is")
+        void networkGetsCopy(DocumentsMode stored) {
+            assertEquals(new Decided(DocumentsMode.COPY), DocumentsIntake.mode(stored, Origin.NETWORK_DEVICE),
+                    "a pick from the network is a copy without a wait");
+        }
+
+        @ParameterizedTest(name = "move from the network, always={0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("a device on the network answers no move, and the machine's value stays")
+        void networkAnswersNoMove(boolean always) {
+            var answer = DocumentsIntake.answer(configuration, DocumentsMode.MOVE, always, Origin.NETWORK_DEVICE);
+
+            assertAll(
+                    () -> assertEquals(new AnswerRefused("loopback_only"), answer, "the answer is loopback-only"),
+                    () -> assertFalse(Files.exists(configuration.store()), "no configuration is written"));
+        }
+
+        @Test
+        @DisplayName("matched control: a device on the network answers copy")
+        void networkAnswersCopy() {
+            assertEquals(new Answered(DocumentsMode.COPY), DocumentsIntake.answer(configuration, DocumentsMode.COPY,
+                    false, Origin.NETWORK_DEVICE), "a copy is admitted from the network");
         }
 
         @ParameterizedTest(name = "ask is no answer, always={0}")
@@ -443,7 +465,7 @@ class DocumentsIntakeTest {
         @DisplayName("ask is no answer of the wait")
         void askIsNoAnswer(boolean always) {
             assertThrows(IllegalArgumentException.class,
-                    () -> DocumentsIntake.answer(configuration, DocumentsMode.ASK, always),
+                    () -> DocumentsIntake.answer(configuration, DocumentsMode.ASK, always, Origin.TERMINAL_CLIENT),
                     "the answer of the mode is copy or move");
             assertFalse(Files.exists(configuration.store()), "a refused answer writes no configuration");
         }
@@ -485,8 +507,8 @@ class DocumentsIntakeTest {
                     () -> assertEquals(List.of("documents/1/" + topPath, "documents/1/" + deepPath),
                             source.files().stream().map(SourceManifest.SourceFile::path).toList(),
                             "the files are recorded below documents/1"),
-                    () -> assertEquals(RemovalRequest.none(), outcome.removal(),
-                            "a copy asks for no removal"));
+                    () -> assertEquals(Optional.empty(), store.readMovedDocuments(entryId),
+                            "a copy records no moved document"));
             verify(tracked);
         }
 
@@ -641,43 +663,68 @@ class DocumentsIntakeTest {
     @DisplayName("a move")
     class Move {
 
+        private List<MovedDocuments.Document> recorded() {
+            return store.readMovedDocuments(entryId).orElseThrow().documents();
+        }
+
         @Test
-        @DisplayName("deletes a file git does not track where it was, after the commit and not before")
-        void deletesAnUntrackedOriginalAfterTheCommit() throws Exception {
+        @DisplayName("deletes no original, and records path, digest and whether git tracks it in the entry")
+        void recordsTheOriginals() throws Exception {
             var directory = name("d");
-            var file = write(checkout.resolve(directory).resolve(name("a")));
-            var content = Files.readAllBytes(file);
-            var admitted = checked(false, file);
-            expect(tracked.isTracked(directory + "/" + file.getFileName())).andReturn(false);
+            var trackedFile = write(checkout.resolve(directory).resolve(name("a")));
+            var untrackedFile = write(checkout.resolve(directory).resolve(name("b")));
+            var trackedPath = directory + "/" + trackedFile.getFileName();
+            var untrackedPath = directory + "/" + untrackedFile.getFileName();
+            var admitted = checked(false, trackedFile, untrackedFile);
+            expect(tracked.isTracked(trackedPath)).andReturn(true);
+            expect(tracked.isTracked(untrackedPath)).andReturn(false);
             replay(tracked);
 
-            Outcome outcome;
-            boolean existedBeforeTheCommit;
+            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+
+            var expected = List.of(
+                    new MovedDocuments.Document(trackedFile.toString(), "documents/1/" + trackedPath,
+                            StoreDigest.of(Files.readAllBytes(trackedFile)).sha256(), trackedPath),
+                    new MovedDocuments.Document(untrackedFile.toString(), "documents/1/" + untrackedPath,
+                            StoreDigest.of(Files.readAllBytes(untrackedFile)).sha256(), null));
+            assertAll(
+                    () -> assertEquals(expected, recorded(), "both originals are recorded"),
+                    () -> assertTrue(Files.exists(trackedFile), "the tracked original still exists"),
+                    () -> assertTrue(Files.exists(untrackedFile), "the untracked original still exists"),
+                    () -> assertEquals(List.of(), stored.kept(), "no original belongs to another repository"),
+                    () -> assertInstanceOf(Integrity.Verified.class, verified(), "the entry verifies with its record"));
+            verify(tracked);
+        }
+
+        private Integrity verified() {
             try (var lock = lockManager.openTransaction()) {
                 lock.acquire(workspace.lockKey());
-                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
-                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
-                        now);
-                existedBeforeTheCommit = Files.exists(file);
-                transaction.commit();
+                return store.verify(lock, entryId, auditSink);
             }
+        }
 
-            var stored = assertInstanceOf(Stored.class, outcome, "the move should be stored");
+        @Test
+        @DisplayName("records a file of the home directory without asking whether git tracks it")
+        void homeWithoutAskingGit() throws Exception {
+            var file = write(home.resolve(name("a")));
+            var admitted = checked(false, file);
+            replay(tracked);
+
+            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.LOOPBACK_LISTENER);
+
             assertAll(
-                    () -> assertTrue(existedBeforeTheCommit, "no original is deleted before the commit"),
-                    () -> assertFalse(Files.exists(file), "the untracked original is deleted after it"),
-                    () -> assertArrayEquals(content, Files.readAllBytes(documentsDirectory().resolve("1")
-                            .resolve(directory).resolve(file.getFileName())), "the moved document is stored"),
-                    () -> assertTrue(stored.removal().isEmpty(), "an untracked file needs no removal landing"));
+                    () -> assertEquals(List.of(file.toString()), recorded().stream()
+                            .map(MovedDocuments.Document::original).toList(), "the home original is recorded"),
+                    () -> assertFalse(recorded().getFirst().tracked(), "a home file is not tracked"),
+                    () -> assertEquals("home", stored.source().origin(), "the origin is the home root"));
             verify(tracked);
         }
 
         @Test
-        @DisplayName("a stop before the commit leaves the originals in place")
-        void aStopBeforeTheCommitDeletesNothing() throws Exception {
-            var file = write(checkout.resolve(name("a")));
+        @DisplayName("a store that never commits records nothing")
+        void neverCommitted() throws Exception {
+            var file = write(home.resolve(name("a")));
             var admitted = checked(false, file);
-            expect(tracked.isTracked(file.getFileName().toString())).andReturn(false);
             replay(tracked);
 
             try (var lock = lockManager.openTransaction()) {
@@ -686,54 +733,100 @@ class DocumentsIntakeTest {
                 intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT, now);
             }
 
-            assertTrue(Files.exists(file), "a move that never commits deletes nothing");
-            verify(tracked);
-        }
-
-        @Test
-        @DisplayName("deletes a file of the home directory without asking whether git tracks it")
-        void deletesAHomeOriginalWithoutAskingGit() throws Exception {
-            var file = write(home.resolve(name("a")));
-            var admitted = checked(false, file);
-            replay(tracked);
-
-            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.LOOPBACK_LISTENER);
-
             assertAll(
-                    () -> assertFalse(Files.exists(file), "the original of home is deleted after the commit"),
-                    () -> assertTrue(Files.isRegularFile(documentsDirectory().resolve("1")
-                            .resolve(file.getFileName())), "the moved home document is stored"),
-                    () -> assertEquals("home", stored.source().origin(), "the origin is the home root"),
-                    () -> assertTrue(stored.removal().isEmpty(), "a home file needs no removal landing"));
+                    () -> assertTrue(Files.exists(file), "a move that never commits deletes nothing"),
+                    () -> assertEquals(Optional.empty(), store.readMovedDocuments(entryId), "nothing is recorded"));
             verify(tracked);
         }
 
         @Test
-        @DisplayName("never deletes a file git tracks: it stays and the removal request names its checkout path")
-        void leavesATrackedOriginalToTheRemovalLanding() throws Exception {
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a directory with a file and a link to it records the one original once")
+        void fileAndItsLink() throws Exception {
             var directory = name("d");
-            var trackedFile = write(checkout.resolve(directory).resolve(name("a")));
-            var untrackedFile = write(checkout.resolve(directory).resolve(name("b")));
-            var trackedPath = directory + "/" + trackedFile.getFileName();
-            var admitted = checked(false, trackedFile, untrackedFile);
-            expect(tracked.isTracked(trackedPath)).andReturn(true);
-            expect(tracked.isTracked(directory + "/" + untrackedFile.getFileName())).andReturn(false);
+            var file = write(checkout.resolve(directory).resolve(name("a")));
+            Files.createSymbolicLink(checkout.resolve(directory).resolve(name("l")), file);
+            var admitted = checked(false, checkout.resolve(directory));
+            expect(tracked.isTracked(directory + "/" + file.getFileName())).andReturn(false);
             replay(tracked);
 
             var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
 
             assertAll(
-                    () -> assertTrue(Files.exists(trackedFile), "the tracked original still exists"),
-                    () -> assertFalse(Files.exists(untrackedFile), "the untracked original beside it is deleted"),
-                    () -> assertEquals(List.of(trackedPath), stored.removal().paths(),
-                            "the removal names the tracked checkout path"),
-                    () -> assertEquals(Map.of(trackedPath, StoreDigest.of(Files.readAllBytes(trackedFile)).sha256()),
-                            stored.removal().digests(), "the digest is the one of the tracked file's content"),
-                    () -> assertEquals(stored.source().files().stream()
-                                    .filter(file -> file.path().endsWith("/" + trackedPath)).map(SourceFile::sha256)
-                                    .toList(), List.copyOf(stored.removal().digests().values()),
-                            "the request's digest equals the stored copy's"),
-                    () -> assertEquals(2, stored.source().files().size(), "both documents are stored"));
+                    () -> assertEquals(2, stored.source().files().size(), "file and link are both stored"),
+                    () -> assertEquals(List.of(file.toString()), recorded().stream()
+                            .map(MovedDocuments.Document::original).toList(), "the original is recorded once"));
+            verify(tracked);
+        }
+
+        @Test
+        @DisplayName("a directory that holds a .git is refused outside_allowed naming it, and nothing is stored")
+        void directoryWithGitMetadata() throws Exception {
+            var directory = checkout.resolve(name("d"));
+            var file = write(directory.resolve(name("a")));
+            var git = directory.resolve("n/.git");
+            write(git.resolve("config"));
+            var admitted = checked(false, directory);
+            replay(tracked);
+
+            var outcome = stored(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+
+            assertEquals(new Failed("outside_allowed", List.of(new Refusal(git.toString(), "outside_allowed"))),
+                    outcome, "the refusal names the git metadata");
+            assertNothingStored();
+            assertTrue(Files.exists(file), "a refused move leaves the originals");
+            verify(tracked);
+        }
+
+        @Test
+        @DisplayName("matched control: the same directory is stored by copy, without its .git")
+        void directoryWithGitMetadataCopied() throws Exception {
+            var directory = checkout.resolve(name("d"));
+            var file = write(directory.resolve(name("a")));
+            write(directory.resolve(".git/config"));
+            replay(tracked);
+
+            var stored = storedSource(checked(false, directory), DocumentsMode.COPY, Origin.TERMINAL_CLIENT);
+
+            assertEquals(List.of("documents/1/" + directory.getFileName() + "/" + file.getFileName()),
+                    stored.source().files().stream().map(SourceFile::path).toList(),
+                    "only the document is stored");
+            verify(tracked);
+        }
+
+        @ParameterizedTest(name = "in the checkout: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("a file inside another repository is stored, named as kept and never recorded for deletion")
+        void fileOfAnotherRepository(boolean inCheckout) throws Exception {
+            var repository = (inCheckout ? checkout : home).resolve(name("r"));
+            write(repository.resolve(".git/config"));
+            var file = write(repository.resolve(name("d")).resolve(name("a")));
+            var admitted = checked(false, file);
+            replay(tracked);
+
+            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+
+            assertAll(
+                    () -> assertEquals(List.of(file), stored.kept(), "the outcome names the kept original"),
+                    () -> assertEquals(Optional.empty(), store.readMovedDocuments(entryId),
+                            "no deletion is recorded for it"));
+            verify(tracked);
+        }
+
+        @Test
+        @DisplayName("matched control: the checkout's own .git makes no file of it another repository's")
+        void ownRepository() throws Exception {
+            write(checkout.resolve(".git/config"));
+            var file = write(checkout.resolve(name("a")));
+            var admitted = checked(false, file);
+            expect(tracked.isTracked(file.getFileName().toString())).andReturn(false);
+            replay(tracked);
+
+            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+
+            assertAll(
+                    () -> assertEquals(List.of(), stored.kept(), "the checkout's file is not kept"),
+                    () -> assertEquals(1, recorded().size(), "the checkout's file is recorded"));
             verify(tracked);
         }
 
@@ -770,224 +863,6 @@ class DocumentsIntakeTest {
                             "the refusal names the refused path"),
                     () -> assertTrue(Files.exists(file), "a failed move deletes no original"));
             assertNothingStored();
-            verify(tracked);
-        }
-
-        @Test
-        @EnabledOnOs({OS.LINUX, OS.MAC})
-        @DisplayName("a directory with a file and a link to it, untracked: the one original is deleted after the commit")
-        void deletesTheOneOriginalOfAFileAndItsLink() throws Exception {
-            var directory = name("d");
-            var file = write(checkout.resolve(directory).resolve(name("a")));
-            var link = Files.createSymbolicLink(checkout.resolve(directory).resolve(name("l")), file);
-            var admitted = checked(false, checkout.resolve(directory));
-            expect(tracked.isTracked(directory + "/" + file.getFileName())).andReturn(false).times(2);
-            replay(tracked);
-
-            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
-
-            assertAll(
-                    () -> assertFalse(Files.exists(file), "the untracked original is deleted after it"),
-                    () -> assertEquals(List.of("documents/1/" + directory + "/" + file.getFileName(),
-                                    "documents/1/" + directory + "/" + link.getFileName()),
-                            stored.source().files().stream().map(SourceManifest.SourceFile::path).toList(),
-                            "the file and the link are stored as documents"),
-                    () -> assertTrue(stored.removal().isEmpty(), "an untracked file needs no removal landing"));
-            verify(tracked);
-        }
-
-        @Test
-        @EnabledOnOs({OS.LINUX, OS.MAC})
-        @DisplayName("a directory with a file and a link to it, tracked: the removal names the original exactly once")
-        void namesTheOneTrackedOriginalOfAFileAndItsLinkOnce() throws Exception {
-            var directory = name("d");
-            var file = write(checkout.resolve(directory).resolve(name("a")));
-            Files.createSymbolicLink(checkout.resolve(directory).resolve(name("l")), file);
-            var trackedPath = directory + "/" + file.getFileName();
-            var admitted = checked(false, checkout.resolve(directory));
-            expect(tracked.isTracked(trackedPath)).andReturn(true).times(2);
-            replay(tracked);
-
-            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
-
-            assertAll(
-                    () -> assertEquals(List.of(trackedPath), stored.removal().paths(),
-                            "the removal names the original exactly once"),
-                    () -> assertTrue(Files.exists(file), "the tracked original still exists"),
-                    () -> assertEquals(2, stored.source().files().size(), "both documents are stored"));
-            verify(tracked);
-        }
-
-        @Test
-        @EnabledOnOs({OS.LINUX, OS.MAC})
-        @DisplayName("an original that cannot be deleted is logged MOVED_DOCUMENT_NOT_DELETED and stays stored")
-        void logsAnOriginalThatCannotBeDeleted() throws Exception {
-            var parent = Files.createDirectory(home.resolve(name("d")));
-            var file = write(parent.resolve(name("a")));
-            var admitted = checked(false, file);
-            replay(tracked);
-            var writable = Files.getPosixFilePermissions(parent);
-            // Contract literal: the POSIX permission string of a directory nothing can be deleted from
-            Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("r-xr-xr-x"));
-            try {
-                assumeFalse(Files.isWritable(parent), "a superuser deletes from every directory");
-
-                var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
-
-                assertAll(
-                        () -> assertTrue(Files.exists(file), "the original that cannot be deleted stays"),
-                        () -> assertTrue(Files.isRegularFile(store.sourcesDirectory(entryId)
-                                        .resolve(stored.source().files().getFirst().path())),
-                                "the document is stored all the same"));
-                LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
-                LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, file.toString());
-            } finally {
-                Files.setPosixFilePermissions(parent, writable);
-            }
-            verify(tracked);
-        }
-
-        @Test
-        @DisplayName("an original changed between the store and the commit is kept with its new content and logged"
-                + " MOVED_DOCUMENT_NOT_DELETED; the entry holds the earlier content")
-        void keepsAnOriginalChangedBeforeTheCommit() throws Exception {
-            var file = write(home.resolve(name("a")));
-            var content = Files.readAllBytes(file);
-            var changed = (new String(content, UTF_8) + Generators.letterStrings(1, 40).next()).getBytes(UTF_8);
-            var admitted = checked(false, file);
-            replay(tracked);
-
-            Outcome outcome;
-            try (var lock = lockManager.openTransaction()) {
-                lock.acquire(workspace.lockKey());
-                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
-                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
-                        now);
-                Files.write(file, changed);
-                transaction.commit();
-            }
-
-            var stored = assertInstanceOf(Stored.class, outcome, "the move should be stored");
-            assertAll(
-                    () -> assertArrayEquals(changed, Files.readAllBytes(file),
-                            "the changed original is kept as it is now"),
-                    () -> assertArrayEquals(content, Files.readAllBytes(store.sourcesDirectory(entryId)
-                                    .resolve(stored.source().files().getFirst().path())),
-                            "the entry holds the content that was read"));
-            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                    RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
-            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, file.toString());
-            verify(tracked);
-        }
-
-        @Test
-        @EnabledOnOs({OS.LINUX, OS.MAC})
-        @DisplayName("an original replaced by a link between the store and the commit is kept, the link and its"
-                + " target, and logged MOVED_DOCUMENT_NOT_DELETED")
-        void keepsAnOriginalReplacedByALinkBeforeTheCommit() throws Exception {
-            var file = write(home.resolve(name("a")));
-            var content = Files.readAllBytes(file);
-            var admitted = checked(false, file);
-            replay(tracked);
-
-            Path target;
-            Outcome outcome;
-            try (var lock = lockManager.openTransaction()) {
-                lock.acquire(workspace.lockKey());
-                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
-                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
-                        now);
-                // The target holds the stored content: a link is kept whatever it leads to
-                target = Files.write(home.resolve(name("t")), content);
-                Files.delete(file);
-                Files.createSymbolicLink(file, target);
-                transaction.commit();
-            }
-
-            var kept = target;
-            assertInstanceOf(Stored.class, outcome, "the move should be stored");
-            assertAll(
-                    () -> assertTrue(Files.isSymbolicLink(file), "the link in the original's place is kept"),
-                    () -> assertArrayEquals(content, Files.readAllBytes(kept), "the target of the link is kept"));
-            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                    RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
-            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, file.toString());
-            verify(tracked);
-        }
-
-        @Test
-        @DisabledOnOs(OS.WINDOWS)
-        @DisplayName("an original whose directory lost every permission before the commit is kept and logged"
-                + " MOVED_DOCUMENT_NOT_DELETED")
-        void logsAnOriginalThatCannotBeReached() throws Exception {
-            var parent = Files.createDirectory(home.resolve(name("d")));
-            var file = write(parent.resolve(name("a")));
-            var admitted = checked(false, file);
-            replay(tracked);
-            var searchable = Files.getPosixFilePermissions(parent);
-
-            Outcome outcome;
-            try (var lock = lockManager.openTransaction()) {
-                lock.acquire(workspace.lockKey());
-                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
-                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
-                        now);
-                // Contract literal: the POSIX permission string of a directory nothing below can be reached in
-                Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("---------"));
-                try {
-                    assumeFalse(Files.isReadable(file), "a superuser reaches into every directory");
-                    transaction.commit();
-                } finally {
-                    Files.setPosixFilePermissions(parent, searchable);
-                }
-            }
-
-            assertInstanceOf(Stored.class, outcome, "the move should be stored");
-            assertTrue(Files.isRegularFile(file), "the original that cannot be reached stays");
-            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                    RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
-            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, file.toString());
-            verify(tracked);
-        }
-
-        @Test
-        @DisplayName("an original someone else deleted between the store and the commit logs no warning")
-        void anOriginalGoneBeforeTheCommitLogsNothing() throws Exception {
-            var file = write(home.resolve(name("a")));
-            var content = Files.readAllBytes(file);
-            var admitted = checked(false, file);
-            replay(tracked);
-
-            Outcome outcome;
-            try (var lock = lockManager.openTransaction()) {
-                lock.acquire(workspace.lockKey());
-                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
-                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
-                        now);
-                Files.delete(file);
-                transaction.commit();
-            }
-
-            var stored = assertInstanceOf(Stored.class, outcome, "the move should be stored");
-            assertAll(
-                    () -> assertFalse(Files.exists(file), "the deleted original stays deleted"),
-                    () -> assertArrayEquals(content, Files.readAllBytes(store.sourcesDirectory(entryId)
-                                    .resolve(stored.source().files().getFirst().path())),
-                            "the entry holds the content that was read"));
-            LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, DocumentsIntake.class);
-            verify(tracked);
-        }
-
-        @Test
-        @DisplayName("matched control: a move whose originals are deleted logs no warning")
-        void aCleanMoveLogsNothing() throws Exception {
-            var file = write(home.resolve(name("a")));
-            replay(tracked);
-
-            storedSource(checked(false, file), DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
-
-            LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, DocumentsIntake.class);
             verify(tracked);
         }
     }

@@ -245,7 +245,8 @@ public final class EpicSources {
         verified.forEach((path, content) -> place(directory, path, content, written));
         place(directory, SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest), written);
         force(written);
-        forceAbove(ledgerDirectory);
+        // This copy or an earlier, cut-off one may have created any directory above the ledger
+        SyncedFiles.forceAbove(ledgerDirectory, SyncedFiles::forceDirectory);
         return verified.size();
     }
 
@@ -307,21 +308,6 @@ public final class EpicSources {
                 SyncedFiles.forceDirectory(directory);
             } catch (IOException e) {
                 throw new UncheckedIOException("The directory of the epic ledger cannot be forced: " + directory, e);
-            }
-        }
-    }
-
-    /**
-     * Forces every directory above the ledger directory, up to the root of the file system. This copy or an earlier,
-     * cut-off one may have created any of them, and nothing here knows which of them was durable before; a directory
-     * this process cannot open it did not create, so the walk ends there.
-     */
-    private static void forceAbove(Path ledgerDirectory) {
-        for (var above = ledgerDirectory.getParent(); above != null; above = above.getParent()) {
-            try {
-                SyncedFiles.forceDirectory(above);
-            } catch (IOException _) {
-                return;
             }
         }
     }

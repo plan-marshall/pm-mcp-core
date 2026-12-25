@@ -36,8 +36,6 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
 import de.planmarshall.core.spi.EntryChatEndPort;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
-import de.planmarshall.core.spi.ReferencesCreatePort;
-import de.planmarshall.core.spi.ReferencesCreatePort.InitialReferences;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
@@ -45,11 +43,14 @@ import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.MovedDocumentsCompletion;
 import de.planmarshall.core.store.OrderedWrite;
 import de.planmarshall.core.store.OrderedWrite.WriteStep;
 import de.planmarshall.core.store.PendingEntryCreation;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.PlanOverridesStore;
+import de.planmarshall.core.store.ReferencesRecord;
+import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -72,8 +73,9 @@ import de.planmarshall.workflow.primitive.StartSources;
  * write.</li>
  * <li>The new scope: the caller's own stores of the plan, the entry's source directory, transcript, question log and
  * decision store moved in by {@link PendingEntryCreation#move} as it is, the base branch of a start from a pull
- * request in {@code overrides.json}, and the initial {@code references.json} through its factory port. They are the
- * targets of one transaction of the plan scope: there is no step and no crash window between them.</li>
+ * request in {@code overrides.json}, and the initial {@code references.json} through {@link ReferencesStore}, with the
+ * captured changes of a start from local changes. They are the targets of one transaction of the plan scope: there is
+ * no step and no crash window between them.</li>
  * <li>For a plan from local changes, the capture ref at the recorded {@code captured_changes.snapshot_sha}, which
  * the sequence takes as a value; the snapshot commit is not made here.</li>
  * <li>For a plan of an epic, the epic queue row set {@code running} with {@code started_at}, under the plan lock and
@@ -81,17 +83,22 @@ import de.planmarshall.workflow.primitive.StartSources;
  * <li>For a plan from a lesson, the lesson claim through {@link LessonStore#claim} with its refusals as they are: a
  * refusal is recorded in the outcome and the log, never overridden.</li>
  * <li>The deletion of the entry: its stores in a transaction of the workspace, then its directory.</li>
+ * <li>The end of the document moves ({@link MovedDocumentsCompletion}): only now is an original deleted, and the ones
+ * git tracks become the removal request of the outcome ({@link Created#documents()}).</li>
  * </ol>
  * After the order ended, outside every transaction, the operator report {@code plan.started} is written once.
  * <p>
  * The entry is deleted last, so the workspace's deletions {@link PendingEntryCreation#move} stages are not committed
- * with the new scope: the move's workspace transaction is opened for it and left uncommitted, and the last step stages
+ * with the new scope: the move's workspace transaction is opened for it and left uncommitted, and the last step but
+ * one stages
  * the same deletions again ({@link PendingEntryStore#remove}) and commits them. A stop after the new scope therefore
- * leaves the entry whole. The workspace lock is not held between the two steps: the last step deletes the entry only
+ * leaves the entry whole. The workspace lock is not held between the two steps: that step deletes the entry only
  * while its stores and its transcript are the ones the first step read, and keeps an entry that was written in
- * between, whole and logged ({@code PM_WORKFLOW-106}; {@link Created#entryKept()}). The three reconcilers of this
- * package complete the capture ref, the epic row and the lesson claim from the live plan; the entry's deletion has no reconciler here, a repeated creation of it is refused by the
- * create targets of the new scope, and its recovery is owed to the assembly (ADR core-store/086).
+ * between, whole and logged ({@code PM_WORKFLOW-106}; {@link Created#entryKept()}). The four reconcilers of this
+ * package complete the capture ref, the epic row, the lesson claim and the document moves from the live plan; the
+ * entry's deletion has no reconciler here, a repeated creation of it is refused by the create targets of the new scope,
+ * and its recovery is owed to the assembly (ADR core-store/086). While the entry exists no original of a moved document
+ * is deleted, by this sequence or by the reconciler.
  * <p>
  * The epic row and the lesson claim are written with the plan's creation instant, the instant the reconcilers read
  * from the plan's record, so a run a crash cut and its recovery end in the state of an uninterrupted run.
@@ -119,15 +126,13 @@ public final class CreateScopeSequence {
      * @param clock       the clock of the transactions
      * @param ledgers     the resolver of the epic ledger directories
      * @param captureRefs the capture-ref git port
-     * @param references  the factory port of {@code references.json}
      * @param reports     the sink of the operator reports
      * @param chatEnd     the port that ends a chat about the entry before the entry moves
      * @since 0.1
      */
     @Builder
     public record Stores(Path base, String projectId, LockManager lockManager, AuditSink auditSink, Clock clock,
-    EpicLedgerResolverPort ledgers, CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports,
-    EntryChatEndPort chatEnd) {
+    EpicLedgerResolverPort ledgers, CaptureRefPort captureRefs, ReportSink reports, EntryChatEndPort chatEnd) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Stores {
@@ -138,7 +143,6 @@ public final class CreateScopeSequence {
             Objects.requireNonNull(clock, "clock");
             Objects.requireNonNull(ledgers, "ledgers");
             Objects.requireNonNull(captureRefs, "captureRefs");
-            Objects.requireNonNull(references, "references");
             Objects.requireNonNull(reports, "reports");
             Objects.requireNonNull(chatEnd, "chatEnd");
         }
@@ -165,19 +169,20 @@ public final class CreateScopeSequence {
      * @param createdAt             the plan's creation instant, the one its record carries
      * @param recheck               the input of the re-checks
      * @param scopeWrites           the caller's own writes of the new scope
-     * @param source                the kind of the plan's source for {@code references.json}, for example {@code pr}
      * @param pullRequestBaseBranch the base branch of a start from a pull request; {@code null} otherwise
-     * @param capturedChanges       the captured changes of a start from local changes, with the recorded
-     *                              {@code snapshot_sha}; {@code null} otherwise
+     * @param capturedChanges       the captured changes of a start from local changes, as {@code references.json}
+     *                              records them; {@code null} otherwise
+     * @param commitsAheadPaths     the paths the commits ahead of the base changed, which the captured changes name
+     *                              only by commit; empty where there are none
      * @param epicId                the epic of an entry that came from an epic row; {@code null} otherwise
      * @param lessonId              the lesson of a lesson-sourced start; {@code null} otherwise
      * @since 0.1
      */
     @Builder
     public record Request(EntryId entryId, String planId, Instant createdAt, StartGate.RecheckInput recheck,
-    ScopeWrites scopeWrites, String source, @Nullable String pullRequestBaseBranch,
-    ReferencesCreatePort.@Nullable CapturedChanges capturedChanges, @Nullable String epicId,
-    @Nullable LessonId lessonId) {
+    ScopeWrites scopeWrites, @Nullable String pullRequestBaseBranch,
+    ReferencesRecord.@Nullable CapturedChanges capturedChanges, List<String> commitsAheadPaths,
+    @Nullable String epicId, @Nullable LessonId lessonId) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Request {
@@ -186,7 +191,7 @@ public final class CreateScopeSequence {
             Objects.requireNonNull(createdAt, "createdAt");
             Objects.requireNonNull(recheck, "recheck");
             Objects.requireNonNull(scopeWrites, "scopeWrites");
-            Objects.requireNonNull(source, "source");
+            commitsAheadPaths = List.copyOf(Objects.requireNonNull(commitsAheadPaths, "commitsAheadPaths"));
         }
     }
 
@@ -206,14 +211,18 @@ public final class CreateScopeSequence {
      *                      was claimed or the start names no lesson
      * @param entryKept     whether the entry was written again after its stores moved into the plan and is therefore
      *                      kept and not deleted; the plan holds the entry as it was moved
+     * @param documents     what became of the originals of moved documents; the originals git tracks are in its
+     *                      removal request, which the caller hands to the short landing {@code git.land-removal}
      * @since 0.1
      */
-    public record Created(PendingEntryCreation.Moved moved,
-    LessonResolution.@Nullable Unavailable lessonRefusal, boolean entryKept) implements Outcome {
+    @Builder
+    public record Created(PendingEntryCreation.Moved moved, LessonResolution.@Nullable Unavailable lessonRefusal,
+    boolean entryKept, MovedDocumentsCompletion.Outcome documents) implements Outcome {
 
-        /** @throws NullPointerException if the move is {@code null} */
+        /** @throws NullPointerException if the move or the outcome of the documents is {@code null} */
         public Created {
             Objects.requireNonNull(moved, "moved");
+            Objects.requireNonNull(documents, "documents");
         }
     }
 
@@ -276,6 +285,7 @@ public final class CreateScopeSequence {
         var lessonRefusal = new AtomicReference<LessonResolution.Unavailable>();
         var taken = new AtomicReference<List<String>>();
         var entryKept = new AtomicBoolean();
+        var documents = new AtomicReference<MovedDocumentsCompletion.Outcome>();
         var workspace = JournalScope.workspace(stores.base(), stores.projectId());
         var plan = JournalScope.plan(stores.base(), stores.projectId(), request.planId());
         var steps = new ArrayList<WriteStep>();
@@ -283,11 +293,15 @@ public final class CreateScopeSequence {
                 transaction -> moved.set(createScope(transaction, workspace, plan, request, taken))));
         var captured = request.capturedChanges();
         if (captured != null) {
-            steps.add(new WriteStep(plan.lockKey(), _ -> writeCaptureRef(request.planId(), captured.snapshotSha())));
+            steps.add(new WriteStep(plan.lockKey(), _ -> {
+                if (CreateScopeFacts.running(plan)) {
+                    writeCaptureRef(request.planId(), captured.snapshotSha());
+                }
+            }));
         }
-        // The row and the claim are written under the plan lock, taken before the lock of their store (the order of
-        // the lock levels), and only while the plan still runs: a plan that ended since its scope was committed
-        // keeps the row and the lesson as its end left them, as the reconcilers leave them
+        // The ref, the row and the claim are written under the plan lock, taken before the lock of their store (the
+        // order of the lock levels), and only while the plan still runs: a plan that ended since its scope was
+        // committed keeps them as its end left them, as the reconcilers leave them
         if (epicId != null) {
             steps.add(new WriteStep(plan.lockKey(), transaction -> {
                 transaction.acquire(LockKey.epic(stores.base(), stores.projectId(), epicId));
@@ -308,12 +322,19 @@ public final class CreateScopeSequence {
         }
         steps.add(new WriteStep(workspace.lockKey(),
                 transaction -> entryKept.set(!deleteEntry(transaction, workspace, request, taken.get()))));
+        // The very last: a move of documents becomes final only once the plan holds them and the entry is gone
+        steps.add(new WriteStep(workspace.lockKey(), transaction -> {
+            transaction.acquire(plan.lockKey());
+            documents.set(new MovedDocumentsCompletion(workspace, stores.auditSink(), stores.clock())
+                    .complete(transaction, plan, plan.resolve(PendingEntryStore.SOURCES)));
+        }));
         new OrderedWrite(steps, hook).run(stores.lockManager());
         if (!entryKept.get()) {
             new PendingEntryCreation(workspace).finish(request.entryId());
         }
         report(request);
-        return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get(), entryKept.get());
+        return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get(), entryKept.get(),
+                Objects.requireNonNull(documents.get(), "documents"));
     }
 
     /** Ends a chat about the entry that is still open, before the entry's state is read and before any write. */
@@ -357,8 +378,8 @@ public final class CreateScopeSequence {
             StartSources.writePullRequestBaseBranch(new PlanOverridesStore(plan), target, baseBranch,
                     request.createdAt());
         }
-        stores.references().createInitial(InitialReferences.builder().planId(request.planId())
-                .source(request.source()).capturedChanges(request.capturedChanges()).build());
+        new ReferencesStore(plan).create(target,
+                ReferencesRecord.initial(request.capturedChanges(), request.commitsAheadPaths()));
         target.commit();
         return moved;
     }
@@ -419,7 +440,8 @@ public final class CreateScopeSequence {
 
     /**
      * The state of an entry, read under the workspace lock: the SHA-256 of each of its stores, an empty text for
-     * a store that does not exist, then the name and the SHA-256 of each transcript file below {@code chat/}. The
+     * a store that does not exist, then the path and the SHA-256 of each transcript file at any depth below
+     * {@code chat/}, the files the move carries. The
      * manifest is one of the stores and names every source file with its digest, so a source added to the entry
      * changes the state, and so does a turn appended to its transcript.
      */
@@ -438,12 +460,15 @@ public final class CreateScopeSequence {
         }
         var chat = new PendingEntryStore(workspace).chatDirectory(entryId);
         if (Files.isDirectory(chat, LinkOption.NOFOLLOW_LINKS)) {
-            try (var files = Files.list(chat)) {
+            try (var files = Files.walk(chat)) {
                 for (var file : files.sorted().toList()) {
-                    state.add(file.getFileName() + "=" + (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                    state.add(chat.relativize(file) + "=" + (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
                             ? StoreDigest.of(Files.readAllBytes(file)).sha256()
                             : ""));
                 }
+            } catch (UncheckedIOException e) {
+                throw new UncheckedIOException("The transcript of the pending entry %s cannot be read".formatted(
+                        entryId), e.getCause());
             } catch (IOException e) {
                 throw new UncheckedIOException("The transcript of the pending entry %s cannot be read".formatted(
                         entryId), e);

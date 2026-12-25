@@ -66,6 +66,18 @@ running would be claimed again at the next startup, the predicate of the specifi
 adapter, the `references.json` adapter, the recovery of the entry's deletion, the registration of the unit and the
 plan's own record `mcp/status.json` are the assembly's (`doc/plans/owed-outside.adoc`).
 
+== Amendment (2026-12-25, PLAN-CL-60)
+
+* `references.json` is staged in the new scope's own transaction through `ReferencesStore.create`; the port
+  `ReferencesCreatePort` and its adapter are gone. The captured changes of a start from local changes are part of the
+  record, so the capture-ref reconciler finds them after every stop. The capture ref is written only while the plan
+  still runs, as the row and the claim are.
+* The document moves are the last step, after the entry's deletion, and `MovedDocumentsReconciler` is the fourth
+  reconciler (link:../../../../pm-core/doc/adr/core-store/160-a-document-move-becomes-final-with-the-creation.adoc[ADR core-store/160]).
+  Unlike the other three it also completes the move of a terminal plan: the operator asked for the move, not the plan.
+* The comparison of the entry before its deletion walks the transcript directory, so a file added below `chat/` keeps
+  the entry as a changed one does.
+
 == Source
 
 * plan `PLAN-CL-82-short-landings-and-create-scope-sequence` (pm-mcp-core-closure), deliverable 3, moved to

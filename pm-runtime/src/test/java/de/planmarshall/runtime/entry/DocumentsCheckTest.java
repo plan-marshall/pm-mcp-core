@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.entry.DocumentsCheck.Admitted;
@@ -44,6 +47,7 @@ import de.planmarshall.runtime.entry.DocumentsCheck.Refusal;
 import de.planmarshall.runtime.entry.DocumentsCheck.Refused;
 import de.planmarshall.runtime.entry.DocumentsCheck.Root;
 import de.planmarshall.runtime.entry.DocumentsCheck.Roots;
+import de.planmarshall.runtime.entry.LoopbackOnly.Origin;
 
 /**
  * The check of the documents an operator picked as a source (State Catalogue § Documents as a Source,
@@ -83,7 +87,7 @@ class DocumentsCheckTest {
     }
 
     private Checked check(Path... paths) {
-        return DocumentsCheck.check(roots, new Pick(List.of(paths), false));
+        return DocumentsCheck.check(roots, new Pick(List.of(paths), false), Origin.TERMINAL_CLIENT);
     }
 
     private List<Refusal> refusals(Path... paths) {
@@ -395,7 +399,8 @@ class DocumentsCheckTest {
             var filePath = below.getFileName() + "/" + nested + "/" + file.getFileName();
             var linkName = link.getFileName().toString();
 
-            var checked = DocumentsCheck.check(new Roots(below, home), new Pick(List.of(home), false));
+            var checked = DocumentsCheck.check(new Roots(below, home), new Pick(List.of(home), false),
+                    Origin.TERMINAL_CLIENT);
 
             var admitted = assertInstanceOf(Admitted.class, checked, "the pick of home should be admitted");
             assertAll(
@@ -415,10 +420,166 @@ class DocumentsCheckTest {
         void byOthersIsCarried() throws Exception {
             var file = write(checkout.resolve(name("a")));
 
-            var checked = DocumentsCheck.check(roots, new Pick(List.of(file), true));
+            var checked = DocumentsCheck.check(roots, new Pick(List.of(file), true), Origin.TERMINAL_CLIENT);
 
             assertTrue(assertInstanceOf(Admitted.class, checked, "the marked pick should be admitted").byOthers(),
                     "the mark of the pick is carried");
+        }
+    }
+
+    @Nested
+    @DisplayName("git's own metadata is no document")
+    class GitsOwnMetadata {
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".git/config", "d/.git/config", "d/.git", ".GIT/config"})
+        @DisplayName("a pick of it or inside it is refused outside_allowed")
+        void pickedInside(String path) throws Exception {
+            // A .git entry may be a file as well, as in a worktree and a submodule
+            var file = write(checkout.resolve(path));
+
+            assertEquals(List.of(new Refusal(file.toString(), "outside_allowed")), refusals(file),
+                    "git's metadata is refused as a pick");
+        }
+
+        @Test
+        @DisplayName("a chosen directory names it at any depth and leaves its files out")
+        void directoryHoldsIt() throws Exception {
+            var directory = checkout.resolve(name("d"));
+            var file = write(directory.resolve(name("a")));
+            var nested = write(directory.resolve("n/.git"));
+            write(directory.resolve(".git/objects/x"));
+
+            var admitted = admitted(directory);
+
+            assertAll(
+                    () -> assertEquals(List.of(file), admitted.documents().stream().map(Document::file).toList(),
+                            "only the ordinary file is a document"),
+                    () -> assertEquals(Set.of(directory.resolve(".git"), nested), Set.copyOf(admitted.gitMetadata()),
+                            "both git entries are named"));
+        }
+
+        @Test
+        @DisplayName("matched control: names that only resemble it are documents, and none is named")
+        void lookalikes() throws Exception {
+            var directory = checkout.resolve(name("d"));
+            write(directory.resolve(".gitignore"));
+            write(directory.resolve("x.git/readme"));
+
+            var admitted = admitted(directory);
+
+            assertAll(
+                    () -> assertEquals(2, admitted.documents().size(), "both files are documents"),
+                    () -> assertEquals(List.of(), admitted.gitMetadata(), "no git metadata is named"));
+        }
+
+        @Test
+        @DisplayName("the git directories a worktree's .git file names are refused wherever they lie")
+        void directoryOfTheCheckout() throws Exception {
+            var common = Files.createDirectory(home.resolve(name("c")));
+            var own = Files.createDirectories(common.resolve("worktrees/w"));
+            Files.writeString(checkout.resolve(".git"), "gitdir: " + own + "\n");
+            Files.writeString(own.resolve("commondir"), "../..\n");
+            var inOwn = write(own.resolve("HEAD"));
+            var inCommon = write(common.resolve("config"));
+
+            assertAll(
+                    () -> assertEquals(List.of(new Refusal(inOwn.toString(), "outside_allowed")), refusals(inOwn),
+                            "the worktree's git directory is refused"),
+                    () -> assertEquals(List.of(new Refusal(inCommon.toString(), "outside_allowed")),
+                            refusals(inCommon), "the shared git directory is refused"),
+                    () -> assertEquals(List.of(common), chosenHome().gitMetadata(),
+                            "home names the git directory it holds"));
+        }
+
+        private Admitted chosenHome() throws IOException {
+            write(home.resolve(name("a")));
+            return admitted(home);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a link of the chosen directory into its .git is named and is no document")
+        void linkIntoIt() throws Exception {
+            var directory = checkout.resolve(name("d"));
+            write(directory.resolve(name("a")));
+            var link = Files.createSymbolicLink(directory.resolve(name("l")), write(directory.resolve(".git/config")));
+
+            var admitted = admitted(directory);
+
+            assertAll(
+                    () -> assertEquals(1, admitted.documents().size(), "the link is no document"),
+                    () -> assertTrue(admitted.gitMetadata().contains(link), "the link is named with the metadata"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a device on the network learns nothing outside the checkout")
+    class FromTheNetwork {
+
+        private List<Refusal> refused(Path path) {
+            return assertInstanceOf(Refused.class, DocumentsCheck.check(roots, new Pick(List.of(path), false),
+                    Origin.NETWORK_DEVICE), "the pick from the network should be refused").refusals();
+        }
+
+        @ParameterizedTest(name = "the path exists: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("a path of home answers loopback_only whether it exists or not")
+        void pathOfHome(boolean exists) throws Exception {
+            var path = home.resolve(name("a"));
+            if (exists) {
+                write(path);
+            }
+
+            assertEquals(List.of(new Refusal(path.toString(), "loopback_only")), refused(path),
+                    "the answer does not tell whether it exists");
+        }
+
+        @ParameterizedTest(name = "the target exists: {0}")
+        @ValueSource(booleans = {true, false})
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a path through a link of the checkout into home answers loopback_only either way")
+        void throughALink(boolean exists) throws Exception {
+            var directory = Files.createDirectory(home.resolve(name("d")));
+            var link = Files.createSymbolicLink(checkout.resolve(name("l")), directory);
+            var path = link.resolve(name("a"));
+            if (exists) {
+                write(directory.resolve(path.getFileName()));
+            }
+
+            assertEquals(List.of(new Refusal(path.toString(), "loopback_only")), refused(path),
+                    "a link out of the checkout tells nothing");
+        }
+
+        @ParameterizedTest(name = "the target exists: {0}")
+        @ValueSource(booleans = {true, false})
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a link out of a chosen directory answers outside_allowed either way")
+        void linkOfADirectory(boolean exists) throws Exception {
+            var directory = checkout.resolve(name("d"));
+            write(directory.resolve(name("a")));
+            var target = home.resolve(name("t"));
+            if (exists) {
+                write(target);
+            }
+            var link = Files.createSymbolicLink(directory.resolve(name("l")), target);
+
+            assertEquals(List.of(new Refusal(link.toString(), "outside_allowed")), refused(directory),
+                    "a dangling link answers like one that leads out");
+        }
+
+        @Test
+        @DisplayName("matched control: files of the checkout are admitted, a missing one is not_found")
+        void ofTheCheckout() throws Exception {
+            var file = write(checkout.resolve(name("a")));
+            var missing = checkout.resolve(name("m"));
+
+            assertAll(
+                    () -> assertInstanceOf(Admitted.class, DocumentsCheck.check(roots,
+                                    new Pick(List.of(file), false), Origin.NETWORK_DEVICE),
+                            "a file of the checkout is admitted"),
+                    () -> assertEquals(List.of(new Refusal(missing.toString(), "not_found")), refused(missing),
+                            "inside the checkout the cause is told"));
         }
     }
 

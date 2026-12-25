@@ -52,7 +52,6 @@ import de.planmarshall.core.spi.CaptureRefPort;
 import de.planmarshall.core.spi.EntryChatEndPort;
 import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
-import de.planmarshall.core.spi.ReferencesCreatePort;
 import de.planmarshall.core.store.CrossScopeReconciler.Reconciliation;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicLedgerResolver;
@@ -68,12 +67,12 @@ import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.MovedDocuments;
 import de.planmarshall.core.store.OrderedWrite;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ReferencesRecord;
-import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
@@ -83,6 +82,7 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.primitive.StartGate;
 import de.planmarshall.workflow.primitive.StartSources;
+import de.planmarshall.workflow.screening.IngestionDoubles;
 import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.start.CreateScopeSequence.Request;
 import de.planmarshall.workflow.start.CreateScopeSequence.Stores;
@@ -107,7 +107,7 @@ final class CreateScopeFixture {
         }
     }
 
-    /** The names of the three reconciliations in their audit records: the contract of the audit log. */
+    /** The names of the reconciliations in their audit records: the contract of the audit log. */
     static final String CAPTURE_REF = "start.create-scope.capture-ref";
     static final String EPIC_ROW = "start.create-scope.epic-row";
     static final String LESSON_CLAIM = "start.create-scope.lesson-claim";
@@ -328,8 +328,38 @@ final class CreateScopeFixture {
     /** Stores a lesson as a source of an entry, as the start does. */
     void addLessonSource(EntryId entryId, Lesson lesson) {
         inWorkspace(write -> assertInstanceOf(StartSources.StoreOutcome.Stored.class,
-                StartSources.storeLesson(write, entries, entryId, lesson, null, now),
+                StartSources.storeLesson(write, entries, entryId, lesson, null, IngestionDoubles.validator(), now),
                 "The lesson should be stored as a source"));
+    }
+
+    /**
+     * Stores a document as a source of an entry by move, as the intake does: the original stays where it is.
+     *
+     * @param trackedPath the path of the original below the checkout where git tracks it; {@code null} otherwise
+     */
+    void addMovedDocument(EntryId entryId, Path original, @Nullable String trackedPath) throws IOException {
+        var content = Files.readAllBytes(original);
+        var digest = StoreDigest.of(content);
+        inWorkspace(write -> {
+            var manifest = entries.readSources(entryId).orElseThrow();
+            var number = manifest.sources().size();
+            var stored = "documents/%d/%s".formatted(number, original.getFileName());
+            entries.replaceSources(write, entryId, manifest.withSource(SourceManifest.Source.builder()
+                    .sourceId("documents_" + number).kind(SourceManifest.Kind.DOCUMENTS)
+                    .reference("documents/" + number).origin("home").trust(SourceManifest.Trust.TRUSTED)
+                    .files(List.of(new SourceManifest.SourceFile(stored, digest.size(), digest.sha256())))
+                    .addedAt(now).build()));
+            entries.createSourceParent(entryId, stored);
+            write.create(PendingEntryStore.entryPath(entryId, "sources/" + stored), content);
+            entries.recordMovedDocuments(write, entryId, List.of(MovedDocuments.Document.builder()
+                    .original(original.toString()).storedPath(stored).sha256(digest.sha256())
+                    .trackedPath(trackedPath).build()));
+        });
+    }
+
+    /** @return the reconciliation of a plan's moved documents */
+    static Reconciliation movedDocuments() {
+        return new Reconciliation("start.create-scope.moved-documents", "moved-documents.json");
     }
 
     /** Claims a lesson for a plan, as another creation would have. */
@@ -411,8 +441,7 @@ final class CreateScopeFixture {
     }
 
     /**
-     * The request of a creation whose scope writes are the assembly's part: the plan's status, and for a plan from
-     * local changes its {@code references.json} with the captured changes.
+     * The request of a creation whose scope writes are the assembly's part: the plan's status alone.
      *
      * @param captured the captured changes of a plan from local changes; {@code null} otherwise
      * @return the request without an epic, a lesson and a pull request, which the test adds
@@ -421,31 +450,22 @@ final class CreateScopeFixture {
             ReferencesRecord.@Nullable CapturedChanges captured) {
         var planId = Objects.requireNonNull(status.scopeId(), "scopeId");
         var plan = JournalScope.plan(base, projectId, planId);
-        // The source kinds are wire values of the source manifest.
         return Request.builder().entryId(entryId).planId(planId).createdAt(status.createdAt())
-                .recheck(recheck(planId).build()).source(captured == null ? "description" : "local_changes")
-                .capturedChanges(captured == null ? null
-                        : new ReferencesCreatePort.CapturedChanges(captured.snapshotSha(),
-                        captured.paths().stream().map(ReferencesRecord.CapturedPath::path).toList()))
-                .scopeWrites(target -> {
-                    new WorkflowStatusStore(plan).write(target, status);
-                    if (captured != null) {
-                        new ReferencesStore(plan).write(target, ReferencesRecord.initial(captured, List.of()));
-                    }
-                });
+                .recheck(recheck(planId).build()).capturedChanges(captured).commitsAheadPaths(List.of())
+                .scopeWrites(target -> new WorkflowStatusStore(plan).write(target, status));
     }
 
-    Stores stores(CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports) {
+    Stores stores(CaptureRefPort captureRefs, ReportSink reports) {
         EntryChatEndPort noChat = createMock(EntryChatEndPort.class);
         expect(noChat.end(anyObject())).andReturn(new EntryChatEndPort.EndResult.Ended(0)).anyTimes();
         replay(noChat);
-        return stores(captureRefs, references, reports, noChat);
+        return stores(captureRefs, reports, noChat);
     }
 
-    Stores stores(CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports,
+    Stores stores(CaptureRefPort captureRefs, ReportSink reports,
             EntryChatEndPort chatEnd) {
         return Stores.builder().base(base).projectId(projectId).lockManager(locks).auditSink(audit).clock(clock)
-                .ledgers(ledgers).captureRefs(captureRefs).references(references).reports(reports).chatEnd(chatEnd)
+                .ledgers(ledgers).captureRefs(captureRefs).reports(reports).chatEnd(chatEnd)
                 .build();
     }
 
@@ -464,7 +484,7 @@ final class CreateScopeFixture {
      */
     void createScopeOnly(Request request) {
         var sequence = stoppedAfter(stores(createNiceMock(CaptureRefPort.class),
-                createNiceMock(ReferencesCreatePort.class), createNiceMock(ReportSink.class)), 0);
+                createNiceMock(ReportSink.class)), 0);
         assertThrows(Stopped.class, () -> sequence.run(request), "The creation should stop after the scope");
     }
 
@@ -489,7 +509,7 @@ final class CreateScopeFixture {
         return port;
     }
 
-    /** Runs what a start runs: the recovery of every scope, then the three reconcilers in their order. */
+    /** Runs what a start runs: the recovery of every scope, then the four reconcilers in their order. */
     List<Reconciliation> restart(CaptureRefPort captureRefs, String... planIds) {
         var scopes = new ArrayList<>(List.of(workspace, lessons));
         for (var planId : planIds) {
@@ -503,7 +523,8 @@ final class CreateScopeFixture {
         }
         return OrderedWrite.reconcile(locks, List.of(new CaptureRefReconciler(base, projectId, captureRefs, clock),
                 new EpicRowStartedReconciler(base, projectId, ledgers, clock),
-                new LessonClaimReconciler(base, projectId, clock)), audit);
+                new LessonClaimReconciler(base, projectId, clock),
+                new MovedDocumentsReconciler(base, projectId, clock)), audit);
     }
 
     /** @return the reconciliations the {@code cross_scope_reconciled} audit records name, in their order */

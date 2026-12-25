@@ -98,6 +98,23 @@ class SyncedFiles {
         }
     }
 
+    /**
+     * Forces every directory above a directory, up to the root of the file system. Nothing here knows which of them was
+     * created just now; a directory this process cannot open it did not create, so the walk ends there.
+     *
+     * @param directory the directory, which is not forced itself
+     * @param force     forces one directory
+     */
+    static void forceAbove(Path directory, DirectoryForce force) {
+        for (var above = directory.toAbsolutePath().getParent(); above != null; above = above.getParent()) {
+            try {
+                force.force(above);
+            } catch (IOException _) {
+                return;
+            }
+        }
+    }
+
     private static void writeAll(FileChannel channel, byte[] content) throws IOException {
         var buffer = ByteBuffer.wrap(content);
         while (buffer.hasRemaining()) {

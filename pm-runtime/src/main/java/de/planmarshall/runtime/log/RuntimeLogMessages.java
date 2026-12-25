@@ -1521,19 +1521,6 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when a moved document could not be deleted where it was, after its source was stored; names the
-         * file and the failure. The stored source stands, so the move ended as a copy of that file and the operator
-         * removes the original.
-         * <p>
-         * The component is {@code DocumentsIntake}.
-         */
-        public static final LogRecord MOVED_DOCUMENT_NOT_DELETED = LogRecordModel.builder()
-                .prefix(PREFIX)
-                .identifier(170)
-                .template("The moved document '%s' is stored but could not be deleted where it was: %s")
-                .build();
-
-        /**
          * Logged when the credential store fails while the kit reads the credential of a source's origin; names the
          * origin ({@code scheme://host[:port]}, never user information) and the store's reason code, never a secret.
          * The fetch or the lookup that asked ends refused without a request, because a store that fails does not say

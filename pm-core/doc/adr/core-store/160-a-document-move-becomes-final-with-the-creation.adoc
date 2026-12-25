@@ -1,0 +1,53 @@
+= ADR 160: A Document Move Becomes Final with the Creation, from a Record in the Entry
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+A move deleted the operator's originals right after the intake's commit, and the removal request of the tracked ones
+was a value nobody stored. An abandoned start had then taken the operator's files with it, and a stop before the short
+landing began turned the move of a tracked file into a copy without a word.
+
+== Decision
+
+* *A record instead of a deletion.* `moved-documents.json` of the entry holds per moved document its original path, the
+  path and SHA-256 of what was stored and, where git tracks it, its path in the checkout. It is a store of the
+  workspace scope, staged with the source, and a source removed from the entry takes its documents out of it.
+* *Beside `sources/`, not in it.* An epic's source directory is committed to git; the paths of the operator's files
+  are not. The creation carries the record into the plan's or the epic's own machine scope.
+* *The completion acts last.* `MovedDocumentsCompletion.complete` runs after the entry is deleted. While the entry
+  exists, or when the record was edited outside a transaction, it deletes nothing. It forces the directories of the
+  stored copies and those above them to disk before the first deletion, and deletes an untracked original only while
+  it is a regular file with the recorded digest and the stored copy is there.
+* *A tracked original is never deleted here.* It stays in the record as the removal request of `git.land-removal` until
+  `removalEnded` takes it out, so a restart finds it.
+* *A kept original is final.* It is logged (`PM_CORE-105`) and leaves the record, so that no later start deletes a file
+  the operator went on working with. A move that is held as a whole keeps its record (`PM_CORE-106`).
+* `createSourceParent` forces the whole new directory chain below `pending/` before the caller commits, because a
+  store's commit forces only the directory of the store itself.
+
+== Alternatives Considered
+
+* *Members of the source manifest.* Rejected: the manifest of an epic is copied into the git-tracked ledger.
+* *Deleting at the commit of the new scope.* Rejected: the entry still exists then, and a repeated or abandoned
+  creation would find its originals gone.
+* *Retrying a kept original at every start.* Rejected: the file could later be changed back to the recorded content by
+  its owner and vanish.
+
+== Consequences
+
+Between the intake and the creation the operator sees the documents twice. The completion after the creation of an epic,
+the hand-over of the removal request and the call of `removalEnded` are owed to `plan-marshall-mcp`
+(`doc/plans/owed-outside.adoc`); for a plan `CreateScopeSequence` runs it and `MovedDocumentsReconciler` recovers it.
+
+== Source
+
+PLAN-CL-60 deliverable 7 (c) and (e), the settled decision of 2026-12-23;
+link:../../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#documents-source[State Catalogue § Documents as a Source].

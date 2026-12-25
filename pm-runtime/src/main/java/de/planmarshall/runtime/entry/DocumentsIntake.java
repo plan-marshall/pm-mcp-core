@@ -9,16 +9,14 @@
  */
 package de.planmarshall.runtime.entry;
 
-import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,9 +24,9 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.spi.TrackedPathPort;
 import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.MovedDocuments;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
@@ -43,7 +41,6 @@ import de.planmarshall.runtime.entry.DocumentsCheck.Admitted;
 import de.planmarshall.runtime.entry.DocumentsCheck.Refusal;
 import de.planmarshall.runtime.entry.LoopbackOnly.Act;
 import de.planmarshall.runtime.entry.LoopbackOnly.Origin;
-import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * The intake of documents as a source of a start (State Catalogue § Documents as a Source,
@@ -57,32 +54,23 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * one {@link Trust#TRUSTED}. The origin of a stored document is the pick's root and its stored path, which is its
  * path below that root.
  * <p>
- * A move deletes nothing before the transaction committed: the deletion of the originals is an action after the
- * commit, so a stop before it leaves the documents stored and their originals in place, a copy. A file git does not
- * track is deleted where it was, and only while it still holds the content that was stored: a file that changed between
- * the read and the commit, or became a link, is kept and logged ({@code PM_RUNTIME-170}), because the entry holds the
- * earlier content and the newer one exists nowhere else. A file git tracks, as {@link TrackedPathPort} answers, is
- * never deleted here: it is
- * named in the {@link RemovalRequest} the outcome carries, with the digest of the content that was stored for it, which
- * the assembly hands to the short landing {@code git.land-removal}; that landing's prepare deletes it, under every
- * landing in force, only while the file still holds that content, and names a file it kept in its outcome.
- * <p>
- * The removal request is not persisted: it lives in the {@link Stored} outcome alone. A daemon that stops after the
- * commit and before the caller has handed the request to the landing leaves the tracked originals where they are, so
- * that move ends as a copy. The caller that takes the request from the outcome and starts the landing is owed to the
- * assembly.
+ * A move deletes nothing here. The intake records each original in the entry ({@link MovedDocuments}): its path, the
+ * digest of what was stored, and whether git tracks it, as {@link TrackedPathPort} answers. The move becomes final with
+ * the creation of the plan or the epic, whose
+ * {@link de.planmarshall.core.store.MovedDocumentsCompletion} deletes the untracked originals and answers the tracked
+ * ones as the request of the short landing {@code git.land-removal}; a start that is abandoned leaves every original.
+ * Git's own metadata is no document, a directory that holds it is not moved, and an original another repository holds is
+ * stored and never deleted.
  * <p>
  * The loopback-only acts are refused here as well as at the route ({@link LoopbackOnly}): a move and documents outside
- * the checkout are stored for the terminal client and the loopback listener alone.
+ * the checkout are stored for the terminal client and the loopback listener alone, and the mode of a request from a
+ * device on the network is {@code copy}.
  *
  * @since 0.1
  */
 public final class DocumentsIntake {
 
-    private static final CuiLogger LOGGER = new CuiLogger(DocumentsIntake.class);
-
     private static final String DIRECTORY = "documents/";
-    private static final String CHANGED = "it changed after it was read, the entry holds the earlier content";
     private static final Pattern NUMBERED = Pattern.compile("documents/(\\d{1,9})/.*", Pattern.DOTALL);
 
     private final PendingEntryStore entries;
@@ -125,34 +113,71 @@ public final class DocumentsIntake {
 
     /**
      * @param stored the machine's value of {@code sources.documents_mode}
-     * @return the mode of the pick, or the wait that asks for it with {@code copy} preselected
+     * @param origin where the request came from
+     * @return the mode of the pick, or the wait that asks for it with {@code copy} preselected; always {@code copy} for
+     *         a device on the network, which moves nothing
      */
-    public static ModeDecision mode(DocumentsMode stored) {
+    public static ModeDecision mode(DocumentsMode stored, Origin origin) {
         Objects.requireNonNull(stored, "stored");
+        if (!LoopbackOnly.admits(Act.DOCUMENTS_MOVE, origin)) {
+            return new Decided(DocumentsMode.COPY);
+        }
         return stored == DocumentsMode.ASK ? new Ask(DocumentsMode.COPY) : new Decided(stored);
+    }
+
+    /**
+     * What an answer of the wait decides.
+     *
+     * @since 0.1
+     */
+    public sealed interface Answer permits Answered, AnswerRefused {
+    }
+
+    /**
+     * The pick is stored in this mode.
+     *
+     * @param mode the operator's answer, {@code copy} or {@code move}
+     * @since 0.1
+     */
+    public record Answered(DocumentsMode mode) implements Answer {
+    }
+
+    /**
+     * The answer is refused and nothing is stored, the machine's value neither.
+     *
+     * @param cause {@code loopback_only}
+     * @since 0.1
+     */
+    public record AnswerRefused(String cause) implements Answer {
     }
 
     /**
      * Takes the operator's answer of the wait. With {@code always} the answer becomes the machine's value of
      * {@code sources.documents_mode}, written against the revision the machine's configuration has now, so a later
-     * pick is {@link Decided} and skips the wait.
+     * pick is {@link Decided} and skips the wait. A device on the network answers no {@code move}, for one pick or for
+     * always.
      *
      * @param configuration the machine's configuration
      * @param choice        the operator's answer, {@code copy} or {@code move}
      * @param always        whether the answer is stored as the machine's value
-     * @return the mode the pick is stored in, the answer
+     * @param origin        where the answer came from
+     * @return the mode the pick is stored in, or the refusal of the answer
      * @throws IllegalArgumentException if the answer is {@code ask}, which is no answer
      */
-    public static DocumentsMode answer(MachineConfigurationStore configuration, DocumentsMode choice, boolean always) {
+    public static Answer answer(MachineConfigurationStore configuration, DocumentsMode choice, boolean always,
+            Origin origin) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(choice, "choice");
         if (choice == DocumentsMode.ASK) {
             throw new IllegalArgumentException("The answer of the documents mode is copy or move");
         }
+        if (choice == DocumentsMode.MOVE && !LoopbackOnly.admits(Act.DOCUMENTS_MOVE, origin)) {
+            return new AnswerRefused(LoopbackOnly.REFUSAL);
+        }
         if (always) {
             configuration.writeDocumentsMode(choice, configuration.read().revision());
         }
-        return choice;
+        return new Answered(choice);
     }
 
     /**
@@ -168,12 +193,18 @@ public final class DocumentsIntake {
      *
      * @param source   the manifest entry of the source
      * @param manifest the manifest after the store
-     * @param removal  for a move, the documents git tracks with the digest of their stored content, which the short
-     *                 landing {@code git.land-removal} removes; empty for a copy and for a move of documents git
-     *                 tracks none of. It is not persisted: a stop before the caller starts the landing leaves a copy
+     * @param kept     for a move, the originals that lie in a repository other than the checkout: they are stored as a
+     *                 copy and never deleted, because nobody here knows whether that repository tracks them
      * @since 0.1
      */
-    public record Stored(Source source, SourceManifest manifest, RemovalRequest removal) implements Outcome {
+    public record Stored(Source source, SourceManifest manifest, List<Path> kept) implements Outcome {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Stored {
+            Objects.requireNonNull(source, "source");
+            Objects.requireNonNull(manifest, "manifest");
+            kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
+        }
     }
 
     /**
@@ -194,8 +225,9 @@ public final class DocumentsIntake {
     }
 
     /**
-     * Stages the checked documents as one source of the entry, and for a move the deletion of their originals after
-     * the commit.
+     * Stages the checked documents as one source of the entry, and for a move the record of their originals. Nothing is
+     * deleted while the entry exists: the move becomes final with the creation
+     * ({@link de.planmarshall.core.store.MovedDocumentsCompletion}), and an abandoned start leaves every original.
      *
      * @param transaction the workspace transaction, whose lock the caller holds
      * @param entryId     the entry
@@ -219,6 +251,10 @@ public final class DocumentsIntake {
         }
         if (LoopbackOnly.refused(acts(admitted, mode), origin).isPresent()) {
             return new Failed(LoopbackOnly.REFUSAL, List.of());
+        }
+        if (mode == DocumentsMode.MOVE && !admitted.gitMetadata().isEmpty()) {
+            return new Failed(DocumentsCheck.OUTSIDE_ALLOWED, admitted.gitMetadata().stream()
+                    .map(path -> new Refusal(path.toString(), DocumentsCheck.OUTSIDE_ALLOWED)).toList());
         }
         var manifest = entries.readSources(entryId).orElseThrow(
                 () -> new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId)));
@@ -254,91 +290,69 @@ public final class DocumentsIntake {
         }
         Originals originals;
         try {
-            originals = mode == DocumentsMode.MOVE ? originals(admitted, files)
-                    : new Originals(RemovalRequest.none(), List.of());
+            originals = mode == DocumentsMode.MOVE ? originals(admitted, files) : new Originals(List.of(), List.of());
         } catch (IllegalArgumentException e) {
             // A tracked path the removal landing cannot name: refused before anything is staged
             return new Failed(DocumentsCheck.NOT_READABLE, List.of(new Refusal(e.getMessage(),
                     DocumentsCheck.NOT_READABLE)));
         }
         entries.replaceSources(transaction, entryId, updated);
+        var parents = new HashSet<Path>();
         for (var index = 0; index < read.size(); index++) {
             var path = files.get(index).path();
-            entries.createSourceParent(entryId, path);
+            if (parents.add(Path.of(path).getParent())) {
+                entries.createSourceParent(entryId, path);
+            }
             transaction.create(PendingEntryStore.entryPath(entryId, PendingEntryStore.SOURCES + "/" + path),
                     Objects.requireNonNull(read.get(index), "content"));
         }
-        if (!originals.untracked().isEmpty()) {
-            var stored = new LinkedHashMap<Path, String>();
-            for (var index = 0; index < read.size(); index++) {
-                stored.putIfAbsent(admitted.documents().get(index).file(), files.get(index).sha256());
-            }
-            var untracked = originals.untracked();
-            transaction.afterCommit(() -> untracked.forEach(
-                    file -> deleteOriginal(file, Objects.requireNonNull(stored.get(file), "sha256"))));
+        if (!originals.moved().isEmpty()) {
+            entries.recordMovedDocuments(transaction, entryId, originals.moved());
         }
-        return new Stored(source, updated, originals.removal());
+        return new Stored(source, updated, originals.kept());
     }
 
-    /** The originals of a move: the tracked ones as the removal request, the others to delete after the commit. */
-    private record Originals(RemovalRequest removal, List<Path> untracked) {
+    /** The originals of a move: those the creation completes, and those another repository holds. */
+    private record Originals(List<MovedDocuments.Document> moved, List<Path> kept) {
     }
 
     /**
-     * Sorts the originals of a move: a file git tracks into the removal request, with the digest of the content that
-     * was stored for it, and every other into the deletion after the commit. Nothing is staged here, so a path the
-     * request refuses fails the store with nothing written.
+     * Sorts the originals of a move, each once: a link inside a chosen directory and its target are two documents of
+     * one original. Nothing is staged here, so a tracked path the removal refuses fails the store with nothing written.
      *
      * @param admitted the admitted documents
      * @param files    the stored files, in the order of the documents
      */
     private Originals originals(Admitted admitted, List<SourceFile> files) {
-        // One entry each: a link inside a chosen directory and its target are two documents of one original
-        var removal = new LinkedHashMap<String, RemovalRequest.Document>();
-        var untracked = new LinkedHashSet<Path>();
+        var moved = new LinkedHashMap<Path, MovedDocuments.Document>();
+        var kept = new LinkedHashSet<Path>();
         for (var index = 0; index < admitted.documents().size(); index++) {
             var document = admitted.documents().get(index);
+            var original = document.file();
+            if (moved.containsKey(original) || kept.contains(original)) {
+                continue;
+            }
             var checkoutPath = document.checkoutPath();
-            if (checkoutPath != null && tracked.isTracked(checkoutPath)) {
-                removal.putIfAbsent(checkoutPath,
-                        new RemovalRequest.Document(checkoutPath, files.get(index).sha256()));
+            if (GitMetadata.inOtherRepository(original, checkoutPath == null ? null
+                    : checkoutOf(original, checkoutPath))) {
+                kept.add(original);
             } else {
-                untracked.add(document.file());
+                moved.put(original, MovedDocuments.Document.builder().original(original.toString())
+                        .storedPath(files.get(index).path()).sha256(files.get(index).sha256())
+                        .trackedPath(checkoutPath != null && tracked.isTracked(checkoutPath) ? checkoutPath : null)
+                        .build());
             }
         }
-        return new Originals(new RemovalRequest(List.copyOf(removal.values())), List.copyOf(untracked));
+        return new Originals(List.copyOf(moved.values()), List.copyOf(kept));
     }
 
-    /**
-     * Deletes the original of a moved document, where it still is the file that was stored: a file that changed after
-     * it was read, became a link or cannot be read is kept, because the entry holds another content than it.
-     */
-    private static void deleteOriginal(Path file, String sha256) {
-        try {
-            if (holds(file, sha256)) {
-                Files.deleteIfExists(file);
-            } else {
-                LOGGER.warn(RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, CHANGED);
-            }
-        } catch (NoSuchFileException _) {
-            // Gone already: nothing is left where it was. An original that cannot be reached is logged below
-        } catch (IOException e) {
-            LOGGER.warn(e, RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, e.getMessage());
+    /** @return the checkout a file lies in, from the file and its path below it */
+    private static @Nullable Path checkoutOf(Path file, String checkoutPath) {
+        var checkout = file;
+        for (var names = Path.of(checkoutPath).getNameCount(); names > 0 && checkout != null; names--) {
+            checkout = checkout.getParent();
         }
-    }
-
-    /**
-     * @return whether the file is a regular file with the stored content, read without following a link
-     * @throws NoSuchFileException if the file is gone
-     */
-    private static boolean holds(Path file, String sha256) throws IOException {
-        if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
-            return false;
-        }
-        try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-            return sha256.equals(
-                    StoreDigest.of(in.readNBytes((int) DocumentsCheck.MAX_DOCUMENT_BYTES + 1)).sha256());
-        }
+        return checkout;
     }
 
     private static EnumSet<Act> acts(Admitted admitted, DocumentsMode mode) {

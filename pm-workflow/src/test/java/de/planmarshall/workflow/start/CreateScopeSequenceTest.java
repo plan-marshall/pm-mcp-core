@@ -11,13 +11,10 @@ package de.planmarshall.workflow.start;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.anyObject;
-import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.expectLastCall;
-import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -40,7 +37,6 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 
-import org.easymock.Capture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -54,8 +50,6 @@ import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
-import de.planmarshall.core.spi.ReferencesCreatePort;
-import de.planmarshall.core.spi.ReferencesCreatePort.InitialReferences;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.JournalScope;
@@ -63,6 +57,7 @@ import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ReferencesRecord;
+import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -91,19 +86,17 @@ class CreateScopeSequenceTest {
     Path directory;
 
     private CreateScopeFixture fixture;
-    private ReferencesCreatePort references;
     private ReportSink reports;
 
     @BeforeEach
     void createStores() throws IOException {
         fixture = new CreateScopeFixture(directory);
-        references = createNiceMock(ReferencesCreatePort.class);
         reports = createNiceMock(ReportSink.class);
-        replay(references, reports);
+        replay(reports);
     }
 
     private CreateScopeSequence sequence(Map<String, List<String>> refs) {
-        return new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(refs), references, reports));
+        return new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(refs), reports));
     }
 
     @Nested
@@ -199,12 +192,12 @@ class CreateScopeSequenceTest {
     class NewScope {
 
         @Test
-        @DisplayName("carries the base branch of a pr start in overrides.json; pr is the source kind's wire value")
+        @DisplayName("carries the base branch of a pr start in overrides.json")
         void baseBranchOfPullRequest() throws Exception {
             var planId = fixture.planId();
             var branch = "release/" + CoreGenerators.lowerCaseWords(3, 12).next();
             var status = fixture.status(planId, fixture.createdAt(), CreateScopeFixture.RUNNING_PHASE, null);
-            var request = fixture.request(fixture.newEntry(null), status, null).source("pr")
+            var request = fixture.request(fixture.newEntry(null), status, null)
                     .pullRequestBaseBranch(branch).build();
 
             sequence(new HashMap<>()).run(request);
@@ -230,25 +223,73 @@ class CreateScopeSequenceTest {
         }
 
         @Test
-        @DisplayName("asks for the initial references once, with the plan, the source kind and the captured changes")
+        @DisplayName("holds references.json with the captured changes as the record keeps them")
         void initialReferences() throws Exception {
             var start = new FullStart(fixture);
-            ReferencesCreatePort port = createMock(ReferencesCreatePort.class);
-            Capture<InitialReferences> asked = newCapture();
-            port.createInitial(capture(asked));
-            expectLastCall().once();
-            replay(port);
-            var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()), port,
-                    reports));
 
-            sequence.run(start.request);
+            sequence(new HashMap<>()).run(start.request);
 
-            verify(port);
-            // local_changes is the source kind's wire value.
-            assertEquals(InitialReferences.builder().planId(start.planId).source("local_changes")
-                    .capturedChanges(new ReferencesCreatePort.CapturedChanges(start.snapshotSha,
-                            start.captured.paths().stream().map(ReferencesRecord.CapturedPath::path).toList()))
-                    .build(), asked.getValue(), "The initial references should name the capture");
+            assertEquals(Optional.of(ReferencesRecord.initial(start.captured, List.of())),
+                    new ReferencesStore(JournalScope.plan(fixture.base, fixture.projectId, start.planId)).snapshot(),
+                    "The references should hold the capture");
+        }
+
+        @Test
+        @DisplayName("declares the paths of the commits ahead with the captured ones")
+        void commitsAhead() throws Exception {
+            var start = new FullStart(fixture);
+            var ahead = CoreGenerators.lowerCaseWords(3, 12).next() + "/Ahead.java";
+            var request = fixture.request(start.entryId, start.status, start.captured).epicId(start.epicId)
+                    .lessonId(start.lessonId).commitsAheadPaths(List.of(ahead)).build();
+
+            sequence(new HashMap<>()).run(request);
+
+            assertTrue(new ReferencesStore(JournalScope.plan(fixture.base, fixture.projectId, start.planId)).snapshot()
+                    .orElseThrow().declaredFiles().contains(ahead), "The path of the commit ahead is declared");
+        }
+
+        @Test
+        @DisplayName("leaves no references.json when the transaction of the scope is refused")
+        void noReferencesWithoutThePlan() throws Exception {
+            var start = new FullStart(fixture);
+            var status = fixture.planDirectory(start.planId).resolve("request.md");
+            Files.createDirectories(status.getParent());
+            Files.writeString(status, "");
+            var sequence = sequence(new HashMap<>());
+
+            assertThrows(IllegalStateException.class, () -> sequence.run(start.request),
+                    "A store that exists should refuse the creation");
+
+            assertFalse(Files.exists(fixture.planDirectory(start.planId).resolve(ReferencesStore.STORE_PATH)),
+                    "No references should exist without the plan");
+        }
+
+        @Test
+        @DisplayName("keeps an entry whose nested transcript gained a turn after the move")
+        void nestedTurnKeepsTheEntry() throws Exception {
+            var start = new FullStart(fixture);
+            var turn = fixture.entries.chatDirectory(start.entryId).resolve("turns/0002.json");
+            var stores = fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()), reports);
+
+            var outcome = new CreateScopeSequence(stores, step -> {
+                if (step == 0) {
+                    write(turn);
+                }
+            }).run(start.request);
+
+            assertAll(
+                    () -> assertTrue(assertInstanceOf(Created.class, outcome, "The plan should be created")
+                            .entryKept(), "The entry should be kept"),
+                    () -> assertTrue(Files.exists(turn), "The added turn should still be there"));
+        }
+
+        private static void write(Path file) {
+            try {
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, "{}");
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
     }
 
@@ -272,7 +313,7 @@ class CreateScopeSequenceTest {
                     }).once();
             replay(sink);
             var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
-                    references, sink));
+                    sink));
 
             sequence.run(start.request);
 
@@ -290,7 +331,7 @@ class CreateScopeSequenceTest {
                     eq(Map.of("plan_id", planId)), eq(Map.of()), anyObject())).andReturn(null).once();
             replay(sink);
             var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
-                    references, sink));
+                    sink));
 
             var outcome = sequence.run(fixture.request(fixture.newEntry(null), status, null).build());
 
@@ -306,14 +347,13 @@ class CreateScopeSequenceTest {
             var request = fixture.request(start.entryId, start.status, start.captured).epicId(start.epicId)
                     .lessonId(start.lessonId).recheck(closed).build();
             CaptureRefPort captureRefs = createMock(CaptureRefPort.class);
-            ReferencesCreatePort port = createMock(ReferencesCreatePort.class);
             ReportSink sink = createMock(ReportSink.class);
-            replay(captureRefs, port, sink);
+            replay(captureRefs, sink);
             var before = CreateScopeFixture.snapshot(fixture.base);
 
-            var outcome = new CreateScopeSequence(fixture.stores(captureRefs, port, sink)).run(request);
+            var outcome = new CreateScopeSequence(fixture.stores(captureRefs, sink)).run(request);
 
-            verify(captureRefs, port, sink);
+            verify(captureRefs, sink);
             var refused = assertInstanceOf(Refused.class, outcome, "The creation should be refused");
             assertAll(
                     () -> assertEquals(StartGate.LIFECYCLE_CLOSED, refused.refusal().reason(),
@@ -336,7 +376,7 @@ class CreateScopeSequenceTest {
             replay(sink);
             // Step 4 is the entry's deletion, the last of the five writes of a start with every optional write.
             var sequence = fixture.stoppedAfter(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
-                    references, sink), 4);
+                    sink), 4);
 
             assertThrows(Stopped.class, () -> sequence.run(start.request), "The order should stop at its end");
 
@@ -403,7 +443,7 @@ class CreateScopeSequenceTest {
             var entry = fixture.entryDirectory(start.entryId);
             var whole = CreateScopeFixture.snapshot(entry);
             // Step 3 is the lesson claim, the write before the entry's deletion.
-            var stopped = fixture.stoppedAfter(fixture.stores(CreateScopeFixture.refsIn(refs), references, reports),
+            var stopped = fixture.stoppedAfter(fixture.stores(CreateScopeFixture.refsIn(refs), reports),
                     3);
             assertThrows(Stopped.class, () -> stopped.run(start.request), "The order should stop in the window");
             var afterStop = CreateScopeFixture.snapshot(entry);
@@ -431,13 +471,13 @@ class CreateScopeSequenceTest {
     class PlanEndedAfterItsScope {
 
         @Test
-        @DisplayName("keeps the epic row unstarted and the lesson unclaimed, as its end left them")
+        @DisplayName("keeps the epic row unstarted, the lesson unclaimed and the capture ref absent, as its end left them")
         void rowAndLessonLeft() throws Exception {
             var start = new FullStart(fixture);
             var plan = JournalScope.plan(fixture.base, fixture.projectId, start.planId);
+            var refs = new HashMap<String, List<String>>();
             // Step 0 is the new scope: the plan is live from there and may end before the row is written.
-            var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
-                    references, reports), step -> {
+            var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(refs), reports), step -> {
                 if (step == 0) {
                     try (var lock = fixture.locks.openTransaction()) {
                         lock.acquire(plan.lockKey());
@@ -453,6 +493,7 @@ class CreateScopeSequenceTest {
 
             assertAll(
                     () -> assertInstanceOf(Created.class, outcome, "The plan should still be created"),
+                    () -> assertTrue(refs.isEmpty(), "The ended plan should get no capture ref"),
                     () -> assertEquals(Optional.of(start.unstarted), fixture.queue(start.epicId).read(start.planId),
                             "The row of the ended plan should stay unstarted"),
                     () -> assertEquals(Optional.empty(), fixture.claimOf(start.lessonId),
@@ -480,7 +521,7 @@ class CreateScopeSequenceTest {
             var afterTheWrite = new HashMap<String, String>();
             // Step 0 is the new scope: the workspace lock is free from there until the entry's deletion.
             var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
-                    references, sink), step -> {
+                    sink), step -> {
                 if (step == 0) {
                     fixture.addLessonSource(start.entryId, gained);
                     afterTheWrite.putAll(snapshotOf(entry));
@@ -525,7 +566,7 @@ class CreateScopeSequenceTest {
                     .resolve(Generators.letterStrings(5, 12).next() + ".jsonl");
             // Step 0 is the new scope: the workspace lock is free from there until the entry's deletion.
             var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
-                    references, sink), step -> {
+                    sink), step -> {
                 if (step == 0) {
                     writeTurn(transcript, turn);
                 }
@@ -610,16 +651,15 @@ class CreateScopeSequenceTest {
             var entryId = fixture.newEntry(epicId);
             var request = fixture.request(entryId, status, null).epicId(epicId).build();
             CaptureRefPort captureRefs = createMock(CaptureRefPort.class);
-            ReferencesCreatePort port = createMock(ReferencesCreatePort.class);
             ReportSink sink = createMock(ReportSink.class);
-            replay(captureRefs, port, sink);
+            replay(captureRefs, sink);
             var entry = CreateScopeFixture.snapshot(fixture.entryDirectory(entryId));
-            var sequence = new CreateScopeSequence(fixture.stores(captureRefs, port, sink));
+            var sequence = new CreateScopeSequence(fixture.stores(captureRefs, sink));
 
             assertThrows(IllegalStateException.class, () -> sequence.run(request),
                     "An epic without the row should be refused");
 
-            verify(captureRefs, port, sink);
+            verify(captureRefs, sink);
             assertAll(
                     () -> assertEquals(Optional.empty(), fixture.queue(epicId).read(planId),
                             "No row should be created"),
