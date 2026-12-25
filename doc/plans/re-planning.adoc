@@ -16,7 +16,7 @@ The specification sections named are the single statement of what each task buil
 
 The default copy of `replan.pmwf` and its drift test are `plan-marshall-mcp` / `default-units-and-drift-tests`; this package tests against a fixture copy.
 
-Left out: the chat and its read-back (link:chat.adoc[`chat`], link:chat-plan-revision.adoc[`chat-plan-revision`]); the phase sub-workflows whose checkpoints raise the triggers (`phase-sub-workflows`); the wiring of the re-planning ports and the calls at the checkpoints (link:owed-outside.adoc[`owed-outside`]).
+Left out: the chat and its read-back (link:chat.adoc[`chat`], link:chat-plan-revision.adoc[`chat-plan-revision`]); the phase sub-workflows whose checkpoints raise the triggers (link:phase-sub-workflows.adoc[`phase-sub-workflows`]); the wiring of the re-planning ports and the calls at the checkpoints (link:owed-outside.adoc[`owed-outside`]).
 
 == Trace
 

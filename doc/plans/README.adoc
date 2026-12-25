@@ -110,9 +110,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`start-source-intake` (the entry's decision logs and their move)
 |Milestone 7; the client work of `pm-mcp-clients`
 
-|`phase-sub-workflows`
-|The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), the plan's history, the builder check and the remediation states of Phase 5, whose unit text and routes are owed outside to `plan-marshall-mcp`
-|`done`
+|link:phase-sub-workflows.adoc[`phase-sub-workflows`]
+|The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), the plan's history, the builder check and the remediation states of Phase 5, whose unit text and routes are owed outside to `plan-marshall-mcp`. Open: no task; its file is deleted together with the links three ADRs hold to it
+|`open`
 |
 |Milestones 3, 7, 8, 9 and 10, per task; the client work of `pm-mcp-clients`
 

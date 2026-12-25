@@ -122,7 +122,7 @@ Source:: plan-marshall review-apparatus epic § Archetype ("true when written, f
 [#PM-WATCH-STORE-48]
 === PM-WATCH-STORE-48: `finalize.reenter-execute` writes `remediation_cause` on entry
 
-Anchor:: link:../specification/store-schemas/02-workflow-state-store.adoc#remediation-cause[Store Schemas § Workflow State Store] (`remediation_cause`),
+Anchor:: link:../specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store] (`remediation_cause`),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
 Hazard:: A re-entry from Finalize whose cause is held only in memory sends its fix commit to the build of a deliverable,
 or nowhere, after a restart.
