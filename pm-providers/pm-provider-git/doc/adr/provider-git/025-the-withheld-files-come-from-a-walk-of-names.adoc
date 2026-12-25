@@ -26,11 +26,14 @@ the list of `WithheldFilesPort`, for the checkout of each root and for every lin
 below it. A symbolic link is listed with the file it names where that file lies in a checkout that was read and is not
 tracked there; a tracked target and one outside the checkouts are left alone. A root without git has no ignored file; a
 repository that cannot be read is a failure, and so is a directory that cannot be listed: JGit takes it for an empty
-one, so the walk opens each directory before it enters it.
+one, so the walk opens each directory before it enters it. A root below the directory that holds the `.git` is read for
+its own files; the worktrees are asked for with that directory, because `git-core` searches no parent directory for a
+repository since 2026-12-25.
 
 A repository within a checkout, a submodule or an untracked clone, is a checkout of its own: the walk names it and does
 not enter it, and `GitWithheldFiles` reads it by its own ignore rules and its own index, with its linked worktrees and the
-repositories within it. JGit takes such a directory for a git link by default and passes over it, and a directory-only
+repositories within it. Its linked worktrees are bounded by the project roots and not by the clone: one that lies beside
+the clone, in a directory the outer repository ignores, is known to the clone alone. JGit takes such a directory for a git link by default and passes over it, and a directory-only
 ignore rule (`/clone/`) does not match a git link; the walk therefore reads directories as directories
 (`NoGitlinksStrategy`) and looks for the `.git` itself. A directory the outer repository ignores as a whole stays one
 entry, a clone in it included; a submodule in the index is read whatever the rules say. As for git, a `.git` that leads to
@@ -50,6 +53,10 @@ is asked for afterwards; one that is there, or whose absence cannot be told, sta
 
 * *The rules of the outer repository for a nested one.* Not taken: they do not name the files its own rules ignore, and its
   index alone tells which file is tracked.
+* *Follow a `.git` pointer only into an administration below the project roots.* Not taken: git follows it anywhere, and
+  a repository whose administration lies elsewhere would be missed without a word or stop every start. What is read
+  there is what git reads for every command in that directory, none of it is reported, and the listing answers paths
+  within the checkout only.
 * *Fail for a `.git` that leads nowhere.* Not taken: git reads the directory as a plain one, and the outer walk does not
   miss a file in it.
 

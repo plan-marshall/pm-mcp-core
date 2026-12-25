@@ -28,13 +28,16 @@ beginning.
 * *Every hand-over of the unreadable time is kept.* They form a list, so a worker that took two tasks meanwhile closes both
   attempts with their own lines.
 * *The offer tells the length.* The supervisor tells the pump of a hand-over before the worker has its task
-  (`WorkerActivityPump.offered`), with no fact of the task read yet. An attempt that can only be begun by a later pass
-  starts at that length all the same.
+  (`WorkerActivityPump.offered`), with no fact of the task read yet. The offer is a hand-over without an attempt, which
+  the begin of the attempt adds, so an attempt that can only be begun by a later pass starts at that length all the same.
+  A task whose attempt is never begun, because its facts could not be read before it closed, still ends the lines of the
+  task before it. Its own lines have no attempt to lie under: they are given to no other task, and their number is named.
 * *Lines written without a task belong to none.* What a warm worker writes between the close of one task and the next
   hand-over is passed over, as the specification accounts a turn to the task held at it.
 * *Without a length the lines are in doubt.* When the length cannot be had either, the pump takes the first one it can
-  learn afterwards. The lines between the last line it read and that length may be of either task: they are given to
-  neither, the old attempt gets its end, and `PM_RUNTIME-176` names their number and both tasks, never a line.
+  learn afterwards, at the latest the length of the next hand-over. The lines between the last line it read and that length may be of either task: they are given to
+  neither, the old attempt gets its end, and `PM_RUNTIME-176` names their number and both tasks, never a line. The number counts the lines after the redaction, as the
+  count of the unmatched lines does.
 
 == Alternatives Considered
 

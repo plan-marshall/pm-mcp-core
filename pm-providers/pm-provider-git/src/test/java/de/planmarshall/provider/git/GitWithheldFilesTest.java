@@ -221,6 +221,43 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a linked worktree beside its nested repository is listed, one outside the project root is not")
+    void listsAWorktreeBesideItsNestedRepository() throws Exception {
+        var clone = nested("clone");
+        // the outer repository ignores /worktrees/, so only the clone names the checkout in it
+        var inside = repo.resolve("worktrees").resolve(names.next());
+        var outside = repo.resolveSibling("outside").resolve(names.next());
+        for (var worktree : List.of(inside, outside)) {
+            var name = worktree.getParent().getFileName().toString();
+            var added = clone.resolve("own").resolve(name);
+            Files.createDirectories(added.getParent());
+            assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(clone).path(added)
+                    .branch(name).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+            // the operation adds below the clone only; git moves a worktree by its directory and the registered path
+            Files.createDirectories(worktree.getParent());
+            Files.move(added, worktree);
+            Files.writeString(clone.resolve(".git/worktrees").resolve(name).resolve("gitdir"),
+                    worktree.resolve(".git") + "\n");
+            Files.writeString(worktree.resolve(".env"), text());
+        }
+
+        assertEquals(List.of("repo/clone/.env", "repo/worktrees/" + inside.getFileName() + "/.env"), listed(repo),
+                "the project root bounds the listing, not the clone");
+    }
+
+    @Test
+    @DisplayName("a repository whose administration has a name that ends with a space is one of its own")
+    void followsAPointerThatEndsWithASpace() throws Exception {
+        var clone = nested("clone");
+        Files.writeString(clone.resolve(".env.tracked"), text());
+        Files.move(clone.resolve(".git"), repo.resolve(".git/administration "));
+        // git ends the pointer with a line end and takes everything before it as the path
+        Files.writeString(clone.resolve(".git"), "gitdir: ../.git/administration \n");
+
+        assertEquals(List.of("repo/clone/.env"), listed(repo), "the rules of the clone apply, not the outer ones");
+    }
+
+    @Test
     @DisplayName("a linked worktree of a nested repository is listed like one of the root")
     void listsTheWorktreesOfANestedRepository() throws Exception {
         var clone = nested("clone");

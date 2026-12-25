@@ -70,11 +70,11 @@ public final class WorkerActivityPump {
     private @Nullable Ended ended;
     private boolean baselineWarned;
 
-    /** The hand-over the supervisor told last, until the attempt of its task is begun. */
-    private @Nullable Offer offer;
-
     /** The tasks handed over since the tracked attempt could last be closed, in their order. */
     private final List<Handover> handovers = new ArrayList<>();
+
+    /** The task handed over last when its attempt was never begun: the lines from there on are no other task's. */
+    private @Nullable String unopened;
 
     /**
      * @param mapper   the harness's line mapper
@@ -110,13 +110,17 @@ public final class WorkerActivityPump {
 
     /**
      * Notes the length of the log at the moment the worker is handed a task, before it can write a line for it. The
-     * attempt may be begun later, when the task's facts can be read; it still starts at this length.
+     * attempt may be begun later, when the task's facts can be read; it still starts at this length. When it is never
+     * begun, the attempt before still ends there, and the lines after it go to no other task.
      *
      * @param queueTaskId the task the worker is handed
      * @param log         the worker's job log
      */
     synchronized void offered(String queueTaskId, JobLog log) {
-        offer = Offer.now(Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT), log);
+        Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
+        if (handovers.isEmpty() || !handovers.getLast().isOffer(queueTaskId)) {
+            note(queueTaskId, null, log);
+        }
     }
 
     /**
@@ -214,37 +218,44 @@ public final class WorkerActivityPump {
         if (!closeHandedOver(generationId, log)) {
             return Optional.empty();
         }
-        last.ifPresent(this::track);
+        last.filter(handover -> handover.attempt() != null).ifPresent(this::track);
         return Optional.ofNullable(closeTracked(generationId, log, null).entry());
     }
 
     /**
-     * Notes that a task was handed to the worker while the pump still tracks another attempt, with the length of the
-     * log at this moment, or the one the supervisor told for this task. The hand-over noted last is not noted again. A
-     * task handed over while the pump tracks none is noted as well once the log was read: what the worker wrote in
-     * between belongs to no task.
+     * Notes the hand-over an attempt begins with, unless the pump reads that attempt already: with the length the
+     * supervisor had it note for the task, or with the length of the log now. The first task of the log needs none, and
+     * neither does one nobody told of while no attempt is tracked.
      */
     private void noteHandover(String queueTaskId, int attempt, JobLog log) {
-        var told = offer != null && offer.queueTaskId().equals(queueTaskId) ? offer : null;
-        if (told != null) {
-            offer = null;
+        var offered = !handovers.isEmpty() && handovers.getLast().isOffer(queueTaskId) ? handovers.removeLast() : null;
+        if (isRead(queueTaskId, attempt, offered != null)) {
+            return;
         }
-        if (!isNoted(queueTaskId, attempt, told != null)) {
-            learnLengths(log);
-            handovers.add(Handover.builder().queueTaskId(queueTaskId).attempt(attempt).exact(true)
-                    .length((told == null ? Offer.now(queueTaskId, log) : told).length()).build());
+        if (offered == null) {
+            note(queueTaskId, attempt, log);
+        } else {
+            handovers.add(offered.toBuilder().attempt(attempt).build());
         }
     }
 
-    /** Whether the attempt needs no hand-over: it is the last one noted or tracked, or nothing lies before it. */
-    private boolean isNoted(String queueTaskId, int attempt, boolean told) {
+    /** Whether the attempt is the last one handed over or tracked, or nothing lies before it. */
+    private boolean isRead(String queueTaskId, int attempt, boolean offered) {
         if (!handovers.isEmpty()) {
             return handovers.getLast().names(queueTaskId, attempt);
         }
         if (task == null) {
-            return !told || offset == 0;
+            return unopened == null && (!offered || offset == 0);
         }
         return task.equals(queueTaskId) && this.attempt == attempt;
+    }
+
+    /** Adds a hand-over at the length the log has now, which also bounds the lines in doubt before it. */
+    private void note(String queueTaskId, @Nullable Integer attempt, JobLog log) {
+        var length = log.length();
+        length.ifPresent(this::learnLength);
+        handovers.add(Handover.builder().queueTaskId(queueTaskId).attempt(attempt).exact(true)
+                .length(length.isPresent() ? length.getAsLong() : null).build());
     }
 
     private Optional<Handover> lastHandover() {
@@ -255,10 +266,15 @@ public final class WorkerActivityPump {
      * Gives every hand-over whose length could not be had the length of the log now: the lines before it are in doubt,
      * and what the log gains from here on was written after that hand-over.
      */
-    private void learnLengths(JobLog log) {
-        if (handovers.stream().anyMatch(handover -> handover.length() == null)) {
-            log.length().ifPresent(length -> handovers.replaceAll(handover -> handover.length() != null ? handover
-                    : handover.toBuilder().length(length).exact(false).build()));
+    private void learnLength(long length) {
+        handovers.replaceAll(handover -> handover.length() != null ? handover
+                : handover.toBuilder().length(length).exact(false).build());
+    }
+
+    /** Drops the hand-overs of the tracked task itself: a task that is handed over again goes on. */
+    private void dropRepeated() {
+        while (!handovers.isEmpty() && task != null && handovers.getFirst().isOffer(task)) {
+            handovers.removeFirst();
         }
     }
 
@@ -269,16 +285,22 @@ public final class WorkerActivityPump {
      * @return whether no attempt before the last hand-over is open any more
      */
     private boolean closeHandedOver(String generationId, JobLog log) {
-        learnLengths(log);
+        if (handovers.stream().anyMatch(handover -> handover.length() == null)) {
+            log.length().ifPresent(this::learnLength);
+        }
+        dropRepeated();
         while (!handovers.isEmpty()) {
             var next = handovers.getFirst();
             if (!closeTracked(generationId, log, next).switched()) {
                 return false;
             }
             handovers.removeFirst();
-            if (!handovers.isEmpty()) {
+            if (next.attempt() == null) {
+                unopened = next.queueTaskId();
+            } else if (!handovers.isEmpty()) {
                 track(next);
             }
+            dropRepeated();
         }
         return true;
     }
@@ -287,7 +309,7 @@ public final class WorkerActivityPump {
     private void track(Handover handover) {
         watch.restart();
         task = handover.queueTaskId();
-        attempt = handover.attempt();
+        attempt = Objects.requireNonNull(handover.attempt(), "attempt");
     }
 
     /**
@@ -314,6 +336,7 @@ public final class WorkerActivityPump {
         if (!readTail(closed, generationId, log, handover)) {
             return new Closed(false, null);
         }
+        unopened = null;
         if (closed == null) {
             return new Closed(true, null);
         }
@@ -376,6 +399,7 @@ public final class WorkerActivityPump {
     public synchronized ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(end, "end");
+        dropRepeated();
         // With a hand-over open the lines counted so far are those of an attempt before, whose tail is not read yet.
         var ownUnmapped = handovers.isEmpty() ? unmapped : 0;
         var kept = ended;
@@ -389,6 +413,7 @@ public final class WorkerActivityPump {
         unmapped = 0;
         task = null;
         handovers.clear();
+        unopened = null;
         recorder.forget(queueTaskId);
         if (observer != null) {
             observer.forget();
@@ -405,14 +430,16 @@ public final class WorkerActivityPump {
 
     /**
      * Passes over lines that are given to no task. Those between the last line read and the first length known after a
-     * hand-over nobody can attribute, and their number is named; their content is never logged. Those a worker wrote
-     * while it held no task are known to belong to none, and nothing is named.
+     * hand-over nobody can attribute, and those of a task whose attempt was never begun have no attempt to lie under:
+     * their number is named, their content is never logged. Those a worker wrote while it held no task are known to
+     * belong to none, and nothing is named. The number counts the lines as the pump reads them, after the redaction,
+     * which makes one line of a whole key block; so does the count of the lines that matched no mapping.
      */
     private void passOver(@Nullable String closed, @Nullable Handover handover, JobLog.Lines lines) {
         var count = lines.lines().size() - (batchOffset == offset ? batchSkipped : 0);
-        if (count > 0 && handover != null && !handover.exact()) {
+        if (count > 0 && handover != null && (!handover.exact() || unopened != null)) {
             LOGGER.warn(RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE, count,
-                    closed == null ? "none" : closed, handover.queueTaskId());
+                    Objects.requireNonNullElse(closed == null ? unopened : closed, "none"), handover.queueTaskId());
         }
         nextBatch(lines);
     }
@@ -585,32 +612,22 @@ public final class WorkerActivityPump {
     }
 
     /**
-     * What the supervisor told about a hand-over.
-     *
-     * @param queueTaskId the task handed over
-     * @param length      the length of the log at that moment; {@code null} when it could not be had
-     */
-    private record Offer(String queueTaskId, @Nullable Long length) {
-
-        static Offer now(String queueTaskId, JobLog log) {
-            var length = log.length();
-            return new Offer(queueTaskId, length.isPresent() ? length.getAsLong() : null);
-        }
-    }
-
-    /**
      * A task that was handed to the worker while the attempt before it was still open.
      *
      * @param queueTaskId the task handed over
-     * @param attempt     the attempt of that task
+     * @param attempt     the attempt of that task; {@code null} while only the supervisor's offer is known
      * @param length      the length of the log that ends the attempt before; {@code null} while it cannot be had
      * @param exact       whether the length was read at the hand-over; the lines before a later one are in doubt
      */
     @Builder(toBuilder = true)
-    private record Handover(String queueTaskId, int attempt, @Nullable Long length, boolean exact) {
+    private record Handover(String queueTaskId, @Nullable Integer attempt, @Nullable Long length, boolean exact) {
+
+        boolean isOffer(String otherTask) {
+            return attempt == null && queueTaskId.equals(otherTask);
+        }
 
         boolean names(String otherTask, int otherAttempt) {
-            return queueTaskId.equals(otherTask) && attempt == otherAttempt;
+            return queueTaskId.equals(otherTask) && attempt != null && attempt == otherAttempt;
         }
     }
 

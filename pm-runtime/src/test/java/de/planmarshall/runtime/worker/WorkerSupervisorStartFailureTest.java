@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
@@ -128,6 +129,40 @@ class WorkerSupervisorStartFailureTest {
                 () -> assertEquals(List.of(role.artifact().name() + "/" + role.harness()), fixture.closedUnavailable,
                         "the role's tasks are closed once"),
                 () -> assertEquals(fixture.claimed, fixture.released, "no failed start keeps its model slot"));
+    }
+
+    @ParameterizedTest(name = "the listing fails: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("a refused start of a zero_tool role is reported with its cause and never counted")
+    void aZeroToolRefusalIsNeverCounted(boolean listing) {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var guard = guard();
+        var cause = RuntimeGenerators.words().next();
+        if (listing) {
+            fixture.startFailure = new WithheldFilesUnlistedException(JobId.random(JobId.Kind.LLM),
+                    new IOException(cause));
+        } else {
+            fixture.refuseStart = true;
+            fixture.refusalReason = cause;
+        }
+        var supervisor = new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));
+        var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.JOB_PRIVATE, null, null, null, false,
+                List.of(), List.of(), cause, null, null);
+
+        var outcomes = new ArrayList<WorkerSupervisor.StartOutcome>();
+        for (var start = 0; start <= StartFailureGuard.HOLD_THRESHOLD; start++) {
+            outcomes.addAll(supervisor.start(List.of(request)));
+        }
+
+        assertAll(
+                () -> assertTrue(outcomes.stream().map(WorkerSupervisor.StartOutcome.Declined.class::cast)
+                                .allMatch(declined -> declined.reason() == WorkerStartRefusal.LAUNCH_REFUSED
+                                        && declined.report() != null && declined.report().detail().contains(cause)),
+                        "every start is tried and names its cause"),
+                () -> assertEquals(0, countedFailures(), "a zero_tool refusal counts nothing"),
+                () -> assertFalse(guard.holds(role.artifact().name(), role.harness()), "the role is never held"),
+                () -> assertTrue(fixture.closedUnavailable.isEmpty(), "no task of the role is closed"),
+                () -> assertEquals(fixture.claimed, fixture.released, "no refused start keeps its model slot"));
     }
 
     @Test

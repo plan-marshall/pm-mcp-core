@@ -214,7 +214,7 @@ final class WorktreeStatusReader {
             }
             var pointer = head(dotGit);
             return pointer.startsWith(Constants.GITDIR)
-                    && isGitDirectory(directory.resolve(pointer.substring(Constants.GITDIR.length()).strip()));
+                    && isGitDirectory(directory.resolve(pointer.substring(Constants.GITDIR.length())));
         } catch (NoSuchFileException | InvalidPathException _) {
             return false;
         }
@@ -231,16 +231,21 @@ final class WorktreeStatusReader {
     /** The directory that holds the objects and references: another one for a linked worktree, else the given one. */
     private static Path commonDirectory(Path gitDirectory) throws IOException {
         try {
-            return gitDirectory.resolve(head(gitDirectory.resolve("commondir")).strip());
+            return gitDirectory.resolve(head(gitDirectory.resolve(Constants.COMMONDIR_FILE)));
         } catch (NoSuchFileException _) {
             return gitDirectory;
         }
     }
 
-    /** The first bytes of a file git writes a path into. */
+    /** The first bytes of a file git writes a path into, without its line end; a space at the end is the path's. */
     private static String head(Path file) throws IOException {
         try (var content = Files.newInputStream(file)) {
-            return new String(content.readNBytes(MAX_POINTER_BYTES), StandardCharsets.UTF_8);
+            var text = new String(content.readNBytes(MAX_POINTER_BYTES), StandardCharsets.UTF_8);
+            var end = text.length();
+            while (end > 0 && (text.charAt(end - 1) == '\n' || text.charAt(end - 1) == '\r')) {
+                end--;
+            }
+            return text.substring(0, end);
         }
     }
 

@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -30,6 +32,7 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -42,6 +45,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.ToIntFunction;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -400,7 +404,10 @@ class WorkerActivityPumpTest {
 
         /** Takes every permission from the log: its content cannot be read, its length can. */
         private void lock() throws IOException {
+            assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
+                    "the locked log needs POSIX permissions");
             Files.setPosixFilePermissions(log, PosixFilePermissions.fromString("---------"));
+            assumeFalse(Files.isReadable(log), "a privileged user reads the locked log");
         }
 
         private void unlock() throws IOException {
@@ -472,13 +479,7 @@ class WorkerActivityPumpTest {
         @Test
         @DisplayName("a new task whose first append is refused is still closed with its lines and its end")
         void aRefusedAppendKeepsTheNewTask() throws Exception {
-            var mapper = new ActivityEventMapper(ActivityEventMapping.of(
-                    JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), Map.of());
-            WorkerTaskActivity closedMeanwhile = queueTaskId -> queueTaskId.equals(next) ? Optional.empty()
-                    : Optional.of(new WorkerTaskActivity.TaskActivity(1, OffTrackDetectorTest.role(Map.of()), Set.of(),
-                    List.of()));
-            var refused = pump(journal, mapper, ServedModelWatch.recordingNothing(), noSignals(), null,
-                    closedMeanwhile);
+            var refused = pumpServing(queueTaskId -> queueTaskId.equals(next) ? 0 : 1);
             var jobLog = new JobLog(log);
             refused.pump(task, generation, 1, jobLog);
             lock();
@@ -498,14 +499,134 @@ class WorkerActivityPumpTest {
         @Test
         @DisplayName("the end of a second attempt does not count the unmatched lines of the first")
         void theUnmatchedLinesStayWithTheirAttempt() throws Exception {
+            var served = new AtomicInteger(1);
+            var counting = pumpServing(_ -> served.get());
+            append(log, "{\"type\":\"unknown\"}");
+            counting.pump(task, generation, 1, new JobLog(log));
+            lock();
+            served.set(2);
+            counting.begin(task, generation, 2, new JobLog(log));
+
+            var end = counting.finish(task, generation, QueueTaskRecord.AttemptEnd.CLOSED);
+
+            assertAll("the end belongs to the second attempt alone",
+                    () -> assertEquals(2, end.attempt(), "the end names the second attempt"),
+                    () -> assertEquals(0, end.unmappedLines(), "the second attempt had no unmatched line"));
+        }
+
+        /** @param attempts the attempt the facts of a task name; {@code 0} for a task that is not open */
+        private WorkerActivityPump pumpServing(ToIntFunction<String> attempts) {
+            var mapper = new ActivityEventMapper(ActivityEventMapping.of(
+                    JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), Map.of());
+            return pump(journal, mapper, ServedModelWatch.recordingNothing(), noSignals(), null, queueTaskId -> {
+                var attempt = attempts.applyAsInt(queueTaskId);
+                return attempt == 0 ? Optional.empty() : Optional.of(new WorkerTaskActivity.TaskActivity(attempt,
+                        OffTrackDetectorTest.role(Map.of()), Set.of(), List.of()));
+            });
+        }
+
+        @Test
+        @DisplayName("the hand-over of a task that is never begun still ends the lines of the task before")
+        void anOfferThatIsNeverBegunKeepsItsBoundary() {
+            var third = idOtherThan(List.of(task, next));
+            pump.offered(next, new JobLog(log));
+            line("lost");
+            pump.offered(third, new JobLog(log));
+            line("third");
+
+            pump.pump(third, generation, 1, new JobLog(log));
+
+            assertAll("the lines of the task never begun lie under no other task",
+                    () -> assertEquals(List.of("first", "tail"), texts(task), "the old task gets no foreign line"),
+                    () -> assertEquals(List.of("third"), texts(third), "the third task gets its own line only"),
+                    () -> assertTrue(journal.entries(next).isEmpty(), "no attempt is known for the second task"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE.format(1, next, third)));
+        }
+
+        @Test
+        @DisplayName("a close after the hand-over of a task that is never begun reads up to that hand-over")
+        void aCloseHonoursAnOfferThatIsNeverBegun() {
+            var third = idOtherThan(List.of(task, next));
+            pump.offered(next, new JobLog(log));
+            line("lost");
+
+            pump.close(generation, new JobLog(log));
+            pump.offered(third, new JobLog(log));
+            line("third");
+            pump.pump(third, generation, 1, new JobLog(log));
+
+            assertAll("the close gives the old task its own lines only",
+                    () -> assertEquals(List.of("first", "tail"), texts(task), "the old task gets no foreign line"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(task)).size(), "the old attempt ends once"),
+                    () -> assertEquals(List.of("third"), texts(third), "the third task gets its own line only"));
+        }
+
+        @Test
+        @DisplayName("a task nobody announced starts at the present end of the log after one that was never begun")
+        void anUnannouncedTaskTakesNoForeignLine() {
+            var third = idOtherThan(List.of(task, next));
+            pump.offered(next, new JobLog(log));
+            line("lost");
+            pump.close(generation, new JobLog(log));
+
+            pump.begin(third, generation, 1, new JobLog(log));
+            line("third");
+            pump.pump(third, generation, 1, new JobLog(log));
+
+            assertEquals(List.of("third"), texts(third), "the third task gets its own line only");
+        }
+
+        @Test
+        @DisplayName("control: a task that is handed over again keeps its attempt and its count")
+        void aRepeatedOfferChangesNothing() {
             append(log, "{\"type\":\"unknown\"}");
             pump.pump(task, generation, 1, new JobLog(log));
-            lock();
-            pump.begin(task, generation, 2, new JobLog(log));
+            pump.offered(task, new JobLog(log));
+            line("more");
+            pump.pump(task, generation, 1, new JobLog(log));
+            pump.offered(task, new JobLog(log));
 
             var end = pump.finish(task, generation, QueueTaskRecord.AttemptEnd.CLOSED);
 
-            assertEquals(0, end.unmappedLines(), "the second attempt had no unmatched line");
+            assertAll("the attempt goes on over the repeated hand-over",
+                    () -> assertEquals(List.of("first", "tail", "more"), texts(task), "every line stays with the task"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(task)).size(), "the attempt ends once"),
+                    () -> assertEquals(1, end.unmappedLines(), "the unmatched line is counted"));
+        }
+
+        @Test
+        @DisplayName("control: a close after a repeated hand-over reads the task's lines to the end")
+        void aCloseAfterARepeatedOfferReadsToTheEnd() {
+            pump.offered(task, new JobLog(log));
+            line("more");
+
+            var end = pump.close(generation, new JobLog(log));
+
+            assertAll("the repeated hand-over cuts nothing off",
+                    () -> assertTrue(end.isPresent(), "the close answers the end of the attempt"),
+                    () -> assertEquals(List.of("first", "tail", "more"), texts(task), "every line stays with the task"));
+        }
+
+        @Test
+        @DisplayName("a hand-over with a length bounds the lines in doubt of the one before it")
+        void aLaterLengthBoundsTheDoubt() throws Exception {
+            var third = idOtherThan(List.of(task, next));
+            var aside = log.resolveSibling("aside.log");
+            Files.move(log, aside);
+            Files.createDirectory(log);
+            pump.begin(next, generation, 1, new JobLog(log));
+            Files.delete(log);
+            Files.move(aside, log);
+            pump.offered(third, new JobLog(log));
+            line("reply");
+
+            pump.pump(third, generation, 1, new JobLog(log));
+
+            assertAll("only the lines before the known length are in doubt",
+                    () -> assertEquals(List.of("reply"), texts(third), "the third task gets its first line"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE.format(1, task, next)));
         }
 
         @Test

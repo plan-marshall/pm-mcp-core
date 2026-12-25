@@ -154,8 +154,9 @@ public final class WorkerSupervisor implements GradingWorkers {
          * The supervisor did not start the requested worker.
          *
          * @param reason why the start was declined
-         * @param report the bounded, redacted report of a refusal this decline counted as a start failure, which the
-         *               assembly's clients show to the operator; {@code null} when the decline counted nothing
+         * @param report the bounded, redacted report of a refusal this decline counted as a start failure, or that it
+         *               would have counted for a role with a connection, which the assembly's clients show to the
+         *               operator; {@code null} for every other decline
          * @since 0.1
          */
         record Declined(WorkerStartRefusal reason, @Nullable StartFailureReport report) implements StartOutcome {
@@ -515,7 +516,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 var result = startWorker(role, block, launch, lease, request, proxy);
                 if (result instanceof Launched.Refused(String detail)) {
                     environment.slots().release(lease);
-                    var report = environment.startGuard().startFailed(role.artifact().name(), harness, detail);
+                    var report = startFailed(role, detail);
                     return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
                 }
                 spawned = true;
@@ -562,10 +563,19 @@ public final class WorkerSupervisor implements GradingWorkers {
         } finally {
             environment.slots().release(lease);
         }
-        var report = countsAsStartFailure(refused.reason())
-                ? environment.startGuard().startFailed(role.artifact().name(), role.harness(), refused.detail())
-                : null;
+        var report = countsAsStartFailure(refused.reason()) ? startFailed(role, refused.detail()) : null;
         return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
+    }
+
+    /**
+     * Counts a refused start into the role's start-failure guard. A {@code zero_tool} worker makes no call that could
+     * clear the guard again, so its refusal is reported with its cause and never counted (Model Work § Start-Failure
+     * Guard).
+     */
+    private StartFailureReport startFailed(EffectiveRole role, String detail) {
+        var name = role.artifact().name();
+        return role.zeroTool() ? StartFailureReport.of(name, role.harness(), detail)
+                : environment.startGuard().startFailed(name, role.harness(), detail);
     }
 
     /**

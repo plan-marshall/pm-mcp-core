@@ -383,7 +383,7 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3], link:{req}/1
 
 link:{src}/StartFailureGuard.java[`StartFailureGuard`] counts the consecutive starts of one role on one harness that
 failed before the worker's first call, or that the runtime refused before the spawn. A `zero_tool` worker makes no call,
-so it is never counted; the supervisor consults the guard for a role that has a connection only.
+so it is never counted, and a refusal of its launch is reported with its cause alone; the supervisor consults the guard for a role that has a connection only.
 
 * *Count* — `startFailed(role, harness, logTail)` counts one failure per role and harness. A launch the runtime refuses
   before its spawn counts: the four enrolment-store refusals (`harness_store_unreadable`, `harness_tampered`,
@@ -1157,9 +1157,11 @@ the `attempt_end` entry with the count of unmatched lines when the attempt ends
 attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task. The hand-over
 of the next task is noted with the length of the log, and the attempt before is closed up to it: a tail the log cannot
 serve for a reason that may heal keeps that attempt open, and once it can be read the lines before the hand-over go to the
-old task and those after it to the new one. Lines a worker writes while it holds no task belong to none. Without a length the lines in doubt are given to neither and are named by
-their number (`PM_RUNTIME-176`; link:../adr/runtime-worker/044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]). So no line is ever attributed to a task that did
-not write it. The served-model watch restarts at the start of the next `pump`, never inside `finish` or `close`: the
+old task and those after it to the new one. Lines a worker writes while it holds no task belong to none. The lines in
+doubt, where the length could not be had, and those of a task whose attempt was never begun are given to no task and are
+named by their number (`PM_RUNTIME-176`;
+link:../adr/runtime-worker/044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]). So no line is
+ever attributed to a task that did not write it. The served-model watch restarts at the start of the next `pump`, never inside `finish` or `close`: the
 attempt's `served()` stays readable after `finish` and after a `close`, until the next `pump`, and the assembly reads it
 there with the end (link:../adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR 023]). A `pump` that
 finds another task closes the tracked attempt and restarts the watch in that same call; the assembly reads the closing

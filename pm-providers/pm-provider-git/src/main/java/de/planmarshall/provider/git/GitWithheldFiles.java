@@ -79,8 +79,12 @@ public final class GitWithheldFiles implements WithheldFilesPort {
     @Override
     public List<Path> withheldFiles(List<Path> projectRoots) throws IOException {
         var listing = new Listing(new LinkedHashMap<>(), new TreeSet<>(), new ArrayDeque<>());
+        var roots = new ArrayList<Path>();
         for (var root : projectRoots) {
-            readAll(checkoutsOf(root), listing);
+            realPath(root).ifPresent(roots::add);
+        }
+        for (var root : roots) {
+            readAll(checkoutsOf(root, roots), listing);
         }
         while (!listing.nested().isEmpty()) {
             var repository = listing.nested().remove();
@@ -88,7 +92,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
             var checkout = listing.checkouts().get(repository);
             // only a repository with linked worktrees is asked for them: git answers none for some nested layouts
             if (checkout != null && checkout.linked()) {
-                readAll(checkoutsOf(repository), listing);
+                readAll(checkoutsOf(repository, roots), listing);
             }
         }
         var withheld = new TreeSet<Path>();
@@ -113,9 +117,9 @@ public final class GitWithheldFiles implements WithheldFilesPort {
     }
 
     /** As {@link #checkouts}; none for a root that was deleted while its worktrees were listed. */
-    private List<Path> checkoutsOf(Path root) throws IOException {
+    private List<Path> checkoutsOf(Path root, List<Path> bounds) throws IOException {
         try {
-            return checkouts(root);
+            return checkouts(root, bounds);
         } catch (IOException e) {
             requireGone(root, e);
             return List.of();
@@ -129,16 +133,19 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         }
     }
 
-    /** The checkout of a root and every linked worktree below it; none for a root that does not exist or has no git. */
-    private List<Path> checkouts(Path projectRoot) throws IOException {
-        if (Files.notExists(projectRoot)) {
+    /**
+     * The checkout of a root and every linked worktree of its repository below one of the bounds; none for a root
+     * without git. The repository is asked by the directory that holds its {@code .git}, because the listing searches no
+     * parent directory for it.
+     *
+     * @param bounds the real paths of the project roots, which bound the listing for a nested repository too
+     */
+    private List<Path> checkouts(Path root, List<Path> bounds) throws IOException {
+        var repository = enclosingRepository(root);
+        if (repository.isEmpty()) {
             return List.of();
         }
-        var root = projectRoot.toRealPath();
-        if (!hasGit(root)) {
-            return List.of();
-        }
-        var listed = git.worktreeList(root);
+        var listed = git.worktreeList(repository.get());
         if (!listed.isOk()) {
             throw new IOException("The worktrees of '%s' cannot be listed: %s (%s)".formatted(root, listed.outcome(),
                     listed.detail()));
@@ -146,26 +153,30 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         var checkouts = new ArrayList<Path>();
         checkouts.add(root);
         for (var worktree : Objects.requireNonNull(listed.value())) {
-            if (!worktree.prunable() && isPresent(worktree.path(), root)) {
-                realPath(worktree.path()).filter(path -> path.startsWith(root) && !path.equals(root))
+            if (!worktree.prunable() && isPresent(worktree.path(), bounds)) {
+                realPath(worktree.path()).filter(path -> isBelow(path, bounds) && !path.equals(root))
                         .ifPresent(checkouts::add);
             }
         }
         return checkouts;
     }
 
-    /** The real path of a worktree; empty for one that was removed since it was listed. */
-    private static Optional<Path> realPath(Path worktree) throws IOException {
+    /** The real path of a root or a worktree; empty for one that is not there or was removed since it was listed. */
+    private static Optional<Path> realPath(Path directory) throws IOException {
         try {
-            return Optional.of(worktree.toRealPath());
+            return Optional.of(directory.toRealPath());
         } catch (NoSuchFileException _) {
             return Optional.empty();
         }
     }
 
-    /** Whether a linked worktree is there; one below the root that cannot be reached is a failure. */
-    private static boolean isPresent(Path worktree, Path root) throws IOException {
-        return Files.isDirectory(worktree) || worktree.startsWith(root) && exists(worktree);
+    /** Whether a linked worktree is there; one below a bound that cannot be reached is a failure. */
+    private static boolean isPresent(Path worktree, List<Path> bounds) throws IOException {
+        return Files.isDirectory(worktree) || isBelow(worktree, bounds) && exists(worktree);
+    }
+
+    private static boolean isBelow(Path path, List<Path> bounds) {
+        return bounds.stream().anyMatch(path::startsWith);
     }
 
     /** Whether the path exists; one that cannot be reached is a failure and never an absent one. */
@@ -178,14 +189,14 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         }
     }
 
-    /** Whether git holds the directory: its own {@code .git} or that of a directory above it, readable or not. */
-    private static boolean hasGit(Path root) throws IOException {
+    /** The directory, the root or one above it, that holds the {@code .git}, readable or not; empty without one. */
+    private static Optional<Path> enclosingRepository(Path root) throws IOException {
         for (@Nullable Path directory = root; directory != null; directory = directory.getParent()) {
             if (exists(directory.resolve(".git"))) {
-                return true;
+                return Optional.of(directory);
             }
         }
-        return false;
+        return Optional.empty();
     }
 
     /**

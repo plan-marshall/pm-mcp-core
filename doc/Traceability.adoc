@@ -3671,7 +3671,7 @@ Implementation (speech transcription, Model Work § Speech Transcription (`trans
 `transcribe` with its allowed methods, local model and provider; `TranscribeMethods` narrowing the machine's methods
 and refusing a widening; `ConsentKind`'s `scan_speech_model`, `transcribe_browser` and `transcribe_provider` with the
 provider binding; the local model's search and its check on recorded speech, the call with its model, language and no
-timestamps, nothing heard and the unread recording that is none, the `speech` job and the provider's call; the `POST
+timestamps, nothing heard, the unread recording that is a failure, the `speech` job and the provider's call; the `POST
 /api/v1/transcriptions` route and the `roles.speech*` unit text are owed to `plan-marshall-mcp`, the browser
 recognition and the `pm-api` consent kinds to `pm-mcp-clients`): link:../pm-core/src/main/java/de/planmarshall/core/config/TranscribeMethods.java[TranscribeMethods],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/TranscribeConfiguration.java[TranscribeConfiguration],
