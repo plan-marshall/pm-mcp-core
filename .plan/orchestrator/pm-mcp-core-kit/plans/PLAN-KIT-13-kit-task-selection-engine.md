@@ -15,7 +15,7 @@ Compute, as pure functions, what a task's kit is: the deliverable's labels from 
 
 ## Deliverables
 
-1. Deliverable labels: ecosystems and technologies derived from the module record (PLAN-KIT-08) and the affected files, concerns implied by them, plus the concerns and the introduced technology the role `outline` adds from an `enum` with a reason; the model never sets an ecosystem or activity and never removes a derived label; the outline gate check (an introduced technology needs the module's build file or a file of its globs) as a finding.
+1. Deliverable labels: ecosystems and technologies derived from the module record and the affected files (build on `ModuleKit`, `TechnologyEvidence` and `FileAttributor` of PLAN-KIT-08, derive none of them again), concerns implied by them, plus the concerns and the introduced technology the role `outline` adds from an `enum` with a reason; the model never sets an ecosystem or activity and never removes a derived label; the outline gate check (an introduced technology needs the module's build file or a file of its globs) as a finding.
    - Done when: failing at `2e4b02acc`: each rule has a fixture and a matched control.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -45,13 +45,15 @@ Compute, as pure functions, what a task's kit is: the deliverable's labels from 
 ## Claim Labels
 
 - OBSERVED: resolution, explanation and bound rules — `doc/specification/kits/04-levels-and-selection.adoc:61-76`; deliverable labels — `doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc:196-205`; bound `131072` bytes, provisional — `doc/specification/timeouts/03-retention-harness-config.adoc:222`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: kits/04:61-76; phase-workflows/02:196-204; timeouts/03:223
-- OBSERVED: no producer of labels or `tools[]` exists — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:262` passes `Set.of()`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: wf/envelope/EnvelopeAllocator.java:262 Set.of(); no producer found by search
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: kits/04:61-76; phase-workflows/02:196-205; timeouts/03:222-223
+- OBSERVED (re-grounded 2026-12-25 at `93e3ee58e`): no producer of deliverable or task labels, or of `tools[]`, exists — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:262` passes `Set.of()`. PLAN-KIT-08 (#1221, `b862ef79d`) produces the module record's ecosystems and technologies with their evidence (`pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java:214`, `ModuleDiscoveryFact.moduleKits`) and the attribution of a file (`core/kit/FileAttributor.java:65`, `ecosystems` at `:91`); no selection reads them. The first wording ("no producer of labels") held until #1221.
+  - verdict: contradicted | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: PLAN-KIT-08 produces ecosystems, technologies and file attribution (ModuleDiscovery.java:214, FileAttributor.java:65); reworded in place, no label or tools[] producer
 - HYPOTHESIS: the functions live in `de.planmarshall.core.kit` (pure values); the bytes of a skill come in through a value, not a file read — confirm against `pm-workflow` callers before you build on it.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis (a design choice)
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis (a design choice); core.kit has no pm-workflow caller
 - HYPOTHESIS: the synthetic catalogue for deliverable 5 can be built with `KitDeclaration` builders — `KitDeclaration.java:34`.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; core/domain/KitDeclaration.java:33-34 carries no MCP server or tool
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; KitDeclaration.java:33-34 and KitItem.java:29 carry no MCP server or tool
+- OBSERVED (landing of PLAN-KIT-08, 2026-12-25): four edges of the types this plan consumes. (a) `FileAttributor` answers the winning technology of a file only; the rule "a technology with file globs only where an affected file matches" (`doc/specification/kits/04-levels-and-selection.adoc:68`) is not built. (b) `FileAttributor` counts literal characters, so a path claim `doc` ties with `*.md` on `doc/guide.md`, and a file a module's claim takes brings no ecosystem of its own: the caller reads that module's ecosystems (`core/kit/FileAttributor.java:68,91-107`); have a fixture for both. (c) The seed rule of `sveltekit` does not match `@sveltejs/kit`, and a `file_exists` rule never holds on a crawled project (`oci`), two majors in `landings/PLAN-KIT-08.md` reported to the operator: build the fixtures of deliverable 5 from module records with stated evidence, not through the crawl, and do not change the seed here. (d) The crawl reads no dependency of a Maven or Gradle module.
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: FileAttributor.java:68,91-107, KitVocabulary.java:506,516, kits/04:68 re-read; landings/PLAN-KIT-08.md
 
 ## Expected Surface
 

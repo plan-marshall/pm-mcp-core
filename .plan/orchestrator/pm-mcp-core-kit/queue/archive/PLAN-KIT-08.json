@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-08",
+  "slug": "kit-technology-detection-evidence",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-08-kit-technology-detection-evidence",
+  "pr": "1221",
+  "landing": "landings/PLAN-KIT-08.md",
+  "seq": 8
+}
