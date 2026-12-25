@@ -75,10 +75,7 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         write("app/.env.local", text());
         write("untracked/deep/server.key", text());
         write("plain.txt", text());
-        var worktree = repo.resolve("worktrees").resolve(names.next());
-        Files.createDirectories(worktree.getParent());
-        assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(repo).path(worktree)
-                .branch(names.next()).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+        var worktree = addWorktree(repo.resolve("worktrees").resolve(names.next()));
         Files.writeString(worktree.resolve(".env"), text());
 
         assertEquals(List.of("repo/.env", "repo/app/.env.local", "repo/untracked/deep/server.key",
@@ -206,6 +203,27 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                         "a root inside a repository has its own files"),
                 () -> assertEquals(List.of(), listed(plain, temp.resolve("absent")),
                         "a root without git has no ignored file"));
+    }
+
+    @Test
+    @DisplayName("a root below a repository's root has the files of a linked worktree below it and of no other")
+    void listsWorktreesBelowAFurtherRoot() throws Exception {
+        write(".env", text());
+        write("module/.env", text());
+        var within = addWorktree(repo.resolve("module/worktrees").resolve(names.next()));
+        var beside = addWorktree(repo.resolve("worktrees").resolve(names.next()));
+        Files.writeString(within.resolve(".env"), text());
+        Files.writeString(beside.resolve(".env"), text());
+
+        assertEquals(List.of("repo/module/.env", "repo/module/worktrees/" + within.getFileName() + "/.env"),
+                listed(repo.resolve("module")), "the worktree below the root is listed with it");
+    }
+
+    private Path addWorktree(Path worktree) throws IOException {
+        Files.createDirectories(worktree.getParent());
+        assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(repo).path(worktree)
+                .branch(names.next()).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+        return worktree;
     }
 
     @Test

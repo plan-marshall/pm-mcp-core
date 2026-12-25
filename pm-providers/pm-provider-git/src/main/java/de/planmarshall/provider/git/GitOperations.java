@@ -84,7 +84,8 @@ public interface GitOperations {
     /**
      * {@code git.worktree-list}: the main worktree first, then the linked worktrees by name.
      *
-     * @param root any worktree root of the repository
+     * @param root any worktree root of the repository, the directory with the {@code .git} entry; a directory below it
+     *             is {@code NOT_A_REPOSITORY}
      * @return {@code OK}, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<List<Worktree>> worktreeList(Path root);
