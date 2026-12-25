@@ -9,7 +9,12 @@
  */
 package de.planmarshall.workflow.epic;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArgument;
+import static org.easymock.EasyMock.isNull;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,11 +48,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.spi.EpicToldPort;
 import de.planmarshall.core.store.EpicInbox;
+import de.planmarshall.core.store.EpicLinkage;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
@@ -317,6 +325,56 @@ class EpicReconciliationTest {
         }
 
         @Test
+        @DisplayName("of a lesson file replaced by a link settles the row and names the lesson as unreadable")
+        void linkedLessonDoesNotStopThePass() throws Exception {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var linked = createLesson();
+            var moved = base.resolve("moved.md");
+            Files.move(lessons.store(linked), moved);
+            Files.createSymbolicLink(lessons.store(linked), moved);
+
+            var result = reconciliation.run(pass(Map.of(planId, mergedAtLastPush(linked))));
+
+            assertAll("a pass over a linked lesson",
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(planId), "the row is settled as merged"),
+                    () -> assertTrue(landings.contains(planId), "the landing facts are recorded"),
+                    () -> assertEquals(List.of(new EpicReconciliation.LessonLeft(planId,
+                                    new LessonResolution.Unavailable(linked,
+                                            LessonResolution.Refusal.PRESENT_UNREADABLE, null))),
+                            result.lessonsLeft(), "the linked lesson is named as unreadable"));
+        }
+
+        @Test
+        @DisplayName("of an operator's reason above the bound of a message ends no pass and is told cut")
+        void longReasonIsToldCut() {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var reason = "r".repeat(MessageEvent.BODY_MAX_LENGTH + 1);
+            var pass = passing(deriving()).endedPlans(Map.of(planId, EpicReconciliation.EndedPlan.builder()
+                    .outcome(PlanOutcome.CANCELLED).reason(reason).channel("cli").build())).build();
+
+            reconciliation.run(pass);
+
+            assertAll("the end with a long reason",
+                    () -> assertEquals(EpicQueueRow.Status.CANCELLED, statusOf(planId), "the row follows the end"),
+                    () -> assertEquals(MessageEvent.BODY_MAX_LENGTH, eventsOf(MessageEvent.Event.MESSAGE).getFirst()
+                            .body().length(), "the body is cut to its bound"));
+        }
+
+        @Test
+        @DisplayName("in another line of the inbox reports no end that is told already")
+        void toldEndBesideAnUnreadableLine() throws Exception {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var pass = passing(deriving()).endedPlans(Map.of(planId, ended(PlanOutcome.CANCELLED))).build();
+            reconciliation.run(pass);
+            Files.writeString(inbox.store(), "{\"format_version\":1,\n", StandardCharsets.UTF_8,
+                    StandardOpenOption.APPEND);
+
+            var result = reconciliation.run(pass);
+
+            assertEquals(List.of(), result.failures(), "the readable record is found");
+        }
+
+        @Test
         @DisplayName("in the derivation of one landing leaves that row unlanded and derives the others")
         void failingDerivationLeavesTheOthers() {
             createRow(planId, EpicQueueRow.Status.MERGED);
@@ -388,6 +446,23 @@ class EpicReconciliationTest {
         }
 
         @Test
+        @DisplayName("stays owed while the inbox holds no landing message, and while the pushed head is not known")
+        void owedWithoutMessageOrHead() {
+            createRow(planId, EpicQueueRow.Status.MERGED);
+            landHandedBack(planId);
+            var merge = new EpicReconciliation.MergeFacts(7, WorkflowGenerators.commitShas().next());
+
+            var withoutMessage = reconciliation.run(pass(Map.of(planId, mergedWithFacts(merge.mergeCommit()))));
+            process(notifyLanding(planId));
+            var withoutHead = reconciliation.run(pass(Map.of(planId, new HandedBack(null, null, null, merge))));
+
+            assertAll("the merge no annotation can hold yet",
+                    () -> assertEquals(List.of(planId), withoutMessage.mergeFactsOwed(), "no message leaves it owed"),
+                    () -> assertEquals(List.of(planId), withoutHead.mergeFactsOwed(), "no head leaves it owed"),
+                    () -> assertEquals(List.of(), eventsOf(MessageEvent.Event.ANNOTATION), "nothing is annotated"));
+        }
+
+        @Test
         @DisplayName("stays owed while the message is not processed, and a later pass annotates it")
         void owedUntilProcessed() {
             createRow(planId, EpicQueueRow.Status.HANDED_BACK);
@@ -412,6 +487,48 @@ class EpicReconciliationTest {
     @Nested
     @DisplayName("What an act of the operator left untold")
     class UntoldActs {
+
+        private EpicPlanFollow follow() {
+            EpicToldPort port = createNiceMock(EpicToldPort.class);
+            expect(port.linkage(planId)).andReturn(EpicLinkage.State.ORCHESTRATED).anyTimes();
+            expect(port.appendMessage(anyObject(), anyObject(), anyObject(), anyString(), anyString(), isNull()))
+                    .andAnswer(() -> inbox.appendMessage(audit, getCurrentArgument(0), getCurrentArgument(1),
+                            getCurrentArgument(2), getCurrentArgument(3), getCurrentArgument(4), null)).anyTimes();
+            replay(port);
+            return new EpicPlanFollow(queue, port);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        @DisplayName("is one record whether the pass or the follow comes first")
+        void passAndFollowTellOnce(boolean passFirst) {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var pass = passing(deriving()).endedPlans(Map.of(planId, ended(PlanOutcome.CANCELLED))).build();
+
+            if (passFirst) {
+                reconciliation.run(pass);
+            }
+            follow().onOutcome(planId, PlanOutcome.CANCELLED, "the operator ended it", "cli", null, AT);
+            if (!passFirst) {
+                reconciliation.run(pass);
+            }
+
+            assertAll("the end two writers tell",
+                    () -> assertEquals(1, eventsOf(MessageEvent.Event.MESSAGE).size(), "the end is told once"),
+                    () -> assertEquals(EpicQueueRow.Status.CANCELLED, statusOf(planId), "the row is cancelled"));
+        }
+
+        @Test
+        @DisplayName("or told late: the follow of a merge ends the hold the hand-back caused")
+        void followOfAMergeLiftsTheHold() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var dependant = "dependant-" + planId;
+            createDependant(dependant, List.of(planId));
+
+            follow().onOutcome(planId, PlanOutcome.MERGED, "merged", "cli", null, AT);
+
+            assertNull(queue.read(dependant).orElseThrow().held(), "the hold ends with its reason");
+        }
 
         @ParameterizedTest
         @EnumSource(value = PlanOutcome.class, names = {"CANCELLED", "ABANDONED", "ABORTED"})

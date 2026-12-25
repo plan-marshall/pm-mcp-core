@@ -691,7 +691,7 @@ workflow-chat/005]). Both functions run in the caller's open transaction of the 
   source `operator`, the report `plan.revised`, and cleared the member. A revision of re-entry `outline` writes the
   record, the corrections and the revised intent and charges the loop-back, but no amendment and no report: the
   outline is not revised yet, the outline phase writes it;
-. `PlanFollow.onRevision` tells the epic in the same transaction; `EpicPlanFollow` appends the `revised` record for an
+. `PlanFollow.onRevision` tells the epic after the commit; `EpicPlanFollow` appends the `revised` record for an
   orchestrated plan and nothing for another;
 . when `BoundaryInput.waiting` names a decision whose asking task is among `Revised.removedTaskIds`, `DecisionWaitPort`
   withdraws a held `awaiting_answer` task and closes the decision `withdrawn` (`asking_task_removed`). A decision a

@@ -389,6 +389,23 @@ class PlanChatApplyTest {
         }
 
         @Test
+        @DisplayName("tells the epic after the commit: a boundary that is rolled back tells nothing")
+        void rolledBackBoundaryTellsNothing() {
+            var submit = amending();
+            var queued = queue(submit);
+            PlanFollow follow = createStrictMock(PlanFollow.class);
+            replay(follow);
+
+            assertThrows(IllegalStateException.class, () -> plan.committed(transaction -> {
+                PlanChatApply.boundary(plan.scope(), transaction, boundaryInput(submit, queued).build(),
+                        ReplanFixtures.nicePorts(), told(follow));
+                throw new IllegalStateException("the call ends before its commit");
+            }), "the call ends without a commit");
+
+            verify(follow);
+        }
+
+        @Test
         @DisplayName("matched control: a plan no live epic started appends nothing to an epic")
         void detachedPlanAppendsNothing() throws Exception {
             var submit = amending();

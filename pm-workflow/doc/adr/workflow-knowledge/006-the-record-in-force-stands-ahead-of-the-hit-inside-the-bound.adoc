@@ -24,8 +24,8 @@ inside the bound of 20 hits and once only.
 * `KnowledgeSearch` walks the ranked matches in order. Before a match with a record in force that is not yet listed,
   the record in force is listed; a record in force that matches itself is not listed a second time at its own rank.
 * The hit names its record in force (`successor`: identifier, title, link). A record in force that is listed ahead is an
-  ordinary hit: where it matches the query itself, its excerpt is cut around its own match, and where it was only
-  pulled in, it is the start of its text. It stands directly ahead of the first hit that names it and so
+  ordinary hit: where it matches the query itself (its text and the narrowing by module and kind), its excerpt is cut
+  around its own match, and where it was only pulled in, it is the start of its text. It stands directly ahead of the first hit that names it and so
   ahead of every later one.
 * A match and its record in force are listed together or not at all: when both no longer fit into the 20, the list
   ends there.

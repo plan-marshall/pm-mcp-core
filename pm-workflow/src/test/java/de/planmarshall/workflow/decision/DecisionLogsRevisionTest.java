@@ -27,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -108,6 +109,22 @@ class DecisionLogsRevisionTest {
                 () -> assertTrue(before.isPresent(), "a project without logs has a revision"),
                 () -> assertEquals(before, logs.revision(), "a stray directory changes no revision"),
                 () -> assertEquals(List.of(), logs.logs(), "a stray directory holds no log"));
+    }
+
+    @ParameterizedTest
+    @DisplayName("a directory that cannot be listed is named, the others are read, and the project has no revision")
+    // The scope of the entry is the contract of the answer's not-searched list.
+    @CsvSource({"plans, plan", "archive, archive", "epics, epic"})
+    void unlistableDirectoryIsNamed(String directory, String prefix) throws Exception {
+        append("workspace");
+        var link = base.resolve("projects").resolve(PROJECT).resolve(directory);
+        Files.createSymbolicLink(link, link);
+        var logs = DecisionLogs.project(base, PROJECT);
+
+        assertAll("a directory whose listing fails",
+                () -> assertEquals(List.of("workspace", prefix + ":<unreadable>"),
+                        logs.logs().stream().map(DecisionLogs.Log::scope).toList(), "the directory is named"),
+                () -> assertEquals(Optional.empty(), logs.revision(), "the project has no revision"));
     }
 
     @Test

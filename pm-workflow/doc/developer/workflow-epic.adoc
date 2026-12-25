@@ -267,7 +267,8 @@ these things in this order:
 . A live row whose plan ended (`Pass.endedPlans`, one `EndedPlan(outcome, reason, channel, deviceId)` per plan) takes
   the status of `EpicPlanFollow.statusFor`; the pass has no outcome table of its own. The `cancelled` or `abandoned`
   record of such an end is appended when the inbox holds none of that kind from the plan; while the inbox has an
-  unreadable line, which may be that record, the end is named in `Result.failures` instead.
+  unreadable line, which may be that record, the end is named in `Result.failures` instead. The body is cut to the
+  length a message admits, and an append that fails is named there as well.
 . A row that is `running`, `pausing` or `paused` takes the status of its plan's activity (`Pass.activities`). A staged
   row whose plan exists is left to the startup recovery of the start transaction.
 . Every `handed_back` row the caller observed (`Pass.handedBack`, one `HandedBack(observation, lastPushedHead,
@@ -303,15 +304,16 @@ these things in this order:
   stated also when it is empty) and gets the record `Pass.landingFacts` derives for it. A row made `merged` in step 3
   is such a row, so one pass settles row, landing facts and lesson.
 . The merge of a plan whose landing record says `handed_back` is annotated on the plan's landing message with the pull
-  request, the merge commit and the head (`HandedBack.merge`), once. While the message is not `processed`, or the caller
-  handed in no merge facts, the plan is listed in `Result.mergeFactsOwed`, and the caller hands in its `HandedBack`
+  request, the merge commit and the head (`HandedBack.merge`), once. While the inbox holds no landing message of the
+  plan, the message is not `processed`, or the caller handed in no merge facts or no pushed head, the plan is listed in `Result.mergeFactsOwed`, and the caller hands in its `HandedBack`
   again, although its row is `merged`.
 
-One fault does not end the pass. A lesson that differs from its digest or cannot be read stays as it is and is named in
-`Result.lessonsLeft`, and the row is settled. Where the lesson store itself cannot be read or written, the row stays
-`handed_back`. A derivation that throws `StoreRefusal`, `UncheckedIOException`, `IllegalStateException` or
+One fault does not end the pass. A lesson that differs from its digest, cannot be read or lies behind a symbolic link
+stays as it is and is named in `Result.lessonsLeft`, and the row is settled. Where the lesson store itself cannot be
+listed, recovered or written, the row stays `handed_back`. A derivation that throws `StoreRefusal`, `UncheckedIOException`, `IllegalStateException` or
 `IllegalArgumentException` leaves its row unlanded. Both are named in `Result.failures`. `LandingFacts.derive` runs under
-the epic lock and may take only locks whose level stands behind `EPIC`, so never the lock of a plan or the workspace.
+the epic lock alone (the lesson store's lock is given back with the retirement) and may take only locks whose level
+stands behind `EPIC`, so never the lock of a plan or the workspace.
 
 `Result.reconciled()` holds when the pass wrote a row, a hold, a landing record or an inbox record. The static `unlandedShipped(rows, listing)`
 gives the same list to every representation of the epic; a shipped row is never read as landed without its record.

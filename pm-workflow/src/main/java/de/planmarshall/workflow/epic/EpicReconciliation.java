@@ -29,7 +29,6 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
-import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.EpicInbox;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
@@ -110,7 +109,8 @@ public final class EpicReconciliation {
         /**
          * Derives the record under the epic's lock, which the pass holds: a derivation may take a lock whose level
          * stands behind {@link de.planmarshall.core.store.LockLevel#EPIC} in that order, and never the lock of a plan or
-         * of the workspace, so it reads an archived plan without its lock. A derivation that fails with one of the
+         * of the workspace, so it reads an archived plan without its lock. The pass holds no other lock by then. A
+         * derivation that fails with one of the
          * exceptions named here leaves its row unlanded and named in {@link Result#failures()}, and the pass goes on.
          *
          * @param planId the plan of a shipped row
@@ -145,7 +145,7 @@ public final class EpicReconciliation {
      * @param observation    the observation of the plan's pull request; {@code null} when the plan has none
      *                       ({@code merge_outcome} {@code local_only} or {@code no_pr})
      * @param lastPushedHead the head commit of the plan's last recorded push ({@code branch_pushed_at});
-     *                       {@code null} when the plan recorded none
+     *                       {@code null} when the plan recorded none, which leaves the facts of a merge owed
      * @param lessonId       the lesson the plan was started from; {@code null} when it has none
      * @param merge          the facts of the merge; {@code null} while the pull request is not merged or the facts are
      *                       not known, which leaves them owed
@@ -191,7 +191,9 @@ public final class EpicReconciliation {
      *                      entry is left as it is
      * @param endedPlans   the end of every orchestrated plan whose row or whose inbox record may not have followed,
      *                      by plan id
-     * @param activities   the activity of every plan that has not ended, by plan id
+     * @param activities   the activity of every plan that has not ended, by plan id. The caller reads it before the
+     *                      pass takes the epic's lock, so an act in between makes it older than the row; the row then
+     *                      shows the earlier activity until the next pass
      * @param at            the instant of the pass
      * @since 0.1
      */
@@ -226,7 +228,8 @@ public final class EpicReconciliation {
     }
 
     /**
-     * A row the pass left as it was because a step on it failed. The next pass tries it again.
+     * A step of the pass that failed for one row. The steps on the other rows ran, and so did the other steps on this
+     * one: a row whose end could not be told still has the status of that end. The next pass tries the step again.
      *
      * @param planId the plan of the row
      * @param reason what failed
@@ -251,10 +254,10 @@ public final class EpicReconciliation {
      * @param holdsLifted     the rows whose hold {@code prerequisite_ended} the pass lifted
      * @param endsTold        the ended plans whose missing inbox record the pass appended
      * @param mergesAnnotated the plans whose landing message the pass annotated with the facts of the later merge
-     * @param mergeFactsOwed  the merged plans whose landing message lacks these facts after the pass; the caller hands
-     *                        in their {@link HandedBack} again
+     * @param mergeFactsOwed  the merged plans whose landing says {@code handed_back} and has no landing message with
+     *                        these facts after the pass; the caller hands in their {@link HandedBack} again
      * @param lessonsLeft     the lessons of merged plans the pass left as they are
-     * @param failures        the rows a failed step left as they were
+     * @param failures        the steps that failed, each with the plan of its row
      * @since 0.1
      */
     @Builder
@@ -374,7 +377,7 @@ public final class EpicReconciliation {
             var written = new Written();
             followEndedPlans(pass, written);
             followActivities(pass, written);
-            settleHandedBack(transaction, pass, written);
+            settleHandedBack(pass, written);
             var lifted = PrerequisiteHolds.lift(queue, pass.at());
             var listing = landings.list();
             var unlanded = unlandedShipped(queue.list().rows(), listing);
@@ -421,8 +424,8 @@ public final class EpicReconciliation {
     }
 
     /**
-     * Appends the record of the plan's end unless the inbox holds it. While the inbox has an unreadable line nothing is
-     * appended: that line may be the record.
+     * Appends the record of the plan's end unless the inbox holds it. While the inbox has an unreadable line and no
+     * readable record of the end nothing is appended: that line may be the record.
      */
     private void tellEnd(String planId, EndedPlan ended, Instant at, Written written) {
         var kind = EpicPlanFollow.inboxKindFor(ended.outcome());
@@ -430,14 +433,21 @@ public final class EpicReconciliation {
             return;
         }
         var fold = inbox.fold();
+        if (lastMessage(fold, planId, kind.get()).isPresent()) {
+            return;
+        }
         if (fold.state() == MessageLog.LogState.UNREADABLE) {
             written.failures.add(new Failure(planId, "the inbox holds an unreadable line, so the record of the end is "
                     + "neither found nor appended"));
-        } else if (lastMessage(fold, planId, kind.get()).isEmpty()) {
+            return;
+        }
+        try {
             inbox.appendMessage(auditSink, at, new MessageEvent.Sender(MessageEvent.Scope.PLAN, planId), kind.get(),
                     EpicPlanFollow.boundedSummary(ended.reason()),
                     EpicPlanFollow.body(ended.reason(), ended.channel(), ended.deviceId()), null);
             written.endsTold.add(planId);
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
+            written.failures.add(new Failure(planId, "the end could not be told: " + e.getMessage()));
         }
     }
 
@@ -466,20 +476,19 @@ public final class EpicReconciliation {
         }
     }
 
-    private void settleHandedBack(LockTransaction transaction, Pass pass, Written written) {
+    private void settleHandedBack(Pass pass, Written written) {
         for (var row : queue.list().rows()) {
             var facts = pass.handedBack().get(row.planId());
             if (row.status() == EpicQueueRow.Status.HANDED_BACK && facts != null) {
-                settle(transaction, row, facts, pass.at(), written);
+                settle(row, facts, pass.at(), written);
             }
         }
     }
 
-    private void settle(LockTransaction transaction, EpicQueueRow row, HandedBack facts, Instant at,
-            Written written) {
+    private void settle(EpicQueueRow row, HandedBack facts, Instant at, Written written) {
         var settled = settlement(facts);
         if (settled.isEmpty() || settled.get() == PlanOutcome.MERGED
-                && !lessonsRetired(transaction, row.planId(), facts.lessonId(), at, written)) {
+                && !lessonsRetired(row.planId(), facts.lessonId(), at, written)) {
             return;
         }
         queue.replace(row.withStatus(EpicPlanFollow.statusFor(settled.get()).orElseThrow(), at));
@@ -490,10 +499,9 @@ public final class EpicReconciliation {
      * @return whether every lesson of the plan is retired or left as it is; {@code false} when the lesson store itself
      *         could not be read or written, so the row stays {@code handed_back} for the next pass
      */
-    private boolean lessonsRetired(LockTransaction transaction, String planId, @Nullable LessonId started, Instant at,
-            Written written) {
+    private boolean lessonsRetired(String planId, @Nullable LessonId started, Instant at, Written written) {
         try {
-            retireLessons(transaction, planId, started, at, written);
+            retireLessons(planId, started, at, written);
             return true;
         } catch (StoreRefusal | UncheckedIOException e) {
             written.failures.add(new Failure(planId, "the lessons could not be retired: " + e.getMessage()));
@@ -524,8 +532,11 @@ public final class EpicReconciliation {
         return lastPushedHead != null && lastPushedHead.equals(mergedHead);
     }
 
-    private void retireLessons(LockTransaction transaction, String planId, @Nullable LessonId started, Instant at,
-            Written written) {
+    /**
+     * Retires the lessons in a lock transaction of their own: the pass holds the lock of the lesson store for this step
+     * alone, so the derivations that follow take their locks behind the epic's and behind no other one.
+     */
+    private void retireLessons(String planId, @Nullable LessonId started, Instant at, Written written) {
         Set<LessonId> targets = new LinkedHashSet<>();
         if (started != null) {
             targets.add(started);
@@ -536,22 +547,47 @@ public final class EpicReconciliation {
         if (targets.isEmpty()) {
             return;
         }
-        transaction.acquire(lessonScope.lockKey());
-        var lessonTransaction = ScopeTransaction.open(transaction, lessonScope, auditSink, clock);
-        var retired = false;
-        for (var lessonId : targets) {
-            // Read as the transaction reads it: a lesson that differs from its digest is no candidate here.
-            var resolution = lessons.get(lessonTransaction, lessonId);
-            if (!(resolution instanceof LessonResolution.Found found)) {
-                written.lessonsLeft.add(new LessonLeft(planId, new LessonResolution.Unavailable(lessonId,
-                        LessonResolution.Refusal.of(resolution.state()), null)));
-            } else if (retirable(found, planId)) {
-                lessons.endClaimApplied(lessonTransaction, lessonId, planId, at);
-                retired = true;
+        try (var lock = lockManager.openTransaction()) {
+            lock.acquire(lessonScope.lockKey());
+            var transaction = ScopeTransaction.open(lock, lessonScope, auditSink, clock);
+            lessons.recover(transaction);
+            var retired = false;
+            for (var lessonId : targets) {
+                retired |= retireLesson(transaction, planId, lessonId, at, written);
+            }
+            if (retired) {
+                transaction.commit();
             }
         }
-        if (retired) {
-            lessonTransaction.commit();
+    }
+
+    /** @return whether the transaction holds the retirement of the lesson; one that is not sound is named instead */
+    private boolean retireLesson(ScopeTransaction transaction, String planId, LessonId lessonId, Instant at,
+            Written written) {
+        var resolution = resolved(transaction, lessonId);
+        if (resolution.isPresent() && resolution.get() instanceof LessonResolution.Found found) {
+            if (!retirable(found, planId)) {
+                return false;
+            }
+            lessons.endClaimApplied(transaction, lessonId, planId, at);
+            return true;
+        }
+        var state = resolution.map(LessonResolution::state).orElse(LessonResolution.State.PRESENT_UNREADABLE);
+        written.lessonsLeft.add(new LessonLeft(planId,
+                new LessonResolution.Unavailable(lessonId, LessonResolution.Refusal.of(state), null)));
+        return false;
+    }
+
+    /**
+     * Reads a lesson as the transaction reads it: one that differs from its digest is no {@code Found} here.
+     *
+     * @return the resolution; empty when the file cannot be read or lies behind a symbolic link
+     */
+    private Optional<LessonResolution> resolved(ScopeTransaction transaction, LessonId lessonId) {
+        try {
+            return Optional.of(lessons.get(transaction, lessonId));
+        } catch (UncheckedIOException | JournalScope.SymbolicLinkRefusal _) {
+            return Optional.empty();
         }
     }
 
@@ -581,7 +617,9 @@ public final class EpicReconciliation {
     /**
      * Records the merge of a plan whose one landing says {@code handed_back}: the landing stays as it is, and the facts
      * of the merge become an {@code annotation} of the plan's landing message, once. An annotation corrects a processed
-     * message, so a message the epic has not processed yet, and a plan the caller handed in no facts for, stay owed.
+     * message, so the facts stay owed while the inbox holds no landing message of the plan, while the epic has not
+     * processed it, and while the caller handed in no merge or no pushed head. An unreadable line of the inbox may be the
+     * annotation, so nothing is appended beside one.
      */
     private void annotateMerges(Pass pass, Written written) {
         var handedBack = landings.list().records().stream()
@@ -594,15 +632,17 @@ public final class EpicReconciliation {
             return;
         }
         var fold = inbox.fold();
-        if (fold.state() == MessageLog.LogState.UNREADABLE) {
-            // The unreadable line may be the annotation.
-            written.mergeFactsOwed.addAll(merged);
-            return;
-        }
         for (var planId : merged) {
-            lastMessage(fold, planId, MessageEvent.Kind.LANDING_NOTIFICATION)
-                    .filter(message -> message.events().stream().noneMatch(EpicReconciliation::recordsAMerge))
-                    .ifPresent(message -> annotate(message, planId, pass, written));
+            var message = lastMessage(fold, planId, MessageEvent.Kind.LANDING_NOTIFICATION);
+            if (message.isPresent() && message.get().events().stream().anyMatch(EpicReconciliation::recordsAMerge)) {
+                continue;
+            }
+            if (fold.state() != MessageLog.LogState.UNREADABLE && message.isPresent()
+                    && annotated(message.get(), planId, pass, written)) {
+                written.mergesAnnotated.add(planId);
+            } else {
+                written.mergeFactsOwed.add(planId);
+            }
         }
     }
 
@@ -611,17 +651,26 @@ public final class EpicReconciliation {
                 && event.note().startsWith(MERGED_NOTE);
     }
 
-    private void annotate(MessageLog.Message message, String planId, Pass pass, Written written) {
+    /** @return whether the annotation is appended; {@code false} while a fact is missing, and when the append failed */
+    private boolean annotated(MessageLog.Message message, String planId, Pass pass, Written written) {
         var facts = pass.handedBack().get(planId);
-        var merge = facts == null ? null : facts.merge();
-        if (merge == null || message.state() != MessageLog.MessageState.PROCESSED) {
-            written.mergeFactsOwed.add(planId);
-            return;
+        if (facts == null || message.state() != MessageLog.MessageState.PROCESSED) {
+            return false;
         }
-        inbox.appendTransition(auditSink, MessageEvent.builder().formatVersion(MessageEvent.FORMAT_VERSION)
-                .event(MessageEvent.Event.ANNOTATION).messageId(message.messageId()).at(pass.at()).by(epicId)
-                .note("%s pull_request=%d merge_commit=%s head=%s".formatted(MERGED_NOTE, merge.pullRequest(),
-                        merge.mergeCommit(), facts.lastPushedHead())).build());
-        written.mergesAnnotated.add(planId);
+        var merge = facts.merge();
+        var head = facts.lastPushedHead();
+        if (merge == null || head == null) {
+            return false;
+        }
+        try {
+            inbox.appendTransition(auditSink, MessageEvent.builder().formatVersion(MessageEvent.FORMAT_VERSION)
+                    .event(MessageEvent.Event.ANNOTATION).messageId(message.messageId()).at(pass.at()).by(epicId)
+                    .note("%s pull_request=%d merge_commit=%s head=%s".formatted(MERGED_NOTE, merge.pullRequest(),
+                            merge.mergeCommit(), head)).build());
+            return true;
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
+            written.failures.add(new Failure(planId, "the merge could not be annotated: " + e.getMessage()));
+            return false;
+        }
     }
 }

@@ -1534,7 +1534,8 @@ the verification and the read is `store_tampered` as well. `LessonResolution` is
 the candidate list of `source-lesson.choose` — `active`, `claim` null, resolved `found` with a `verified` digest, newest
 id first, the `derived_from_untrusted` mark travelling in the front matter — and `claims()` and `claimedBy(planId)` are
 the read of the plan's end, which lists an unreadable lesson separately by id, because no one can read or release its
-claim.
+claim. A lesson whose file the read fails on, or that lies behind a symbolic link, counts as unreadable there and is no
+candidate of `unclaimed()`: it hides no other lesson, where `list()` and `get` still throw for it.
 
 **The transitions.** `revise` replaces the body wholesale as the next revision and refuses a body without a
 non-whitespace character; it never turns `derived_from_untrusted`

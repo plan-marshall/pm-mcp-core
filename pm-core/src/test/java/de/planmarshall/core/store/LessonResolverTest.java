@@ -533,6 +533,34 @@ class LessonResolverTest {
     }
 
     @Nested
+    @DisplayName("a lesson behind a symbolic link")
+    class LinkedLesson {
+
+        @Test
+        @DisplayName("is an unreadable claim and no candidate, and hides no other claim and no other candidate")
+        void linkedLessonIsUnreadable() throws Exception {
+            var claimed = create(new LessonId("2026-11-02-09-001"));
+            run(write -> store.claim(write, claimed.frontMatter().lessonId(), plan, CLOCK.instant()));
+            var linked = new LessonId("2026-11-02-09-002");
+            create(linked);
+            var moved = expectedPath(linked).resolveSibling("moved.txt");
+            Files.move(expectedPath(linked), moved);
+            SymbolicLinks.createOrSkip(expectedPath(linked), moved);
+            var candidate = new LessonId("2026-11-02-09-003");
+            create(candidate);
+
+            var claims = store.claims();
+
+            assertAll("the claims beside a linked lesson",
+                    () -> assertEquals(1, claims.claimed().size(), "the sound claim is listed"),
+                    () -> assertEquals(List.of(linked), List.copyOf(claims.unreadable()),
+                            "the linked lesson is named unreadable"),
+                    () -> assertEquals(List.of(candidate), store.unclaimed().stream()
+                            .map(LessonResolution.Found::lessonId).toList(), "the sound candidate is listed"));
+        }
+    }
+
+    @Nested
     @DisplayName("property")
     class Property {
 

@@ -413,8 +413,9 @@ public final class PlanEndActs implements ScopeEnd {
     /**
      * Releases every lesson the plan claimed. {@code LessonClaimEnd} does not exist yet (its plan has not landed), so
      * the release is {@link LessonStore#release} directly, the one other release function; the later of the two plans
-     * switches the call to {@code LessonClaimEnd}. A lesson that differs from its digest or cannot be read stays as it
-     * is and is named; a transaction no release put a store into is not committed.
+     * switches the call to {@code LessonClaimEnd}. A claimed lesson that differs from its digest stays as it is and is
+     * named. A lesson that cannot be read shows no claim, so it is not known as the plan's: it keeps no other release
+     * from being made, and the stalled lessons list it. A transaction no release put a store into is not committed.
      *
      * @return the number of released claims and the lessons left as they are
      */

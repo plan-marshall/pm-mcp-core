@@ -84,7 +84,7 @@ The order is relevance, then the module match, then the later record, then the k
 A lesson names its component as its module; an ADR and a decision name the module ids their text holds as whole words or path segments (ADR link:../adr/workflow-knowledge/002-a-lesson-names-its-component-an-adr-and-a-decision-the-modules-their-text-names.adoc[`workflow-knowledge/002`]).
 `module` and `kind` narrow the matches.
 
-The excerpt is cut around the first word that matches (for a record in force that matches nothing itself, at the start of its text), with white space collapsed, at most 300 characters long and never through a surrogate pair.
+The excerpt is cut around the first word that matches (for a record in force that is no match of the query itself, its narrowing by `module` and `kind` included, at the start of its text), with white space collapsed, at most 300 characters long and never through a surrogate pair.
 An answer without a match has an empty `hits` list and still says in `searched` what was searched.
 
 == The Record in Force

@@ -30,6 +30,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -174,8 +175,9 @@ class EpicQueueStoreTest {
         var written = Files.getLastModifiedTime(fileOf(created.planId()));
 
         store.update(created.planId(), stored -> stored);
-        assertThrows(IllegalArgumentException.class,
-                () -> store.update(created.planId(), stored -> copyOf(stored).planId("plan-other").build()),
+        var planId = created.planId();
+        UnaryOperator<EpicQueueRow> renaming = stored -> copyOf(stored).planId("plan-other").build();
+        assertThrows(IllegalArgumentException.class, () -> store.update(planId, renaming),
                 "a change of the plan id is refused");
 
         assertAll("the row after two updates without a change",

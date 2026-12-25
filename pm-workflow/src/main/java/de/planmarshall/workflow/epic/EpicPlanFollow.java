@@ -61,6 +61,9 @@ public final class EpicPlanFollow implements PlanFollow {
     private static final String CHANNEL_ARGUMENT = "channel";
     private static final String AT_ARGUMENT = "at";
 
+    /** The characters of the reason a one-line summary holds. */
+    private static final int SUMMARY_LENGTH = 200;
+
     private final EpicQueueStore rows;
     private final EpicToldPort port;
 
@@ -213,18 +216,20 @@ public final class EpicPlanFollow implements PlanFollow {
                 boundedSummary(reason), body(reason, channel, deviceId), null);
     }
 
-    /** The body of a server record of an act: its channel, its device and the operator's reason. */
+    /** The body of a server record of an act: its channel, its device and the reason, cut to the length of a body. */
     static String body(String reason, String channel, @Nullable String deviceId) {
-        return "channel=" + channel + (deviceId == null ? "" : " device=" + deviceId) + " reason=" + reason;
+        return cut("channel=" + channel + (deviceId == null ? "" : " device=" + deviceId) + " reason=" + reason,
+                MessageEvent.BODY_MAX_LENGTH);
     }
 
     /** The one-line summary of a server record of an act: the reason, cut to the length a summary admits. */
     static String boundedSummary(String reason) {
         var normalized = reason.strip();
-        var text = normalized.isEmpty() ? "epic follow record" : normalized;
-        if (text.codePointCount(0, text.length()) <= 200) {
-            return text;
-        }
-        return text.substring(0, text.offsetByCodePoints(0, 200));
+        return cut(normalized.isEmpty() ? "epic follow record" : normalized, SUMMARY_LENGTH);
+    }
+
+    private static String cut(String text, int codePoints) {
+        return text.codePointCount(0, text.length()) <= codePoints ? text
+                : text.substring(0, text.offsetByCodePoints(0, codePoints));
     }
 }

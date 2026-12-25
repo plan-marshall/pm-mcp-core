@@ -566,6 +566,27 @@ class PlanEndActsTest {
     }
 
     @Test
+    @DisplayName("a lesson file replaced by a link does not keep the end from its report")
+    void linkedLessonDoesNotStopTheEnd() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        var linked = createLesson(PLAN);
+        createLesson(PLAN);
+        var moved = base.resolve("moved.md");
+        Files.move(lessons().store(linked), moved);
+        Files.createSymbolicLink(lessons().store(linked), moved);
+        expectReportOnce("cancelled", REASON);
+        replay(reports);
+
+        var ended = assertInstanceOf(Ended.Done.class, end(), "the plan ends beside its linked lesson");
+
+        assertAll("the end beside a linked lesson",
+                () -> assertEquals(1, ended.lessonsReleased(), "the sound claim is released"),
+                () -> assertTrue(lessons().claimedBy(PLAN).isEmpty(), "no readable claim is left"),
+                () -> assertEquals(Set.of(linked), lessons().claims().unreadable(), "the linked lesson is named"));
+        verify(reports);
+    }
+
+    @Test
     @DisplayName("a worker end that fails does not keep the end from telling the epic")
     void failingWorkerEndStillTellsTheEpic() {
         writeStatus(status(RUNNING_PHASE, null, null, null));
