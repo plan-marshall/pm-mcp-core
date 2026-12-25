@@ -350,25 +350,98 @@ class JobConfinementComposerTest {
                     "temp is the only project write without a worktree");
         }
 
+        /** Composes a writer's set with one further {@code write_paths} entry beside the cache. */
+        private JobConfinement writerWith(Path entry, Path worktree) {
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(cache.toString(), entry.toString()),
+                    Map.of(), List.of());
+            return composer().forJob(enrolment, new JobId(jobIds(JobId.Kind.LLM).next()), List.of(),
+                    RoleClass.WRITER, worktree, false);
+        }
+
+        private static void assertRefusalNames(Path entry) {
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString());
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, entry.toString());
+        }
+
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
-        @DisplayName("a writer keeps an inside-worktree write_paths entry that is a link into the checkout")
-        void writerKeepsAnInsideWorktreeLinkEntry() throws Exception {
-            var job = new JobId(jobIds(JobId.Kind.LLM).next());
-            var worktree = planWorktree();
-            Files.createDirectories(worktree);
+        @DisplayName("a writer's entry inside the worktree that is a link into the checkout is left out and named")
+        void writerDropsALinkIntoTheCheckout() throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
             var target = Files.createDirectories(project.resolve("target-" + words().next()));
             var link = Files.createSymbolicLink(worktree.resolve("link-" + words().next()), target);
-            var enrolment = ConfinementFixture.enrolment(project, null,
-                    List.of(cache.toString(), link.toString()), Map.of(), List.of());
 
-            var confinement = composer().forJob(enrolment, job, List.of(), RoleClass.WRITER, worktree, false);
+            var confinement = writerWith(link, worktree);
 
-            // The current behaviour is pinned; whether a sandbox follows a link entry stays an open watch.
-            assertAll("An inside-worktree link entry is kept as it is",
-                    () -> assertTrue(confinement.writePaths().contains(link),
-                            "the inside-worktree link entry is kept"),
+            assertAll("the link opens no way into the checkout",
+                    () -> assertFalse(confinement.writePaths().contains(link), "the link entry is left out"),
+                    () -> assertTrue(confinement.writePaths().contains(worktree), "the worktree stays writable"),
                     () -> assertTrue(Files.isSymbolicLink(link), "the operator's link entry is untouched"));
+            assertRefusalNames(link);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer's entry below a link of the worktree is judged by its longest existing ancestor")
+        void writerDropsAMissingPathBelowALink() throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
+            var target = Files.createDirectories(project.resolve("target-" + words().next()));
+            var link = Files.createSymbolicLink(worktree.resolve("link-" + words().next()), target);
+            var missing = link.resolve(words().next());
+
+            var confinement = writerWith(missing, worktree);
+
+            assertFalse(confinement.writePaths().contains(missing), "the path below the link is left out");
+            assertRefusalNames(missing);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer's link of the worktree to a checkout directory that does not exist yet is left out")
+        void writerDropsALinkWithoutATarget() throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
+            var second = Files.createSymbolicLink(worktree.resolve("second-" + words().next()),
+                    project.resolve("target-" + words().next()));
+            var first = Files.createSymbolicLink(worktree.resolve("first-" + words().next()), second.getFileName());
+
+            var confinement = writerWith(first, worktree);
+
+            assertFalse(confinement.writePaths().contains(first), "the link without a target is left out");
+            assertRefusalNames(first);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer's link of the worktree that leads out of the project is left out")
+        void writerDropsALinkOutOfTheProject(@TempDir Path elsewhere) throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
+            var link = Files.createSymbolicLink(worktree.resolve("link-" + words().next()), elsewhere);
+
+            var confinement = writerWith(link, worktree);
+
+            assertFalse(confinement.writePaths().contains(link), "the link out of the project is left out");
+            assertRefusalNames(link);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer keeps a link to a directory of the same worktree and a plain directory of it")
+        void writerKeepsALinkInsideTheWorktree() throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
+            var plain = Files.createDirectories(worktree.resolve("plain-" + words().next()));
+            var link = Files.createSymbolicLink(worktree.resolve("link-" + words().next()), plain);
+            var enrolment = ConfinementFixture.enrolment(project, null,
+                    List.of(cache.toString(), plain.toString(), link.toString()), Map.of(), List.of());
+
+            var confinement = composer().forJob(enrolment, new JobId(jobIds(JobId.Kind.LLM).next()), List.of(),
+                    RoleClass.WRITER, worktree, false);
+
+            assertAll("both stay inside the worktree",
+                    () -> assertTrue(confinement.writePaths().contains(link), "the link inside the worktree is kept"),
+                    () -> assertTrue(confinement.writePaths().contains(plain), "the plain directory is kept"));
+            LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString());
         }
 
         @Test
@@ -385,6 +458,7 @@ class JobConfinementComposerTest {
                             "an inside-root entry outside the worktree is dropped"),
                     () -> assertTrue(confinement.writePaths().contains(cache),
                             "the outside-root write path is writable"));
+            assertRefusalNames(inside);
         }
 
         @Test

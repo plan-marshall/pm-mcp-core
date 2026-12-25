@@ -1373,8 +1373,8 @@ public final class RuntimeLogMessages {
 
         /**
          * Logged when a worker's read or write set leaves out an entry: the entry is the home, a credential location, a
-         * path that overlaps the runtime base directory or another refused grant, and the worker runs without it. The
-         * log names the job and the refused paths; the worker's activity entry that names it is owed with the activity
+         * path that overlaps the runtime base directory, a write path inside the project that lies, or leads through a
+         * link, outside the writer's worktree, or another refused grant, and the worker runs without it. The log names the job and the refused paths; the worker's activity entry that names it is owed with the activity
          * journal's producer.
          * <p>
          * The component is {@code JobConfinementComposer} of the job package, composing the read and write sets of

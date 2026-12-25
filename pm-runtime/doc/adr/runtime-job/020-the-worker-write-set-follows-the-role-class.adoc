@@ -39,6 +39,10 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
   without a plan worktree (a start in the project checkout) is given no project path except
   `<root>/.marshall/local/temp/` in place of the plan worktree, while its eligible `write_paths` entries stay
   writable: the conservative rule, which never widens to the root.
+* Such an entry inside the project root is judged by the path its links resolve to as well, because the launcher opens a
+  write path through its links: a link inside the worktree that leads to the checkout, or out of the project, is left
+  out of a writer's write set and named in `PM_RUNTIME-158`. An entry that does not exist is judged by its longest
+  existing ancestor, a link without a target by the place it names (amendment of 2026-12-25).
 * A `read_only` or `zero_tool` worker, and so the worker of a chat, writes no path of the project and keeps only the
   `write_paths` entries that lie outside the project root and do not contain it: an entry that contains the root would
   make the whole project writable.
@@ -101,6 +105,9 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
   request (#653, 2026-11-29, per `doc/adr/template.adoc`); a launcher that cannot open the missing
   `.marshall/local/temp/` skips the grant rather than refusing the start; and the containment is decided by the real
   paths as well as the normalized ones.
+* Amended by: PLAN-CL-109 deliverable 4 (2026-12-25) — before it, an entry inside the worktree was kept by its text
+  alone, so a writer could turn an allowed path into a link to the main checkout and write there. The check runs when
+  the job's confinement is composed; a link made afterwards is the launcher's to refuse.
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Linux Filesystem Confinement]
 * link:../../developer/runtime-job.adoc#worker-write-set[Job Runtime Developer Guide § The Write Set of a Worker]
 * `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`, `JobEnvironmentComposer.java`, `WorkerStart.java`, `SubprocessJobRunner.java`,`pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java`
