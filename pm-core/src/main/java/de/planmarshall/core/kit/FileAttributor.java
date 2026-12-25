@@ -68,9 +68,12 @@ public record FileAttributor(KitVocabulary vocabulary, List<PathClaim> pathClaim
         var top = claims.stream().mapToInt(Claim::specificity).max().orElse(-1);
         var winners = new TreeSet<>(OWNER_ORDER);
         claims.stream().filter(claim -> claim.specificity() == top).forEach(winners::add);
-        var attribution = FileAttribution.builder().path(path).contenders(List.of());
+        var attribution = FileAttribution.builder().path(path).contenders(List.of())
+                .contendingTechnologies(List.of());
         if (winners.size() > 1) {
-            return attribution.contenders(winners.stream().map(Claim::owner).toList()).build();
+            return attribution.contenders(winners.stream().map(Claim::owner).toList())
+                    .contendingTechnologies(winners.stream().filter(Claim::technology).map(Claim::owner).toList())
+                    .build();
         }
         if (winners.isEmpty()) {
             return attribution.build();

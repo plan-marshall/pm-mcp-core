@@ -10,7 +10,7 @@
 /**
  * The kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule,
  * the layer order, the {@code provides} check over an enabled set, the technology detection with its evidence, the
- * file attribution and the detected kit facts of a project.
+ * file attribution, the detected kit facts of a project, the labels of a deliverable, and the kit of a task.
  * <p>
  * The vocabulary ({@link de.planmarshall.core.kit.KitVocabulary}) is the compiled seed built from
  * {@link de.planmarshall.core.domain.KitDeclaration}s plus operator technologies and aliases; it refuses a label on two
@@ -33,6 +33,12 @@
  * the more literal claim winning and a tie naming its contenders. {@link de.planmarshall.core.kit.ModuleKit} is the
  * kit facts of one module record and {@link de.planmarshall.core.kit.DetectedKit} their union for a project within the
  * machine's ecosystems, with a module of another ecosystem named.
+ * <p>
+ * {@link de.planmarshall.core.kit.DeliverableLabeller} derives the labels of a deliverable, each with its source, from
+ * its module's kit facts and the files it changes, and takes the additions of the role {@code outline}.
+ * {@link de.planmarshall.core.kit.TaskKitResolver} selects a task's kit from the plan's
+ * {@link de.planmarshall.core.kit.BoundSet} and explains every item;
+ * {@link de.planmarshall.core.kit.TaskKitBound} reports a kit above the task kit bound as a finding.
  * <p>
  * Specification: {@code doc/specification/kits/03-labels-and-match.adoc};
  * {@code doc/specification/kits/04-levels-and-selection.adoc}; developer guide:
