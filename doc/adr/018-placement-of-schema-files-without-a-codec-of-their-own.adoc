@@ -75,7 +75,7 @@ The placement of the 26 files, which this decision rests on:
 |14 |`plan-overrides.schema.json` |`PlanOverridesCodec` |`pm-core` `de/planmarshall/core/store/`
 |14 |`waiver-request.schema.json` |`WorkflowStatusCodec` (`waiver_requests[]`) |`pm-core` `de/planmarshall/core/store/`
 |14 |`policy-counter.schema.json` |none (member `policy_counters` of `status`) |`pm-core` `de/planmarshall/core/store/`
-|14 |`gap-record.schema.json` |none (member `gaps[]` of `status`) |`pm-core` `de/planmarshall/core/store/`
+|14 |`gap-record.schema.json` |`GapCodec` since PLAN-CL-88; none before (member `gaps[]` of `status`) |`pm-core` `de/planmarshall/core/store/`
 |14 |`failure-envelope.schema.json` |none (plan evidence store) |`pm-core` `de/planmarshall/core/store/`
 |16 |`queue-task.schema.json` |`QueueTaskRecordCodec` |`pm-core` `de/planmarshall/core/queue/`
 |16 |`activity-entry.schema.json` |`ActivityEntryCodec` |`pm-core` `de/planmarshall/core/queue/`

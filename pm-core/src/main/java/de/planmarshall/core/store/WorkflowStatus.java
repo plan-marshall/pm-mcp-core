@@ -118,8 +118,8 @@ import de.planmarshall.core.id.RoleName;
  * @param worktreePath       the canonical absolute path of the plan's worktree root, set in the transaction that
  *                           records the worktree's creation and {@code null} again in the one that records its
  *                           removal; plan scopes only, {@code null} otherwise and while the plan has no worktree
- * @param remediationCause   the cause of the remediation in flight, which the routers of Phase 5 read; plan scopes
- *                           only, {@code null} otherwise and while no remediation is in flight
+ * @param remediationCause   the cause of the last remediation entered that no router has routed yet; plan scopes only,
+ *                           {@code null} otherwise and once a router of Phase 5 cleared it
  * @since 0.1
  */
 @With

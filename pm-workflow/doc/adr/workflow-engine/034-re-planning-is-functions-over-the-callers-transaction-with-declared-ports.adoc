@@ -18,7 +18,8 @@ raise a trigger are unit text and wiring of the assembly `plan-marshall-mcp`; th
 decides at those states. The writers of several of these stores are not the engine's: the decision log allocates its
 own identifiers and takes one append per transaction, the references store changes the declared files only through its
 one re-derive entry with an origin, the composition of a plan instance reads the units, the configuration and the
-facts of the plan, and the status has no Java writer for a gap record.
+facts of the plan, and the gap records of the status have a writer of their own, because fallbacks outside a
+re-planning append to the same list.
 
 == Decision
 
@@ -54,7 +55,8 @@ allocates the decision id of each decided line.
 the wait.
 
 |`ReplanPorts.GapPort`
-|The gap records of the status. The engine hands in the members it knows as `ReplanPorts.Gap`.
+|The gap records of the status. The engine hands in the members it knows as `ReplanPorts.Gap`; `StatusGapPort` appends
+them through `core.store.GapAppender` (PLAN-CL-88).
 
 |`ReplanPorts.InstanceVersionPort`
 |The composition of the plan instance version of the event `replan`, inside the apply transaction.
@@ -63,9 +65,15 @@ the wait.
 |The report `plan.revised`, written after the commit.
 |===
 
-`GapPort` and `InstanceVersionPort` are two ports beyond the four the plan's specification named. No Java writer of a
-gap record exists in this repository, so the engine cannot call one, and the composer needs the plan instance with its
-units, configuration and facts, which are the caller's.
+`GapPort` and `InstanceVersionPort` are two ports beyond the four the plan's specification named. The gap
+port keeps the functions testable without the store's record; its implementation is here. The composer needs the plan
+instance with its units, configuration and facts, which are the caller's.
+
+The functions stage their changes of the status in the caller's transaction, and the engine may hold a status it read
+before them. `WorkflowStatusStore.writeTransition` therefore keeps the staged members no transition moves (the counters,
+the amendments, the policy counters, the re-planning, follow-up and gap records, the pending trigger, the queued
+revision, the worktree path and the remediation cause), and refuses a transition when the same member was changed on both
+sides or another member was staged.
 
 A refusal the model can answer is a value (`ReplanApply.Refused`, `RevisionGuards.Rejected`,
 `ReplanDeclarations.Refused`); an `IllegalStateException` is a fault of the caller, such as a state entered without a
@@ -73,14 +81,14 @@ pending trigger.
 
 == Alternatives Considered
 
-1. *Call the writers directly.* Rejected: the engine would depend on the writer of each store, two of which do not
-   exist here, and a test of a guard would need every store of the plan wired.
+1. *Call the writers directly.* Rejected: the engine would depend on the writer of each store, one of which
+   (the instance composition) is not here, and a test of a guard would need every store of the plan wired.
 2. *A service object that owns the transaction.* Rejected: each state of the unit is one transaction of the engine's
    advance, which the caller opens; a second owner would split one state change into two.
 3. *Read the scope from the transaction.* Not possible without a change of `core.store`: the accessor is
    package-private.
-4. *Put the gap members and the composition into the engine.* Rejected: the shape of a gap record is the caller's
-   writer's, and the composition is `workflow.plan`'s over inputs the engine of re-planning does not hold.
+4. *Put the gap members and the composition into the engine.* Rejected: the shape of a gap record is
+   `core.store`'s and shared with the fallbacks of the assembly, and the composition is `workflow.plan`'s over inputs the engine of re-planning does not hold.
 
 == Consequences
 
@@ -90,6 +98,8 @@ pending trigger.
   added.
 * A new store a re-planning has to write through a foreign writer is a new port of `ReplanPorts`, not a dependency.
 * A caller must hand the same transaction to the function and to nothing that commits it in between.
+* The step the engine returns does not carry the members staged beside it: a caller reads the status again before it
+  opens the next transaction.
 
 == Source
 

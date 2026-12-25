@@ -1125,7 +1125,7 @@ re-planning. `check`: the same derivation without a write, answering the refusal
 |the wait-row seam of the metrics, with the wait reason `prerequisite`
 
 |`ReplanPorts.GapPort`
-|a writer of the status's gap records; none exists in this repository
+|`StatusGapPort`, which appends each gap to the status through `core.store.GapAppender`
 
 |`ReplanPorts.InstanceVersionPort`
 |the composition of the plan instance at the event `replan` (`workflow.plan`)

@@ -112,6 +112,18 @@ red there, or the provider holds no result for a check at that commit or cannot 
 and the provider does not merge over, and the hand-back lists the checks and the base commit the read used; `pr_closed`
 and `pr_merged` are the hand-back of a plan whose pull request was observed closed, or merged without the plan's `HEAD`.
 
+A gap is the record `GapRecord`, read and written by the package-private `GapCodec` with every member in schema order, an
+unset one as `null`; the member is omitted when it is empty and refused outside a plan scope. The record checks what the
+schema says only in words: `budget` stands with `exhausted`, `step_out_cause` with `stepped_out`, `follow_up_id` with
+`deliverable_removed` and `task_reason` beside `queue_task_id`. `GapAppender.append` is the one writer. It appends to the
+status the transaction would write, so a gap and the change it explains commit together.
+
+The engine computes a transition from a status it read before other parts of the transaction wrote. It writes through
+`WorkflowStatusStore.writeTransition(transaction, before, status)`, which keeps the staged members no transition moves
+(the counters, the amendments, the policy counters, the pending trigger, the re-planning, follow-up and gap records, the
+queued revision, the worktree path and the remediation cause). It refuses when both sides changed one member, or when the
+transaction staged any other member.
+
 === Invariants
 
 * *Format version first*: a document of another `format_version` is refused before any member is read.

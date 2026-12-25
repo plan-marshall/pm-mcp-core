@@ -5,8 +5,8 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/01-
 Package `de.planmarshall.workflow.execute` holds the decisions of Phase 5 that are not the envelope's
 (link:workflow-envelope.adoc[Task Envelopes]) and not the build scope's
 (link:workflow-plan.adoc[The Plan Package], `DeliverableBuildScope`): the worktree initialisation, the commit at the end
-of a task chain, the fates of the per-deliverable build, the verdict of the verify sweep, the localising bisection and
-the exit barrier.
+of a task chain, the fates of the per-deliverable build, the verdict of the verify sweep, the localising bisection,
+the routing of a remediation and the exit barrier.
 
 Every class decides over values and narrow ports. None runs git or a build, and none is wired to a state: the unit
 text of the Phase 5 states, their routes, the registration of the primitives and the adapters of the ports are the
@@ -20,9 +20,25 @@ assembly's (link:../../../doc/plans/owed-outside.adoc[owed-outside register]).
 |`WorktreeInit`
 |`core.spi.PlanWorktrees`
 
-|`execute.chain-tail-commit`, `execute.remediation-commit`
+|`execute.chain-tail-commit`
 |`ChainTailCommit`
 |none; the result of `git.commit_and_push` is a value
+
+|`execute.remediate-build`
+|`RemediateBuildExit`
+|none; the outcome of `remediation.build-failure` is a value
+
+|`execute.allocate-remediation`
+|`AllocateRemediation`
+|none; the failures and the remedy are values
+
+|`execute.remediation-commit`
+|`RemediationCommit`
+|none; the result of `git.commit_and_push` is a value
+
+|`execute.route-build-cause`, `execute.route-commit-cause`
+|`RouteBuildCause`, `RouteCommitCause`
+|none; they read the status
 
 |`execute.deliverable-build`
 |`DeliverableBuildFate`
@@ -113,17 +129,22 @@ the other.
 The `Decision` carries the result `{commit?, pushed, clean, landed}`, the exit and the rows the commit owes:
 
 * A commit owes two rows of the change ledger, written in this order: `kind=change` and `kind=commit`. Both carry
-  the commit, the deliverable, the changed paths and the origin `plan_change`, and both carry the hash of the tree
+  the commit, the deliverable (none for an interactive commit that belongs to none), the changed paths and the origin `plan_change`, and both carry the hash of the tree
   the commit was made on, which the caller takes before the call: a commit moves `HEAD`, so a hash taken after it
   names another tree.
 * A chain that changed nothing has no commit and owes no row; `clean` is reported as the call gave it.
+* A call can find nothing to commit because an earlier attempt committed and stopped before its transition. The caller
+  tells the two apart: it hands that commit in as `earlier` when `HEAD` carries the call's message. When the ledger
+  has no row of it, the decision owes both rows and says `recovered`; when it has them, none is written again. The
+  recovered rows carry the hash of the tree the repeated call found. Without them the build of the deliverable would
+  end `succeeded` over an empty scope.
 * A server step-out of the call (a push that was refused, a push state that is unknown because the head moved, a
   credential-shaped value) is the exit `stepped_out` with the cause and the reason of the call. It is a returned
   value and never an exception; the caller routes it to the phase's exit `hand_back`.
 
 `ChainTailCommit.writeRows(ledger, transaction, decision)` appends the rows in one call of `ChangeLedger.appendAll`,
-because a transaction takes the ledger as a target once. `Input` is a builder record: the origin of a remediation fix
-and its `{class, round}` member are additions of a later plan.
+because a transaction takes the ledger as a target once. The `{class, round}` of a remediation fix travels
+through the decision as `fix`; no row carries it yet.
 
 Tests: `ChainTailCommitTest`.
 
@@ -289,9 +310,62 @@ The status member `remediation_cause` is the typed `core.store.RemediationCause`
 (link:../../../pm-core/doc/developer/core-store.adoc#_the_worktree_path_and_the_remediation_cause[Scope Stores
 Developer Guide § The Worktree Path and the Remediation Cause]). This package writes it in the transaction of the
 transition that enters a remediation: `deliverable` by `DeliverableBuildFate.settle`, `exit_barrier` by
-`ExitBarrier.settle`. The verdict of the sweep names the cause `sweep` and leaves its write to its caller's
-transition, and so does the write after a localisation. A write replaces the cause that was there. Nothing here clears
-the member: a green build and a pass leave it as it is, and the routers that read and clear it are not built here.
+`ExitBarrier.settle`, and `sweep` by `RemediationEntry`: `sweepEnded` for a sweep that ends `red` or `cancelled`,
+`localised` for every end of the localisation. A write replaces the cause that was there. A green build and a pass
+leave it as it is; only the routers clear it.
+
+[#_the_remediation_routing]
+== The Remediation Routing
+
+A build remediation is entered with its cause in the status, and every later state reads it there
+(link:../adr/workflow-execute/002-a-router-reads-the-persisted-cause-and-clears-it-in-its-own-transaction.adoc[ADR 002]).
+
+[source]
+----
+deliverable-build --deliverable--+                       +-- resolved ------> route-build-cause
+verify-sweep -------sweep--------+--> remediate-build ---+-- fix_requested -> allocate-remediation --> envelope-ready
+localise-sweep -----sweep--------+                       +-- exhausted -----> replan (ceiling)
+                                                         +-- stepped_out ---> exit hand_back
+envelope-ready (remediation_chain_tail) --+
+exit-barrier (dirty) --exit_barrier-------+--> remediation-commit --> route-commit-cause
+----
+
+`RemediateBuildExit`:: Maps each outcome of the call to its target. `waived` has none: a build failure is not waivable.
+No outcome writes or clears the cause. After `exhausted` and `stepped_out` it stays set until the next entry overwrites
+it, because no router runs on those ways.
+`RouteBuildCause`:: `deliverable` continues at `execute.envelope-ready`, `sweep` at `execute.verify-sweep`.
+`RouteCommitCause`:: `deliverable` continues at `execute.deliverable-build`; `sweep`, `finalize` and `exit_barrier` at
+`execute.verify-sweep`.
+
+Both routers read the cause, look up its target and clear the cause in one transaction. A crash before the commit
+leaves the cause set and the router routes it again; after the commit it is gone. A cause without a route, and an
+absent one, answer `RemediationRoute.Unrouted`: nothing is written, the record `REMEDIATION_CAUSE_UNROUTED` is logged
+and the state raises `guard_indeterminate`.
+
+=== Allocating the Fix
+
+`AllocateRemediation.allocate` groups the gathered failures by class and kind, in the order they were gathered, and
+stages one task per group and one fresh envelope for all of them. The tasks form one chain of one deliverable: the plan
+commits at the end of each deliverable's chain, and the first commit's router clears the cause, so a second chain would
+commit without one. The first task follows the completed tail of that deliverable. A step names a failure by its id and
+its place and never repeats its message, which is untrusted text the worker reads as evidence. Completed tasks and the
+status are not written. A plan the graph check refuses is answered as `Refused` and nothing is staged.
+
+The caller hands in the skills, the commands and, for a failure that belongs to no deliverable, the one that carries
+the fix. The envelope must run next, and the caller hands its tasks to `EnvelopeReturn` as the remediation tasks, so
+its end is `remediation_chain_tail`.
+
+=== Committing the Fix
+
+`RemediationCommit.call` builds the call of `git.commit_and_push` in the mode `interactive` without a push, with the
+message handed in and without the paths the artifact review named as build leftovers. `RemediationCommit.settle` takes
+the decision of `ChainTailCommit` and stages its rows in the transition's transaction. Only a commit of the cause
+`deliverable` names its deliverable: a row that named one for a fix of the sweep, of finalize or for a dirty tree would
+add foreign paths to that deliverable's build. The changes of a dirty tree carry no fix round. The cause stays set for
+`RouteCommitCause`.
+
+Tests: `RemediationEntryTest` (with the exits of the call), `RouteBuildCauseTest`, `RouteCommitCauseTest`,
+`AllocateRemediationTest`, `RemediationCommitTest`.
 
 == What Is Not Proven Here
 

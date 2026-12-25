@@ -119,21 +119,6 @@ Guard:: Every persisted derived fact carries the `head_sha` it describes; reader
 
 Source:: plan-marshall review-apparatus epic § Archetype ("true when written, false when read").
 
-[#PM-WATCH-STORE-48]
-=== PM-WATCH-STORE-48: `remediation_cause` is written on entry, cleared by its router, and routes once after a crash
-
-Anchor:: link:../specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store] (`remediation_cause`),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
-Hazard:: A remediation whose cause is held only in memory, or kept after its router routed, sends the fix commit of
-one cause back to the build of another after a restart or a second remediation.
-Guard:: Test per cause (`deliverable`, `sweep`, `finalize`, `exit_barrier`): the transition entering the
-remediation writes the field in its own transaction; `execute.route-build-cause` and `execute.route-commit-cause` route
-by it and set it to `null` in the routing transaction; a crash after the entry and before the router leaves the field
-set and the router routes exactly once after recovery. Matched control: with no remediation in flight the field is
-`null`.
-
-Source:: design review.
-
 [#PM-WATCH-STORE-50]
 === PM-WATCH-STORE-50: The hand-back's local form maps to `local_only`
 
