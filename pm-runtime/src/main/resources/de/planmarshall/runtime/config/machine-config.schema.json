@@ -71,7 +71,7 @@
       "additionalProperties": false,
       "description": "Optional outbound proxy, applied to every cui-http call (provider calls, the icon fetch, the release check and fetch) and to the JGit transport of the native git variant; never taken from a repository value or from the environment. Absent: direct connections.",
       "properties": {
-        "https_proxy": { "type": "string", "format": "uri", "pattern": "^http://[^/@]+/?$", "description": "URL of the HTTP proxy (http://, host, optional port) without embedded credentials; an https:// URL and a URL with user information are refused. Authenticated proxies are not supported (later-improvements.adoc, L-8)." },
+        "https_proxy": { "type": "string", "format": "uri", "pattern": "^http://[^/?#@]+/?$", "description": "URL of the HTTP proxy (http://, host, optional port) without embedded credentials; an https:// URL and a URL with user information, a query or a fragment are refused. Authenticated proxies are not supported (later-improvements.adoc, L-8)." },
         "no_proxy": { "type": "array", "uniqueItems": true, "description": "Hosts reached directly, without the proxy.", "items": { "type": "string", "minLength": 1, "maxLength": 253 } }
       }
     },

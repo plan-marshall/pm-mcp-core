@@ -61,8 +61,8 @@ import de.planmarshall.core.store.StrictJson;
  * {@code cleanup}, {@code plan_defaults}, {@code transcribe} and {@code ecosystems} in place, and a write replaces
  * that one member, keeps every other member the schema names — {@code credentials}, the concurrency limits, the
  * languages — copied through untouched, and writes the revision the caller names. A member the schema does not name is
- * refused by its name, on a read and on a write, as the schema's closed set refuses it. {@code ecosystems} is written normalised to hold
- * {@code general}. The members the file requires and this codec does not own ({@code max_build_slots},
+ * refused by its name, on a read and on a write, as the schema's closed set refuses it. {@code ecosystems} is written
+ * normalised to hold {@code general}. The members the file requires and this codec does not own ({@code max_build_slots},
  * {@code lsp_idle_timeout_seconds}) are written at their schema defaults when the document is created.
  *
  * @since 0.1

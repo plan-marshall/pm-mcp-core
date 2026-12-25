@@ -1389,8 +1389,9 @@ public final class RuntimeLogMessages {
         /**
          * Logged when a worker's read or write set leaves out an entry: the entry is the home, a credential location, a
          * path that overlaps the runtime base directory, a write path inside the project that lies, or leads through a
-         * link, outside the writer's worktree, or another refused grant, and the worker runs without it. The log names the job and the refused paths; the worker's activity entry that names it is owed with the activity
-         * journal's producer.
+         * link, outside the writer's worktree, or another refused grant, and the worker runs without it. The log names
+         * the job and the refused paths; the worker's activity entry that names it is owed with the activity journal's
+         * producer.
          * <p>
          * The component is {@code JobConfinementComposer} of the job package, composing the read and write sets of
          * {@code WorkerReadSet}.
@@ -1598,6 +1599,19 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(174)
                 .template("No listing of ignored secret files is wired, worker job '%s' has none listed")
+                .build();
+
+        /**
+         * Logged when the removal of the decoys of a harness verification finds the decoy user instruction file
+         * changed: the file is the operator's from then on, so it stays, and the runtime forgets it; names the file.
+         * It may still hold the text of the decoy, which says of itself that it may be deleted.
+         * <p>
+         * The component is {@code DecoyPlacement}.
+         */
+        public static final LogRecord DECOY_INSTRUCTION_KEPT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(176)
+                .template("The decoy instruction file '%s' was changed during the verification and stays in place")
                 .build();
     }
 

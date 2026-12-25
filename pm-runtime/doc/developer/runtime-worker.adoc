@@ -681,8 +681,10 @@ left, and a placement sweeps the recovered manifest before it writes its own ent
 refused while the first is live, so two concurrent verifications of one home fail closed instead of interleaving. The
 manifest lies in the directory the caller hands in with the stage's setup, `DecoyPlacement.MANIFEST_DIRECTORY` below
 `<PM_MCP_BASE>`, which no job may write and no age-based cleaning reaches (`RecoveryManifest`): created with mode `0700`,
-refused and never repaired when it has another mode or owner, when it or the manifest is a link, or when it lies in a
-directory of the home a decoy lies in.
+refused and never repaired when it has another mode or owner, when it or the manifest is a link, or when it lies in the
+home under another name or in a directory of the harness. An instruction file somebody edited stays and is logged
+(`PM_RUNTIME-176`); one that cannot be read stays and fails the close. The harness's directory of a probe workspace is
+removed by `ProbeDirectoryRemoval`, which follows no link a worker makes meanwhile.
 A live placement over the same home — of either stage, because every stage shares the home's manifest — is refused with an
 `IllegalStateException`, which the runner records as the stage `not_run`; a lock path that cannot be opened raises an
 `IOException` the preparation does not convert, so the run aborts. A placement

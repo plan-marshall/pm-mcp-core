@@ -413,6 +413,22 @@ class JobConfinementComposerTest {
 
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer's link that climbs out of a linked directory is judged where the kernel ends up")
+        void writerDropsALinkThatClimbsOutOfALinkedDirectory() throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
+            var target = Files.createDirectories(project.resolve("target-" + words().next()));
+            var step = Files.createSymbolicLink(worktree.resolve("step-" + words().next()), target);
+            var link = Files.createSymbolicLink(worktree.resolve("link-" + words().next()),
+                    step.getFileName().resolve("..").resolve("absent-" + words().next()));
+
+            var confinement = writerWith(link, worktree);
+
+            assertFalse(confinement.writePaths().contains(link), "the climbing link is left out");
+            assertRefusalNames(link);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a writer's link of the worktree that leads out of the project is left out")
         void writerDropsALinkOutOfTheProject(@TempDir Path elsewhere) throws Exception {
             var worktree = Files.createDirectories(planWorktree());

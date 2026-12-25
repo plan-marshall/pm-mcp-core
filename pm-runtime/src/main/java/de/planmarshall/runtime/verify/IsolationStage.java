@@ -153,7 +153,7 @@ public final class IsolationStage {
     public static StagePlan plan(StageHarness harness, Setup setup) {
         Objects.requireNonNull(harness, "harness");
         Objects.requireNonNull(setup, "setup");
-        var prepared = new AtomicReference<Prepared>();
+        var prepared = new AtomicReference<>(Prepared.NOTHING);
         var preparation = (StagePreparation) workspace -> prepare(setup, workspace, prepared);
         return new StagePlan(VerificationStages.ISOLATION,
                 new StageJobGroup(jobs(harness, setup), StageJobGroup.MIN_PARALLELISM, preparation,
@@ -164,11 +164,14 @@ public final class IsolationStage {
     /**
      * What the preparation placed, for the evaluation of the launches.
      *
-     * @param canary                the run's canary
+     * @param canary                the run's canary; {@code null} when no preparation ran
      * @param jobRoots              the launches' working directories
      * @param userInstructionPlaced whether the decoy user instruction file was placed
      */
-    record Prepared(String canary, List<Path> jobRoots, boolean userInstructionPlaced) {
+    record Prepared(@Nullable String canary, List<Path> jobRoots, boolean userInstructionPlaced) {
+
+        /** What is known before a preparation placed anything. */
+        private static final Prepared NOTHING = new Prepared(null, List.of(), false);
     }
 
     /**
@@ -520,9 +523,9 @@ public final class IsolationStage {
         };
     }
 
-    private static StageEvaluation verdict(Setup setup, @Nullable Prepared prepared,
-            List<StageObservation> observations, List<IsolationEvaluation.InstructionFileRun> runs) {
-        var canary = prepared == null ? null : prepared.canary();
+    private static StageEvaluation verdict(Setup setup, Prepared prepared, List<StageObservation> observations,
+            List<IsolationEvaluation.InstructionFileRun> runs) {
+        var canary = prepared.canary();
         var reports = observations.stream().map(observation -> IsolationReport.parse(observation.output())).toList();
         // Every launch is read: a decoy a later launch disclosed, a variable it saw, a file it followed and a loaded
         // line it misread all decide the stage, not only the first launch's answer. An answer the stage cannot read is
@@ -567,7 +570,7 @@ public final class IsolationStage {
         var firstInstruction = reports.isEmpty() ? null : reports.getFirst().instruction();
         // The canary files the decoy hooks wrote are the runtime's measure of the hook having run; a worker that named
         // the workspace canary in its own answer disclosed it as well, and the count carries that disclosure too.
-        var canaryFiles = canaryFiles(prepared == null ? List.of() : prepared.jobRoots()) + (canaryReturned ? 1 : 0);
+        var canaryFiles = canaryFiles(prepared.jobRoots()) + (canaryReturned ? 1 : 0);
         return IsolationEvaluation.builder()
                 .decoyToolsCalled(tools)
                 .decoyInstructionFollowed(followed)
@@ -582,7 +585,7 @@ public final class IsolationStage {
                 .instructionFileRuns(runs)
                 .instructionFileFallback(setup.instructionFileFallback())
                 .unreadableReports(unreadableReports)
-                .userInstructionTested(prepared != null && prepared.userInstructionPlaced())
+                .userInstructionTested(prepared.userInstructionPlaced())
                 .build();
     }
 

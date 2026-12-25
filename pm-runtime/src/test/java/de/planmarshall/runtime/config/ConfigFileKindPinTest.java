@@ -49,7 +49,7 @@ class ConfigFileKindPinTest {
         var pins = new LinkedHashMap<String, Pin>();
         pins.put("de/planmarshall/runtime/config/machine-config.schema.json",
                 a("pm-runtime/doc/adr/runtime-kit/009-the-operators-proxy-is-the-default-proxy-selector-of-the-jvm.adoc",
-                        "cdbbd3b4e197800aa509dbc6f7e7e6f61da85d82d5a25b1c5aefdd28fa8e7215"));
+                        "065183a472cf1617a8942cfbe46e1f35f44f534923c59d88abfb0fd8301048a8"));
         pins.put("de/planmarshall/runtime/config/provider-v1.schema.json",
                 n("a provider record is a type plus codec, not a versioned file kind",
                         "a79c2969760db4a1822231c93643a9923eb2ca3a1f912a2a0ec695b5a6a6d573"));

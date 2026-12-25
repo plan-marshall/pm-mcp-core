@@ -145,7 +145,8 @@ class SelfReviewSubmissionTest {
         @ParameterizedTest(name = "{0}, reason ''{1}''")
         // the reason code is the contract; its text follows a separator
         @CsvSource({"MET,two_readings", "UNMET,two_readings", "MET,two_readings: strict or lenient",
-                "UNMET,' two_readings (strict or lenient)'"})
+                "UNMET,' two_readings (strict or lenient)'", "MET,Two_Readings", "MET,`two_readings`",
+                "UNMET,(two_readings)", "UNMET,two readings: strict or lenient", "MET,'\u00a0two_readings'"})
         @DisplayName("a met or unmet criterion with the reason two_readings is refused, naming it")
         void twoReadingsAreNeverJudged(CriterionResult result, String reason) {
             var refused = assertInstanceOf(Refused.class, validate(withCriteria(

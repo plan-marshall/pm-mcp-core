@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -51,6 +52,10 @@ public record SelfReviewSubmission(
      * {@code met} or {@code unmet} item that gives it is refused.
      */
     public static final String TWO_READINGS = "two_readings";
+
+    /** The reason at the start of a text, whatever its case, its quoting and the character between its two words. */
+    private static final Pattern LEADING_TWO_READINGS =
+            Pattern.compile("^[^\\p{Alnum}]*two[^\\p{Alnum}]readings(?![\\p{Alnum}_])", Pattern.CASE_INSENSITIVE);
 
     /** The verdict of one criterion. */
     public enum CriterionResult {
@@ -314,7 +319,7 @@ public record SelfReviewSubmission(
 
     private boolean hasFinding() {
         if (unclaimed != null && unclaimed.stream().map(UnclaimedItem::kind)
-                .anyMatch(kind -> kind != null && kind.blocking())) {
+                .anyMatch(kind -> kind == null || kind.blocking())) {
             return true;
         }
         if (conflicts != null && !conflicts.isEmpty()) {
@@ -374,14 +379,9 @@ public record SelfReviewSubmission(
         };
     }
 
-    /** Whether a reason is {@link #TWO_READINGS}, alone or followed by its text. */
+    /** Whether a reason starts with {@link #TWO_READINGS}, in any case, quoted or not, alone or followed by its text. */
     private static boolean namesTwoReadings(@Nullable String reason) {
-        if (reason == null) {
-            return false;
-        }
-        var text = reason.strip();
-        return text.startsWith(TWO_READINGS) && (text.length() == TWO_READINGS.length()
-                || !Character.isJavaIdentifierPart(text.charAt(TWO_READINGS.length())));
+        return reason != null && LEADING_TWO_READINGS.matcher(reason).find();
     }
 
     private static Optional<String> unclaimedRefusal(List<UnclaimedItem> items) {

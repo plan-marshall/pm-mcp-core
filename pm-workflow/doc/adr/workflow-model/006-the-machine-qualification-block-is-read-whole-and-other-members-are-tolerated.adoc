@@ -26,8 +26,9 @@ schema of the file and its codec (`MachineConfigurationCodec`) are. ADR 004 left
   `local-config.json`. Anything else is a `StoreRefusal` that names the member. The two members decide nothing in this
   class: a skipped role with a valid record qualifies.
 * A member outside the qualification block that this class does not read is tolerated. The schema closes the document,
-  but `MachineConfigurationCodec` keeps an undeclared top-level member and copies `project_defaults` through unread, a
-  deviation its parity test names. Both readers of the file therefore accept the same documents in this respect.
+  but `MachineConfigurationCodec` copies `project_defaults` through unread. It also kept an undeclared top-level member
+  when this was decided; since `PLAN-CL-109` (deliverable 6, 2026-12-25) it refuses one by name, on a read as on a write,
+  so the daemon reports such a document and this class still reads the levels it can.
 * The bounds stay a copy, and `MachineQualificationSchemaParityTest` pins them and the required members to
   `machine-config.schema.json`. It reads the file by its path beside this module, as
   `EffectiveConfigKeysSchemaParityTest` of `pm-core` does, so no module dependency is added.
@@ -35,7 +36,7 @@ schema of the file and its codec (`MachineConfigurationCodec`) are. ADR 004 left
 == Alternatives Considered
 
 * *Refuse an unknown top-level member.* Rejected: it needs a copy of the schema's whole member list here, and a document
-  the daemon keeps and writes back would close every machine-scope task as unreadable.
+  the daemon kept and wrote back when this was decided would close every machine-scope task as unreadable.
 * *Move the schema or the codec to `pm-core`.* Rejected: the machine configuration belongs to the daemon's logic, and a
   few bounds do not justify the move.
 * *Owe the parity test to the assembly, the first module that depends on both.* Rejected: the schema file is in this
@@ -43,9 +44,9 @@ schema of the file and its codec (`MachineConfigurationCodec`) are. ADR 004 left
 
 == Consequences
 
-* A misspelled member outside the block (`project_default`, or `qualificaton` within `project_defaults`) is reported by
-  no reader of the file, and the levels fall back to the compiled `80` and `5`. A refusal belongs to the codec first and
-  then here.
+* A misspelled member outside the block leaves the levels here at the compiled `80` and `5`. At the top level
+  (`project_default`) the codec reports it since `PLAN-CL-109`; within `project_defaults` (`qualificaton`) no reader of
+  the file does. A refusal belongs to the codec first and then here.
 * A changed bound or required member of the schema fails `MachineQualificationSchemaParityTest` until the class follows.
 * The topics a machine-scope task is checked on hold `kit-item` for a `zero_tool` role alone. A corpus item of that topic
   that names another role is refused by the corpus validator, which the loader must run first (ADR `core-role/014`); the

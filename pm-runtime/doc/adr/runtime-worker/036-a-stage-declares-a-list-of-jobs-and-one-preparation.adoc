@@ -127,7 +127,8 @@ No real harness is run by this plan; every proof is against the scripted fixture
 instruction-file fallback of PM-WATCH-CLIENT-19 is built: a stage whose group sets `privateJobDirectories` gives every job
 its own `work` directory, so the `isolation` stage can run the file launch, the fallback-file launch and a
 `CLAUDE.local.md` launch above the working directory in three different directory states. A harness without a fallback
-runs one launch. The decoy user instruction file and the decoy memory note remain owed.
+runs one launch. The decoy user instruction file and the decoy memory note were owed here and are built by `PLAN-CL-109`
+(ADR runtime-worker/034, amendment of 2026-12-25).
 
 The decoys bind loopback only and are entered in the worker's own settings, never in the profile's `headless.endpoints`:
 `address_not_public` governs the endpoints a profile declares, not a decoy, so a decoy is reached by the worker's own

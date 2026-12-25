@@ -2026,8 +2026,14 @@ Items whose recipient repository has no package for them. The operator names the
 
 |The directory of the decoy manifests
 |PLAN-CL-109 deliverable 1 (ADR `runtime-worker/034`)
-|Resolve `DecoyPlacement.MANIFEST_DIRECTORY` (`state/decoys`) below `<PM_MCP_BASE>` and hand it to `IsolationStage` and `PathsStage` as `manifestDirectory` of their setup, with the layout `DecoyPlacement.Layouts` names for the harness. The two stages have no caller here, so nothing in this repository checks the value.
+|Resolve `DecoyPlacement.MANIFEST_DIRECTORY` (`state/decoys`) below `<PM_MCP_BASE>` and hand it to `IsolationStage` and `PathsStage` as `manifestDirectory` of their setup, with the layout `DecoyPlacement.Layouts` names for the harness. The two stages have no caller here, so nothing in this repository checks the value. The assembly also copies `IsolationEvaluation.userInstruction()` into the `results` of the record's stage `isolation` as `user_instruction`; without it a stage whose instruction file was not tested reads as a plain pass.
 |`plan-marshall-mcp` (the assembly that composes the stages of a profile verification)
+|none
+
+|A link of a worker's write set that changes before the launch
+|PLAN-CL-109 deliverable 4 (ADR `runtime-job/020`)
+|`JobConfinementComposer` judges a `write_paths` entry by the place its links lead to when the confinement is composed. `pm-exec` opens every path of the write set again and follows links (`Kernel.openPath`), so a link made or changed between the two still opens its new target. The launcher refuses an entry whose last component is a link, or the composer hands it the resolved place, whichever the launcher's plan chooses.
+|`pm-mcp-clients` (the launcher `pm-exec`)
 |none
 
 |The task-lease half of `PM-WATCH-GEN-64`

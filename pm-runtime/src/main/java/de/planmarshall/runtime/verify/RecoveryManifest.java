@@ -35,6 +35,8 @@ public record RecoveryManifest(Path directory, Path file) {
 
     private static final String LOCK_SUFFIX = ".lock";
 
+    private static final String STAGED_SUFFIX = ".tmp";
+
     /**
      * @throws NullPointerException     if a component is {@code null}
      * @throws IllegalArgumentException if the file does not lie directly in the directory
@@ -52,6 +54,20 @@ public record RecoveryManifest(Path directory, Path file) {
         return file.resolveSibling(file.getFileName() + LOCK_SUFFIX);
     }
 
+    /** @return the copy a rewrite writes before it replaces the manifest, in the same directory */
+    Path stagedFile() {
+        return file.resolveSibling(file.getFileName() + STAGED_SUFFIX);
+    }
+
+    /** @return the directory's real path, that of the deepest ancestor that exists for a directory still absent */
+    private Path realDirectory() throws IOException {
+        var existing = directory;
+        while (existing.getParent() != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+            existing = existing.getParent();
+        }
+        return existing.toRealPath().resolve(existing.relativize(directory));
+    }
+
     /**
      * Creates the runtime's directory with mode {@code 0700} when it is absent and refuses one that another user, or a
      * job of this user reaching it through a link, could have prepared. An existing directory is checked, never
@@ -59,8 +75,9 @@ public record RecoveryManifest(Path directory, Path file) {
      *
      * @param realHome the real home the manifest's entries lie below
      * @throws IOException              if the directory cannot be created or inspected
-     * @throws IllegalArgumentException if the directory is the home or lies above it, or if the directory, the manifest
-     *                                  or its lock is a symbolic link
+     * @throws IllegalArgumentException if the directory is the home or lies above it, if it lies in the home under
+     *                                  another name than {@value DecoyPlacement#MANIFEST_DIRECTORY}, or if the directory,
+     *                                  the manifest or its lock is a symbolic link
      * @throws IllegalStateException    if the directory is no directory, belongs to another user than the home, or has
      *                                  another mode than {@code 0700}
      */
@@ -71,16 +88,18 @@ public record RecoveryManifest(Path directory, Path file) {
                         + entry);
             }
         }
+        var real = realDirectory();
+        if (realHome.startsWith(real) || real.startsWith(realHome)
+                && !real.endsWith(DecoyPlacement.MANIFEST_DIRECTORY)) {
+            throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory, not elsewhere "
+                    + "in the home: " + directory);
+        }
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             Files.createDirectories(directory, PosixModes.directoryAttribute());
         }
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalStateException("The runtime's directory of the decoy manifest is no directory: "
                     + directory);
-        }
-        if (realHome.startsWith(directory.toRealPath())) {
-            throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory, not in the "
-                    + "home: " + directory);
         }
         if (!Files.getOwner(directory, LinkOption.NOFOLLOW_LINKS).equals(Files.getOwner(realHome))) {
             throw new IllegalStateException("The directory of the decoy manifest belongs to another user: "

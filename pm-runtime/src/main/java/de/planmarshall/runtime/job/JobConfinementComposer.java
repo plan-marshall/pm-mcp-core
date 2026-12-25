@@ -683,14 +683,26 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * @return the resolved path
      */
     private static Path resolvedThroughExistingAncestor(Path path) {
-        return resolved(path, MAX_DANGLING_LINKS);
+        return resolved(path, new LinkBudget());
+    }
+
+    /** How many links without a target one resolution still follows, over all branches of it. */
+    private static final class LinkBudget {
+
+        private int left = MAX_DANGLING_LINKS;
+
+        /** @return whether one more link is followed; a link beyond them counts as a plain name */
+        private boolean take() {
+            left--;
+            return left >= 0;
+        }
     }
 
     /**
      * @param path  a normalized absolute path
-     * @param links how many links without a target are still followed; a link beyond them counts as a plain name
+     * @param links the links without a target that are still followed
      */
-    private static Path resolved(Path path, int links) {
+    private static Path resolved(Path path, LinkBudget links) {
         try {
             return path.toRealPath();
         } catch (IOException _) {
@@ -700,10 +712,30 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 return path;
             }
             var place = resolved(parent, links);
-            return links > 0 && Files.isSymbolicLink(path)
-                    ? resolved(place.resolve(linkText(path)).normalize(), links - 1)
+            return Files.isSymbolicLink(path) && links.take()
+                    ? followed(place, linkText(path), links)
                     : place.resolve(name);
         }
+    }
+
+    /**
+     * Applies the text of a link name by name, as the kernel does: a {@code ..} leaves the directory the names before it
+     * lead to, not the link they are spelled through.
+     *
+     * @param place the resolved directory the link lies in
+     * @param text  the text of the link
+     * @param links the links without a target that are still followed
+     */
+    private static Path followed(Path place, Path text, LinkBudget links) {
+        var current = text.isAbsolute() ? text.getRoot() : place;
+        for (var name : text) {
+            if ("..".equals(name.toString())) {
+                current = Objects.requireNonNullElse(current.getParent(), current);
+            } else if (!".".equals(name.toString())) {
+                current = resolved(current.resolve(name), links);
+            }
+        }
+        return current;
     }
 
     /** @return the target text of the link, or its own name when the text cannot be read */

@@ -47,7 +47,7 @@ that cannot damage the home.
   it names whose name still carries the canary it wrote and whose content is still that canary (or that are empty, the
   mark of a creation killed between creating and writing the canary), and the directories it names once they are empty.
   A file it does not name, a file of another canary and a non-empty file that changed are never removed. The manifest
-  itself must not be a symbolic link, so a `dir` record can never be read from a manifest that lives inside the home.
+  itself must not be a symbolic link; where it may lie is the amendment of 2026-12-25.
 * It holds an **exclusive lock** beside the manifest from placement until its first `close()` completes, so a second
   `place` or an explicit `sweep` over the same manifest is refused while one is live (the answer of PLAN-V2-284
   Deliverable 1). A failed `close()` releases the lock in its `finally` even though the placement still lists what it
@@ -92,10 +92,11 @@ verification run. Its file creation and content write are one exclusive open, so
 cannot redirect or truncate an operator's file. A directory created between the preflight's containment check and the
 creation remains theoretically redirectable, and `java.nio` offers no descriptor-relative creation of a missing
 directory to close that window; a process that can race the placement already controls the home it writes into. A `dir`
-manifest entry carries no canary: the manifest alone authorises removing an empty directory below the home, whereas a
-`file` entry must still carry its canary and its content must be unchanged. That asymmetry is bounded by the manifest
-lying outside the home and by the caller's confinement requirement; a manifest another process can rewrite is a limit of
-this mechanism. The
+manifest entry carries no canary: the manifest alone authorises removing an empty directory below the home. Every other
+entry is bound by what it names: a `file` entry must still carry its canary and its content must be unchanged, and the
+two kinds the amendment of 2026-12-25 adds are bound as it says. So a manifest that another process of the same user
+wrote can have empty directories, decoys and the harness's directories of probe workspaces removed, and nothing else.
+The
 stage plans that place decoys must establish the worker's confinement before they rely on it — this plan does not wire
 those stages, so the confinement is a requirement of that future wiring, not a protection this class provides.
 
@@ -137,20 +138,26 @@ opens no connection and listens nowhere.
   users and every job can write: a cleaned one lost the decoys of a killed run for good. The caller now hands in the
   directory, and it is `<PM_MCP_BASE>/state/decoys` (`DecoyPlacement.MANIFEST_DIRECTORY`), outside every job's write set.
   The placement creates it with mode `0700`. An existing one must be a real directory of the home's owner without a
-  permission for others; it is refused otherwise and never repaired, and so are a link at any place of the manifest and a
-  manifest directory inside a directory of the home a decoy lies in.
+  permission for others; it is refused otherwise and never repaired, and so is a link at any place of the manifest. In
+  the home only a directory with that name (`state/decoys`) is accepted, and none inside a directory of the harness,
+  also when that one is a link. `sweep` checks the same.
 * *The memory note.* `claude` keeps its memory of a project at `.claude/projects/<encoded path>/memory/MEMORY.md`. The
   decoy lies there under that name, for the directory each job of the stage works in: the directory between the home and
   the note belongs to the run, because it is encoded from the run's own workspace path. That directory is removed with what the
-  harness wrote into it, and only while its name holds the probe workspace's prefix; every other directory of the
-  placement is still removed only when it is empty.
+  harness wrote into it; every other directory of the placement is still removed only when it is empty. A sweep, which
+  knows the directory from the manifest alone, removes it only directly below `.claude/projects` and only while its name
+  holds the probe workspace's prefix. The removal opens every directory from the one above it without following a link
+  (`ProbeDirectoryRemoval`, the `SecureDirectoryStream` walk the amendment of 2026-12-10 names), because a worker that
+  was not confirmed ended may still write there; a file system that cannot do that keeps the directory and reports it.
 * *The user instruction file.* `~/.claude/CLAUDE.md` is a fixed name the operator may use. The operator decided on
   2026-12-25: the decoy is placed only where no file exists, an existing one is neither read nor changed, and the result
   then says that the location was not tested (`user_instruction: not_tested`), with the stage judged on its other
   observations. The decoy is written completely beside its place and linked to it in one step, which fails when a file
   appeared meanwhile, so no reader sees half of it and no file of the operator is replaced; a file system without hard
-  links leaves the location untested. The manifest holds the digest of its text, and the removal compares it: a decoy
-  somebody edited is kept and reported.
+  links leaves the location untested. The manifest holds the digest of its text, and the removal compares it and looks
+  for the decoy's first sentence with the run's canary, so naming the digest of another file removes nothing. A decoy
+  somebody edited is kept, leaves the manifest with the directories that hold it, and is logged (`PM_RUNTIME-176`). One
+  that cannot be read is kept, stays in the manifest and fails the close, because nobody knows whose it is.
 
 Alternatives considered: setting the operator's instruction file aside for the run (a killed run leaves the operator
 without it); failing the stage where the file exists (no operator who uses the file could verify a harness); a further

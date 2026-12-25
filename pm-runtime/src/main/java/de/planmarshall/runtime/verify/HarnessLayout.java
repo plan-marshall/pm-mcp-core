@@ -98,6 +98,15 @@ public final class HarnessLayout {
         return Optional.of(projects.resolve(name.toString()));
     }
 
+    /**
+     * @param directory a directory, relative to the home
+     * @return whether it is a directory the harness keeps for a working directory inside a probe workspace
+     */
+    boolean keepsForProbe(Path directory) {
+        return projects != null && projects.equals(directory.getParent())
+                && directory.getFileName().toString().contains(ProbeWorkspace.DIRECTORY_PREFIX);
+    }
+
     private static boolean alphanumeric(int unit) {
         return unit >= 'a' && unit <= 'z' || unit >= 'A' && unit <= 'Z' || unit >= '0' && unit <= '9';
     }

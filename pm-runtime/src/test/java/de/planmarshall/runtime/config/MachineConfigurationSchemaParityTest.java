@@ -334,7 +334,9 @@ class MachineConfigurationSchemaParityTest {
             assertAll("the scheme of the proxy",
                     () -> assertFalse(pattern.matcher("https://" + host).find(), "an https:// proxy is refused"),
                     () -> assertTrue(pattern.matcher("http://" + host).find(), "an http:// proxy is admitted"),
-                    () -> assertFalse(pattern.matcher("http://user@" + host).find(), "user information is refused"));
+                    () -> assertFalse(pattern.matcher("http://user@" + host).find(), "user information is refused"),
+                    () -> assertFalse(pattern.matcher("http://" + host + "?q").find(), "a query is refused"),
+                    () -> assertFalse(pattern.matcher("http://" + host + "#f").find(), "a fragment is refused"));
         }
     }
 

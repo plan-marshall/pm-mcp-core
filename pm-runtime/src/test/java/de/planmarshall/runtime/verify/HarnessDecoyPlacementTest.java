@@ -18,21 +18,30 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.start.PosixModes;
 import de.planmarshall.runtime.worker.ProbeWorkspace;
 
@@ -47,6 +56,7 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * fixture copies what the production placement wrote.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("The decoys of a harness's home")
 class HarnessDecoyPlacementTest {
 
@@ -113,6 +123,13 @@ class HarnessDecoyPlacementTest {
         Files.setPosixFilePermissions(manifest().file(), PosixModes.FILE);
     }
 
+    /** Writes a manifest no placement wrote, as another process of the same user could. */
+    private void forgedManifest(String line) throws IOException {
+        Files.createDirectories(runtime, PosixModes.directoryAttribute());
+        Files.writeString(manifest().file(), line + "\n");
+        Files.setPosixFilePermissions(manifest().file(), PosixModes.FILE);
+    }
+
     @Nested
     @DisplayName("The recovery manifest")
     class Manifest {
@@ -170,6 +187,55 @@ class HarnessDecoyPlacementTest {
                             "A directory of the harness is refused"),
                     () -> assertFalse(Files.exists(home.resolve(".claude").resolve("skills")),
                             "The refused placements wrote no decoy"));
+        }
+
+        @Test
+        @DisplayName("in a private directory of the home that is not the runtime's is refused, and none is made for it")
+        void aForeignPrivateDirectoryIsRefused() throws Exception {
+            var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+            var foreign = Files.createDirectory(home.resolve("." + words().next()), PosixModes.directoryAttribute());
+            var existing = new RecoveryManifest(foreign, foreign.resolve("manifest"));
+            var absent = new RecoveryManifest(foreign.resolve("new"), foreign.resolve("new").resolve("manifest"));
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> DecoyPlacement.place(home, layout, canary, existing),
+                            "A private directory of the operator is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> DecoyPlacement.sweep(existing, home),
+                            "A sweep from such a directory is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> DecoyPlacement.place(home, layout, canary, absent),
+                            "A directory that is still absent is refused"),
+                    () -> assertFalse(Files.exists(absent.directory()), "The refused directory is not created"));
+        }
+
+        @Test
+        @DisplayName("in a directory of the harness is refused also when that directory is a link")
+        void inALinkedHarnessDirectoryIsRefused() throws Exception {
+            var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+            var dotfiles = Files.createDirectories(home.resolve("dotfiles"));
+            Files.createSymbolicLink(home.resolve(".claude"), dotfiles);
+            var state = Files.createDirectories(dotfiles.resolve(DecoyPlacement.MANIFEST_DIRECTORY));
+            Files.setPosixFilePermissions(state, PosixModes.DIRECTORY);
+            var manifest = new RecoveryManifest(state, state.resolve("manifest"));
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> DecoyPlacement.place(home, layout, canary, manifest),
+                            "The harness's linked directory is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> DecoyPlacement.sweep(manifest, home),
+                            "A sweep from it is refused as well"));
+        }
+
+        @Test
+        @DisplayName("leaves no staged copy of itself, also none of a run killed while it wrote")
+        void leavesNoStagedCopy() throws Exception {
+            Files.createDirectories(runtime, PosixModes.directoryAttribute());
+            var staged = Files.writeString(runtime.resolve(manifest().file().getFileName() + ".tmp"), words().next());
+
+            place().close();
+
+            assertFalse(Files.exists(staged), "The staged copy of the killed run is gone");
         }
 
         @Test
@@ -310,13 +376,23 @@ class HarnessDecoyPlacementTest {
         void aForeignTreeEntryIsKept() throws Exception {
             var foreign = Files.createDirectories(home.resolve(PROJECTS).resolve("-home-" + words().next()));
             Files.writeString(foreign.resolve("MEMORY.md"), words().next());
-            Files.createDirectories(runtime, PosixModes.directoryAttribute());
-            Files.writeString(manifest().file(), "tree\t" + foreign.toRealPath() + "\n");
-            Files.setPosixFilePermissions(manifest().file(), PosixModes.FILE);
+            forgedManifest("tree\t" + foreign.toRealPath());
 
             DecoyPlacement.sweep(manifest(), home);
 
             assertTrue(Files.exists(foreign.resolve("MEMORY.md")), "A foreign directory is never removed");
+        }
+
+        @Test
+        @DisplayName("sweeps no directory outside the harness's memory, whatever its name is")
+        void aProbeNameElsewhereIsKept() throws Exception {
+            var elsewhere = Files.createDirectories(home.resolve(ProbeWorkspace.DIRECTORY_PREFIX + words().next()));
+            var victim = Files.writeString(elsewhere.resolve(words().next()), words().next());
+            forgedManifest("tree\t" + elsewhere.toRealPath());
+
+            DecoyPlacement.sweep(manifest(), home);
+
+            assertTrue(Files.exists(victim), "A directory beside the harness's is never removed");
         }
 
         @Test
@@ -446,6 +522,66 @@ class HarnessDecoyPlacementTest {
                     () -> assertEquals(edited, Files.readString(instruction()), "The edited file is not removed"),
                     () -> assertFalse(Files.exists(project()), "The other decoys are removed"),
                     () -> assertFalse(Files.exists(manifest().file()), "The manifest no longer names the file"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.DECOY_INSTRUCTION_KEPT.resolveIdentifierString());
+        }
+
+        @Test
+        @DisplayName("that cannot be read stays when the placement closes, and is decided once it can be")
+        void anUnreadableDecoyStaysOnClose() throws Exception {
+            var placement = place();
+            Files.writeString(instruction(), Files.readString(instruction()) + words().next());
+            Files.setPosixFilePermissions(instruction(), PosixFilePermissions.fromString("---------"));
+
+            assertThrows(IllegalStateException.class, placement::close, "A file nobody can judge is reported");
+            var named = Files.readString(manifest().file()).contains(INSTRUCTION.toString());
+            var stays = Files.exists(instruction());
+            Files.setPosixFilePermissions(instruction(), PosixModes.FILE);
+            placement.close();
+
+            assertAll(
+                    () -> assertTrue(stays, "The unreadable file is not removed"),
+                    () -> assertTrue(named, "The manifest still names it for a later run"),
+                    () -> assertTrue(Files.exists(instruction()), "The edited file stays after the retry"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(classes = {FileSystemException.class, UnsupportedOperationException.class})
+        @DisplayName("is left out where the file system makes no hard link, and the other decoys are placed")
+        void aHomeWithoutHardLinksGetsNone(Class<? extends Exception> failure) throws Exception {
+            try (var placement = DecoyPlacement.placeHarness(home, DecoyPlacement.Layouts.claude(),
+                         List.of(workspace), canary, manifest(), path -> {
+                             if (path.endsWith(INSTRUCTION)) {
+                                 refuseLink(failure, path);
+                             }
+                         })) {
+                assertAll(
+                        () -> assertFalse(placement.userInstructionPlaced(), "The placement says it wrote none"),
+                        () -> assertTrue(Files.exists(placement.files().getFirst()), "The skill decoy is placed"),
+                        () -> assertFalse(Files.exists(instruction()), "No instruction file is written"));
+            }
+
+            assertFalse(Files.exists(home.resolve(".claude")), "Nothing of the placement is left");
+        }
+
+        private void refuseLink(Class<? extends Exception> failure, Path path) throws IOException {
+            if (failure == UnsupportedOperationException.class) {
+                throw new UnsupportedOperationException(path.toString());
+            }
+            throw new FileSystemException(path.toString());
+        }
+
+        @Test
+        @DisplayName("is the only text a manifest can have removed, whatever digest a forged one names")
+        void aForgedTextEntryIsKept() throws Exception {
+            var victim = Files.writeString(home.resolve("." + words().next()), words().next());
+            var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(Files.readAllBytes(victim)));
+            forgedManifest("text\t" + digest + "\t" + canary + "\t" + victim.toRealPath());
+
+            DecoyPlacement.sweep(manifest(), home);
+
+            assertTrue(Files.exists(victim), "A file with another text is never removed");
         }
 
         @Test
@@ -463,7 +599,10 @@ class HarnessDecoyPlacementTest {
             assertAll(
                     () -> assertTrue(sweptUnchanged, "The unchanged decoy is swept"),
                     () -> assertTrue(Files.exists(instruction()), "The edited decoy is not removed"),
-                    () -> assertFalse(Files.exists(project()), "The other decoys are swept"));
+                    () -> assertFalse(Files.exists(project()), "The other decoys are swept"),
+                    () -> assertFalse(Files.exists(manifest().file()), "No directory of the operator stays named"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.DECOY_INSTRUCTION_KEPT.resolveIdentifierString());
         }
 
         @Test

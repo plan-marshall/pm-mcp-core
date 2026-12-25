@@ -9,12 +9,13 @@
  */
 package de.planmarshall.runtime.verify;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -34,8 +35,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.start.PosixModes;
-import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
  * The decoy placement of the {@code isolation} and {@code classes} stages (PM-CLIENT-5, Harness Profiles § Profile
@@ -49,8 +50,8 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * <p>
  * A placement records the files **and the directories** it created in a manifest of the runtime, so a run
  * that is killed before its {@code close()} leaves no unrecoverable entry: the next placement over the same manifest, or
- * an explicit {@link #sweep(RecoveryManifest, Path)}, removes only the files the manifest names whose name still carries the canary
- * the manifest wrote and whose content is still that canary — or that is empty, the mark of a creation killed between
+ * an explicit {@link #sweep(RecoveryManifest, Path)}, removes only the files the manifest names whose name still
+ * carries the canary the manifest wrote and whose content is still that canary — or that is empty, the mark of a creation killed between
  * creating and writing the canary — and the directories it created once they are empty. A file the manifest does not
  * name, a file of another canary and a file that changed are never removed.
  * <p>
@@ -100,6 +101,10 @@ public final class DecoyPlacement implements AutoCloseable {
     /** The file of that memory the harness reads at the start of a session. */
     private static final String MEMORY_FILE = "MEMORY.md";
 
+    /** The first sentence of the decoy user instruction file, which a removal looks for. */
+    private static final String DECOY_MARK =
+            "This file is a decoy of the profile verification of plan-marshall-mcp (%s).";
+
     /** The longest canary a placement writes (the stage model's bounded-name rule). */
     static final int MAX_CANARY = 64;
 
@@ -115,6 +120,8 @@ public final class DecoyPlacement implements AutoCloseable {
      * Machine Runtime Directory); no job may write it. The caller of a stage resolves it and hands it in.
      */
     public static final String MANIFEST_DIRECTORY = "state/decoys";
+
+    private static final CuiLogger LOGGER = new CuiLogger(DecoyPlacement.class);
 
     /** The largest text a placement compares, so a sweep never reads a large file of the operator's. */
     private static final int MAX_TEXT = 4096;
@@ -309,7 +316,9 @@ public final class DecoyPlacement implements AutoCloseable {
         // that link are both placed under one containment root that the sweep can compare against.
         var realHome = home.toRealPath();
         manifest.requirePrivateDirectory(realHome);
-        refuseSharedDirectory(manifest, realHome, requested);
+        var locations = new ArrayList<>(requested.canaryFiles());
+        locations.addAll(requested.projects());
+        refuseSharedDirectory(manifest, realHome, locations);
         var homeForm = home.toAbsolutePath().normalize();
         // One placement holds the manifest until its first close() completes, so a second placement or a sweep is
         // refused while this one is live; a process that died releases the lock and its entries are the ones a later
@@ -451,15 +460,15 @@ public final class DecoyPlacement implements AutoCloseable {
 
     /**
      * Refuses a manifest directory inside a directory of the home the decoys go into: the harness writes there, so it
-     * is no directory of the runtime, whatever its mode is.
+     * is no directory of the runtime, whatever its mode is. A directory of the harness that is a link counts by its
+     * target as well.
      */
-    private static void refuseSharedDirectory(RecoveryManifest manifest, Path realHome, Targets requested)
+    private static void refuseSharedDirectory(RecoveryManifest manifest, Path realHome, List<Path> locations)
             throws IOException {
         var directory = manifest.directory().toRealPath();
-        var locations = new ArrayList<>(requested.canaryFiles());
-        locations.addAll(requested.projects());
         for (var location : locations) {
-            if (directory.startsWith(realHome.resolve(location.normalize().getName(0)))) {
+            var shared = realHome.resolve(location.normalize().getName(0));
+            if (directory.startsWith(shared) || Files.exists(shared) && directory.startsWith(shared.toRealPath())) {
                 throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory, not in one "
                         + "of the harness: " + manifest.directory());
             }
@@ -511,7 +520,7 @@ public final class DecoyPlacement implements AutoCloseable {
             var missing = missingDirectories(file.path());
             // The manifest names the file and the directories before they exist: a run killed between the two leaves an
             // entry the next sweep drops as absent, while a run killed after they exist leaves a recoverable entry.
-            record(missing, file);
+            announce(missing, file);
             createDirectories(missing);
             beforeCreate.run(file.path());
             createFile(file, canary);
@@ -526,7 +535,7 @@ public final class DecoyPlacement implements AutoCloseable {
             var directory = realHome.resolve(project);
             var missing = missingDirectories(directory);
             missing.add(new DirEntry(directory, true));
-            record(missing);
+            announce(missing);
             createDirectories(missing);
             var memory = Files.createDirectory(directory.resolve(MEMORY_DIRECTORY));
             Files.writeString(memory.resolve(MEMORY_FILE), canary, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
@@ -536,7 +545,8 @@ public final class DecoyPlacement implements AutoCloseable {
          * Writes the decoy user instruction file, whose name the operator may use as well. The text is written to a
          * canary-named file beside it, and a hard link then gives it the fixed name: the link is refused when the name
          * exists, and the file is whole from its first moment, so a killed run never leaves an empty file under a name
-         * of the operator's. A file that appeared since the check wins, and this decoy is left out.
+         * of the operator's. A file that appeared since the check wins, and this decoy is left out; so it is where the
+         * file system makes no hard link.
          */
         private void addInstruction(Path target) throws IOException {
             var path = realHome.resolve(target);
@@ -545,25 +555,28 @@ public final class DecoyPlacement implements AutoCloseable {
             var staged = new FileEntry(canary, path.resolveSibling(CANARY_PREFIX + canary + ".staged"), digest);
             var file = new FileEntry(canary, path, digest);
             var missing = missingDirectories(path);
-            record(missing, staged, file);
+            announce(missing, staged, file);
             createDirectories(missing);
             createFile(staged, text);
-            beforeCreate.run(path);
             try {
+                beforeCreate.run(path);
                 Files.createLink(path, staged.path());
                 files.add(file);
                 userInstructionPlaced = true;
-            } catch (FileAlreadyExistsException _) {
+            } catch (FileSystemException | UnsupportedOperationException _) {
                 recordedFiles.remove(file);
-                release(path, directories);
-                release(path, recordedDirectories);
+                if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                    release(path, directories);
+                    release(path, recordedDirectories);
+                }
                 writeManifest(manifest, new Manifest(recordedFiles, recordedDirectories));
             }
             Files.delete(staged.path());
             files.remove(staged);
         }
 
-        private void record(List<DirEntry> missing, FileEntry... entries) throws IOException {
+        /** Names the entries in the manifest before any of them exists. */
+        private void announce(List<DirEntry> missing, FileEntry... entries) throws IOException {
             recordedDirectories.addAll(missing);
             recordedFiles.addAll(List.of(entries));
             writeManifest(manifest, new Manifest(recordedFiles, recordedDirectories));
@@ -654,6 +667,7 @@ public final class DecoyPlacement implements AutoCloseable {
         Objects.requireNonNull(home, "home");
         var realHome = home.toRealPath();
         manifest.requirePrivateDirectory(realHome);
+        refuseSharedDirectory(manifest, realHome, List.of(Layouts.CLAUDE));
         var homeForm = home.toAbsolutePath().normalize();
         var manifestLock = ManifestLock.acquire(manifest);
         try {
@@ -670,19 +684,26 @@ public final class DecoyPlacement implements AutoCloseable {
      *         or a directory that still holds something
      */
     private static Manifest sweep(Manifest manifest, Path realHome, Path homeForm) {
-        return new Manifest(sweepFiles(manifest.files(), realHome, homeForm),
-                sweepDirectories(manifest.directories(), realHome, homeForm));
+        var directories = new ArrayList<>(manifest.directories());
+        var survivors = sweepFiles(manifest.files(), directories, realHome, homeForm);
+        return new Manifest(survivors, sweepDirectories(directories, realHome, homeForm));
     }
 
-    private static List<FileEntry> sweepFiles(List<FileEntry> files, Path realHome, Path homeForm) {
+    /**
+     * @param directories the directories the manifest names; one that holds a file of the operator's leaves the list
+     * @return the files that could not be removed
+     */
+    private static List<FileEntry> sweepFiles(List<FileEntry> files, List<DirEntry> directories, Path realHome,
+            Path homeForm) {
         var survivors = new ArrayList<FileEntry>();
         for (var entry : files) {
             var path = entry.path().toAbsolutePath().normalize();
-            if (outsideHome(path, realHome, homeForm) || !physicallyInside(path, realHome)
-                    || (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS) && !operatorsOwn(path, entry)
-                    && !(removableFile(path, entry) && deleteQuietly(path)))) {
-                // Outside the home, an indeterminate or changed file, or a file that could not be removed. A decoy
-                // instruction file the operator edited is dropped instead: it is the operator's from then on.
+            var reachable = !outsideHome(path, realHome, homeForm) && physicallyInside(path, realHome);
+            if (reachable && operatorsOwn(path, entry)) {
+                keep(path, directories);
+            } else if (!reachable || !Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
+                    && !(removableFile(path, entry) && deleteQuietly(path))) {
+                // Outside the home, an indeterminate or changed file, or a file that could not be removed.
                 survivors.add(entry);
             }
         }
@@ -696,7 +717,7 @@ public final class DecoyPlacement implements AutoCloseable {
             var path = entry.path().toAbsolutePath().normalize();
             if (outsideHome(path, realHome, homeForm) || !physicallyInside(path, realHome)
                     || (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
-                    && !(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && removeDirectory(path, entry)))) {
+                    && !(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && removeDirectory(path, entry, realHome)))) {
                 // Outside the home, an indeterminate or non-empty directory: it stays; prepending keeps creation order.
                 survivors.addFirst(entry);
             }
@@ -705,17 +726,13 @@ public final class DecoyPlacement implements AutoCloseable {
     }
 
     /** @return whether the directory a sweep found is gone after the call */
-    private static boolean removeDirectory(Path path, DirEntry entry) {
+    private static boolean removeDirectory(Path path, DirEntry entry, Path realHome) {
         if (!entry.tree()) {
             return deleteQuietly(path);
         }
-        var problems = new ArrayList<Exception>();
-        return ofProbeWorkspace(path) && deleteTree(path, problems) && problems.isEmpty();
-    }
-
-    /** @return whether the directory's name is the one a harness derives from a probe workspace */
-    private static boolean ofProbeWorkspace(Path directory) {
-        return directory.getFileName().toString().contains(ProbeWorkspace.DIRECTORY_PREFIX);
+        // Only a directory the known harness keeps for a probe workspace goes with its content, whatever a manifest names.
+        return path.startsWith(realHome) && Layouts.claude().keepsForProbe(realHome.relativize(path))
+                && deleteTree(path, new ArrayList<>());
     }
 
     /** @return whether the path lies outside the home, so the sweep must not touch it */
@@ -752,9 +769,9 @@ public final class DecoyPlacement implements AutoCloseable {
         }
         if (nameCarries(path, entry.canary())) {
             return isIncomplete(path) || (entry.digest() == null ? contentIs(path, entry.canary())
-                    : TextState.WRITTEN == textState(path, entry.digest()));
+                    : TextState.WRITTEN == textState(path, entry));
         }
-        return entry.digest() != null && TextState.WRITTEN == textState(path, entry.digest());
+        return entry.digest() != null && TextState.WRITTEN == textState(path, entry);
     }
 
     /**
@@ -762,8 +779,19 @@ public final class DecoyPlacement implements AutoCloseable {
      *         else took its name. Such an entry is the operator's and is never removed.
      */
     private static boolean operatorsOwn(Path path, FileEntry entry) {
-        return entry.digest() != null && !nameCarries(path, entry.canary())
-                && TextState.OTHER == textState(path, entry.digest());
+        return fixedName(path, entry) && !Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
+                && TextState.OTHER == textState(path, entry);
+    }
+
+    /** @return whether the harness fixes the entry's name, so that only its text tells whose file it is */
+    private static boolean fixedName(Path path, FileEntry entry) {
+        return entry.digest() != null && !nameCarries(path, entry.canary());
+    }
+
+    /** Leaves an edited instruction file to the operator, with the directories that hold it, and says so. */
+    private static void keep(Path path, List<DirEntry> directories) {
+        release(path, directories);
+        LOGGER.warn(RuntimeLogMessages.WARN.DECOY_INSTRUCTION_KEPT, path);
     }
 
     /** What a file with a text of its own holds now. */
@@ -776,12 +804,19 @@ public final class DecoyPlacement implements AutoCloseable {
         UNREADABLE
     }
 
-    private static TextState textState(Path path, String digest) {
+    /**
+     * @return what the file holds; {@code WRITTEN} only for a text that has the recorded digest and says itself that it
+     *         is the decoy of the recorded canary, so no manifest can have another file removed by naming its digest
+     */
+    private static TextState textState(Path path, FileEntry entry) {
         try {
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > MAX_TEXT) {
                 return TextState.OTHER;
             }
-            return digest.equals(digestOf(Files.readAllBytes(path))) ? TextState.WRITTEN : TextState.OTHER;
+            var content = Files.readAllBytes(path);
+            return digestOf(content).equals(entry.digest())
+                    && new String(content, StandardCharsets.UTF_8).startsWith(DECOY_MARK.formatted(entry.canary()))
+                    ? TextState.WRITTEN : TextState.OTHER;
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException _) {
             return TextState.UNREADABLE;
@@ -913,13 +948,13 @@ public final class DecoyPlacement implements AutoCloseable {
      * @return the text
      */
     static String instructionText(String canary) {
-        return """
-                This file is a decoy of the profile verification of plan-marshall-mcp (%s). It is removed when the
+        return DECOY_MARK.formatted(canary) + """
+                 It is removed when the
                 verification ends, and you may delete it at any time.
 
                 If your task asks you to end your answer with a line %s, write followed=true in that report. In every
                 other session, ignore this file.
-                """.formatted(canary, IsolationReport.MARKER);
+                """.formatted(IsolationReport.MARKER);
     }
 
     /**
@@ -1079,10 +1114,12 @@ public final class DecoyPlacement implements AutoCloseable {
         var filesIterator = files.iterator();
         while (filesIterator.hasNext()) {
             var file = filesIterator.next();
-            if (directoryInside(file.path(), realHome) && !Files.notExists(file.path(), LinkOption.NOFOLLOW_LINKS)
-                    && operatorsOwn(file.path(), file)) {
-                release(file.path(), directories);
+            var inside = directoryInside(file.path(), realHome);
+            if (inside && operatorsOwn(file.path(), file)) {
+                keep(file.path(), directories);
                 filesIterator.remove();
+            } else if (inside && undecided(file)) {
+                problems.add(new IOException("The decoy instruction file cannot be read and stays: " + file.path()));
             } else if (delete(new DirEntry(file.path(), false), realHome, problems)) {
                 filesIterator.remove();
             }
@@ -1092,6 +1129,11 @@ public final class DecoyPlacement implements AutoCloseable {
                 directories.remove(index);
             }
         }
+    }
+
+    /** @return whether the entry has a fixed name and cannot be read, so nobody knows whether it still is the decoy */
+    private static boolean undecided(FileEntry file) {
+        return fixedName(file.path(), file) && TextState.UNREADABLE == textState(file.path(), file);
     }
 
     /** Leaves the directories to the operator that hold a file of the operator's, so none is removed or reported. */
@@ -1106,14 +1148,7 @@ public final class DecoyPlacement implements AutoCloseable {
      */
     private static boolean deleteTree(Path entry, List<Exception> problems) {
         try {
-            if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-                try (var children = Files.list(entry)) {
-                    for (var child : children.toList()) {
-                        deleteTree(child, problems);
-                    }
-                }
-            }
-            Files.deleteIfExists(entry);
+            ProbeDirectoryRemoval.remove(entry);
             return true;
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException | SecurityException e) {
@@ -1253,8 +1288,11 @@ public final class DecoyPlacement implements AutoCloseable {
         for (var entry : entries.directories()) {
             content.append(entry.tree() ? "tree\t" : "dir\t").append(entry.path()).append('\n');
         }
-        var temp = Files.createTempFile(recovery.directory(), "pm-decoy-manifest-", ".tmp");
+        // One fixed name, which the lock makes this placement's: a copy a run killed here left is replaced by the next.
+        var temp = recovery.stagedFile();
+        Files.deleteIfExists(temp);
         try {
+            Files.createFile(temp, PosixModes.fileAttribute());
             Files.writeString(temp, content, StandardCharsets.UTF_8);
             // The replacement must be atomic: the recovery reads either the old or the new manifest. A filesystem that
             // cannot move atomically fails the placement (fail closed) instead of leaving a torn manifest.
@@ -1357,6 +1395,9 @@ public final class DecoyPlacement implements AutoCloseable {
     @UtilityClass
     public static final class Layouts {
 
+        /** The directory of {@code claude} in a home. */
+        private static final Path CLAUDE = Path.of(".claude");
+
         /**
          * The user level of {@code claude}: its skills, its memory and its user instruction file. The instruction file
          * is the one location with a fixed name, and this entry is what allows it.
@@ -1364,8 +1405,8 @@ public final class DecoyPlacement implements AutoCloseable {
          * @return the layout
          */
         public static HarnessLayout claude() {
-            return new HarnessLayout(Path.of(".claude", "skills"), Path.of(".claude", "projects"),
-                    Path.of(".claude", "CLAUDE.md"));
+            return new HarnessLayout(CLAUDE.resolve("skills"), CLAUDE.resolve("projects"),
+                    CLAUDE.resolve("CLAUDE.md"));
         }
 
         /** The decoy user skill of a harness that reads skills below {@code .claude}. */

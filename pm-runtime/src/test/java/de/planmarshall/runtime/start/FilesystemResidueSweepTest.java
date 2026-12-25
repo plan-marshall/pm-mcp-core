@@ -104,6 +104,30 @@ class FilesystemResidueSweepTest {
         return root;
     }
 
+    /** Writes the record of a job of the machine that ended, or that still runs. */
+    private JobRecord machineJob(JobRecord.Status status) {
+        var job = JobRecord.builder().jobId(JobId.random(JobId.Kind.BUILD)).execution(JobRecord.Execution.IN_PROCESS)
+                .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null)).status(status)
+                .confinement(JobRecord.Confinement.NOT_APPLICABLE).egress(JobRecord.Egress.UNENFORCED)
+                .budgetKey("build:maven").budgetSeconds(60)
+                .budgetDerivation(new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))
+                .createdAt(NOW.minusSeconds(60)).clampedValues(List.of());
+        if (status == JobRecord.Status.ENDED) {
+            job.fate(JobRecord.Fate.SUCCEEDED).endedAt(NOW.minusSeconds(30)).outcomeRow(1);
+        }
+        var written = job.build();
+        var store = JobRecordStore.ofMachine(base);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(store.lockKey(written.scope()));
+            if (status == JobRecord.Status.ENDED) {
+                store.writeFate(transaction, written);
+            } else {
+                store.writeAhead(transaction, written);
+            }
+        }
+        return written;
+    }
+
     /** The report of a pass that removed nothing: one of the four codes of Store Schemas § Removal Sweeps. */
     @Nested
     @DisplayName("a pass that removed nothing")
@@ -169,6 +193,33 @@ class FilesystemResidueSweepTest {
             assertAll("the unreadable store",
                     () -> assertTrue(report.startsWith("root_unreadable"), "the unreadable root is named by its code"),
                     () -> assertTrue(report.contains("job records StoreRefusal"), "the unreadable store is named"));
+        }
+
+        @Test
+        @DisplayName("reports all_kept where the only job directory belongs to a running job")
+        void runningJobIsListed() throws Exception {
+            var job = machineJob(JobRecord.Status.RUNNING);
+            Files.createDirectories(base.resolve("run").resolve("jobs").resolve(job.jobId().value()));
+
+            assertEquals("all_kept", report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()),
+                    "the directory of a running job is an item that stays");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reads no job records through a link, so no job directory is removed on their evidence")
+        void linkedJobRecords() throws Exception {
+            var job = machineJob(JobRecord.Status.ENDED);
+            var directory = Files.createDirectories(base.resolve("run").resolve("jobs").resolve(job.jobId().value()));
+            var records = JobRecordStore.ofMachine(base).directoryPath();
+            var moved = Files.move(records, base.resolve("moved-records"));
+            Files.createSymbolicLink(records, moved);
+
+            var report = report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of());
+
+            assertAll("the linked job records",
+                    () -> assertTrue(report.startsWith("root_unreadable"), "the linked store is not read"),
+                    () -> assertTrue(Files.exists(directory), "no directory is removed on its evidence"));
         }
 
         @Test

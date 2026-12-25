@@ -285,6 +285,9 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void selectJobDirectories(JobRecordStore store, List<Selected> selected, Population population) {
+        if (!population.readable(store.directoryPath(), "job records")) {
+            return;
+        }
         List<JobRecord> records;
         try {
             records = store.records();
@@ -293,22 +296,25 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
                     + ")");
             return;
         }
-        population.readable(store.directoryPath(), "job records");
         for (var job : records) {
-            if (job.status().isSettled()) {
-                var directory = base.resolve(RUN_JOBS).resolve(job.jobId().value());
-                if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-                    population.listed();
-                    if (job.endedAt() == null) {
-                        population.keptWithoutEvidence(job.jobId().value() + " (no recorded instant)");
-                    } else if (linkBelow(base, directory).isPresent()) {
-                        population.keptWithoutEvidence(job.jobId().value() + LINKED_PATH);
-                    } else {
-                        selected.add(new Selected(new Candidate(JOB_DIRECTORY, job.jobId().value(),
-                                "job settled, ended at " + job.endedAt()), () -> removeTree(directory)));
-                    }
+            var directory = base.resolve(RUN_JOBS).resolve(job.jobId().value());
+            if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                population.listed();
+                if (job.status().isSettled()) {
+                    selectJobDirectory(job, directory, selected, population);
                 }
             }
+        }
+    }
+
+    private void selectJobDirectory(JobRecord job, Path directory, List<Selected> selected, Population population) {
+        if (job.endedAt() == null) {
+            population.keptWithoutEvidence(job.jobId().value() + " (no recorded instant)");
+        } else if (linkBelow(base, directory).isPresent()) {
+            population.keptWithoutEvidence(job.jobId().value() + LINKED_PATH);
+        } else {
+            selected.add(new Selected(new Candidate(JOB_DIRECTORY, job.jobId().value(),
+                    "job settled, ended at " + job.endedAt()), () -> removeTree(directory)));
         }
     }
 
