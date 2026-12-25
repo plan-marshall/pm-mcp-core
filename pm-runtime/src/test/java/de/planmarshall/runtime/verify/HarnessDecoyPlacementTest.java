@@ -169,7 +169,7 @@ class HarnessDecoyPlacementTest {
 
         @Test
         @DisplayName("elsewhere in the home is refused")
-        void elsewhereInTheHomeIsRefused() throws Exception {
+        void elsewhereInTheHomeIsRefused() {
             var stray = home.resolve("manifest");
             var harness = home.resolve(".claude").resolve("state");
             var inHome = new RecoveryManifest(home, stray);
