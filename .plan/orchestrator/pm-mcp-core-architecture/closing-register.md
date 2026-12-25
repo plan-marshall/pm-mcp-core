@@ -26,11 +26,11 @@ The entries those records grade `info` need no disposition: each states correct 
 - **PLAN-AR-23 L3-3**, the second cause of a failed settlement step is lost: PLAN-AR-29 deliverable 3, landed (#1194).
 - **PLAN-AR-04 L3-6** (graded major on 2026-12-24 as PLAN-AR-29 L3-1), a run time in a message makes a base failure plan-caused: PLAN-AR-30 deliverables 1 and 2, landed (#1219).
 - **PLAN-AR-29 L3-6**, the Javadoc of `PM_RUNTIME-207` says no later step runs (`RuntimeLogMessages`), which `JobSettlement.settle` refutes: PLAN-AR-30 deliverable 4 (folded in 2026-12-24, after PLAN-KIT-07 had landed), landed (#1219).
-- **PLAN-AR-30 L3-4 and L3-5**, a repeated test counted twice and a method only tests call: PLAN-AR-31 deliverable 5.
-- **PLAN-AR-04 L2-3** (graded major on 2026-12-24), a run with a test filter can be stamped fresh, and **PLAN-AR-04 L3-9**, a dimension that did not run is named nowhere: PLAN-AR-31 deliverable 2.
-- **PLAN-AR-13, the junk key of the Maven tree** (graded major on 2026-12-24): PLAN-AR-31 deliverable 3.
-- **PLAN-AR-13, `buildSrc` and `from files` outside the Gradle job key** (graded major on 2026-12-24): PLAN-AR-31 deliverable 4.
-- **PLAN-AR-12, the Javadoc of `ModuleDiscoverySnapshot`**, and **PLAN-AR-27 M-3**, a library version in `core-architecture.adoc` (false claims): PLAN-AR-31 deliverable 5.
+- **PLAN-AR-30 L3-4 and L3-5**, a repeated test counted twice and a method only tests call: PLAN-AR-31 deliverable 5, landed (#1230).
+- **PLAN-AR-04 L2-3** (graded major on 2026-12-24), a run with a test filter can be stamped fresh, and **PLAN-AR-04 L3-9**, a dimension that did not run is named nowhere: PLAN-AR-31 deliverable 2, landed (#1230).
+- **PLAN-AR-13, the junk key of the Maven tree** (graded major on 2026-12-24): PLAN-AR-31 deliverable 3, landed (#1230).
+- **PLAN-AR-13, `buildSrc` and `from files` outside the Gradle job key** (graded major on 2026-12-24): PLAN-AR-31 deliverable 4, landed (#1230).
+- **PLAN-AR-12, the Javadoc of `ModuleDiscoverySnapshot`**, and **PLAN-AR-27 M-3**, a library version in `core-architecture.adoc` (false claims): PLAN-AR-31 deliverable 5, landed (#1230).
 
 ## Dropped
 
@@ -48,6 +48,10 @@ None.
 - **PLAN-AR-29 L3-5**, the duty to keep secrets out of a fault's message stands on `GateInputs` and not on `SettlementStep.Outcome.Failed`. Recommendation: one Javadoc sentence with the next change of that file.
 - **PLAN-AR-05's feed** (watch in `epic.md`): the `ci:checks` example of `SeededWaitBudget`, the escalation a killed retry clears, and the throwing probe of `TimingObservationStep`. Recommendation: report the example to the closure epic, accept the other two.
 - **PLAN-AR-30, residue 1, 3, 4 and 5** (`landings/PLAN-AR-30.md`): no execution scope and no count for an unmeasured run, a generic result line beside coverage debt, equal totals of two modules, located lines of an erroring test. Each fails closed or needs a cut log. Recommendation: accept.
+
+- **PLAN-AR-31 L3-5**, the separator of a Jest title in the text of a Maven or Gradle failure counts as the name of a test (`BuildToolLines.isFailingTest`): no wrong row was found. Recommendation: accept.
+- **PLAN-AR-31 L3-6**, `gradle.lockfile` and the wrappers' properties files are outside the discovery key: versions may be old, the edges between modules are not affected. Recommendation: accept.
+- **PLAN-AR-31, residue** (`landings/PLAN-AR-31.md`): a Gradle test process that crashes after its count line, the parts of an included build outside the key, a test of the same name in another module, and the plugins and source sets of an unreported Gradle project. The first was not reproduced; the others are stated limits. Recommendation: accept.
 
 ## Recommended for acceptance, waiting for the operator's word
 

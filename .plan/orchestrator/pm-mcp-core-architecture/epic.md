@@ -2,7 +2,7 @@
 
 epic: pm-mcp-core-architecture
 
-> Hand-written narrative only. START HERE and the Ordered Queue are generated into `queue-view.md`; nothing generated is pasted here. The ledger files are the machine authority. This file is the forward-facing digest `condense` writes; the whole file as it stood before each pass is a generation of `history.md`: 1 (`history.md:1-91`, 2026-12-13), 2 (`history.md:92-358`, 2026-12-20), 3 (`history.md:359-612`, 2026-12-21), 4 (`history.md:613-888`, 2026-12-24) and 5 (`history.md:889-1044`, 2026-12-24, after the landing of PLAN-AR-30). Every digest below cites the range it stands in for.
+> Hand-written narrative only. START HERE and the Ordered Queue are generated into `queue-view.md`; nothing generated is pasted here. The ledger files are the machine authority. This file is the forward-facing digest `condense` writes; the whole file as it stood before each pass is a generation of `history.md`: 1 (`history.md:1-91`, 2026-12-13), 2 (`history.md:92-358`, 2026-12-20), 3 (`history.md:359-612`, 2026-12-21), 4 (`history.md:613-888`, 2026-12-24), 5 (`history.md:889-1044`, 2026-12-24, after the landing of PLAN-AR-30) and 6 (`history.md:1045-1200`, 2026-12-25, after the landing of PLAN-AR-31). Every digest below cites the range it stands in for.
 
 ## Vision
 
@@ -17,7 +17,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-30, all 30; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219) and its record in `landings/`. **Running:** PLAN-AR-31. **Staged:** none.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-31, all 31; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-32.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -123,11 +123,16 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - The settlement step judges the test filter of a run (80); a dimension that could have run and did not is degraded (80).
   - A dependency tree that was not read is an unreported module (80); the Gradle key covers `buildSrc`, included builds and every Gradle script (75).
   - Maven modules a profile declares stay outside the module set: deliberate, pinned by a test and stated in ADR `core-discovery/005`.
+- **Orchestrator, 2026-12-25, analyze of PLAN-AR-31 (#1230, `fba056c53`; `landings/PLAN-AR-31.md`):** full ship, 5 of 5 deliverables, no blocker, and no way found in which a failure of the plan passes as the base's beyond the stated limits. Two majors, both in the safe direction and both the consequence of the orchestrator's spec: a failure of the base is never recognised any more for npm and Python projects, and not where two Maven modules have failing tests under `--fail-at-end`. They go with two false claims into **PLAN-AR-32** (WS-06, four deliverables), because no staged plan existed (R22 point 3b). Decided by the orchestrator, reversible before the start:
+  - A Maven goal line that differs from a filed one in the project alone loses nothing when it ends with `There are test failures.` or `Compilation failure`; every other ending stays a lost failure (80).
+  - ESLint, TypeScript, Jest, pytest, mypy and ruff prove by their printed counts that every failure is filed (75); TAP and npm's own errors stay without that proof (80).
+  - A line of a Maven dependency tree that is neither a branch nor a line the build prints itself makes the module unread (75).
+  - `quality-gate` stays outside the gates that claim tests, because the verb set defines it as static checks (90).
 
 ## Open Defects
 
-- **PLAN-AR-30 landing, L3-1 and L3-2 (majors), and four raised minors of PLAN-AR-04 and PLAN-AR-13, placed under R22 (2026-12-24)** (`landings/PLAN-AR-30.md`, `closing-register.md`): a red of the plan can be recorded as the base's, a filtered run can be stamped fresh, and two discovery steps report as read what they did not read. Placed in PLAN-AR-31 deliverables 1 to 4. Close when that plan lands.
-  [keep: open_item — PLAN-AR-31 is running and has not landed]
+- **PLAN-AR-31 landing, L3-1 and L3-2 (majors), L3-3 and L3-4 (false claims), placed under R22 (2026-12-25)** (`landings/PLAN-AR-31.md`): a failure that already stands on the base is blamed on the plan in npm and Python projects and where two Maven modules have failing tests. Placed in PLAN-AR-32 deliverables 1 to 4. Close when that plan lands.
+  [keep: open_item — PLAN-AR-32 is staged and has not landed]
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
   - From PLAN-AR-07 L1-1: the phase caller keeps over-provisioned additions out of the recorded domains, because a recorded domain is immune to the narrowing (row of `PLAN-AR-07`, added by PLAN-AR-28 deliverable 5). (`history.md:744-749`)
   - From PLAN-AR-09: the changed-line set and the wiring of the excerpt validator (row of `PLAN-AR-09`). (`history.md:752-757`)
@@ -135,8 +140,8 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - From PLAN-AR-24 and PLAN-AR-26: the recompile for `PathConfinement.Detailed`, the switch over the `LanguageServerProposal` proposals and the `DefaultTemplates` port change (a row each). (`history.md:819-827`, `history.md:832-839`)
   - From PLAN-AR-23 and PLAN-AR-28: the `GateInputs` adapter with `coverageOnlyFailure`, `discoveredModules` and the ignored-path listing, the `Optional` return of `Port.existingTree`, and the native build without the three schema registrations (a row each). (`history.md:840-844`, `history.md:845-848`)
   [keep: owed_outside — the rows are carried by `plan-marshall-mcp`; the epic closes with them as blocked outside]
-- **Closed and digested:** the findings of all landed plans up to the landing of the run-time fix (#1219), each with its own range (`history.md:1020-1032`).
-  > ↪ Archived to history.md § "Open Defects" — settled: all plan ids terminal; condense of 2026-12-24 (generation 5)
+- **Closed and digested:** the findings of all landed plans up to PLAN-AR-31 (#1230), each with its own range (`history.md:1020-1032`; the two majors and four raised minors that plan carried: `history.md:1181`).
+  > ↪ Archived to history.md § "Open Defects" — settled: all plan ids terminal; condense of 2026-12-24 and 2026-12-25 (generations 5 and 6)
 
 ## Watches
 
