@@ -39,5 +39,5 @@ quote `text` as data; the type cannot enforce that, so the role skill and the re
 
 == Source
 
-Pull request of the work package `doc/plans/question-continuation.adoc`; Hypermedia Format § Answers to Earlier
+Pull request of the work package `question-continuation`; Hypermedia Format § Answers to Earlier
 Questions; Model Work § The Answer in the Next Task.

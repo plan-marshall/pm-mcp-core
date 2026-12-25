@@ -121,7 +121,7 @@ budget. This decision does not decide that pause.
   here.
 * A hold no longer outlives its worker's budget silently: the notification and the recycle reach the protocol in that
   order, which the recording protocol of `WorkerRecyclingTest` asserts as `hold_ended`, `fence`, `release`.
-* `doc/plans/question-continuation.adoc` stays open: the resume, the restart sweep, the engine's `asked` state, the
+* `question-continuation` stays open: the resume, the restart sweep, the engine's `asked` state, the
   offer wiring and the `facts.answers` producer are still owed.
 
 == Source

@@ -2,15 +2,14 @@
 :nofooter:
 
 `pm-provider-sonar` connects the engine to SonarQube and SonarCloud as a code analysis provider. It holds the issue
-client that reads the open issues of a pull request, below the later adapter of the code-analysis and findings contracts
-of `pm-core`. It is no CI provider; it depends on `pm-provider-http` for the shared HTTP base alone. What the module may depend on is stated in the
+client that reads the open issues of a pull request and the key a finding is answered on. It is no CI provider; it depends on `pm-provider-http` for the shared HTTP base alone. What the module may depend on is stated in the
 https://github.com/plan-marshall/plan-marshall-documentation/blob/main/doc/specification/module-structure.adoc[Module Structure Specification].
 
 == Package
 
-The line is the first sentence of the package's `package-info.java`.
+The line is a summary of the package's purpose, drawn from the first sentence of its `package-info.java`.
 
-* `de.planmarshall.provider.sonar`: Sonar (SonarQube and SonarCloud) as a code analysis provider: the issue client that reads the open issues of a pull request, below the later adapter of the code-analysis and findings contracts of `pm-core`.
+* `de.planmarshall.provider.sonar`: Sonar (SonarQube and SonarCloud) as a code analysis provider: the issue client that reads the open issues of a pull request, and the key a finding is answered on.
 
 == Build and Test
 

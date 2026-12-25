@@ -104,7 +104,7 @@ The links between the documents of this tree are relative; a link into `plan-mar
 |link:implementation-watch/credentials-and-enrolment.adoc[credentials-and-enrolment.adoc]
 
 |link:specification/kits.adoc[kits.adoc]
-|`PLANNED`
+|`IN PROGRESS`
 |link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6], link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-3[PM-SVC-3]
 |The kit of skills and MCP servers: the rules, items and origins, the shipped items and their labels, the machine registry, the intake, the four label axes with the vocabulary, ecosystems first, layers and reference material, the match rule, `provides`, the levels, the project's own skills, the selection per plan and task, and the delivery to the running worker.
 |link:implementation-watch/kits.adoc[kits.adoc]

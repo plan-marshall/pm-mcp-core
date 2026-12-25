@@ -80,7 +80,7 @@ the operator's accept reaches no register record.
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-review.adoc[`epic-review`], PLAN-CL-11 deliverable 3
+* Work package `epic-review`, PLAN-CL-11 deliverable 3
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-review[Model Work § The Review]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
 * `pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java`,

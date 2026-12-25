@@ -68,7 +68,7 @@ id above the highest id of its readable lines needs no second store to stay cons
 
 == Source
 
-* link:../../../../doc/plans/cleanup.adoc[Work package `cleanup`]
+* Work package `cleanup`
 * link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#cleanup-journal[Store Schemas § Cleanup Journal]
 * link:110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
 * link:068-leaf-key-os-lock-on-a-sidecar.adoc[ADR core-store/068]

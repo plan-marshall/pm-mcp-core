@@ -11,7 +11,7 @@ A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without
 
 ## Objective
 
-Build the levels of the kit as plain values: the default whitelist of a project without `kit` (the deliverable PLAN-KIT-05 cut), the narrowing operations with their refusals and the `provides` check at every level, the discovery of a checkout's own skills, and the epic's selection store.
+Build the levels of the kit as plain values: the default whitelist of a project without `kit` (the deliverable PLAN-KIT-05 cut), the narrowing operations with their refusals and the `provides` check at every level, the discovery of a checkout's own skills, and the epic's selection store. Since 2026-12-25 (operator) it also carries the three majors of the intake driver of PLAN-KIT-11 (deliverables 5 and 6).
 
 ## Deliverables
 
@@ -31,10 +31,18 @@ Build the levels of the kit as plain values: the default whitelist of a project 
    - Done when: failing at `2e4b02acc`: round trip, absent reading, a selection outside the whitelist refused.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
+5. An unchanged pin refuses only an unchanged item (major L3-1 of `landings/PLAN-KIT-11.md`): `KitIntake` answers `pin_unchanged` when pin and digests are equal, and the pin of a `remote` server is the digest of its tool list, so a registered server gets no new credential and no new address unless its tools change, and a skill's corrected release URL, location or licence is refused as well. The specification refuses only where nothing differs from what is recorded and installed (`doc/specification/kits/02-intake.adoc`, An update at the recorded pin). Compare what the request states with the record: destination, a stated credential, location, release URL, licence and the other recorded members of the source; a server added again at another destination is recorded as not authenticated and its stored credential is deleted with the confirmation, as the specification says.
+   - Done when: tests seen failing first, all with an unchanged tool list or content: a new credential reaches the confirmation and is stored, a new address reaches it and drops the old credential, a corrected release URL of a skill is recorded; the matched control, a request that states nothing new, is still `pin_unchanged`; no message or log holds a secret.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
+   - Persona: implementer
+6. The take-back of a failed confirmation restores what it found and says what it did (majors L3-2 and L3-3 of `landings/PLAN-KIT-11.md`, `KitIntakeRecorder.commit`, `takenBack` and `undone`): (a) the entry it restores is the one the registry held at the commit, not `intake.recorded()` from the start of the intake, so another writer's change in between (a `refused` status, another update) survives; (b) each step of the take-back runs although another one failed, the files are restored also when the credential store fails, and the refusal names what was not taken back instead of `the entry could not be taken back` for an entry that was. Edges of the same method: the shipped override is restored before the entry it points at is reverted (L3-4), a fault between the registry write and the credential write leaves no old secret under an entry that names a new destination (L3-5), and an invalid verdict of the screener has a test that reaches the closed list (L2-1).
+   - Done when: tests seen failing first: a status another writer set between the start of the intake and its confirmation is there after a failed confirmation; a credential store that fails on the write and on the take-back leaves the files restored and a refusal that names the credential alone; a failed update that newly replaces a shipped item restores the override; an answer outside the closed verdict list, given for every file, counts as `suspicious`; the matched control of a take-back in which nothing else fails is unchanged.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
+   - Persona: implementer
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13 (the epic schema is new under `format_version` 1, a `local-config` change stays in place); R11 (`core-kit.adoc`, `core-config.adoc`, one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Workflow rules: tests first; R10; R13 (the epic schema is new under `format_version` 1, a `local-config` change stays in place); R11 (`core-kit.adoc`, `core-config.adoc`, `runtime-kit.adoc`, one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
 - Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - Owed outside: the operator acts `pm-operator kit allow|deny`, the onboarding and epic-start forms and the default units (item 18) (`plan-marshall-mcp`, `pm-mcp-clients`). A change reaching a running plan is PLAN-KIT-16.
 
@@ -56,8 +64,12 @@ Build the levels of the kit as plain values: the default whitelist of a project 
   - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: KitSourceKind.java:36, KitSource.java:92, KitIntake.java:335, SkillsLockReader.java:36; no listing of the four directories
 - OBSERVED: `pm-core/src/test/java/de/planmarshall/core/kit/KitSpecificationTest.java:93-108` asserts the rows `kit-selection-data` and `kit-levels-engine` of `doc/plans/README.adoc`; a change of those rows changes that test with it.
   - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: KitSpecificationTest.java:93-108
-- OBSERVED (PLAN-KIT-08, #1221, `b862ef79d`): `DetectedKit.of(modules, machineEcosystems, vocabulary)` (`pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java:77`) already gives `general` always, the unlisted modules, each ecosystem once and none the machine lacks, and no main code calls it. It reads the build systems only: a project of `pom.xml` and `README.md` has no `docs`, although the specification says build systems and files (`doc/specification/kits/03-labels-and-match.adoc:97`), a major of `landings/PLAN-KIT-08.md` reported to the operator. Do not build the default whitelist on that gap in silence: if it is not fixed by the start, name it in the landing.
+- OBSERVED (PLAN-KIT-08, #1221, `b862ef79d`): `DetectedKit.of(modules, machineEcosystems, vocabulary)` (`pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java:77`) already gives `general` always, the unlisted modules, each ecosystem once and none the machine lacks, and no main code calls it. It reads the build systems only: a project of `pom.xml` and `README.md` has no `docs`, although the specification says build systems and files (`doc/specification/kits/03-labels-and-match.adoc:97`), a major of `landings/PLAN-KIT-08.md` that PLAN-KIT-10 deliverable 8 fixes before this plan starts; read the merged form first.
   - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: DetectedKit.java:77-100 re-read; kits/03:97; landings/PLAN-KIT-08.md L3-3
+- OBSERVED (deliverable 5): `pin_unchanged` where pin and digests are equal and `installed` — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntake.java:276-279`; `installed` answers `true` for a server (`:319-322`), the pin of a `remote` or `directory` source is a content digest (`:462-469`). The specification: refused "only where nothing differs from what is recorded and installed" — `doc/specification/kits/02-intake.adoc` (An update at the recorded pin).
+  - verdict: corroborated | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: KitIntake.java:276-279,319-322,462-469; kits/02-intake.adoc re-read
+- OBSERVED (deliverable 6): the snapshot `intake.recorded()` is the entry a take-back restores — `KitIntakeRecorder.java:223,326-327`; `undone` reverts the entry before the override and the credential (`:326-336`), and a throwing credential call skips `staged.restore()` and gives the one refusal text (`:281-287`); ADR `doc/adr/035` cites the lines 237 and 284 of the class.
+  - verdict: corroborated | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: KitIntakeRecorder.java:223,281-287,326-336 re-read; ADR 035:118-119
 
 ## Expected Surface
 
@@ -71,6 +83,14 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 - HYPOTHESIS: `pm-core/doc/developer/core-kit.adoc`, `pm-runtime/doc/developer/runtime-kit.adoc` [append]
 - HYPOTHESIS: `pm-core/doc/adr/core-kit/`, `pm-core/doc/adr/core-config/`, `pm-runtime/doc/adr/runtime-kit/` (R11)
 - OBSERVED: `doc/Traceability.adoc`, `doc/plans/README.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/kits.adoc`, `doc/implementation-watch/store-schemas.adoc` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntake.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakeCase.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeServerTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeUpdateTest.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakeRecorder.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeConfirmationTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeScreeningTest.java`
+- OBSERVED: `doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc` [append]
 
 ## Dependencies and Sequencing
 
