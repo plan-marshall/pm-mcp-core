@@ -6,7 +6,7 @@ lane: runbook
 runner: land-spec
 package: none (leftovers of a landed plan; no package file is opened)
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. It is full (eight deliverables, R22 item 3); a later leftover opens a new shared leftover plan.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. It is full (eight deliverables, R22 item 3); a later leftover goes to PLAN-CL-110.
 
 ## First Instruction: Read The Standing Rules
 

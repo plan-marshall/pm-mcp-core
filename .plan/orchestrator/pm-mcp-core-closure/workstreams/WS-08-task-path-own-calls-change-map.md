@@ -33,6 +33,7 @@ This workstream builds the path of a task from its envelope to the operator's re
 | PLAN-CL-88-phase-5-remediation-routing | staged | The Phase 5 remediation routing: `execute.route-build-cause` with the `sweep` cause of `execute.remediate-build`, `execute.allocate-remediation` with `plan.allocate-remediation-tasks`, `execute.route-commit-cause`, and the routing into `execute.remediation-commit` through PLAN-CL-83 D2's commit decision, handing it `{remediation_class, round}` as an optional value (G-7); no hand-off to PLAN-CL-47 (G-6); grilling pass 4 (E-12, J2); depends on PLAN-CL-83 and PLAN-CL-41; gate for PLAN-CL-85 (WS-05, G-7) |
 | PLAN-CL-107-leftovers-of-the-execute-and-speech-landings | staged | Added 2026-12-25, the shared leftover plan: a sweep that builds nothing, a stray path a fix removed, the deadlock of the start-failure guard, secret files in nested repositories, the last lines of a task and an unread recording; depends on PLAN-CL-83 and -102 (landed); 5 deliverables |
 | PLAN-CL-109-leftovers-of-the-harness-check | staged | Added 2026-12-25, the shared leftover plan after PLAN-CL-108: the decoys of the harness check, the link in a write path, and the contradictions between specification and code of #1246 |
+| PLAN-CL-110-the-configuration-a-guard-needs | staged | Added 2026-12-25, the shared leftover plan after PLAN-CL-109: a guard names the value of the configuration it needs, and Rule 3 checks reachability under it |
 
 ## Sequencing and Surface Notes
 
