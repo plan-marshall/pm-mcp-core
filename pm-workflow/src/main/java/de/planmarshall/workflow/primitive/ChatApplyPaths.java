@@ -78,7 +78,7 @@ public final class ChatApplyPaths implements ChatApplyPrimitive.ApplyPort {
     private static ChatApplyPrimitive.ApplyPort ofPlanDecisions(ChatApplyPrimitive.ApplyPort plans) {
         return (subject, proposalId, change, origin) -> subject instanceof ChatSubject.Decision decision
                 && decision.subject() instanceof ChatSubject.Plan ? plans.apply(subject, proposalId, change, origin)
-                        : ApplyResult.refused(NO_APPLY_PATH);
+                : ApplyResult.refused(NO_APPLY_PATH);
     }
 
     @Override
