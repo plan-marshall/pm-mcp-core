@@ -500,8 +500,9 @@ class ChangeMapTest {
             var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
 
             assertAll(
-                    () -> assertEquals(List.of("kept"), map.delta().modulesNotComparable(), "The bundle is named"),
-                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "No bundle is added"));
+                    () -> assertEquals(List.of("kept"), map.delta().modulesNotComparable(),
+                            "The linked bundle is named"),
+                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "No kept bundle is added"));
         }
 
         private static void marketplace(Path root, boolean withLinked) throws IOException {
@@ -531,7 +532,7 @@ class ChangeMapTest {
             assertAll(
                     () -> assertEquals(List.of("linked"), map.delta().modulesNotComparable(),
                             "The linked bundle is named once"),
-                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "No bundle is added"),
+                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(), "No kept bundle is added"),
                     () -> assertEquals(List.of("legacy"), map.delta().modulesRemoved(), "No bundle is removed"),
                     () -> assertEquals(Optional.empty(), map.delta().partialCause(), "No descriptor failed"),
                     () -> assertTrue(map.delta().edgesPartial().stream().noneMatch(id -> id.contains("(")),
@@ -1023,7 +1024,7 @@ class ChangeMapTest {
     class Blocking {
 
         @Test
-        @DisplayName("is read by its section and the self-review facts alone: no gate and no step names it")
+        @DisplayName("is read by its section, the review facts and the completion report: no gate and no step names it")
         void isReadByNoGate() throws Exception {
             var sources = Path.of("src/main/java");
             List<String> readers;
@@ -1035,8 +1036,10 @@ class ChangeMapTest {
                         .map(file -> sources.relativize(file).toString().replace('\\', '/')).sorted().toList();
             }
 
-            assertEquals(List.of("de/planmarshall/workflow/finalize/SelfReviewFacts.java"), readers,
-                    "Only the self-review facts read the map");
+            assertEquals(List.of("de/planmarshall/workflow/finalize/SelfReviewFacts.java",
+                            "de/planmarshall/workflow/report/CompletionSections.java",
+                            "de/planmarshall/workflow/report/PlanCompletionReport.java"), readers,
+                    "Only the review facts and the report read the map");
         }
     }
 

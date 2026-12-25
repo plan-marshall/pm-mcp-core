@@ -1975,7 +1975,9 @@ unenrolment and the last grant given for the project, so a clock that was set ba
 unenrolment or for a store that cannot tell.
 
 `Enrolments.enrol` starts an enrolment when no readable enrolment is on disk or the one on disk is released, and
-continues it otherwise. *The release of a project* (`PLAN-CL-13`) ends the project's grants by the same rule: it calls
+continues it otherwise. An unenrolment over an identity record that cannot be read marks nothing and is logged; were
+the record repaired by hand while the project is unenrolled, it would answer its old enrolment until the next one
+begins. *The release of a project* (`PLAN-CL-13`) ends the project's grants by the same rule: it calls
 `startEnrolment` with the release instant, under the project's workspace lock and before it writes `released_at`. The
 grants given so far then count no more while the project is released, and the enrolment that clears the release begins
 anew on its own.
@@ -2879,7 +2881,9 @@ set of fourteen, each as the raw JSON text it was read with, so an envelope that
 The four members whose shape the specification only names — `steps`, `waivers_and_gaps`, `review` and `fix_balance` —
 stay untyped below their coarse kind (`steps` and `fix_balance` arrays of open objects; `waivers_and_gaps` and `review`
 open objects), bounded only by the closed top level; a later writer fills a shape by changing the codec, the schema file
-and the parity test together. `fix_balance` is the one of them this plan leaves open for `PLAN-CL-85`.
+and the parity test together. A writer may name a member of an open object without that change: `LandingGaps` of
+`pm-workflow` writes the unplanned changes as `waivers_and_gaps.unplanned_changes`. `fix_balance` is the one of them
+this plan leaves open for `PLAN-CL-85`.
 
 The codec enforces four rules the companion schema file states as well:
 
