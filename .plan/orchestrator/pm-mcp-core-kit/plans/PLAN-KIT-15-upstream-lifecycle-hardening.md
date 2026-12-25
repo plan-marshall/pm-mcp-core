@@ -41,13 +41,13 @@ Close the minors of PLAN-KIT-02 in `runtime.upstream`: incomplete teardown paths
 ## Claim Labels
 
 - OBSERVED: `forceKill`, the `leaderMayLive` read and the lifecycle monitor — `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerInstance.java:262-266,310`; the idle timer takes `WorkerTimers` — `UpstreamIdleTimer.java:41,57,99`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: UpstreamServerInstance.java:261-266, forceKill :309-323; UpstreamIdleTimer.java:41,57,99
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: UpstreamServerInstance.java:261-266,309; UpstreamIdleTimer.java:41,57,103
 - HYPOTHESIS: each defect listed in deliverables 1-3 and the fixture's own `setsid()` (deliverable 4) — carried from the PLAN-KIT-02 landing analysis; confirm each with a failing test first (verify before you build on it); a refuted one is dropped and recorded.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; the reading supports each defect, no test was run
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: needs failing tests
 - HYPOTHESIS: the idle clock is touched on write, flush and completed read only — `UpstreamServerInstance.java` (verify before you build on it).
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; 'only' is inexact: UpstreamServerLauncher.java:195,201 also touch on reuse
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; claim index 3 qualifies it
 - OBSERVED (re-grounded 2026-12-24 at `6cb93821a`, by reading): the launcher also touches the idle clock on reuse (`UpstreamServerLauncher.java:195,201`), so "only" above is inexact; the process group is made by `pm-exec` (`pm-runtime/src/main/java/de/planmarshall/runtime/job/PmExecLauncher.java:33`) and the Java launch is a plain `ProcessBuilder` (`:276-288`), so deliverable 4's "fails when the launcher's own behaviour is removed" cannot be shown for the own group by a Java-side change; say in the landing what the test does show. The fixture is `pm-runtime/src/test/resources/upstream-fixture/pm-exec-fixture.py:29` (`os.setsid`).
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: leaf reading: UpstreamServerLauncher.java:195,201; job/PmExecLauncher.java:33; pm-exec-fixture.py:29
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: UpstreamServerLauncher.java:195,201; PmExecLauncher.java:278,286; pm-exec-fixture.py:29
 
 ## Expected Surface
 

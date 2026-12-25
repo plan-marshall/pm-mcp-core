@@ -15,7 +15,7 @@ PLAN-KIT-04 dropped a 288-file `verify -Ppre-commit` rewrite and PLAN-KIT-05 a 2
 
 ## Deliverables
 
-1. Run the quality gate on a clean `main`, review every resulting diff, commit the rewrite alone (leftover import order, e.g. `ModelCallerTest.java:41`, and the ADR 035 `RoleGrader` line), then run the full verify. Verify-first: the open branch `origin/chore/cl-38-pre-commit-rewrites` (commit `495e2f7cd`, 287 files) shares about 275 file names with the dropped KIT-04 rewrite `0fd791d86` (279 files); if it has landed, only the remainder is committed, and if the gate rewrites nothing, record that and make no commit.
+1. Run the quality gate on a clean `main`, review every resulting diff, commit the rewrite alone, then run the full verify. Verify-first: the rewrite of the closure branch (`495e2f7cd`, 287 files) is on `main` (first claim below), and the examples named at first (`ModelCallerTest` imports, the ADR 035 `RoleGrader` line) are clean at `93e3ee58e`; only the gate run says what is left, and if it rewrites nothing, record that and make no commit.
    - Done when: `verify -Ppre-commit` rewrites no file at the head of the plan's branch, the rewrite it made being committed alone beforehand (or recorded as empty when it rewrites nothing); the full verify is green.
    - Skills: pm-dev-java:java-core, pm-dev-java:junit-core
    - Persona: implementer
@@ -30,13 +30,13 @@ PLAN-KIT-04 dropped a 288-file `verify -Ppre-commit` rewrite and PLAN-KIT-05 a 2
 ## Claim Labels
 
 - OBSERVED (re-grounded 2026-12-24 at `6cb93821a`; the first wording, "the branch is not merged", no longer holds): the branch `origin/chore/cl-38-pre-commit-rewrites` no longer exists and its commit `495e2f7cd` is no ancestor of `main`, but its content is on `main`: #1133 (`2e4b02acc`) touched 286 of its 287 files and #1144 the other one. By reading at `6cb93821a`, 223 of the files equal the rewritten blob, 36 more have the rewritten import block, 28 changed their imports since and none has the old block; `ModelCallerTest` has `CoreGenerators` sorted. So the rewrite left is likely small or empty, and only the gate run tells.
-  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: the branch is gone and 495e2f7cd is no ancestor of main; its content landed with #1133 (286 of 287 files) and #1144; claim reworded in place
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: as reworded: the branch is gone, 495e2f7cd is no ancestor of main, ModelCallerTest is sorted
 - OBSERVED: about 275 of the 279 files of `0fd791d86` are also in `495e2f7cd` — by name comparison of the two commits.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: 275 files shared; 279 in 0fd791d86, 287 in 495e2f7cd
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: immutable commits, carried over from 2026-12-24
 - HYPOTHESIS: the KIT-05 291-file rewrite and the ADR 035 line are not in that branch — not shown by reading.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; 495e2f7cd lacks the ADR 035 file, the KIT-05 rewrite was not identified
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis
 - Verify-first clause: the first step is the gate run at the then-current head; its result decides the content. OPERATOR DECISION 2026-12-21: the plan stays, it no longer waits for the closure branch (its rewrite landed as #1144, `0395cddc2`, one file), and it is closed without a commit, recorded as already clean, if the gate rewrites nothing; it still runs alone.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction and an operator decision; #1144 0395cddc2 one file is true
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction and an operator decision
 
 ## Expected Surface
 
