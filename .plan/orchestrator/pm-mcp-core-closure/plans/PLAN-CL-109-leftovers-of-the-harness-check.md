@@ -32,7 +32,7 @@ A writer can also turn a write path the operator allowed inside its worktree int
 - `PM-WATCH-CLIENT-16` (`doc/implementation-watch/harness-profiles.adoc`) and its row in `doc/plans/owed-outside.adoc`.
 - `closing-register.md`, the entry on the recovery manifest of `DecoyPlacement`.
 - Deliverable 4: the lead L3-4 of the predecessor's landing record `PLAN-V2-260`, decided 2026-12-25 (~88 %).
-- Deliverables 5 to 8: the message `spec-code-deltas-001` of 2026-12-25, points 1 and 3 (5), 4 and 10 (6), 5, 7 and 8 (7), 6, 9 and 11 (8). Point 1 is the operator's answer, the others were decided there above the threshold; this epic re-read all of them at `402609c59`. Point 2 is PLAN-CL-108 D5.
+- Deliverables 5 to 8: the message `spec-code-deltas-001` of 2026-12-25, points 1 and 3 (5), 4 and 10 (6), 5, 7 and 8 (7), 6, 9 and 11 (8). Point 1 is the operator's answer, the others were decided there above the threshold; this epic re-read all of them at `402609c59`. Point 2 is PLAN-CL-108 D5. Deliverable 8 (d): the message `spec-code-deltas-002`, points 7 to 10, re-read here the same day.
 
 ## Deliverables
 
@@ -59,7 +59,7 @@ Eight deliverables, one pull request, one commit per concern, in this order.
 7. **Three reports say what was observed (tests first, R10, R14).** (a) Verify first: re-read `HttpClient` (`DEFAULT_RATE_LIMIT_WAIT`), the readers of `resetAt`, Timeouts 03 `provider-rate-limit-reset`; `FilesystemResidueSweep.report` and Store Schemas 13; `MetricsRecorder.recordScopes` and Runtime Lifecycle 03 (`work.scopes`). (b) A rate limit whose answer names no reset instant leaves it absent; the constant goes, no reader puts another instant in its place, and a wait keeps its re-poll cadence. (c) The sweep answers an empty population with one of `root_absent`, `root_unreadable`, `nothing_listed` and `all_kept`, as `StaleLeaseSweep` does, and still names the items it kept without evidence. (d) `recordScopes` accepts `held` and `paused`; the plans its refusal names have landed.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
-8. **The merge barrier sees an observed merge, and four texts follow the code (tests first, R10, R14).** (a) Verify first: re-read `FinalizeInvariants.preMergeBarrier`, `INV-FIN-5` in Workflow DSL 04 and `PM-WATCH-DSL-50`; State Catalogue 18 § short landings with `ShortLandingWait.holdOf`; `OverdueActs`; Model Work 08; Hypermedia Format 02 § secret parameters. (b) `INV-FIN-5` covers a transition on `pr_merged` beside `merged`; the observation the gate itself makes stays exempt, and so does the archive. The watch item is deleted. (c) The texts: the row `git-land-<kind>.commit` of State Catalogue 18 tells a refused push, which holds, from a failed commit, which is a refusal without a hold; Runtime Lifecycle 02 names the refusals `observation_failed` and `cancel_failed` of the acts of an overdue hold; Model Work 08 names `act_not_available`; Hypermedia Format 02 says, as Workflow DSL 01 does, that the verifier refuses a `secret` on a link of a worker unit.
+8. **The merge barrier sees an observed merge, and four texts follow the code (tests first, R10, R14).** (a) Verify first: re-read `FinalizeInvariants.preMergeBarrier`, `INV-FIN-5` in Workflow DSL 04 and `PM-WATCH-DSL-50`; State Catalogue 18 § short landings with `ShortLandingWait.holdOf`; `OverdueActs`; Model Work 08; Hypermedia Format 02 § secret parameters. (b) `INV-FIN-5` covers a transition on `pr_merged` beside `merged`; the observation the gate itself makes stays exempt, and so does the archive. The watch item is deleted. (c) The texts: the row `git-land-<kind>.commit` of State Catalogue 18 tells a refused push, which holds, from a failed commit, which is a refusal without a hold; Runtime Lifecycle 02 names the refusals `observation_failed` and `cancel_failed` of the acts of an overdue hold; Model Work 08 names `act_not_available`; Hypermedia Format 02 says, as Workflow DSL 01 does, that the verifier refuses a `secret` on a link of a worker unit. (d) Names that exist nowhere leave the documents: `ConfidenceAggregator` becomes `RefineSubmission`, which computes the confidence; `PricingWeights` and `MigrationTriggerMinimums` are described without a class name; `MergeOutcomeMappingTest` and `ReleasedStatesMigrationTest` are either written or the sentence says what has to be tested; `DefaultUnitInvariantTest` is named as owed to plan-marshall-mcp.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
@@ -158,6 +158,15 @@ Read by the orchestrator at `eff863f8b` (2026-12-25); the plan re-grounds each c
 - `pm-workflow/src/main/java/de/planmarshall/workflow/verify/FinalizeInvariants.java`
 - `pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java`
 - `doc/implementation-watch/workflow-dsl.adoc`
+- `doc/implementation-watch/model-work.adoc`
+- `doc/specification/phase-workflows/01-planning-phases-1-2.adoc`
+- `doc/specification/phase-workflows/03-q-gate-and-execute.adoc`
+- `doc/specification/model-work/11-decision-records.adoc`
+- `doc/specification/store-schemas/02-workflow-state-store.adoc`
+- `doc/specification/store-schemas/13-leases-integrity-testing.adoc`
+- `doc/specification/workflow-dsl/04-ast-node-model.adoc`
+- `doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc`
+- `doc/specification/workflow-dsl/08-remediation-units.adoc`
 - `doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc`
 - `doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc`
 - `doc/specification/model-work/08-epic-coordination.adoc`
