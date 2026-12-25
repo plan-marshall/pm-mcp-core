@@ -1726,6 +1726,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly gives `GitWithheldFiles` of `pm-provider-git` to the job runner (`SubprocessJobRunner` builder, `withheldFiles`); without it every worker start logs `PM_RUNTIME-174` and withholds nothing.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`job-confinement-and-environment`
+
+|The shipped `zero_tool` roles of `RoleCatalog`
+|PLAN-KIT-17 deliverable 1 (ADR `core-role/014`)
+|A test over the shipped role artifacts, which are content of the assembly: the names of the artifacts of the class `zero_tool` are exactly `RoleCatalog.SHIPPED_ZERO_TOOL_ROLES`, so a new shipped role or a changed class fails it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The loader of the corpus's own items
+|PLAN-KIT-17 deliverable 1 (ADR `core-role/014`)
+|The loader that turns the own items of `pm-corpus` into the items `RoleGrader` and `RoleTopics` take runs `CorpusValidator` first and loads no item with a violation, `kit_item_role` among them. It also needs a form for the items of `corpus/kit-labelling/`: their `target.answer` is an object, and `ImportedItem.Target.answer` is a string.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`
