@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.execute;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -172,12 +173,12 @@ public class AllocateRemediation {
             groups.computeIfAbsent(failure.failureClass().wireName() + "/" + failure.kind(), _ -> new ArrayList<>())
                     .add(failure);
         }
-        var number = existing.stream().mapToInt(task -> Integer.parseInt(task.taskId().substring("TASK-".length())))
-                .max().orElse(0);
+        var number = PlanTaskRecord.highestTaskNumber(existing);
         var previous = completedTail(existing, input.deliverableId());
         var tasks = new ArrayList<PlanTaskRecord>();
         for (var group : groups.values()) {
-            var task = task("TASK-%03d".formatted(++number), previous, group, input, envelopeId);
+            number = number.add(BigInteger.ONE);
+            var task = task(PlanTaskRecord.taskIdOf(number), previous, group, input, envelopeId);
             tasks.add(task);
             previous = List.of(task.taskId());
         }

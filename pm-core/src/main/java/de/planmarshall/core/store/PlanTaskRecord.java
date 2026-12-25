@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,6 +19,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -80,6 +82,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
     /** The current format version of the record. */
     public static final int FORMAT_VERSION = 1;
 
+    private static final String TASK_ID_PREFIX = "TASK-";
     private static final Pattern TASK_ID = Pattern.compile("^TASK-\\d{3,}$");
     private static final Pattern DELIVERABLE_ID = Pattern.compile("^D\\d+$");
     private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-\\d+$");
@@ -482,6 +485,27 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         if (ownCalls != null) {
             ownCalls = acceptedOwnCalls(accepted, ownCalls);
         }
+    }
+
+    /**
+     * @param tasks the tasks of a plan
+     * @return the highest number a task id of them carries; zero without a task. The grammar of the id sets no upper
+     *         limit, so the number has none either
+     * @throws NullPointerException if the tasks are {@code null}
+     */
+    public static BigInteger highestTaskNumber(List<PlanTaskRecord> tasks) {
+        return Objects.requireNonNull(tasks, "tasks").stream()
+                .map(task -> new BigInteger(task.taskId().substring(TASK_ID_PREFIX.length())))
+                .max(Comparator.naturalOrder()).orElse(BigInteger.ZERO);
+    }
+
+    /**
+     * @param number the number of a task, at least 1
+     * @return its id, {@code TASK-} with at least three digits in ASCII whatever the default locale is
+     * @throws NullPointerException if the number is {@code null}
+     */
+    public static String taskIdOf(BigInteger number) {
+        return TASK_ID_PREFIX + String.format(Locale.ROOT, "%03d", Objects.requireNonNull(number, "number"));
     }
 
     private static void requireIdentity(String taskId, String deliverableId, String title) {

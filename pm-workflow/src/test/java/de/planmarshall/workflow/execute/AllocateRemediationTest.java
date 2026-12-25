@@ -20,8 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -126,7 +128,7 @@ class AllocateRemediationTest {
                         "Every fix task is in the fresh envelope"),
                 () -> assertEquals(List.of("TASK-001"), first.dependsOn(), "The chain follows the completed tail"),
                 () -> assertEquals(List.of("TASK-004"), last.dependsOn(), "The second task follows the first"),
-                () -> assertEquals(List.of(compile.file(), second.file()), first.targetFiles(),
+                () -> assertEquals(Stream.of(compile.file(), second.file()).distinct().toList(), first.targetFiles(),
                         "A task targets the files of its failures"),
                 () -> assertEquals(summary, first.title(), "The title is the summary of the fix"),
                 () -> assertEquals(allocated.tasks(), List.of(plan.storedTask("TASK-004"),
@@ -236,6 +238,31 @@ class AllocateRemediationTest {
         var given = input();
 
         assertThrows(IllegalArgumentException.class, given::build, "An empty evidence is refused");
+    }
+
+    @Test
+    @DisplayName("the fix takes the next number also beyond the largest int, with ASCII digits in every locale")
+    void taskNumberHasNoUpperLimit() {
+        var locale = Locale.getDefault();
+        var stored = plan.storedTasks();
+        var large = stored.getFirst().toBuilder().taskId("TASK-2147483647").build();
+        var small = input(failure(1, FailureEnvelope.KIND_TEST)).build();
+        try {
+            // the default digits of ar-EG are no ASCII digits
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"));
+
+            var next = assertInstanceOf(Allocated.class, plan.committed(transaction -> AllocateRemediation
+                    .allocate(plan.scope(), transaction, stored, small)), "The fix task should be allocated");
+            var beyond = assertInstanceOf(Allocated.class, plan.committed(transaction -> AllocateRemediation
+                    .allocate(plan.scope(), transaction, List.of(large), small)), "The large id should be read");
+
+            assertAll("The ids",
+                    () -> assertEquals("TASK-004", next.tasks().getFirst().taskId(), "The id has ASCII digits"),
+                    () -> assertEquals("TASK-2147483648", beyond.tasks().getFirst().taskId(),
+                            "The number grows beyond the int range"));
+        } finally {
+            Locale.setDefault(locale);
+        }
     }
 
     @Test

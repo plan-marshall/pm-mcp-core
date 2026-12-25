@@ -12,6 +12,7 @@ package de.planmarshall.core.testing.generators;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.TypedGenerator;
 import java.time.Instant;
+import java.util.Locale;
 
 import de.planmarshall.core.store.GapRecord;
 import de.planmarshall.core.store.GapRecord.Cause;
@@ -37,9 +38,9 @@ public final class GapRecordGenerator implements TypedGenerator<GapRecord> {
         return GapRecord.builder().cause(cause).gate(text()).policy(text())
                 .budget(cause == Cause.EXHAUSTED ? text() : null).replanId("RP-" + number())
                 .followUpId(cause == Cause.DELIVERABLE_REMOVED ? "FU-" + number() : null)
-                .queueTaskId("qt-%016x".formatted(number())).taskReason(Generators.enumValues(TaskReason.class).next())
+                .queueTaskId(String.format(Locale.ROOT, "qt-%016x", number())).taskReason(Generators.enumValues(TaskReason.class).next())
                 .condition(text()).stepOutCause(cause == Cause.STEPPED_OUT ? text() : null)
-                .questionId("Q-%03d".formatted(number())).deliverableId("D" + number()).requestId("WR-" + number())
+                .questionId(String.format(Locale.ROOT, "Q-%03d", number())).deliverableId("D" + number()).requestId("WR-" + number())
                 .evidenceUri("evidence://" + text()).phase("phase-6-finalize").stateId("finalize." + text())
                 .recordedAt(Instant.ofEpochSecond(Generators.integers(1_700_000_000, 1_800_000_000).next())).build();
     }
