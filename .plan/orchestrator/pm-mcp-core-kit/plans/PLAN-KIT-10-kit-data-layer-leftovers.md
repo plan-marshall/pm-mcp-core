@@ -57,25 +57,25 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
 ## Claim Labels
 
 - OBSERVED: `catalogue_unreadable` for an absent template when any entry was refused — `pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java:90-91`.
-  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: TemplateVerdict.java:90-91,98
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: TemplateVerdict.java:90-91 re-read
 - OBSERVED: required members are `Set.of` — `pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java:72-77`; duplicate-key refusal is set on the release schema — `ServerTemplateCatalogue.java:108`; the pin is `CatalogueLoader.digest` — `ServerTemplateCatalogue.java:205-212`.
-  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: ServerTemplateCatalogue.java:72-77,108,212
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: ServerTemplateCatalogue.java:72-77,108,212 re-read
 - OBSERVED: `ProjectKitTest` registers `https://cuioss.de/planmarshall-mcp/schemas/machine-config.json` and reads `../pm-runtime/src/main/resources/...` — `pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java:53-54`; the same relative read exists in `EffectiveConfigKeysSchemaParityTest.java:73`.
-  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: ProjectKitTest.java:53-54; EffectiveConfigKeysSchemaParityTest.java:73
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: ProjectKitTest.java:53-54; EffectiveConfigKeysSchemaParityTest.java:73 re-read
 - OBSERVED: `ConfigFileReader.projectKit` reads `local-config.kit` without checking the reading's kind — `pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java:244-251`.
-  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: ConfigFileReader.java:244-251 checks the status, not the kind
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: ConfigFileReader.java:244-252 checks the status, not the kind
 - OBSERVED: the ecosystems codec — `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java:414-432,490-491,499-515,1292-1314`; ADR `pm-runtime/doc/adr/runtime-config/012-...adoc`.
-  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: MachineConfigurationCodec.java:414-432,490-491,499-515,1292-1314 (moved by #1229)
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: MachineConfigurationCodec.java:414-432,490-491 re-read; PLAN-CL-109, still open, changes this file
 - HYPOTHESIS: the schema `$id` is `https://cuioss.de/plan-marshall-mcp/...`, the "spec says replaces as a whole" claim, the vacuous assertion, and the overlap and self-replacement acceptance — carried from the landing analysis; confirm each (verify before you build on it). Re-grounded 2026-12-24 at `6cb93821a`, by reading: the `$id` differs (`machine-config.schema.json:3` has `plan-marshall-mcp`, the test `planmarshall-mcp`), the assertion is vacuous (`MachineConfigurationSchemaParityTest.java:133`) and a self-replacement is accepted (`ProjectKit.java:201-231`); the "spec says replaces as a whole" part is REFUTED (the specification says `patch`), and deliverable 2 is re-worded for it.
-  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: as reworded: machine-config.schema.json:3 against ProjectKitTest.java:54; kits say patch, 07-catalogues.adoc:104-106,279
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: as reworded: machine-config.schema.json:3 against ProjectKitTest.java:54; MachineConfigurationSchemaParityTest.java:133; ProjectKit.java:201-231; 07-catalogues.adoc:104 says patch
 - Verify-first clause: deliverable 2 reads the Domain Extensions catalogue spec for replace versus patch before touching code.
   - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction; the spec already answers it (patch)
 - OBSERVED (deliverable 6): `owners.putIfAbsent(shortName, …)` with the guard `!previous.descriptor().equals(descriptor)` — `pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java:386-405`; no main code of this repository calls the check, the assembly's build test is owed.
-  - verdict: corroborated | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: ShippedLabelsCheck.java:386-405 re-read
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: ShippedLabelsCheck.java:386-405 re-read
 - OBSERVED (deliverable 7): the crawl fills `files` from fixed names — `pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryParsers.java:210,248,269,280,298`, `ModuleDiscovery.java:830-843,886-895,998-1008`; `DiscoveredModuleFacts.fileExists` (`:158-160`) asks that set and the rule `WhenPredicate.fileHolds` asks it; `DriftReport.java:159` compares `files`, and `ModuleDiscoveryFact.java:266` stores them; the seed rules are at `KitVocabulary.java:500-516`.
-  - verdict: corroborated | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: DiscoveryParsers, ModuleDiscovery, DiscoveredModuleFacts.java:158, DriftReport.java:159, ModuleDiscoveryFact.java:266 re-read
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: DiscoveryParsers.java:210,248,269,280,298; ModuleDiscovery.java:830-843,886-895,1001-1007; DiscoveredModuleFacts.java:158; DriftReport.java:159; ModuleDiscoveryFact.java:266 re-read after #1242
 - OBSERVED (deliverable 8): `DetectedKit.of` joins the modules' ecosystems (`pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java:77-102`), which come from the build systems (`TechnologyDetector.java:95-102`); no list of a project's files reaches either.
-  - verdict: corroborated | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: DetectedKit.java:77-102; TechnologyDetector.java:95-102 re-read
+  - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: DetectedKit.java:77-102; TechnologyDetector.java:95-102 re-read
 - HYPOTHESIS (deliverable 7): the domains' applicability rules with `file_exists` (Axis A) read the same `files` and have the same gap; confirm, and record whether the fix covers them or leaves them (verify before you build on it).
   - verdict: unverifiable | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: hypothesis; WhenPredicate.java:122 is shared by both rule sets
 
@@ -114,7 +114,7 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Overlaps with: PLAN-KIT-13 (package `core/kit`, its guide and ADR directory), the closure epic's PLAN-CL-106 (`core/discovery`), PLAN-KIT-12 (`ProjectKit`, `ConfigFileReader`; PLAN-KIT-12 waits for this), PLAN-KIT-06 (a sentence of `store-schemas/08`)
+- Overlaps with: PLAN-KIT-13 (package `core/kit`, its guide and ADR directory), the closure epic's PLAN-CL-109 (`MachineConfigurationCodec`, `MachineConfigurationSchemaParityTest`, `ConfigFileKindPinTest` of `pm-runtime`: it refuses an undeclared top-level member; the second to merge takes the other's change over and re-reads deliverables 3 and 4), PLAN-CL-60 (`ConfigFileKindPinTest` of `pm-core`), the architecture epic's PLAN-AR-32 (`MavenDiscoveryOutputParserTest`, ADR `core-discovery/006`), PLAN-KIT-12 (`ProjectKit`, `ConfigFileReader`; PLAN-KIT-12 waits for this), PLAN-KIT-06 (a sentence of `store-schemas/08`)
 - Adjacent to: the architecture epic's catalogue-record plans (guess).
 
 ## Hand-Off Command
