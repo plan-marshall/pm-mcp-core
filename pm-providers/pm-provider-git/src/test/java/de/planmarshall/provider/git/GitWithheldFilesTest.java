@@ -25,6 +25,7 @@ import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -205,6 +206,18 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                 "the outer rules decide on every file");
     }
 
+    @ParameterizedTest(name = "HEAD leads to {0}, a repository: {1}")
+    @CsvSource({"refs/heads/unborn,true", "elsewhere,false"})
+    @DisplayName("a HEAD that is a link names a reference by its target, as for git 2.53.0")
+    void readsAHeadThatIsALink(String target, boolean repository) throws Exception {
+        var fixture = nested("fixture");
+        var head = fixture.resolve(".git/HEAD");
+        Files.delete(head);
+        Files.createSymbolicLink(head, Path.of(target));
+
+        assertEquals(repository, WorktreeStatusReader.isRepository(fixture), "the target decides, there or not");
+    }
+
     @Test
     @DisplayName("a nested repository whose HEAD names a commit is searched by its own rules")
     void searchesADetachedRepository() throws Exception {
@@ -332,12 +345,17 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         }
     }
 
-    @ParameterizedTest(name = "the directory is gone: {0}")
-    @ValueSource(booleans = {true, false})
+    @ParameterizedTest(name = "the directory is {0}")
+    @ValueSource(strings = {"gone", "a file", "there"})
     @DisplayName("ignore rules that cannot be read fail the listing unless their directory is gone")
-    void rulesOfAVanishedDirectory(boolean gone) throws Exception {
-        var directory = gone ? repo.resolve("gone") : repo;
-        var failure = new FileNotFoundException(text());
+    void rulesOfAVanishedDirectory(String state) throws Exception {
+        var gone = !"there".equals(state);
+        var directory = gone ? repo.resolve("replaced") : repo;
+        if ("a file".equals(state)) {
+            Files.writeString(directory, text());
+        }
+        // the system names a path below a file "not a directory", which has no exception type of its own
+        var failure = "a file".equals(state) ? new FileSystemException(text()) : new FileNotFoundException(text());
         WorkingTreeIterator entry = createMock(WorkingTreeIterator.class);
         expect(entry.isEntryIgnored()).andThrow(failure);
         replay(entry);
@@ -346,7 +364,7 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         if (gone) {
             assertFalse(WorktreeStatusReader.isIgnored(entry, path), "a file that is gone is not ignored");
         } else {
-            assertEquals(failure, assertThrows(FileNotFoundException.class,
+            assertEquals(failure, assertThrows(IOException.class,
                     () -> WorktreeStatusReader.isIgnored(entry, path), "unreadable rules are a failure"),
                     "the failure is passed on as it is");
         }

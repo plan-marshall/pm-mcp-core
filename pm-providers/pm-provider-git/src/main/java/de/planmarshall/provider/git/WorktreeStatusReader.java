@@ -9,7 +9,6 @@
  */
 package de.planmarshall.provider.git;
 
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -52,6 +51,9 @@ final class WorktreeStatusReader {
 
     /** More than a {@code .git} pointer holds: the longest path of the supported platforms and its prefix. */
     private static final int MAX_POINTER_BYTES = 8192;
+
+    /** The directory of the references in a git directory. */
+    private static final String REFS = "refs";
 
     /** What git accepts as the content of a {@code HEAD}: a reference below {@code refs/} or the id of a commit. */
     private static final Pattern HEAD_CONTENT = Pattern.compile("ref:\\s*refs/|[0-9a-fA-F]{40}");
@@ -191,13 +193,16 @@ final class WorktreeStatusReader {
 
     /**
      * Whether git ignores an entry. The rules of its directory are read with the first question, so a directory that
-     * was deleted between its listing and that question has none to read, and its entries are gone with it.
+     * was deleted between its listing and that question has none to read, and its entries are gone with it; so are
+     * those of one a file has replaced.
      */
     static boolean isIgnored(WorkingTreeIterator entry, Path path) throws IOException {
         try {
             return entry.isEntryIgnored();
-        } catch (FileNotFoundException | NoSuchFileException e) {
-            if (Files.notExists(path.getParent(), LinkOption.NOFOLLOW_LINKS)) {
+        } catch (IOException e) {
+            var directory = path.getParent();
+            if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)
+                    || Files.isRegularFile(directory, LinkOption.NOFOLLOW_LINKS)) {
                 return false;
             }
             throw e;
@@ -210,7 +215,7 @@ final class WorktreeStatusReader {
      * directory of references makes none, and the directory belongs to the outer repository. A git directory that is
      * there and cannot be read is a failure.
      */
-    private static boolean isRepository(Path directory) throws IOException {
+    static boolean isRepository(Path directory) throws IOException {
         var dotGit = directory.resolve(Constants.DOT_GIT);
         try {
             var attributes = Files.readAttributes(dotGit, BasicFileAttributes.class);
@@ -226,12 +231,22 @@ final class WorktreeStatusReader {
     }
 
     private static boolean isGitDirectory(Path gitDirectory) throws IOException {
-        var head = gitDirectory.resolve(Constants.HEAD);
-        if (Files.notExists(head) || Files.isDirectory(head) || !HEAD_CONTENT.matcher(head(head)).lookingAt()) {
+        if (!isHead(gitDirectory.resolve(Constants.HEAD))) {
             return false;
         }
         var common = commonDirectory(gitDirectory);
-        return mayBeDirectory(common.resolve(Constants.OBJECTS)) && mayBeDirectory(common.resolve("refs"));
+        return mayBeDirectory(common.resolve(Constants.OBJECTS)) && mayBeDirectory(common.resolve(REFS));
+    }
+
+    /**
+     * Whether a file is a {@code HEAD} git accepts: a reference or a commit by its content, or a link to a reference,
+     * the older form, whose target is not there before the first commit.
+     */
+    private static boolean isHead(Path head) throws IOException {
+        if (Files.isSymbolicLink(head)) {
+            return Files.readSymbolicLink(head).startsWith(REFS);
+        }
+        return !Files.notExists(head) && !Files.isDirectory(head) && HEAD_CONTENT.matcher(head(head)).lookingAt();
     }
 
     /** Whether a directory is there or cannot be looked at: one that is denied is never taken for an absent one. */
