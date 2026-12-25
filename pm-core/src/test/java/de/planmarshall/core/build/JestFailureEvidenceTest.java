@@ -132,6 +132,8 @@ class JestFailureEvidenceTest {
                                 + summary("1 failed, 1 total", "3 failed, 3 total")),
                 Arguments.of("an obsolete snapshot", FAILING + summary("1 failed, 1 passed, 2 total",
                         "1 failed, 2 passed, 3 total") + "Snapshots:   1 obsolete, 0 total\n"),
+                Arguments.of("a second run that found no test", FAILING + summary("1 failed, 1 passed, 2 total",
+                        "1 failed, 2 passed, 3 total") + "No tests found, exiting with code 1\n"),
                 Arguments.of("an obsolete snapshot file", FAILING + summary("1 failed, 1 passed, 2 total",
                         "1 failed, 2 passed, 3 total") + "Snapshots:   1 file obsolete, 0 total\n"),
                 Arguments.of("a file prettier would change", FAILING + ONE_FAILED + "[warn] src/a.ts\n"

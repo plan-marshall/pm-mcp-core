@@ -1059,11 +1059,12 @@ parser does not know can stand beside the old one the base explains. A builder t
   has to hold a failing count line of a whole run for each of them, of the plugin that failed (`MavenFailureEvidence`):
   `failsafe:verify` started alone reads the results of an earlier run and prints no test. The count line names neither
   project nor plugin, so it belongs to the goal header before it (`--- surefire:3.7.0:test (default-test) @ <project>
-  ---`). A log without these headers, as a quiet one, has no evidence for two such projects, and neither has that of a
-  build with several threads (`-T`), whose lines interleave: such a red stays a failed `build` row. With any other ending (`Some Enforcer rules have failed.`, a
-  crashed test process, a missed coverage check) the dropped line was the only one of its failure.
-  The same line printed again, also with another run time, loses nothing. A finding a
-  plugin prints at `[INFO]` only is not filed, and the parser does not know of it: that is a limit of the proof.
+  ---`); the execution takes no part, because a build can bind `integration-test` and `verify` under two names. A log
+  without these headers, as a quiet one, has no evidence for two such projects, and neither has that of a build with
+  several threads (`-T`), whose lines interleave: such a red stays a failed `build` row. With any other ending (`Some
+  Enforcer rules have failed.`, a crashed test process, a missed coverage check) the dropped line was the only one of
+  its failure. The same line printed again, also with another run time, loses nothing. A finding a plugin prints at
+  `[INFO]` only is not filed, and the parser does not know of it: that is a limit of the proof.
 * *Gradle* sets it by count (`GradleFailureEvidence`), because the parser files only the lines its patterns know. The log
   must name at least one failed task, and no block `What went wrong:` may be without one. A failed test task needs its
   count line, `N tests completed, M failed`, and as many filed lines that name a failing test; a failed compile task needs
@@ -1078,7 +1079,8 @@ parser does not know can stand beside the old one the base explains. A builder t
 * *Jest* sets it by count (`JestFailureEvidence`): the filed failing tests are as many as the `Tests:` lines state, and
   the files with a filed failure as many as the failed suites of the `Test Suites:` lines, so a suite that failed to run
   has to be filed too. A `●` block of a failure that left no diagnostic, and a message of Jest itself (`Jest: "global"
-  coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`. So does an obsolete
+  coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`, and so does a run
+  that found no test (`No tests found, exiting with code 1`). So does an obsolete
   snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console` and a
   `● Validation Warning:` block are filed, but they are no failures and count for neither number.
 * *pytest, mypy and ruff* share one log, and the pyproject parser sets the member by count (`PythonFailureEvidence`) when
@@ -1089,7 +1091,8 @@ parser does not know can stand beside the old one the base explains. A builder t
   count includes leave it `false`. A banner in the captured output of a test that runs pytest itself counts as a session
   too, because the log does not say where captured output ends: such a red stays a failed `build` row.
   Failures no count includes are `INTERNALERROR`, a pytest run ended early (`!!! KeyboardInterrupt !!!`,
-  `!!! _pytest.outcomes.Exit: … !!!`), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,
+  `!!! _pytest.outcomes.Exit: … !!!`), a pytest or unittest run that found no test (`no tests ran in 0.03s`,
+  `2 deselected in 0.19s`, `NO TESTS RAN`), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,
   `ruff failed`, a directory without a file for mypy, a file to reformat, and a finding of unittest, pylint or pyright.
   The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
   without filed lines.

@@ -30,7 +30,8 @@ import de.planmarshall.core.build.BuildToolLines.MavenGoalLine;
  * <p>
  * The line names neither its project nor its plugin; it belongs to the goal Maven started last, {@code ---
  * surefire:3.7.0:test (default-test) @ <project> ---}. Two kinds of log tie no line to a project and prove nothing: one
- * without these headers, as a quiet one, and that of a build with several threads, whose lines interleave.
+ * without these headers, as a quiet one, and that of a build with several threads, whose lines interleave. The execution
+ * takes no part: a build can bind {@code failsafe:integration-test} and {@code failsafe:verify} under two names.
  *
  * @since 0.1
  */
@@ -46,8 +47,8 @@ class MavenFailureEvidence {
     private static final Pattern GOAL_HEADER =
             Pattern.compile("^\\[INFO] --- (\\S++) \\([^)]*+\\) @ (\\S++) ---$");
 
-    /** The plugins that run tests, as the header and the goal line name them. */
-    private static final Pattern RUNNER = Pattern.compile("surefire|failsafe");
+    /** The plugin of a goal, the third part from the end of its coordinates. */
+    private static final Pattern PLUGIN = Pattern.compile("^(?:[^:\\s]++:)??([^:\\s]++):[^:\\s]++:[^:\\s]++(?:\\s|$)");
 
     /** The count line of a whole run; that of one test class goes on with its run time. */
     private static final Pattern FAILED_RUN = Pattern.compile(
@@ -62,8 +63,9 @@ class MavenFailureEvidence {
     private record TestRun(String project, String runner) {
 
         static Optional<TestRun> of(String project, String goal) {
-            Matcher runner = RUNNER.matcher(goal);
-            return runner.find() ? Optional.of(new TestRun(project, runner.group())) : Optional.empty();
+            Matcher plugin = PLUGIN.matcher(goal);
+            return plugin.find() ? MavenOutputParser.testRunner(plugin.group(1))
+                    .map(runner -> new TestRun(project, runner)) : Optional.empty();
         }
     }
 

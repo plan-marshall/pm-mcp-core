@@ -32,9 +32,9 @@ import lombok.experimental.UtilityClass;
  * A count line without filed lines, and filed lines without a count line, are two numbers that differ. Two failures that
  * leave one diagnostic are one filed line too few. A line that starts as a count of errors and has the form of neither
  * mypy nor ruff counts for nobody, and a failure that no count includes (an internal error of pytest, a run a test or
- * the user ended, an unreached coverage threshold, a file or a configuration a tool could not read, a file to reformat,
- * a finding of unittest, pylint or pyright) leaves the log without evidence. A tool whose output has none of these forms
- * is not seen.
+ * the user ended, a run that found no test or deselected all, an unreached coverage threshold, a file or a
+ * configuration a tool could not read, a file to reformat, a finding of unittest, pylint or pyright) leaves the log
+ * without evidence. A tool whose output has none of these forms is not seen.
  *
  * @since 0.1
  */
@@ -58,6 +58,10 @@ class PythonFailureEvidence {
     /** How a pytest count line starts, which keeps the message of a failing test from being read as one. */
     private static final Pattern PYTEST_COUNT_START = Pattern.compile("^=*+ *+(?:\\d|no tests ran\\b)");
 
+    /** The counts of the tests a pytest run found; one without any of them ends with an error. */
+    private static final Pattern PYTEST_FOUND =
+            Pattern.compile("\\b(?:passed|failed|skipped|xfailed|xpassed|errors?)\\b");
+
     /** A failing count of a pytest count line; the number is missing where the word belongs to another count. */
     private static final Pattern PYTEST_FAILING = Pattern.compile("(?:\\b(\\d+) )?\\b(failed|errors?)\\b");
 
@@ -69,6 +73,7 @@ class PythonFailureEvidence {
             Pattern.compile("^ruff failed\\b"),
             Pattern.compile("^There are no \\.py\\[i\\] files"),
             Pattern.compile("^FAILED \\("),
+            Pattern.compile("^NO TESTS RAN\\b"),
             Pattern.compile("^[^:]++:\\d++:\\d++: [CRWEF]\\d{4}: "),
             Pattern.compile("^[1-9]\\d*+ errors?, \\d"),
             Pattern.compile("FAIL Required test coverage of "),
@@ -83,7 +88,8 @@ class PythonFailureEvidence {
      * same words, which its banner names after the exception.
      */
     private static final Pattern STOPPED_AT_A_FAILURE = Pattern
-            .compile("^!++ (?:stopping after \\d++ failures?|Interrupted: \\d++ errors? during collection) !++$");
+            .compile("^!++ (?:(?:xdist\\.dsession\\.Interrupted: )?stopping after \\d++ failures?"
+                    + "|Interrupted: \\d++ errors? during collection) !++$");
 
     /**
      * The diagnostics the parser filed, by the tool that reported them.
@@ -135,6 +141,9 @@ class PythonFailureEvidence {
         var failed = new ArrayList<String>();
         var errors = new ArrayList<String>();
         for (var line : lines.stream().filter(PythonFailureEvidence::isPytestCountLine).toList()) {
+            if (!PYTEST_FOUND.matcher(line).find()) {
+                return false;
+            }
             Matcher matcher = PYTEST_FAILING.matcher(line);
             while (matcher.find()) {
                 if (matcher.group(1) == null) {

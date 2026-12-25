@@ -30,8 +30,8 @@ import org.jspecify.annotations.Nullable;
  * Two failing tests that leave one diagnostic are one filed test too few. A failure Jest prints in a line of its own, as
  * a missed coverage threshold ({@code Jest: "global" coverage threshold for lines (80%) not met: 75%}) or a global
  * teardown that failed ({@code Error: Jest: Got error running globalTeardown - …}), is counted nowhere, so a log with such
- * a line has no evidence. Neither has one whose {@code Snapshots:} line names an obsolete snapshot: Jest ends such a run
- * with an error although no test failed.
+ * a line has no evidence. Neither has one with {@code No tests found, exiting with code 1}, nor one whose {@code
+ * Snapshots:} line names an obsolete snapshot: Jest ends such a run with an error although no test failed.
  *
  * @since 0.1
  */
@@ -47,6 +47,8 @@ class JestFailureEvidence {
     private static final Pattern JEST_MESSAGE = Pattern.compile("^\\s*+(?:Error: )?Jest: ");
 
     private static final Pattern OBSOLETE_SNAPSHOT = Pattern.compile("^\\s*+Snapshots:.*\\bobsolete\\b");
+
+    private static final Pattern NO_TESTS_FOUND = Pattern.compile("^\\s*+No tests found, exiting with code 1\\b");
 
     private static final Pattern FAILED = Pattern.compile("\\b(\\d+) failed\\b");
 
@@ -78,7 +80,8 @@ class JestFailureEvidence {
     }
 
     private static boolean isUncounted(String line) {
-        return JEST_MESSAGE.matcher(line).find() || OBSOLETE_SNAPSHOT.matcher(line).find();
+        return JEST_MESSAGE.matcher(line).find() || OBSOLETE_SNAPSHOT.matcher(line).find()
+                || NO_TESTS_FOUND.matcher(line).find();
     }
 
     private static boolean everySuiteIsFiled(List<String> lines, List<Diagnostic> failures) {

@@ -141,6 +141,14 @@ public class MavenOutputParser {
             "maven-failsafe-plugin", RUNNER_FAILSAFE);
 
     /**
+     * @param artifact the artifact of a plugin, in the short form of a header or the whole one of a goal line
+     * @return the runner of tests it is; empty for every other plugin
+     */
+    static Optional<String> testRunner(String artifact) {
+        return Optional.ofNullable(TEST_RUNNERS.get(artifact));
+    }
+
+    /**
      * Maven's failure epilogue: fixed advice, report pointers and banners Maven and Surefire print at error level after a
      * failed build. Each is matched whole against the prefix-stripped message.
      */
