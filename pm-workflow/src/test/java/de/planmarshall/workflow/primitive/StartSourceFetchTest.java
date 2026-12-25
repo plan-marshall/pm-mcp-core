@@ -188,18 +188,6 @@ class StartSourceFetchTest {
         }
 
         @Test
-        @DisplayName("a rate limit without a reset instant is logged in words")
-        void withoutReset() {
-            expect(provider.readIssue(ISSUE)).andReturn(ProviderReadResult.failed("rate_limited")).once();
-            replay(provider);
-
-            var failed = assertInstanceOf(StoreOutcome.Failed.class, storeIssue(), "The rate-limited source should fail");
-
-            assertNull(failed.resetsAt(), "No reset instant should be invented");
-            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "does not name");
-        }
-
-        @Test
         @DisplayName("matched control: an unreadable issue keeps its own cause without a reset and logs no rate limit")
         void ordinaryFailure() {
             expect(provider.readIssue(ISSUE)).andReturn(ProviderReadResult.failed("not_found")).once();

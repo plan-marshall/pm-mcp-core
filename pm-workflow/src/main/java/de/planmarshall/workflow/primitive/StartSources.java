@@ -1097,8 +1097,7 @@ public class StartSources {
     /** The failure of a fetch with the provider's cause. Nothing here fetches again: the operator does, or nobody. */
     private static StoreOutcome readFailed(String stage, ProviderReadResult.Failed<?> failed, ResolvedReference ref) {
         if (RATE_LIMITED.equals(failed.reason())) {
-            LOGGER.warn(WorkflowLogMessages.WARN.SOURCE_RATE_LIMITED, ref.url(),
-                    failed.resetsAt() == null ? "an instant the forge does not name" : failed.resetsAt());
+            LOGGER.warn(WorkflowLogMessages.WARN.SOURCE_RATE_LIMITED, ref.url(), failed.resetsAt());
         }
         return new StoreOutcome.Failed(stage, failed.reason(), issueFailureDetail(failed, ref.forge()),
                 failed.resetsAt());
