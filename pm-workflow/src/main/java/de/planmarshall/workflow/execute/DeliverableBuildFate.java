@@ -10,7 +10,6 @@
 package de.planmarshall.workflow.execute;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,7 +25,6 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
 import de.planmarshall.core.store.JournalScope;
-import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.core.store.ScopeTransaction;
 
@@ -143,6 +141,19 @@ public class DeliverableBuildFate {
     }
 
     /**
+     * Whether a re-run of the build settles the remediation of the deliverable: a {@code retry} of
+     * {@code remediation.build-failure} is {@code resolved} only when the whole end is green. A re-run that passes
+     * while the scope leaves a changed path unclaimed is not, because no build covered that path.
+     *
+     * @param rerun the end of the re-run, with the end state the build scope decided
+     * @return whether the remediation may end {@code resolved}
+     * @throws NullPointerException if the re-run is {@code null}
+     */
+    public static boolean resolves(Input rerun) {
+        return of(Objects.requireNonNull(rerun, "rerun").end()) == Fate.GREEN;
+    }
+
+    /**
      * Settles the end of a deliverable build in the transaction of its transition: the row the ledger lacks and, for
      * every fate but green, the remediation cause {@code deliverable}.
      *
@@ -158,7 +169,7 @@ public class DeliverableBuildFate {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
         var ledger = new ChangeLedger(scope);
-        var latest = GateRows.latestCovering(readable(ledger), input.gateKind(), input.worktreeSha(),
+        var latest = GateRows.latestCovering(GateRows.readable(ledger), input.gateKind(), input.worktreeSha(),
                 input.modules());
         var proven = latest.filter(row -> row.kind() == Kind.BASELINE_RED).isPresent();
         if (proven && input.end() == Outcome.FAILED) {
@@ -193,15 +204,5 @@ public class DeliverableBuildFate {
             return jobOutcome != Outcome.FAILED;
         }
         return latest.filter(row -> row.outcome() == jobOutcome).isEmpty();
-    }
-
-    private static List<ChangeLedgerRecord> readable(ChangeLedger ledger) {
-        var rows = new ArrayList<ChangeLedgerRecord>();
-        for (var entry : ledger.read()) {
-            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(_, var row)) {
-                rows.add(row);
-            }
-        }
-        return rows;
     }
 }
