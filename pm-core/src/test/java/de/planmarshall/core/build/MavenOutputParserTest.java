@@ -183,6 +183,10 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                                 TEST_FAILURES),
                         goalLine("maven-surefire-plugin:3.7.0:test (first-execution-with-a-long-name-two)", "b",
                                 TEST_FAILURES), false),
+                Arguments.of("two executions whose names hold the words before a project",
+                        goalLine("maven-surefire-plugin:3.7.0:test (a-long-name on project one)", "a", TEST_FAILURES),
+                        goalLine("maven-surefire-plugin:3.7.0:test (a-long-name on project two)", "b", TEST_FAILURES),
+                        false),
                 Arguments.of("a goal line without its project",
                         goalLine("maven-surefire-plugin:3.7.0:test (an-execution-with-a-long-name)", "a", TEST_FAILURES),
                         goalLine("maven-surefire-plugin:3.7.0:test (an-execution-with-a-long-name)", "b", TEST_FAILURES)
@@ -193,12 +197,35 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
     @MethodSource("goalLinePairs")
     @DisplayName("a dropped goal line loses a failure unless its ending says that its failures have lines of their own")
     void droppedGoalLineLosesAFailure(String name, String filed, String dropped, boolean everyFailureFiled) {
-        var build = MavenOutputParser.parse(String.join("\n", filed, dropped, "[INFO] BUILD FAILURE"));
+        // the count line of each module, so that no pair is lost for the want of it
+        var build = MavenOutputParser.parse(String.join("\n", "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0",
+                "[ERROR] Tests run: 17, Failures: 0, Errors: 1, Skipped: 0", filed, dropped, "[INFO] BUILD FAILURE"));
 
         assertAll(name,
-                () -> assertEquals(1, build.diagnostics().size(), "the second goal line is a duplicate"),
+                () -> assertEquals(3, build.diagnostics().size(), "the second goal line is a duplicate"),
                 () -> assertEquals(everyFailureFiled, build.everyFailureFiled(),
                         "the member says whether a failure was lost"));
+    }
+
+    // Contract: failsafe:verify alone reads the results of an earlier run and prints the goal line without a test.
+    static Stream<Arguments> logsWithoutTheTestsOfAModule() {
+        var printed = String.join("\n", "[ERROR] probe.a.AIT.fails -- Time elapsed: 0.087 s <<< FAILURE!",
+                "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.1 s <<< FAILURE! -- in probe.a.AIT",
+                "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0");
+        return Stream.of(Arguments.of("neither module printed its tests", "[INFO] Building a 1.0"),
+                Arguments.of("one of the two printed its tests", printed));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("logsWithoutTheTestsOfAModule")
+    @DisplayName("the goal lines of two modules lose a failure where a module printed no count of its failing tests")
+    void goalLineOfAModuleWithoutItsTestsIsLost(String name, String printed) {
+        var verify = "maven-failsafe-plugin:3.7.0:verify (integration-test-of-the-module)";
+
+        var build = MavenOutputParser.parse(String.join("\n", printed, "[INFO] BUILD FAILURE",
+                goalLine(verify, "a", TEST_FAILURES), goalLine(verify, "b", TEST_FAILURES)));
+
+        assertFalse(build.everyFailureFiled(), "the tests of a module are not in the log");
     }
 
     @Test

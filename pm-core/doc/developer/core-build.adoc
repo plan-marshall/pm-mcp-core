@@ -1055,7 +1055,9 @@ parser does not know can stand beside the old one the base explains. A builder t
   They lose nothing where they name one plugin goal, differ in the project alone and end with
   `There are test failures.` or with an ending that begins with `Compilation failure`
   (`BuildToolLines.isSameGoalOfAnotherProject`), because Maven prints each failing test and each compile error on an
-  `[ERROR]` line of its own and the parser files those. With any other ending (`Some Enforcer rules have failed.`, a
+  `[ERROR]` line of its own and the parser files those. Where the log names more than one project with failing tests, it
+  has to hold a failing count line of a whole run for each of them (`MavenFailureEvidence`): `failsafe:verify` started
+  alone reads the results of an earlier run and prints no test. With any other ending (`Some Enforcer rules have failed.`, a
   crashed test process, a missed coverage check) the dropped line was the only one of its failure.
   The same line printed again, also with another run time, loses nothing. A finding a
   plugin prints at `[INFO]` only is not filed, and the parser does not know of it: that is a limit of the proof.
@@ -1073,12 +1075,13 @@ parser does not know can stand beside the old one the base explains. A builder t
 * *Jest* sets it by count (`JestFailureEvidence`): the filed failing tests are as many as the `Tests:` lines state, and
   the files with a filed failure as many as the failed suites of the `Test Suites:` lines, so a suite that failed to run
   has to be filed too. A `●` block of a failure that left no diagnostic, and a message of Jest itself (`Jest: "global"
-  coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`. A `● Console` and a
+  coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`. So does an obsolete
+  snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console` and a
   `● Validation Warning:` block are filed, but they are no failures and count for neither number.
 * *pytest, mypy and ruff* share one log, and the pyproject parser sets the member by count (`PythonFailureEvidence`) when
   at least one of them failed and each one agrees: pytest's `failed` and `error` counts with the filed entries of each
   kind, `Found N errors in M files` with the filed errors of mypy, and `Found N errors.` with the filed findings of ruff.
-  Filed lines without a count line, a count line without filed lines, a pytest session without a count line, a count line
+  Filed lines without a count line, a count line without filed lines, a pytest session with no count line after its banner, a count line
   in the form of neither mypy nor ruff (`Found 3 errors (1 fixed, 2 remaining).`) and a failure no count includes
   leave it `false`. Such a failure is `INTERNALERROR`, a pytest run ended early (`!!! KeyboardInterrupt !!!`,
   `!!! _pytest.outcomes.Exit: … !!!`), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,

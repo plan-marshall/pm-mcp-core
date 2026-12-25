@@ -86,6 +86,8 @@ class JestFailureEvidenceTest {
                         + "PASS src/c.test.ts\n" + CONSOLE.replace("hello", "bye") + FAILING + ONE_FAILED),
                 Arguments.of("a console block without a body", FAILING.replace("  ● a", "  ● Console\n  ● a") + ONE_FAILED),
                 Arguments.of("a warning about the configuration", CONFIGURATION_WARNING + FAILING + ONE_FAILED),
+                Arguments.of("a run that removed snapshots",
+                        FAILING + ONE_FAILED + "Snapshots:   1 removed, 2 passed, 2 total\n"),
                 Arguments.of("the failures printed again at the end",
                         FAILING + "Summary of all failing tests\n" + FAILING + ONE_FAILED),
                 Arguments.of("two packages", FAILING + ONE_FAILED + FAILING.replace("src/a", "lib/c") + ONE_FAILED));
@@ -128,6 +130,10 @@ class JestFailureEvidenceTest {
                         FAILING + (FAILING + FAILING.replace("toBe(expected)", "toEqual(expected)"))
                                 .replaceAll("● .*", "● Console")
                                 + summary("1 failed, 1 total", "3 failed, 3 total")),
+                Arguments.of("an obsolete snapshot", FAILING + summary("1 failed, 1 passed, 2 total",
+                        "1 failed, 2 passed, 3 total") + "Snapshots:   1 obsolete, 0 total\n"),
+                Arguments.of("an obsolete snapshot file", FAILING + summary("1 failed, 1 passed, 2 total",
+                        "1 failed, 2 passed, 3 total") + "Snapshots:   1 file obsolete, 0 total\n"),
                 Arguments.of("a file prettier would change", FAILING + ONE_FAILED + "[warn] src/a.ts\n"
                         + "[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n"),
                 Arguments.of("a TypeScript error", FAILING + ONE_FAILED + "src/c.ts(1,2): error TS2322: Type 'a'.\n"),
@@ -139,7 +145,7 @@ class JestFailureEvidenceTest {
     @MethodSource("unprovenLogs")
     @DisplayName("is missing where a count, a block or another tool leaves a failure open")
     void unprovenLogIsNotFiledCompletely(String name, String log) {
-        assertFalse(JestOutputParser.parse(log).everyFailureFiled(), name + " proves no complete parse");
+        assertFalse(JestOutputParser.parse(log).everyFailureFiled(), "a log with an open failure is not complete");
     }
 
     @Test

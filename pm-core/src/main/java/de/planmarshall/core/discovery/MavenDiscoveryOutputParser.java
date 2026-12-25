@@ -155,11 +155,6 @@ public final class MavenDiscoveryOutputParser {
         return text.startsWith("+") || text.startsWith("\\") || text.startsWith("|");
     }
 
-    /** @return whether a line inside a tree is one the build prints itself, which hides no dependency */
-    private static boolean isLineOfTheBuild(String line) {
-        return BUILD_LINES.stream().anyMatch(line::startsWith);
-    }
-
     private static String strip(String raw) {
         if (EMPTY_INFO.equals(raw)) {
             return "";
@@ -305,7 +300,8 @@ public final class MavenDiscoveryOutputParser {
             var branch = branch(line);
             if (branch.isEmpty()) {
                 var reason = "an unreadable dependency line: " + line.trim();
-                if (isLineOfTheBuild(line)) {
+                // a line the build prints itself hides no dependency
+                if (BUILD_LINES.stream().anyMatch(line::startsWith)) {
                     entry.diagnostics.add(reason);
                 } else {
                     entry.unread(reason);

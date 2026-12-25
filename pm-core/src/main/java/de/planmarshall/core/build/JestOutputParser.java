@@ -307,12 +307,26 @@ public class JestOutputParser {
                 return;
             }
             String message = DiagnosticCollector.storedOrEmpty(test).orElse(NO_VISIBLE_NAME);
-            Integer line = file == null ? null : stackLocation(stack);
+            Integer line = file == null ? null : stackLocation(stack).orElse(null);
             String stackTrace = String.join("\n", stack);
             var diagnostic = Diagnostic.builder().file(file).line(line).message(message)
                     .category(Category.TEST_FAILURE).severity(Severity.ERROR).stackTrace(stackTrace).build();
             var first = filed.putIfAbsent(DiagnosticCollector.key(diagnostic), diagnostic);
             lost |= first != null && !first.equals(diagnostic) && JestFailureEvidence.isFailure(message);
+        }
+
+        private static Optional<Integer> stackLocation(List<String> stack) {
+            for (String frame : stack) {
+                Matcher matcher = STACK_LOCATION.matcher(frame);
+                if (matcher.find()) {
+                    try {
+                        return Optional.of(Integer.valueOf(matcher.group(1)));
+                    } catch (NumberFormatException _) {
+                        return Optional.empty();
+                    }
+                }
+            }
+            return Optional.empty();
         }
     }
 
@@ -351,20 +365,6 @@ public class JestOutputParser {
 
     /** The name of a Jest failure whose test name is only whitespace or invisible characters: still a failure. */
     private static final String NO_VISIBLE_NAME = "test failure (no visible name)";
-
-    private static @Nullable Integer stackLocation(List<String> stack) {
-        for (String frame : stack) {
-            Matcher matcher = STACK_LOCATION.matcher(frame);
-            if (matcher.find()) {
-                try {
-                    return Integer.valueOf(matcher.group(1));
-                } catch (NumberFormatException _) {
-                    return null;
-                }
-            }
-        }
-        return null;
-    }
 
     /**
      * Sums the {@code Tests:} blocks of the log. Every addition is exact ({@link Math#addExact(long, long)}): a count

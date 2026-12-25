@@ -115,7 +115,7 @@ class TypeScriptOutputParserTest extends ParsedBuildPortedTest {
     @MethodSource("unprovenLogs")
     @DisplayName("does not say that every failure is filed where a line, a count or another tool leaves it open")
     void unprovenLogIsNotFiledCompletely(String name, String log) {
-        assertFalse(TypeScriptOutputParser.parse(log).everyFailureFiled(), name + " proves no complete parse");
+        assertFalse(TypeScriptOutputParser.parse(log).everyFailureFiled(), "a log with an open failure is not complete");
     }
 
     @Override

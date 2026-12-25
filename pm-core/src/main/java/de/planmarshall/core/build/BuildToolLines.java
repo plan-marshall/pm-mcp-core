@@ -58,7 +58,8 @@ public class BuildToolLines {
 
     private static final String MAVEN_FAILED_GOAL = "Failed to execute goal ";
 
-    private static final String MAVEN_ON_PROJECT = " on project ";
+    /** The end of the execution in brackets and the words before the project; the name of an execution can hold those. */
+    private static final String MAVEN_ON_PROJECT = ") on project ";
 
     private static final String MAVEN_ENDING = ": ";
 
@@ -133,7 +134,8 @@ public class BuildToolLines {
      * that the failures of the project have lines of their own: {@code Failed to execute goal <goal> on project <project>:
      * There are test failures.}, or an ending that begins with {@code Compilation failure}. Maven prints each failing
      * test and each compile error on an {@code [ERROR]} line, and the parser files those, so the second goal line names
-     * no failure that would be missing without it.
+     * no failure that would be missing without it. A goal that reads the results of an earlier run prints no test;
+     * {@link MavenFailureEvidence} finds that in the log.
      * <p>
      * The two lines have to differ in the project alone. Every other ending (a rule of the enforcer, a crashed test
      * process, a missed coverage check) is the only line of its failure.
@@ -144,7 +146,18 @@ public class BuildToolLines {
      */
     static boolean isSameGoalOfAnotherProject(String first, String second) {
         Optional<MavenGoalLine> goal = mavenGoalLine(first);
-        return goal.filter(MavenGoalLine::hasLinesOfItsOwn).isPresent() && goal.equals(mavenGoalLine(second));
+        Optional<MavenGoalLine> other = mavenGoalLine(second);
+        return goal.filter(MavenGoalLine::hasLinesOfItsOwn).isPresent()
+                && goal.map(MavenGoalLine::withoutProject).equals(other.map(MavenGoalLine::withoutProject));
+    }
+
+    /**
+     * @param message the message of a log line
+     * @return the project Maven's goal line names as one with failing tests; empty for every other line
+     */
+    static Optional<String> projectWithFailingTests(String message) {
+        return mavenGoalLine(message).filter(line -> MAVEN_TEST_FAILURES.equals(line.ending()))
+                .map(MavenGoalLine::project);
     }
 
     private static Optional<MavenGoalLine> mavenGoalLine(String message) {
@@ -154,11 +167,17 @@ public class BuildToolLines {
             return Optional.empty();
         }
         return Optional.of(new MavenGoalLine(message.substring(MAVEN_FAILED_GOAL.length(), project),
+                message.substring(project + MAVEN_ON_PROJECT.length(), ending),
                 message.substring(ending + MAVEN_ENDING.length())));
     }
 
-    /** The parts of Maven's goal line that are equal for two projects that fail in one goal in one way. */
-    private record MavenGoalLine(String goal, String ending) {
+    /** The parts of Maven's goal line: the goal with its execution, the project it failed in, and how. */
+    private record MavenGoalLine(String goal, String project, String ending) {
+
+        /** The parts that are equal for two projects that fail in one goal in one way. */
+        private List<String> withoutProject() {
+            return List.of(goal, ending);
+        }
 
         private boolean hasLinesOfItsOwn() {
             return MAVEN_TEST_FAILURES.equals(ending) || ending.startsWith(MAVEN_COMPILATION_FAILURE);

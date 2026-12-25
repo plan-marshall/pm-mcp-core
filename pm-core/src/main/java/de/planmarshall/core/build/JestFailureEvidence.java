@@ -30,7 +30,8 @@ import org.jspecify.annotations.Nullable;
  * Two failing tests that leave one diagnostic are one filed test too few. A failure Jest prints in a line of its own, as
  * a missed coverage threshold ({@code Jest: "global" coverage threshold for lines (80%) not met: 75%}) or a global
  * teardown that failed ({@code Error: Jest: Got error running globalTeardown - …}), is counted nowhere, so a log with such
- * a line has no evidence.
+ * a line has no evidence. Neither has one whose {@code Snapshots:} line names an obsolete snapshot: Jest ends such a run
+ * with an error although no test failed.
  *
  * @since 0.1
  */
@@ -44,6 +45,8 @@ class JestFailureEvidence {
     private static final Set<String> NO_FAILURE = Set.of("Console", "Validation Warning:");
 
     private static final Pattern JEST_MESSAGE = Pattern.compile("^\\s*+(?:Error: )?Jest: ");
+
+    private static final Pattern OBSOLETE_SNAPSHOT = Pattern.compile("^\\s*+Snapshots:.*\\bobsolete\\b");
 
     private static final Pattern FAILED = Pattern.compile("\\b(\\d+) failed\\b");
 
@@ -66,12 +69,16 @@ class JestFailureEvidence {
     static boolean isComplete(List<String> lines, List<Diagnostic> filed, @Nullable TestCounts testCounts) {
         var failures = filed.stream().filter(diagnostic -> isFailure(diagnostic.message())).toList();
         if (failures.isEmpty() || !(testCounts instanceof TestCounts.Measured measured)
-                || lines.stream().anyMatch(line -> JEST_MESSAGE.matcher(line).find())) {
+                || lines.stream().anyMatch(JestFailureEvidence::isUncounted)) {
             return false;
         }
         long failingTests = failures.stream()
                 .filter(diagnostic -> !SUITE_FAILED_TO_RUN.equals(diagnostic.message())).count();
         return failingTests == measured.failed() && everySuiteIsFiled(lines, failures);
+    }
+
+    private static boolean isUncounted(String line) {
+        return JEST_MESSAGE.matcher(line).find() || OBSOLETE_SNAPSHOT.matcher(line).find();
     }
 
     private static boolean everySuiteIsFiled(List<String> lines, List<Diagnostic> failures) {

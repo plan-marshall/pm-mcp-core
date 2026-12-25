@@ -178,7 +178,7 @@ class EslintOutputParserTest {
     @MethodSource("unprovenLogs")
     @DisplayName("does not say that every failure is filed where a count or another tool leaves it open")
     void unprovenLogIsNotFiledCompletely(String name, String log) {
-        assertFalse(EslintOutputParser.parse(log).build().everyFailureFiled(), name + " proves no complete parse");
+        assertFalse(EslintOutputParser.parse(log).build().everyFailureFiled(), "a log with an open failure is not complete");
     }
 
     @Test

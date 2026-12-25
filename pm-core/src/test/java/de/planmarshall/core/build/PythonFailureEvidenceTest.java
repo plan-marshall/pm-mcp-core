@@ -50,6 +50,31 @@ class PythonFailureEvidenceTest {
 
     private static final String PYTEST_COUNT = "======= 1 failed, 5 passed, 1 error in 2.10s =======\n";
 
+    private static final String MESSAGE_LIKE_A_COUNT = """
+            ============ test session starts ============
+            E   RuntimeError: request failed in 3.0s
+            FAILED test/test_main.py::test_retry - RuntimeError: request failed in 3.0s
+            ======= 1 failed in 3.10s =======
+            """;
+
+    private static final String MESSAGE_LIKE_A_BANNER = """
+            ============ test session starts ============
+            FAILED test/test_main.py::test_banner - AssertionError: no test session starts banner
+            ======= 1 failed in 0.01s =======
+            """;
+
+    private static final String STOPPED_COLLECTION = """
+            ERROR test/test_api.py
+            !!!!!!! Interrupted: 1 error during collection !!!!!!!
+            1 error in 0.12s
+            """;
+
+    private static final String STOPPED_AT_THE_FIRST = """
+            FAILED test/test_main.py::test_foo - assert 0
+            !!!!!!! stopping after 1 failures !!!!!!!
+            1 failed in 0.12s
+            """;
+
     static Stream<Arguments> completeLogs() {
         return Stream.of(
                 Arguments.of("mypy", MYPY + MYPY_COUNT),
@@ -63,15 +88,11 @@ class PythonFailureEvidenceTest {
                 Arguments.of("a failing run beside a passing one", SESSION + PYTEST + PYTEST_COUNT + SESSION
                         + "======= 5 passed in 1.00s =======\n"),
                 Arguments.of("all three tools", MYPY + MYPY_COUNT + RUFF + RUFF_COUNT + PYTEST + PYTEST_COUNT),
-                Arguments.of("a failing test whose message reads like a count", SESSION
-                        + "E   RuntimeError: request failed in 3.0s\n"
-                        + "FAILED test/test_main.py::test_retry - RuntimeError: request failed in 3.0s\n"
-                        + "======= 1 failed in 3.10s =======\n"),
+                Arguments.of("a failing test whose message reads like a count", MESSAGE_LIKE_A_COUNT),
+                Arguments.of("a failing test whose message reads like a banner", MESSAGE_LIKE_A_BANNER),
                 Arguments.of("a quiet run of pytest", PYTEST + "1 failed, 5 passed, 1 error in 2.10s\n"),
-                Arguments.of("a collection that stopped at its error", "ERROR test/test_api.py\n"
-                        + "!!!!!!! Interrupted: 1 error during collection !!!!!!!\n1 error in 0.12s\n"),
-                Arguments.of("a run that stopped at the first failure", "FAILED test/test_main.py::test_foo - assert 0\n"
-                        + "!!!!!!! stopping after 1 failures !!!!!!!\n1 failed in 0.12s\n"),
+                Arguments.of("a collection that stopped at its error", STOPPED_COLLECTION),
+                Arguments.of("a run that stopped at the first failure", STOPPED_AT_THE_FIRST),
                 Arguments.of("a failing mypy beside a passing pytest", MYPY + MYPY_COUNT + SESSION
                         + "======= 5 passed in 1.00s =======\n"));
     }
@@ -108,6 +129,10 @@ class PythonFailureEvidenceTest {
                 Arguments.of("a count too large to read", PYTEST
                         + "== 99999999999999999999 failed, 1 error in 2.10s ==\n"),
                 Arguments.of("a session without its count", complete + SESSION),
+                Arguments.of("a session without its count after a quiet run",
+                        complete + "1 passed in 0.01s\n" + SESSION),
+                Arguments.of("a session without its count before a quiet run",
+                        complete + SESSION + SESSION + "1 passed in 0.01s\n1 passed in 0.01s\n"),
                 Arguments.of("a count line in the form of neither tool", RUFF + RUFF_COUNT
                         + "Found 3 errors (1 fixed, 2 remaining).\n"),
                 Arguments.of("a run of pytest that a test ended", PYTEST
@@ -135,6 +160,6 @@ class PythonFailureEvidenceTest {
     @MethodSource("unprovenLogs")
     @DisplayName("is missing where a count or an uncounted failure leaves one open")
     void unprovenLogIsNotFiledCompletely(String name, String log) {
-        assertFalse(PyprojectOutputParser.parse(log).everyFailureFiled(), name + " proves no complete parse");
+        assertFalse(PyprojectOutputParser.parse(log).everyFailureFiled(), "a log with an open failure is not complete");
     }
 }

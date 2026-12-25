@@ -5400,15 +5400,17 @@ link:plans/owed-outside.adoc[Owed Outside]
 Implementation (PLAN-AR-32: the parsers of ESLint, Jest, pytest, mypy and ruff set
 `ParsedBuild.everyFailureFiled` where the number of failures the tool states is the number they filed, the TypeScript
 parser where it filed every error line and each printed count agrees; a cut log, a
-failure no count includes and the marker of a second tool of the npm family (`NpmTool`) leave it `false`, and TAP and
+failure no count includes, in one of the forms the guide lists, and the marker of a second tool of the npm family (`NpmTool`) leave it `false`, and TAP and
 npm's own errors never set it; the goal lines of two Maven projects that differ in the project alone lose no failure where
-each failing test or compile error has a line of its own; a red of TypeScript or ESLint stays a failed `build` row,
+each failing test or compile error has a line of its own, and the tests of each project are in the log
+(`MavenFailureEvidence`); a red of TypeScript or ESLint stays a failed `build` row,
 because their logs name no examined module; a line inside a Maven dependency tree that is neither a branch nor a line of
 the build leaves the module `reported: false`):
 link:../pm-core/src/main/java/de/planmarshall/core/build/BuildToolLines.java[BuildToolLines],
 link:../pm-core/src/main/java/de/planmarshall/core/build/DiagnosticCollector.java[DiagnosticCollector],
 link:../pm-core/src/main/java/de/planmarshall/core/build/MavenOutputParser.java[MavenOutputParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/ParsedBuild.java[ParsedBuild],
+link:../pm-core/src/main/java/de/planmarshall/core/build/MavenFailureEvidence.java[MavenFailureEvidence],
 link:../pm-core/src/main/java/de/planmarshall/core/build/NpmTool.java[NpmTool],
 link:../pm-core/src/main/java/de/planmarshall/core/build/StatedCount.java[StatedCount],
 link:../pm-core/src/main/java/de/planmarshall/core/build/TypeScriptOutputParser.java[TypeScriptOutputParser],

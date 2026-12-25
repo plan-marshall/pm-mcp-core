@@ -23,8 +23,8 @@ import lombok.experimental.UtilityClass;
  * each tool is compared with the lines filed for that tool:
  * <ul>
  * <li>pytest: the {@code failed} and the {@code error} counts of its count lines
- * ({@code 1 failed, 5 passed, 1 error in 2.10s}), each with the filed entries of its kind; a session that printed no
- * count line did not end;</li>
+ * ({@code 1 failed, 5 passed, 1 error in 2.10s}), each with the filed entries of its kind; a session with no count line
+ * after its banner did not end;</li>
  * <li>mypy: {@code Found N errors in M files};</li>
  * <li>ruff: {@code Found N errors.}</li>
  * </ul>
@@ -40,7 +40,7 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 class PythonFailureEvidence {
 
-    private static final String SESSION_BANNER = " test session starts ";
+    private static final Pattern SESSION_BANNER = Pattern.compile("^=++ test session starts\\b");
 
     private static final Pattern MYPY_COUNT = Pattern.compile("^Found (\\d+) errors? in \\d+ files?(?: \\(.*\\))?$");
 
@@ -67,14 +67,19 @@ class PythonFailureEvidence {
             Pattern.compile("^(?:mypy|ruff|pytest): (?:error:|can't )"),
             Pattern.compile("^ruff failed\\b"),
             Pattern.compile("^There are no \\.py\\[i\\] files"),
-            // the banner of a pytest run that ended early; the two that are left out stop at failures the run counts
-            Pattern.compile("^!++ (?![\\w.]*(?:Interrupted: )?(?:stopping after \\d+ failures?|\\d+ errors? during collection) )"),
             Pattern.compile("^FAILED \\("),
             Pattern.compile("^[^:]++:\\d++:\\d++: [CRWEF]\\d{4}: "),
             Pattern.compile("^[1-9]\\d*+ errors?, \\d"),
             Pattern.compile("FAIL Required test coverage of "),
             Pattern.compile("^Coverage failure: "),
             Pattern.compile("^\\d+ files? would be reformatted"));
+
+    /** The banner of a pytest run that ended early. */
+    private static final Pattern STOPPED = Pattern.compile("^!++ ");
+
+    /** The two reasons to end early that are failures the run counts. */
+    private static final Pattern STOPPED_AT_A_FAILURE =
+            Pattern.compile("\\b(?:stopping after \\d+ failures?|\\d+ errors? during collection) !");
 
     /**
      * The diagnostics the parser filed, by the tool that reported them.
@@ -110,6 +115,7 @@ class PythonFailureEvidence {
 
     private static boolean isUncounted(String line) {
         return UNCOUNTED.stream().anyMatch(pattern -> pattern.matcher(line).find())
+                || STOPPED.matcher(line).find() && !STOPPED_AT_A_FAILURE.matcher(line).find()
                 || ERROR_COUNT.matcher(line).find() && !MYPY_COUNT.matcher(line).matches()
                 && !RUFF_COUNT.matcher(line).matches();
     }
@@ -119,13 +125,12 @@ class PythonFailureEvidence {
     }
 
     private static boolean isPytestComplete(List<String> lines, Filed filed) {
-        var countLines = lines.stream().filter(PythonFailureEvidence::isPytestCountLine).toList();
-        if (lines.stream().filter(line -> line.contains(SESSION_BANNER)).count() > countLines.size()) {
+        if (!everySessionEnded(lines)) {
             return false;
         }
         var failed = new ArrayList<String>();
         var errors = new ArrayList<String>();
-        for (var line : countLines) {
+        for (var line : lines.stream().filter(PythonFailureEvidence::isPytestCountLine).toList()) {
             Matcher matcher = PYTEST_FAILING.matcher(line);
             while (matcher.find()) {
                 if (matcher.group(1) == null) {
@@ -136,6 +141,22 @@ class PythonFailureEvidence {
         }
         return StatedCount.agrees(failed, filed.pytestOf(Category.TEST_FAILURE))
                 && StatedCount.agrees(errors, filed.pytestOf(Category.TEST_COLLECTION_ERROR));
+    }
+
+    /** Whether a count line follows the banner of each session, before the banner of the next one. */
+    private static boolean everySessionEnded(List<String> lines) {
+        boolean open = false;
+        for (var line : lines) {
+            if (SESSION_BANNER.matcher(line).find()) {
+                if (open) {
+                    return false;
+                }
+                open = true;
+            } else if (open && isPytestCountLine(line)) {
+                open = false;
+            }
+        }
+        return !open;
     }
 
     private static boolean isPytestCountLine(String line) {
