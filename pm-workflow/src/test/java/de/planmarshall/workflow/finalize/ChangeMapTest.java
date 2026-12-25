@@ -1024,7 +1024,7 @@ class ChangeMapTest {
     class Blocking {
 
         @Test
-        @DisplayName("is read by its section, the review facts and the completion report: no gate and no step names it")
+        @DisplayName("is read by its section and the self-review facts alone: no gate and no step names it")
         void isReadByNoGate() throws Exception {
             var sources = Path.of("src/main/java");
             List<String> readers;
@@ -1036,10 +1036,8 @@ class ChangeMapTest {
                         .map(file -> sources.relativize(file).toString().replace('\\', '/')).sorted().toList();
             }
 
-            assertEquals(List.of("de/planmarshall/workflow/finalize/SelfReviewFacts.java",
-                            "de/planmarshall/workflow/report/CompletionSections.java",
-                            "de/planmarshall/workflow/report/PlanCompletionReport.java"), readers,
-                    "Only the review facts and the report read the map");
+            assertEquals(List.of("de/planmarshall/workflow/finalize/SelfReviewFacts.java"), readers,
+                    "Only the self-review facts read the map");
         }
     }
 

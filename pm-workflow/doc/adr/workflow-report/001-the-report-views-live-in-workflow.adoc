@@ -49,9 +49,7 @@ assembly and the client repositories, which call this logic.
 * The assembly maps this package's values onto the `pm-api` types; a change to the representation types of `pm-api`
   never reaches this package.
 * The sections whose records belong to other owners are read through `CompletionSections`; the assembly wires the
-  owners' readers, and a section with no reader behind its port is reported as not built, never as empty. The own
-  calls and the change map are two more ports (`PLAN-CL-106`): their readers need the plan's task records and the last
-  computed map, which the assembly holds.
+  owners' readers, and a section with no reader behind its port is reported as not built, never as empty.
 * The package file `doc/plans/operator-reports.adoc` names this placement in its _Where_ line, so a later move of the
   views needs a new ADR and a change there and in the module structure specification.
 

@@ -2881,9 +2881,7 @@ set of fourteen, each as the raw JSON text it was read with, so an envelope that
 The four members whose shape the specification only names — `steps`, `waivers_and_gaps`, `review` and `fix_balance` —
 stay untyped below their coarse kind (`steps` and `fix_balance` arrays of open objects; `waivers_and_gaps` and `review`
 open objects), bounded only by the closed top level; a later writer fills a shape by changing the codec, the schema file
-and the parity test together. A writer may name a member of an open object without that change: `LandingGaps` of
-`pm-workflow` writes the unplanned changes as `waivers_and_gaps.unplanned_changes`. `fix_balance` is the one of them
-this plan leaves open for `PLAN-CL-85`.
+and the parity test together. `fix_balance` is the one of them this plan leaves open for `PLAN-CL-85`.
 
 The codec enforces four rules the companion schema file states as well:
 

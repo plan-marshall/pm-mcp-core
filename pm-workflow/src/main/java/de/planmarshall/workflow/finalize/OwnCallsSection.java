@@ -88,17 +88,6 @@ public final class OwnCallsSection {
 
     /**
      * @param calls the own calls of the plan
-     * @return the same calls in the order of the section: shortcuts first, then by the identifier of the decision-log
-     *         record
-     * @throws NullPointerException if the list is {@code null}
-     */
-    public static List<Listed> ordered(List<Listed> calls) {
-        Objects.requireNonNull(calls, "calls");
-        return calls.stream().sorted(ORDER).toList();
-    }
-
-    /**
-     * @param calls the own calls of the plan
      * @return the section, shortcuts first; omitted for a plan without an own call; refused when a rendered value
      *         holds a hidden character, naming the field as {@code own_calls[<D-n>].<member>}
      * @throws NullPointerException if the list is {@code null}
@@ -108,10 +97,11 @@ public final class OwnCallsSection {
         if (calls.isEmpty()) {
             return new BodySection.Omitted();
         }
+        var ordered = calls.stream().sorted(ORDER).toList();
         var lines = new ArrayList<String>();
         lines.add(HEADING);
         lines.add("");
-        for (var listed : ordered(calls)) {
+        for (var listed : ordered) {
             var refused = refusal(listed);
             if (refused.isPresent()) {
                 return refused.get();
@@ -137,7 +127,7 @@ public final class OwnCallsSection {
         lines.add("- **%s** `%s` (`%s`): %s".formatted(call.kind().wireName(), listed.recorded().decisionId(),
                 listed.taskId(), BodySection.oneLine(call.call())));
         if (listed.shortcut()) {
-            lines.add("  - site: " + BodySection.code(String.valueOf(call.site())));
+            lines.add("  - site: " + BodySection.oneLine(String.valueOf(call.site())));
             lines.add("  - limit: " + BodySection.oneLine(String.valueOf(call.limit())));
             lines.add("  - ends when: " + BodySection.oneLine(String.valueOf(call.endsWhen())));
         }
@@ -155,7 +145,8 @@ public final class OwnCallsSection {
      * @throws NullPointerException if the list is {@code null}
      */
     public static List<Map<String, Object>> asFacts(List<Listed> calls) {
-        return ordered(calls).stream().map(OwnCallsSection::fact).toList();
+        Objects.requireNonNull(calls, "calls");
+        return calls.stream().sorted(ORDER).map(OwnCallsSection::fact).toList();
     }
 
     private static Map<String, Object> fact(Listed listed) {

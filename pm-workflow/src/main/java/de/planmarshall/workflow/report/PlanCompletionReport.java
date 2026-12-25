@@ -40,8 +40,6 @@ import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
-import de.planmarshall.workflow.finalize.ChangeMap;
-import de.planmarshall.workflow.finalize.OwnCallsSection;
 
 /**
  * The completion report of an ended plan (PM-WF-13, Runtime &amp; Interaction Model § Completion Report): a view built
@@ -52,12 +50,11 @@ import de.planmarshall.workflow.finalize.OwnCallsSection;
  * archived, a plan that has not ended is refused with its state, and a deleted plan answers its tombstone. The value
  * is one of {@link Built}, {@link NotEnded}, {@link DeletedReport} and {@link Refused}.
  * <p>
- * The report reads the plan's status, its history and its metrics rows itself. The sections whose records belong
- * to other owners — the deliverables done, the pull request with the size of its change, the re-planning records, the
- * decisions taken, the writers' own calls apart from them, and the change map — are read through the ports of
- * {@link CompletionSections}, and a section whose port is not wired is reported as not built, never as an empty
- * section. The same holds for the fix balance per remediation round and for the pause the plan was held: both are
- * reported as not built while nothing stands behind them, never as zero.
+ * The report reads the plan's status, its history and its metrics rows itself. The four sections whose records belong
+ * to other owners — the deliverables done, the pull request with the size of its change, the re-planning records and
+ * the decisions taken — are read through the ports of {@link CompletionSections}, and a section whose port is not
+ * wired is reported as not built, never as an empty section. The same holds for the fix balance per remediation round
+ * and for the pause the plan was held: both are reported as not built while nothing stands behind them, never as zero.
  *
  * @since 0.1
  */
@@ -127,8 +124,6 @@ public sealed interface PlanCompletionReport
                 .pullRequest(section(sections.readPullRequest(planDirectory)))
                 .replanning(section(sections.readReplanning(planDirectory)))
                 .decisions(section(sections.readDecisions(planDirectory)))
-                .ownCalls(section(sections.readOwnCalls(planDirectory)))
-                .changeMap(section(sections.readChangeMap(planDirectory)))
                 .duration(wallTime)
                 .pause(pause(metrics.waitRows(), sleepSpans))
                 .fixBalance(section(sections.readFixBalance(planDirectory)))
@@ -367,8 +362,6 @@ public sealed interface PlanCompletionReport
      * @param pullRequest  the pull request with the size of its change
      * @param replanning   the re-planning records
      * @param decisions    the decisions taken
-     * @param ownCalls     the writers' own calls, shortcuts first; they are no decisions
-     * @param changeMap    the change map, in whatever state it was computed with
      * @param duration     the plan's duration, from its creation to the status's last write, the end instant
      * @param pause        the pause the plan was held
      * @param fixBalance   the fix balance per remediation round
@@ -379,8 +372,7 @@ public sealed interface PlanCompletionReport
     record Built(String planId, Outcome outcome, CompletionSection<CompletionSections.Deliverables> deliverables,
     CompletionSection<CompletionSections.PullRequest> pullRequest,
     CompletionSection<List<CompletionSections.Replanning>> replanning,
-    CompletionSection<List<CompletionSections.Decision>> decisions,
-    CompletionSection<List<OwnCallsSection.Listed>> ownCalls, CompletionSection<ChangeMap> changeMap, Duration duration,
+    CompletionSection<List<CompletionSections.Decision>> decisions, Duration duration,
     CompletionSection<Duration> pause,
     CompletionSection<List<CompletionSections.FixBalanceRound>> fixBalance, CompletionTokens tokens)
             implements PlanCompletionReport {
@@ -393,8 +385,6 @@ public sealed interface PlanCompletionReport
             Objects.requireNonNull(pullRequest, "pullRequest");
             Objects.requireNonNull(replanning, "replanning");
             Objects.requireNonNull(decisions, "decisions");
-            Objects.requireNonNull(ownCalls, "ownCalls");
-            Objects.requireNonNull(changeMap, "changeMap");
             Objects.requireNonNull(duration, "duration");
             Objects.requireNonNull(pause, "pause");
             Objects.requireNonNull(fixBalance, "fixBalance");

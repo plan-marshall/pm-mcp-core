@@ -579,8 +579,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The own calls, the change map and the unplanned changes in the landing record and the completion report
 |`PLAN-CL-50` D1
-|The readers behind the ports `CompletionSections.ownCalls` (over `OwnCallsSection.of` and the plan's task records) and `CompletionSections.changeMap`, without which the completion report says that the two sections are not built; the call of `LandingGaps.withUnplannedChanges` by the composer of the landing envelope, with the `unplanned_changes[]` of the references record; and the count of the unplanned changes handed to `CompletionSections.PullRequest`. The sections, the member `waivers_and_gaps.unplanned_changes` and their data are built here (`PLAN-CL-106` D5). The landing envelope carries no own calls and no change map: its closed member list names neither.
-|`plan-marshall-mcp` (`pm-mcp-server`)
+|A member of the landing envelope and a section of the completion report for the three contents: `landing-envelope.schema.json` is closed and names none, and `PlanCompletionReport` has no section for them. The contents as data are `OwnCallsSection.asFacts`, `ChangeMap.asFacts` and `UnplannedChangesSection.asFacts`; the member is stated in the specification first, then added here.
+|the operator (a specification change), then `pm-mcp-core`
 |none
 
 |The facts of the `simplify` review and of the self-review

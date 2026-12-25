@@ -26,8 +26,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -64,8 +62,8 @@ class UnplannedChangesSectionTest {
                 UnplannedChangesSection.render(changes, DELIVERABLES, ChangeMapFixtures.measured(List.of(),
                         List.of())), "A plan with unplanned changes has the section");
 
-        assertEquals("## Unplanned Changes\n\n- `" + first + "`: task `TASK-001`, deliverable `D2`\n- `" + second
-                + "`: loop-back round " + round + "\n- `" + third + "`: finalize commit", section.text(),
+        assertEquals("## Unplanned Changes\n\n- " + first + ": task `TASK-001`, deliverable `D2`\n- " + second
+                + ": loop-back round " + round + "\n- " + third + ": finalize commit", section.text(),
                 "Each path carries its provenance");
     }
 
@@ -89,37 +87,9 @@ class UnplannedChangesSectionTest {
     @DisplayName("omits the section for a plan without an unplanned change")
     void omitsWithoutAChange() {
         var section = UnplannedChangesSection.render(List.of(), DELIVERABLES,
-                ChangeMapFixtures.measured(List.of(), List.of()));
-
-        assertEquals(new BodySection.Omitted(), section, "The section is left out of the body");
-    }
-
-    @Test
-    @DisplayName("says that the footprint is not measured where no change is recorded either (format literals)")
-    void saysAnUnmeasuredFootprintWithoutAChange() {
-        var section = UnplannedChangesSection.render(List.of(), DELIVERABLES,
                 ChangeMapFixtures.unresolved("the worktree is gone"));
 
-        assertEquals(new BodySection.Rendered("## Unplanned Changes", """
-                        ## Unplanned Changes
-                        
-                        No unplanned change is recorded.
-                        
-                        The realized footprint is not measured (the worktree is gone): \
-                        the list holds what was recorded and may not be all."""), section,
-                "An unmeasured footprint is not left out");
-    }
-
-    @ParameterizedTest
-    @CsvSource({"pkg/__init__.py, `pkg/__init__.py`", "src/*a*_b_.txt, `src/*a*_b_.txt`",
-            "a`b.txt, ``a`b.txt``", "`a, `` `a ``"})
-    @DisplayName("prints a path as code, so nothing in it reads as markup (format literals)")
-    void printsAPathAsCode(String path, String shown) {
-        var section = assertInstanceOf(BodySection.Rendered.class,
-                UnplannedChangesSection.render(List.of(byFinalize(path)), DELIVERABLES,
-                        ChangeMapFixtures.measured(List.of(), List.of())), "The change is listed");
-
-        assertTrue(section.text().endsWith("- " + shown + ": finalize commit"), "The path is shown as written");
+        assertEquals(new BodySection.Omitted(), section, "The section is left out of the body");
     }
 
     @Test

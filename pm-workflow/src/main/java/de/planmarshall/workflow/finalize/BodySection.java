@@ -115,30 +115,4 @@ public sealed interface BodySection permits BodySection.Rendered, BodySection.Om
     static String oneLine(String value) {
         return value.replaceAll("[\\t\\n\\u000B\\f\\r\\u2028\\u2029]+", " ").strip();
     }
-
-    /**
-     * @param path a path a section renders
-     * @return the path on one line in a code span, so it is shown as written ({@code pkg/__init__.py}): the span's
-     *         delimiter is one backtick longer than every run of backticks in the path
-     */
-    static String code(String path) {
-        var line = oneLine(path);
-        var delimiter = "`".repeat(longestBacktickRun(line) + 1);
-        var padding = line.startsWith("`") || line.endsWith("`") ? " " : "";
-        return delimiter + padding + line + padding + delimiter;
-    }
-
-    /**
-     * @param text a text
-     * @return the length of the longest run of backticks in it
-     */
-    static int longestBacktickRun(String text) {
-        var longest = 0;
-        var run = 0;
-        for (var index = 0; index < text.length(); index++) {
-            run = text.charAt(index) == '`' ? run + 1 : 0;
-            longest = Math.max(longest, run);
-        }
-        return longest;
-    }
 }
