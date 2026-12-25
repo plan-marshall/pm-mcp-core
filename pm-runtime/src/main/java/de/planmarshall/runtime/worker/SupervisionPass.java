@@ -150,8 +150,7 @@ public final class SupervisionPass {
         // The register may have moved on while this step read the task: a stale begin would close the task the worker
         // now holds. Re-read the lease and repeat with what is current.
         for (var attempt = 0; attempt < 3; attempt++) {
-            var current = supervisor.generation(generation.generationId()).orElse(null);
-            var leased = current == null ? null : current.leasedTask();
+            var leased = current(generation).leasedTask();
             if (leased == null) {
                 return;
             }
@@ -160,10 +159,20 @@ public final class SupervisionPass {
                 return;
             }
             pump.begin(leased, generation.generationId(), currentFacts.attempt(), logOf(generation));
-            var after = supervisor.generation(generation.generationId()).orElse(null);
-            if (after != null && leased.equals(after.leasedTask())) {
+            if (leased.equals(current(generation).leasedTask())) {
                 return;
             }
+        }
+    }
+
+    /**
+     * The generation as the registry holds it now, or the one given when it holds none. It is read under the monitor of
+     * the calls, because a call leases a task and tells this pass of the hand-over under that monitor: a lease read here
+     * was told already, so its attempt starts at the length noted then.
+     */
+    private WorkerGeneration current(WorkerGeneration generation) {
+        synchronized (calls) {
+            return supervisor.generation(generation.generationId()).orElse(generation);
         }
     }
 
@@ -231,13 +240,18 @@ public final class SupervisionPass {
     /**
      * Advances one generation of the registry: a terminal one is left alone, a running one gets its detection, an
      * ended job completes its end, and a running worker's log and process tree are read. A generation that closed its
-     * task without an end path first closes the attempt whose log its pump still holds.
+     * task without an end path first closes the attempt whose log its pump still holds. The step waits for a call that
+     * runs, which may hand the worker a task or close one, so it goes on with the generation as that call left it.
      */
-    private void advance(WorkerGeneration generation, Instant now, JobRecordStore jobs) {
+    private void advance(WorkerGeneration read, Instant now, JobRecordStore jobs) {
+        if (read.terminal()) {
+            return;
+        }
+        calls.detection(read);
+        var generation = current(read);
         if (generation.terminal()) {
             return;
         }
-        calls.detection(generation);
         var job = jobs.read(generation.jobId());
         if (job.isEmpty()) {
             return;
@@ -271,17 +285,22 @@ public final class SupervisionPass {
     /**
      * Appends the lines the job log gained, through the generation's own pump. A task whose facts can no longer be read
      * has no journal this run can append to — the recorder refuses an unknown or closed task — so nothing is appended
-     * and the pass moves on instead of failing every later pass.
+     * for it and the pass moves on instead of failing every later pass. The attempts handed over before that task are
+     * closed all the same: they need nothing of it, and a worker that ends now leaves no later pass for them.
      */
     private void pump(WorkerGeneration generation, String task, JobRecordStore jobs) {
         var facts = tasks.facts(task).orElse(null);
+        var log = new JobLog(jobs.logPath(generation.jobId()));
         if (facts == null) {
+            var known = active.get(generation.generationId());
+            if (known != null) {
+                known.closePrevious(generation.generationId(), log);
+            }
             return;
         }
         var pump = pumpOf(generation);
         try {
-            pump.pump(task, generation.generationId(), facts.attempt(),
-                    new JobLog(jobs.logPath(generation.jobId())));
+            pump.pump(task, generation.generationId(), facts.attempt(), log);
         } catch (TaskNotOpenException _) {
             // The task closed between the read of its facts and the append: the recorder refuses an unknown or closed
             // task, and that refusal is a benign race of the pass, not a defect of the worker. Any other failure is not
@@ -292,13 +311,20 @@ public final class SupervisionPass {
     /**
      * Closes the attempt a generation's pump still holds after its task closed without an end path: the tail the worker
      * wrote before the close and the attempt's end go to the task that produced them, never to the next one.
+     * <p>
+     * The generation this pass read may be behind: when the worker was handed a task since, the pump holds that task,
+     * and the hand-over closed the attempt before. The number of hand-overs is read before the lease, so one that
+     * follows the lease read here is noticed by the pump.
      */
     private void closeAttempt(WorkerGeneration generation, JobRecordStore jobs) {
         var pump = active.get(generation.generationId());
         if (pump == null) {
             return;
         }
-        pump.close(generation.generationId(), new JobLog(jobs.logPath(generation.jobId())));
+        var offers = pump.offers();
+        if (current(generation).leasedTask() == null) {
+            pump.close(generation.generationId(), new JobLog(jobs.logPath(generation.jobId())), offers);
+        }
     }
 
     /**

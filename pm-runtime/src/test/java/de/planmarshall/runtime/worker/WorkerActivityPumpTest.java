@@ -581,6 +581,38 @@ class WorkerActivityPumpTest {
         }
 
         @Test
+        @DisplayName("a task that is handed over again before it is begun starts at its first hand-over")
+        void aRepeatedOfferOfAWaitingTaskKeepsItsLines() {
+            pump.offered(next, new JobLog(log));
+            line("reply");
+            pump.closePrevious(generation, new JobLog(log));
+            pump.offered(next, new JobLog(log));
+
+            pump.pump(next, generation, 1, new JobLog(log));
+
+            assertAll("the second hand-over cuts nothing off",
+                    () -> assertEquals(List.of("first", "tail"), texts(task), "the old task keeps its own lines"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(task)).size(), "the old attempt ends once"),
+                    () -> assertEquals(List.of("reply"), texts(next), "the new task gets its first line"));
+        }
+
+        @Test
+        @DisplayName("a close decided before a hand-over leaves the attempt of the new task open")
+        void aLateCloseLeavesTheNewTaskOpen() {
+            var offers = pump.offers();
+            pump.offered(next, new JobLog(log));
+            pump.begin(next, generation, 1, new JobLog(log));
+
+            var late = pump.close(generation, new JobLog(log), offers);
+            var due = pump.close(generation, new JobLog(log), pump.offers());
+
+            assertAll("only the close that knows the hand-over ends the attempt",
+                    () -> assertTrue(late.isEmpty(), "the late close ends nothing"),
+                    () -> assertTrue(due.isPresent(), "the close in time ends the attempt"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(next)).size(), "the new attempt ends once"));
+        }
+
+        @Test
         @DisplayName("control: a task that is handed over again keeps its attempt and its count")
         void aRepeatedOfferChangesNothing() {
             append(log, "{\"type\":\"unknown\"}");
