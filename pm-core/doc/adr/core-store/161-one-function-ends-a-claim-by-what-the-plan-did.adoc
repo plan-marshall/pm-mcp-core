@@ -1,4 +1,4 @@
-= ADR 159: One Function Ends a Lesson's Claim, by What the Plan Did
+= ADR 161: One Function Ends a Lesson's Claim, by What the Plan Did
 :nofooter:
 
 == Status

@@ -859,7 +859,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The access-grant surface
 |landed `PLAN-CL-69` (access-grants-record-and-check; package `access-grants` done)
-|The `pm-operator grant-access` verb on the terminal channel and the web act, the registration of the hold's act, the registered set of primitives and links (none of which writes a grant), and the wiring of every access path through the check; the admission that tells a start whose plan is created from one that is still pending, because the entry of a creation cut before its workspace commit keeps its grant store until the entry is removed; showing the operator a grant whose audit record is owed (`Granted.effective` false) as waiting for the recovery; the clients' grant surface.
+|The `pm-operator grant-access` verb on the terminal channel and the web act, the registration of the hold's act, the registered set of primitives and links (none of which writes a grant), and the wiring of every access path through the check; the admission that tells a start whose plan is created from one that is still pending, because the entry of a creation cut before its workspace commit keeps its grant store until the entry is removed; showing the operator a grant whose audit record is owed (`Granted.effective` false) as waiting for the recovery; the refusal `enrolment_not_in_force` of a grant for a project whose store names no enrolment in force, shown with the enrolment as the way out (`PLAN-CL-106`); the clients' grant surface.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`access-grants`
 
@@ -1645,7 +1645,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The answered infeasible tasks handed to the envelope return
 |PLAN-CL-77 deliverable 5
-|The caller of `EnvelopeReturn.evaluate` hands in `WorkflowStatus.answeredInfeasibleTasks()`; with an empty set an answered infeasible task raises `infeasible_pending` again.
+|The caller of `EnvelopeReturn.evaluate` hands in the settled tasks, `WorkflowStatus.infeasibleAnswers().settled(tasks, outline)`, which the exit barrier and `ReplanTriggers.Infeasible` take as well; with an empty set a settled infeasible task raises `infeasible_pending` again.
 |`plan-marshall-mcp` (`pm-mcp-server`, `execute.evaluate-envelope-return`)
 |`re-planning`
 
@@ -1669,7 +1669,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The callers of a short landing: what a repeat answers
 |PLAN-CL-105 deliverable 2 (landing `PLAN-CL-66`, M2 and M3)
-|The callers of the row "The callers of a short landing" read the repeat of a landing that already took effect as no failure: `Left` under `landing.files`, `Refused` with `nothing_to_land` under `landing.main`, and under `landing.pull-request` `nothing_to_land` once the base branch holds the change and the pull request of the branch that carries it before that. `nothing_to_land` stays no receipt of an earlier push, so the confirmation from the base branch stays theirs. They show `kept` of a removal to the operator: it now also names a document the base branch does not have while the primary checkout still holds it. And they show a directory an addition that stopped left behind (`leftover_initializing: <path>`) wherever the result names it: in `leftover` of `Landed` and `PullRequestOpened`, and in `path` of `Refused`, where `leftover` is empty before a push. A person removes such a directory after looking into it: it may hold a checkout that stopped half way, or, where no worktree is registered at it, files nobody of the landing wrote; the landing itself removes only a clean worktree and a directory that holds nothing but the empty `.git` file of an addition.
+|The callers of the row "The callers of a short landing" read the repeat of a landing that already took effect as no failure: `Left` under `landing.files`, `Refused` with `nothing_to_land` under `landing.main`, and under `landing.pull-request` `nothing_to_land` once the base branch holds the change and the pull request of the branch that carries it before that. `nothing_to_land` stays no receipt of an earlier push, so the confirmation from the base branch stays theirs. They show `kept` of a removal to the operator: it now also names a document the base branch does not have while the primary checkout still holds it. And they show a directory an addition that stopped left behind (`leftover_initializing: <path>`), or one whose index is locked (`leftover_index_locked: <path>`), wherever the result names it: in `leftover` of `Landed` and `PullRequestOpened`, and in `path` of `Refused`, where `leftover` is empty before a push. A person removes such a directory after looking into it: it may hold a checkout that stopped half way, or, where no worktree is registered at it, files nobody of the landing wrote. Of a directory with a locked index the person removes `index.lock` once no git process holds it, and the next prepare of that landing clears the rest. The landing itself removes only a clean worktree and a directory that holds nothing but the empty `.git` file of an addition.
 |`plan-marshall-mcp`
 |`start-from-clients`
 
@@ -1726,6 +1726,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly gives `GitWithheldFiles` of `pm-provider-git` to the job runner (`SubprocessJobRunner` builder, `withheldFiles`); without it every worker start logs `PM_RUNTIME-174` and withholds nothing.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`job-confinement-and-environment`
+
+|The shipped `zero_tool` roles of `RoleCatalog`
+|PLAN-KIT-17 deliverable 1 (ADR `core-role/014`)
+|A test over the shipped role artifacts, which are content of the assembly: the names of the artifacts of the class `zero_tool` are exactly `RoleCatalog.SHIPPED_ZERO_TOOL_ROLES`, so a new shipped role or a changed class fails it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The loader of the corpus's own items
+|PLAN-KIT-17 deliverable 1 (ADR `core-role/014`)
+|The loader that turns the own items of `pm-corpus` into the items `RoleGrader` and `RoleTopics` take runs `CorpusValidator` first and loads no item with a violation, `kit_item_role` among them. It also needs a form for the items of `corpus/kit-labelling/`: their `target.answer` is an object, and `ImportedItem.Target.answer` is a string.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

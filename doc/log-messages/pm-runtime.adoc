@@ -125,6 +125,7 @@
 |PM_RUNTIME-172 |No grant of %s access to '%s' for '%s', the access is held: %s
 |PM_RUNTIME-173 |Grant stores of '%s' cannot be decided on and grant nothing: %s
 |PM_RUNTIME-174 |No listing of ignored secret files is wired, worker job '%s' has none listed
+|PM_RUNTIME-175 |Enrolment of '%s' written beside a workspace journal that was not rolled forward: %s
 |===
 
 === ERROR Level (200-299)

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-17",
+  "slug": "kit-model-work-leftovers",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-17-kit-model-work-leftovers",
+  "pr": "1255",
+  "landing": "landings/PLAN-KIT-17.md",
+  "seq": 17
+}

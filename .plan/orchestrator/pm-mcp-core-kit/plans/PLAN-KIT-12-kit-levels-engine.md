@@ -11,7 +11,7 @@ A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without
 
 ## Objective
 
-Build the levels of the kit as plain values: the default whitelist of a project without `kit` (the deliverable PLAN-KIT-05 cut), the narrowing operations with their refusals and the `provides` check at every level, the discovery of a checkout's own skills, and the epic's selection store. Since 2026-12-25 (operator) it also carries the three majors of the intake driver of PLAN-KIT-11 (deliverables 5 and 6).
+Build the levels of the kit as plain values: the default whitelist of a project without `kit` (the deliverable PLAN-KIT-05 cut), the narrowing operations with their refusals and the `provides` check at every level, the discovery of a checkout's own skills, and the epic's selection store. Since 2026-12-25 (operator) it also carries the three majors of the intake driver of PLAN-KIT-11 (deliverables 5 and 6) and the major of the deliverable labels of PLAN-KIT-13 (deliverable 7).
 
 ## Deliverables
 
@@ -38,6 +38,10 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 6. The take-back of a failed confirmation restores what it found and says what it did (majors L3-2 and L3-3 of `landings/PLAN-KIT-11.md`, `KitIntakeRecorder.commit`, `takenBack` and `undone`): (a) the entry it restores is the one the registry held at the commit, not `intake.recorded()` from the start of the intake, so another writer's change in between (a `refused` status, another update) survives; (b) each step of the take-back runs although another one failed, the files are restored also when the credential store fails, and the refusal names what was not taken back instead of `the entry could not be taken back` for an entry that was. Edges of the same method: the shipped override is restored before the entry it points at is reverted (L3-4), a fault between the registry write and the credential write leaves no old secret under an entry that names a new destination (L3-5), and an invalid verdict of the screener has a test that reaches the closed list (L2-1).
    - Done when: tests seen failing first: a status another writer set between the start of the intake and its confirmation is there after a failed confirmation; a credential store that fails on the write and on the take-back leaves the files restored and a refusal that names the credential alone; a failed update that newly replaces a shipped item restores the override; an answer outside the closed verdict list, given for every file, counts as `suspicious`; the matched control of a take-back in which nothing else fails is unchanged.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
+   - Persona: implementer
+7. A technology the module record detects is never an introduced one (major F1 of `landings/PLAN-KIT-13.md`, operator 2026-12-25): `DeliverableLabeller.introductions` asks the labels left after the narrowing by files, so a `sveltekit` detected on the module and added by the role `outline` for a deliverable that changes only `*.ts` files gives `introduced_technology_without_file`, although ADR `core-kit/009` names that addition as the way to the `sveltekit` items. Count the module's detected technologies and their parents as held; a new ADR settles 009 against 010. With it, in the same class: (F2) decide what a tie between a path claim and a technology's glob brings into a deliverable of a module without that ecosystem, today neither side, and record it in the specification, which is silent; (F3) an operator's child technology with a narrower glob does not remove a detected technology that shares its parent; (F7) the two sentences that ask for the build file or a file of the globs among the affected files say the changed ones, as the code does (`phase-workflows/02-planning-lanes-phases-3-4.adoc:204`, `kits/04-levels-and-selection.adoc:70`).
+   - Done when: tests seen failing first: a detected and narrowed-out technology the role adds gives no finding and keeps its reason as a source, for one with own globs (`css`) and one without (`sveltekit`); the matched control, a technology the module does not detect and no changed file shows, still gives the finding; the decided outcome of the tie; the operator's child beside `sveltekit`; the two sentences say changed files.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 
 ## Standing Constraints
@@ -93,6 +97,10 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 - OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeConfirmationTest.java`
 - OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeScreeningTest.java`
 - OBSERVED: `doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc` [append]
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/kit/DeliverableLabeller.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/kit/DeliverableLabellerTest.java`
+- OBSERVED: `doc/specification/kits/04-levels-and-selection.adoc` [append]
+- OBSERVED: `doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc` [append]
 
 ## Dependencies and Sequencing
 

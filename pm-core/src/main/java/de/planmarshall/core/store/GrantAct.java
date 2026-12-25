@@ -44,8 +44,8 @@ import de.planmarshall.core.store.WaiverRecord.Operator;
  * that executes the operator's request calls one of the three methods, {@link #grantToPlan} for a plan,
  * {@link #grantToStart} for a grant given once for a start, and {@link #grantToProject} for a grant given for the
  * project. Each refuses, writing nothing, a grant for the project of the store itself, for a project that is not
- * enrolled, for an organisation or a repository with another access than {@code read}, and, for a plan, a plan that
- * ended ({@link Refusal}).
+ * enrolled, for an organisation or a repository with another access than {@code read}, for a plan, a plan that
+ * ended, and, for the project, a store that names no enrolment in force ({@link Refusal}).
  * <p>
  * The line and its audit record are one transaction of the scope: the record is owed by the transaction that appends
  * the line ({@link ScopeTransaction#owe}), so it is written into the journal before the store is touched. A journal
@@ -84,6 +84,11 @@ public final class GrantAct {
         OWN_PROJECT("own_project"),
         /** The target project is not enrolled on this machine. */
         PROJECT_NOT_ENROLLED("project_not_enrolled"),
+        /**
+         * The project has no enrolment in force its store can name, so a grant for it would count for nothing;
+         * enrolling the project records one.
+         */
+        ENROLMENT_NOT_IN_FORCE("enrolment_not_in_force"),
         /** The plan ended; a grant holds until the plan ends, so none is given after it. */
         PLAN_ENDED("plan_ended"),
         /** An organisation or a repository is granted for reading alone. */
@@ -221,10 +226,9 @@ public final class GrantAct {
             return refused(request, refusal);
         }
         var createdAt = status.createdAt();
-        var now = clock.instant();
         var log = GrantLog.ofPlan(scope);
         return append(new Writing(transaction, auditSink, log), new GrantScope(projectId, planId, null), request,
-                now.isAfter(createdAt) ? now : createdAt.plusMillis(1), lines -> lines.grantedSince(createdAt));
+                after(createdAt), lines -> lines.grantedSince(createdAt));
     }
 
     /**
@@ -248,13 +252,18 @@ public final class GrantAct {
         if (!Files.exists(new PendingEntryStore(workspace).store(entryId), LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
         }
-        return grantInWorkspace(transaction, auditSink, GrantLog.ofEntry(workspace, entryId),
-                new GrantScope(projectId, null, entryId.value()), request);
+        var refusal = refusalOf(request).orElse(null);
+        if (refusal != null) {
+            return refused(request, refusal);
+        }
+        return append(new Writing(transaction, auditSink, GrantLog.ofEntry(workspace, entryId)),
+                new GrantScope(projectId, null, entryId.value()), request, clock.instant(), GrantLog.Lines::records);
     }
 
     /**
      * Grants the project an access to a source outside it, for every later start: the line goes to the workspace's
-     * store.
+     * store. The grant counts until the enrolment in force ends, so it is stamped after the instant that enrolment
+     * began, and a line of an ended enrolment is no earlier act of it.
      *
      * @param transaction a transaction that holds the key of the workspace scope
      * @param auditSink   where the audit record of the grant is handed over
@@ -267,9 +276,17 @@ public final class GrantAct {
      */
     public Outcome grantToProject(LockTransaction transaction, AuditSink auditSink, Request request) {
         Objects.requireNonNull(request, REQUEST);
-        var workspace = JournalScope.workspace(base, projectId);
-        return grantInWorkspace(transaction, auditSink, GrantLog.ofWorkspace(workspace),
-                new GrantScope(projectId, null, null), request);
+        var refusal = refusalOf(request).orElse(null);
+        if (refusal != null) {
+            return refused(request, refusal);
+        }
+        var enrolledAt = new ProjectStore(base, projectId).enrolmentInForce().orElse(null);
+        if (enrolledAt == null) {
+            return refused(request, Refusal.ENROLMENT_NOT_IN_FORCE);
+        }
+        var log = GrantLog.ofWorkspace(JournalScope.workspace(base, projectId));
+        return append(new Writing(transaction, auditSink, log), new GrantScope(projectId, null, null), request,
+                after(enrolledAt), lines -> lines.grantedSince(enrolledAt));
     }
 
     /**
@@ -282,14 +299,10 @@ public final class GrantAct {
         return Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS);
     }
 
-    private Outcome grantInWorkspace(LockTransaction transaction, AuditSink auditSink, GrantLog log, GrantScope scope,
-            Request request) {
-        var refusal = refusalOf(request).orElse(null);
-        if (refusal != null) {
-            return refused(request, refusal);
-        }
-        return append(new Writing(transaction, auditSink, log), scope, request, clock.instant(),
-                GrantLog.Lines::records);
+    /** Now, or the first instant after the given one where the clock has not passed it. */
+    private Instant after(Instant cut) {
+        var now = clock.instant();
+        return now.isAfter(cut) ? now : cut.plusMillis(1);
     }
 
     /** The refusals every store shares, decided before anything is written. */

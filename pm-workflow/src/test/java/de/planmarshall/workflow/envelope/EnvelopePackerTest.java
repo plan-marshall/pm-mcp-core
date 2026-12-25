@@ -12,6 +12,7 @@ package de.planmarshall.workflow.envelope;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -289,6 +290,9 @@ class EnvelopePackerTest {
             var envelopes = pack(first, second);
 
             assertAll("The equal tool sets share an envelope",
+                    // The control: the packer is handed two orders, so one that compares the order splits the run.
+                    () -> assertNotEquals(List.copyOf(first.tools()), List.copyOf(second.tools()),
+                            "The two tasks hand over their tools in two orders"),
                     () -> assertEquals(1, envelopes.size(), "Equal sets in another order share"),
                     () -> assertEquals(ids(first, second), envelopes.getFirst().taskIds(),
                             "Both tasks share the envelope in order"),

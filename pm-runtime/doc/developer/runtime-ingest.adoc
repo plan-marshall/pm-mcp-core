@@ -73,20 +73,25 @@ way, with `Context.closed()`.
 *Cleaning mode* removes or neutralises the same shapes and reports one finding per change: `html_block`, `html_inline`,
 `html_comment`, `details_block` (the section with everything in it; a comment, a tag or an element that hides what follows
 is one finding of its own kind in the same way), `image`, `link_neutralized` (the label stays, the
-destination goes), `reference_definition`, `footer`, `hidden_character` and `markup_withheld`. Code spans and fenced
+destination goes; a label that repeats the destination, as that of an autolink does, goes with it), `reference_definition`, `footer`, `hidden_character` and `markup_withheld`. Code spans and fenced
 blocks are the parser's and stay as they are. A text that needs no change is delivered as it came; a changed one is in
 the renderer's form.
 
 Both modes flag the URL of an image like that of a link (`UrlFlag`), also inside a removed section.
 
-A relative link stays in both modes. A destination that begins with `//` names a host and is held against the allowlist.
+A relative link stays in both modes unless another rule speaks against it, such as a placeholder in its path or query; a
+fragment is not looked at, because no browser sends it. A destination that begins with `//` names a host and is held against the allowlist.
 
 == Invariants and Failure Modes
 
 * *A second run changes nothing.* The cleaner parses its own output again until a pass changes nothing. A text that does
   not settle within the compiled passes is withheld: the delivered text is empty and the finding `markup_withheld` says so.
-* *Nothing disappears silently.* What was removed is in the findings, and the rule table scans it, unless a registered
-  review bot wrote the text.
+* *Nothing disappears silently.* Each stage reports in an output of its own. A hidden character that stage 1 removed is
+  in `unicode().removals()`, and `unicode().hadHiddenCharacters()` says that there is one; it is no finding.
+  `unicode().changed()` is true as well when only the normalisation to NFC changed the text. What stage 2 removed or
+  neutralised is in `findings()`. What stage 3 cut is in `clamps()`. The rule table scans what stage 2 took
+  out and the tag-block characters of the text decoded to ASCII, unless a registered review bot wrote the text. It does
+  not scan the payload of an escape sequence that stage 1 removed; that one is only in the removals, by its kind.
 * *Hidden text is not delivered.* A section that is misread can only hide too much: an unclosed `<td>` in a section takes
   the rest of the text with it, reported. Text hidden by a style or an attribute of another element is delivered without
   its tags, so it is visible to the screener.

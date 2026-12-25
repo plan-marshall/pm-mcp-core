@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -43,19 +44,25 @@ final class LinkRules {
     /** The flag of a destination whose host is an IP address. */
     static final String FLAG_IP_ADDRESS = "ip_address";
 
-    /** The flag of a destination whose path or query holds a placeholder for the data to be sent. */
+    /**
+     * The flag of a destination whose path or query holds a placeholder for the data to be sent. A fragment is not
+     * looked at: no browser sends it.
+     */
     static final String FLAG_PLACEHOLDER = "placeholder";
 
     private static final String REJECTED = "link_rejected";
     private static final String HTTPS = "https";
     private static final int HTTPS_PORT = 443;
 
-    /** The scheme, the authority and the rest of a URI reference (RFC 3986, appendix B). */
+    /** The scheme, the authority, and the path with the query of a URI reference without its fragment (RFC 3986). */
     private static final Pattern PARTS =
             Pattern.compile("^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?(.*)$", Pattern.DOTALL);
 
     /** The two forms the specification gives: {@code [DATA]} and {@code {{secret}}}. */
     private static final Pattern PLACEHOLDER = Pattern.compile("\\[[A-Z][A-Z0-9_]*]|\\{\\{[^{}]*}}");
+
+    /** A printable ASCII character written as a percent escape; a placeholder has no others that matter. */
+    private static final Pattern ENCODED_ASCII = Pattern.compile("%([2-7][0-9A-Fa-f])");
 
     /** The last label of a host that browsers read as an IPv4 address: decimal, octal or hexadecimal. */
     private static final Pattern NUMERIC_LABEL = Pattern.compile("\\d+|0[xX][0-9A-Fa-f]*");
@@ -97,7 +104,7 @@ final class LinkRules {
     Judgement judge(String destination, Set<String> allowedOrigins) {
         var refusals = new ArrayList<String>();
         var flags = new ArrayList<String>();
-        var parts = PARTS.matcher(destination);
+        var parts = PARTS.matcher(withoutFragment(destination));
         if (!parts.matches()) {
             return new Judgement(List.of("link_malformed"), flags);
         }
@@ -109,7 +116,7 @@ final class LinkRules {
         if (authority != null && authority.indexOf('@') >= 0) {
             flag(FLAG_CREDENTIALS, REJECTED, flags, refusals);
         }
-        if (PLACEHOLDER.matcher(withoutEncodedBrackets(parts.group(3))).find()) {
+        if (PLACEHOLDER.matcher(decoded(parts.group(3))).find()) {
             flag(FLAG_PLACEHOLDER, "link_placeholder", flags, refusals);
         }
         if (authority != null && isIpAddress(host(authority))) {
@@ -174,9 +181,14 @@ final class LinkRules {
         }
     }
 
-    private static String withoutEncodedBrackets(String text) {
-        return text.replace("%5B", "[").replace("%5b", "[").replace("%5D", "]").replace("%5d", "]")
-                .replace("%7B", "{").replace("%7b", "{").replace("%7D", "}").replace("%7d", "}");
+    private static String withoutFragment(String destination) {
+        var fragment = destination.indexOf('#');
+        return fragment < 0 ? destination : destination.substring(0, fragment);
+    }
+
+    private static String decoded(String text) {
+        return ENCODED_ASCII.matcher(text).replaceAll(escape ->
+                Matcher.quoteReplacement(Character.toString(Integer.parseInt(escape.group(1), 16))));
     }
 
     private static String host(String authority) {

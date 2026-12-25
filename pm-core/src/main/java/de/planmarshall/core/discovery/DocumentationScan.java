@@ -54,6 +54,9 @@ public final class DocumentationScan {
     private static final String XREF = "xref:";
     private static final String MARKDOWN_LINK = "](";
 
+    /** The documentation folders of a project, in the order the scan asks for them. */
+    static final List<String> FOLDERS = List.of("doc", "docs");
+
     /** The largest number of documentation files a scan reads. */
     static final int MAX_FILES = 2048;
 
@@ -133,7 +136,7 @@ public final class DocumentationScan {
     private static @Nullable DocumentedModule documentationModule(Path root, Set<String> ignored,
             List<DiscoveryDiagnostic> diagnostics) {
         var directories = new LinkedHashMap<String, Optional<Path>>();
-        for (var name : List.of("doc", "docs")) {
+        for (var name : FOLDERS) {
             var candidate = root.resolve(name);
             if (ModuleDiscovery.isIgnored(root, ignored, candidate)) {
                 directories.put(name, Optional.empty());

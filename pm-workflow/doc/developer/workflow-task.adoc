@@ -296,7 +296,7 @@ activity and its pending condition (link:../adr/workflow-task/008-an-end-is-clas
 bindings of the state it left, and archives the plan with `PlanArchive` under the same plan lock. After the commit it
 withdraws the plan's open tasks, ends its workers and cancels its jobs through `WorkerEndPort` with the kind
 `PLAN_ENDED`, releases the lessons the plan claimed through `LessonClaimEnd` of `core.store`
-(link:../../../pm-core/doc/adr/core-store/159-one-function-ends-a-claim-by-what-the-plan-did.adoc[ADR core-store/159]), and
+(link:../../../pm-core/doc/adr/core-store/161-one-function-ends-a-claim-by-what-the-plan-did.adoc[ADR core-store/161]), and
 hands the report `plan.ended` to `ReportSink`. The reason is not a status member: it travels in the audit record
 `plan_ended` and in the report.
 

@@ -36,7 +36,7 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * <li>{@code pending/<entry_id>/grants.jsonl} of a pending entry ({@link #ofEntry}): the grants given once, for that
  * start;</li>
  * <li>{@code workspace/grants.jsonl} of the workspace ({@link #ofWorkspace}): the grants given for the project, which
- * every later start reads.</li>
+ * every later start under the same enrolment reads ({@link Lines#grantedUnder(ProjectStore)}).</li>
  * </ul>
  * An append is never committed on its own: it adds one line as an append target to the {@link ScopeTransaction} of the
  * caller, which holds the lock of the scope, so the line is journaled, a torn tail is repaired first, and the digest
@@ -108,6 +108,19 @@ public final class GrantLog {
         public List<GrantRecord> grantedSince(Instant createdAt) {
             Objects.requireNonNull(createdAt, "createdAt");
             return records().stream().filter(grant -> grant.at().isAfter(createdAt)).toList();
+        }
+
+        /**
+         * The grants of the project among the lines of its store: the lines given after the enrolment in force began.
+         * An earlier line belongs to an enrolment that ended and grants nothing, and no line counts while the project
+         * is unenrolled or its store cannot tell ({@link ProjectStore#enrolmentInForce()}). The enrolment is read
+         * after the lines, so a line of an enrolment that ends in between does not count.
+         *
+         * @param project the store of the project the lines were read from
+         * @return the records in force, in the order of the store
+         */
+        public List<GrantRecord> grantedUnder(ProjectStore project) {
+            return project.enrolmentInForce().map(this::grantedSince).orElseGet(List::of);
         }
     }
 
@@ -254,16 +267,17 @@ public final class GrantLog {
 
     /**
      * The grants that apply to a start, before a plan exists: the lines given once for the entry and the lines given
-     * for the project. Only verified stores count ({@link #readVerified()}).
+     * for the project under its enrolment in force ({@link Lines#grantedUnder(ProjectStore)}). Only verified stores
+     * count ({@link #readVerified()}).
      *
-     * @param workspace the workspace scope of the project
-     * @param entryId   the pending entry of the start
-     * @return the entry's records, then the workspace's
-     * @throws IllegalArgumentException if the scope is no workspace scope
+     * @param project the store of the project
+     * @param entryId the pending entry of the start
+     * @return the entry's records, then the project's
      */
-    public static List<GrantRecord> forStart(JournalScope workspace, EntryId entryId) {
+    public static List<GrantRecord> forStart(ProjectStore project, EntryId entryId) {
+        var workspace = JournalScope.workspace(project.base(), project.projectId());
         return Stream.concat(ofEntry(workspace, entryId).readVerified().records().stream(),
-                ofWorkspace(workspace).readVerified().records().stream()).toList();
+                ofWorkspace(workspace).readVerified().grantedUnder(project).stream()).toList();
     }
 
     /**

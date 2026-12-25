@@ -16,6 +16,7 @@ import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.ReviewParticipationRecord;
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.profile.EndpointProfile;
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
@@ -69,6 +70,11 @@ public class CoreGenerators {
     /** @return a generator of valid chat origins, the chat and the turn of an accepted proposal */
     public static TypedGenerator<ChatOrigin> chatOrigins() {
         return new ChatOriginGenerator();
+    }
+
+    /** @return a generator of valid scopes of a queue task, of a generated type */
+    public static TypedGenerator<QueueTaskRecord.Scope> queueTaskScopes() {
+        return new QueueTaskScopeGenerator();
     }
 
     /** @return a generator of valid chat ids */

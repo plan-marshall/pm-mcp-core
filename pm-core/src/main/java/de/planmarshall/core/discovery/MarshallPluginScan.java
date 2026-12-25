@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -166,6 +167,64 @@ public final class MarshallPluginScan {
             }
         }
         return new ScanResult(bundles, diagnostics);
+    }
+
+    /**
+     * One bundle as the marketplace names it, before any link is followed.
+     *
+     * @param name the bundle name
+     * @param path the project-relative path of its source
+     */
+    record BundleSource(String name, String path) {
+    }
+
+    /**
+     * The bundles the marketplace of a project names, whether their directories exist or not.
+     *
+     * @param projectRoot the project root, canonical or not
+     * @return the bundles whose source is a path inside the project root; empty for a project without a marketplace
+     *         and for one whose manifest {@link #scan(Path)} reports
+     */
+    static List<BundleSource> sources(Path projectRoot) {
+        var root = ConfinedFiles.canonicalRoot(projectRoot);
+        var content = ConfinedFiles.readBounded(root, root.resolve(MARKETPLACE_DESCRIPTOR),
+                ModuleDiscovery.MAX_DESCRIPTOR_BYTES);
+        if (content.isEmpty()) {
+            return List.of();
+        }
+        Object document;
+        try {
+            document = JsonTreeReader.read(content.get(), MARKETPLACE_DESCRIPTOR);
+        } catch (DescriptorParseException _) {
+            return List.of();
+        }
+        if (!(document instanceof Map<?, ?> marketplace) || !PLAN_MARSHALL.equals(text(marketplace.get(NAME)))
+                || !(marketplace.get("plugins") instanceof List<?> plugins)) {
+            return List.of();
+        }
+        var sources = new ArrayList<BundleSource>();
+        for (var element : plugins) {
+            if (element instanceof Map<?, ?> plugin) {
+                source(root, plugin).ifPresent(sources::add);
+            }
+        }
+        return List.copyOf(sources);
+    }
+
+    private static Optional<BundleSource> source(Path root, Map<?, ?> plugin) {
+        var name = text(plugin.get(NAME));
+        var source = text(plugin.get(SOURCE));
+        if (name == null || source == null) {
+            return Optional.empty();
+        }
+        try {
+            var directory = root.resolve(MARKETPLACE).resolve(source).normalize();
+            return directory.startsWith(root) && !directory.equals(root)
+                    ? Optional.of(new BundleSource(name, repositoryPath(root, directory)))
+                    : Optional.empty();
+        } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
     }
 
     private static String manifest(Path projectRoot, Path marketplaceRoot, Map<?, ?> plugin) {

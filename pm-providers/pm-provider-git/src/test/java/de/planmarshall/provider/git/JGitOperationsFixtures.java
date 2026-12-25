@@ -87,6 +87,18 @@ abstract class JGitOperationsFixtures {
         commit(text());
     }
 
+    /** Marks the index entry of a path as {@code git update-index --assume-unchanged} does. */
+    static void assumeUnchanged(Repository repository, String path) throws IOException {
+        var index = repository.lockDirCache();
+        try {
+            index.getEntry(path).setAssumeValid(true);
+            index.write();
+            assertTrue(index.commit(), "the marked index is written");
+        } finally {
+            index.unlock();
+        }
+    }
+
     static String text() {
         return Generators.letterStrings(1, 40).next();
     }

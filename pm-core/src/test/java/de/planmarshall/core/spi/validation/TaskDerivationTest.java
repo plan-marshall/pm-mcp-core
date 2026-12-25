@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,9 +44,12 @@ import de.planmarshall.core.spi.VerificationDerivation;
 import de.planmarshall.core.spi.VerificationDerivation.Derived;
 import de.planmarshall.core.spi.VerificationDerivation.Refused;
 import de.planmarshall.core.spi.validation.TaskDerivation.Failed;
+import de.planmarshall.core.spi.validation.TaskDerivation.LoopBack;
 import de.planmarshall.core.spi.validation.TaskDerivation.MethodVariant;
 import de.planmarshall.core.spi.validation.TaskDerivation.PreconditionUnmet;
+import de.planmarshall.core.spi.validation.TaskDerivation.Result;
 import de.planmarshall.core.spi.validation.TaskDerivation.SkillResolution;
+import de.planmarshall.core.store.InfeasibleAnswers;
 import de.planmarshall.core.store.IntentRecord.Criterion;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
@@ -144,6 +148,11 @@ class TaskDerivationTest {
     private static OutlineRecord outline(Deliverable... deliverables) {
         return new OutlineRecord("A solution summary long enough for the outline rule", null,
                 List.of(deliverables));
+    }
+
+    /** A loop-back whose re-entry at the outline named the given infeasible tasks. */
+    private LoopBack loopBack(OutlineRecord revised, String... named) {
+        return new LoopBack(revised, new InfeasibleAnswers(Set.of(), Set.of(named)), clock.instant());
     }
 
     private static VerificationDerivation port(String... commands) {
@@ -498,8 +507,8 @@ class TaskDerivationTest {
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
-                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                        skills, port("mvn test"), clock.instant());
+                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, loopBack(revised),
+                        MethodVariant.TEST_FIRST, skills, port("mvn test"));
                 assertInstanceOf(TaskDerivation.Applied.class, outcome, "The loop-back should add the new task");
                 write.commit();
             }
@@ -538,8 +547,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND), clock.instant()),
+                        TaskDerivation.deriveAfterLoopBack(write, existing,
+                                loopBack(revised), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)),
                         "The new verification task after history is applied").tasks();
                 write.commit();
             }
@@ -572,8 +582,9 @@ class TaskDerivationTest {
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
-                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                        skills, port(DERIVED_COMMAND), clock.instant());
+                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing,
+                        loopBack(revised, "TASK-001"), MethodVariant.TEST_FIRST,
+                        skills, port(DERIVED_COMMAND));
                 applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
                         "The loop-back should be applied").tasks();
                 write.commit();
@@ -611,8 +622,9 @@ class TaskDerivationTest {
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
-                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, outline(one, two),
-                        MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant());
+                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing,
+                        loopBack(outline(one, two), "TASK-001"), MethodVariant.TEST_FIRST,
+                        skills, port(DERIVED_COMMAND));
                 applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
                         "The loop-back should be applied").tasks();
                 write.commit();
@@ -631,6 +643,222 @@ class TaskDerivationTest {
                             "The dependent runs once the successor is done"));
         }
 
+        private static PlanTaskRecord infeasible(PlanTaskRecord task) {
+            return task.start().infeasible(PlanTaskRecord.Disposition.builder()
+                    .by(PlanTaskRecord.DispositionBy.WORKER).reason(CoreGenerators.lowerCaseWords(5, 40).next())
+                    .evidence(CoreGenerators.lowerCaseWords(5, 40).next())
+                    .recordedAt(Instant.parse("2026-12-25T09:00:00Z")).build());
+        }
+
+        private Result afterLoopBack(List<PlanTaskRecord> existing, LoopBack loopBack) {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                return TaskDerivation.deriveAfterLoopBack(write, existing, loopBack, MethodVariant.TEST_FIRST, skills,
+                        port(DERIVED_COMMAND));
+            }
+        }
+
+        private List<PlanTaskRecord> applied(List<PlanTaskRecord> existing, LoopBack loopBack) {
+            return assertInstanceOf(TaskDerivation.Applied.class, afterLoopBack(existing, loopBack),
+                    "The loop-back should be applied").tasks();
+        }
+
+        /** Another task of the deliverable, as a re-planning adds one; the derivation wrote none of its edges. */
+        private static PlanTaskRecord another(PlanTaskRecord task, String taskId, PlanTaskRecord.Profile profile) {
+            return task.toBuilder().taskId(taskId).profile(profile).dependsOn(List.of())
+                    .derivationDependsOn(List.of()).skills(List.of("skill://pm/fixture/" + taskId)).build();
+        }
+
+        private Deliverable implementing() {
+            return deliverable(1, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(),
+                    List.of(Profile.IMPLEMENTATION, Profile.VERIFICATION), List.of("pm-core/src/main/java/A.java"),
+                    List.of());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = PlanTaskRecord.Profile.class, names = {"IMPLEMENTATION", "DOCUMENTATION"})
+        @DisplayName("writes a successor for an infeasible second task of a profile, and for a documentation task")
+        void everyNamedInfeasibleTaskGetsItsOwnSuccessor(PlanTaskRecord.Profile profile) {
+            var one = implementing();
+            var initial = derive(one);
+            var first = task(initial, "TASK-001").start().complete();
+            var second = infeasible(another(task(initial, "TASK-001"), "TASK-003", profile));
+            var existing = List.of(first, task(initial, "TASK-002"), second);
+
+            var tasks = applied(existing, loopBack(outline(one), "TASK-003"));
+
+            var successor = task(tasks, "TASK-004");
+            assertAll("The successor of the second task",
+                    () -> assertEquals(4, tasks.size(), "Exactly one task is written for it"),
+                    () -> assertEquals("TASK-003", successor.replaces(), "The successor names the task it replaces"),
+                    () -> assertEquals(profile, successor.profile(), "The successor keeps the profile"),
+                    () -> assertEquals(List.of("TASK-004"), task(tasks, "TASK-002").dependsOn(),
+                            "The verification waits for the successor"),
+                    () -> assertEquals(second, task(tasks, "TASK-003"), "The infeasible task keeps its evidence"));
+        }
+
+        @Test
+        @DisplayName("keeps the skills of a documentation task, which no outline profile resolves")
+        void documentationSuccessorKeepsTheSkills() {
+            var one = implementing();
+            var initial = derive(one);
+            var documentation = infeasible(
+                    another(task(initial, "TASK-001"), "TASK-003", PlanTaskRecord.Profile.DOCUMENTATION));
+
+            var tasks = applied(List.of(task(initial, "TASK-001"), task(initial, "TASK-002"), documentation),
+                    loopBack(outline(one), "TASK-003"));
+
+            assertEquals(documentation.skills(), task(tasks, "TASK-004").skills(), "The successor keeps the skills");
+        }
+
+        @Test
+        @DisplayName("writes one successor for each of two infeasible tasks of the same profile")
+        void twoInfeasibleTasksGetTwoSuccessors() {
+            var one = implementing();
+            var initial = derive(one);
+            var existing = List.of(infeasible(task(initial, "TASK-001")), task(initial, "TASK-002"),
+                    infeasible(another(task(initial, "TASK-001"), "TASK-003", PlanTaskRecord.Profile.IMPLEMENTATION)));
+
+            var tasks = applied(existing, loopBack(outline(one), "TASK-001", "TASK-003"));
+
+            assertAll("One successor each",
+                    () -> assertEquals("TASK-001", task(tasks, "TASK-004").replaces(), "The first has a successor"),
+                    () -> assertEquals("TASK-003", task(tasks, "TASK-005").replaces(), "The second has a successor"),
+                    () -> assertEquals(5, tasks.size(), "No further task is derived for the profile"));
+        }
+
+        @Test
+        @DisplayName("writes the successor also where the revised deliverable no longer declares the profile")
+        void undeclaredProfileGetsASuccessor() {
+            var one = implementing();
+            var initial = derive(one);
+            var revised = outline(deliverable(1, one.intentGloss(), List.of(), List.of(Profile.VERIFICATION),
+                    List.of("pm-core/src/main/java/A.java"), List.of()));
+
+            var tasks = applied(List.of(infeasible(task(initial, "TASK-001")), task(initial, "TASK-002")),
+                    loopBack(revised, "TASK-001"));
+
+            assertEquals("TASK-001", task(tasks, "TASK-003").replaces(), "The undeclared profile has a successor");
+        }
+
+        @Test
+        @DisplayName("carries the criteria of the infeasible task where the revised deliverable declares none")
+        void successorCarriesTheCriteria() {
+            var one = implementing();
+            var initial = derive(one);
+            var replaced = infeasible(task(initial, "TASK-001"));
+            var revised = outline(deliverableWith(1, one.intentGloss(), List.of(), List.of(Profile.VERIFICATION),
+                    List.of("pm-core/src/main/java/A.java"), List.of()));
+
+            var tasks = applied(List.of(replaced, task(initial, "TASK-002")), loopBack(revised, "TASK-001"));
+
+            assertEquals(replaced.verification().criteria(), task(tasks, "TASK-003").verification().criteria(),
+                    "The successor keeps the criteria of the task");
+        }
+
+        @Test
+        @DisplayName("lets a pending task of the same profile that waited for the infeasible one wait for its successor")
+        void dependentOfTheSameProfileWaitsForTheSuccessor() {
+            var one = implementing();
+            var initial = derive(one);
+            var waiting = withDependencies(another(task(initial, "TASK-001"), "TASK-003",
+                    PlanTaskRecord.Profile.IMPLEMENTATION), List.of("TASK-001"), List.of("TASK-001"));
+
+            var tasks = applied(List.of(infeasible(task(initial, "TASK-001")), task(initial, "TASK-002"), waiting),
+                    loopBack(outline(one), "TASK-001"));
+
+            assertEquals(List.of("TASK-004"), task(tasks, "TASK-003").dependsOn(),
+                    "The dependent waits for the successor");
+        }
+
+        @Test
+        @DisplayName("writes no second successor for a task that has one, nor for one a revision answered")
+        void answeredTaskGetsNoSecondSuccessor() {
+            var one = implementing();
+            var initial = derive(one);
+            var replaced = infeasible(task(initial, "TASK-001"));
+            var revised = infeasible(
+                    another(task(initial, "TASK-001"), "TASK-003", PlanTaskRecord.Profile.IMPLEMENTATION));
+            var successor = another(task(initial, "TASK-001"), "TASK-004", PlanTaskRecord.Profile.IMPLEMENTATION)
+                    .toBuilder().replaces("TASK-001").build();
+
+            var tasks = applied(List.of(replaced, task(initial, "TASK-002"), revised, successor),
+                    new LoopBack(outline(one), new InfeasibleAnswers(Set.of("TASK-003"), Set.of("TASK-001")),
+                            clock.instant()));
+
+            assertAll("Settled tasks",
+                    () -> assertEquals(4, tasks.size(), "No task is derived for a settled one"),
+                    () -> assertEquals(List.of("TASK-004"), task(tasks, "TASK-002").dependsOn(),
+                            "The chain holds the successor alone"));
+        }
+
+        @Test
+        @DisplayName("keeps the place of an infeasible task nobody answered: no task is derived for its profile")
+        void unansweredInfeasibleTaskKeepsItsPlace() {
+            var one = deliverable(1, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var initial = derive(one);
+            var existing = List.of(infeasible(task(initial, "TASK-001")));
+
+            assertEquals(existing, applied(existing, loopBack(outline(one))), "The loop-back does not hide the task");
+        }
+
+        @Test
+        @DisplayName("links no dependent to an infeasible task nobody answered, but to the task that ended before it")
+        void dependentIsNotLinkedToAnUnansweredTask() {
+            var one = deliverable(1, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            var unanswered = infeasible(
+                    another(task(initial, "TASK-001"), "TASK-003", PlanTaskRecord.Profile.IMPLEMENTATION));
+            var existing = List.of(task(initial, "TASK-001").start().complete(), task(initial, "TASK-002"), unanswered);
+
+            var tasks = applied(existing, loopBack(outline(one, two)));
+
+            assertEquals(List.of("TASK-001"), task(tasks, "TASK-002").dependsOn(),
+                    "The dependent waits for the completed task alone");
+        }
+
+        @Test
+        @DisplayName("derives the new tasks beside an infeasible task nobody answered without an edge to it")
+        void newTasksAreNotLinkedToAnUnansweredTask() {
+            var one = deliverable(1, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var existing = List.of(infeasible(task(derive(one), "TASK-001")));
+            var widened = deliverable(1, one.intentGloss(), List.of(),
+                    List.of(Profile.IMPLEMENTATION, Profile.VERIFICATION), List.of("pm-core/src/main/java/A.java"),
+                    List.of());
+            var two = deliverable(2, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+
+            var laterProfile = applied(existing, loopBack(outline(widened)));
+            var dependent = applied(existing, loopBack(outline(one, two)));
+
+            assertAll("The new tasks",
+                    () -> assertEquals(List.of(), task(laterProfile, "TASK-002").dependsOn(),
+                            "A later profile has no edge to the task"),
+                    () -> assertEquals(List.of(), task(dependent, "TASK-002").dependsOn(),
+                            "A dependent deliverable has no edge to it"));
+        }
+
+        @Test
+        @DisplayName("refuses the graph when a pending task waits for an infeasible task nobody answered")
+        void dependentOfAnUnansweredTaskIsRefused() {
+            var one = implementing();
+            var initial = derive(one);
+
+            var failed = assertInstanceOf(Failed.class,
+                    afterLoopBack(List.of(infeasible(task(initial, "TASK-001")), task(initial, "TASK-002")),
+                            loopBack(outline(one))), "The unanswered task holds its dependent");
+
+            // The reason is the refusal detail of the graph check.
+            assertTrue(failed.reason().startsWith("task_dependency_unresolved: TASK-002 depends on TASK-001"),
+                    "The refusal names both tasks");
+        }
+
         @Test
         @DisplayName("retires a superseded prerequisite edge when its deliverable is dropped")
         void droppedPrerequisiteRetiresStaleEdge() {
@@ -646,8 +874,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, initial, revised, MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND), clock.instant()),
+                        TaskDerivation.deriveAfterLoopBack(write, initial,
+                                loopBack(revised), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)),
                         "The dropped prerequisite should not refuse the revision").tasks();
                 write.commit();
             }
@@ -680,8 +909,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND), clock.instant()),
+                        TaskDerivation.deriveAfterLoopBack(write, existing,
+                                loopBack(revised), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)),
                         "The dependent head with the new prerequisite task is applied").tasks();
                 write.commit();
             }
@@ -713,8 +943,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, initial, revised, MethodVariant.TESTS_AFTER,
-                                skills, port(DERIVED_COMMAND), clock.instant()),
+                        TaskDerivation.deriveAfterLoopBack(write, initial,
+                                loopBack(revised), MethodVariant.TESTS_AFTER,
+                                skills, port(DERIVED_COMMAND)),
                         "The retained profile tasks stay in method order").tasks();
                 commitUnlessEmpty(write);
             }
@@ -741,8 +972,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, existing, outline(one, two),
-                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant()),
+                        TaskDerivation.deriveAfterLoopBack(write, existing,
+                                loopBack(outline(one, two)), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)),
                         "The task-owned dependency survives the loop-back").tasks();
                 commitUnlessEmpty(write);
             }
@@ -774,8 +1006,9 @@ class TaskDerivationTest {
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
-                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                        skills, port(DERIVED_COMMAND), clock.instant());
+                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing,
+                        loopBack(revised), MethodVariant.TEST_FIRST,
+                        skills, port(DERIVED_COMMAND));
                 applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
                         "The loop-back should be applied").tasks();
                 write.commit();
@@ -814,8 +1047,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 afterDrop = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(one), MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND), clock.instant()), "The dropped deliverable is applied").tasks();
+                        TaskDerivation.deriveAfterLoopBack(write, initial,
+                                loopBack(outline(one)), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)), "The dropped deliverable is applied").tasks();
                 write.commit();
             }
             var removed = task(afterDrop, "TASK-002");
@@ -824,8 +1058,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 afterReadd = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, afterDrop, outline(one, two),
-                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant().plusSeconds(60)),
+                        TaskDerivation.deriveAfterLoopBack(write, afterDrop,
+                                new LoopBack(outline(one, two), InfeasibleAnswers.none(), clock.instant().plusSeconds(60)),
+                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND)),
                         "The re-added deliverable is applied").tasks();
                 write.commit();
             }
@@ -857,8 +1092,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(kept), MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND), clock.instant()), "The multi-task deliverable is dropped").tasks();
+                        TaskDerivation.deriveAfterLoopBack(write, initial,
+                                loopBack(outline(kept)), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)), "The multi-task deliverable is dropped").tasks();
                 write.commit();
             }
 
@@ -890,8 +1126,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 afterDrop = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(three),
-                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant()),
+                        TaskDerivation.deriveAfterLoopBack(write, initial,
+                                loopBack(outline(three)), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)),
                         "The first two deliverables are dropped").tasks();
                 write.commit();
             }
@@ -900,8 +1137,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 afterReadd = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, afterDrop, outline(three, two, one),
-                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant().plusSeconds(60)),
+                        TaskDerivation.deriveAfterLoopBack(write, afterDrop,
+                                new LoopBack(outline(three, two, one), InfeasibleAnswers.none(), clock.instant().plusSeconds(60)),
+                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND)),
                         "The dropped deliverables are re-added").tasks();
                 write.commit();
             }
@@ -941,8 +1179,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(revisedOne, two),
-                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant()),
+                        TaskDerivation.deriveAfterLoopBack(write, initial,
+                                loopBack(outline(revisedOne, two)), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)),
                         "The loop-back that adds a verification task is applied").tasks();
                 write.commit();
             }
@@ -984,8 +1223,9 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
-                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(one, revisedTwo),
-                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant()),
+                        TaskDerivation.deriveAfterLoopBack(write, initial,
+                                loopBack(outline(one, revisedTwo)), MethodVariant.TEST_FIRST,
+                                skills, port(DERIVED_COMMAND)),
                         "The loop-back that adds a prerequisite is applied").tasks();
                 write.commit();
             }
@@ -1025,8 +1265,9 @@ class TaskDerivationTest {
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
-                outcome = TaskDerivation.deriveAfterLoopBack(write, initial, outline(revisedOne, revisedTwo),
-                        MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant());
+                outcome = TaskDerivation.deriveAfterLoopBack(write, initial,
+                        loopBack(outline(revisedOne, revisedTwo)), MethodVariant.TEST_FIRST,
+                        skills, port(DERIVED_COMMAND));
                 commitUnlessEmpty(write);
             }
 

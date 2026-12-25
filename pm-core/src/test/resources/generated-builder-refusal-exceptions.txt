@@ -28,6 +28,7 @@ de.planmarshall.core.discovery.DiscoveryJobFacts$JobOutcome=null
 de.planmarshall.core.discovery.FileNeighbours=null
 de.planmarshall.core.discovery.DiscoveryJobKey=validated
 de.planmarshall.core.discovery.ModuleCrawl$CrawledTree=null
+de.planmarshall.core.discovery.LinkedFolders$Side=null
 de.planmarshall.core.domain.ClassifiedPathRoute=validated
 de.planmarshall.core.domain.DiscoveryJobOutput=validated
 de.planmarshall.core.domain.documentation.AsciidocLinkChecker$Scan=null

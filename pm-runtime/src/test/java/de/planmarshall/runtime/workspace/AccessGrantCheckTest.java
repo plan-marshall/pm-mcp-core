@@ -63,6 +63,8 @@ import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryRecord.Kind;
 import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WaiverRecord.Channel;
@@ -109,6 +111,7 @@ class AccessGrantCheckTest {
     private JournalScope workspace;
     private final AuditSink audit = AuditSinkDoubles.capturing();
     private FileLockManager locks;
+    private ProjectStore project;
     private GrantAct act;
     private AccessGrantCheck check;
 
@@ -132,6 +135,11 @@ class AccessGrantCheckTest {
         Files.writeString(enrolments.file(projectId), "{}");
         Files.writeString(enrolments.file(otherProject), "{}");
         locks = new FileLockManager(audit);
+        project = new ProjectStore(base, projectId);
+        try (var transaction = locks.openTransaction()) {
+            project.create(transaction, ProjectStoreIdentity.builder().projectId(projectId)
+                    .projectRoot("/" + projectId).displayName(projectId).createdAt(createdAt).build());
+        }
         writePlan(planId);
         writePlan(otherPlan);
         createEntry(entryId);
@@ -326,6 +334,39 @@ class AccessGrantCheckTest {
         }
 
         @Test
+        @DisplayName("of a start is held and logged where the project's store cannot tell its enrolment")
+        void aStoreThatCannotTellGrantsNothing() throws Exception {
+            var repository = GrantRecordGenerator.repo();
+            grantToProject(repository);
+            Files.delete(project.identityFile());
+
+            var decision = check.check(ofStart(entryId, repository));
+
+            assertInstanceOf(Held.class, decision, "a store that cannot tell grants nothing");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.GRANT_STORE_NOT_DECIDABLE.resolveIdentifierString());
+        }
+
+        @Test
+        @DisplayName("keeps its own grant when the project's enrolment begins anew (control)")
+        void keepsItsGrantUnderANewEnrolment() {
+            var repository = GrantRecordGenerator.repo();
+            grantToPlan(planId, repository, Access.READ);
+            grantToProject(repository);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(project.lockKey());
+                project.startEnrolment(transaction, clock.instant());
+            }
+
+            assertAll(
+                    () -> assertInstanceOf(Granted.class, check.check(ofPlan(repository, Access.READ)),
+                            "a plan's grant holds until the plan ends"),
+                    () -> assertInstanceOf(Held.class, check.check(ofStart(entryId, repository)),
+                            "the project's grant ended"));
+        }
+
+        @Test
         @DisplayName("is not satisfied by a grant of the project's store, which starts read and plans do not")
         void isNotSatisfiedByTheProjectsStore() {
             var repository = GrantRecordGenerator.repo();
@@ -367,6 +408,24 @@ class AccessGrantCheckTest {
     @Nested
     @DisplayName("an access of a start")
     class OfAStart {
+
+        @Test
+        @DisplayName("keeps its entry's grant where the project's identity cannot be read, and the project's do not count")
+        void keepsTheEntrysGrantWithoutAnIdentity() throws Exception {
+            var ofTheEntry = GrantRecordGenerator.repo();
+            var ofTheProject = GrantRecordGenerator.repo();
+            grantToStart(entryId, ofTheEntry);
+            grantToProject(ofTheProject);
+            var identity = new ProjectStore(base, projectId).identityFile();
+            Files.delete(identity);
+            Files.createDirectory(identity);
+
+            assertAll("a start beside an identity that cannot be read",
+                    () -> assertInstanceOf(Granted.class, check.check(ofStart(entryId, ofTheEntry)),
+                            "the entry's grant admits the source"),
+                    () -> assertInstanceOf(Held.class, check.check(ofStart(entryId, ofTheProject)),
+                            "the project's grant admits nothing"));
+        }
 
         @Test
         @DisplayName("to a source issue of another repository is admitted by the grant of its entry, by its id")
