@@ -34,6 +34,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-25 — **Operator: the answer to the clients goes by paste** (handle-open question 4 of 5, option 1 of 4, recommended at 75 %). The text on `call_id`, the landing of PLAN-CL-76 and P-1 was handed over in the chat; the operator pastes it into the session of `ui-improvements-2`.
 - 2026-12-25 — **Operator: the verb of a pairing code, P-1 of the clients** (handle-open question 3 of 5, option 1 of 4, recommended at 82 %). The request carries `verb` with `pair` or `open`; the terminal client's entry sends `open` on the desktop and `pair` in an SSH session. PLAN-CL-108 D6 (f) corrects the schema's sentence. Owed outside: the pull request in plan-marshall-documentation that answers P-1 and names the member in the web server specification.
 - 2026-12-25 — **Operator: the four row statuses nobody writes are dropped** (handle-open question 2 of 5, option 1 of 4, recommended at 72 %): `parked`, `superseded`, `split` and `resolved`; no act to set a single plan aside is built. PLAN-CL-108 D8 does it and has reached its limit of eight deliverables; the next leftover opens a new shared plan.
 - 2026-12-25 — **Operator: unenforced egress is accepted through the consent store** (handle-open question 1 of 5, option 1 of 4, recommended at 70 %). A consent kind of the machine, asked where the first worker would be refused, remembered, and withdrawn in the machine settings of both clients. PLAN-CL-108 D7 builds the engine's part. Owed outside: the consent state in plan-marshall-mcp, the settings in pm-mcp-clients, and the pull request that closes the open question `unenforced-egress-acceptance` in plan-marshall-documentation.
@@ -203,7 +204,7 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   1. Answered 2026-12-25: the act that accepts unenforced egress is a consent of the machine.
   2. Answered 2026-12-25: the four row statuses nobody writes are dropped.
   3. Answered 2026-12-25: the clients' proposal for the verb of a pairing code is accepted; the documentation's pull request is owed.
-  4. Sending the clients the answer on `call_id`, with the news that PLAN-CL-76 has landed.
+  4. Answered 2026-12-25: the operator pastes the answer on `call_id`, with the landing of PLAN-CL-76 and P-1, into the clients' session.
   5. Whether the deferral of the `DecoyPlacement` manifest and the two decoys ends before the epic closes.
   [keep: open_item — the next question a landing raises goes here]
 - **Carried from the predecessor:** the points on ADR 011, `/tmp` and the symlink lead are decided (## Decisions, 2026-12-25). The compiled defaults shipped with PLAN-CL-86; unknown `total_tokens` is no defect (operator, 2026-12-21). (history.md:1002-1003)
@@ -214,9 +215,9 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [decided 2026-12-25 — removed by PLAN-CL-108 D6]
 - **Answers owed to the clients' epic `ui-improvements-2`** (in pm-mcp-clients; the operator passes them on; earlier text history.md:1183-1184):
   - Done 2026-12-25, the secret parameter (message `-007`; the clients shipped it, pm-mcp-clients #957): the scalar type is `"secret" , [ int_range ]`, written `secret` or `secret[8..200]`, optional with `?`; `list<secret>` is refused. No operator act takes a secret as a link parameter today; a credential goes through its form on loopback or the terminal. Hypermedia Format 02 § Secret Parameters, anchor `secret-operator-acts`.
-  - Due now, the call id (message `-008`): the member is `call_id`, optional on `tool_call` and `tool_result`; landed with PLAN-CL-102 (#1231). An id that is empty, longer than 128 characters or changed by the masking of secrets is left out, so the member can be missing. The shipped profiles, which name where a harness reports the id, are in pm-mcp-clients and still need the pointer `call_id`.
+  - Text handed to the operator 2026-12-25, the call id (message `-008`): the member is `call_id`, optional on `tool_call` and `tool_result`; landed with PLAN-CL-102 (#1231). An id that is empty, longer than 128 characters or changed by the masking of secrets is left out, so the member can be missing. The shipped profiles, which name where a harness reports the id, are in pm-mcp-clients and still need the pointer `call_id`.
   - After PLAN-CL-13 has landed: the glyph set (message `-006`).
-  [keep: open_item — closes when `-008` and `-006` are answered; question 4 above]
+  [keep: open_item — closes when `-006` is answered, after PLAN-CL-13]
 - **Question P-1 of the clients** (`doc/input_from_clients.adoc` in plan-marshall-documentation): once it is answered, the description of `paired_by` in `web-devices.schema.json` follows it (message `ui-improvements-orchestrator-008`).
   [keep: open_item — P-1 is answered (operator, 2026-12-25, ## Decisions); closes when PLAN-CL-108 has landed and the documentation's pull request has merged]
 - **Knowledge search** (`PM-TOOL-3`): landed 2026-12-24 with PLAN-CL-103 (history.md:1370-1371).
