@@ -192,13 +192,7 @@ public class PlanTaskCodec {
         }
         generator.writeEndArray();
         if (task.snapshot() != null) {
-            generator.writeObjectFieldStart(FIELD_SNAPSHOT);
-            writeSnapshot(generator, FIELD_START, task.snapshot().start());
-            writeSnapshot(generator, FIELD_END, task.snapshot().end());
-            if (task.snapshot().endOrder() != null) {
-                generator.writeNumberField(FIELD_END_ORDER, task.snapshot().endOrder());
-            }
-            generator.writeEndObject();
+            writeSnapshots(generator, task.snapshot());
         }
         if (task.submit() != null) {
             TaskSubmitCodec.writeSubmit(generator, FIELD_SUBMIT, task.submit());
@@ -208,6 +202,16 @@ public class PlanTaskCodec {
         }
         if (task.ownCalls() != null) {
             TaskSubmitCodec.writeRecorded(generator, FIELD_OWN_CALLS, task.ownCalls());
+        }
+        generator.writeEndObject();
+    }
+
+    private static void writeSnapshots(JsonGenerator generator, PlanTaskRecord.Snapshots snapshot) throws IOException {
+        generator.writeObjectFieldStart(FIELD_SNAPSHOT);
+        writeSnapshot(generator, FIELD_START, snapshot.start());
+        writeSnapshot(generator, FIELD_END, snapshot.end());
+        if (snapshot.endOrder() != null) {
+            generator.writeNumberField(FIELD_END_ORDER, snapshot.endOrder());
         }
         generator.writeEndObject();
     }

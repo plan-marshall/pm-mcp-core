@@ -135,6 +135,8 @@ public class RevisionGuards {
     /** A revision of the task changes, removes or defers a criterion the operator reviewed. */
     public static final String REVIEWED_CRITERION_CHANGED = "reviewed_criterion_changed";
 
+    private static final String INPUT_ARGUMENT = "input";
+
     /**
      * What the guards read.
      *
@@ -248,7 +250,7 @@ public class RevisionGuards {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Optional<Rejected> unanswered(Input input, Passed passed, Set<String> named) {
-        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input, INPUT_ARGUMENT);
         Objects.requireNonNull(passed, "passed");
         Objects.requireNonNull(named, "named");
         var replaced = input.submit().revised().stream().flatMap(revision -> revision.newTasks().stream())
@@ -280,7 +282,7 @@ public class RevisionGuards {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Optional<Rejected> waitsForUnanswered(Input input, Passed passed, Set<String> released) {
-        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input, INPUT_ARGUMENT);
         Objects.requireNonNull(passed, "passed");
         Objects.requireNonNull(released, "released");
         if (!outlineReentry(input.submit())) {
@@ -332,7 +334,7 @@ public class RevisionGuards {
      * @throws IllegalArgumentException if the action carries no revision
      */
     public static Checked check(Input input) {
-        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input, INPUT_ARGUMENT);
         var revision = input.submit().revised().orElseThrow(() -> new IllegalArgumentException(
                 "the action '%s' carries no revision".formatted(input.submit().action().wireName())));
         var unknown = corrects(input.submit(), input.knownDecisions());

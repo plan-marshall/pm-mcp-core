@@ -850,15 +850,15 @@ public final class ShortLandingGitPrimitive
             }
             for (var index = 0; index < paths.size(); index++) {
                 var target = targets.get(index);
-                if (!Files.isSymbolicLink(target)) {
-                    var path = paths.get(index);
-                    var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
-                    var absent = !atHead.isOk() && absentAt(worktree, head, atHead);
-                    if (!atHead.isOk() && !absent) {
-                        return Optional.of(atHead.outcome().name());
-                    }
-                    putBack(target, absent ? null : atHead.value(), untouched(status.value(), path));
+                if (Files.isSymbolicLink(target)) {
+                    continue;
                 }
+                var path = paths.get(index);
+                var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
+                if (!atHead.isOk() && !absentAt(worktree, head, atHead)) {
+                    return Optional.of(atHead.outcome().name());
+                }
+                putBack(target, atHead, untouched(status.value(), path));
             }
         } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
             return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -867,14 +867,14 @@ public final class ShortLandingGitPrimitive
     }
 
     /** Writes the content of the head, deletes a file the head does not hold, and leaves an untouched file alone. */
-    private static void putBack(Path target, byte @Nullable [] atHead, boolean untouched) throws IOException {
-        if (atHead == null) {
+    private static void putBack(Path target, GitResult<byte[]> atHead, boolean untouched) throws IOException {
+        if (!atHead.isOk()) {
             Files.deleteIfExists(target);
         } else if (!untouched) {
             if (target.getParent() != null) {
                 Files.createDirectories(target.getParent());
             }
-            Files.write(target, atHead);
+            Files.write(target, atHead.value());
         }
     }
 

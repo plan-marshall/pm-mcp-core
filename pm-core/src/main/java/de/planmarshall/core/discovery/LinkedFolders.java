@@ -63,7 +63,18 @@ final class LinkedFolders {
 
         /** Whether the side can reach the project-relative path only through a link it follows or does not read. */
         private boolean linked(String path) {
-            return below(path, notRead) || throughLink(root, path);
+            return below(path, notRead) || throughLink(path);
+        }
+
+        private boolean throughLink(String path) {
+            var current = root;
+            for (var segment : path.split("/")) {
+                current = current.resolve(segment);
+                if (Files.isSymbolicLink(current)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** Whether anything stands at the path itself, a link that leads nowhere included. */
@@ -181,16 +192,5 @@ final class LinkedFolders {
 
     private static boolean below(String path, List<String> entries) {
         return entries.stream().anyMatch(entry -> path.equals(entry) || path.startsWith(entry + "/"));
-    }
-
-    private static boolean throughLink(Path root, String path) {
-        var current = root;
-        for (var segment : path.split("/")) {
-            current = current.resolve(segment);
-            if (Files.isSymbolicLink(current)) {
-                return true;
-            }
-        }
-        return false;
     }
 }
