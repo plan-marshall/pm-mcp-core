@@ -142,8 +142,8 @@ although every step succeeded, and the command after it is then not run: read th
 - On macOS four tests fail on `main` as well and pass on Linux: `conflictAndUnchangedControl`, `machinePlaceAndRemove`
   and `projectRemovalValidatesNextLevel` of `UnitPlacementTest` (`pm-workflow`), and
   `EpicWorktreeTest.deletedWorktreeRecreated` (`pm-provider-git`). The temporary directory lies behind the link `/var`
-  to `/private/var` there. A plain build stops at the first of them and never reaches `pm-runtime`, which cost two runs. So
-  on macOS give every full build `--fail-at-end` and, because the project has not measured that command, an explicit
+  to `/private/var` there. A plain build stops at the first of them and never reaches `pm-runtime`, which cost two runs.
+  So on macOS give every full build `--fail-at-end` and, because the project has not measured that command, an explicit
   bound: `--command-args "verify -Ppre-commit --fail-at-end" --timeout 3600` (32 minutes on a loaded machine). Its
   status is then `error` also when nothing is wrong: read the log. A test that no longer fails is taken off this list.
 - Read `status`, `errors` and `log_file` of every result. The answer of `build_server wait` holds no test count: it
@@ -217,7 +217,8 @@ although every step succeeded, and the command after it is then not run: read th
    tests did not run, the coverage check among them: for these the checks of the pull request are the evidence. Name the
    four in the pull request body. Before every run of this gate, `git fetch origin main` and merge it when it moved as
    gate 6 says, so that one run of the builds covers your change and the merge. Read the answer before you submit the
-   build, in a call of its own: a call that fetched, counted and built in one chain started a build of 11 minutes on a head already behind.
+   build, in a call of its own: a call that fetched, counted and built in one chain started a build of 11 minutes on a
+   head already behind.
 2. Have one fresh agent, with `plan-marshall:persona-code-reviewer` loaded, check the diff against every "Done when" and
    against the Sonar rules gate 5 lists as shown by no local build. When the change adds state that is kept from one
    call to the next, ask it also for every place that state is dropped or rebuilt, and for what each leaves behind when
