@@ -1727,12 +1727,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`job-confinement-and-environment`
 
-|The bounds of the machine configuration in `MachineQualification`
-|PLAN-KIT-17 deliverable 2 (ADR `workflow-model/006`)
-|A parity test of `MachineQualification` (`pm-workflow`) against `machine-config.schema.json` (`pm-runtime`), which no module here sees together: for `revision`, `max_build_slots` and `lsp_idle_timeout_seconds`, a value at each bound of the schema is accepted and the next one beyond it refused, and the required members of the schema are those the class requires.
-|`plan-marshall-mcp` (`pm-mcp-server`)
-|none
-
 |The loader of the corpus's own items
 |PLAN-KIT-17 deliverable 1 (ADR `core-role/014`)
 |The loader that turns the own items of `pm-corpus` into the items `RoleGrader` and `RoleTopics` take runs `CorpusValidator` first and loads no item with a violation, `kit_item_role` among them. It also needs a form for the items of `corpus/kit-labelling/`: their `target.answer` is an object, and `ImportedItem.Target.answer` is a string.

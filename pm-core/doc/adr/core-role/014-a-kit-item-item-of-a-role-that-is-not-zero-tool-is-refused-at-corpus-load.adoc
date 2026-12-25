@@ -30,7 +30,10 @@ every item whose `topic` is exactly `kit-item` and whose `role` is not in `RoleC
 `RoleTopics` still gives the topic by class.
 
 The class is that of the shipped default roles. The corpus is one for all projects and is checked before any role set is
-read, so an artifact of a project that sets a shipped `read_only` role to `zero_tool` does not change which items load.
+read, so an artifact of a project that sets a shipped `read_only` role to `zero_tool` does not change which items load, and a `zero_tool` role a project defines itself is not in the set.
+
+The rule compares the whole topic. A topic below it (`kit-item/deeper`) does not name the prompt, and `RoleTopics` does
+not take it for one, so its items follow the rules of any other topic.
 
 == Alternatives Considered
 
@@ -43,6 +46,7 @@ read, so an artifact of a project that sets a shipped `read_only` role to `zero_
 
 == Consequences
 
+* An item of the role `judge` or `kit-labeller` loads and still grades nothing: both are exempt from qualification.
 * A new shipped `zero_tool` role is added to `RoleCatalog.SHIPPED_ZERO_TOOL_ROLES` with its row of the default roles.
 * An item without a `role`, or with one that is no string, is reported by the rule `schema` alone.
 * The rule reads the item as JSON, so it applies to the items of `corpus/kit-labelling/` as well, whose `target.answer`

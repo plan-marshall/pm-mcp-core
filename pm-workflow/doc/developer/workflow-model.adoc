@@ -144,10 +144,10 @@ unreadable one — malformed JSON, another format version, a value outside `0` t
 qualification block, a `skip_roles` that is no list of distinct role names, a `skip_decisions` that is no boolean or a
 missing required member — is a `StoreRefusal`, never a silent default. The required top-level
 members are checked against the machine schema's bounds (`revision` at least `0`, `max_build_slots` in `1` to `16`,
-`lsp_idle_timeout_seconds` at least `60`), a copy whose parity test is owed to the assembly, and the document is read
-with the store's JSON factory without the profile size bound. A member outside the qualification block that the class
-does not read is tolerated: the strict codec of `pm-runtime` refuses it when the daemon loads the file (ADR
-`workflow-model/006`). A record the strict codec refuses counts as no valid record, as it does in `RecordedQualification` (ADR
+`lsp_idle_timeout_seconds` at least `60`), a copy `MachineQualificationSchemaParityTest` pins to the schema, and the
+document is read with the store's JSON factory without the profile size bound. A member outside the qualification block that the class
+does not read is tolerated, as the codec of `pm-runtime` keeps it, so a misspelled block falls back to the compiled
+defaults (ADR `workflow-model/006`). A record the strict codec refuses counts as no valid record, as it does in `RecordedQualification` (ADR
 `workflow-model/004`).
 
 == Invariants and Failure Modes
@@ -231,7 +231,8 @@ unavailable role, and for the reply of a chat the `writer` role queued narrowed 
 qualifies only fresh with `form_downgraded`, ended work asked fresh without a downgrade and the `zero_tool` role
 closed `class_mismatch`), `MachineQualificationTest` (the artifact set alone, with a project lookup that fails when
 consulted, the per-key machine levels, the wrong-typed skip members, the absent and unreadable machine configuration, the
-refused record), `RoleCompositionTest` (`role_undefined`, `class_mismatch`, the
+refused record), `MachineQualificationSchemaParityTest` (the required members and their bounds against the machine
+schema), `RoleCompositionTest` (`role_undefined`, `class_mismatch`, the
 matched controls of the shipped kinds and a consultation, the `writer` role of a chat's reply narrowed instead of
 refused, and the refused `zero_tool` role of a chat and `writer` role on a decision), `CompositionChecksTest`
 (`PM-WATCH-DISP-67`'s identity table

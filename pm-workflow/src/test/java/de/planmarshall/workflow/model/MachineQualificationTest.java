@@ -342,8 +342,8 @@ class MachineQualificationTest {
     }
 
     @Test
-    @DisplayName("well-typed skip members are read and decide nothing about an existing record")
-    void wellTypedSkipMembersAreRead() {
+    @DisplayName("a skipped role with a valid record still qualifies")
+    void skippedRoleWithRecordQualifies() {
         var config = config("{\"skip_roles\":[\"%s\"],\"skip_decisions\":true}".formatted(GraderFixtures.ROLE));
         var lookup = lookup(artifactsWith(freshOnly(90)), config);
 

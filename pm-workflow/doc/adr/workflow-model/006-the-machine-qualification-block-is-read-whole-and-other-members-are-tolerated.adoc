@@ -12,12 +12,12 @@ Accepted. Amends link:004-qualification-in-the-machine-scope.adoc[ADR workflow-m
 == Context
 
 `MachineQualification` reads `machine-config.json` in `pm-workflow`, which may not depend on `pm-runtime`, where the
-schema of the file and its strict codec (`MachineConfigurationCodec`) are. ADR 004 left three things open:
+schema of the file and its codec (`MachineConfigurationCodec`) are. ADR 004 left three things open:
 
 * `skip_roles` and `skip_decisions` of `project_defaults.qualification` were accepted by name and never read, so a value
   of another type passed.
 * A member the schema does not declare, outside the qualification block, passed without a word on whether it should.
-* The bounds of `max_build_slots` and `lsp_idle_timeout_seconds` are a copy of the schema's, compared by no test.
+* The bounds of the required members are a copy of the schema's, compared by no test.
 
 == Decision
 
@@ -25,27 +25,32 @@ schema of the file and its strict codec (`MachineConfigurationCodec`) are. ADR 0
   `QualificationSettings` holds the grammar and the uniqueness of the role names, as it does for a project's
   `local-config.json`. Anything else is a `StoreRefusal` that names the member. The two members decide nothing in this
   class: a skipped role with a valid record qualifies.
-* A member outside the qualification block that this class does not read is tolerated. The codec of `pm-runtime` refuses
-  it whenever the daemon loads the file.
-* The bounds stay a copy. Their parity test against `machine-config.schema.json` is owed to the assembly, the first
-  module that sees both (`doc/plans/owed-outside.adoc`).
+* A member outside the qualification block that this class does not read is tolerated. The schema closes the document,
+  but `MachineConfigurationCodec` keeps an undeclared top-level member and copies `project_defaults` through unread, a
+  deviation its parity test names. Both readers of the file therefore accept the same documents in this respect.
+* The bounds stay a copy, and `MachineQualificationSchemaParityTest` pins them and the required members to
+  `machine-config.schema.json`. It reads the file by its path beside this module, as
+  `EffectiveConfigKeysSchemaParityTest` of `pm-core` does, so no module dependency is added.
 
 == Alternatives Considered
 
-* *Refuse an unknown top-level member.* Rejected: it needs a copy of the schema's whole member list here. Each new member
-  of the machine configuration would then close every machine-scope task as unreadable until the copy followed.
-* *Move the schema or the codec to `pm-core`.* Rejected: the machine configuration belongs to the daemon's logic, and
-  two bounds do not justify the move.
-* *A parity test in this repository.* Not possible: `pm-workflow` and `pm-runtime` may not depend on each other, and no
-  third module depends on both.
+* *Refuse an unknown top-level member.* Rejected: it needs a copy of the schema's whole member list here, and a document
+  the daemon keeps and writes back would close every machine-scope task as unreadable.
+* *Move the schema or the codec to `pm-core`.* Rejected: the machine configuration belongs to the daemon's logic, and a
+  few bounds do not justify the move.
+* *Owe the parity test to the assembly, the first module that depends on both.* Rejected: the schema file is in this
+  repository, so the test can be here, where a changed bound is made.
 
 == Consequences
 
-* A misspelled member outside the block is found by the daemon's load of the file, not by the qualification lookup.
-* A changed bound of the schema is changed in `MachineQualification` too; until the owed parity test exists, no test says
-  so.
+* A misspelled member outside the block (`project_default`, or `qualificaton` within `project_defaults`) is reported by
+  no reader of the file, and the levels fall back to the compiled `80` and `5`. A refusal belongs to the codec first and
+  then here.
+* A changed bound or required member of the schema fails `MachineQualificationSchemaParityTest` until the class follows.
+* The topics a machine-scope task is checked on hold `kit-item` for a `zero_tool` role alone. A corpus item of that topic
+  that names another role is refused at corpus load (ADR `core-role/014`), so the lookup never decides on one.
 
 == Source
 
-Plan `PLAN-KIT-17` (`PLAN-KIT-17-kit-model-work-leftovers.md`), deliverable 2;
+Plan `PLAN-KIT-17` (`PLAN-KIT-17-kit-model-work-leftovers.md`), deliverables 1 and 2;
 link:../../../../doc/specification/model-work/01-roles-and-configuration.adoc#qualification-records[Model Work Specification § Qualification Records].

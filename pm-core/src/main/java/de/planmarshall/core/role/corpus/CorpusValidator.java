@@ -229,8 +229,8 @@ public final class CorpusValidator {
 
         /**
          * Checks that an item of the topic {@code kit-item} names a {@code zero_tool} role: no other role has the
-         * topic, so the item would grade none, and one of the generic role would grade every other role as
-         * {@code generic}. An item without a role is the schema's violation alone.
+         * topic, so the item would grade nothing, and one of the generic role would grade every {@code writer} and
+         * {@code read_only} role as {@code generic}. An item without a role is the schema's violation alone.
          */
         private void kitItemRole(JsonObject item, String id) {
             if (string(item, "topic").filter(KIT_ITEM_TOPIC::equals).isEmpty()) {

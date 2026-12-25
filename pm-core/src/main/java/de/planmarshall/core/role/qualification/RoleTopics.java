@@ -28,7 +28,7 @@ import de.planmarshall.core.role.corpus.ImportedItem;
  * {@code generic} ones for every role of the classes {@code writer} and {@code read_only}. The items of a
  * {@code zero_tool} role that name the prompt {@code kit-item} — the item's own {@code topic} field is {@code kit-item}
  * — are the topic {@code kit-item} beside {@code own}. The corpus validator refuses such an item of any other role
- * (ADR {@code core-role/014}), so the topic is given by class here and never has to place a stray item.
+ * (ADR {@code core-role/014}); this class takes the items as given and does not check it again.
  * <p>
  * Only items with {@code review.status} {@code draft} or {@code confirmed} count; items of the topic {@code judge/}
  * grade no role. A {@code writer} or {@code read_only} role without items of its own has the topic {@code generic}

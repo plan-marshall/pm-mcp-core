@@ -50,8 +50,8 @@ import de.planmarshall.core.store.StrictJson;
  * one, including one with another {@code format_version} or a value outside its bound, is a {@link StoreRefusal} and
  * never a silent default, as an undeclared or wrong-typed member of the qualification block or a missing required
  * member is. The required top-level members are checked against the machine schema's bounds. Any other member outside
- * the qualification block is tolerated unread: the strict codec of the machine configuration in {@code pm-runtime}
- * refuses it, and this class holds no copy of that member list (ADR {@code workflow-model/006}). The document is parsed
+ * the qualification block is tolerated unread, as the codec of the machine configuration in {@code pm-runtime} keeps
+ * it, so a misspelled block falls back to the compiled defaults (ADR {@code workflow-model/006}). The document is parsed
  * with the store's JSON factory, without the profile document's size bound. A record the strict codec refuses counts as
  * no valid record, so the role is re-qualified rather than the lookup failing (ADR {@code core-role/002}).
  *
@@ -60,7 +60,7 @@ import de.planmarshall.core.store.StrictJson;
 public final class MachineQualification implements QualificationLookup {
 
     private static final int FORMAT_VERSION = 1;
-    // The bounds of machine-config.schema.json, which this module does not see: ADR workflow-model/006.
+    // A copy of the bounds of machine-config.schema.json, pinned by MachineQualificationSchemaParityTest.
     private static final int MAX_BUILD_SLOTS = 16;
     private static final long LSP_IDLE_TIMEOUT_MIN = 60;
     private static final JsonFactory JSON = StrictJson.factory();
