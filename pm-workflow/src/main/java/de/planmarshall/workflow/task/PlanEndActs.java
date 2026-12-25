@@ -30,8 +30,8 @@ import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LessonClaimEnd;
 import de.planmarshall.core.store.LessonResolution;
-import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.PlanArchive;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -254,7 +254,7 @@ public final class PlanEndActs implements ScopeEnd {
         // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
         protocol.endPlan(planId, at);
         workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
-        var released = releaseLessons(planId);
+        var released = releaseLessons(planId, confirmation.outcome());
         RuntimeException reportFailure = null;
         try {
             reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
@@ -400,31 +400,13 @@ public final class PlanEndActs implements ScopeEnd {
     }
 
     /**
-     * Releases every lesson the plan claimed. {@code LessonClaimEnd} does not exist yet (its plan has not landed), so
-     * the release is {@link LessonStore#release} directly, the one other release function; the later of the two plans
-     * switches the call to {@code LessonClaimEnd}.
+     * Ends the plan's lesson claims through {@link LessonClaimEnd}, by the outcome the end wrote.
      *
      * @return the number of released claims
      */
-    private int releaseLessons(String planId) {
-        var scope = JournalScope.lessons(base, projectId);
-        var store = new LessonStore(scope);
-        var claimed = store.claimedBy(planId);
-        if (claimed.isEmpty()) {
-            return 0;
-        }
-        var released = 0;
-        try (var lock = locks.openTransaction()) {
-            lock.acquire(scope.lockKey());
-            var transaction = ScopeTransaction.open(lock, scope, audit, clock);
-            for (var found : claimed) {
-                if (store.release(transaction, found.lessonId(), planId) instanceof LessonResolution.Released) {
-                    released++;
-                }
-            }
-            transaction.commit();
-        }
-        return released;
+    private int releaseLessons(String planId, PlanOutcome outcome) {
+        return (int) new LessonClaimEnd(base, projectId, locks, audit, clock).ended(planId, outcome.wireName())
+                .stream().filter(LessonResolution.Released.class::isInstance).count();
     }
 
     /**
