@@ -135,8 +135,8 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
     /**
      * The checkout of a root and every linked worktree of its repository below one of the bounds; none for a root
-     * without git. The repository is asked by the directory that holds its {@code .git}, because the listing searches no
-     * parent directory for it.
+     * without git. The repository is asked by the directory that holds its {@code .git}, because the listing searches
+     * no parent directory for it.
      *
      * @param bounds the real paths of the project roots, which bound the listing for a nested repository too
      */
