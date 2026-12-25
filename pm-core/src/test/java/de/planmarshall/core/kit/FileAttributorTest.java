@@ -193,6 +193,8 @@ class FileAttributorTest {
                 () -> assertTrue(attribution.tied(), "Equal claims of two owners are a tie"),
                 () -> assertEquals(List.of("svelte", "svelte"), attribution.contenders(),
                         "The technology and the module are both named"),
+                () -> assertEquals(List.of("svelte"), attribution.contendingTechnologies(),
+                        "One of the two contenders is a technology"),
                 () -> assertTrue(attribution.technologyValue().isEmpty() && attribution.moduleValue().isEmpty(),
                         "A tie attributes to neither owner"));
     }

@@ -90,10 +90,11 @@ public final class GitWithheldFiles implements WithheldFilesPort {
             return List.of();
         }
         var root = projectRoot.toRealPath();
-        if (!hasGit(root)) {
+        var gitRoot = gitRoot(root);
+        if (gitRoot.isEmpty()) {
             return List.of();
         }
-        var listed = git.worktreeList(root);
+        var listed = git.worktreeList(gitRoot.get());
         if (!listed.isOk()) {
             throw new IOException("The worktrees of '%s' cannot be listed: %s (%s)".formatted(root, listed.outcome(),
                     listed.detail()));
@@ -126,14 +127,17 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         }
     }
 
-    /** Whether git holds the directory: its own {@code .git} or that of a directory above it, readable or not. */
-    private static boolean hasGit(Path root) throws IOException {
+    /**
+     * The directory whose {@code .git} holds the root, readable or not: the root itself or the nearest one above it. The
+     * library searches no parent directory, so a root below a repository's is listed from there.
+     */
+    private static Optional<Path> gitRoot(Path root) throws IOException {
         for (@Nullable Path directory = root; directory != null; directory = directory.getParent()) {
             if (exists(directory.resolve(".git"))) {
-                return true;
+                return Optional.of(directory);
             }
         }
-        return false;
+        return Optional.empty();
     }
 
     /** Adds the ignored entries of a checkout whose name is a secret's, and answers how to tell a tracked file. */
