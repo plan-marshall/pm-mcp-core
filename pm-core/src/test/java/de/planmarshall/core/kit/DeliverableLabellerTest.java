@@ -149,7 +149,54 @@ class DeliverableLabellerTest {
                     () -> assertEquals(Set.of("docs"), tied.on(KitAxis.ECOSYSTEM), "The tie brings no other ecosystem"),
                     () -> assertEquals(Set.of("svelte", "sveltekit"), own.on(KitAxis.TECHNOLOGY),
                             "The module's own claim keeps svelte"),
+                    () -> assertEquals(List.of(new LabelSource.ModuleRecord("web")),
+                            sources(own, KitAxis.ECOSYSTEM, "javascript"), "The own claim is no second source"),
                     () -> assertTrue(foreign.on(KitAxis.TECHNOLOGY).isEmpty(), "Another module's claim takes the page"));
+        }
+
+        @Test
+        @DisplayName("a file under the module's own claim shows only the technology whose globs it matches")
+        void ownClaimStillNeedsTheGlob() {
+            var labeller = labeller(new PathClaim("web/src/routes", "web"));
+
+            var labels = labeller.label(scope(WEB, POM, "web/src/routes/" + word() + ".ts"), List.of());
+
+            assertTrue(labels.on(KitAxis.TECHNOLOGY).isEmpty(), "A script under the claim shows no svelte");
+        }
+
+        @Test
+        @DisplayName("a tie of narrower claims does not keep a technology whose glob they both outbid")
+        void tieWithoutTheTechnologyDropsIt() {
+            // The glob 'CHANGELOG.md' and the claim 'doc/releases' state twelve literal characters each, '*.md' three.
+            var changelog = "log" + word();
+            var vocabulary = VOCABULARY.withOperatorTechnologies(
+                    List.of(technology(changelog, "docs", "docs", List.of("CHANGELOG.md"))), Map.of());
+            var labeller = labeller(vocabulary, ALL_ECOSYSTEMS, new PathClaim("doc/releases", "web"));
+
+            var labels = labeller.label(scope(DOC, POM, "doc/releases/CHANGELOG.md"), List.of());
+
+            assertTrue(labels.on(KitAxis.TECHNOLOGY).isEmpty(), "Markdown contends for nothing in this tie");
+        }
+
+        @Test
+        @DisplayName("a technology without globs takes those of its nearest parent that has some")
+        void nearestParentWithGlobsNarrows() {
+            var child = "child" + word();
+            var middle = "middle" + word();
+            var vocabulary = VOCABULARY.withOperatorTechnologies(List.of(
+                    technology(middle, "javascript", "svelte", List.of("*.page")),
+                    technology(child, "javascript", middle, List.of())), Map.of());
+            var module = new ModuleKit("web", Set.of("javascript"), Map.of(child, dependency(word())));
+            var labeller = labeller(vocabulary, ALL_ECOSYSTEMS);
+
+            var near = labeller.label(scope(module, POM, "web/a.page"), List.of());
+            var far = labeller.label(scope(module, POM, PAGE), List.of());
+
+            assertAll("a child of two parents with globs",
+                    () -> assertTrue(near.on(KitAxis.TECHNOLOGY).contains(child), "The nearest globs show the child"),
+                    () -> assertTrue(near.on(KitAxis.CONCERN).contains("ui"), "The farthest parent implies ui"),
+                    () -> assertEquals(Set.of("svelte"), far.on(KitAxis.TECHNOLOGY),
+                            "The farther globs do not show the child"));
         }
 
         @Test
@@ -331,6 +378,42 @@ class DeliverableLabellerTest {
                     () -> assertEquals(Set.of("ui"), css.on(KitAxis.CONCERN), "The introduced css implies ui"),
                     () -> assertEquals(List.of(new KitFinding.IntroductionWithoutFile("D1", "sveltekit")),
                             sveltekit.findings(), "A svelte page does not show sveltekit"));
+        }
+
+        @Test
+        @DisplayName("each introduced technology without a file is one finding, in the order of the names")
+        void findingsAreDistinctAndOrdered() {
+            var additions = List.of(new AddedLabel(KitAxis.TECHNOLOGY, "oci", word()),
+                    new AddedLabel(KitAxis.TECHNOLOGY, "lombok", word()),
+                    new AddedLabel(KitAxis.TECHNOLOGY, "oci", "again " + word()));
+
+            var labels = labeller().label(scope(SERVICE, POM, "service/" + word() + ".java"), additions);
+
+            assertEquals(List.of(new KitFinding.IntroductionWithoutFile("D1", "lombok"),
+                    new KitFinding.IntroductionWithoutFile("D1", "oci")), labels.findings(),
+                    "Two technologies give two ordered findings");
+        }
+
+        @Test
+        @DisplayName("a build file is recognised in any spelling")
+        void buildFileSpellingIsNormalized() {
+            var labels = labeller().label(scope(SERVICE, "./service/pom.xml", POM), introduces("lombok"));
+
+            assertTrue(labels.findings().isEmpty(), "The build file is found despite its spelling");
+        }
+
+        @Test
+        @DisplayName("the parent of a detected technology is not introduced")
+        void parentOfADetectedTechnologyIsNotIntroduced() {
+            var child = "child" + word();
+            var vocabulary = VOCABULARY.withOperatorTechnologies(
+                    List.of(technology(child, "java", "quarkus", List.of())), Map.of());
+            var module = new ModuleKit("service", Set.of("java"), Map.of(child, dependency(word())));
+
+            var labels = labeller(vocabulary, ALL_ECOSYSTEMS)
+                    .label(scope(module, POM, "service/" + word() + ".java"), introduces("quarkus"));
+
+            assertTrue(labels.findings().isEmpty(), "The detected child already holds its parent");
         }
 
         @Test

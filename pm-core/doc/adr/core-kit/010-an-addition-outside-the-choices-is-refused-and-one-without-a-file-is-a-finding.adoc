@@ -23,7 +23,7 @@ them: one breaks the submission's schema, the other is a judgement the role can 
 `general` within the machine's. `AddedLabel` has no value for an ecosystem or an activity and none without a reason.
 An addition outside the choices is refused with an exception, because the submission's schema already excludes it.
 
-An added technology that no derived label already names, and for which no changed file is a build file of the module or
+An added technology that is neither derived nor a parent of a derived one, and for which no changed file is a build file of the module or
 matches the technology's own globs, is the finding `IntroductionWithoutFile`. The label is kept: the finding stops the
 gate, and a label that disappeared would hide what the role stated. The globs of a parent do not count here, because a
 `*.svelte` file says nothing about `sveltekit` being new.

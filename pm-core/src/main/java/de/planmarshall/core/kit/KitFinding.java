@@ -40,9 +40,6 @@ public sealed interface KitFinding {
      */
     record IntroductionWithoutFile(String deliverable, String technology) implements KitFinding {
 
-        /** The code of the finding. */
-        public static final String CODE = "introduced_technology_without_file";
-
         /** @throws NullPointerException if a component is {@code null} */
         public IntroductionWithoutFile {
             Objects.requireNonNull(deliverable, "deliverable");
@@ -51,7 +48,7 @@ public sealed interface KitFinding {
 
         @Override
         public String code() {
-            return CODE;
+            return "introduced_technology_without_file";
         }
 
         @Override
@@ -76,9 +73,6 @@ public sealed interface KitFinding {
     record KitAboveBound(String deliverable, String taskId, long bytes, long bound,
     List<ItemBytes> items) implements KitFinding {
 
-        /** The code of the finding. */
-        public static final String CODE = "task_kit_above_bound";
-
         /** @throws NullPointerException if a component is {@code null} */
         public KitAboveBound {
             Objects.requireNonNull(deliverable, "deliverable");
@@ -88,7 +82,7 @@ public sealed interface KitFinding {
 
         @Override
         public String code() {
-            return CODE;
+            return "task_kit_above_bound";
         }
 
         @Override

@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import de.planmarshall.core.domain.GlobPattern;
 
@@ -33,8 +34,8 @@ import de.planmarshall.core.domain.GlobPattern;
  * ecosystem the machine does not hold becomes a label; the ecosystem is named as left out.
  * <p>
  * A detected technology with file globs is a label only where a changed file shows it: the file matches the globs, and
- * neither another technology's narrower glob nor another module's path claim takes it. Where the claims tie, or the
- * deliverable's own module claims the file, the detection on the module stands. A technology without globs of its own is
+ * neither another technology's narrower glob nor another module's path claim takes it. Where the technology's own claim
+ * is one of those that tie, or the deliverable's own module claims the file, the detection stands. A technology without globs of its own is
  * narrowed by those of its nearest parent that has some, so {@code sveltekit} goes with {@code *.svelte}; one without
  * any is always a label.
  *
@@ -151,9 +152,10 @@ List<ModuleKit> modules) {
 
     private List<KitFinding> introductions(DeliverableScope scope, Collection<AddedLabel> additions,
             Set<String> derived) {
+        var held = derived.stream().map(this::withParents).flatMap(List::stream).collect(Collectors.toSet());
         return additions.stream().filter(addition -> addition.axis() == KitAxis.TECHNOLOGY)
                 .map(AddedLabel::label).distinct().sorted()
-                .filter(technology -> !derived.contains(technology) && !introducible(technology, scope))
+                .filter(technology -> !held.contains(technology) && !introducible(technology, scope))
                 .<KitFinding>map(technology -> new KitFinding.IntroductionWithoutFile(scope.deliverable(), technology))
                 .toList();
     }

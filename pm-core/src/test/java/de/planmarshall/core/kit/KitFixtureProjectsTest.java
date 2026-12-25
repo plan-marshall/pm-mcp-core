@@ -49,8 +49,12 @@ class KitFixtureProjectsTest {
     private record Change(ModuleKit module, Set<String> files) {
     }
 
-    /** A fixture project: its modules, the path claims of Axis D and one deliverable per module. */
-    private record Project(String name, List<ModuleKit> modules, List<PathClaim> claims, List<Change> changes) {
+    /** A fixture project: the path claims of Axis D and one deliverable per module. */
+    private record Project(String name, List<PathClaim> claims, List<Change> changes) {
+
+        List<ModuleKit> modules() {
+            return changes.stream().map(Change::module).toList();
+        }
     }
 
     private static List<Project> projects() {
@@ -59,10 +63,10 @@ class KitFixtureProjectsTest {
         var doc = new Change(DOC, Set.of("doc/guide.adoc"));
         var serviceWithReadme = new Change(SERVICE, Set.of("service/src/main/java/Service.java", "service/README.md"));
         return List.of(
-                new Project("maven", List.of(SERVICE), List.of(), List.of(service)),
-                new Project("sveltekit", List.of(WEB), List.of(), List.of(web)),
-                new Project("asciidoc", List.of(DOC), List.of(), List.of(doc)),
-                new Project("all", List.of(SERVICE, WEB, DOC), List.of(new PathClaim("web/src/routes", "web")),
+                new Project("maven", List.of(), List.of(service)),
+                new Project("sveltekit", List.of(), List.of(web)),
+                new Project("asciidoc", List.of(), List.of(doc)),
+                new Project("all", List.of(new PathClaim("web/src/routes", "web")),
                         List.of(serviceWithReadme, web, doc)));
     }
 

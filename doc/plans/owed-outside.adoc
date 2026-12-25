@@ -93,7 +93,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The callers of the deliverable labels and the task's kit
 |PLAN-KIT-13 (Standing Constraints)
-|Phase 3 calling `DeliverableLabeller` with the kit facts of the current modules, the module's build files, the Axis-D path claims and the machine's ecosystems, and recording the labels with their sources and the ecosystems left out in the outline record; the submission of the role `outline` with the two ``enum``s of `LabelChoices`; the outline gate that files the `KitFinding`s as `3-outline` findings and shows `TaskKitResolver.dryRun` in the plan view; Phase 4 calling `resolve` and recording `skills[]`, `tools[]` and the explanation; the `BoundSet` from the plan's bound items, with the bytes of the rendering the worker gets. The pure functions are in this repository (`pm-core`, `core.kit`).
+|Phase 3 calling `DeliverableLabeller` with the kit facts of the current modules, the module's build files, the Axis-D path claims and the machine's ecosystems, and recording the labels with their sources and the ecosystems left out in the outline record; the submission of the role `outline` with the two ``enum``s of `LabelChoices`; the outline gate that files the `KitFinding`s as `3-outline` findings and shows `TaskKitResolver.dryRun` in the plan view, and lists a deliverable of a module without ecosystem items in its `facts` (`DeliverableLabels.leftOutEcosystems` names the ecosystems); Phase 4 calling `resolve` and recording `skills[]`, `tools[]` and the explanation; the `BoundSet` from the plan's bound items, with the bytes of the rendering the worker gets. The pure functions are in this repository (`pm-core`, `core.kit`).
 |`plan-marshall-mcp`
 |none
 

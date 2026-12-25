@@ -25,7 +25,8 @@ all, as the outline record does.
 
 A `LabelMatch` names one label an item and the task share, with its trace: the sources of the label, followed by those
 of every technology a source names, until the evidence, a file or a reason is reached. A tool is explained by its own
-label on an axis it narrows and by its server's on every other. An axis the item names no label of has no match.
+label on an axis it narrows and by its server's on every other; the ecosystem
+`general` narrows nothing, so the server's ecosystem is named there. An axis the item names no label of has no match.
 
 == Alternatives considered
 

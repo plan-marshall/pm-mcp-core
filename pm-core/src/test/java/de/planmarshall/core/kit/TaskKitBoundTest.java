@@ -107,6 +107,23 @@ class TaskKitBoundTest {
     }
 
     @Test
+    @DisplayName("the union names every tool of a server that any task of the plan gets")
+    void unionJoinsTheToolsOfAllTasks() {
+        var server = server(item("lookup", JAVA),
+                new BoundTool("write", itemLabels(null, Set.of(), Set.of(), Set.of("implementation")), 1),
+                new BoundTool("judge", itemLabels(null, Set.of(), Set.of(), Set.of("review")), 1));
+        var labels = labels(SERVICE, "service/A.java");
+
+        var plan = resolver(List.of(server)).dryRun(List.of(
+                new KitTask("TASK-001", labels, TaskActivity.IMPLEMENTATION),
+                new KitTask("TASK-002", labels, TaskActivity.REVIEW)));
+
+        assertEquals(List.of(new PlanKit.Item("lookup", "digest-of-lookup",
+                Set.of("pm_up_lookup_write", "pm_up_lookup_judge"))), plan.items(),
+                "The one server names the tools of both tasks");
+    }
+
+    @Test
     @DisplayName("two tasks of one id are refused")
     void taskIdsAreUnique() {
         var resolver = resolver(exampleItems());

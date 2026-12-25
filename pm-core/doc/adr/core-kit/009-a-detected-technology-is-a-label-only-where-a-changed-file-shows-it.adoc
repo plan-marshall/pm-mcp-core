@@ -23,7 +23,8 @@ can belong to somebody else: a narrower glob of another technology, or a path cl
 `DeliverableLabeller` narrows a detected technology by its own globs or, where it has none, by those of its nearest
 parent technology that has some; a technology without globs up to its ecosystem is always a label. A changed file shows
 the technology when it matches those globs and its attribution names that technology, names the deliverable's own
-module, or is a tie the technology contends in. A file another technology or another module takes does not show it.
+module, or is a tie the technology contends in. A file another technology or another module takes does not show it, and
+neither does a tie of narrower claims that outbid its globs.
 
 Each changed file adds the technology it is attributed to, with its ecosystem. A file a path claim gives to another
 module adds that module's ecosystems, read from its `ModuleKit`; a module without a record adds none. An ecosystem the
@@ -42,6 +43,10 @@ machine lacks gives no label and is named in `leftOutEcosystems`.
 
 * A `sveltekit` deliverable that changes only `*.ts` files gets no `sveltekit` item unless the role `outline` adds the
   technology.
+* `requirements` has no globs, and its seed rule holds on every module of the build system `documentation`, while Kits §
+  Documentation has the project's requirements setup detect it. On such a record it is a label of every deliverable, and
+  the items of `requirements` join the kit of the last row of the match table. The labeller takes the record as it is;
+  the seed's rule is what has to change.
 * The caller passes the kit facts of every module a path claim can name.
 
 == Source

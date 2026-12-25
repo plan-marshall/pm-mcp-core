@@ -202,15 +202,15 @@ file it only reads is none of them. `label(scope, additions)` returns `Deliverab
 |===
 
 A detected technology with globs is a label only where a changed file shows it: the file matches the globs, and neither
-another technology's narrower glob nor another module's path claim takes it. On a tie, and under a path claim of the
-deliverable's own module, the detection stands. A technology without globs is narrowed by those of its nearest parent
+another technology's narrower glob nor another module's path claim takes it. In a tie the technology's own glob is part
+of, and under a path claim of the deliverable's own module, the detection stands. A technology without globs is narrowed by those of its nearest parent
 that has some, so `sveltekit` goes with `*.svelte`; `quarkus` and `junit` have none up to their ecosystem and are always
 labels (ADR core-kit/009).
 
 An ecosystem the machine lacks gives no label; `leftOutEcosystems` names it, so that the outline can show it.
 
 `LabelChoices` holds the values of the ``enum``s of the role's submission. An addition outside them is refused with an
-`IllegalArgumentException`. An introduced technology that no file shows, and for which the deliverable changes neither a
+`IllegalArgumentException`. An introduced technology that is neither derived nor the parent of a derived one, and for which the deliverable changes neither a
 build file nor a file of the technology's own globs, is the finding `KitFinding.IntroductionWithoutFile`; the label
 stays (ADR core-kit/010).
 

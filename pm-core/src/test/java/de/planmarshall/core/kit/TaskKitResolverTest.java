@@ -24,6 +24,7 @@ import static de.planmarshall.core.kit.KitSelectionFixtures.scope;
 import static de.planmarshall.core.kit.KitSelectionFixtures.server;
 import static de.planmarshall.core.kit.KitSelectionFixtures.skill;
 import static de.planmarshall.core.kit.KitSelectionFixtures.skillIds;
+import static de.planmarshall.core.kit.KitSelectionFixtures.technology;
 import static de.planmarshall.core.kit.KitSelectionFixtures.word;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,10 +34,12 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -64,7 +67,7 @@ class TaskKitResolverTest {
         var page = "web/src/routes/+page.svelte";
         var source = "service/src/main/java/Service.java";
         var ui = labeller().label(scope(WEB, "web/package.json", "web/tests/page.spec.ts"),
-                List.of(new AddedLabel(KitAxis.CONCERN, "ui", "the test drives a page")));
+                List.of(new AddedLabel(KitAxis.CONCERN, "ui", word())));
         return Stream.of(
                 Arguments.of("implementation in the module web", labels(WEB, page), TaskActivity.IMPLEMENTATION,
                         new TaskLabels(Set.of("javascript"), Set.of("sveltekit", "svelte"), Set.of("ui"),
@@ -223,6 +226,18 @@ class TaskKitResolverTest {
         }
     }
 
+    @Test
+    @DisplayName("a tool labelled general is explained by the ecosystem of its server, which decided")
+    void generalToolIsExplainedByItsServer() {
+        var tool = new BoundTool("lookup", itemLabels("general", Set.of(), Set.of(), Set.of()), 1);
+        var server = server(item("mavendocs", itemLabels("java", Set.of(), Set.of(), Set.of())), tool);
+
+        var selected = kit(List.of(server), labels(SERVICE, "service/A.java"), TaskActivity.REVIEW).tools().getFirst();
+
+        assertEquals(List.of("java"), selected.matches().stream().map(LabelMatch::label).toList(),
+                "The match names the ecosystem of the server");
+    }
+
     @Nested
     @DisplayName("explanation of an item")
     class Explanation {
@@ -252,13 +267,14 @@ class TaskKitResolverTest {
         }
 
         @Test
-        @DisplayName("a label of a parent and an implied concern lead to the evidence of the child")
-        void parentAndConcernLeadToTheEvidence() {
+        @DisplayName("a label of a parent and an implied concern lead to the reason the child was added for")
+        void parentAndConcernLeadToTheReason() {
+            var reason = word();
             var module = new ModuleKit("web", Set.of("javascript"), Map.of("sveltekit", dependency("@sveltejs/kit")));
             var labels = labeller().label(scope(module, "web/package.json", "web/package.json"),
-                    List.of(new AddedLabel(KitAxis.TECHNOLOGY, "sveltekit", "the routes are new")));
+                    List.of(new AddedLabel(KitAxis.TECHNOLOGY, "sveltekit", reason)));
             var added = new SourcedLabel(KitAxis.TECHNOLOGY, "sveltekit",
-                    new LabelSource.AddedByOutline("the routes are new"));
+                    new LabelSource.AddedByOutline(reason));
             var parent = new SourcedLabel(KitAxis.TECHNOLOGY, "svelte", new LabelSource.ParentOf("sveltekit"));
 
             var kit = kit(exampleItems(), labels, TaskActivity.IMPLEMENTATION);
@@ -271,6 +287,29 @@ class TaskKitResolverTest {
                             new LabelSource.ImpliedBy("svelte")), parent, added),
                             on(explained(kit, "accessibility"), KitAxis.CONCERN).trace(),
                             "The concern leads to the technology"));
+        }
+
+        @Test
+        @DisplayName("an implied concern leads over every parent to the evidence of the detected technology")
+        void concernLeadsToTheEvidence() {
+            var child = "child" + word();
+            var vocabulary = VOCABULARY.withOperatorTechnologies(
+                    List.of(technology(child, "javascript", "sveltekit", List.of())), Map.of());
+            var evidence = dependency(word());
+            var page = "web/src/routes/+page.svelte";
+            var module = new ModuleKit("web", Set.of("javascript"), Map.of(child, evidence));
+            var labels = labeller(vocabulary, vocabulary.ecosystems())
+                    .label(scope(module, "web/package.json", page), List.of());
+
+            var kit = new TaskKitResolver(vocabulary, new BoundSet(exampleItems()))
+                    .resolve(new KitTask(TASK_ID, labels, TaskActivity.IMPLEMENTATION));
+
+            assertEquals(List.of(new LabelSource.ImpliedBy("svelte"), new LabelSource.ChangedFile(page),
+                    new LabelSource.ParentOf("sveltekit"), new LabelSource.ParentOf(child),
+                    new LabelSource.Detected("web", evidence)),
+                    on(explained(kit, "accessibility"), KitAxis.CONCERN).trace().stream().map(SourcedLabel::source)
+                            .toList(),
+                    "The trace ends at the evidence of the module");
         }
 
         @Test
@@ -295,47 +334,59 @@ class TaskKitResolverTest {
         }
     }
 
-    private static <T> Set<T> randomSubset(Collection<T> choices) {
-        var selected = new LinkedHashSet<T>();
-        for (var choice : choices) {
-            if (Generators.integers(0, 1).next() == 1) {
-                selected.add(choice);
-            }
-        }
-        return selected;
+    private static <T> T anyOf(Collection<T> choices) {
+        return List.copyOf(choices).get(Generators.integers(0, choices.size() - 1).next());
+    }
+
+    /** No label or one, so that a random item matches often enough for the property to say something. */
+    private static Set<String> atMostOneOf(Collection<String> choices) {
+        return choices.isEmpty() || Generators.integers(0, 1).next() == 0 ? Set.of() : Set.of(anyOf(choices));
     }
 
     private static BoundItem randomItem(int number) {
-        var ecosystems = List.copyOf(VOCABULARY.ecosystems());
-        var labels = itemLabels(ecosystems.get(Generators.integers(0, ecosystems.size() - 1).next()), Set.of(),
-                randomSubset(VOCABULARY.concerns()), randomSubset(VOCABULARY.activities()));
-        var item = KitItem.builder().id("i" + number + word()).labels(labels).provides("practice:p" + number).build();
+        var ecosystem = anyOf(VOCABULARY.ecosystems());
+        var labels = itemLabels(ecosystem, atMostOneOf(VOCABULARY.technologiesOfEcosystem(ecosystem)),
+                atMostOneOf(VOCABULARY.concerns()), atMostOneOf(VOCABULARY.activities()));
+        var item = KitItem.builder().id("i" + number + word()).labels(labels)
+                .provides("practice:p" + Generators.integers(1, 12).next()).build();
         return number % 2 == 0 ? skill(item) : server(item, new BoundTool(word(), null, 1));
     }
 
+    private static Optional<BoundSet> boundSet(List<BoundItem> items) {
+        try {
+            return Optional.of(new BoundSet(items));
+        } catch (IllegalArgumentException _) {
+            return Optional.empty();
+        }
+    }
+
     @Test
-    @DisplayName("a random set never gives a task an item of another ecosystem or two items of one job")
+    @DisplayName("a random set is refused, or gives no task an item of another ecosystem or two items of one job")
     void randomSetsKeepTheRules() {
         var offending = new ArrayList<String>();
+        var refused = 0;
         var selected = 0;
-        for (var round = 0; round < 40; round++) {
-            var items = new ArrayList<BoundItem>();
-            for (var number = 0; number < 12; number++) {
-                items.add(randomItem(number));
-            }
-            var kit = kit(items, labels(SERVICE, "service/README.md"), TaskActivity.REVIEW);
-            var jobs = new LinkedHashSet<String>();
-            for (var item : Stream.concat(kit.skills().stream().map(skill -> skill.skill().item()),
-                    kit.tools().stream().map(tool -> tool.server().item())).toList()) {
-                selected++;
-                if (!Set.of("general", "java", "docs").contains(item.labels().ecosystem())
-                        || !jobs.add(item.provides())) {
-                    offending.add(item.id());
+        for (var round = 0; round < 200; round++) {
+            var bound = boundSet(IntStream.range(0, 5).mapToObj(TaskKitResolverTest::randomItem).toList());
+            if (bound.isEmpty()) {
+                refused++;
+            } else {
+                var kit = new TaskKitResolver(VOCABULARY, bound.get()).resolve(
+                        new KitTask(TASK_ID, labels(SERVICE, "service/README.md"), TaskActivity.REVIEW));
+                var jobs = new HashSet<String>();
+                for (var item : Stream.concat(kit.skills().stream().map(skill -> skill.skill().item()),
+                        kit.tools().stream().map(tool -> tool.server().item())).toList()) {
+                    selected++;
+                    if (!Set.of("general", "java", "docs").contains(item.labels().ecosystem())
+                            || !jobs.add(item.provides())) {
+                        offending.add(item.id());
+                    }
                 }
             }
         }
 
         assertEquals(List.of(), offending, "No kit breaks the ecosystem or the job rule");
         assertTrue(selected > 0, "The random sets give at least one item");
+        assertTrue(refused > 0, "At least one random set holds two rivals");
     }
 }

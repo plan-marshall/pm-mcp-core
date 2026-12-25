@@ -149,7 +149,10 @@ public record TaskKitResolver(KitVocabulary vocabulary, BoundSet bound) {
         if (tool == null) {
             return server;
         }
-        return ItemLabels.builder().ecosystem(tool.ecosystemLabel().or(server::ecosystemLabel).orElse(null))
+        // 'general' passes for every task, so it narrows nothing and the server's ecosystem is the one that decided.
+        var ecosystem = tool.ecosystemLabel().filter(label -> !KitVocabulary.GENERAL.equals(label))
+                .or(server::ecosystemLabel).or(tool::ecosystemLabel).orElse(null);
+        return ItemLabels.builder().ecosystem(ecosystem)
                 .technologies(narrowed(tool.technologies(), server.technologies()))
                 .concerns(narrowed(tool.concerns(), server.concerns()))
                 .activities(narrowed(tool.activities(), server.activities())).build();
