@@ -122,7 +122,7 @@ test); a `waived` completion never satisfies a barrier predicate without its own
 Remaining:: `PhaseExitCompletenessTest` covers that a waived completion keeps its waiver id, satisfies the position and is
 false for `satisfiesBarrierPredicate`, and that a waived completion without its waiver id is refused; the static rule
 9 check over the shipped default units of `pm-mcp-server`, the closed operator-verb table test and the engine's waiver
-lookup consumption are owed to the assembly and the default units.
+lookup consumption are owed to `plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-DSL-16]
@@ -268,12 +268,12 @@ Anchor:: link:../specification/workflow-dsl/08-remediation-units.adoc#unit-templ
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
 Hazard:: A shipped gather outcome that routes past screening by a fact read at the target lets one uncached external
 text reach the triage or decision task unscreened.
-Remainder:: The screening verdict cache and fail-closed withholding are covered by `EvidenceGatheringTest`, and the
-gather inputs of the five classes by `EvidenceGatheringTest`; the shipped default unit texts of
+Remainder:: The screening verdict cache, the fail-closed withholding and the
+gather inputs of the five classes are covered by `EvidenceGatheringTest`; the shipped default unit texts of
 `remediation.analysis` and `remediation.review-findings` and the test over them are owed to `plan-marshall-mcp`
 (`default-units-and-drift-tests`), where the guard is: a batch with every item cached settles `failures_screened`; one
 uncached item settles `failures_unscreened` and enters `screen`.
-Source:: design review; remaining scope recorded by PLAN-CL-41.
+Source:: design review.
 
 [#PM-WATCH-DSL-32]
 === PM-WATCH-DSL-32: `<state>.asked` is a real AST state, and `asked` never completes a finalize step
@@ -369,7 +369,7 @@ Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#project-owned
 Workflow Units, Levels & Compiled Invariants] (`INV-PLAN-1`)
 Hazard:: `INV-PLAN-1` reads as a guard that every path into Phase 5 passes the plan-phase states, and its compiled
 clause is inert: `CompiledInvariants.requireDominatorsOf` derives its dominators over the reference from
-`reference.startingStates()` into the execute targets, and the specification's own land lane reaches `execute.land`
+its starting states into the execute targets, and the specification's own land lane reaches `execute.land`
 from `init` with no plan-phase state on the path, so the derived candidate list is empty and no project copy is
 refused.
 Guard:: The cut is recorded in

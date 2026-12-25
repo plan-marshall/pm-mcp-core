@@ -90,7 +90,7 @@ the fixture set in `EnrichmentFileTest`.
 == Source
 
 PLAN-AR-08 of the epic `pm-mcp-core-architecture`; work package
-link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+`domain-extensions-and-architecture`; specification
 link:../../../../doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds[Domain Extensions §
 Configuration File Kinds]; PM-WATCH-EXT-43; handle-open decisions of 2026-12-16 (placement and typed member) and of
 2026-12-19 (required members, PLAN-AR-18 deliverable 2(a)); PLAN-AR-18 deliverable 1 (secure read and schema-derived

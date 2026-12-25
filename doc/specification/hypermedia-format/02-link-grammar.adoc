@@ -133,7 +133,7 @@ The scalar type `secret` marks a free parameter whose value is a secret the oper
 A client that does not know the type `secret` refuses the link instead of rendering the parameter as a text: that is why the marker is a type and not a flag.
 
 [#secret-operator-acts]
-*The operator acts that carry the type.* No operator act takes a secret as a free parameter of a link today: every act below enters its secret through the credential form of the local API and not through a link, so no link of these states declares a `secret` parameter, and the form follows the client rules above.
+*The operator acts that carry the type.* No operator act takes a secret as a free parameter of a link: every act below enters its secret through the credential form of the local API and not through a link, so no link of these states declares a `secret` parameter, and the form follows the client rules above.
 
 [cols="3,3,5",options="header"]
 |===

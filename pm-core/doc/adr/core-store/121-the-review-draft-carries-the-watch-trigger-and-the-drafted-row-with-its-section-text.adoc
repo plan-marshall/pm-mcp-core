@@ -58,7 +58,7 @@ rewritten rules also have the bound 400 in the specification, while the register
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-review.adoc[`epic-review`], PLAN-CL-11 deliverable 2
+* Work package `epic-review`, PLAN-CL-11 deliverable 2
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-review-draft[Store Schemas § Review Dispositions]
 * `pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java`, `ReviewDraftCodec.java`, `ReviewDraftStore.java`,
   `pm-core/src/main/resources/de/planmarshall/core/store/review-draft.schema.json`

@@ -64,6 +64,6 @@ edges, and the context read a bare `modules` key as a fallback for any build sys
 
 == Source
 
-PLAN-AR-03 deliverable 5 (`doc/plans/domain-extensions-and-architecture.adoc`), leftover of PLAN-AR-06 L1 and L3; Domain
+PLAN-AR-03 deliverable 5 (`domain-extensions-and-architecture`), leftover of PLAN-AR-06 L1 and L3; Domain
 Extensions § Four-Axis Domain Architecture and § Provenance-Preserving Merge Algorithms; Core Domain Developer Guide
 (`pm-core/doc/developer/core-domain.adoc`).

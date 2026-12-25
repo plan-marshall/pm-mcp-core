@@ -85,7 +85,7 @@ excludes no member.
 
 == Source
 
-* Work package link:../../../../doc/plans/process-and-overview.adoc[`process-and-overview`] (task 8)
+* Work package `process-and-overview` (task 8)
 * link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc[Store Schemas § Workflow State Store]
 * `pm-core/src/main/resources/de/planmarshall/core/store/status.schema.json` (`required`, `title`, `terminal_reason`,
   `setup_aspect`)

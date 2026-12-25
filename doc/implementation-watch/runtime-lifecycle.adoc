@@ -29,6 +29,10 @@ and the build and model slots released; both provider leases are still recorded 
 adopts or releases them by the recovery evidence rules exactly as after a crash; after the next start the released
 task is offered again exactly once without counting a re-offer, and a late call of the fenced generation is refused
 `generation_fenced`.
+Remaining:: `RuntimeDrainTest` and `RuntimeDrainKilledRuntimeIT` cover that the provider leases outlive the drain,
+`WorkerDrainParticipantTest` the idle worker asked to end and the worker force-ended after the timeout,
+`JobDrainParticipantTest` the build settled `killed`. The scenario over one drain with all five, and the re-offer and the
+fenced late call after the next start, are owed to `plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-RUN-8]
@@ -74,6 +78,9 @@ Guard:: Scenario test on a test clock: a transition during drain creates a build
 `queued`, never spawned, and settled `status: ended`, `fate: killed` at exit without a signal, and the next start's
 recovery routes their states like any `killed` job; a `pm_build` during drain returns the queued job with its `job_id`
 continuation at once. Matched control: a job admitted before the drain began runs to its end within the drain timeout.
+Remaining:: `JobDrainParticipantTest` covers the job recorded `queued`, never spawned and settled `killed` without a
+signal, and the matched control. The transition during the drain, the routing of its state at the next start and the
+`pm_build` answer are owed to `plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-RUN-15]
@@ -120,9 +127,11 @@ listener still answers: every scope stops moving, `pm-operator status` reports `
 to analyse; or a sweep that keeps running refreshes a heartbeat the blocked drive loop shares; or the watchdog dumps
 on every check and floods the runtime log.
 Guard:: `pm-operator status` names a late heartbeat as "not responding" with the age since its last stamp or touch (the
-read is `RuntimeSelfWatch.late()`, the report is the package `runtime-control`), and a named test covers the report; the
+read is `RuntimeSelfWatch.late()`, the report is `RuntimeResponsiveness`, covered by `RuntimeResponsivenessTest`); the
 assembly `pm-mcp-server` (`plan-marshall-mcp`) stamps the drive loop's heartbeat and starts and stops the registry, so
 a hung drive loop leaves its one thread dump while the sweep keeps stamping.
+Remaining:: The stamping and the start and stop of the registry are owed to `plan-marshall-mcp`, the rendering in
+`pm-operator status` to `pm-mcp-clients`.
 Source:: design review (liveness guarantee).
 
 == Server-Driven Scopes
@@ -162,14 +171,11 @@ repeated `Retry-After` deferral reaches `overdue` the same way; check runs that 
 times the expected duration are shown `overdue` with cause `long_running` until the wait ends; nothing reaches a
 model-facing representation. Matched control: a run whose check runs change within the span and that ends within the
 long-wait span is never `overdue`.
-
-Disposition (PLAN-CL-19):: Amended, not deleted. The engine-side guard is built: `OverdueWaitDetector` derives the
+Remaining:: The engine-side guard is built: `OverdueWaitDetector` derives the
 hold `overdue` with cause `no_change` (each expected-duration source, repeated `Retry-After`) and `long_running`,
 records one `plan_overdue` per episode, keeps the route and clears with the next observed change or the end of the
-wait, and its clock-gap and matched controls pass (`OverdueWaitDetectorTest`). The guard names both clients and the event
-stream; their rendering and the routes are owed to `plan-marshall-mcp` and `pm-mcp-clients`, so the item stays for
-the client work.
-
+wait, and its clock-gap and matched controls pass (`OverdueWaitDetectorTest`). The rendering in both clients,
+`pm-operator status` and the event stream, and the routes, are owed to `plan-marshall-mcp` and `pm-mcp-clients`.
 Source:: design review (liveness guarantee).
 
 [#PM-WATCH-LIFE-4]
