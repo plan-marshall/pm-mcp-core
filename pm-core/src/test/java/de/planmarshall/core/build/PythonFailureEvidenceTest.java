@@ -63,6 +63,15 @@ class PythonFailureEvidenceTest {
             ======= 1 failed in 0.01s =======
             """;
 
+    /** The banner of a test that runs pytest itself, in its captured output, as the banner of a session that broke off. */
+    private static final String CAPTURED_BANNER = """
+            ============ test session starts ============
+            ------------- Captured stdout call -------------
+            ============ test session starts ============
+            FAILED test/test_main.py::test_banner - assert False
+            ======= 1 failed in 0.01s =======
+            """;
+
     private static final String STOPPED_COLLECTION = """
             ERROR test/test_api.py
             !!!!!!! Interrupted: 1 error during collection !!!!!!!
@@ -133,6 +142,7 @@ class PythonFailureEvidenceTest {
                         complete + "1 passed in 0.01s\n" + SESSION),
                 Arguments.of("a session without its count before a quiet run",
                         complete + SESSION + SESSION + "1 passed in 0.01s\n1 passed in 0.01s\n"),
+                Arguments.of("a banner in the captured output of a test", CAPTURED_BANNER),
                 Arguments.of("a count line in the form of neither tool", RUFF + RUFF_COUNT
                         + "Found 3 errors (1 fixed, 2 remaining).\n"),
                 Arguments.of("a run of pytest that a test ended", PYTEST

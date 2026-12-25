@@ -127,8 +127,10 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
     void goalLinesOfTwoModulesWithFailingTestsLoseNothing() {
         // Contract: the lines recorded on 2026-12-23 for two modules with failing tests, without the frames.
         var build = MavenOutputParser.parse(String.join("\n",
+                "[INFO] --- surefire:3.7.0:test (default-test) @ pm-workflow ---",
                 "[ERROR] probe.a.ATest.fails -- Time elapsed: 0.087 s <<< FAILURE!",
                 "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0",
+                "[INFO] --- surefire:3.7.0:test (default-test) @ pm-provider-git ---",
                 "[ERROR] probe.b.BTest.fails -- Time elapsed: 0.065 s <<< FAILURE!",
                 "[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0",
                 "[INFO] BUILD FAILURE",
@@ -198,7 +200,9 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
     @DisplayName("a dropped goal line loses a failure unless its ending says that its failures have lines of their own")
     void droppedGoalLineLosesAFailure(String name, String filed, String dropped, boolean everyFailureFiled) {
         // the count line of each module, so that no pair is lost for the want of it
-        var build = MavenOutputParser.parse(String.join("\n", "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0",
+        var build = MavenOutputParser.parse(String.join("\n", "[INFO] --- surefire:3.7.0:test (default-test) @ a ---",
+                "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0",
+                "[INFO] --- surefire:3.7.0:test (default-test) @ b ---",
                 "[ERROR] Tests run: 17, Failures: 0, Errors: 1, Skipped: 0", filed, dropped, "[INFO] BUILD FAILURE"));
 
         assertAll(name,
@@ -209,11 +213,18 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
 
     // Contract: failsafe:verify alone reads the results of an earlier run and prints the goal line without a test.
     static Stream<Arguments> logsWithoutTheTestsOfAModule() {
-        var printed = String.join("\n", "[ERROR] probe.a.AIT.fails -- Time elapsed: 0.087 s <<< FAILURE!",
+        var moduleA = "[INFO] --- failsafe:3.7.0:integration-test (integration-test-of-the-module) @ a ---";
+        var secondRunOfModuleA = "[INFO] --- failsafe:3.7.0:integration-test (second-run-of-the-module) @ a ---";
+        var verifyOfModuleB = "[INFO] --- failsafe:3.7.0:verify (integration-test-of-the-module) @ b ---";
+        var run = "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0";
+        var tests = String.join("\n", "[ERROR] probe.a.AIT.fails -- Time elapsed: 0.087 s <<< FAILURE!",
                 "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.1 s <<< FAILURE! -- in probe.a.AIT",
-                "[ERROR] Tests run: 13, Failures: 1, Errors: 0, Skipped: 0");
+                run);
         return Stream.of(Arguments.of("neither module printed its tests", "[INFO] Building a 1.0"),
-                Arguments.of("one of the two printed its tests", printed));
+                Arguments.of("one of the two printed its tests", String.join("\n", moduleA, tests, verifyOfModuleB)),
+                Arguments.of("one of the two printed two runs of its tests",
+                        String.join("\n", moduleA, tests, secondRunOfModuleA, run, verifyOfModuleB)),
+                Arguments.of("two runs without the header of their module", String.join("\n", tests, run)));
     }
 
     @ParameterizedTest(name = "{0}")

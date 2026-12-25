@@ -24,7 +24,8 @@ import lombok.experimental.UtilityClass;
  * <ul>
  * <li>pytest: the {@code failed} and the {@code error} counts of its count lines
  * ({@code 1 failed, 5 passed, 1 error in 2.10s}), each with the filed entries of its kind; a session with no count line
- * after its banner did not end;</li>
+ * after its banner did not end. A banner in the captured output of a test counts as one too: the log does not say where
+ * captured output ends, and to skip it could hide a session that broke off;</li>
  * <li>mypy: {@code Found N errors in M files};</li>
  * <li>ruff: {@code Found N errors.}</li>
  * </ul>

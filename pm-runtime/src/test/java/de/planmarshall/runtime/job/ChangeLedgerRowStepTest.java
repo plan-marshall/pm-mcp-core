@@ -2298,10 +2298,11 @@ class ChangeLedgerRowStepTest {
     /** Contract: the lines Maven and surefire print for a module with one failing test, with its count line. */
     private static String mavenFailingTest(String test, int testsRun) {
         return """
+                [INFO] --- surefire:3.7.0:test (default-test) @ %3$s ---
                 [ERROR] probe.%1$s -- Time elapsed: 0.087 s <<< FAILURE!
                 org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
                 [ERROR] Tests run: %2$d, Failures: 1, Errors: 0, Skipped: 0
-                """.formatted(test, testsRun);
+                """.formatted(test, testsRun, test.substring(0, test.indexOf('.')));
     }
 
     /**
