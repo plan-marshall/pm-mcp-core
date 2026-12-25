@@ -83,6 +83,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
     public static final int FORMAT_VERSION = 1;
 
     private static final String TASK_ID_PREFIX = "TASK-";
+    private static final String TASKS = "tasks";
     private static final Pattern TASK_ID = Pattern.compile("^TASK-\\d{3,}$");
     private static final Pattern DELIVERABLE_ID = Pattern.compile("^D\\d+$");
     private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-\\d+$");
@@ -494,7 +495,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
      * @throws NullPointerException if the tasks are {@code null}
      */
     public static BigInteger highestTaskNumber(List<PlanTaskRecord> tasks) {
-        return Objects.requireNonNull(tasks, "tasks").stream()
+        return Objects.requireNonNull(tasks, TASKS).stream()
                 .map(task -> new BigInteger(task.taskId().substring(TASK_ID_PREFIX.length())))
                 .max(Comparator.naturalOrder()).orElse(BigInteger.ZERO);
     }
@@ -748,7 +749,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
      * @throws NullPointerException if an argument or a task is {@code null}
      */
     public static Optional<TaskSnapshot> previousEndSnapshot(List<PlanTaskRecord> tasks, String taskId) {
-        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(tasks, TASKS);
         Objects.requireNonNull(taskId, "taskId");
         var own = tasks.stream()
                 .filter(task -> task.taskId().equals(taskId))
@@ -881,7 +882,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
      * @throws IllegalArgumentException if a task id repeats, a dependency is unresolved or the graph carries a cycle
      */
     public static List<PlanTaskRecord> topologicalOrder(List<PlanTaskRecord> tasks) {
-        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(tasks, TASKS);
         var byId = indexById(tasks);
         var indegree = new HashMap<String, Integer>();
         var dependents = new HashMap<String, List<String>>();
