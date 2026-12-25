@@ -222,6 +222,10 @@ public class EnvelopeReturn {
 
     private static boolean chainTailFinished(EnvelopeEnd end, List<PlanTaskRecord> ordered,
             Set<String> chainTails) {
+        if (end.remediationTasks() && ordered.stream().filter(task -> task.taskId().equals(end.endedTaskId()))
+                .anyMatch(task -> endsItsFixes(task, ordered))) {
+            return true;
+        }
         if (end.endedTaskId() != null && chainTails.contains(end.endedTaskId())) {
             return ordered.stream()
                     .anyMatch(task -> task.taskId().equals(end.endedTaskId())
@@ -230,6 +234,20 @@ public class EnvelopeReturn {
         return end.yieldReason() == MetricsRow.YieldReason.CHAIN_TAIL
                 && ordered.stream().anyMatch(task -> chainTails.contains(task.taskId())
                 && task.status() == Status.COMPLETED);
+    }
+
+    /**
+     * Whether a completed fix task is the last of its remediation. The order of the plan does not say it: an unfinished
+     * task of the same deliverable, which no fix may depend on, can stand behind the fix. So the fixes have ended when
+     * no unfinished task follows this one in its chain or shares its envelope.
+     */
+    private static boolean endsItsFixes(PlanTaskRecord fix, List<PlanTaskRecord> ordered) {
+        var envelopeId = fix.envelopeId();
+        return fix.status() == Status.COMPLETED && ordered.stream()
+                .filter(task -> task.status() != Status.COMPLETED && task.status() != Status.REMOVED)
+                .noneMatch(task -> task.dependsOn().contains(fix.taskId())
+                        && task.deliverableId().equals(fix.deliverableId())
+                        || envelopeId != null && envelopeId.equals(task.envelopeId()));
     }
 
     /**

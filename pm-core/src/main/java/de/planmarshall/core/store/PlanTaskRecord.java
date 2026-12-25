@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,6 +19,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -84,6 +86,8 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
     /** The current format version of the record. */
     public static final int FORMAT_VERSION = 1;
 
+    private static final String TASK_ID_PREFIX = "TASK-";
+    private static final String TASKS = "tasks";
     private static final Pattern TASK_ID = Pattern.compile("^TASK-\\d{3,}$");
     private static final Pattern DELIVERABLE_ID = Pattern.compile("^D\\d+$");
     private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-\\d+$");
@@ -489,6 +493,27 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         }
     }
 
+    /**
+     * @param tasks the tasks of a plan
+     * @return the highest number a task id of them carries; zero without a task. The grammar of the id sets no upper
+     *         limit, so the number has none either
+     * @throws NullPointerException if the tasks are {@code null}
+     */
+    public static BigInteger highestTaskNumber(List<PlanTaskRecord> tasks) {
+        return Objects.requireNonNull(tasks, TASKS).stream()
+                .map(task -> new BigInteger(task.taskId().substring(TASK_ID_PREFIX.length())))
+                .max(Comparator.naturalOrder()).orElse(BigInteger.ZERO);
+    }
+
+    /**
+     * @param number the number of a task, at least 1
+     * @return its id, {@code TASK-} with at least three digits in ASCII whatever the default locale is
+     * @throws NullPointerException if the number is {@code null}
+     */
+    public static String taskIdOf(BigInteger number) {
+        return TASK_ID_PREFIX + String.format(Locale.ROOT, "%03d", Objects.requireNonNull(number, "number"));
+    }
+
     private static void requireIdentity(String taskId, String deliverableId, String title) {
         if (!TASK_ID.matcher(taskId).matches()) {
             throw new IllegalArgumentException("The task id is no task id: " + taskId);
@@ -735,7 +760,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
      * @throws NullPointerException if an argument or a task is {@code null}
      */
     public static Optional<TaskSnapshot> previousEndSnapshot(List<PlanTaskRecord> tasks, String taskId) {
-        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(tasks, TASKS);
         Objects.requireNonNull(taskId, "taskId");
         var own = tasks.stream()
                 .filter(task -> task.taskId().equals(taskId))
@@ -873,7 +898,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
      * @throws IllegalArgumentException if a task id repeats, a dependency is unresolved or the graph carries a cycle
      */
     public static List<PlanTaskRecord> topologicalOrder(List<PlanTaskRecord> tasks) {
-        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(tasks, TASKS);
         var byId = indexById(tasks);
         var indegree = new HashMap<String, Integer>();
         var dependents = new HashMap<String, List<String>>();

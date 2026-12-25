@@ -53,6 +53,8 @@ Give the selection a place to live: a `tools` field on the task record that the 
   - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; offer code exists (ItemTaskOffers, ChatWorkerBinding), none with provides or tools[]
 - Verify-first clause: deliverable 4 settles its own scope; deliverables 2 and 3 settle where `adopt` lives.
   - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction
+- OBSERVED (landing of PLAN-KIT-13, #1241, `71bbc472e`): the types deliverables 1 and 2 store exist in `pm-core`, `de.planmarshall.core.kit`: `TaskKitResolver.dryRun` returns a `PlanKit` with the kits, `items` (the union with each item's digest and tools) and the findings; `SelectedTool.id` is the upstream tool name; `BoundSet` is the set the plan bound. Nothing of the engine calls them. `doc/plans/owed-outside.adoc:84-88` books the recording as owed to `plan-marshall-mcp`, although the records are here: `OutlineRecord.Deliverable` (`pm-core/src/main/java/de/planmarshall/core/store/OutlineRecord.java:270-273`) has no labels and `PlanTaskRecord` (`:69-75`) no `tools` and no explanation. Correct that row for what this plan stores; the labels of the outline record and the explanation are no deliverable here unless the operator adds them.
+  - verdict: corroborated | checked_at: 71bbc472e | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: TaskKitResolver.java:90-116, OutlineRecord.java:270-273, PlanTaskRecord.java:69-75, owed-outside.adoc:84-88 re-read
 
 ## Expected Surface
 

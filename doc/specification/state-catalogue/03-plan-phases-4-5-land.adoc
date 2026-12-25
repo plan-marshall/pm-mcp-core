@@ -109,7 +109,7 @@ Envelopes run serially as tasks of the writer role `implement`: a plan runs at m
 |`phase-5-execute`
 |`job`
 |`execute.chain-tail-commit` (`done`); `execute.route-commit-cause` (`deliverable`).
-|The build job running the configured per-deliverable verification verbs (default `compile` and `module-tests`), scoped to the modules that claim the `changed_paths` of the deliverable's change-ledger entries (its chain-tail commit and the remediation commits made for it) by the sweep's scoping rules (`no_module` for a build-neutral path, the whole tree when a module-claimed path is deleted or renamed; link:../phase-workflows/03-q-gate-and-execute.adoc#footprint-driven-scope[Phase Workflows Specification, Footprint-Driven Scope]); entries that changed no path, or build-neutral paths alone, run no build and end `succeeded`; a changed path that no route of the build map claims is named in the scope decision and the state ends `indeterminate`, also when the build of the claimed modules passes, and deleted or renamed paths that cannot be read end `indeterminate` as well; an absent or invalid build map ends `refused`.
+|The build job running the configured per-deliverable verification verbs (default `compile` and `module-tests`), scoped to the modules that claim the `changed_paths` of the deliverable's change-ledger entries (its chain-tail commit and the remediation commits made for it) by the sweep's scoping rules (`no_module` for a build-neutral path, the whole tree when a module-claimed path is deleted or renamed; link:../phase-workflows/03-q-gate-and-execute.adoc#footprint-driven-scope[Phase Workflows Specification, Footprint-Driven Scope]); entries that changed no path, or build-neutral paths alone, run no build and end `succeeded`; a changed path that no route of the build map claims is named in the scope decision and the state ends `indeterminate`, also when the build of the claimed modules passes, and deleted or renamed paths that cannot be read end `indeterminate` as well; an absent or invalid build map ends `refused`. A failed build whose red is proven to be the baseline's alone is green and enters no remediation. A `retry` whose build passes does not make the deliverable `resolved` while its scope leaves a changed path unclaimed.
 |`succeeded` -> `execute.replan-check` (xref:12-re-planning.adoc#state-execute.replan-check[re-planning checkpoint]); `failed`, `failed_unparsed`, `refused`, `cancelled`, `timed_out`, `killed`, `indeterminate` -> `execute.remediate-build` (writes `remediation_cause: deliverable`).
 |link:../phase-workflows/03-q-gate-and-execute.adoc#_per_deliverable_chain_tail_commit_module_build_git_commit_and_push[Phase Workflows Specification, Per-Deliverable Chain-Tail Commit]
 
@@ -117,7 +117,7 @@ Envelopes run serially as tasks of the writer role `implement`: a plan runs at m
 |`phase-5-execute`
 |`call`
 |`execute.deliverable-build` (failure fates), `execute.verify-sweep` (`red`, `cancelled`), `execute.localise-sweep` (every fate).
-|As xref:01-conventions-generic-conditions.adoc#state-phase.remediate-build[`<phase>.remediate-build`]; the entering transition writes the status field `remediation_cause` (`deliverable` or `sweep`, link:../store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas Specification, Workflow State Store]).
+|As xref:01-conventions-generic-conditions.adoc#state-phase.remediate-build[`<phase>.remediate-build`]; the entering transition writes `remediation_cause` (`deliverable` or `sweep`), link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing].
 |`resolved` -> `execute.route-build-cause`; `fix_requested` -> `execute.allocate-remediation`; `exhausted` -> `execute.replan` (trigger `ceiling`); `stepped_out` -> the phase's exit `hand_back`.
 |link:../phase-workflows/03-q-gate-and-execute.adoc#_whole_tree_verification_gates_triage_required_routing[Phase Workflows Specification, Whole-Tree Verification Gates]
 
@@ -125,7 +125,7 @@ Envelopes run serially as tasks of the writer role `implement`: a plan runs at m
 |`phase-5-execute`
 |`auto`
 |`execute.remediate-build` (`resolved`).
-|Router: `auto execute.route-build-cause` reads the persisted `remediation_cause` and clears it in the routing transaction.
+|Router: `auto execute.route-build-cause` over the persisted `remediation_cause`, which the routing transaction clears; an absent or other cause raises xref:01-conventions-generic-conditions.adoc#condition-guard_indeterminate[`guard_indeterminate`] (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing]).
 |`deliverable` -> `execute.envelope-ready` (the resolved deliverable build lets the envelopes continue); `sweep` -> `execute.verify-sweep`.
 |link:../phase-workflows/03-q-gate-and-execute.adoc#_whole_tree_verification_gates_triage_required_routing[Phase Workflows Specification, Whole-Tree Verification Gates]; link:../workflow-dsl/03-reference-excerpt.adoc#_reference_workflow_dsl_excerpt_finalize_pmwf[Workflow DSL Specification, Routing by Fact]
 
@@ -133,7 +133,7 @@ Envelopes run serially as tasks of the writer role `implement`: a plan runs at m
 |`phase-5-execute`
 |`auto`
 |`execute.remediate-build` (`fix_requested`).
-|`auto plan.allocate-remediation-tasks`: allocates fix tasks and one envelope from the gathered build-failure evidence. The finalize callers use `finalize.allocate-remediation`.
+|`auto plan.allocate-remediation-tasks`: one chain of fix tasks in one envelope from the gathered build-failure evidence (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing]). The finalize callers use `finalize.allocate-remediation`.
 |`allocated` -> `execute.envelope-ready`.
 |link:../workflow-dsl/07-loop-back-diagrams-verification.adoc#loop-back-bounds[Workflow DSL Specification, Loop-Back Bounds]
 
@@ -141,7 +141,7 @@ Envelopes run serially as tasks of the writer role `implement`: a plan runs at m
 |`phase-5-execute`
 |`call`
 |`execute.envelope-ready` (`remediation_chain_tail`); `execute.exit-barrier` (`dirty`).
-|`call git.commit_and_push (message_mode=interactive, push_mode=never)`: the message is composed by a task of the role `commit-message` and validated as a Conventional Commit; stamps `change-ledger.jsonl`. For a dirty tree at an exit barrier its artifact review separates build leftovers from real changes, which are committed and recorded as unplanned changes.
+|`call git.commit_and_push (message_mode=interactive, push_mode=never)` with the message of a `commit-message` task; the transition writes the rows of the commit, and of a dirty tree only the real changes are committed (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing]).
 |`done` -> `execute.route-commit-cause`; `stepped_out` -> the phase's exit `hand_back`.
 |link:../workflow-dsl/06-reusable-sub-workflows.adoc#_call_site_reuse_matrix_across_workflows[Workflow DSL Specification, Call-Site Reuse Matrix]
 
@@ -149,7 +149,7 @@ Envelopes run serially as tasks of the writer role `implement`: a plan runs at m
 |`phase-5-execute`
 |`auto`
 |`execute.remediation-commit` (`done`).
-|Router: `auto execute.route-commit-cause` reads the persisted `remediation_cause` of the commit (link:../store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas Specification, Workflow State Store]) and clears it in the routing transaction.
+|Router: `auto execute.route-commit-cause` over the persisted `remediation_cause`, which the routing transaction clears; an absent or other cause raises xref:01-conventions-generic-conditions.adoc#condition-guard_indeterminate[`guard_indeterminate`] (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing]).
 |`deliverable` (cause `deliverable`) -> `execute.deliverable-build`; `sweep` (cause `sweep`, `finalize` for a finalize loop-back, or `exit_barrier` for a dirty `execute.exit-barrier`) -> `execute.verify-sweep`.
 |link:../workflow-dsl/06-reusable-sub-workflows.adoc#_call_site_reuse_matrix_across_workflows[Workflow DSL Specification, Call-Site Reuse Matrix]; link:../workflow-dsl/03-reference-excerpt.adoc#_reference_workflow_dsl_excerpt_finalize_pmwf[Workflow DSL Specification, Routing by Fact]
 

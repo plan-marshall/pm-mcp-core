@@ -172,6 +172,7 @@ de.planmarshall.core.store.ReviewDraft$Disposition=validated
 de.planmarshall.core.store.ReviewDraft$DraftedRow=validated
 de.planmarshall.core.store.ReviewDraft$Item=validated
 de.planmarshall.core.store.FollowUpRecord=validated
+de.planmarshall.core.store.GapRecord=validated
 de.planmarshall.core.store.ReplanRecord=validated
 de.planmarshall.core.store.ReplanRecord$Chat=validated
 de.planmarshall.core.store.ReplanTrigger=validated

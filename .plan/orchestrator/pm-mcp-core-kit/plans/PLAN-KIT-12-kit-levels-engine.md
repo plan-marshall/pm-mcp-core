@@ -70,6 +70,8 @@ Build the levels of the kit as plain values: the default whitelist of a project 
   - verdict: corroborated | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: KitIntake.java:276-279,319-322,462-469; kits/02-intake.adoc re-read
 - OBSERVED (deliverable 6): the snapshot `intake.recorded()` is the entry a take-back restores — `KitIntakeRecorder.java:223,326-327`; `undone` reverts the entry before the override and the credential (`:326-336`), and a throwing credential call skips `staged.restore()` and gives the one refusal text (`:281-287`); ADR `doc/adr/035` cites the lines 237 and 284 of the class.
   - verdict: corroborated | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: KitIntakeRecorder.java:223,281-287,326-336 re-read; ADR 035:118-119
+- OBSERVED (landing of PLAN-KIT-13, #1241, `71bbc472e`; an input of deliverable 2): nothing checks that a `refines` names the `provides` of an item of the layer above, as `doc/specification/kits/03-labels-and-match.adoc:148` and `kits/01-items-and-registry.adoc:55` ask. `KitOrder.order` (`pm-core/src/main/java/de/planmarshall/core/kit/KitOrder.java:51-53`) then throws "form a cycle" for one such edge, and so do `TaskKitResolver.resolve` and `dryRun` (`TaskKitResolver.java:73,102-115`), without a kit and without a finding; the union of a plan can throw where every task resolves alone. Decide where the level operations refuse or report it, and record it in the ADR of deliverable 2.
+  - verdict: corroborated | checked_at: 71bbc472e | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: KitOrder.java:51-53, TaskKitResolver.java:73,102-115, ShippedLabelsCheck.java:260-269, kits/03:148, kits/01:55 re-read
 
 ## Expected Surface
 

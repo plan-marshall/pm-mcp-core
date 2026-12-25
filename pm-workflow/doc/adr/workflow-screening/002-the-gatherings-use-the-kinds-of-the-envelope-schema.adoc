@@ -1,0 +1,60 @@
+= ADR 002: The Gatherings Use the Kinds of the Envelope Schema
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+`failure-envelope.schema.json` closes the kinds of a failure per class, in the description of `kind`. The evidence
+gatherings emitted kinds of their own beside them: `timed_out`, `gate_failed`, `findings`, `not_wired`, `refused_hard`,
+the free kind of a review finding, `undecidable` for a merge conflict and `evidence_missing` for the Q-Gate.
+`FailureEnvelope` checked the kind of the class `build` alone, so nothing refused them. The kind is part of the
+fingerprint: a base verdict recorded by a producer that follows the schema never matched the gathering of the same
+failure, and a red the base already shows reached the decision task. The unit table of the specification named the same
+foreign kinds for the analysis class.
+
+Three inputs were read as green although nothing said so: a check result without a check, a clean rebase that named
+conflicted paths, and an analysis that named no failure.
+
+== Decision
+
+* The gatherings use the kinds of the schema, and the schema file is unchanged. A timed-out check is `unknown`; a failed
+  gate condition is `gate_condition` and a provider's finding `issue`; a reviewer that is not wired, refused hard or gave
+  no evidence is `evidence_missing`; every review and Q-Gate finding is `finding`; a merge conflict is `conflict`. The
+  message names what the kind does not.
+* A gathering that could not read uses the kind of its class that comes nearest: `infra`, `undecidable` and
+  `evidence_missing` where the schema has them, `conflict` and `finding` for the merge conflict and the Q-Gate, which have
+  no kind for it. The message says that nothing was read.
+* `FailureClass.kinds()` holds the closed set of each class and `FailureEnvelope` refuses any other kind for every class.
+  `FailureEnvelopeSchemaParityTest` compares the sets with the description in the schema.
+* Checks that were not read, and a result without a check, are one `infra` failure. It routes `DECIDE`, where the retry of
+  the gathering is the remedy, and never `RESOLVED`.
+* A clean rebase with conflicted paths and a decided analysis without a failure are refused when the input is built.
+
+== Alternatives Considered
+
+1. *Add the emitted kinds to the schema.*
+_Rejected_: `timed_out` is a failure class of a finding and the schema says it is never a kind; a free kind of a bot cannot
+be closed; and a schema change breaks the fingerprints of every envelope already recorded.
+2. *Add a kind for "not read" to the merge conflict and the Q-Gate.*
+_Rejected for now_: no reader distinguishes it from the failure itself, and the message carries it. A reader that needs it
+changes the schema first.
+3. *Let an empty check result carry a flag of its own.*
+_Rejected_: a head without any check is not proven green either, so both cases need the same route.
+
+== Consequences
+
+Fingerprints of the affected failures change. No released store holds one: the product is before its first release. A
+producer with a kind outside the set fails at construction of the envelope instead of at the first reader.
+
+== Source
+
+* link:../../../../doc/specification/workflow-dsl/08-remediation-units.adoc#remediation-units[Workflow DSL § Remediation Units]
+* link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#evidence-directory[Store Schemas § Evidence Directory]
+* PLAN-CL-88 deliverable 5.

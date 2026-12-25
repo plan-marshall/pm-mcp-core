@@ -171,6 +171,22 @@ class MarkersStepTest {
     }
 
     @Test
+    @DisplayName("the key digests the redacted line, so it is the same for another redacted value")
+    void keyHidesTheRedactedValue() {
+        var secret = Generators.letterStrings(8, 12).next();
+        var other = secret + Generators.letterStrings(1, 3).next();
+        var path = Generators.letterStrings(4, 12).next() + ".java";
+        var keys = Stream.of(secret, other).map(value -> new MarkersStep().run(Input.builder()
+                .git(new GitInput(List.of(new FileAdditions(path, List.of(new AddedLine(1, "x = " + value + " // TODO")))),
+                        List.of(), null))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                .ledger(new LedgerInput(List.of(), null)).redactionValues(List.of(value)).build())
+                .items().getFirst().key()).toList();
+
+        assertEquals(keys.getFirst(), keys.getLast(), "the marker key hides the redacted value");
+    }
+
+    @Test
     @DisplayName("the key is the same when the line number shifts")
     void keyIsStableAcrossLineShift() {
         var path = Generators.letterStrings(4, 12).next() + ".py";

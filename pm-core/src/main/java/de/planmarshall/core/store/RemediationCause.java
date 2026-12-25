@@ -14,9 +14,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The persisted cause of the remediation in flight, the status member {@code remediation_cause} of a plan scope
- * (PM-WF-2). The transition that enters a remediation writes it, and the routers of Phase 5 read it and clear it in
- * the transaction that routes.
+ * The persisted cause of the last remediation entered that no router has routed yet, the status member
+ * {@code remediation_cause} of a plan scope (PM-WF-2). The transition that enters a remediation writes it, and the
+ * routers of Phase 5 read it and clear it in the transaction that routes. A remediation that ends without a router
+ * leaves it set until the next entry writes its own.
  *
  * @since 0.1
  */

@@ -200,6 +200,29 @@ public class RemediationOffer {
     }
 
     /**
+     * What the budget check before every {@code decide} settles.
+     *
+     * @since 0.1
+     */
+    public enum BudgetCheck {
+        /** At least one bound action is admissible: the unit decides. */
+        BUDGET_LEFT("budget_left"),
+        /** No bound action is admissible: the unit ends, and it never waits for a waiver nobody requested. */
+        EXHAUSTED("exhausted");
+
+        private final String wireName;
+
+        BudgetCheck(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the outcome of {@code remediation.check-budgets} */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
      * The conservative fallback's outcome.
      *
      * @since 0.1
@@ -209,6 +232,23 @@ public class RemediationOffer {
         RETRY,
         /** End exhausted. */
         EXHAUSTED
+    }
+
+    /**
+     * Decides {@code remediation.check-budgets}: whether {@code decide} would have a remedy to offer. A waivable gate
+     * changes nothing here, because {@code request_waiver} is never the only remedy.
+     *
+     * @param boundActions the actions the call binds
+     * @param counters     the counters of the actions
+     * @param inWorktree   whether a {@code loop_back} is admissible
+     * @return {@link BudgetCheck#BUDGET_LEFT} when at least one bound action is admissible, else
+     *         {@link BudgetCheck#EXHAUSTED}
+     * @throws NullPointerException if a collection is {@code null}
+     */
+    public static BudgetCheck checkBudgets(Set<RemediationAction> boundActions,
+            Map<RemediationAction, Counter> counters, boolean inWorktree) {
+        return offer(boundActions, counters, inWorktree, false, false).exhausted() ? BudgetCheck.EXHAUSTED
+                : BudgetCheck.BUDGET_LEFT;
     }
 
     /**

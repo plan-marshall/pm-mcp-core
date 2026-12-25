@@ -84,7 +84,8 @@ bounds. `WaitSettings`:: The machine-wide progress upper bound and interval.
   admission table; the enum is the single definition of its wire values.
 `RemediationOutcome`:: The domain outcomes and their per-class admission table; the enum is the single definition of
   its wire values.
-`RemediationOffer`:: The server's computation of the offered remedies (`offer`, `decide`), the conservative fallback
+`RemediationOffer`:: The server's computation of the offered remedies (`offer`, `decide`), the budget check before every
+  `decide` (`checkBudgets`), the conservative fallback
   (`conservative`) and the decision-log port `DecisionLog` with its `DecisionRecord`.
 `RemediationChoice`:: The validation of a model's remediation choice, naming the field of a refusal and the
   `fix_unchanged` and `retry_not_applicable` codes. The accepted choice then calls `RemediationOffer.appendChoose` to
@@ -625,7 +626,11 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
 
 `RemediationOffer` computes the remedies the call binds whose budgets are left: `loop_back` only in the worktree, and
 `request_waiver` only while the gate is waivable and a bound remedy is offered beside it. One offered remedy is taken
-without a task; several enter `choose`; none ends `exhausted`, never the operator. Every decision appends a
+without a task; several enter `choose`; none ends `exhausted`, never the operator. `checkBudgets` is the decision of
+`remediation.check-budgets`: with no admissible bound action it settles `exhausted` for every unit, also where the gate
+is waivable, because nobody requested a waiver; `RemediationCallSitesTest` holds it over every call site, with one unit
+of budget left as the control. The callers of these functions are the assembly's, and the register
+link:../../../doc/plans/owed-outside.adoc[_Owed outside this repository_] names each. Every decision appends a
 `RemediationOffer.DecisionRecord` through the `DecisionLog` port (EasyMock in the tests; the assembly wires
 `PLAN-CL-32`'s writer, link:../adr/workflow-engine/031-the-offered-remedies-are-computed-by-the-server.adoc[ADR 031],
 link:../adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-port.adoc[ADR 032]).
@@ -1129,7 +1134,7 @@ re-planning. `check`: the same derivation without a write, answering the refusal
 |the wait-row seam of the metrics, with the wait reason `prerequisite`
 
 |`ReplanPorts.GapPort`
-|a writer of the status's gap records; none exists in this repository
+|`StatusGapPort`, which appends each gap to the status through `core.store.GapAppender`
 
 |`ReplanPorts.InstanceVersionPort`
 |the composition of the plan instance at the event `replan` (`workflow.plan`)

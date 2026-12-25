@@ -65,6 +65,7 @@ import de.planmarshall.core.store.AmendmentAppender;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.FollowUpRecord;
+import de.planmarshall.core.store.GapRecord;
 import de.planmarshall.core.store.IntentAcceptance;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
@@ -355,6 +356,21 @@ class ReplanApplyTest {
         }
 
         @Test
+        @DisplayName("hand_back stores the gap decided beside the re-planning record")
+        void handBackStoresTheGap() {
+            plan.pending(Kind.INFEASIBLE);
+
+            submit(submitInput(new HandBack(judgment())).build(), ReplanFixtures.portsWritingGaps());
+
+            var gap = plan.status().gaps().getFirst();
+            assertAll(
+                    () -> assertEquals(1, plan.status().gaps().size(), "one gap is stored for the hand-back"),
+                    () -> assertEquals(GapRecord.Cause.DECIDED, gap.cause(), "the stored cause is decided"),
+                    () -> assertEquals(queueTaskId, gap.queueTaskId(), "the stored gap names the task"),
+                    () -> assertTrue(plan.status().replan("RP-1").isPresent(), "the record is stored with the gap"));
+        }
+
+        @Test
         @DisplayName("the replan.review decision offers what the trigger offers: no rebase for infeasible")
         void reviewOptionsFollowTheTrigger() {
             plan.pending(Kind.INFEASIBLE);
@@ -605,6 +621,24 @@ class ReplanApplyTest {
         }
 
         @Test
+        @DisplayName("an expired wait stores the gap exhausted / prerequisite_wait beside its outcome")
+        void expiredWaitStoresTheGap() {
+            waiting();
+            var endedAt = AT.plusSeconds(604800);
+
+            plan.committed(endedAt, transaction -> ReplanApply.endWait(plan.scope(), transaction, "RP-1",
+                    WaitOutcome.EXPIRED, EXECUTE, ReplanFixtures.declarations(), endedAt,
+                    ReplanFixtures.portsWritingGaps()));
+
+            var gap = plan.status().gaps().getFirst();
+            assertAll(
+                    () -> assertEquals(GapRecord.Cause.EXHAUSTED, gap.cause(), "the stored cause is exhausted"),
+                    () -> assertEquals("prerequisite_wait", gap.budget(), "the stored gap names the budget"),
+                    () -> assertEquals(WaitOutcome.EXPIRED, plan.status().replan("RP-1").orElseThrow()
+                            .prerequisite().outcome(), "the outcome is stored with the gap"));
+        }
+
+        @Test
         @DisplayName("expires by the persisted deadline: a status read anew after a restart gives the same instant")
         void expiresFromPersistedStart() {
             waiting();
@@ -761,6 +795,28 @@ class ReplanApplyTest {
                     () -> assertEquals(4, plan.storedTasks().size(), "the commit writes the task"),
                     () -> assertTrue(reported.get(), "plan.revised follows the commit"));
             verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a deferred deliverable stores its gap with the follow-up, after the gaps already there")
+        void deferralStoresTheGap() {
+            var submit = deferThird();
+            var replan = submitted(submit);
+            var earlier = CoreGenerators.gapRecords().next();
+            plan.update(status -> status.withGaps(List.of(earlier)));
+            ports = ReplanFixtures.portsWritingGaps();
+
+            apply(applyInput(submit, replan.replanId()).build());
+
+            var gaps = plan.status().gaps();
+            assertAll(
+                    () -> assertEquals(2, gaps.size(), "one gap is appended for the deliverable"),
+                    () -> assertEquals(earlier, gaps.getFirst(), "the earlier gap stays the first"),
+                    () -> assertEquals(GapRecord.Cause.DELIVERABLE_REMOVED, gaps.getLast().cause(),
+                            "the stored cause is deliverable_removed"),
+                    () -> assertEquals("D3", gaps.getLast().deliverableId(), "the gap names the deliverable"),
+                    () -> assertEquals(plan.status().followUps().getFirst().followUpId(),
+                            gaps.getLast().followUpId(), "the gap names the stored follow-up"));
         }
 
         @Test
