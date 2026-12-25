@@ -211,7 +211,7 @@ class AllocateRemediationTest {
         var input = input(failure(1, FailureEnvelope.KIND_TEST)).build();
 
         var refused = assertInstanceOf(Refused.class, plan.committed(
-                transaction -> AllocateRemediation.allocate(plan.scope(), transaction, broken, input)),
+                        transaction -> AllocateRemediation.allocate(plan.scope(), transaction, broken, input)),
                 "The unresolved dependency is refused");
 
         assertAll("The refused allocation",

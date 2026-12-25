@@ -330,18 +330,18 @@ class EvidenceGatheringTest {
                 Arguments.of("analysis", 2, (Supplier<Gathered>) () -> EvidenceGathering.gatherAnalysis(GATHER_STATE,
                         null, RECORDED_AT, AnalysisInput.builder().provider("sonar")
                                 .failedGateConditions(List.of("new_coverage")).findings(List.of(ProviderFinding
-                                        .builder().ruleId("S1").message("an issue").build())).build())),
+                                .builder().ruleId("S1").message("an issue").build())).build())),
                 Arguments.of("undecidable analysis", 1, (Supplier<Gathered>) () -> EvidenceGathering.gatherAnalysis(
                         GATHER_STATE, null, RECORDED_AT, AnalysisInput.builder().provider("sonar").undecidable(true)
                                 .failedGateConditions(List.of()).findings(List.of()).build())),
                 Arguments.of("review", 4, (Supplier<Gathered>) () -> EvidenceGathering.gatherReview(GATHER_STATE, null,
                         RECORDED_AT, ReviewInput.builder().reviewer("bot").notWired(true).evidenceMissing(true)
                                 .refusedHard(true).findings(List.of(ReviewFinding.builder().id("F-1").kind("inline")
-                                        .author("bot").text("a finding").build())).build())),
+                                .author("bot").text("a finding").build())).build())),
                 Arguments.of("merge conflict", 1, (Supplier<Gathered>) () -> EvidenceGathering.gatherMergeConflict(
                         GATHER_STATE, null, RECORDED_AT, MergeConflictInput.builder().baseSha("base")
                                 .remoteSha("remote").conflicts(List.of(ConflictedPath.builder().path("C.java")
-                                        .message("conflict").build())).build())),
+                                .message("conflict").build())).build())),
                 Arguments.of("unobserved merge conflict", 1, (Supplier<Gathered>) () -> EvidenceGathering
                         .gatherMergeConflict(GATHER_STATE, null, RECORDED_AT, MergeConflictInput.builder()
                                 .baseSha("base").remoteSha("remote").conflicts(List.of()).build())),

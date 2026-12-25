@@ -351,7 +351,7 @@ class AddedLinesStepTest {
                         keys(input(files(path, "ignore " + other), true, rules, List.of(other))),
                         "the model-instruction key hides the secret"),
                 () -> assertEquals(keys(input(commit(path, new AddedLine(1, "K=" + secret)), false, null,
-                                List.of(secret))),
+                        List.of(secret))),
                         keys(input(commit(path, new AddedLine(1, "K=" + other)), false, null, List.of(other))),
                         "the credential key hides the secret"));
     }

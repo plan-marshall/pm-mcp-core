@@ -188,7 +188,7 @@ class GapAppenderTest {
 
     @Test
     @DisplayName("a gap in a scope that is no plan is refused")
-    void refusesAnotherScope() throws IOException {
+    void refusesAnotherScope() throws Exception {
         scope = JournalScope.workspace(base, "project-" + CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(scope.journalFile().getParent());
         store = new WorkflowStatusStore(scope);

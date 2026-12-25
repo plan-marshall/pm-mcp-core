@@ -45,8 +45,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.GapRecord;
+import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
 import de.planmarshall.core.store.ReplanRecord.DecidedBy;
@@ -520,7 +520,7 @@ class ReplanUnitTest {
             var transaction = plan.open(AT);
 
             ReplanUnit.conservative(plan.scope(), transaction, ConservativeInput.builder()
-                    .reason(FallbackReason.BUDGET_SPENT).phase(EXECUTE).committedWork(true).at(AT).build(),
+                            .reason(FallbackReason.BUDGET_SPENT).phase(EXECUTE).committedWork(true).at(AT).build(),
                     ReplanFixtures.portsWritingGaps());
 
             assertAll(
