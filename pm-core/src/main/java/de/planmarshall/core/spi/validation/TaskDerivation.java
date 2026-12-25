@@ -674,7 +674,7 @@ public class TaskDerivation {
             List<PlanTaskRecord> existingTasks, List<Planned> plannedTasks) {
         var profiles = new ArrayList<>(deliverable.profiles());
         Stream.concat(existingTasks.stream().map(PlanTaskRecord::profile),
-                        plannedTasks.stream().map(planned -> planned.wanted().profile()))
+                plannedTasks.stream().map(planned -> planned.wanted().profile()))
                 .flatMap(profile -> profileOf(profile).stream()).distinct()
                 .filter(profile -> !profiles.contains(profile)).forEach(profiles::add);
         return profiles;

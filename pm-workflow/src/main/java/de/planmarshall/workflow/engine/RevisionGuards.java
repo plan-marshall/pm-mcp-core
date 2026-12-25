@@ -295,9 +295,9 @@ public class RevisionGuards {
                 .filter(task -> !task.status().terminal() && !dropped.contains(task.deliverableNumber()))
                 .flatMap(task -> task.dependsOn().stream().filter(held::contains)
                         .map(dependency -> Rejected.of(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED,
-                        "the task %s waits for the infeasible task %s, which no re-planning has answered: defer or "
-                                .formatted(task.taskId(), dependency) + "remove its deliverable, or do not re-enter "
-                                + "at the outline")))
+                                "the task %s waits for the infeasible task %s, which no re-planning has answered: defer or "
+                                        .formatted(task.taskId(), dependency) + "remove its deliverable, or do not re-enter "
+                                        + "at the outline")))
                 .findFirst();
     }
 

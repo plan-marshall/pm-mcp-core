@@ -583,8 +583,8 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 var outcome = TaskDerivation.deriveAfterLoopBack(write, existing,
-                                loopBack(revised, "TASK-001"), MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND));
+                        loopBack(revised, "TASK-001"), MethodVariant.TEST_FIRST,
+                        skills, port(DERIVED_COMMAND));
                 applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
                         "The loop-back should be applied").tasks();
                 write.commit();
@@ -623,8 +623,8 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 var outcome = TaskDerivation.deriveAfterLoopBack(write, existing,
-                                loopBack(outline(one, two), "TASK-001"), MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND));
+                        loopBack(outline(one, two), "TASK-001"), MethodVariant.TEST_FIRST,
+                        skills, port(DERIVED_COMMAND));
                 applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
                         "The loop-back should be applied").tasks();
                 write.commit();
@@ -992,8 +992,8 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 var outcome = TaskDerivation.deriveAfterLoopBack(write, existing,
-                                loopBack(revised), MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND));
+                        loopBack(revised), MethodVariant.TEST_FIRST,
+                        skills, port(DERIVED_COMMAND));
                 applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
                         "The loop-back should be applied").tasks();
                 write.commit();
@@ -1251,8 +1251,8 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 outcome = TaskDerivation.deriveAfterLoopBack(write, initial,
-                                loopBack(outline(revisedOne, revisedTwo)), MethodVariant.TEST_FIRST,
-                                skills, port(DERIVED_COMMAND));
+                        loopBack(outline(revisedOne, revisedTwo)), MethodVariant.TEST_FIRST,
+                        skills, port(DERIVED_COMMAND));
                 commitUnlessEmpty(write);
             }
 

@@ -1381,7 +1381,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
             var result = primitive.prepare(request);
 
             assertEquals(ShortLandingGitPrimitive.LEFTOVER_INITIALIZING + ": " + claimed + "; "
-                            + ShortLandingGitPrimitive.LEFTOVER_INDEX_LOCKED + ": " + leftover, result.detail(),
+                    + ShortLandingGitPrimitive.LEFTOVER_INDEX_LOCKED + ": " + leftover, result.detail(),
                     "each directory stands behind its reason");
         }
 

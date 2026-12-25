@@ -140,7 +140,7 @@ final class LinkedFolders {
     private static Optional<String> documentationFolder(Side side) {
         return DocumentationScan.FOLDERS.stream().filter(name -> side.notRead().contains(name)
                 || side.target(name).filter(target -> side.holdsModule(ModuleDiscovery.DOCUMENTATION, target))
-                        .isPresent())
+                .isPresent())
                 .findFirst();
     }
 
