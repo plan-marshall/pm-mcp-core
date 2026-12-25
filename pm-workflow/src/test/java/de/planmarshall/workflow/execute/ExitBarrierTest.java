@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -39,7 +40,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.build.FreshnessGate;
 import de.planmarshall.core.build.FreshnessVerdict;
+import de.planmarshall.core.discovery.RoutePrecedence;
+import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.RemediationCause;
@@ -48,6 +52,8 @@ import de.planmarshall.workflow.execute.ExitBarrier.Input;
 import de.planmarshall.workflow.execute.ExitBarrier.Route;
 import de.planmarshall.workflow.execute.FreshnessVerdictSource.Freshness;
 import de.planmarshall.workflow.execute.FreshnessVerdictSource.State;
+import de.planmarshall.workflow.plan.BuildMapRouting;
+import de.planmarshall.workflow.plan.VerificationScope;
 
 /**
  * The exit barrier of Phase 5 ({@link ExitBarrier}): the phase ends only when the pending-tasks gate with a clean
@@ -104,6 +110,27 @@ class ExitBarrierTest {
     /** One porcelain v1 entry of a modified path, NUL-terminated as {@code -z} writes it. */
     private static String modified(String path) {
         return " M " + path + "\0";
+    }
+
+    @Test
+    @DisplayName("the barrier behind a sweep that had nothing to build passes on the gate's own verdict exempt")
+    void sweepWithNothingToBuildPasses() {
+        var scope = VerificationScope.of(List.of(), List.of(), createStrictMock(BuildMapRouting.class));
+        var sweep = VerifySweepVerdict.of(VerifySweepVerdict.Input.builder().constituents(List.of())
+                .worktreeSha(sha).ledger(List.of()).scope(scope).build(), null);
+        var gate = FreshnessGate.evaluate(FreshnessGate.Input.builder().ledgerReadable(true).ledgerRows(List.of())
+                .registeredNotations(Set.of()).requiredNotations(Set.of()).requiredModules(Map.of())
+                .buildNotNecessary(scope.buildsNothing()).liveWorktreeSha(sha)
+                .routePrecedence(new RoutePrecedence(new BuildMap(Map.of()))).diffPathsSinceHead(head -> List.of())
+                .dirtyPathsNow(List.of()).build());
+
+        var result = evaluate(input(completed("TASK-001")).build(), "", new Freshness(
+                State.valueOf(gate.status().name()), List.of()));
+
+        assertAll("The plan that changed nothing a module builds",
+                () -> assertEquals(VerifySweepVerdict.Exit.ALL_GREEN, sweep.exit(), "The empty sweep is all green"),
+                () -> assertEquals(FreshnessVerdict.Status.EXEMPT, gate.status(), "The freshness gate is exempt"),
+                () -> assertEquals(Route.PASS, result.route(), "The barrier behind it passes"));
     }
 
     static Stream<Arguments> taskGates() {
