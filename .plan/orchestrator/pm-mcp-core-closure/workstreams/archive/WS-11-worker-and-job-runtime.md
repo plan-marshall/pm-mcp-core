@@ -25,7 +25,7 @@ This workstream closes what the worker and the job runtime of `pm-runtime` still
 | PLAN-CL-72-question-continuation-resume-gate-and-inline-settings | staged | The resume gate with its six unproduced fallback reasons, the losses of a continuing worker and the restart sweep, the scenario matrix, and `headless.inline_settings` validated and merged; no dependency (nothing uses PLAN-CL-82). |
 | PLAN-CL-73-build-egress-and-read-set | staged | Enrolment members, the build job's egress proxy, the build read set and the job record's egress, the worker proxy's production caller, and the package's statements; the operator's acceptance of unenforced egress is recorded as blocked outside. |
 | PLAN-CL-74-transcribe | staged | The role's machine value and three consent kinds, the job kind `speech`, local transcription, and the provider's call on the closed outbound list. |
-| PLAN-CL-102-transcribe-real-program-and-withheld-files | staged | The local speech program with its model file, language and a check on recorded speech, silence as an empty answer, and the ignored secret files listed for the launcher at every worker start; no dependency. |
+| PLAN-CL-102-transcribe-real-program-and-withheld-files | shipped | The local speech program with its model file, language and a check on recorded speech, silence as an empty answer, and the ignored secret files listed for the launcher at every worker start; no dependency. |
 
 ## Sequencing and Surface Notes
 

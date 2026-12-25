@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-83",
+  "slug": "phase-5-execute-remainder",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-83-phase-5-execute-remainder",
+  "pr": "1223",
+  "landing": "landings/PLAN-CL-83.md",
+  "seq": 83
+}
