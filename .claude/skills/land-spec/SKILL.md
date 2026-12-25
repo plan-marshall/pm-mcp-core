@@ -143,13 +143,15 @@ although every step succeeded, and the command after it is then not run: read th
   then: a failed test is a failure to fix before the retry, never one a green retry passes over. Never blindly retry a
   `killed` one.
 - Run one heavy build at a time on the machine: parallel ones have exhausted its memory, and the kernel then kills a
-  build (`dmesg` names the process). Before a full build, look for Maven and native-image builds of other sessions and
-  at the free memory (`free -m`). When another session is building, agree the order with it by message (`ListAgents`,
-  `SendMessage`), wait for its answer, and write to it when you are done. Never stop a build you did not start.
-- On a loaded machine, start `"verify -Ppre-commit"` with `--timeout 1800` at once: when an earlier build of this
-  session was `queued`, when `uptime` shows a load above the number of cores (`getconf _NPROCESSORS_ONLN`), or when you
-  know that other builds run. The learned bound comes from a quieter machine and has ended such a build as `timeout`
-  with no test failed, at 597 s, which cost the whole build once more.
+  build (on Linux, `dmesg` names the process). Before a full build, look for Maven and native-image builds of other
+  sessions and at the free memory (`free -m`, on macOS `vm_stat`). Say by message that you start one, so that a session
+  that looks at the same moment does not start a second. When another session is building, agree the order with it by
+  message (`ListAgents`, `SendMessage`), wait for its answer, and write to it when you are done. Never stop a build you
+  did not start.
+- On a loaded machine, start `"verify -Ppre-commit"` with `--timeout 1800` at once, in-process as a background command
+  of Bash (below): when an earlier build of this session was `queued`, when `uptime` shows a load above the number of
+  cores (`getconf _NPROCESSORS_ONLN`), or when you know that other builds run. The learned bound comes from a quieter
+  machine and has ended such a build as `timeout` with no test failed, at 597 s, which cost the whole build once more.
 - `timeout_source: floor` in a result says that the measured duration was short and the least bound applied, 300 s for
   Maven: a `verify -Ppre-commit` measured at 80 s ended there at a load of 58. An in-process retry with a bound above
   540 runs as a background command of Bash, because the Bash timeout of 600000 ends it in the foreground; a routed build
@@ -250,23 +252,24 @@ although every step succeeded, and the command after it is then not run: read th
    then build with `"verify"`, the full verify `CLAUDE.md`, _Build Commands_ asks for after a resulting diff:
    OpenRewrite runs after the compiler (phase `process-test-classes`), so the rewritten sources were not compiled or
    tested. Look at rewritten comparisons of floating-point numbers above all: `!(x > 0.0)` became `x <= 0.0`, which lets
-   NaN through; a second class had the same hole. Write `!Double.isFinite(x) || x <= 0.0`, with a test for NaN. Where
-   the rules ask for `verify -Pcoverage` anyway, that build is this one: the profile adds JaCoCo to `verify` and nothing
-   else. Commit your change before each run, so that `git status` shows only what the gate rewrote. Whether it rewrote
-   one is read from `git status` in the worktree, after every run of this gate and before the push: a green run has
-   reindented a single wrapped line of a test, and a head pushed without that rewrite costs one more push and one more
-   run of the checks. Add every build the spec or the standing rules it names require (R01, for a plan that works a
-   package: `verify -Pcoverage` and `verify -Pintegration-tests`). Run the integration tests as `CLAUDE.md`, _Build
-   Commands_ scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change touches. All green at the
-   head. On macOS a full build counts as green when the log names the four tests listed under _Builds_ as its only
-   failures and its reactor summary shows every module as run. In the two modules of those tests the phases after the
-   tests did not run, the coverage check among them: for these the checks of the pull request are the evidence. Name the
-   four in the pull request body. Before every run of this gate, `git fetch origin main` and merge it when it moved as
-   gate 6 says, so that one run of the builds covers your change and the merge. Read the answer before you submit the
-   build, in a call of its own: a call that fetched, counted and built in one chain started a build of 11 minutes on a
-   head already behind.
-   - A rewrite of whitespace alone needs no further build: when `git diff -w` shows nothing, commit it and go on, since
-     the compiled code is the same. Most rewrites are of that kind, the indentation of a wrapped line.
+   NaN through; a second class had the same hole. Write `Double.isNaN(x) || x <= 0.0`, which keeps the meaning of the
+   original, with a test for NaN. Where the rules ask for `verify -Pcoverage` anyway, that build is this one: the
+   profile adds JaCoCo to `verify` and nothing else. Commit your change before each run, so that `git status` shows only
+   what the gate rewrote. Whether it rewrote one is read from `git status` in the worktree, after every run of this gate
+   and before the push: a green run has reindented a single wrapped line of a test, and a head pushed without that
+   rewrite costs one more push and one more run of the checks. Add every build the spec or the standing rules it names
+   require (R01, for a plan that works a package: `verify -Pcoverage` and `verify -Pintegration-tests`). Run the
+   integration tests as `CLAUDE.md`, _Build Commands_ scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the
+   modules the change touches. All green at the head. On macOS a full build counts as green when the log names the four
+   tests listed under _Builds_ as its only failures and its reactor summary shows every module as run. In the two
+   modules of those tests the phases after the tests did not run, the coverage check among them: for these the checks of
+   the pull request are the evidence. Name the four in the pull request body. Before every run of this gate,
+   `git fetch origin main` and merge it when it moved as gate 6 says, so that one run of the builds covers your change
+   and the merge. Read the answer before you submit the build, in a call of its own: a call that fetched, counted and
+   built in one chain started a build of 11 minutes on a head already behind.
+   - A rewrite of whitespace alone needs no further build: when `git diff -w` shows nothing and no changed line lies in
+     a string literal, a text block or a resource file, commit it and go on, since the compiled code is the same. Most
+     rewrites are of that kind, the indentation of a wrapped line.
 2. Have one fresh agent, with `plan-marshall:persona-code-reviewer` loaded, check the diff against every "Done when" and
    against the Sonar rules gate 5 lists as shown by no local build. When the change adds state that is kept from one
    call to the next, ask it also for every place that state is dropped or rebuilt, and for what each leaves behind when
@@ -312,8 +315,9 @@ although every step succeeded, and the command after it is then not run: read th
    `unresolved_review_threads` of `review-gate`.
    - After a push, trigger a required reviewer again if its last review predates the head, unless `resolve` marks it
      `review_complete_after_handling` and its review is on record. When you merge on such a review, name in the landing
-     the commits no reviewer saw. A spec that asks for the reviews of the final head is stricter and wins: then trigger
-     the review again after the last push and wait for it, whatever `resolve` says.
+     the commits no reviewer saw. A spec that asks for the reviews of the final head is stricter and wins: then, unless
+     its review of that head is on record, trigger the review again after the last push and wait for it, whatever
+     `resolve` says.
    - `ci pr wait-for-comments` (never `sleep`) returns as soon as a reviewer changes anything, its status comment
      included: whether a review arrived is read from the times of the reviewer's own entries in `ci pr reviews`. Your
      replies in a thread are listed there too, as reviews of the account that posted them.
@@ -415,8 +419,6 @@ although every step succeeded, and the command after it is then not run: read th
          and plain string tests.
        - `java:S6916`, an `if` inside a `case` of a `switch`: a guard (`case … when`), or the conditions without a
          `switch`.
-       - `java:S4449`, a value that can be null passed to a parameter that is not `@Nullable`: check the value before,
-         or declare `@Nullable` where null is meant.
        - `java:S1117`, a local variable with the name of a field: rename the variable.
        - `java:S127`, a loop counter changed in the body of its `for`: use a `while` loop.
        - `java:S1643`, a string put together with `+=` in a loop: use a `StringBuilder` or a joining collector.
@@ -443,7 +445,9 @@ although every step succeeded, and the command after it is then not run: read th
      `main` has already (ten on 2026-12-25):
      `git ls-files | grep -E 'doc/adr/.*[0-9]{3}-[^/]*\.adoc$' | sed -E 's#/([0-9]{3})-[^/]*$# \1#' | sort | uniq -d`.
      Give your own ADR the next free number and correct its heading and every citation of it, the text of the links
-     included; the citations of the other ADR of that number stay.
+     included; the citations of the other ADR of that number stay. Look once more after your own merge: two pull
+     requests in the queue at the same time can still take one number, and the later one is then renumbered in a pull
+     request of its own.
    - After a merge of `main`, read what it changed in the main sources of the modules your change calls, also when it
      merged without a conflict and every test stays green: a default or a contract that changed there can take the
      reason from a decision of the plan.
@@ -460,10 +464,12 @@ although every step succeeded, and the command after it is then not run: read th
    `switch-and-pull` and name that in the landing.
    - Read the workflow runs of the merge commit on `main` until they are done
      (`gh run list --branch main --commit <merge commit>`, `gh run watch <id>`): a green merge queue does not make them
-     green, and a failed build on `main` has skipped the deploy after it. Read the log of a failed run. A failure your
-     change caused is yours to fix, in a pull request of its own that passes the gates. One from outside the change is
-     run again once (`ci checks rerun --run-id <id>`); an unstable test is named under Residue with its cause as far as
-     you read it. A run still red stands first under Residue and in what you tell the user.
+     green, and a failed build on `main` has skipped the deploy after it. A run that is missing right after the merge
+     may not exist yet: list them again after a minute, and once more after five, before you take the list as complete.
+     Read the log of a failed run. A failure your change caused is yours to fix, in a pull request of its own that
+     passes the gates. One from outside the change is run again once (`ci checks rerun --run-id <id>`); an unstable test
+     is named under Residue with its cause as far as you read it. A run still red stands first under Residue and in what
+     you tell the user.
 2. Run `resolve` again for the current stamp. Write the landing file and send it with the inbox write command. It
    starts with this block, then short sections: Standing rules (the revision and the rule ids, as the standing rules
    ask), Deliverables (with every pull request of the plan), Hypotheses,
