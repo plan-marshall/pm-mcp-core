@@ -147,6 +147,7 @@ class ChatTranscriptLocationTest {
         Files.createSymbolicLink(trackedRoot.resolve("epics"), tracked);
         Files.createSymbolicLink(linkedRoot.resolve("epics"), ledgers);
         var records = new ChatRecordStore(trackedRoot);
+        var linkedLedger = ledgers.resolve(epicId);
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class, () -> location.directory(trackedRoot),
@@ -154,7 +155,7 @@ class ChatTranscriptLocationTest {
                 () -> assertThrows(IllegalArgumentException.class, () -> records.chatDirectory(subject, scope),
                         "a record behind such a link should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> location.directoryOutside(linkedRoot, ledgers.resolve(epicId)),
+                        () -> location.directoryOutside(linkedRoot, linkedLedger),
                         "a link into the given ledger should be refused"),
                 () -> assertEquals(linkedRoot.resolve("epics/" + epicId + "/chat"),
                         location.directoryOutside(linkedRoot, tracked.resolve(epicId)),
