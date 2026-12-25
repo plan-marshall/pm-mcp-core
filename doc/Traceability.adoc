@@ -3629,7 +3629,7 @@ Implementation (speech transcription, Model Work § Speech Transcription (`trans
 `transcribe` with its allowed methods, local model and provider; `TranscribeMethods` narrowing the machine's methods
 and refusing a widening; `ConsentKind`'s `scan_speech_model`, `transcribe_browser` and `transcribe_provider` with the
 provider binding; the local model's search and its check on recorded speech, the call with its model, language and no
-timestamps, nothing heard, the `speech` job and the provider's call; the `POST
+timestamps, nothing heard and the unread recording that is none, the `speech` job and the provider's call; the `POST
 /api/v1/transcriptions` route and the `roles.speech*` unit text are owed to `plan-marshall-mcp`, the browser
 recognition and the `pm-api` consent kinds to `pm-mcp-clients`): link:../pm-core/src/main/java/de/planmarshall/core/config/TranscribeMethods.java[TranscribeMethods],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/TranscribeConfiguration.java[TranscribeConfiguration],
@@ -8948,7 +8948,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/queue/ActivityEntryValidation
 its kind),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPumpTest.java[WorkerActivityPumpTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityRecorderTest.java[ActivityRecorderTest]
-(the stream read while the worker runs, one action per attempt),
+(the stream read while the worker runs, the lines of two tasks separated by the length of the log at the hand-over, one
+action per attempt),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackDetectorTest.java[OffTrackDetectorTest]
 (each signal at its threshold and not below it, a lowered threshold applied and a raised one refused; `failing_again`
 fires on one signature at different digests and a succeeded build, an `expect: red` run, another signature, the same
@@ -8991,6 +8992,7 @@ link:../pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-ou
 link:../pm-runtime/doc/adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR runtime-worker/010],
 link:../pm-runtime/doc/adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR runtime-worker/028],
 link:../pm-runtime/doc/adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR runtime-worker/029],
+link:../pm-runtime/doc/adr/runtime-worker/043-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR runtime-worker/043],
 link:../pm-runtime/doc/adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR runtime-worker/011],
 link:../pm-runtime/doc/adr/runtime-worker/014-the-inbound-calls-and-the-scheduled-pass.adoc[ADR runtime-worker/014],
 link:../pm-runtime/doc/adr/runtime-launch/006-the-events-stage-maps-a-recorded-output.adoc[ADR runtime-launch/006],

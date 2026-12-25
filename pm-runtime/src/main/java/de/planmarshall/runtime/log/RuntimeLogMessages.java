@@ -1596,6 +1596,18 @@ public final class RuntimeLogMessages {
                 .identifier(175)
                 .template("Tasks of role '%s' on harness '%s' are not closed yet, the next start tries again: %s")
                 .build();
+
+        /**
+         * Logged when a worker took its next task while neither its log nor the length of it could be read, so the lines
+         * written around that hand-over are given to neither task; names their number and the two tasks, never a line.
+         * <p>
+         * The component is {@code WorkerActivityPump}.
+         */
+        public static final LogRecord WORKER_LINES_NOT_ATTRIBUTABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(176)
+                .template("%s lines of a worker belong to no task, written between task '%s' and task '%s'")
+                .build();
     }
 
     /** ERROR level messages. */

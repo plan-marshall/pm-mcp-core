@@ -13,12 +13,15 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.LimitProperties;
@@ -181,6 +184,19 @@ public record JobLog(Path path) {
      * @throws IllegalArgumentException if the offset is negative
      */
     public Read readLines(long offset) {
+        return readLines(offset, Long.MAX_VALUE);
+    }
+
+    /**
+     * Reads the complete lines written between two byte offsets, as {@link #readLines(long)} does up to the end of the
+     * log. A line that is not complete at the second offset is not among them.
+     *
+     * @param offset the byte offset to start at
+     * @param until  the byte offset to end at, a {@link #length()} read before; one below {@code offset} answers no line
+     * @return the complete lines between the offsets and the offset to continue from, or why the log cannot be read
+     * @throws IllegalArgumentException if the offset is negative
+     */
+    public Read readLines(long offset, long until) {
         if (offset < 0) {
             throw new IllegalArgumentException("offset must not be negative: " + offset);
         }
@@ -190,7 +206,7 @@ public record JobLog(Path path) {
             if (size < offset) {
                 return truncated(size, offset);
             }
-            bytes = read(channel, offset, size);
+            bytes = read(channel, offset, Math.max(offset, Math.min(size, until)));
         } catch (NoSuchFileException _) {
             return missing();
         } catch (IOException e) {
@@ -206,6 +222,21 @@ public record JobLog(Path path) {
             return new Lines(redactedLines(output, offset > 0), nextOffset, report);
         }
         return new Lines(redactedLines(text, offset > 0), nextOffset, null);
+    }
+
+    /**
+     * The length of the log now. It needs no permission to read the log, so it can answer while {@link #readLines(long)}
+     * is {@link LogState#UNREADABLE}.
+     *
+     * @return the length in bytes; empty when no regular file is there or its attributes cannot be read
+     */
+    public OptionalLong length() {
+        try {
+            var attributes = Files.readAttributes(path, BasicFileAttributes.class);
+            return attributes.isRegularFile() ? OptionalLong.of(attributes.size()) : OptionalLong.empty();
+        } catch (IOException _) {
+            return OptionalLong.empty();
+        }
     }
 
     /**

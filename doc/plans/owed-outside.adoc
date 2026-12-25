@@ -1718,6 +1718,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly gives `GitWithheldFiles` of `pm-provider-git` to the job runner (`SubprocessJobRunner` builder, `withheldFiles`); without it every worker start logs `PM_RUNTIME-174` and withholds nothing.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`job-confinement-and-environment`
+
+|The scope decision of an empty verify sweep
+|PLAN-CL-107 deliverable 1 (ADR `workflow-plan/042`)
+|The action of `execute.verify-sweep` hands the decision of `VerificationScope.ofRealized` into `VerifySweepVerdict.Input.scope`. Without it a sweep that has no constituent stays `red`, also where the scope builds nothing.
+|`plan-marshall-mcp` (`pm-mcp-server`), the assembly
+|none
+
+|What still differs from the plan's base, for the build of a deliverable
+|PLAN-CL-107 deliverable 2 (ADR `workflow-plan/042`; the bypass: ADR `workflow-plan/044`)
+|The caller of `DeliverableBuildScope.of` hands in the paths that differ from the plan's base at `HEAD` (`git diff --name-only --no-renames <base> HEAD`), and `null` when git cannot answer. Without them every unclaimed path counts, as before. The caller of `QgateBypass` hands in the expansion of a directory also for a path written without a trailing slash.
+|`plan-marshall-mcp` (`pm-mcp-server`), the assembly
+|none
+
+|A worktree whose directory is gone, in the adapter of `PlanWorktrees`
+|PLAN-CL-107 deliverable 2(c)
+|`find` answers a worktree git lists as `prunable` as empty, and `restore` clears that entry before it adds the worktree again.
+|`plan-marshall-mcp` (`pm-mcp-server`), the assembly
+|none
+
+|The close of a held role's tasks and the callback of the guard
+|PLAN-CL-107 deliverable 3 (ADR `runtime-worker/024` and `runtime-worker/042`)
+|The adapter of `WorkerProtocol.closeUnavailable` asks `stillHeld` inside its queue transaction before it closes a task and calls nothing of the chat binding. The guard is built with the supervisor's `forgetStartFailures` as its callback.
+|`plan-marshall-mcp` (`pm-mcp-server`), the assembly
+|none
 |===
 
 == To `pm-mcp-clients`

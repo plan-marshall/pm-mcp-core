@@ -911,13 +911,13 @@ Gaps of the package itself:
 
 The four follow-ups the end path's lane named, each with its outcome; none is built:
 
-. *The offer-time task boundary in the activity pump* — dropped: the operator's answer at refine of PLAN-V2-165 was to
-  build none of the four follow-ups, and no part of the specification names an offer-time boundary. The pump closes the
+. *The offer-time task boundary in the activity pump* — built by PLAN-CL-107
+  (link:../adr/runtime-worker/043-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 043]), after the
+  operator's answer at refine of PLAN-V2-165 had been to build none of the four follow-ups. The pump closes the
   attempt it tracks, its tail and its end, before it reads another task or attempt (`WorkerActivityPump.pump`), and a
   tail the worker wrote after its task closed goes to that task through the pass's close (`SupervisionPass.closeAttempt`,
-  also when the job settles first). The window that stays: an offer the transport makes is not visible to the pass, so a
-  line the worker writes for the next task before the pass closes the previous attempt is read as that attempt's tail.
-  It is reported to the orchestrator in the landing message, which places it in a staged plan.
+  also when the job settles first). An offer notes the length of the log before the worker has its task, so a line of the
+  next task is never read as the tail of the one before.
 . *Per-line source offsets from `JobLog` for an idempotent tail replay* — owned by PLAN-V2-162 Deliverable 3. Carried
   item 42(c)'s swallow is closed: the recorder's closed-task refusal is the named `TaskNotOpenException` and the pass
   catches only that one, so any other failure reaches the caller. The per-line offsets stay open with the mid-batch
@@ -1146,8 +1146,11 @@ link:{src}/WorkerActivityPump.java[`WorkerActivityPump`] drives the reading whil
 offset of the worker's `JobLog`, maps the complete lines the log gained, appends each through the recorder, and appends
 the `attempt_end` entry with the count of unmatched lines when the attempt ends
 (link:../adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011]). The offset belongs to the
-attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task, and a tail
-the log cannot serve for a reason that may heal keeps the attempt open, so no line is ever attributed to a task that did
+attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task. The hand-over
+of the next task is noted with the length of the log, and the attempt before is closed up to it: a tail the log cannot
+serve for a reason that may heal keeps that attempt open, and once it can be read the lines before the hand-over go to the
+old task and those after it to the new one. Without a length the lines in doubt are given to neither and are named by
+their number (`PM_RUNTIME-176`; link:../adr/runtime-worker/043-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 043]). So no line is ever attributed to a task that did
 not write it. The served-model watch restarts at the start of the next `pump`, never inside `finish` or `close`: the
 attempt's `served()` stays readable after `finish` and after a `close`, until the next `pump`, and the assembly reads it
 there with the end (link:../adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR 023]). A `pump` that

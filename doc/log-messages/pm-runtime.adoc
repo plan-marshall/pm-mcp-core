@@ -127,6 +127,7 @@
 |PM_RUNTIME-173 |Grant stores of '%s' cannot be decided on and grant nothing: %s
 |PM_RUNTIME-174 |No listing of ignored secret files is wired, worker job '%s' has none listed
 |PM_RUNTIME-175 |Tasks of role '%s' on harness '%s' are not closed yet, the next start tries again: %s
+|PM_RUNTIME-176 |%s lines of a worker belong to no task, written between task '%s' and task '%s'
 |===
 
 === ERROR Level (200-299)

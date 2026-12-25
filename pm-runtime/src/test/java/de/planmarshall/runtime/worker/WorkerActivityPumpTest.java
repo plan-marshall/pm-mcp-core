@@ -24,12 +24,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
@@ -41,6 +45,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -56,6 +61,7 @@ import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.runtime.job.JobLog;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -66,6 +72,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * document, the event kinds and the {@code off_track} end marker are the wire contract.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Worker activity pump")
 class WorkerActivityPumpTest {
 
@@ -322,7 +329,7 @@ class WorkerActivityPumpTest {
     }
 
     @Test
-    @DisplayName("an attempt whose tail cannot be read stays open instead of moving to the next task")
+    @DisplayName("an attempt whose tail cannot be read stays open until it can")
     void anUnreadableTailKeepsTheAttemptOpen(@TempDir Path base) throws Exception {
         var journal = ActivityJournal.ofScope(base, project,
                 new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
@@ -332,15 +339,12 @@ class WorkerActivityPumpTest {
         // A directory at the log's place: a read of it fails for a reason that may heal, unlike a missing log.
         Files.createDirectories(log);
         var pump = pump(journal);
-        var next = RuntimeGenerators.queueTaskIds().next();
 
         assertAll(
                 () -> assertEquals(0, pump.pump(task, generation, 1, new JobLog(log)),
                         "an unreadable log appends nothing"),
                 () -> assertFalse(pump.close(generation, new JobLog(log)).isPresent(),
                         "an unread tail writes no attempt end"),
-                () -> assertEquals(0, pump.pump(next, generation, 1, new JobLog(log)),
-                        "the pump does not switch to the next task"),
                 () -> assertTrue(journal.entries(task).isEmpty(), "no line is attributed to the task"));
 
         Files.delete(log);
@@ -350,6 +354,140 @@ class WorkerActivityPumpTest {
         assertAll(
                 () -> assertTrue(healed.isPresent(), "the healed tail closes the attempt"),
                 () -> assertEquals(2, journal.entries(task).size(), "the healed attempt carries its line and end"));
+    }
+
+    /** A task handed over while the log of the worker cannot be read (Model Work § Output Read While the Worker Runs). */
+    @Nested
+    @DisplayName("Hand-over with an unreadable log")
+    class UnreadableHandover {
+
+        private ActivityJournal journal;
+
+        private Path log;
+
+        private WorkerActivityPump pump;
+
+        private String next;
+
+        @BeforeEach
+        void startTheFirstTask(@TempDir Path base) {
+            journal = ActivityJournal.ofScope(base, project,
+                    new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan), new FileLockManager(_ -> {
+                    }));
+            log = base.resolve("worker.log");
+            pump = pump(journal);
+            next = idOtherThan(List.of(task));
+            line("first");
+            assertEquals(1, pump.pump(task, generation, 1, new JobLog(log)), "the first line is the first task's");
+            line("tail");
+        }
+
+        private static String idOtherThan(List<String> used) {
+            var id = RuntimeGenerators.queueTaskIds().next();
+            while (used.contains(id)) {
+                id = RuntimeGenerators.queueTaskIds().next();
+            }
+            return id;
+        }
+
+        private void line(String content) {
+            append(log, "{\"type\":\"assistant\",\"message\":{\"content\":\"" + content + "\"}}");
+        }
+
+        /** Takes every permission from the log: its content cannot be read, its length can. */
+        private void lock() throws IOException {
+            Files.setPosixFilePermissions(log, PosixFilePermissions.fromString("---------"));
+        }
+
+        private void unlock() throws IOException {
+            Files.setPosixFilePermissions(log, PosixFilePermissions.fromString("rw-------"));
+        }
+
+        private List<String> texts(String queueTask) {
+            return journal.entries(queueTask).stream().filter(entry -> entry.kind() == ActivityEntry.Kind.TEXT)
+                    .map(ActivityEntry::text).toList();
+        }
+
+        @Test
+        @DisplayName("the lines before the hand-over stay with the old task and the lines after it are the new one's")
+        void theLengthAtTheHandoverSeparatesTheTasks() throws Exception {
+            lock();
+            assertFalse(pump.begin(next, generation, 1, new JobLog(log)), "the old tail cannot be read yet");
+            assertEquals(0, pump.pump(next, generation, 1, new JobLog(log)), "a locked log appends nothing");
+            unlock();
+            line("reply");
+
+            assertEquals(1, pump.pump(next, generation, 1, new JobLog(log)), "the new task gets its one line");
+
+            assertAll("each line lies under the task that wrote it",
+                    () -> assertEquals(List.of("first", "tail"), texts(task), "the old task keeps its own lines"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(task)).size(), "the old attempt ends once"),
+                    () -> assertEquals(List.of("reply"), texts(next), "the new task starts with its first line"));
+        }
+
+        @Test
+        @DisplayName("two hand-overs during one unreadable phase give each task its own lines")
+        void everyHandoverKeepsItsOwnLength() throws Exception {
+            var third = idOtherThan(List.of(task, next));
+            lock();
+            pump.begin(next, generation, 1, new JobLog(log));
+            unlock();
+            line("second");
+            lock();
+            pump.begin(third, generation, 1, new JobLog(log));
+            unlock();
+            line("third");
+
+            pump.pump(third, generation, 1, new JobLog(log));
+
+            assertAll("each of the three tasks holds its own lines",
+                    () -> assertEquals(List.of("first", "tail"), texts(task), "the first task keeps its lines"),
+                    () -> assertEquals(List.of("second"), texts(next), "the second task keeps its line"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(next)).size(), "the second attempt ends once"),
+                    () -> assertEquals(List.of("third"), texts(third), "the third task keeps its line"));
+        }
+
+        @Test
+        @DisplayName("a new task that closes before the log can be read keeps its lines and its end")
+        void aCloseAfterTheHandoverClosesBoth() throws Exception {
+            lock();
+            pump.begin(next, generation, 1, new JobLog(log));
+            unlock();
+            line("reply");
+
+            var end = pump.close(generation, new JobLog(log));
+
+            assertAll("both attempts are closed with their own lines",
+                    () -> assertTrue(end.isPresent(), "the close answers the end of the new task"),
+                    () -> assertEquals(List.of("first", "tail"), texts(task), "the old task keeps its own lines"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(task)).size(), "the old attempt ends once"),
+                    () -> assertEquals(List.of("reply"), texts(next), "the new task keeps its line"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(next)).size(), "the new attempt ends once"));
+        }
+
+        @Test
+        @DisplayName("without a length at the hand-over the lines in doubt are given to neither task and are named")
+        void linesInDoubtAreGivenToNeither() throws Exception {
+            var aside = log.resolveSibling("aside.log");
+            Files.move(log, aside);
+            // A directory at the log's place has neither a content nor a length of the log.
+            Files.createDirectory(log);
+            pump.begin(next, generation, 1, new JobLog(log));
+            Files.delete(log);
+            Files.move(aside, log);
+            line("reply");
+
+            assertEquals(0, pump.pump(next, generation, 1, new JobLog(log)), "a line in doubt is not appended");
+            line("later");
+            assertEquals(1, pump.pump(next, generation, 1, new JobLog(log)), "a later line is the new task's");
+
+            assertAll("the lines in doubt lie under no task",
+                    () -> assertEquals(List.of("first"), texts(task), "the old task gets no line in doubt"),
+                    () -> assertEquals(1, attemptEnds(journal.entries(task)).size(), "the old attempt ends once"),
+                    () -> assertEquals(List.of("later"), texts(next), "the new task gets no line in doubt"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE.format(2, task, next)));
+        }
     }
 
     @Test

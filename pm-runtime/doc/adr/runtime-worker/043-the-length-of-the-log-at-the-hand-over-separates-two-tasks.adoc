@@ -1,0 +1,56 @@
+= ADR 043: The length of the log at the hand-over separates two tasks
+:nofooter:
+
+== Status
+
+Accepted. Amends the limit of
+link:029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR 029] and the retry of
+link:011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011].
+
+== Date
+
+2026-12-25
+
+== Context
+
+A warm worker writes the lines of all its tasks into one job log. `WorkerActivityPump` closes the attempt it tracks when
+the next task is handed over, and reads the log to its end for that. When the log could not be read at that moment, the
+pump stayed with the old task and a later pass read on to the end the log had by then: the lines the worker had written
+for the new task meanwhile were stored under the old one. In a chat, where every answer is a task, a reply lost its
+beginning.
+
+== Decision
+
+* *The hand-over is noted with the length of the log.* `WorkerActivityPump.begin` notes the task, its attempt and
+  `JobLog.length()` before it closes anything. The length is an attribute of the file and needs no permission to read it.
+  Every close of an attempt that was followed by a hand-over reads up to that length and no further
+  (`JobLog.readLines(offset, until)`), also when the log was readable at once.
+* *Every hand-over of the unreadable time is kept.* They form a list, so a worker that took two tasks meanwhile closes both
+  attempts with their own lines.
+* *Without a length the lines are in doubt.* When the length cannot be had either, the pump takes the first one it can
+  learn afterwards. The lines between the last line it read and that length may be of either task: they are given to
+  neither, the old attempt gets its end, and `PM_RUNTIME-176` names their number and both tasks, never a line.
+
+== Alternatives Considered
+
+* *Refuse the hand-over until the log can be read.* Not taken: the offer is answered by then, and a log that stays
+  unreadable would leave the queue's tasks without a worker.
+* *An entry in the journal for the lines in doubt.* Not taken: the kinds of the activity journal are closed, an entry
+  belongs to one task, and that is what is not known here.
+* *Give the lines in doubt to the new task.* Not taken: a chat would show the end of the last reply as the beginning of
+  the next one.
+
+== Consequences
+
+* A line the worker had not completed at the hand-over goes to the new task, as before.
+* The observation of the file changes still begins when the old attempt is closed; the writes of the time between are
+  folded into its baseline (ADR 029).
+* A worker that ends while its log is still unreadable ends its last task alone: an attempt before it that could not be
+  closed stays without an end, as the developer guide says for a tail that is unreadable at the settling pass.
+
+== Source
+
+* PLAN-CL-107 deliverable 5
+* link:../../../../doc/specification/model-work/04-worker-launch.adoc#worker-output[Model Work § Output Read While the
+  Worker Runs]
+* `WorkerActivityPump.java`, `JobLog.java`, `WorkerActivityPumpTest.java`, `JobLogTest.java`
