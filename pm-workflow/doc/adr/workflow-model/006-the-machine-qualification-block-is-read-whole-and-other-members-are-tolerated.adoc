@@ -48,7 +48,8 @@ schema of the file and its codec (`MachineConfigurationCodec`) are. ADR 004 left
   then here.
 * A changed bound or required member of the schema fails `MachineQualificationSchemaParityTest` until the class follows.
 * The topics a machine-scope task is checked on hold `kit-item` for a `zero_tool` role alone. A corpus item of that topic
-  that names another role is refused at corpus load (ADR `core-role/014`), so the lookup never decides on one.
+  that names another role is refused by the corpus validator, which the loader must run first (ADR `core-role/014`); the
+  lookup does not repeat the check.
 
 == Source
 
