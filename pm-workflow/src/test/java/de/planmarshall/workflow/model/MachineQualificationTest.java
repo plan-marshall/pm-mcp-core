@@ -10,8 +10,17 @@
 package de.planmarshall.workflow.model;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createStrictMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,18 +42,23 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.qualification.GradedConfiguration;
 import de.planmarshall.core.role.qualification.QualificationRecord;
 import de.planmarshall.core.role.qualification.QualificationRecordStore;
+import de.planmarshall.core.role.qualification.QualificationRecords;
 import de.planmarshall.core.role.qualification.RoleTopics;
 import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.core.role.qualification.Topic;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.core.testing.generators.QueueTaskScopeGenerator;
 
 /**
  * The qualification lookup in the machine scope (Model Work § Qualification Records, *In the machine scope*): the
@@ -73,24 +87,39 @@ class MachineQualificationTest {
     }
 
     @Test
-    @DisplayName("a record in the project set of some project is not seen")
-    void projectRecordIsNotSeen() {
-        var project = GraderFixtures.store(directory("projects/pm-mcp-core/roles/qualification"));
-        project.write(freshOnly(90));
-        var artifacts = GraderFixtures.store(artifactDirectory());
+    @DisplayName("a machine task reads the artifact set alone and never asks the project lookup")
+    void machineTaskReadsTheArtifactSetAlone() {
+        var caller = callerWithFailingProjectLookup(artifactsWith(freshOnly(90)));
+        var machineTask = task(QueueTaskScopeGenerator.scope(QueueTaskRecord.ScopeType.MACHINE));
+        var projectTask = task(QueueTaskScopeGenerator.scope(QueueTaskRecord.ScopeType.WORKSPACE));
 
-        var lookup = lookup(artifacts, base.resolve("machine-config.json"));
+        var result = assertDoesNotThrow(() -> caller.call(machineTask), "the project lookup must not be consulted");
 
         assertAll(
-                () -> assertTrue(Files.exists(project.file(GraderFixtures.ROLE)),
-                        "the project set's record exists on disk"),
-                () -> assertEquals(Optional.empty(),
-                        lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
-                        "the project set's record is not consulted"));
+                () -> assertEquals(RoleForm.FRESH, assertInstanceOf(ModelCallResult.Queued.class, result,
+                                "the machine task is queued on the artifact's record").form(),
+                        "the artifact's record decides the form"),
+                () -> assertThrows(AssertionError.class, () -> caller.call(projectTask),
+                        "the control: the project lookup fails when asked"));
     }
 
     @Test
-    @DisplayName("an unknown top-level integer beyond long does not refuse")
+    @DisplayName("the artifact set's empty answer is final: the class asks it once, for the role, and nothing else")
+    void emptyArtifactSetIsFinal() {
+        QualificationRecords artifacts = createStrictMock(QualificationRecords.class);
+        expect(artifacts.lookup(GraderFixtures.ROLE)).andReturn(Optional.empty());
+        replay(artifacts);
+        var lookup = lookup(artifacts, base.resolve("machine-config.json"));
+
+        var form = lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH);
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), form, "a role the artifact set lacks is unqualified"),
+                () -> assertDoesNotThrow(() -> verify(artifacts), "the artifact set is asked once for the role"));
+    }
+
+    @Test
+    @DisplayName("an unknown top-level member is tolerated, also an integer beyond long")
     void unknownBigIntegerMemberIsIgnored() {
         var artifacts = artifactsWith(freshOnly(90));
         var config = writeConfig("big-member.json", "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,"
@@ -279,6 +308,50 @@ class MachineQualificationTest {
                         "a too short idle timeout is unreadable"));
     }
 
+    // The members and their wrong-typed values are the contract of the qualification block of local-config.schema.json.
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "skip_roles     | `\"screener\"`",
+            "skip_roles     | `{}`",
+            "skip_roles     | null",
+            "skip_roles     | true",
+            "skip_roles     | `[1]`",
+            "skip_roles     | `[\"screener\",null]`",
+            "skip_roles     | `[\"No Role\"]`",
+            "skip_roles     | `[\"screener\",\"screener\"]`",
+            "skip_decisions | `\"true\"`",
+            "skip_decisions | 1",
+            "skip_decisions | null",
+            "skip_decisions | `[]`"})
+    @DisplayName("a skip member of another type or outside its grammar is a refusal that names it")
+    void wrongTypedSkipMemberIsRefused(String member, String value) {
+        var config = config("{\"%s\":%s}".formatted(member, value));
+        var lookup = lookup(artifactsWith(freshOnly(90)), config);
+        var digest = digest();
+
+        var refused = assertThrows(StoreRefusal.class,
+                () -> lookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "a wrong-typed skip member is refused");
+
+        assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, refused.outcome(),
+                        "the refusal is an unreadable configuration"),
+                () -> assertEquals(config, refused.file(), "the refusal names the machine configuration"),
+                () -> assertTrue(refused.getMessage().contains("'" + member + "'"),
+                        "the refusal names the wrong-typed member"));
+    }
+
+    @Test
+    @DisplayName("well-typed skip members are read and decide nothing about an existing record")
+    void wellTypedSkipMembersAreRead() {
+        var config = config("{\"skip_roles\":[\"%s\"],\"skip_decisions\":true}".formatted(GraderFixtures.ROLE));
+        var lookup = lookup(artifactsWith(freshOnly(90)), config);
+
+        assertEquals(Optional.of(RoleForm.FRESH),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "a skipped role with a valid record qualifies");
+    }
+
     @Test
     @DisplayName("an unreadable machine configuration is refused even without a record")
     void unreadableConfigurationWithoutRecord() {
@@ -352,7 +425,26 @@ class MachineQualificationTest {
                 "a refused record leaves the role unqualified");
     }
 
-    private MachineQualification lookup(QualificationRecordStore artifacts, Path machineConfig) {
+    /** A model caller whose machine lookup reads the given set and whose project lookup fails when consulted. */
+    private ModelCaller callerWithFailingProjectLookup(QualificationRecords artifacts) {
+        QualificationLookup project = createMock(QualificationLookup.class);
+        AvailabilityGuard guard = createMock(AvailabilityGuard.class);
+        expect(guard.holds(anyString(), anyString())).andReturn(false).anyTimes();
+        ModelQueue queue = createMock(ModelQueue.class);
+        expect(queue.enqueue(anyObject())).andReturn(new ModelQueue.Queued(ModelFixtures.QUEUE_TASK)).anyTimes();
+        replay(project, guard, queue);
+        return new ModelCaller(ModelFixtures.resolver(Map.of(GraderFixtures.ROLE, GraderFixtures.role())),
+                ModelFixtures.resolver(Map.of()), project,
+                lookup(artifacts, base.resolve("machine-config.json")), guard, queue);
+    }
+
+    // The entity kind is the one a read_only role serves; the state is a fixture name.
+    private static ModelJob task(QueueTaskRecord.Scope scope) {
+        return ModelJob.forModelJob(scope, "review.active", CoreGenerators.lowerCaseWords(3, 12).next(), "decision",
+                GraderFixtures.ROLE);
+    }
+
+    private MachineQualification lookup(QualificationRecords artifacts, Path machineConfig) {
         return new MachineQualification(artifacts, machineConfig, List::of,
                 role -> new RoleTopics(EnumSet.of(Topic.OWN)), GraderFixtures.CORPUS_REVISION);
     }

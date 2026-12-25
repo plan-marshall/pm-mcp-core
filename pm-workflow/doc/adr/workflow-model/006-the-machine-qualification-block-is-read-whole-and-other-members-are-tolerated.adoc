@@ -1,0 +1,51 @@
+= ADR workflow-model 006: The machine's qualification block is read whole, other members are tolerated
+:nofooter:
+
+== Status
+
+Accepted. Amends link:004-qualification-in-the-machine-scope.adoc[ADR workflow-model 004].
+
+== Date
+
+2026-12-25
+
+== Context
+
+`MachineQualification` reads `machine-config.json` in `pm-workflow`, which may not depend on `pm-runtime`, where the
+schema of the file and its strict codec (`MachineConfigurationCodec`) are. ADR 004 left three things open:
+
+* `skip_roles` and `skip_decisions` of `project_defaults.qualification` were accepted by name and never read, so a value
+  of another type passed.
+* A member the schema does not declare, outside the qualification block, passed without a word on whether it should.
+* The bounds of `max_build_slots` and `lsp_idle_timeout_seconds` are a copy of the schema's, compared by no test.
+
+== Decision
+
+* The qualification block is read whole. `skip_roles` must be an array of strings and `skip_decisions` a boolean, and
+  `QualificationSettings` holds the grammar and the uniqueness of the role names, as it does for a project's
+  `local-config.json`. Anything else is a `StoreRefusal` that names the member. The two members decide nothing in this
+  class: a skipped role with a valid record qualifies.
+* A member outside the qualification block that this class does not read is tolerated. The codec of `pm-runtime` refuses
+  it whenever the daemon loads the file.
+* The bounds stay a copy. Their parity test against `machine-config.schema.json` is owed to the assembly, the first
+  module that sees both (`doc/plans/owed-outside.adoc`).
+
+== Alternatives Considered
+
+* *Refuse an unknown top-level member.* Rejected: it needs a copy of the schema's whole member list here. Each new member
+  of the machine configuration would then close every machine-scope task as unreadable until the copy followed.
+* *Move the schema or the codec to `pm-core`.* Rejected: the machine configuration belongs to the daemon's logic, and
+  two bounds do not justify the move.
+* *A parity test in this repository.* Not possible: `pm-workflow` and `pm-runtime` may not depend on each other, and no
+  third module depends on both.
+
+== Consequences
+
+* A misspelled member outside the block is found by the daemon's load of the file, not by the qualification lookup.
+* A changed bound of the schema is changed in `MachineQualification` too; until the owed parity test exists, no test says
+  so.
+
+== Source
+
+Plan `PLAN-KIT-17` (`PLAN-KIT-17-kit-model-work-leftovers.md`), deliverable 2;
+link:../../../../doc/specification/model-work/01-roles-and-configuration.adoc#qualification-records[Model Work Specification § Qualification Records].

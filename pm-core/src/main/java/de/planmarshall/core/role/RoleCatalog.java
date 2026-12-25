@@ -10,6 +10,7 @@
 package de.planmarshall.core.role;
 
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -39,6 +40,12 @@ public final class RoleCatalog {
 
     /** The role that proposes the labels of a kit item at its intake, exempt from qualification. */
     public static final String KIT_LABELLER = "kit-labeller";
+
+    /** The shipped role that screens untrusted text and, with the prompt {@code kit-item}, the items of a kit. */
+    public static final String SCREENER = "screener";
+
+    /** The shipped roles of the class {@code zero_tool} (Model Work § Default Roles). */
+    public static final Set<String> SHIPPED_ZERO_TOOL_ROLES = Set.of(SCREENER, JUDGE, KIT_LABELLER);
 
     private static final Pattern VERSION = Pattern.compile("^(\\d+)\\.(\\d+)(?:\\..*)?$");
 

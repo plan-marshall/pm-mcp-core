@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.role.RoleCatalog;
 import de.planmarshall.core.role.corpus.CorpusViolation.Rule;
 import de.planmarshall.core.role.corpus.JsonValue.JsonBoolean;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
@@ -45,9 +46,10 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonString;
  * {@code verification-item.schema.json} of this package, which every consumer shares, with the keyword subset of
  * {@link SchemaSubset}, and against the rules the schema cannot express: the id equals the path without {@code .json}, the topic equals the
  * directory, ids are unique, the canary is the corpus canary, a closed answer ({@code exact_choice}, {@code label}) is
- * one of the choices, a rubric method has rubric items unless the item is a control ({@code expected_empty}), context
- * files exist, and provenance, review, grading, tags, group and the contamination note name no transient tool, stage or
- * local path. The group and the contamination note are covered beyond {@code validate.py}, which checks only the first
+ * one of the choices, a rubric method has rubric items unless the item is a control ({@code expected_empty}), an item of
+ * the topic {@code kit-item} names a shipped {@code zero_tool} role (ADR {@code core-role/014}), context files exist,
+ * and provenance, review, grading, tags, group and the contamination note name no transient tool, stage or local path.
+ * The group and the contamination note are covered beyond {@code validate.py}, which checks only the first
  * four. No item stored below the corpus is an imported one ({@code provenance.kind} {@code fetched} with an origin
  * naming the commit and the line of a source row): the corpus holds no text of a public dataset.
  * <p>
@@ -82,6 +84,9 @@ public final class CorpusValidator {
 
     /** The directories whose files are no items, at any depth, as {@code validate.py} skips them. */
     private static final Set<String> NO_ITEMS = Set.of("schema", "context");
+
+    /** The item topic that names the screener's prompt for kit items; only a {@code zero_tool} role is graded on it. */
+    private static final String KIT_ITEM_TOPIC = "kit-item";
 
     private static final String JSON = ".json";
     private static final String CORPUS = ".";
@@ -201,6 +206,7 @@ public final class CorpusValidator {
 
         private void rules(JsonObject item, String id) {
             identity(item, id);
+            kitItemRole(item, id);
             grading(item, id);
             contextFiles(item, id);
             transientNames(item, id);
@@ -219,6 +225,20 @@ public final class CorpusValidator {
             if (!string(item, "canary").filter(CorpusFields.CANARY::equals).isPresent()) {
                 add(id, Rule.CANARY, "missing or wrong canary");
             }
+        }
+
+        /**
+         * Checks that an item of the topic {@code kit-item} names a {@code zero_tool} role: no other role has the
+         * topic, so the item would grade none, and one of the generic role would grade every other role as
+         * {@code generic}. An item without a role is the schema's violation alone.
+         */
+        private void kitItemRole(JsonObject item, String id) {
+            if (string(item, "topic").filter(KIT_ITEM_TOPIC::equals).isEmpty()) {
+                return;
+            }
+            string(item, "role").filter(role -> !RoleCatalog.SHIPPED_ZERO_TOOL_ROLES.contains(role))
+                    .ifPresent(role -> add(id, Rule.KIT_ITEM_ROLE,
+                            "the role '%s' of a kit-item item is not zero_tool".formatted(role)));
         }
 
         /** Checks that a closed answer is one of the choices and a rubric has items unless the item is a control. */

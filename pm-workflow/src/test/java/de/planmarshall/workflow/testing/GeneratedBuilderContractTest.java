@@ -61,6 +61,9 @@ import org.junit.jupiter.api.TestFactory;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 
+import de.planmarshall.core.queue.QueueTaskRecord;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
 /**
  * The one builder check of {@code pm-workflow}: it finds every record of four or more components whose builder is
  * Lombok-generated (a setter per component) in the compiled main classes and proves, per record, that the builder builds
@@ -77,7 +80,8 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
  * of any kind is therefore
  * visible wherever its placeholder differs from the type's default, and a crossed one wherever the two values differ. A
  * crossed setter of two same-parity booleans — equal in both passes — and a crossed setter of a container whose element
- * type has no placeholder or of a one-element array stay indistinguishable and are named as such. A nested record
+ * type has no placeholder or of a one-element array stay indistinguishable and are named as such. The scope of a queue
+ * task comes from its generator, because its constructor couples the id to the type. A nested record
  * deeper than four levels yields null and falls into the refusal case.
  * When the constructor accepts the placeholders the check asserts equality; when it refuses them the check asserts that
  * the builder refuses the same value with the same message, which is the null-refusal parity the hand-written classes
@@ -561,6 +565,10 @@ class GeneratedBuilderContractTest {
         }
         if (type.isArray()) {
             return Array.newInstance(type.getComponentType(), 1);
+        }
+        // The scope couples its id to its type, so no placeholders chosen per component satisfy its constructor.
+        if (type == QueueTaskRecord.Scope.class) {
+            return CoreGenerators.queueTaskScopes().next();
         }
         if (type.isRecord() && depth < 4) {
             return nestedRecord(type, index, depth + 1);
