@@ -314,6 +314,8 @@ class WorkerSupervisorStartFailureTest {
                 .anyTimes();
         mock.probeDeclined(anyString(), anyString());
         expectLastCall().anyTimes();
+        mock.closeHeld(anyString(), anyString());
+        expectLastCall().anyTimes();
         replay(mock);
         return mock;
     }

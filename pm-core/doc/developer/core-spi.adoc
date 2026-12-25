@@ -447,6 +447,10 @@ for the launch of a turn's fresh worker
 |link:{src}/ChatOfferBinding.java[`ChatOfferBinding`]
 |the runtime: `runtime.worker.ChatWorkerBinding` of `pm-runtime`
 |the engine: `workflow.task.TaskProtocol` when it chooses the task of a wait
+
+|link:{src}/WithheldFilesPort.java[`WithheldFilesPort`]
+|`pm-provider-git`: `GitWithheldFiles`
+|the runtime: `runtime.job.SubprocessJobRunner` at every worker start
 |===
 
 `ChatCorePort.render(Chat)` answers the pushed core of a chat's subject with its transcript window. `Chat` names the

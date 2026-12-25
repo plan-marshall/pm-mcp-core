@@ -51,6 +51,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongFunction;
+import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -63,6 +64,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.IntegrityBreachRaise;
@@ -342,6 +344,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final GitMetadataGuard gitMetadataGuard;
     private final GitMetadataChangeSink gitMetadataSink;
 
+    private final @Nullable WithheldFilesPort withheldFiles;
+
     /**
      * The store of every job this runner started and whose settlement has not recorded its fate yet. A job whose fate
      * is recorded leaves this map: its record is kept in {@link #settledRecords}, so the map does not grow with every
@@ -393,8 +397,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      *                         for the settlement of this runtime as it is
      * @param gitMetadataGuard the baseline of the git metadata of a project; {@code null} for a guard of this runner
      * @param gitMetadataSink  where a difference of the git metadata is reported; {@code null} for no report
+     * @param withheldFiles    lists the ignored secret files a worker may not open; {@code null} for none, which every
+     *                         worker start reports
      * @throws NullPointerException if an argument other than the clock, the supervision, the audit sink, the job-token
-     *                              store, the settled-record window and the settlement steps is {@code null}
+     *                              store, the settled-record window, the settlement steps and the listing of the
+     *                              withheld files is {@code null}
      */
     @Builder
     // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in the write set of
@@ -408,7 +415,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             PrimitiveJobs primitives, @Nullable InstantSource clock, @Nullable Supervision supervision,
             @Nullable AuditSink audit, @Nullable JobTokenStore jobTokens, @Nullable Integer settledRecordsKept,
             @Nullable Map<SettlementStep.Name, SettlementStep> settlementSteps,
-            @Nullable GitMetadataGuard gitMetadataGuard, @Nullable GitMetadataChangeSink gitMetadataSink) {
+            @Nullable GitMetadataGuard gitMetadataGuard, @Nullable GitMetadataChangeSink gitMetadataSink,
+            @Nullable WithheldFilesPort withheldFiles) {
         this.base = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.pipeline = Objects.requireNonNull(pipeline, "pipeline");
@@ -430,6 +438,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         this.jobTokens = jobTokens;
         this.gitMetadataGuard = gitMetadataGuard == null ? new GitMetadataGuard() : gitMetadataGuard;
         this.gitMetadataSink = gitMetadataSink == null ? GitMetadataChangeSink.NONE : gitMetadataSink;
+        this.withheldFiles = withheldFiles;
         this.settledRecordsKept = settledRecordsKept == null ? SETTLED_RECORD_CACHE : settledRecordsKept;
         if (this.settledRecordsKept < 1) {
             throw new IllegalArgumentException("The settled-record cache keeps at least one record: "
@@ -723,9 +732,32 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                                 .bundleManagedFiles(request.bundleManagedFiles())
                                 .profileReadablePaths(request.readablePaths())
                                 .crossProjectGrants(request.crossProjectGrants())
+                                .withheldFiles(withheldFiles(request, jobId))
                                 .build(),
                         request.writablePaths(), request.roleClass(), request.planWorktree(), false))
                 .build());
+    }
+
+    /**
+     * Lists the ignored secret files of the worker's project and of every project granted to it. The listing is read
+     * at each start and kept nowhere, because a file written since the last worker is as secret as an older one.
+     *
+     * @throws UncheckedIOException if they cannot be listed; the worker is then not started, because it would read
+     *                              files nobody named
+     */
+    private List<Path> withheldFiles(WorkerStart request, JobId jobId) {
+        if (withheldFiles == null) {
+            LOGGER.warn(WARN.WITHHELD_FILES_NOT_LISTED, jobId);
+            return List.of();
+        }
+        var roots = new ArrayList<Path>();
+        roots.add(projectRoot(request.enrolment()));
+        roots.addAll(request.crossProjectGrants());
+        try {
+            return withheldFiles.withheldFiles(roots);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot list the ignored secret files of worker job " + jobId, e);
+        }
     }
 
     /**
@@ -1099,11 +1131,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * Starts a speech job of the machine scope (Job Runtime Specification § Speech Jobs): the verified local program
      * runs as a process under the fixed budget {@link SpeechBudget#KEY} with the confinement of
-     * {@link JobConfinementComposer#forSpeech}, the recording on its standard input and its text on its standard
-     * output. A program whose digest does not match the path's digest is refused {@code executable_digest_mismatch}
-     * and recorded {@code refused}; nothing is launched.
+     * {@link JobConfinementComposer#forSpeech}, the recording in a private file and its text on its standard output. A
+     * program or a model file whose digest does not match the recorded one is refused
+     * {@code executable_digest_mismatch} and recorded {@code refused}; nothing is launched. Both are digested before
+     * the admission lock is taken, because a model file of gigabytes would hold every other start.
      *
-     * @param request the verified program, its arguments and the recording
+     * @param request the program, its model file, the language and the recording
      * @param consent the decision read from the consent gate for the speech start
      * @return the started job, or the refusal of the verification
      * @throws UncheckedIOException if a record or the job-private directory cannot be written
@@ -1120,19 +1153,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var scope = new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null);
         var store = JobRecordStore.ofMachine(base);
         var executable = request.executable();
-        var argv = new ArrayList<String>(request.arguments().size() + 1);
-        argv.add(executable.path().toString());
-        argv.addAll(request.arguments());
+        var refusal = Stream.of(executable, request.model())
+                .allMatch(file -> FileDigest.of(file.path()).matches(file.sha256())) ? null
+                : "executable_digest_mismatch";
         JobRecord first;
         Optional<RunningJob> job;
         admission.lock();
         try {
             try (var transaction = lockManager.openTransaction()) {
                 var jobId = store.allocate(transaction, JobId.Kind.SPEECH, scope);
-                var refusal = FileDigest.of(executable.path()).matches(executable.sha256()) ? null
-                        : "executable_digest_mismatch";
                 var now = clock.instant();
-                var draft = newRecord(jobId, scope, budget, argvDigest(argv), now);
+                var draft = newRecord(jobId, scope, budget, argvDigest(speechArgv(request, jobId)), now);
                 if (refusal != null) {
                     var outcome = OutcomeDerivation.derive(new RefusedBeforeSpawn(refusal));
                     first = draft.status(Status.REFUSED).fate(outcome.fate()).outcomeRow(outcome.row())
@@ -1158,20 +1189,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return run(job.get(), log -> {
                 var jobPrivate = createDirectories(jobPrivateCwd(first.jobId()));
                 var wrapper = speechWrapper(jobPrivate);
+                writeRecording(speechRecording(first.jobId()), request.recording());
                 var wrapperArgs = new ArrayList<String>();
                 wrapperArgs.add(wrapper.toString());
-                var recording = request.stdin();
-                wrapperArgs.add(recording == null ? "" : writeRecording(jobPrivate, recording).toString());
                 wrapperArgs.add(speechStderrFile(first.jobId()).toString());
-                wrapperArgs.add(executable.path().toString());
-                wrapperArgs.addAll(request.arguments());
+                wrapperArgs.addAll(speechArgv(request, first.jobId()));
                 return Launch.builder()
                         .workingDirectory(jobPrivate)
                         .argv(wrapperArgs)
                         .environment(speechEnvironment.of(executable.path(), first.jobId()))
                         .stdin(null)
                         .log(log)
-                        .confinement(confinementComposer.forSpeech(first.jobId()))
+                        .confinement(confinementComposer.forSpeech(first.jobId(), request.model().path()))
                         .build();
             });
         }
@@ -1183,15 +1212,26 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
     }
 
-    /** Writes the small wrapper of a speech job: the recording is a private file, stdout is the text, stderr errors. */
+    /** The program of a speech job with its arguments. */
+    private List<String> speechArgv(SpeechStart request, JobId jobId) {
+        var argv = new ArrayList<String>();
+        argv.add(request.executable().path().toString());
+        argv.addAll(request.arguments(speechRecording(jobId)));
+        return argv;
+    }
+
+    /** The private file of a speech job that holds its recording. */
+    private Path speechRecording(JobId jobId) {
+        return jobPrivateCwd(jobId).resolve(SpeechLogs.RECORDING);
+    }
+
+    /** Writes the small wrapper of a speech job: it runs its arguments, stdout is the text, stderr goes to a file. */
     private static Path speechWrapper(Path jobPrivate) {
-        var wrapper = jobPrivate.resolve("speech-wrapper.sh");
+        var wrapper = jobPrivate.resolve(SpeechLogs.WRAPPER);
         var script = """
                 #!/bin/sh
-                recording="$1"
-                stderrFile="$2"
-                shift 2
-                if [ -n "$recording" ]; then exec "$@" -f "$recording" 2>"$stderrFile"; fi
+                stderrFile="$1"
+                shift
                 exec "$@" 2>"$stderrFile"
                 """;
         try {
@@ -1204,8 +1244,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /** Writes the recording byte for byte to a private file of the speech job. */
-    private static Path writeRecording(Path jobPrivate, byte[] recording) {
-        var file = jobPrivate.resolve("recording.wav");
+    private static void writeRecording(Path file, byte[] recording) {
         try {
             Files.write(file, recording, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
                     StandardOpenOption.WRITE);
@@ -1213,7 +1252,6 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot write the recording of the speech job " + file, e);
         }
-        return file;
     }
 
     /**

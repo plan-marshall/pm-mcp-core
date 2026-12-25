@@ -16,6 +16,10 @@ import java.util.Optional;
  * Chat Worker): a {@code chat-reply} task of an open chat is offered only to the generation bound to its chat while
  * one lives, and that generation is offered no other task. The runtime's chat worker binding implements it; the
  * engine only asks.
+ * <p>
+ * The engine asks inside the queue transaction of an offer, so it holds the queue lock while an implementation answers.
+ * The queue lock comes first: an implementation takes no lock that another thread holds while it waits for the queue
+ * lock, and does not take the queue lock itself.
  *
  * @since 0.1
  */

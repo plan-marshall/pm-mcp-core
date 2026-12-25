@@ -20,6 +20,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,9 @@ import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.config.TranscribeMethods;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The machine's {@code transcribe} value (Model Work § Speech Transcription (`transcribe`)): the methods allowed only
@@ -65,7 +68,8 @@ class TranscribeConfigurationTest {
 
     private TranscribeConfiguration machine() {
         return new TranscribeConfiguration(List.of("browser", "local", "provider"),
-                new TranscribeConfiguration.LocalModel("/usr/bin/" + providerId, digest, 0.5),
+                new TranscribeConfiguration.LocalModel("/usr/bin/" + providerId, digest, "/models/" + modelId,
+                        RuntimeGenerators.sha256Digests().next(), Generators.booleans().next(), 0.5),
                 new TranscribeConfiguration.SpeechProvider(providerId, baseUrl, modelId, credentialKey));
     }
 
@@ -201,6 +205,57 @@ class TranscribeConfigurationTest {
 
         assertThrows(SettingsConflict.class, () -> store.writeTranscribe(transcribe, staleRevision),
                 "the stale transcribe write answers SettingsConflict");
+    }
+
+    @Test
+    @DisplayName("the schema's members of the local model are the codec's, each required")
+    void localModelMembersMatchSchema() {
+        var schema = SchemaResource.load("de/planmarshall/runtime/config/machine-config.schema.json");
+        var transcribe = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("transcribe"));
+        var localModel = SchemaResource.object(
+                SchemaResource.object(transcribe.get("properties")).get("local_model"));
+        var members = SchemaResource.object(localModel.get("properties")).keySet();
+        var written = new String(MachineConfigurationCodec.createTranscribe(machine()), UTF_8);
+        var member = written.substring(written.indexOf("\"local_model\""));
+        var names = Pattern.compile("\"([a-z0-9_]+)\"\\s*:").matcher(member.substring(member.indexOf('{'),
+                member.indexOf('}'))).results().map(match -> match.group(1)).toList();
+
+        assertAll("the schema and the codec hold the same members",
+                () -> assertEquals(names, List.copyOf(members), "the schema describes the codec's members"),
+                () -> assertEquals(names, SchemaResource.array(localModel.get("required")).stream()
+                        .map(String::valueOf).toList(), "the schema requires every member"),
+                () -> names.forEach(name -> {
+                    var without = written.replaceFirst("\"" + name + "\"\\s*:\\s*[^,}\\s]+\\s*,?", "")
+                            .replaceFirst(",(\\s*})", "$1").getBytes(UTF_8);
+                    assertThrows(StoreRefusal.class,
+                            () -> MachineConfigurationCodec.read(file, without),
+                            "a document without a member is unreadable");
+                }));
+    }
+
+    @Test
+    @DisplayName("a local model with a blank path, another digest or no factor is refused")
+    void invalidLocalModelRefused() {
+        var path = "/usr/bin/" + providerId;
+
+        assertAll("each member of the local model is checked",
+                () -> assertThrows(IllegalArgumentException.class, () -> localModel(" ", digest, path, digest, 0.5),
+                        "a blank path of the program is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> localModel(path, path, path, digest, 0.5),
+                        "another digest of the program is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> localModel(path, digest, " ", digest, 0.5),
+                        "a blank path of the model file is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> localModel(path, digest, path, path, 0.5),
+                        "another digest of the model is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> localModel(path, digest, path, digest, 0.0),
+                        "a factor of zero is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> localModel(path, digest, path, digest, Double.NaN), "a factor not measured is refused"));
+    }
+
+    private static TranscribeConfiguration.LocalModel localModel(String path, String sha256, String modelPath,
+            String modelSha256, double factor) {
+        return new TranscribeConfiguration.LocalModel(path, sha256, modelPath, modelSha256, false, factor);
     }
 
     @Test

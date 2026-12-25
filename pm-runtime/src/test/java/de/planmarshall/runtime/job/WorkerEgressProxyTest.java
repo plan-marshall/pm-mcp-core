@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,6 +36,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -249,6 +253,45 @@ class WorkerEgressProxyTest {
                     () -> assertEquals(1, proxy.refusedCount(), "the refusal is still counted"),
                     () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())),
                             "the audit record is written before the sink throws"));
+        }
+    }
+
+    @Test
+    @DisplayName("a CONNECT that is pending when the proxy closes ends closed and opens no tunnel")
+    void pendingConnectEndsClosed() throws Exception {
+        var admitted = endpoint();
+        var resolving = new CountDownLatch(1);
+        var closing = new CountDownLatch(1);
+        var closedWhilePending = new AtomicBoolean();
+        WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
+        expect(resolver.resolve(anyString())).andAnswer(() -> {
+            resolving.countDown();
+            closedWhilePending.set(closing.await(5, TimeUnit.SECONDS));
+            return List.of(InetAddress.getByName(PUBLIC_IP));
+        }).once();
+        // no connect is expected: a tunnel opened after the close would have no owner that closes it
+        WorkerEgressProxy.TunnelConnector connector = createMock(WorkerEgressProxy.TunnelConnector.class);
+        replay(resolver, connector);
+        try (var proxy = WorkerEgressProxy.start(generation, List.of(admitted), activity::add, audit::add, resolver,
+                     connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            client.setSoTimeout(10_000);
+            client.getOutputStream().write(("CONNECT " + admitted + " HTTP/1.1\r\nHost: " + admitted + "\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            client.getOutputStream().flush();
+            assertTrue(resolving.await(5, TimeUnit.SECONDS), "the CONNECT is pending in the resolver");
+
+            var close = Thread.startVirtualThread(proxy::close);
+            while (!proxy.isClosed()) {
+                Thread.onSpinWait();
+            }
+            closing.countDown();
+            close.join();
+
+            assertAll(
+                    () -> assertTrue(closedWhilePending.get(), "the proxy closes while the CONNECT is pending"),
+                    () -> assertEquals(-1, client.getInputStream().read(), "the client's connection ends closed"),
+                    () -> verify(resolver, connector));
         }
     }
 

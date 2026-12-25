@@ -5,7 +5,8 @@
 
 Accepted. Amended 2026-12-08 (PLAN-V2-282): a registration failure after the spawn keeps the turn with the live worker
 (link:../runtime-start/026-the-spacing-turn-of-a-spawned-worker-stays-after-a-registration-failure.adoc[ADR
-`runtime-start/026`]).
+`runtime-start/026`]). The place of the queue lock in the lock order below is stated by
+link:042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042].
 
 == Date
 

@@ -12,9 +12,7 @@ package de.planmarshall.runtime.speech;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.channels.SeekableByteChannel;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -25,7 +23,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -34,21 +31,20 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ConsentGate;
-import de.planmarshall.core.service.JobRunner;
-import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
-import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
 import de.planmarshall.runtime.job.SpeechStart;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
 
 /**
  * The search for the local speech model and its check (Model Work Specification § Speech Transcription
- * (`transcribe`), real-time factor): only the {@code whisper.cpp} program is looked for, on the login {@code PATH},
- * and its check runs a fixed 16 kHz mono WAV sample through the speech job. The program is found and digested by the
- * same rule the speech job applies: a regular file whose symbolic links are never followed. The check records the
- * program's path and digest and its real-time factor (the time the sample took divided by the sample's length). The
+ * (`transcribe`), _The check_ and real-time factor): only the program {@code whisper-cli} of {@code whisper.cpp} is
+ * looked for, on the login {@code PATH}, and its check transcribes {@link SpeechSample} with the model file the operator
+ * named, by the call a dictation uses. A symbolic link, by which a package manager installs a program, is resolved, and
+ * the path and digest recorded are those of the file it leads to. The check passes when at least half of the sample's
+ * words are in the text. It leaves the language to the program, reads from the program's own warning whether the model
+ * knows English only, and records the real-time factor (the time the sample took divided by the sample's length). The
  * longest recording in time is the transcription timeout divided by the factor and at most the longest recording
  * allowed; it is recorded where the sample took longer than half its length (factor above {@code 0.5}) and none is
  * recorded for a fast one.
@@ -59,33 +55,29 @@ import de.planmarshall.runtime.job.SubprocessJobRunner;
 public class SpeechModelCheck {
 
     /** The one program looked for on the login {@code PATH}; no other local speech program is looked for. */
-    public static final String PROGRAM = "whisper.cpp";
+    public static final String PROGRAM = "whisper-cli";
 
-    /** The length of the fixed sample transcribed by the check, in seconds. */
-    public static final double SAMPLE_LENGTH_SECONDS = 10.0;
+    /**
+     * What {@code whisper-cli} writes to its standard error when it is given a model that knows English only and was not
+     * told {@code en}. Source: {@code examples/cli/cli.cpp} of {@code https://github.com/ggml-org/whisper.cpp} at the
+     * commit {@code c331e9ca30b539cb5104150cabd654b6d6cd011c}, read and run on 2026-12-24.
+     */
+    static final String ENGLISH_ONLY_WARNING = "model is not multilingual, ignoring language and translation options";
 
     /** The real-time factor above which a longest recording in time is recorded. */
     public static final double SLOW_FACTOR = 0.5;
 
-    /** The sample rate of the fixed WAV sample. */
-    public static final int SAMPLE_RATE = 16_000;
-
-    /** The number of channels of the fixed WAV sample. */
-    public static final int CHANNELS = 1;
-
-    /** The bits per sample of the fixed WAV sample. */
-    public static final int BITS_PER_SAMPLE = 16;
-
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+    /** How long past the budget of the check its job may take to settle. */
+    private static final Duration SETTLE_MARGIN = Duration.ofSeconds(30);
 
     /** The result of the search on the login {@code PATH}. */
-    public sealed interface Lookup permits Found, NotFound, Refused {
+    public sealed interface Lookup permits Found, NotFound {
     }
 
     /**
      * The program was found.
      *
-     * @param path the absolute path of the program
+     * @param path the absolute path of the program, every symbolic link resolved
      * @since 0.1
      */
     public record Found(Path path) implements Lookup {
@@ -101,48 +93,28 @@ public class SpeechModelCheck {
     }
 
     /**
-     * The program was found as a symbolic link and refused, never accepted as the program.
+     * What the check of the program and its model file recorded.
      *
-     * @param reason why the found entry is refused
-     * @since 0.1
-     */
-    public record Refused(String reason) implements Lookup {
-
-        /** @throws NullPointerException if the reason is {@code null} */
-        public Refused {
-            Objects.requireNonNull(reason, "reason");
-        }
-    }
-
-    /**
-     * What the check of the program recorded.
-     *
-     * @param path              the absolute path of the program
-     * @param sha256            the SHA-256 digest of the program
-     * @param realTimeFactor    the time the sample took divided by its length
-     * @param longestRecording  the longest recording in time where the factor is above {@code 0.5}; {@code null} for a
-     *                          fast program
+     * @param program          the program, by the absolute path and SHA-256 of the file itself
+     * @param model            the model file, by the absolute path and SHA-256 of the file itself
+     * @param englishOnly      whether the model knows English only
+     * @param realTimeFactor   the time the sample took divided by its length
+     * @param longestRecording the longest recording in time where the factor is above {@code 0.5}; {@code null} for a
+     *                         fast program
      * @since 0.1
      */
     @Builder
-    public record Result(Path path, String sha256, double realTimeFactor,
+    public record Result(DigestedFile program, DigestedFile model, boolean englishOnly, double realTimeFactor,
     @Nullable Duration longestRecording) {
 
         /**
-         * @throws NullPointerException     if path or digest is {@code null}
-         * @throws IllegalArgumentException if the path is not absolute, the digest is not a SHA-256 or the factor is
-         *                                  not a positive finite number
+         * @throws NullPointerException     if the program or the model file is {@code null}
+         * @throws IllegalArgumentException if the factor is not a positive finite number
          */
         public Result {
-            Objects.requireNonNull(path, "path");
-            if (!path.isAbsolute()) {
-                throw new IllegalArgumentException("The speech model path is absolute: " + path);
-            }
-            Objects.requireNonNull(sha256, "sha256");
-            if (!SHA256.matcher(sha256).matches()) {
-                throw new IllegalArgumentException("Not a SHA-256 digest of the local model: " + sha256);
-            }
-            if (realTimeFactor <= 0.0 || Double.isInfinite(realTimeFactor)) {
+            Objects.requireNonNull(program, "program");
+            Objects.requireNonNull(model, "model");
+            if (!Double.isFinite(realTimeFactor) || realTimeFactor <= 0.0) {
                 throw new IllegalArgumentException("The real-time factor is positive and finite: " + realTimeFactor);
             }
         }
@@ -175,44 +147,46 @@ public class SpeechModelCheck {
         }
     }
 
-    /**
-     * One run of the fixed sample through the speech program, the seam of the check's timing.
-     *
-     * @param succeeded  whether the sample transcription succeeded
-     * @param tookMillis how long the sample took, in milliseconds
-     * @param detail     why it failed; {@code null} on success
-     * @since 0.1
-     */
-    public record Sample(boolean succeeded, long tookMillis, @Nullable String detail) {
-
-        /** @throws NullPointerException when the detail is {@code null} on a failed sample */
-        public Sample {
-            if (!succeeded && detail == null) {
-                detail = "the speech program failed";
-            }
-        }
+    /** What one run of the fixed sample gave. */
+    sealed interface Sample permits Transcribed, NotTranscribed {
     }
 
-    /** Runs the fixed sample through the verified program and measures the time. */
+    /**
+     * The program transcribed the sample.
+     *
+     * @param text        the text it wrote
+     * @param englishOnly whether it warned that its model knows English only
+     * @param tookMillis  how long it took, in milliseconds
+     */
+    record Transcribed(String text, boolean englishOnly, long tookMillis) implements Sample {
+    }
+
+    /**
+     * The program did not transcribe the sample.
+     *
+     * @param reason why
+     */
+    record NotTranscribed(String reason) implements Sample {
+    }
+
+    /** Runs the fixed sample through the verified program, the seam of the check. */
     @FunctionalInterface
-    public interface SampleRunner {
+    interface SampleRunner {
 
         /**
-         * @param program the verified program
-         * @param sha256  the verified SHA-256 digest of the program
-         * @param sample  the fixed WAV sample
-         * @return the measured sample run
+         * @param start the program, the model file, no language and the fixed sample
+         * @return what the run gave
          */
-        Sample run(Path program, String sha256, byte[] sample);
+        Sample run(SpeechStart start);
     }
 
     /**
-     * Looks for {@code whisper.cpp} in the directories of the login {@code PATH}, following no symbolic link and
-     * accepting a regular executable file only.
+     * Looks for {@value #PROGRAM} in the directories of the login {@code PATH}. A symbolic link is resolved to the file
+     * it leads to; a link that leads nowhere and anything but a regular executable file is passed over.
      *
      * @param loginPath the login {@code PATH}, directories separated by the path separator; {@code null} when none is
      *                  captured
-     * @return the found program, {@link NotFound}, or {@link Refused} for a symbolic link
+     * @return the found program or {@link NotFound}
      */
     public static Lookup findOn(@Nullable String loginPath) {
         if (loginPath == null || loginPath.isEmpty()) {
@@ -222,47 +196,51 @@ public class SpeechModelCheck {
             if (directory.isBlank()) {
                 continue;
             }
-            var candidate = Path.of(directory).resolve(PROGRAM).toAbsolutePath().normalize();
-            var lookup = inspect(candidate);
-            if (lookup.isPresent()) {
-                return lookup.get();
+            var program = executable(Path.of(directory).resolve(PROGRAM));
+            if (program.isPresent()) {
+                return new Found(program.get());
             }
         }
         return new NotFound();
     }
 
-    private static Optional<Lookup> inspect(Path candidate) {
+    private static Optional<Path> executable(Path candidate) {
         try {
-            var attributes = Files.readAttributes(candidate, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (attributes.isSymbolicLink()) {
-                return Optional.of(new Refused(
-                        "the speech program is a symbolic link and is not followed: " + candidate));
-            }
-            if (attributes.isRegularFile() && Files.isExecutable(candidate)) {
-                return Optional.of(new Found(candidate));
-            }
-            return Optional.empty();
+            var file = candidate.toRealPath();
+            return Files.isRegularFile(file) && Files.isExecutable(file) ? Optional.of(file) : Optional.empty();
         } catch (IOException _) {
             return Optional.empty();
         }
     }
 
     /**
-     * Digests the found program for its {@link Result}, never following a symbolic link.
+     * Names a file as the check records it: the program found, or the model file the operator named. A symbolic link is
+     * resolved, so the path and the digest are those of the file it leads to.
      *
-     * @param program the found program
-     * @return the SHA-256 digest
-     * @throws IllegalArgumentException if the program is not a readable regular file or is a symbolic link
+     * @param file the file
+     * @return the absolute path and the SHA-256 of the file itself
+     * @throws IllegalArgumentException if the file does not exist, is no regular file or cannot be read
      */
-    public static String digest(Path program) {
-        Objects.requireNonNull(program, "program");
+    public static DigestedFile digested(Path file) {
+        Objects.requireNonNull(file, "file");
+        Path resolved;
         try {
-            var attributes = Files.readAttributes(program, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            resolved = file.toRealPath();
+        } catch (NoSuchFileException _) {
+            throw new IllegalArgumentException("The file of the local speech model does not exist: " + file);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("The file of the local speech model cannot be read: " + file, e);
+        }
+        return new DigestedFile(resolved, digest(resolved));
+    }
+
+    private static String digest(Path file) {
+        try {
+            var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!attributes.isRegularFile()) {
-                throw new IllegalArgumentException(
-                        "The speech program is no regular file (a symbolic link is not followed): " + program);
+                throw new IllegalArgumentException("The local speech model needs a regular file: " + file);
             }
-            try (SeekableByteChannel channel = Files.newByteChannel(program, StandardOpenOption.READ,
+            try (SeekableByteChannel channel = Files.newByteChannel(file, StandardOpenOption.READ,
                          LinkOption.NOFOLLOW_LINKS)) {
                 var digest = MessageDigest.getInstance("SHA-256");
                 var buffer = ByteBuffer.allocate(64 * 1024);
@@ -273,10 +251,8 @@ public class SpeechModelCheck {
                 }
                 return HexFormat.of().formatHex(digest.digest());
             }
-        } catch (NoSuchFileException _) {
-            throw new IllegalArgumentException("The speech program does not exist: " + program);
         } catch (IOException e) {
-            throw new IllegalArgumentException("The speech program cannot be read: " + program, e);
+            throw new IllegalArgumentException("The file of the local speech model cannot be read: " + file, e);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is available on every Java platform", e);
         }
@@ -285,69 +261,69 @@ public class SpeechModelCheck {
     /**
      * The check's measurement of a sample: the real-time factor and the longest recording in time.
      *
-     * @param path           the absolute path of the program
-     * @param sha256         the SHA-256 digest of the program
-     * @param sampleMillis   how long the sample took, in milliseconds
-     * @param sampleLength   the length of the sample, in seconds, positive
+     * @param program      the program
+     * @param model        the model file
+     * @param englishOnly  whether the model knows English only
+     * @param sampleMillis how long the sample took, in milliseconds, positive
+     * @param sampleLength the length of the sample, in seconds, positive
      * @return the recorded result
-     * @throws IllegalArgumentException if the sample length is not positive or the took-time is negative
+     * @throws IllegalArgumentException if the sample length or the time it took is not positive
      */
-    public static Result evaluate(Path path, String sha256, long sampleMillis, double sampleLength) {
-        if (sampleLength <= 0.0 || Double.isInfinite(sampleLength)) {
+    static Result evaluate(DigestedFile program, DigestedFile model, boolean englishOnly, long sampleMillis,
+            double sampleLength) {
+        if (!Double.isFinite(sampleLength) || sampleLength <= 0.0) {
             throw new IllegalArgumentException("The sample length is positive: " + sampleLength);
         }
-        if (sampleMillis < 0) {
-            throw new IllegalArgumentException("The sample took a negative time: " + sampleMillis);
+        if (sampleMillis <= 0) {
+            throw new IllegalArgumentException("The time the sample took is positive: " + sampleMillis);
         }
         var factor = (sampleMillis / 1000.0) / sampleLength;
-        if (factor <= 0.0) {
-            throw new IllegalArgumentException("The real-time factor is positive: " + factor);
-        }
-        return new Result(path, sha256, factor, longestRecording(factor).orElse(null));
+        return new Result(program, model, englishOnly, factor, longestRecording(factor).orElse(null));
     }
 
     /**
-     * Runs the fixed sample through the speech job and checks that the program answered inside the budget.
+     * Transcribes the fixed sample through the speech job and checks its words, its time and its model's languages.
      *
      * @param runner  the job runner that starts the speech job
      * @param base    the base directory of the runtime, below which the machine store lies
-     * @param program the absolute path of the program
-     * @param sha256  the SHA-256 digest of the program
+     * @param program the program, as {@link #digested(Path)} names it
+     * @param model   the model file the operator named, as {@link #digested(Path)} names it
      * @param budget  the time budget of the check, positive
      * @param consent the decision the caller read from the consent gate for the speech start
      * @return the measured result or why the check failed
      */
-    public static Outcome probe(SubprocessJobRunner runner, Path base, Path program, String sha256, Duration budget,
-            ConsentGate.Decision consent) {
+    public static Outcome probe(SubprocessJobRunner runner, Path base, DigestedFile program, DigestedFile model,
+            Duration budget, ConsentGate.Decision consent) {
         Objects.requireNonNull(runner, "runner");
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(budget, "budget");
         Objects.requireNonNull(consent, "consent");
-        return probe((path, digest, sample) -> runSample(runner, base, path, digest, sample, budget, consent),
-                program, sha256, budget);
+        return probe(start -> runSample(runner, base, start, budget, consent), program, model, budget);
     }
 
     /**
-     * Runs the fixed sample through the given runner, the seam of the check.
+     * Transcribes the fixed sample through the given runner, the seam of the check.
      *
      * @param runner  the runner of the fixed sample
-     * @param program the absolute path of the program
-     * @param sha256  the SHA-256 digest of the program
+     * @param program the program
+     * @param model   the model file
      * @param budget  the time budget of the check, positive
      * @return the measured result or why the check failed
      */
-    public static Outcome probe(SampleRunner runner, Path program, String sha256, Duration budget) {
-        Objects.requireNonNull(runner, "runner");
-        Objects.requireNonNull(program, "program");
-        Objects.requireNonNull(sha256, "sha256");
+    static Outcome probe(SampleRunner runner, DigestedFile program, DigestedFile model, Duration budget) {
         Objects.requireNonNull(budget, "budget");
         if (budget.isNegative() || budget.isZero()) {
             throw new IllegalArgumentException("The check budget is positive: " + budget);
         }
-        var sample = runner.run(program, sha256, fixedSample());
-        if (!sample.succeeded()) {
-            return new Failed("the speech check failed: " + sample.detail());
-        }
+        // no language: a program told 'en' would not warn that its model knows English only
+        var start = new SpeechStart(program, model, null, SpeechSample.wav());
+        return switch (runner.run(start)) {
+            case NotTranscribed(var reason) -> new Failed("the speech check failed: " + reason);
+            case Transcribed transcribed -> judge(transcribed, program, model, budget);
+        };
+    }
+
+    private static Outcome judge(Transcribed sample, DigestedFile program, DigestedFile model, Duration budget) {
         if (sample.tookMillis() > budget.toMillis()) {
             return new Failed("the speech check took %d ms, over its budget of %d ms".formatted(sample.tookMillis(),
                     budget.toMillis()));
@@ -355,45 +331,32 @@ public class SpeechModelCheck {
         if (sample.tookMillis() <= 0) {
             return new Failed("the speech check measured no time");
         }
-        return new Checked(evaluate(program, sha256, sample.tookMillis(), SAMPLE_LENGTH_SECONDS));
+        var heard = SpeechSample.wordsIn(sample.text());
+        if (heard * 2 < SpeechSample.WORD_COUNT) {
+            return new Failed("the speech check heard %d of the sample's %d words, fewer than half".formatted(heard,
+                    SpeechSample.WORD_COUNT));
+        }
+        return new Checked(evaluate(program, model, sample.englishOnly(), sample.tookMillis(),
+                SpeechSample.LENGTH_SECONDS));
     }
 
-    private static Sample runSample(SubprocessJobRunner runner, Path base, Path program, String sha256, byte[] sample,
-            Duration budget, ConsentGate.Decision consent) {
-        var store = JobRecordStore.ofMachine(base);
+    private static Sample runSample(SubprocessJobRunner runner, Path base, SpeechStart start, Duration budget,
+            ConsentGate.Decision consent) {
         var started = System.nanoTime();
-        var result = runner.startSpeech(new SpeechStart(new DigestedFile(program, sha256), List.of(), sample), consent);
-        if (result instanceof JobRunner.StartResult.Refused(var reason)) {
-            return new Sample(false, 0L, "the speech job was refused: " + reason);
-        }
-        var jobId = ((JobRunner.StartResult.Started) result).jobId();
-        Sample measured;
-        String output;
-        try {
-            measured = measure(runner, jobId, budget, started);
-        } finally {
-            output = SpeechLogs.scrub(base, store, jobId, runner.systemTemp());
-        }
-        if (measured.succeeded() && output.isBlank()) {
-            return new Sample(false, measured.tookMillis(), "the speech check produced no text");
-        }
-        return measured;
-    }
-
-    private static Sample measure(SubprocessJobRunner runner, JobId jobId, Duration budget, long started) {
-        var awaited = runner.awaitSettled(jobId, budget.plus(Duration.ofSeconds(30)));
-        if (awaited.isEmpty()) {
-            runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-            var ended = runner.awaitSettled(jobId, Duration.ofSeconds(5)).orElse(null);
-            return new Sample(false, ended == null ? elapsedMillis(started) : wallMillis(ended, started),
-                    "the speech check did not settle");
-        }
-        var settled = awaited.get();
-        if (settled.fate() != Fate.SUCCEEDED) {
-            return new Sample(false, wallMillis(settled, started),
-                    "the speech check ended " + settled.fate().wireName());
-        }
-        return new Sample(true, wallMillis(settled, started), null);
+        return switch (SpeechJobRun.run(runner, base, start, consent, budget.plus(SETTLE_MARGIN))) {
+            case SpeechJobRun.NotStarted(var reason) -> new NotTranscribed("the speech job was refused: " + reason);
+            case SpeechJobRun.NotSettled() -> new NotTranscribed("the speech job did not settle");
+            case SpeechJobRun.Settled(var job, var output, var standardError) -> {
+                if (job.fate() != Fate.SUCCEEDED) {
+                    yield new NotTranscribed("the speech job ended " + job.fate().wireName());
+                }
+                if (output == null || standardError == null) {
+                    // without its warnings a model that knows English only would pass for one that knows every language
+                    yield new NotTranscribed("the output of the speech program could not be read");
+                }
+                yield new Transcribed(output, standardError.contains(ENGLISH_ONLY_WARNING), wallMillis(job, started));
+            }
+        };
     }
 
     private static long wallMillis(JobRecord settled, long started) {
@@ -415,38 +378,5 @@ public class SpeechModelCheck {
         var millis = Math.min(TranscriptionBounds.MAX_RECORDING.toMillis(),
                 Math.round(TranscriptionBounds.TIMEOUT.toMillis() / realTimeFactor));
         return Optional.of(Duration.ofMillis(millis));
-    }
-
-    /**
-     * @return the fixed sample's bytes: a real 16 kHz mono 16-bit PCM WAV recording of 10 seconds with generated
-     *         samples
-     */
-    public static byte[] fixedSample() {
-        return fixedSampleValue().clone();
-    }
-
-    private static byte[] fixedSampleValue() {
-        var frames = (int) Math.round(SAMPLE_LENGTH_SECONDS * SAMPLE_RATE);
-        var dataBytes = frames * CHANNELS * (BITS_PER_SAMPLE / 8);
-        var wav = new byte[44 + dataBytes];
-        var header = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN);
-        header.put("RIFF".getBytes(StandardCharsets.US_ASCII));
-        header.putInt(36 + dataBytes);
-        header.put("WAVE".getBytes(StandardCharsets.US_ASCII));
-        header.put("fmt ".getBytes(StandardCharsets.US_ASCII));
-        header.putInt(16);
-        header.putShort((short) 1);
-        header.putShort((short) CHANNELS);
-        header.putInt(SAMPLE_RATE);
-        header.putInt(SAMPLE_RATE * CHANNELS * (BITS_PER_SAMPLE / 8));
-        header.putShort((short) (CHANNELS * (BITS_PER_SAMPLE / 8)));
-        header.putShort((short) BITS_PER_SAMPLE);
-        header.put("data".getBytes(StandardCharsets.US_ASCII));
-        header.putInt(dataBytes);
-        for (var frame = 0; frame < frames; frame++) {
-            var sample = (short) Math.round(Math.sin(2.0 * Math.PI * 440.0 * frame / SAMPLE_RATE) * 8_000.0);
-            header.putShort(sample);
-        }
-        return wav;
     }
 }

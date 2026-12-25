@@ -17,7 +17,8 @@ import lombok.experimental.UtilityClass;
 /**
  * The bounds of a recording and its transcription (Timeouts &amp; Budgets Specification § Transcription Bounds): a
  * recording of at most 120 seconds and 8 MB, and a transcription within 60 seconds. A larger recording is refused
- * {@code invalid_arguments} for each method; the transcription timeout is the fixed budget of the speech job.
+ * {@code invalid_arguments} for each method; the transcription timeout is the fixed budget of the speech job. A
+ * recording is silent where every window of 30 milliseconds lies below -55 dBFS.
  *
  * @since 0.1
  */
@@ -33,11 +34,20 @@ public class TranscriptionBounds {
     /** The transcription timeout, 60 seconds. */
     public static final Duration TIMEOUT = Duration.ofSeconds(60);
 
-    /** The reason code of a recording outside the bounds. */
+    /** The window the level of a recording is taken over, 30 milliseconds. */
+    public static final Duration SILENCE_WINDOW = Duration.ofMillis(30);
+
+    /** The level (root mean square, in dBFS) every window of a silent recording lies below. */
+    public static final double SILENCE_LEVEL_DBFS = -55.0;
+
+    /** The reason code of a recording outside the bounds or a language of another form. */
     public static final String INVALID_ARGUMENTS = "invalid_arguments";
 
     /** The reason code of a transcription that failed. */
     public static final String TRANSCRIPTION_FAILED = "transcription_failed";
+
+    /** The reason code of a transcription the operator's consent or the checked model does not allow. */
+    public static final String TRANSCRIPTION_NOT_ALLOWED = "transcription_not_allowed";
 
     /**
      * @param duration the length of the recording

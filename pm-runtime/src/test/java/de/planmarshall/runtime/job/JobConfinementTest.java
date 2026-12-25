@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.job;
 
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -77,10 +78,26 @@ class JobConfinementTest {
         var first = "/a-" + words().next();
         var second = "/b-" + words().next() + "/" + words().next();
         var confinement = new JobConfinement(List.of(), List.of(), List.of(), List.of(), false,
-                List.of(Path.of(second), Path.of(first)));
+                List.of(Path.of(second), Path.of(first)), List.of());
 
         assertEquals(List.of("--socket", first, "--socket", second), confinement.launcherArguments(),
                 "the socket list is passed as --socket options");
+    }
+
+    @Test
+    @DisplayName("withheld paths are held sorted and are no launcher argument until the launcher parses them")
+    void withheldPathsAreNotRendered() {
+        var first = Path.of("/a-" + words().next(), ".env");
+        var second = Path.of("/b-" + words().next(), "server.key");
+        var confinement = JobConfinement.builder().writePaths(List.of()).readPaths(List.of()).readOnlyPaths(List.of())
+                .deniedPaths(List.of()).listedReadSet(true).socketPaths(List.of())
+                .withheldPaths(List.of(second, first, second)).build();
+
+        assertAll(
+                () -> assertEquals(List.of(first, second), confinement.withheldPaths(),
+                        "the withheld paths are sorted and distinct"),
+                () -> assertEquals(List.of("--listed-read"), confinement.launcherArguments(),
+                        "the launcher gets no option it refuses"));
     }
 
     @Test

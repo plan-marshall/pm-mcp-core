@@ -3628,12 +3628,17 @@ link:../pm-runtime/doc/adr/runtime-launch/018-a-chats-worker-launches-read-only-
 Implementation (speech transcription, Model Work § Speech Transcription (`transcribe`): the role's machine value
 `transcribe` with its allowed methods, local model and provider; `TranscribeMethods` narrowing the machine's methods
 and refusing a widening; `ConsentKind`'s `scan_speech_model`, `transcribe_browser` and `transcribe_provider` with the
-provider binding; the local model's search and check, the `speech` job and the provider's call; the `POST
+provider binding; the local model's search and its check on recorded speech, the call with its model, language and no
+timestamps, nothing heard, the `speech` job and the provider's call; the `POST
 /api/v1/transcriptions` route and the `roles.speech*` unit text are owed to `plan-marshall-mcp`, the browser
 recognition and the `pm-api` consent kinds to `pm-mcp-clients`): link:../pm-core/src/main/java/de/planmarshall/core/config/TranscribeMethods.java[TranscribeMethods],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/TranscribeConfiguration.java[TranscribeConfiguration],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechModelCheck.java[SpeechModelCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechTranscription.java[SpeechTranscription],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechSample.java[SpeechSample],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechLanguage.java[SpeechLanguage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/HeardSpeech.java[HeardSpeech],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechJobRun.java[SpeechJobRun],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechLogs.java[SpeechLogs],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java[SpeechProviderClient]
 
@@ -3641,11 +3646,14 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/Transcrib
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/TranscribeConfigurationTest.java[TranscribeConfigurationTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechModelCheckTest.java[SpeechModelCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechTranscriptionTest.java[SpeechTranscriptionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechSampleTest.java[SpeechSampleTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/HeardSpeechTest.java[HeardSpeechTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechLogsTest.java[SpeechLogsTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderClientTest.java[SpeechProviderClientTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
-link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030]
+link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030],
+link:../pm-runtime/doc/adr/runtime-job/038-the-speech-call-names-its-model-and-the-model-is-verified.adoc[ADR runtime-job/038]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
@@ -4680,7 +4688,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderCl
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SshAgentResolverTest.java[SshAgentResolverTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
-link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030]
+link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030],
+link:../pm-runtime/doc/adr/runtime-job/038-the-speech-call-names-its-model-and-the-model-is-verified.adoc[ADR runtime-job/038]
 
 [#PM-EXEC-5]
 === PM-EXEC-5: Git & Provider Operations: Native and CLI Variants
@@ -6027,6 +6036,8 @@ link:../pm-runtime/doc/adr/runtime-job/027-the-advance-takes-only-what-the-job-d
 
 Implementation (the runtime side of the confinement and the job environment: the write set, the extra read paths and the read-denied paths composed from the verified enrolment and passed to `pm-exec` as `--write`/`--read`/`--deny-read`; the listed read set of a worker (`WorkerReadSet`: the compiled system locations, the installation prefix with its reduction and symlink resolution, the bundle-managed files, the profile's `headless.readable_paths` and a read-only cross-project grant, with `--listed-read` and no denial) and the credential-location rule that leaves a grant out (`CredentialLocations`, `ProfileValidator` refusing a `readable_paths` or `writable_paths` entry of that kind); the per-kind socket list (`--socket`: a worker's runtime socket, a `git` job's SSH and GPG agent sockets, the daemon store of the jobs that use it, a `build` job's engine sockets under the opt-in, never the session bus); the role-scoped write set of a worker, a `writer` writing its plan worktree and `.marshall/local/temp/` and a `read_only`, chat or `zero_tool` worker no path of the project, carried by `WorkerStart` from `WorkerSupervisor`; the per-project daemon store keyed by the first 16 hex characters of the SHA-256 over the sorted write set; the container-engine opt-in withholding the container variables and denying the engine's sockets without it; the session bus socket denied and its variables never passed; the environment table built from scratch per job kind and the probe environment; the worker egress proxy with its `headless.endpoints` allowlist, matched by name (ASCII case-insensitive, one trailing dot removed, an IP literal compared as an address), its resolved address checked (`address_not_public`) and the tunnel opened to exactly that address, and one `egress_refused` audit record per refused destination with the closed reason; the credential rule on a worker's write set and on its project-root read grant; the job record's `partial(abi=2)` level, its `seccomp` member and the rule that `confined` implies ABI 3 or more, with the launch report reading the launcher's real members; the enrolment's egress members (`egress_hosts`, `build_network`, `build_credential_files`, with the compiled `pip` files in `CredentialLocations` and the `build_network_opened`/`build_network_closed` audit records); the build and project-script egress proxy over `WorkerEgressProxy` with record mode, the build-tool argument pointing and environment rows, the failure-envelope sentence naming a refused host and `egress_hosts` (wiring into the job failure output owed with the plan failure envelope), and the listed build read set adding only the named credential files to build jobs and never to a worker; the supervisor's production start, `WorkerStart` proxy URL, stop with the generation and shaped, deduplicated `egress` activity entries; and the confinement self-check's result mapping, its effect on the recorded level and its refusal under the fixed probe key `probe:self-check` (`SelfCheckResult`, `ConfinementSelfCheck`; applying the result at a runtime start and the status and audit records are owed with the mode). Not implemented yet: the proxy's forwarding through `proxy.https_proxy` (link:implementation-watch/job-runtime.adoc#PM-WATCH-JOB-50[PM-WATCH-JOB-50]); the self-check mode itself and its on-host run, and the runtime-status and `confinement_self_check` audit wiring (link:implementation-watch/job-runtime.adoc#PM-WATCH-JOB-45[PM-WATCH-JOB-45]); and the CLI half of the git identity. The Landlock and Seatbelt enforcement, the network namespace and the egress tunnel enforcement are `pm-exec` work in `pm-mcp-clients` and are not implemented here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinement.java[JobConfinement],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/WorkerReadSet.java[WorkerReadSet],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WithheldFilesPort.java[WithheldFilesPort],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitWithheldFiles.java[GitWithheldFiles] (the ignored secret files of a worker, listed and logged; the refusal is `pm-exec`'s),
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java[JobConfinementComposer],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildDaemonStore.java[BuildDaemonStore],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java[JobEnvironmentComposer],
@@ -6044,6 +6055,7 @@ Verified by (the confinement and the environment): link:../pm-runtime/src/test/j
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/JobConfinementComposerTest.java[JobConfinementComposerTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/WorkerReadSetTest.java[WorkerReadSetTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/WorkerJobTest.java[WorkerJobTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitWithheldFilesTest.java[GitWithheldFilesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ProbeJobTest.java[ProbeJobTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/CredentialLocationsTest.java[CredentialLocationsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
@@ -6058,7 +6070,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerEgressActi
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartTest.java[WorkerSupervisorStartTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java[EnrolmentCodecTest]
 
-Documentation (the confinement and the environment): link:../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Developer Guide § Confinement and Job Environment (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-write-set[Developer Guide § The Write Set of a Worker (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Developer Guide § The Read Set and the Socket List of a Worker (`runtime.job`)], link:../pm-core/doc/developer/core-profile.adoc#credential-locations[Harness Profiles Developer Guide § Readable Paths and the Credential-Location Rule (`core.profile`)], link:../pm-runtime/doc/adr/runtime-job/014-confinement-and-environment-composed-outside-the-launcher.adoc[ADR runtime-job/014], link:../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020], link:../pm-runtime/doc/adr/runtime-job/021-the-worker-reads-only-its-listed-set.adoc[ADR runtime-job/021], link:../pm-runtime/doc/adr/runtime-job/022-the-socket-list-bounds-connect.adoc[ADR runtime-job/022], link:../pm-runtime/doc/adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR runtime-job/031], link:../pm-runtime/doc/adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR runtime-job/032], link:../pm-core/doc/adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021], link:../pm-runtime/doc/developer/runtime-job.adoc#build-egress[Developer Guide § Build Egress and the Build Read Set]
+Documentation (the confinement and the environment): link:../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Developer Guide § Confinement and Job Environment (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-write-set[Developer Guide § The Write Set of a Worker (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Developer Guide § The Read Set and the Socket List of a Worker (`runtime.job`)], link:../pm-core/doc/developer/core-profile.adoc#credential-locations[Harness Profiles Developer Guide § Readable Paths and the Credential-Location Rule (`core.profile`)], link:../pm-runtime/doc/adr/runtime-job/014-confinement-and-environment-composed-outside-the-launcher.adoc[ADR runtime-job/014], link:../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020], link:../pm-runtime/doc/adr/runtime-job/021-the-worker-reads-only-its-listed-set.adoc[ADR runtime-job/021], link:../pm-runtime/doc/adr/runtime-job/022-the-socket-list-bounds-connect.adoc[ADR runtime-job/022], link:../pm-runtime/doc/adr/runtime-job/039-the-withheld-files-are-listed-and-logged-until-the-launcher-parses-them.adoc[ADR runtime-job/039], link:../pm-providers/pm-provider-git/doc/adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR provider-git/025], link:../pm-runtime/doc/adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR runtime-job/031], link:../pm-runtime/doc/adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR runtime-job/032], link:../pm-core/doc/adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021], link:../pm-runtime/doc/developer/runtime-job.adoc#build-egress[Developer Guide § Build Egress and the Build Read Set]
 
 Implementation (the record of the worker egress: the job record's `egress` for a worker (`enforced` or `unenforced`) and for a `build` or `project_script` job (`enforced`, `open` or `unenforced`), `egress_hosts` for a build job, the worker block's `endpoints`, `profile_source` and `profile_digest`, and the `egress` activity entry of a refused destination produced by `WorkerEgressActivity` and masked like a link target; the worker's proxy in production with its stop when the generation ends; the enforcement itself and the launch-report member remain `pm-exec`'s and outside this repository): link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java[JobRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecordCodec.java[JobRecordCodec],
@@ -8714,6 +8726,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerEndingTest
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerDrainParticipantTest.java[WorkerDrainParticipantTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerRecyclingTest.java[WorkerRecyclingTest] (the four triggers, the idle yield, and the hold-ended notification before the fence and the release),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartFailureGuardTest.java[StartFailureGuardTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerStartLockOrderTest.java[WorkerStartLockOrderTest] (an offer inside a queue transaction beside a start that reaches the hold),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/HarnessStartSpacingTest.java[HarnessStartSpacingTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartSpacingInterleavingTest.java[StartSpacingInterleavingTest] (the waiting start outside the registry monitor, the owner that alone releases the turn, the bound that hands it on, the three release sites and the throwing runner),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartFailureTest.java[WorkerSupervisorStartFailureTest] (each counted launch refusal, the uncounted update evidence, the throwing count and the batch that stops at the hold),
@@ -8738,7 +8751,8 @@ link:../pm-runtime/doc/adr/runtime-worker/021-the-persisted-end-reason-is-the-co
 link:../pm-runtime/doc/adr/runtime-worker/022-the-end-is-recorded-onto-the-registered-generation.adoc[ADR runtime-worker/022],
 link:../pm-runtime/doc/adr/runtime-worker/024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR runtime-worker/024],
 link:../pm-runtime/doc/adr/runtime-worker/025-a-launch-refused-before-its-spawn-counts-except-the-update-evidence.adoc[ADR runtime-worker/025],
-link:../pm-runtime/doc/adr/runtime-worker/026-the-attempt-end-is-appended-once-across-a-retried-completion.adoc[ADR runtime-worker/026]
+link:../pm-runtime/doc/adr/runtime-worker/026-the-attempt-end-is-appended-once-across-a-retried-completion.adoc[ADR runtime-worker/026],
+link:../pm-runtime/doc/adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR runtime-worker/042]
 
 [#PM-WORK-4]
 === PM-WORK-4: Consultation through the Server

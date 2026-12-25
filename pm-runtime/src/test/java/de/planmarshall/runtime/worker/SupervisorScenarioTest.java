@@ -242,6 +242,7 @@ class SupervisorScenarioTest {
         for (var failure = 1; failure <= StartFailureGuard.HOLD_THRESHOLD; failure++) {
             guard.startFailed(role.artifact().name(), SupervisorTestFixture.CLIENT, "the start failed");
         }
+        guard.closeHeld(role.artifact().name(), SupervisorTestFixture.CLIENT);
         var heldBeforeTheChange = guard.holds(role.artifact().name(), SupervisorTestFixture.CLIENT);
         var cause = recycling.afterTaskClosed(generation, changedDigest);
         var failedStarts = fixture.events.getValues().stream()

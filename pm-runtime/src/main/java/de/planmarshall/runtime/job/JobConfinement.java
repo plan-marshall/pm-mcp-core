@@ -53,11 +53,15 @@ import lombok.Builder;
  *                      the launcher then builds no rule on {@code /} and enumerates nothing
  * @param socketPaths   the pathname sockets the job may connect to; a pathname socket is reachable through this list
  *                      alone, never because the read or the write set contains its path
+ * @param withheldPaths the ignored secret files of the project a worker may not open although its read set holds their
+ *                      directories (Job Runtime Specification § Worker Read Set). Composed and logged, and not part of
+ *                      {@link #launcherArguments()} until {@code pm-exec} parses {@link #WITHHOLD}: the launcher
+ *                      refuses an option it does not know, so passing it earlier would fail every worker's start
  * @since 0.1
  */
 @Builder
 public record JobConfinement(List<Path> writePaths, List<Path> readPaths, List<Path> readOnlyPaths,
-List<Path> deniedPaths, boolean listedReadSet, List<Path> socketPaths) {
+List<Path> deniedPaths, boolean listedReadSet, List<Path> socketPaths, List<Path> withheldPaths) {
 
     /** The option adding a path to the write set, as {@code pm-exec} parses it. */
     public static final String WRITE = "--write";
@@ -77,6 +81,9 @@ List<Path> deniedPaths, boolean listedReadSet, List<Path> socketPaths) {
     /** The option adding a pathname socket, or a directory of sockets, to the job's socket list. */
     public static final String SOCKET = "--socket";
 
+    /** The option withholding a file from the read set; proposed to {@code pm-exec}, which does not parse it yet. */
+    public static final String WITHHOLD = "--withhold";
+
     /** The end of the options of {@code pm-exec}. */
     public static final String END_OF_OPTIONS = "--";
 
@@ -89,6 +96,7 @@ List<Path> deniedPaths, boolean listedReadSet, List<Path> socketPaths) {
         readOnlyPaths = sorted(readOnlyPaths, "readOnlyPaths");
         deniedPaths = sorted(deniedPaths, "deniedPaths");
         socketPaths = sorted(socketPaths, "socketPaths");
+        withheldPaths = sorted(withheldPaths, "withheldPaths");
         if (listedReadSet && !deniedPaths.isEmpty()) {
             throw new IllegalArgumentException(
                     "A listed read set is never combined with " + DENY_READ + ": " + deniedPaths);
@@ -105,7 +113,7 @@ List<Path> deniedPaths, boolean listedReadSet, List<Path> socketPaths) {
      */
     public JobConfinement(List<Path> writePaths, List<Path> readPaths, List<Path> readOnlyPaths,
             List<Path> deniedPaths) {
-        this(writePaths, readPaths, readOnlyPaths, deniedPaths, false, List.of());
+        this(writePaths, readPaths, readOnlyPaths, deniedPaths, false, List.of(), List.of());
     }
 
     /**
@@ -119,7 +127,7 @@ List<Path> deniedPaths, boolean listedReadSet, List<Path> socketPaths) {
      */
     public JobConfinement(List<Path> writePaths, List<Path> readPaths, List<Path> readOnlyPaths,
             List<Path> deniedPaths, boolean listedReadSet) {
-        this(writePaths, readPaths, readOnlyPaths, deniedPaths, listedReadSet, List.of());
+        this(writePaths, readPaths, readOnlyPaths, deniedPaths, listedReadSet, List.of(), List.of());
     }
 
     /** @return a confinement that grants nothing, makes nothing read-only and denies nothing */
@@ -129,7 +137,7 @@ List<Path> deniedPaths, boolean listedReadSet, List<Path> socketPaths) {
 
     /**
      * The argument vector the launcher takes before its {@code --} separator: every option followed by its path. The
-     * order is stable so a launch is reproducible.
+     * order is stable so a launch is reproducible. {@link #withheldPaths()} is left out until the launcher parses it.
      *
      * @return the options and their paths
      */

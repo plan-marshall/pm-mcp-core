@@ -210,7 +210,8 @@ link:../adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holdi
 
 == Speech transcription and provider findings
 
-`TranscribeConfiguration` is the machine's `transcribe` value (`methods`, `local_model`, `provider`) and
+`TranscribeConfiguration` is the machine's `transcribe` value (`methods`, `local_model` with the program and the model
+file, each by path and digest, and `provider`) and
 `MachineConfigurationCodec` reads, exposes and writes it (`writeTranscribe`, `createTranscribe`). A `providers` key
 that names no effective record is reported as a `CatalogueFinding` with code `unknown_catalogue_record` and skipped:
 the document's other members (`documents_mode`, `cleanup`, `plan_defaults`, `transcribe`) still read; a write of

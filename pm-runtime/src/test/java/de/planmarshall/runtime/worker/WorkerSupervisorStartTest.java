@@ -12,6 +12,7 @@ package de.planmarshall.runtime.worker;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -245,6 +246,8 @@ class WorkerSupervisorStartTest {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
         SupervisorEnvironment.StartGuard guard = createMock(SupervisorEnvironment.StartGuard.class);
         expect(guard.holds(anyString(), anyString())).andReturn(false).anyTimes();
+        guard.closeHeld(anyString(), anyString());
+        expectLastCall().once();
         replay(guard);
         var startedRequests = new AtomicInteger();
         fixture.startHook = start -> {

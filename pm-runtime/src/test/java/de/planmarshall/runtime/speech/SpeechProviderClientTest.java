@@ -37,6 +37,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -82,7 +85,7 @@ class SpeechProviderClientTest {
 
     private SpeechProviderClient.ProviderCall call(String providerId, String model, String recording, Duration duration) {
         return new SpeechProviderClient.ProviderCall(providerId, base, model, word(), recording.getBytes(UTF_8),
-                duration);
+                duration, null);
     }
 
     private static List<Consent> consent(String providerId, String baseUrl) {
@@ -108,7 +111,7 @@ class SpeechProviderClientTest {
         var credential = word();
 
         var result = client.call(new SpeechProviderClient.ProviderCall(provider, base, model, credential,
-                recording.getBytes(UTF_8), Duration.ofSeconds(2)), consent(provider, base));
+                recording.getBytes(UTF_8), Duration.ofSeconds(2), null), consent(provider, base));
         var recorded = nextRequest();
         var body = recorded.getBody().utf8();
 
@@ -126,8 +129,74 @@ class SpeechProviderClientTest {
                 () -> assertTrue(body.contains("name=\"response_format\""),
                         "the body carries the response format field"),
                 () -> assertTrue(body.contains("\r\n\r\njson\r\n"), "the response format is json"),
+                () -> assertFalse(body.contains("name=\"language\""), "no language leaves the field out"),
                 () -> assertEquals("Bearer " + credential, recorded.getHeaders().get("Authorization"),
                         "the credential is sent as a bearer token"));
+    }
+
+    private SpeechProviderClient.ProviderCall spoken(String provider, byte[] wav, String language) {
+        return SpeechProviderClient.ProviderCall.builder().providerId(provider).baseUrl(base).modelId(word())
+                .credential(word()).wav(wav).duration(Duration.ofSeconds(1)).language(language).build();
+    }
+
+    @Test
+    @DisplayName("the request's language is the form field language")
+    void languageIsAFormField() throws Exception {
+        var provider = word();
+        routing.on("POST", SpeechProviderClient.PATH, Routing.response(200, "{\"text\":\"ja\"}", Map.of()));
+
+        client.call(spoken(provider, word().getBytes(UTF_8), "de"), consent(provider, base));
+        var body = nextRequest().getBody().utf8();
+
+        assertTrue(body.contains("name=\"language\"\r\n\r\nde\r\n"), "the language field holds the code");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "DE", "deu", "de-DE", "auto", "d\r"})
+    @DisplayName("a language of another form is refused and opens no connection")
+    void otherLanguageRefused(String language) {
+        var provider = word();
+
+        var result = client.call(spoken(provider, word().getBytes(UTF_8), language), consent(provider, base));
+
+        var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result, "the language is refused");
+        assertAll("another form of language starts nothing",
+                () -> assertEquals("invalid_arguments", refused.reasonCode(), "the refusal is invalid_arguments"),
+                () -> assertEquals(0, server.getRequestCount(), "no request should reach the service"));
+    }
+
+    @Test
+    @DisplayName("a silent recording is answered with an empty text and opens no connection")
+    void silentRecordingOpensNoConnection() {
+        var provider = word();
+
+        var result = client.call(spoken(provider, SpeechRecordings.silent(Duration.ofSeconds(1)), null),
+                consent(provider, base));
+        var denied = client.call(spoken(provider, SpeechRecordings.silent(Duration.ofSeconds(1)), null), List.of());
+
+        assertAll("silence never leaves the machine",
+                () -> assertEquals(new SpeechProviderClient.Text(""), result, "silence gives an empty text"),
+                () -> assertEquals("transcription_not_allowed", assertInstanceOf(SpeechProviderClient.Refused.class,
+                        denied, "without the consent it is refused").reasonCode(), "the missing consent is named"),
+                () -> assertEquals(0, server.getRequestCount(), "no request should reach the service"));
+    }
+
+    // the answers are the contract: an empty one, the notes a transcriber writes, and dictated brackets
+    @ParameterizedTest
+    @CsvSource({"'',''", "[BLANK_AUDIO],''", "(coughing),''", "*laughs*,''",
+            "Rename the method (the old one stays),Rename the method (the old one stays)"})
+    @DisplayName("an answer without a word is an empty text and brackets beside words stay")
+    void nothingHeardIsAnAnswer(String answered, String expected) throws Exception {
+        var provider = word();
+        routing.on("POST", SpeechProviderClient.PATH,
+                Routing.response(200, "{\"text\":\"" + answered + "\"}", Map.of()));
+        var recording = SpeechRecordings.with(SpeechRecordings.silent(Duration.ofSeconds(110)),
+                Duration.ofSeconds(50), Duration.ofMillis(100), SpeechRecordings.SPEECH_AMPLITUDE);
+
+        var result = client.call(spoken(provider, recording, null), consent(provider, base));
+        nextRequest();
+
+        assertEquals(new SpeechProviderClient.Text(expected), result, "the answer is a text and no failure");
     }
 
     @Test
@@ -192,9 +261,9 @@ class SpeechProviderClientTest {
     void malformedUrlRefused() {
         var provider = word();
         var malformed = new SpeechProviderClient.ProviderCall(provider, "http://127.0.0.1:1@evil.example/", word(),
-                word(), "RIFF".getBytes(UTF_8), Duration.ofSeconds(1));
+                word(), "RIFF".getBytes(UTF_8), Duration.ofSeconds(1), null);
         var unparsable = new SpeechProviderClient.ProviderCall(provider, "https://[bad", word(), word(),
-                "RIFF".getBytes(UTF_8), Duration.ofSeconds(1));
+                "RIFF".getBytes(UTF_8), Duration.ofSeconds(1), null);
 
         var refusedUserinfo = assertInstanceOf(SpeechProviderClient.Refused.class,
                 client.call(malformed, List.of()), "the userinfo URL is refused");
@@ -214,7 +283,7 @@ class SpeechProviderClientTest {
         var credential = "secret-" + Generators.letterStrings(12, 24).next();
         var text = "transcript-" + Generators.letterStrings(12, 24).next();
         var call = new SpeechProviderClient.ProviderCall(word(), "https://example.test", word(), credential,
-                "RIFF-audio".getBytes(UTF_8), Duration.ofSeconds(1));
+                "RIFF-audio".getBytes(UTF_8), Duration.ofSeconds(1), null);
         var value = new SpeechProviderClient.Text(text);
 
         assertAll("record strings hide the secret and the text",

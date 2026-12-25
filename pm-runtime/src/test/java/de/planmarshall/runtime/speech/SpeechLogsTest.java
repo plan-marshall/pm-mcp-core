@@ -12,13 +12,18 @@ package de.planmarshall.runtime.speech;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.JobId;
@@ -76,7 +81,7 @@ class SpeechLogsTest {
         var read = SpeechLogs.scrub(base, store, jobId, systemTemp);
 
         assertAll("the scrub returns the output and keeps only the launch report",
-                () -> assertEquals(output, read, "the output after the first line is returned"),
+                () -> assertEquals(Optional.of(output), read, "the output after the first line is returned"),
                 () -> assertEquals(launch + "\n", Files.readString(log), "only the launch report line stays"),
                 () -> assertFalse(Files.exists(stderr), "the stderr sidecar is removed"),
                 () -> assertFalse(Files.exists(tempStderr), "the temporary stderr file is removed"),
@@ -86,11 +91,72 @@ class SpeechLogsTest {
     }
 
     @Test
-    @DisplayName("scrub on a missing log returns an empty output")
+    @DisplayName("scrub on a missing log returns no output")
     void scrubMissingLog() {
         var read = SpeechLogs.scrub(base, store, speechJob());
 
-        assertEquals("", read, "a missing log yields an empty output");
+        assertEquals(Optional.empty(), read, "a missing log yields no output");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("an output that cannot be removed from the log is not returned")
+    void scrubUnremovableOutput() throws Exception {
+        var jobId = speechJob();
+        var log = store.logPath(jobId);
+        Files.createDirectories(log.getParent());
+        Files.writeString(log, "launch\nthe transcript " + word());
+        Files.setPosixFilePermissions(log, PosixFilePermissions.fromString("r--------"));
+
+        assertEquals(Optional.empty(), SpeechLogs.scrub(base, store, jobId), "a transcript left in the log is none");
+    }
+
+    @Test
+    @DisplayName("scrub on an interrupted thread removes the transcript and keeps the interrupt")
+    void scrubOnInterruptedThread() throws Exception {
+        var jobId = speechJob();
+        var log = store.logPath(jobId);
+        Files.createDirectories(log.getParent());
+        var output = "the transcript " + word();
+        Files.writeString(log, "launch\n" + output);
+
+        Thread.currentThread().interrupt();
+        var read = SpeechLogs.scrub(base, store, jobId);
+        var interrupted = Thread.interrupted();
+
+        assertAll("an interrupt never leaves the transcript in the log",
+                () -> assertEquals(Optional.of(output), read, "the output is returned all the same"),
+                () -> assertEquals("launch\n", Files.readString(log), "only the launch report line stays"),
+                () -> assertTrue(interrupted, "the interrupt is passed on to the caller"));
+    }
+
+    @Test
+    @DisplayName("a program that wrote nothing gives an empty output, which is not a missing one")
+    void scrubEmptyOutput() throws Exception {
+        var jobId = speechJob();
+        var log = store.logPath(jobId);
+        Files.createDirectories(log.getParent());
+        Files.writeString(log, "launch\n");
+
+        assertEquals(Optional.of(""), SpeechLogs.scrub(base, store, jobId), "an empty output is an output");
+    }
+
+    @Test
+    @DisplayName("the standard error is read from its own file and never through a link")
+    void standardErrorRead() throws Exception {
+        var systemTemp = Files.createDirectories(base.resolve("system-temp"));
+        var written = speechJob();
+        var linked = speechJob();
+        var text = word();
+        Files.writeString(SpeechLogs.stderrFile(systemTemp, written), text);
+        Files.createSymbolicLink(SpeechLogs.stderrFile(systemTemp, linked),
+                SpeechLogs.stderrFile(systemTemp, written));
+
+        assertAll("the standard error of a speech job",
+                () -> assertEquals(Optional.of(text), SpeechLogs.standardError(systemTemp, written),
+                        "the file of the job is read"),
+                () -> assertEquals(Optional.empty(), SpeechLogs.standardError(systemTemp, linked),
+                        "a planted link is not followed"));
     }
 
     @Test
@@ -104,7 +170,7 @@ class SpeechLogsTest {
 
         var read = SpeechLogs.scrub(base, store, jobId);
 
-        assertEquals(output, read, "a large output is read across buffer chunks");
+        assertEquals(Optional.of(output), read, "a large output is read across buffer chunks");
     }
 
     @Test
@@ -118,7 +184,7 @@ class SpeechLogsTest {
         var read = SpeechLogs.scrub(base, store, jobId);
 
         assertAll("a binary log without a newline is scrubbed",
-                () -> assertEquals("", read, "no output is read from the binary log"),
+                () -> assertEquals(Optional.empty(), read, "no output is read from the binary log"),
                 () -> assertEquals(0L, Files.size(log), "the binary content is removed"));
     }
 

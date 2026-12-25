@@ -21,9 +21,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +32,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.service.JobRunner;
@@ -62,15 +64,15 @@ class SpeechJobTest {
 
     private static final String SPEECH_SCRIPT = """
             #!/bin/sh
-            case "$1" in
-              sleep) exec @SLEEP@ 120 ;;
-              echo) shift; while [ "$#" -gt 0 ]; do if [ "$1" = "-f" ]; then cat "$2"; exit 0; fi; shift; done; exit 0 ;;
-            esac
-            exit 0
+            while [ "$#" -gt 0 ]; do if [ "$1" = "-f" ]; then cat "$2"; exit 0; fi; shift; done
+            exit 1
             """;
+
+    private static final byte[] RECORDING = "hello transcription".getBytes(StandardCharsets.UTF_8);
 
     private JobEnrolmentFixture fixture;
     private Path program;
+    private Path model;
     private Path home;
     private Map<String, String> environment;
     private SubprocessJobRunner runner;
@@ -80,11 +82,16 @@ class SpeechJobTest {
         fixture = new JobEnrolmentFixture();
         program = fixture.base.resolve("bin/whisper");
         Files.createDirectories(program.getParent());
-        Files.writeString(program, SPEECH_SCRIPT.replace("@SLEEP@", FakePmExec.tool("sleep").toString()));
-        Files.setPosixFilePermissions(program, PosixFilePermissions.fromString("rwx------"));
+        install(SPEECH_SCRIPT);
+        model = Files.writeString(fixture.base.resolve("model.bin"), "the model");
         environment = Map.of("PATH", "/usr/bin:/bin");
         home = FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT);
         runner = runner();
+    }
+
+    private void install(String script) throws IOException {
+        Files.writeString(program, script);
+        Files.setPosixFilePermissions(program, PosixFilePermissions.fromString("rwx------"));
     }
 
     private SubprocessJobRunner runner() {
@@ -94,7 +101,7 @@ class SpeechJobTest {
                 .environment((job, jobId) -> environment)
                 .speechEnvironment((executable, jobId) -> environment)
                 .parser((job, output, cut) -> JobEvidence.ParseResult.builder()
-                        .successMarker(!output.isBlank()).diagnostics(0).contradictingEvidence(false).build())
+                        .successMarker(true).diagnostics(0).contradictingEvidence(false).build())
                 .primitives(request -> Optional.empty()).build();
     }
 
@@ -108,8 +115,9 @@ class SpeechJobTest {
         fixture.close();
     }
 
-    private DigestedFile digested() {
-        return new DigestedFile(program, sha256(program));
+    private SpeechStart start() {
+        return new SpeechStart(new DigestedFile(program, sha256(program)), new DigestedFile(model, sha256(model)),
+                null, RECORDING);
     }
 
     private static String logText(Path log) {
@@ -128,7 +136,7 @@ class SpeechJobTest {
     @Test
     @DisplayName("a speech job without the operator's consent is refused and records nothing")
     void withoutConsentRefused() {
-        var result = runner.startSpeech(new SpeechStart(digested(), List.of(), null), DENIED);
+        var result = runner.startSpeech(start(), DENIED);
 
         var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result,
                 "a speech job without consent is refused");
@@ -146,9 +154,10 @@ class SpeechJobTest {
 
     @Test
     @DisplayName("a speech job over its budget ends timed_out and is not started again")
-    void overBudgetTimesOut() {
+    void overBudgetTimesOut() throws Exception {
         SpeechBudget.override(1L);
-        var jobId = started(new SpeechStart(digested(), List.of("sleep"), null));
+        install("#!/bin/sh\nexec " + FakePmExec.tool("sleep") + " 120\n");
+        var jobId = started(start());
 
         var settled = settled(jobId);
 
@@ -167,17 +176,18 @@ class SpeechJobTest {
                 () -> assertTrue(runner.runningJobs().isEmpty(), "no job is left running"));
     }
 
-    @Test
-    @DisplayName("a speech job whose program changed after its check is refused and records nothing spawned")
-    void digestMismatch() throws Exception {
-        var candidate = digested();
-        Files.writeString(program, SPEECH_SCRIPT + "# changed\n");
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("a program or a model file that changed after the check is refused and records nothing spawned")
+    void digestMismatch(boolean programChanged) throws Exception {
+        var checked = start();
+        Files.writeString(programChanged ? program : model, "\n# changed\n", StandardOpenOption.APPEND);
 
-        var result = runner.startSpeech(new SpeechStart(candidate, List.of("echo"), null), CONSENT);
+        var result = runner.startSpeech(checked, CONSENT);
 
-        var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result, "the changed program is refused");
+        var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result, "the changed file is refused");
         var records = JobRecordStore.ofMachine(fixture.base).records();
-        assertAll("a changed program is refused and recorded refused",
+        assertAll("a changed file is refused and recorded refused",
                 () -> assertEquals("executable_digest_mismatch", refused.reason(),
                         "the refusal is executable_digest_mismatch"),
                 () -> assertEquals(1, records.size(), "one refusal record is written"),
@@ -203,10 +213,9 @@ class SpeechJobTest {
                     throw new IllegalStateException("the speech environment cannot be composed");
                 })
                 .parser((job, output, cut) -> JobEvidence.ParseResult.builder()
-                        .successMarker(!output.isBlank()).diagnostics(0).contradictingEvidence(false).build())
+                        .successMarker(true).diagnostics(0).contradictingEvidence(false).build())
                 .primitives(request -> Optional.empty()).build();
-        var request = new SpeechStart(digested(), List.of("echo"),
-                "staged recording".getBytes(StandardCharsets.UTF_8));
+        var request = start();
 
         assertThrows(IllegalStateException.class, () -> failing.startSpeech(request, CONSENT),
                 "the failed speech start rethrows its failure");
@@ -228,14 +237,14 @@ class SpeechJobTest {
     @Test
     @DisplayName("a symlinked speech program is refused the same way as a changed digest")
     void symlinkedProgramRefused() throws Exception {
-        var target = fixture.base.resolve("target-whisper.cpp");
-        Files.writeString(target, SPEECH_SCRIPT.replace("@SLEEP@", FakePmExec.tool("sleep").toString()));
+        var target = fixture.base.resolve("target-whisper-cli");
+        Files.writeString(target, SPEECH_SCRIPT);
         Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------"));
-        var link = fixture.base.resolve("bin/link-whisper.cpp");
+        var link = fixture.base.resolve("bin/link-whisper-cli");
         Files.createSymbolicLink(link, target);
 
         var result = runner.startSpeech(new SpeechStart(new DigestedFile(link, sha256(target)),
-                List.of("echo"), null), CONSENT);
+                new DigestedFile(model, sha256(model)), null, RECORDING), CONSENT);
 
         var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result,
                 "the symlinked program is refused");
@@ -248,10 +257,9 @@ class SpeechJobTest {
     }
 
     @Test
-    @DisplayName("a speech job's stdin reaches the program and its stdout is the text")
-    void standardInputAndOutput() {
-        var jobId = started(new SpeechStart(digested(), List.of("echo"),
-                "hello transcription".getBytes(StandardCharsets.UTF_8)));
+    @DisplayName("a speech job's recording reaches the program and its stdout is the text")
+    void recordingAndOutput() {
+        var jobId = started(start());
 
         var settled = settled(jobId);
         var log = JobRecordStore.ofMachine(fixture.base).logPath(jobId);

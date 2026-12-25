@@ -1015,6 +1015,28 @@ class JobConfinementComposerTest {
         }
 
         @Test
+        @DisplayName("a worker's confinement holds the withheld files and logs them, a build job's holds none")
+        void withheldFilesAreAWorkersAlone() {
+            var worker = new JobId(jobIds(JobId.Kind.LLM).next());
+            var build = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var script = new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next());
+            var secret = project.resolve(".env");
+            var readSet = WorkerReadSet.builder().home(absolute()).withheldFiles(List.of(secret)).build();
+
+            var confined = workerComposer().forJob(enrolment(null, Map.of()), worker, readSet, List.of(),
+                    RoleClass.WRITER, planWorktree(), false);
+            var built = composer().forJob(enrolment(null, Map.of()), build, readSet, List.of(), null, null, false);
+            var scripted = composer().forJob(enrolment(null, Map.of()), script, readSet, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertEquals(List.of(secret), confined.withheldPaths(), "the worker's list holds the file"),
+                    () -> assertEquals(List.of(), built.withheldPaths(), "a build job withholds no path"),
+                    () -> assertEquals(List.of(), scripted.withheldPaths(), "a project script withholds no path"),
+                    () -> LogAsserts.assertSingleLogMessagePresent(TestLogLevel.INFO,
+                            RuntimeLogMessages.INFO.WORKER_FILES_WITHHELD.format(worker, List.of(secret))));
+        }
+
+        @Test
         @DisplayName("a build job uses the listed read set and passes the listed mode")
         void buildJobUsesListedReadSet() {
             var job = new JobId(jobIds(JobId.Kind.BUILD).next());

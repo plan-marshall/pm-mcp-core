@@ -377,7 +377,7 @@ The runtime owns every value of this section: it serves web access itself, on it
 |—
 |`POST /api/v1/transcriptions`; the `speech` job and the provider's call
 |A larger recording is refused `invalid_arguments`; an expired transcription ends the job (`timed_out`) or the call and answers `transcription_failed`; a silent recording is answered with an empty text and transcribed by nothing (link:../model-work/01-roles-and-configuration.adoc#transcribe-nothing-heard[Model Work, nothing heard]); nothing is kept.
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#transcriptions[Runtime Model, Transcriptions]; link:../model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work, Speech Transcription (`transcribe`)]; _Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-92[PM-WATCH-DISP-92]_
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#transcriptions[Runtime Model, Transcriptions]; link:../model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work, Speech Transcription (`transcribe`)]
 
 |[[chat-message-limit]]Chat message limit
 |`8000` characters per message of the operator (`text[1..8000]`)
