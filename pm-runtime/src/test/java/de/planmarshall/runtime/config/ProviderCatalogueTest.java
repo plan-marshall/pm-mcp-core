@@ -43,6 +43,7 @@ import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
 import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
 
 /**
  * The provider records and their reader (Domain Extensions § Providers): the five shipped records carry what the enum
@@ -278,5 +279,13 @@ class ProviderCatalogueTest {
         Files.writeString(file.resolveSibling("providers.json.hmac"),
                 "{\"format_version\":1,\"size\":%d,\"sha256\":\"%s\",\"hmac\":\"%s\"}"
                         .formatted(bytes.length, sha, hmac));
+    }
+
+    @Test
+    @DisplayName("an empty document is refused at the same member on every run")
+    void firstAbsentRequiredMemberIsTheSameOnEveryRun() {
+        var violation = ProviderCatalogue.validate(JsonNode.object(Map.of())).orElseThrow();
+
+        assertEquals("/provider_id", violation.pointer(), "the first absent member in order is named");
     }
 }

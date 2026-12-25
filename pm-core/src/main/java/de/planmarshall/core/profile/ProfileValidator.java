@@ -18,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -1678,7 +1679,7 @@ public class ProfileValidator {
                             "the member '%s' is not declared by '%s'".formatted(member, name));
                 }
             }
-            for (var member : required) {
+            for (var member : new TreeSet<>(required)) {
                 if (!node.members().containsKey(member)) {
                     throw invalid(pointer + "/" + escape(member),
                             "the member '%s' of '%s' is missing".formatted(member, name));

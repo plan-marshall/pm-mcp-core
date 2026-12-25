@@ -1,0 +1,45 @@
+= ADR core-config/017: The Kit Refuses Contradictions and Names the Broken Rule
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-25
+
+== Context
+
+ADR core-config/016 gives `ProjectKit` the rules of `kit` a JSON Schema cannot express. Two contradictions passed: an
+item in `items` and in `switched_off`, and a replacement of an item by itself. The finding of a refused `kit` named the
+whole value and its domain, not the rule it broke, so the operator could not see what to correct. And
+`ConfigFileReader.projectKit` read a reading of another file kind as a file without `kit`, which means the default of
+the onboarding's proposal.
+
+== Decision
+
+* An item both switched on and switched off is refused, and so is a replacement whose shipped id equals the replacing
+  id. Neither has a reading that is not a guess: the first says two things about one item, the second says nothing.
+* `ProjectKit.refusal(node)` answers the broken rule in words, and the `value_out_of_domain` finding at `/kit` carries it
+  as its reason.
+* `ConfigFileReader.projectKit` throws `IllegalArgumentException` for a reading that is not of `local-config.json`,
+  before it looks at the reading's status.
+
+== Alternatives Considered
+
+* Letting `switched_off` win over `items`: the operator's choice would be dropped silently.
+* A finding pointer into the kit, one per broken rule: the cross-member rules name two places, and a kit is refused as a
+  whole.
+
+== Consequences
+
+* `ProjectKitTest` has a refusing fixture and a matched control for each rule and asserts code, pointer and rule.
+* The local schema of `cleanup` refers to a definition of `machine-config.schema.json` of `pm-runtime`, which `pm-core`
+  does not see. The tests of `pm-core` resolve it from a test resource with the same `$id`;
+  `MachineConfigurationSchemaParityTest` of `pm-runtime` compares the real `$id` with the reference and the real
+  definition with the key table.
+
+== Source
+
+PLAN-KIT-10 deliverables 4 and 5;
+link:../../../../doc/specification/store-schemas/08-project-configuration-local.adoc#project-kit[Store Schemas § `kit`].

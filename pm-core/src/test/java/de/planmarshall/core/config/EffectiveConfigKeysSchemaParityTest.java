@@ -16,11 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -53,24 +48,18 @@ import de.planmarshall.core.SchemaResource;
  * changes the coarse type or a declared enumeration is refused rather than skipped.
  * <p>
  * Two external references are read: the review-bot registry record from this module's resources, and
- * {@code machine-config.json}'s {@code cleanup_duration} from {@code pm-runtime}'s resources. The second is read by path
- * relative to this module's base directory, because {@code pm-core} depends on no other module of the product and the
- * file is not on this module's class path.
+ * {@code machine-config.json}'s {@code cleanup_duration}. The machine-config schema is {@code pm-runtime}'s, which
+ * {@code pm-core} does not see, so this module's test resources hold the one definition its schemas refer to.
+ * {@code MachineConfigurationSchemaParityTest} of {@code pm-runtime}, which sees both modules, compares the real
+ * definition with the same key table and the real {@code $id} with the reference, so neither side can move alone.
  */
 @DisplayName("Effective configuration key schema parity")
 class EffectiveConfigKeysSchemaParityTest {
 
     private static final String CONFIG_DIRECTORY = "de/planmarshall/core/config/";
 
-    /**
-     * The machine-config schema of `pm-runtime`, read because the cleanup duration's definition is its. The path is
-     * relative to the working directory, which Maven sets to this module's base directory for a Surefire run, and to
-     * the repository root nowhere: a runner that starts the JVM elsewhere must set the working directory to the module
-     * (or the test fails with the {@link java.io.UncheckedIOException} that names the path). The reader is
-     * {@link #parseMachineConfig()}; the class Javadoc states why the file is read by path and not from the class path.
-     */
-    private static final String MACHINE_CONFIG =
-            "../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json";
+    /** The definition of the machine-config schema that the schemas of this module refer to. */
+    private static final String MACHINE_CONFIG = "de/planmarshall/core/config/machine-config-reference.schema.json";
     private static final String REVIEW_BOT_REGISTRY = "de/planmarshall/core/findings/review-bot-registry.schema.json";
     private static final String SCHEMA_PREFIX = "https://cuioss.de/plan-marshall-mcp/schemas/";
 
@@ -461,7 +450,7 @@ class EffectiveConfigKeysSchemaParityTest {
         var fragment = reference.contains("#") ? reference.substring(reference.indexOf('#') + 1) : "";
         Map<?, ?> external;
         if (reference.startsWith(SCHEMA_PREFIX + "machine-config.json")) {
-            external = asObject(parseMachineConfig());
+            external = SchemaResource.load(MACHINE_CONFIG);
         } else if (reference.startsWith(SCHEMA_PREFIX + "review-bot-registry.json")) {
             external = SchemaResource.load(REVIEW_BOT_REGISTRY);
         } else {
@@ -475,15 +464,6 @@ class EffectiveConfigKeysSchemaParityTest {
             }
         }
         return node;
-    }
-
-    private static Object parseMachineConfig() {
-        try {
-            return SchemaResource.parse(Files.readString(Path.of(MACHINE_CONFIG), StandardCharsets.UTF_8));
-        } catch (IOException exception) {
-            throw new UncheckedIOException("The machine-config schema should be readable at " + MACHINE_CONFIG,
-                    exception);
-        }
     }
 
     private static Map<?, ?> asObject(Object value) {

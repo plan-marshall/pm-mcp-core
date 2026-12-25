@@ -189,7 +189,19 @@ the snapshot (`TechnologyDetector`, link:core-kit.adoc#_technology_detection_and
 `DiscoveredModuleFacts` then carries `ecosystems` and `technologies`, the detected technologies keyed by their label
 with the `TechnologyEvidence` of each. A module built with the builder and without them carries none.
 
-`ModuleDiscoveryFact` writes them into the module record as `ecosystems` (an array of labels) and `technologies` (an
+A `file_exists` rule is answered by the module's directory: the crawl looks up the files the rules of the module ask for
+(`TechnologyDetector.askedFiles`), confined to the module's directory and the project, a link followed inside the
+project only, and ignored paths, third-party trees, version control and plan state left out. A file that exists is the
+evidence of its technology and enters neither `files` nor the descriptor tree hash, so the drift report does not see it.
+
+`DiscoveryOutcome.Discovered.files()` lists the project's files a technology claims by a glob, at most 256 per
+technology and the nearest to the root first (`ProjectFiles`): the input of `DetectedKit.of`. The walk for the
+descriptors collects them; build-output and fixture directories are left out as well, no link is followed, and the list
+is not stored
+(link:../adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR
+core-discovery/014]).
+
+`ModuleDiscoveryFact` writes the kit facts into the module record as `ecosystems` (an array of labels) and `technologies` (an
 array of `technology`, `predicate` and `matched`), both sorted, and `ModuleDiscoveryFact.moduleKits(value)` reads a
 stored value back as one `ModuleKit` per module record. The members are optional in the schema: a record written
 before they existed reads as a module with neither. `DriftReport` does not read them.

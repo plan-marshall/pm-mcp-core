@@ -27,6 +27,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -34,7 +35,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
@@ -213,28 +216,30 @@ class ServerTemplateCatalogueTest {
     }
 
     @Test
-    @DisplayName("a valid complete machine record replaces the release record as a whole")
-    void validMachineRecordReplacesReleaseAsAWhole(@TempDir Path base) throws Exception {
+    @DisplayName("a machine record patches the release record: a named member replaces it, an omitted one stays")
+    void machineRecordPatchesTheReleaseRecord(@TempDir Path base) throws Exception {
         var key = secret();
-        writeSidecar(writeLevel(base, fixture("valid-executable.json")), key);
+        writeSidecar(writeLevel(base, "{\"format_version\":1,\"revision\":1,\"records\":[{\"template_id\":"
+                + "\"sample-server\",\"version\":\"2.0.0\",\"argv\":[\"serve\"]}]}"), key);
 
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-package.json"), key, null,
                 CatalogueAudit.NONE);
-        var record = catalogue.record(TEMPLATE_ID).orElseThrow();
+        var record = catalogue.record(TEMPLATE_ID);
 
-        assertAll("The machine record replaces the release as a whole",
-                () -> assertTrue(catalogue.refused().isEmpty(), "the valid machine record is not refused"),
-                () -> assertEquals("2.0.0", record.members().get("version").text().orElseThrow(),
+        assertAll("The machine record is a patch",
+                () -> assertTrue(catalogue.refused().isEmpty(), "the partial machine record is not refused"),
+                () -> assertEquals("2.0.0", record.orElseThrow().members().get("version").text().orElseThrow(),
                         "the machine version replaces the release"),
-                () -> assertEquals("executable",
-                        record.members().get("package").member("kind").flatMap(JsonNode::text).orElseThrow(),
-                        "the machine package replaces the release"),
-                () -> assertEquals(List.of("serve"),
-                        record.members().get("argv").elements().stream().map(node -> node.text().orElseThrow())
-                                .toList(), "the machine argv replaces the release"),
-                () -> assertTrue(record.memberLevels().values().stream()
-                                .allMatch(level -> level == CatalogueLevel.MACHINE),
-                        "every member comes from the machine level"));
+                () -> assertEquals(List.of("serve"), record.orElseThrow().members().get("argv").elements()
+                        .stream().map(node -> node.text().orElseThrow()).toList(),
+                        "the machine argv replaces the array whole"),
+                () -> assertEquals("package",
+                        record.orElseThrow().members().get("package").member("kind").flatMap(JsonNode::text)
+                                .orElseThrow(), "the omitted package keeps the release value"),
+                () -> assertEquals(CatalogueLevel.MACHINE, record.orElseThrow().memberLevels().get("argv"),
+                        "a named member comes from the machine"),
+                () -> assertEquals(CatalogueLevel.RELEASE, record.orElseThrow().memberLevels().get("package"),
+                        "an omitted member comes from the release"));
     }
 
     @Test
@@ -329,6 +334,42 @@ class ServerTemplateCatalogueTest {
         private static final String PACKAGE_OK = "{\"kind\":\"package\",\"name\":\"sample-mcp-server\","
                 + "\"version\":\"1.0.0\",\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}";
         private static final String SHA256_OK = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+        @Test
+        @DisplayName("the first absent required member is reported, in the declared order, on every run")
+        void firstAbsentRequiredMemberIsReported() {
+            // the member names are the contract of the record schema
+            var record = List.of("template_id", "version", "package", "argv", "env", "egress_hosts", "state",
+                    "tools_by_role_class");
+            var pin = List.of("kind", "name", "sha256");
+
+            assertAll("The reported member",
+                    () -> assertEquals(record.stream().map(name -> "/" + name).toList(),
+                            reported(record, ServerTemplateCatalogue::validate),
+                            "the first absent record member is named"),
+                    () -> assertEquals(pin.stream().map(name -> "/package/" + name).toList(),
+                            reported(pin, node -> ServerTemplateCatalogue.validate(withPackage(node))),
+                            "the first absent package member is named"));
+        }
+
+        /** Reports the pointer for every record that holds the members before one of the names and none from it on. */
+        private static List<String> reported(List<String> names,
+                Function<JsonNode, Optional<CatalogueValidator.Violation>> validator) {
+            return IntStream.range(0, names.size())
+                    .mapToObj(held -> names.subList(0, held).stream()
+                            .collect(Collectors.toMap(Function.identity(), name -> parsed("\"x\""))))
+                    .map(members -> validator.apply(JsonNode.object(members)).orElseThrow().pointer()).toList();
+        }
+
+        private static JsonNode parsed(String json) {
+            return JsonDocument.parse(json.getBytes(StandardCharsets.UTF_8), "record");
+        }
+
+        private static JsonNode withPackage(JsonNode node) {
+            var members = new HashMap<>(parsed(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{}", "")).members());
+            members.put("package", node);
+            return JsonNode.object(members);
+        }
 
         @ParameterizedTest(name = "{index}")
         @MethodSource("malformedRecords")
@@ -481,7 +522,7 @@ class ServerTemplateCatalogueTest {
             assertAll("Member sets of the server-template schema",
                     () -> assertEquals(ServerTemplateCatalogue.MEMBERS, new HashSet<>(properties.keySet()),
                             "the validator members equal the schema properties"),
-                    () -> assertEquals(ServerTemplateCatalogue.REQUIRED,
+                    () -> assertEquals(Set.copyOf(ServerTemplateCatalogue.REQUIRED),
                             new HashSet<>(strings(SchemaResource.array(schema.get("required")))),
                             "required members equal the schema list"),
                     () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
@@ -523,7 +564,7 @@ class ServerTemplateCatalogueTest {
                     () -> assertEquals(ServerTemplateCatalogue.PACKAGE_MEMBERS,
                             new HashSet<>(packageProperties.keySet()),
                             "the package members equal the schema properties"),
-                    () -> assertEquals(ServerTemplateCatalogue.PACKAGE_REQUIRED,
+                    () -> assertEquals(Set.copyOf(ServerTemplateCatalogue.PACKAGE_REQUIRED),
                             new HashSet<>(strings(SchemaResource.array(packageSchema.get("required")))),
                             "the package required members equal the schema list"),
                     () -> assertEquals(ServerTemplateCatalogue.PACKAGE_KINDS,

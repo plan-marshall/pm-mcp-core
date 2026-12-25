@@ -1,0 +1,46 @@
+= 014: A seed rule names what shows the technology
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-25
+
+== Context
+
+A `dependency_contains` predicate holds on a part of a coordinate. The compiled rule of `sveltekit` asked for
+`sveltekit`, which no package name contains: the package is `@sveltejs/kit`. The rule `cui` of `java-cui` and
+`javascript-cui` held on `circuit-breaker`, and `jest` holds on `@testing-library/jest-dom`. `requirements` and
+`plantuml` held on every module of the build system `documentation`, although Kits § Documentation has the project's
+requirements setup detect the first (ADR core-kit/009, Consequences).
+
+== Decision
+
+* `sveltekit` asks for `@sveltejs/kit`.
+* `java-cui` and `javascript-cui` ask for `cuioss`, the group of the Java libraries and the scope of the npm packages.
+* `jest` stays as it is. `jest-dom` is the matcher package of Jest, and the packages of Jest have no common form a
+  predicate could state (`jest`, `ts-jest`, `@types/jest`, `babel-jest`).
+* `requirements` asks for the file `Requirements.adoc` in the documentation module. It is the document the requirements
+  setup writes and its evidence.
+* `plantuml` keeps the build system, like `asciidoc` and `markdown`. A technology with globs reaches a deliverable only
+  through a file that matches them (ADR core-kit/009), so the wide rule adds no item to a task without a diagram.
+
+== Alternatives Considered
+
+* An exact-coordinate predicate in the grammar: the grammar is shared with the domains' applicability rules, and the
+  four rules are met without it.
+* A glob predicate for `plantuml`: `file_exists` names one path, and the crawl reads no file list for a rule.
+
+== Consequences
+
+* `ModuleFileRulesTest` pins each case on a crawled project.
+* A project whose requirements lie in a document of another name shows no `requirements`; the operator adds a technology
+  with that name.
+
+== Source
+
+PLAN-KIT-10 deliverable 7; link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-docs[Kits § Documentation].

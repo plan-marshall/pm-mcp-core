@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.Builder;
@@ -27,8 +28,9 @@ import de.planmarshall.core.profile.JsonNode;
  * the tools it allows, the shipped items it switched off and the replacement of each shipped item it replaced.
  * <p>
  * {@link #from(JsonNode)} reads a closed {@code kit} object: an undeclared member, an item id or tool name outside
- * its grammar, a duplicate id, a replacement that names no switched-on item, a server entry for an item that is not
- * switched on and an item both switched off and replaced are refused. The canonical constructor copies the given
+ * its grammar, a duplicate id, a replacement that names no switched-on item, a replacement of an item by itself, a server
+ * entry for an item that is not switched on, an item both switched on and switched off and an item both switched off and
+ * replaced are refused. The canonical constructor copies the given
  * collections without applying those document rules; {@code from} is the validating entry point. An absent
  * {@code kit} is not an empty whitelist: the first is answered by {@code Optional.empty()} from
  * {@link ConfigFileReader#projectKit(ConfigFileReader.Reading)} and means the default of the onboarding's proposal,
@@ -103,17 +105,17 @@ Map<String, String> replacements) {
 
     /**
      * @param node a parsed {@code kit} value
-     * @return whether the known members of the node satisfy the typed value's rules; an undeclared member is left to
-     *         the configuration reader's key table, which reports it at its own pointer
+     * @return the rule of the typed value the known members of the node break, in words; empty when they break none. An
+     *         undeclared member is left to the configuration reader's key table, which reports it at its own pointer
      * @throws NullPointerException if the node is {@code null}
      */
-    static boolean admits(JsonNode node) {
+    static Optional<String> refusal(JsonNode node) {
         Objects.requireNonNull(node, "node");
         try {
             read(node, true);
-            return true;
-        } catch (IllegalArgumentException _) {
-            return false;
+            return Optional.empty();
+        } catch (IllegalArgumentException e) {
+            return Optional.of(e.getMessage());
         }
     }
 
@@ -132,6 +134,11 @@ Map<String, String> replacements) {
         var items = strings(node.member(MEMBER_ITEMS).orElse(null), MEMBER_ITEMS, "kit item id");
         var switchedOff = strings(node.member(MEMBER_SWITCHED_OFF).orElse(null), MEMBER_SWITCHED_OFF,
                 "kit item id");
+        for (var item : items) {
+            if (switchedOff.contains(item)) {
+                throw new IllegalArgumentException("'kit' switches on and switches off '%s'".formatted(item));
+            }
+        }
         return new ProjectKit(items, tools(node.member(MEMBER_TOOLS).orElse(null), items), switchedOff,
                 replacements(node.member(MEMBER_REPLACEMENTS).orElse(null), items, switchedOff));
     }
@@ -220,6 +227,9 @@ Map<String, String> replacements) {
             if (replacement == null || !ITEM_ID.matcher(replacement).matches()) {
                 throw new IllegalArgumentException(
                         "'kit.replacements.%s' names no kit item id: %s".formatted(shipped, entry.getValue()));
+            }
+            if (replacement.equals(shipped)) {
+                throw new IllegalArgumentException("'kit.replacements' replaces '%s' by itself".formatted(shipped));
             }
             if (!items.contains(replacement)) {
                 throw new IllegalArgumentException(

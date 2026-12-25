@@ -403,13 +403,19 @@ public class MachineConfigurationCodec {
     /**
      * Replaces the machine's ecosystems, keeps every other member of the operator's document and writes the given
      * revision. The value always holds {@link #GENERAL_ECOSYSTEM}, whether the given set lists it or not.
+     * <p>
+     * The member the document holds is replaced unread, so this write repairs a document whose {@code ecosystems} is
+     * invalid and which every other operation refuses. An invalid set the caller holds in memory is its own error and an
+     * {@link IllegalArgumentException}; a {@link StoreRefusal} always is about the file.
      *
      * @param file       the document's file, named by a refusal
      * @param document   the document, UTF-8 encoded
      * @param ecosystems the ecosystems to record
      * @param revision   the revision to write
      * @return the rewritten document, UTF-8 encoded
-     * @throws StoreRefusal if the document declares another format version or is unreadable
+     * @throws IllegalArgumentException if the given set holds a value that is no ecosystem id, or one id twice
+     * @throws StoreRefusal             if the document declares another format version, or a member other than
+     *                                  {@code ecosystems} is unreadable
      */
     public static byte[] writeEcosystems(Path file, byte[] document, Set<String> ecosystems, long revision) {
         return writeEcosystems(file, document, ecosystems, revision, null, CatalogueAudit.NONE);
@@ -423,7 +429,9 @@ public class MachineConfigurationCodec {
      * @param key        the enrolment integrity key for the provider catalogue, or {@code null}
      * @param audit      the sink of a tampered provider catalogue
      * @return the rewritten document, UTF-8 encoded
-     * @throws StoreRefusal if the document declares another format version or is unreadable
+     * @throws IllegalArgumentException if the given set holds a value that is no ecosystem id, or one id twice
+     * @throws StoreRefusal             if the document declares another format version, or a member other than
+     *                                  {@code ecosystems} is unreadable
      */
     public static byte[] writeEcosystems(Path file, byte[] document, Set<String> ecosystems, long revision,
             @Nullable SecretKey key, CatalogueAudit audit) {
@@ -486,6 +494,7 @@ public class MachineConfigurationCodec {
      * @param ecosystems the ecosystems of the new document
      * @return a machine configuration document at revision 1 holding only the required members and the ecosystems,
      *         always including {@link #GENERAL_ECOSYSTEM}
+     * @throws IllegalArgumentException if the set holds a value that is no ecosystem id, or one id twice
      */
     public static byte[] createEcosystems(Set<String> ecosystems) {
         var normalized = normalizedEcosystems(Objects.requireNonNull(ecosystems, FIELD_ECOSYSTEMS));
@@ -1180,6 +1189,7 @@ public class MachineConfigurationCodec {
                             .code(CatalogueFinding.Code.UNKNOWN_CATALOGUE_RECORD)
                             .catalogue(ProviderCatalogue.CATALOGUE).level(CatalogueLevel.MACHINE)
                             .file(file.getFileName().toString()).pointer("/providers/" + pointerEscape(key))
+                            .key(key)
                             .reason("the key " + key + " names no provider record").build());
                     parser.skipChildren();
                     continue;
@@ -1289,8 +1299,17 @@ public class MachineConfigurationCodec {
                     .orElseThrow(() -> unreadable("not a provider variant: " + wireName));
         }
 
-        /** Reads the machine's ecosystems and writes the member back, always holding general. */
+        /**
+         * Reads the machine's ecosystems and writes the member back, always holding general. A replaced member is
+         * skipped unread, so that the write of the ecosystems repairs an invalid one.
+         */
         private void copyEcosystems(JsonParser parser, JsonGenerator generator) throws IOException {
+            if (replacementEcosystems != null) {
+                parser.skipChildren();
+                ecosystems = replacementEcosystems;
+                writeEcosystems(generator, ecosystems);
+                return;
+            }
             if (parser.currentToken() != JsonToken.START_ARRAY) {
                 throw unreadable(MUST_BE_ARRAY.formatted(FIELD_ECOSYSTEMS));
             }
@@ -1310,7 +1329,7 @@ public class MachineConfigurationCodec {
                 values.add(value);
             }
             ecosystems = normalizedEcosystems(values);
-            writeEcosystems(generator, replacementEcosystems != null ? replacementEcosystems : ecosystems);
+            writeEcosystems(generator, ecosystems);
         }
 
         private static void copyMember(JsonParser parser, JsonGenerator generator, String field) throws IOException {

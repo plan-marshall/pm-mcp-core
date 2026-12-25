@@ -10,11 +10,13 @@
 package de.planmarshall.core.kit;
 
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.TechnologyEvidence;
@@ -107,15 +109,34 @@ public record TechnologyDetector(KitVocabulary vocabulary, Map<String, String> d
      *         evidence, keyed by the technology label
      */
     public Map<String, TechnologyEvidence> technologies(DiscoveredModuleFacts facts) {
-        var ecosystems = ecosystems(facts);
         var detected = new TreeMap<String, TechnologyEvidence>();
-        for (var name : vocabulary.technologies()) {
-            var technology = vocabulary.technology(name).orElseThrow();
-            if (KitVocabulary.GENERAL.equals(technology.ecosystem()) || ecosystems.contains(technology.ecosystem())) {
-                evidence(technology, facts).ifPresent(evidence -> detected.put(name, evidence));
-            }
+        for (var technology : evaluated(facts)) {
+            evidence(technology, facts).ifPresent(evidence -> detected.put(technology.name(), evidence));
         }
         return Map.copyOf(detected);
+    }
+
+    /**
+     * The files a caller with access to the module's directory looks up before {@link #detect(DiscoveredModuleFacts, Set)}:
+     * the {@code file_exists} predicates of the rules evaluated on the module. The facts' own {@code files} hold what the
+     * crawl reads for its descriptors, not every file of the directory.
+     *
+     * @param facts the discovered facts of the module
+     * @return the module-relative paths the rules ask for
+     */
+    public Set<String> askedFiles(DiscoveredModuleFacts facts) {
+        return evaluated(facts).stream().map(KitTechnology::detectionRuleValue).flatMap(Optional::stream)
+                .map(rule -> rule.when().fileExists()).filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** A technology is evaluated on a module of its ecosystem, and one of {@code general} on every module. */
+    private List<KitTechnology> evaluated(DiscoveredModuleFacts facts) {
+        var ecosystems = ecosystems(facts);
+        return vocabulary.technologies().stream().map(name -> vocabulary.technology(name).orElseThrow())
+                .filter(technology -> KitVocabulary.GENERAL.equals(technology.ecosystem())
+                        || ecosystems.contains(technology.ecosystem()))
+                .toList();
     }
 
     /**
@@ -123,6 +144,18 @@ public record TechnologyDetector(KitVocabulary vocabulary, Map<String, String> d
      * @return the same facts with the module's ecosystems and detected technologies
      */
     public DiscoveredModuleFacts detect(DiscoveredModuleFacts facts) {
-        return facts.withKit(ecosystems(facts), technologies(facts));
+        return detect(facts, Set.of());
+    }
+
+    /**
+     * Detects with files the caller found in the module's directory. They count for the rules alone: the returned facts
+     * keep their own {@code files}, which the store holds and the drift report compares.
+     *
+     * @param facts        the discovered facts of the module, as the crawl read them
+     * @param presentFiles the {@linkplain #askedFiles asked files} that exist in the module, module-relative
+     * @return the same facts with the module's ecosystems and detected technologies
+     */
+    public DiscoveredModuleFacts detect(DiscoveredModuleFacts facts, Set<String> presentFiles) {
+        return facts.withKit(ecosystems(facts), technologies(facts.withFiles(presentFiles)));
     }
 }

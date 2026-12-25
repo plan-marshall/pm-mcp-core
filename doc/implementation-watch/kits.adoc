@@ -32,7 +32,7 @@ technology is detected on the module or introduced by the deliverable is owed ou
 `plan-marshall/plan-marshall-mcp` (R24).
 Remaining:: `ShippedLabelsCheck` enforces the plain-name rules
 `shipped_name_not_an_id` (a shipped short name outside `^[a-z][a-z0-9-]{1,47}$`) and `shipped_name_duplicate` (one
-short name in two descriptors). The real labels, `provides` and short names of the shipped descriptors and the
+short name of two skills). The real labels, `provides` and short names of the shipped descriptors and the
 assembly's build test with its fixture projects remain owed outside (`plan-marshall-mcp`).
 Source:: design review; PLAN-AR-15 deliverable 4.
 

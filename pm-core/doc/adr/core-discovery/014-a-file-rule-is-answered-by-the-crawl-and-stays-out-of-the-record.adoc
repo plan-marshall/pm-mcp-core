@@ -1,0 +1,56 @@
+= 014: A file rule is answered by the crawl and stays out of the record
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-25
+
+== Context
+
+Kits § The Label Vocabulary lets a detection rule ask for a file, and the compiled technology `oci` asks for
+`Dockerfile`. The predicate reads `DiscoveredModuleFacts.files`, which holds what the crawl reads for its descriptors:
+descriptors, source and test directories, plugin names and link targets. So no crawl ever showed `oci`, nor an operator's
+technology with a file rule. `files` is stored, and `DriftReport` compares it.
+
+A project's ecosystems are those its modules' build systems and files show (Kits § Ecosystems First), and nothing
+answered which files a project has.
+
+== Decision
+
+* The crawl asks the detector which files the rules evaluated on a module name (`TechnologyDetector.askedFiles`), looks
+  up those alone, and passes the ones that exist to `TechnologyDetector.detect(facts, presentFiles)`. A file that exists
+  is seen in the evidence of its technology and nowhere else: it does not enter `files`, the descriptor tree hash or the
+  drift report.
+* The name in a rule is untrusted text. A file counts when its path stays in the module's directory, it is a regular
+  file, and it and the file a link leads to lie in the project and in no tree the crawl leaves out: git-ignored paths,
+  third-party trees, version control and plan state. A link to another file of the project is followed.
+* `DiscoveryOutcome.Discovered` carries `files`, the project's files that a technology of the vocabulary claims by a
+  glob. The walk for the descriptors collects them, so what it leaves out is left out here too; build-output and fixture
+  directories are left out as well, whose descriptors are modules only where a reactor names them. No link is followed.
+  Per technology at most 256 files are kept, the nearest to the root first.
+
+== Alternatives Considered
+
+* Adding the found files to `DiscoveredModuleFacts.files`: `DriftReport` would report every module that gained a
+  `Dockerfile` as `indeterminate`, and the stored record would hold a list that depends on the vocabulary.
+* Listing every file of a module: unbounded, for rules that ask for a handful of names.
+* A second walk, or a separate interface for the project's files: the ignored paths would be read twice, and the two
+  answers could differ.
+* One bound over all files: the files of one technology could hide those of another.
+
+== Consequences
+
+* Adding or removing a `Dockerfile` changes a fresh crawl and leaves the stored record (ADR core-discovery/013).
+* An applicability rule of a domain (Axis A) that asks for a file reads the stored `files` of the module record
+  (`DeclarativeDomainAxisA`) and keeps the gap: it holds for a file the crawl reads for a descriptor only. The shipped
+  rules are owned by `plan-marshall-mcp`; an answer for them needs a place in the record, which this decision avoids.
+* `files` of the crawl's answer is not stored. A caller that needs the detected kit of a project crawls.
+
+== Source
+
+PLAN-KIT-10 deliverables 7 and 8; link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-ecosystems-first[Kits § Ecosystems First].

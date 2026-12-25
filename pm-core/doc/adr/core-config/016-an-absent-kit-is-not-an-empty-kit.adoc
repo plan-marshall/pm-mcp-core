@@ -34,7 +34,8 @@ by effective key; no typed value carried the whitelist.
 * `ProjectKit` is the typed value: `items`, `tools`, `switchedOff` and `replacements`, all immutable. `ProjectKit.from`
   validates the closed shape and the cross-member rules: an item id or tool name outside its grammar, a duplicate id, a
   server tools entry for an item the project did not switch on, a replacement outside the item-id grammar, a
-  replacement naming an item not switched on, and an item both switched off and replaced each raise
+  replacement naming an item not switched on, and an item both switched off and replaced each raise (ADR core-config/017
+  adds two rules)
   `IllegalArgumentException` naming the rule. JSON Schema 2020-12 cannot express the cross-member membership rules;
   `ProjectKit` is their home, as it is the closed shape's typed reader.
 * `ConfigFileReader.projectKit(Reading)` reads a valid local-configuration reading into `Optional<ProjectKit>`: empty

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/machine-config.json",
+  "title": "The part of MachineConfigStore the schemas of pm-core refer to",
+  "$defs": {
+    "cleanup_duration": {
+      "oneOf": [ { "type": "integer", "minimum": 7 }, { "type": "string", "const": "never" } ],
+      "default": 30,
+      "description": "Days, at least 7 so that no window of the system view (at most 7 days) loses data, or never."
+    }
+  }
+}

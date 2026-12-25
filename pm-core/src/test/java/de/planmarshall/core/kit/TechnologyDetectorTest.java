@@ -280,4 +280,28 @@ class TechnologyDetectorTest {
         assertTrue(TechnologyDetector.ecosystemOfBuildSystem("bs-" + word()).isEmpty(),
                 "An unknown build system has no ecosystem");
     }
+
+    @Test
+    @DisplayName("the asked files are those of the rules evaluated on the module; a present one counts and is not stored")
+    void askedFilesCountForTheRulesAlone() {
+        var file = word() + ".cfg";
+        var general = word();
+        var asking = WhenPredicate.builder().fileExists(file).build();
+        var elsewhere = WhenPredicate.builder().fileExists(word() + ".toml").build();
+        var vocabulary = KitVocabulary.seed().withOperatorTechnologies(
+                List.of(technology(general, "general", asking), technology("py" + word(), "python", elsewhere)),
+                Map.of());
+        var detector = new TechnologyDetector(vocabulary);
+        var facts = module("service").buildSystems(Set.of("maven")).build();
+
+        var detected = detector.detect(facts, Set.of(file));
+
+        // the Dockerfile is the rule of the compiled technology oci
+        assertAll("the files of the rules",
+                () -> assertEquals(Set.of("Dockerfile", file), detector.askedFiles(facts),
+                        "no file of another ecosystem's rule is asked for"),
+                () -> assertEquals(Map.of(general, new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE,
+                        "service/" + file)), detected.technologies(), "the present file is the evidence"),
+                () -> assertEquals(facts.files(), detected.files(), "the facts keep their own files"));
+    }
 }

@@ -225,6 +225,60 @@ class ShippedLabelsCheckTest {
     }
 
     @Test
+    @DisplayName("one skill listed by two descriptors is one shipped name and no duplicate")
+    void skillListedByTwoDescriptorsIsNoDuplicate(@TempDir Path directory) throws Exception {
+        writeListedByTwo(directory, "core-base");
+
+        assertEquals(List.of(), check(directory), "both descriptors are valid and the shared skill is clean");
+    }
+
+    @Test
+    @DisplayName("one skill listed by two descriptors with a name outside the grammar is reported once")
+    void invalidNameListedByTwoDescriptorsIsReportedOnce(@TempDir Path directory) throws Exception {
+        writeListedByTwo(directory, "1core");
+
+        assertEquals(List.of("clean.json " + ShippedLabelsCheck.RULE_SHIPPED_NAME_NOT_AN_ID),
+                check(directory).stream().map(violation -> violation.descriptor() + " " + violation.rule()).toList(),
+                "the name is the one violation, at its first lister");
+    }
+
+    @Test
+    @DisplayName("two skills with one short name inside one descriptor are a duplicate")
+    void sameShortNameInsideOneDescriptorIsReported(@TempDir Path directory) throws Exception {
+        Files.writeString(directory.resolve("clean.json"), Files.readString(fixtures().resolve("clean.json"))
+                .replace("\"optionals\": [\"skill://pm/domain/clean/opt\"]",
+                        "\"optionals\": [\"skill://pm/domain/clean/opt\", \"skill://pm/domain/other/opt\"]"));
+
+        var duplicates = check(directory).stream()
+                .filter(violation -> ShippedLabelsCheck.RULE_SHIPPED_NAME_DUPLICATE.equals(violation.rule()))
+                .toList();
+
+        assertAll("The two skills with one short name",
+                () -> assertEquals(1, duplicates.size(), "the shared short name is one violation"),
+                () -> assertTrue(duplicates.getFirst().detail().contains("skill://pm/domain/clean/opt")
+                                && duplicates.getFirst().detail().contains("skill://pm/domain/other/opt"),
+                        "the violation names both skills"));
+    }
+
+    /**
+     * Writes the clean descriptor with its base skill under the given name, and a second valid descriptor with skills of
+     * its own that lists that base skill as well.
+     */
+    private static void writeListedByTwo(Path directory, String name) throws IOException {
+        var clean = Files.readString(fixtures().resolve("clean.json"));
+        Files.writeString(directory.resolve("clean.json"), clean.replace("core-base", name));
+        Files.writeString(directory.resolve("zz-clean.json"), clean
+                .replace("\"domain_id\": \"clean\"", "\"domain_id\": \"zz-clean\"")
+                .replace("skill://pm/domain/clean/", "skill://pm/domain/zz-clean/")
+                .replace("core-base", "zz-base").replace("test-base", "zz-test")
+                .replace("/opt\"", "/zz-opt\"").replace("\"opt\":", "\"zz-opt\":")
+                .replace("practice:", "practice:zz-")
+                .replace("\"defaults\": [\"skill://pm/domain/zz-clean/zz-base\"]",
+                        "\"defaults\": [\"skill://pm/domain/zz-clean/zz-base\", \"skill://pm/domain/clean/%s\"]"
+                                .formatted(name)));
+    }
+
+    @Test
     @DisplayName("matched control: distinct plain names in two domains are clean")
     void distinctShortNamesInTwoDomainsAreClean(@TempDir Path directory) throws Exception {
         var base = Files.readString(fixtures().resolve("clean.json"));

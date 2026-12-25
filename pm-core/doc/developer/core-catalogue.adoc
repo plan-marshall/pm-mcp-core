@@ -96,9 +96,11 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
   entries are the `host:port` destinations the server is intended to reach; the pool-process egress proxy that enforces
   them remains owed to PLAN-KIT-02 (watch `PM-WATCH-JOB-52`). The kit item reference `template_id@version` parses through
   `TemplateRef`, and `TemplateVerdict.evaluate` compares the effective record's version and record pin with the item's
-  recorded pin. When the effective catalogue holds no record for the id and the loader refused an entry, so the absence
-  cannot be trusted, the result is the separate `catalogue_unreadable` verdict, never `template_unknown`; a present
-  effective record is judged against its own version and pin (ADR 004).
+  recorded pin, the bare hexadecimal value of `CatalogueLoader.digest`. When the effective catalogue holds no record for
+  the id and the loader refused an entry that could be it, one that names its id or no id (`CatalogueFinding.key`), the
+  absence cannot be trusted and the result is the separate `catalogue_unreadable` verdict, never `template_unknown`; the
+  refusal of another id and a retired id leave `template_unknown` (ADR 006). A present effective record is judged against
+  its own version and pin (ADR 004).
 * *Providers* (`runtime.config`): `classpath:/catalogues/providers.json` of `pm-runtime`, keyed by `provider_id`, with
   the closed compiled set `git`, `github`, `gitlab`, `forgejo`, `sonar`; the reader is `ProviderCatalogue`.
 * *Harness profiles*: the shipped profiles are found through `META-INF/pm-api/profiles.index` and never by listing a

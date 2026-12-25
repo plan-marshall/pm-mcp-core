@@ -205,6 +205,9 @@ the normalised set so an empty set or one omitting `general` writes `["general"]
 the two-to-32 lower-case name grammar of Identifiers § The Label Vocabulary) whose entries hold `general`; it is
 optional with the schema default `["general"]`. A non-array, an entry that is no id and a repeated entry each refuse
 as `StoreRefusal.Outcome.UNREADABLE` naming the rule, and another member's write copies the member through normalised.
+`writeEcosystems` replaces the member unread, so it repairs a document with an invalid one. An invalid set passed to
+`writeEcosystems` or `createEcosystems` is the caller's error, an `IllegalArgumentException`; a `StoreRefusal` always is
+about the file (link:../adr/runtime-config/013-the-ecosystems-write-repairs-its-own-member.adoc[ADR runtime-config/013]).
 The onboarding's write of `ecosystems` stays owed to `plan-marshall-mcp`; see
 link:../adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012].
 
