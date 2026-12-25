@@ -334,7 +334,7 @@ class TaskKitResolverTest {
                             on(explained(kit, "svelte-standards"), KitAxis.TECHNOLOGY).trace(),
                             "The match leads to the evidence of the alias"),
                     () -> assertEquals(List.of(new SourcedLabel(KitAxis.CONCERN, "ui",
-                            new LabelSource.ImpliedBy("svelte")), evidence),
+                                    new LabelSource.ImpliedBy("svelte")), evidence),
                             on(explained(kit, "accessibility"), KitAxis.CONCERN).trace(),
                             "The concern leads over the alias to it"));
         }
