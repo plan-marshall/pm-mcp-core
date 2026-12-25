@@ -42,23 +42,23 @@ Give the selection a place to live: a `tools` field on the task record that the 
 ## Claim Labels
 
 - OBSERVED: the allocator passes an empty tool set — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:262`; the watch — `doc/implementation-watch/model-work.adoc:303-317`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: EnvelopeAllocator.java:262; doc/implementation-watch/model-work.adoc:303
-- OBSERVED: `PlanTaskRecord` has `skills` and no `tools` — `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java:46-49`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/store/PlanTaskRecord.java:63-68, skills at :66 (the cited lines drifted)
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: EnvelopeAllocator.java:262; model-work.adoc:303-317
+- OBSERVED: `PlanTaskRecord` has `skills` and no `tools` — `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java:69-75` (`skills` at `:72`; #1223 added the optional `declared_paths`, a pattern for deliverable 1).
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: PlanTaskRecord.java:69-75, skills at :72 (moved by #1223)
 - OBSERVED: delivery rules — `doc/specification/kits/05-delivery.adoc:15-18`.
-  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: doc/specification/kits/05-delivery.adoc:15-18
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: kits/05:15-18
 - HYPOTHESIS: the plan instance record is in `pm-workflow/src/main/java/de/planmarshall/workflow/plan/` (`PlanInstance`, `PlanInstanceHeader`) and `config_drift`/`adopt` exist there; confirm (verify before you build on it).
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; PlanInstance and PlanInstanceHeader exist; no kit adopt there, config_drift is only an outcome reason
+  - verdict: corroborated | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: by reading, for configuration drift only: plan-instance-header.schema.json:19, CompositionEvent.java:49, InstanceComposition.java:79; no kit set
 - HYPOTHESIS: no offer path with `provides` or `tools[]` exists in `pm-runtime/.../worker/` — not shown by reading.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; read-consistent: no offer path found in runtime/worker at 6cb93821a
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; offer code exists (ItemTaskOffers, ChatWorkerBinding), none with provides or tools[]
 - Verify-first clause: deliverable 4 settles its own scope; deliverables 2 and 3 settle where `adopt` lives.
-  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction of the plan's verify-first
+  - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction
 
 ## Expected Surface
 
 - OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java`, `pm-core/src/main/resources/de/planmarshall/core/store/task-record.schema.json`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java`
-- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java` (deliverable 1: the codec carries the set; it writes `skills` at line 178)
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java` (deliverable 1: the codec carries the set; it writes `skills` at line 179)
 - HYPOTHESIS: `pm-workflow/src/main/resources/de/planmarshall/workflow/plan/plan-instance-header.schema.json` (deliverable 2, if the bound set lives in the header)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/` (instance record, drift/adopt), tests under `pm-workflow/src/test/` and `pm-core/src/test/`
 - HYPOTHESIS: `pm-workflow/doc/developer/workflow-envelope.adoc`, `pm-workflow/doc/developer/workflow-plan.adoc`, ADRs
