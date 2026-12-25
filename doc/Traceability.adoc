@@ -5914,7 +5914,7 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[S
 link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
 link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
 link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
-link:../pm-core/doc/adr/core-store/158-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR core-store/158],
+link:../pm-core/doc/adr/core-store/159-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR core-store/159],
 link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
 
 [#PM-SEC-3]

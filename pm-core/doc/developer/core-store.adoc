@@ -4692,7 +4692,7 @@ try (var transaction = locks.openTransaction()) {
 * *A grant given for the project ends with its enrolment.* A line counts only when it was given after
   `ProjectStore.enrolmentInForce()`; the line stays. `grantToProject` stamps its line after that instant and compares
   only the lines in force, so the same grant can be given again under a new enrolment
-  (link:../adr/core-store/158-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 158]).
+  (link:../adr/core-store/159-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 159]).
 * *No revocation.* No record and no method takes a grant back; a plan's grant ends with the plan.
 
 === Failure Modes
