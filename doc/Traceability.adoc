@@ -1436,14 +1436,14 @@ Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_ser
 link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[§ The Simplify Step],
 link:../pm-workflow/doc/adr/workflow-finalize/025-a-server-owned-section-is-a-pure-renderer-the-composers-call.adoc[ADR workflow-finalize/025]
 
-Implementation (PLAN-CL-106 deliverable 5: an own call with a hidden character is refused at the submit, naming the
+Implementation (an own call with a hidden character is refused at the submit, naming the
 item, the member, the class and the position; the section `## Unplanned Changes` says an unmeasured footprint also where
 no change is recorded, and prints each path as code):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/OwnCalls.java[OwnCalls],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/UnplannedChangesSection.java[UnplannedChangesSection],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BodySection.java[BodySection] (`code`)
 
-Verified by (PLAN-CL-106): link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/OwnCallsTest.java[OwnCallsTest] (`refusesAHiddenCharacter`),
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/OwnCallsTest.java[OwnCallsTest] (`refusesAHiddenCharacter`),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/UnplannedChangesSectionTest.java[UnplannedChangesSectionTest] (`saysAnUnmeasuredFootprintWithoutAChange`, `printsAPathAsCode`)
 
 [#PM-WF-12]
@@ -2127,7 +2127,7 @@ selects `reconciled`; the reaction on an ended plan with the overlap facts of th
 the return evaluation, the hold `prerequisite_ended` and the predicates `landing_unanalyzed`, `rows_impacted` and
 `message_pending`; an admitted row counted as running within its pass and a failed start giving its slot back; the
 report `epic.recut_applied` at least once, by an evaluation that has a row to write and before its last write.
-PLAN-CL-106: a damaged lesson or a failing derivation does not end the pass, the hold is lifted with its reason, the
+A damaged lesson or a failing derivation does not end the pass, the hold is lifted with its reason, the
 merge of a handed-back plan is annotated once on its landing message, an untold end is told once and a started row takes
 its plan's activity, and the admission exempts a row its running plan depends on. The in-memory guarantees of `EpicNextWork` end with
 the process. Owed to `plan-marshall-mcp`: the observation through `ci.pr-observe`, the derivation of the landing facts,
@@ -3273,14 +3273,14 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/UnplannedCha
 
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_server_owned_sections[Finalize Pipeline Developer Guide § The Server-Owned Sections]
 
-Implementation (PLAN-CL-106 deliverable 5: the completion report carries the writers' own calls, shortcuts first and
+Implementation (the completion report carries the writers' own calls, shortcuts first and
 apart from the decisions, and the change map, each through a port and reported as not built without a reader):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/CompletionSections.java[CompletionSections] (`OwnCallsReader`, `ChangeMapReader`),
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/PlanCompletionReport.java[PlanCompletionReport]
 
-Verified by (PLAN-CL-106): link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest] (`ownCallsAndChangeMap`)
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest] (`ownCallsAndChangeMap`)
 
-Documentation (PLAN-CL-106): link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer Guide]
+Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer Guide]
 
 [#PM-WF-22]
 === PM-WF-22: Designing a Process
@@ -4114,13 +4114,13 @@ link:../pm-workflow/doc/adr/workflow-finalize/025-a-server-owned-section-is-a-pu
 link:../pm-workflow/doc/adr/workflow-finalize/026-the-two-trees-are-compared-by-module-path.adoc[ADR workflow-finalize/026],
 link:../pm-workflow/doc/adr/workflow-finalize/027-the-map-compares-with-the-baseline-at-base-ref-and-names-what-it-did-not-compute.adoc[ADR workflow-finalize/027]
 
-Implementation (PLAN-CL-106 deliverable 5: the unplanned changes with their provenance as the member
+Implementation (the unplanned changes with their provenance as the member
 `unplanned_changes` of `waivers_and_gaps` in the landing envelope; the envelope's composer calls it from the assembly):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/LandingGaps.java[LandingGaps]
 
-Verified by (PLAN-CL-106): link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/LandingGapsTest.java[LandingGapsTest]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/LandingGapsTest.java[LandingGapsTest]
 
-Documentation (PLAN-CL-106): link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_server_owned_sections[Finalize Pipeline Developer Guide § The Server-Owned Sections]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_server_owned_sections[Finalize Pipeline Developer Guide § The Server-Owned Sections]
 
 [#PM-WF-31]
 === PM-WF-31: Lessons
