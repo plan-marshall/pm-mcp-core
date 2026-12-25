@@ -41,7 +41,7 @@ import de.planmarshall.workflow.chat.ChatContextSummary.Knows;
  * <p>
  * Every epic subject is given the epic's title, its intent, its rows one line each, its automatic mode (the header's
  * {@code auto_start}) and the counts of its open findings and of its watches that are open or kept. The decomposition
- * adds the draft's rows, the register its items one line each with what the review draft proposes or decided, and a
+ * adds the draft's rows, a register its own items one line each with what the review draft proposes or decided, and a
  * register item the item in full. The summary counts the queue's rows, and for the decomposition the draft's.
  * <p>
  * The two drafts are read by their codecs at the path their stores name, because the stores are constructed with an
@@ -64,11 +64,11 @@ final class EpicCoreReader {
     }
 
     /**
-     * @param kind   the kind of the subject: the epic, its decomposition draft or its register
-     * @param epicId the epic
+     * @param subject the subject: the epic, its decomposition draft or one of its two registers
+     * @param epicId  the epic
      * @return the reading; one line if the ledger holds no header of the epic
      */
-    ChatCoreReading epic(ChatRecord.SubjectKind kind, String epicId) {
+    ChatCoreReading epic(ChatRecord.Subject subject, String epicId) {
         var ledger = ledger(epicId);
         var header = ledger.flatMap(directory -> header(directory, epicId));
         if (ledger.isEmpty() || header.isEmpty()) {
@@ -78,10 +78,14 @@ final class EpicCoreReader {
         var rows = new EpicQueueStore(ledger.get(), stores.epicLock(epicId), stores.locks()).list().rows();
         var items = register(ledger.get(), epicId).current().items();
         var draft = shared(header.get(), rows, items);
-        switch (kind) {
+        switch (subject.kind()) {
             case DECOMPOSITION_DRAFT -> decomposition(epicId, uri, draft);
-            case REGISTER -> draft.knows(Knows.rows(rows.size()))
-                    .list("Register items", uri + LEDGER, itemLines(epicId, items)).knows(Knows.items(items.size()));
+            case REGISTER -> {
+                var own = items.stream().filter(item -> subject.id()
+                        .equals(new ChatSubject.Register(epicId, item.register()).id())).toList();
+                draft.knows(Knows.rows(rows.size()))
+                        .list("Register items", uri + LEDGER, itemLines(epicId, own)).knows(Knows.items(own.size()));
+            }
             default -> draft.knows(Knows.rows(rows.size()));
         }
         return footer(uri, draft).build();

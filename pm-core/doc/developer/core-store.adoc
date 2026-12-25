@@ -4785,16 +4785,27 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
 chat directory; two subjects sharing one chat directory keep one record each under their own file name. Its static
 `relativeDirectory(Subject, Scope)` is the one subject-to-directory mapping the later transcript resolver reuses: a
 plan in `plans/<plan_id>/chat`, an epic (and its decomposition, its register and a register item) in
-`epics/<epic_id>/chat`, a decision in its scope's chat directory (`plans/...`, `epics/...` or `workspace/chat`), an
+`epics/<epic_id>/chat`, a decision in its scope's chat directory (`plans/...`, `epics/...`, `pending/<entry_id>/chat`
+for the scope `entry` of a decision asked while a plan or an epic is started, or `workspace/chat`), an
 entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic in
 `epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when none
 is open; `close` replaces an open record as `ended` or `proposed`; `write` replaces the record. The read-check-write of
 all three is serialized per record by an in-process lock shared by every store instance addressing it and by the
 record's sibling `.lock` file. A write creates the chat directory only below an existing scope directory, so a chat for
 an archived plan recreates no live plan directory; a repeated close answers the terminal record, and a directory force
-that fails after the replacement keeps that record for the next close. `write` writes a synced temporary file, renames
+that fails after the replacement keeps that record for the next close: the unforced close is remembered by its chat
+id and cleared once the next open of the subject has written its record, so a record that was replaced since is never
+taken for it. `closeChat(chat, state)` closes the chat a caller has read and compares its id under the record's lock:
+a chat opened after it is left open. The force
+is the package-private seam `DirectoryForce`, which a test replaces to make it fail. `write` writes a synced temporary file, renames
 it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
-subject or scope.
+subject or scope, with one exception: a closed record of the scope `entry` that moved into a plan or an epic with its
+entry is history there and is answered as no chat of the new scope; in an entry or the workspace it is refused. `openOfEntry(entryId)` lists the open records of
+`pending/<entry_id>/chat`, the chat about the entry's start and the chats of its decisions, for the step that ends
+them before the entry moves or is deleted. It opens regular files only and refuses an entry's directory, its chat directory
+or a record that is a link or of another kind, and a record whose subject and scope name another file than the one it was read from.
+The store refuses a root and a chat directory inside the git-tracked tree `.marshall`, by its name or through a link,
+as the transcript's location does (`ChatTranscriptLocation.outsideLedgerTree`).
 
 Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule under concurrent store instances, a
 closed chat minting a new id, one record per subject and round trip, scope mismatch and dangling-link refusals),
@@ -4820,7 +4831,13 @@ Records, Chat Turn]).
 `ChatRecordStore.relativeDirectory(Subject, Scope)` (a plan in `plans/<plan_id>/chat`, an epic's tree in
 `epics/<epic_id>/chat`, a decision with its scope, an entry in `pending/<entry_id>/chat`, ended work in
 `archive/<plan_id>/chat` or `epics/<epic_id>/chat`) and names the file `turns-<chat_id>.jsonl` in that directory, so a
-transcript and the chat record of its subject share the chat directory. `ChatTranscriptStore` takes the per-project
+transcript and the chat record of its subject share the chat directory. The resolver owns the rules of the
+location: `directory(root)` refuses a chat directory with a segment `.marshall` (`LEDGER_TREE`), a ledger tree
+that is committed and pushed; `directoryOutside(root, ledgerDirectory)` refuses a location at or below an epic's
+ledger directory; both judge the path by its name and by where it really lies, so a link does not lead into one; `ofDecision(decisionId, scopeType, scopeId, entryId)` maps a decision's journal scope to its
+subject and record scope (plan, epic, workspace, and `entry` for a pending entry) and refuses the machine and the
+lessons scope, which take no operator decision and so offer no chat. No location is a file a `SourceManifest` names,
+so no transcript is read as a source. `ChatTranscriptStore` takes the per-project
 machine store root: `recordMessage` records the operator's message as its own plain turn before any reply starts and
 answers the existing turn when the same `client_turn_id` repeats (recording nothing); `startReply` creates a new
 streaming reply turn and `restartReply` restarts that same attempt's streaming turn clearing its text and steps;
@@ -4834,7 +4851,8 @@ Tested by `ChatTurnCodecTest` (every member round-trips, malformed documents and
 `ChatTurnSchemaParityTest` (schema parity and the message, reply, untrusted and reason conditionals),
 `ChatTranscriptStoreTest` (the message before the reply, the repeated `client_turn_id`, the plain markdown message,
 the pages and the cursor, the chat record directory, restart and an untrusted reply) and `ChatTranscriptLocationTest`
-(every subject maps to the chat record's directory).
+(every subject maps to the chat record's directory, a root inside a ledger tree and a location below an epic's ledger
+are refused, no location is readable as a source file, the decision rows per scope and the refused machine scope).
 
 link:../adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126]
 and link:../adr/core-store/127-the-transcript-location-reuses-the-chat-record-mapping.adoc[ADR core-store/127]: the
@@ -5478,7 +5496,7 @@ Two members that are not an origin came with the review commit's guard
 (link:../../../pm-workflow/doc/adr/workflow-epic/016-the-review-commit-guards-each-item-and-writes-the-row-before-the-register.adoc[ADR
 workflow-epic/016]): `ReviewDraft.Item.reviewed_version`, the version of the register record its disposition was taken
 against (`EpicRegisterItemCodec.version`, the SHA-256 of the record as written), set exactly while the item is decided; and `EpicQueueRow.promoted_from` (`{item_id, draft_updated_at}`), on a
-row a review promotion wrote; the commit recognises the row by its item, and the draft's write is a record only. `EpicQueueRow.ORDINAL_MAX_LENGTH` (64) is the bound of the display ordinal.
+row a review promotion wrote; the commit recognises the row by its item, and the draft's write is a record only. `EpicQueueRow.ORDINAL_MAX_LENGTH` (69) is the bound of the display ordinal: the prefix `PLAN-` and a plan id of at most 64 characters, so every valid plan id has an ordinal (link:../adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc[ADR 158]).
 
 All seven records keep `format_version: 1`; the earlier forms are refused, not migrated. The schema files changed in
 place: `ConfigFileKindPinTest` names ADR 157 in the pin of each versioned file kind, and the re-planning record,

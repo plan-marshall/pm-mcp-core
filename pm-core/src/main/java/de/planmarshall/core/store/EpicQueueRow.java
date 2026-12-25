@@ -39,7 +39,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param formatVersion   the format version of the document; 1
  * @param planId          the row's identity and the name of its file, in the plan-id grammar
- * @param ordinal         the display-only epic-local ordinal, 1 to 64 characters; never addressed
+ * @param ordinal         the display-only epic-local ordinal, 1 to 69 characters; never addressed
  * @param position        the order in which rows are admitted, 0 to {@link Integer#MAX_VALUE}, unique within the epic by
  *                        read-side invariant
  * @param workstreamId    the workstream the row belongs to; {@code null} while it belongs to none
@@ -74,8 +74,11 @@ DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable 
     /** The grammar of the plan id, the schema file's pattern. */
     static final Pattern PLAN_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
-    /** The greatest length of an {@code ordinal}, in characters. */
-    public static final int ORDINAL_MAX_LENGTH = 64;
+    /**
+     * The greatest length of an {@code ordinal}, in characters: the prefix {@code PLAN-} and the longest plan id, so
+     * the ordinal of every valid plan id is admitted.
+     */
+    public static final int ORDINAL_MAX_LENGTH = 69;
 
     /** The grammar of a workstream id, the schema file's pattern. */
     static final Pattern WORKSTREAM_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$");
@@ -112,7 +115,7 @@ DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable 
         Objects.requireNonNull(ordinal, "ordinal");
         var ordinalLength = ordinal.codePointCount(0, ordinal.length());
         if (ordinalLength < 1 || ordinalLength > ORDINAL_MAX_LENGTH) {
-            throw new IllegalArgumentException("an 'ordinal' is 1 to 64 characters: " + ordinalLength);
+            throw new IllegalArgumentException("an 'ordinal' is 1 to %d characters: %d".formatted(ORDINAL_MAX_LENGTH, ordinalLength));
         }
         if (workstreamId != null && !WORKSTREAM_ID.matcher(workstreamId).matches()) {
             throw new IllegalArgumentException("'workstream_id' is not a workstream id: " + workstreamId);
