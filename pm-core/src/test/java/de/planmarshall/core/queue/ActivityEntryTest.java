@@ -151,13 +151,17 @@ class ActivityEntryTest {
         var empty = toolCall().callId("");
         var longest = "c".repeat(ActivityEntry.CALL_ID_BOUND);
         var tooLong = toolCall().callId(longest + "c");
+        // the bound counts characters as the schema does, not the two units a supplementary one takes
+        var supplementary = "\ud83d\ude80".repeat(ActivityEntry.CALL_ID_BOUND);
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class, turn::build, "a turn has no call id"),
                 () -> assertThrows(IllegalArgumentException.class, empty::build, "an empty call id is refused"),
                 () -> assertThrows(IllegalArgumentException.class, tooLong::build, "an id above the bound is refused"),
                 () -> assertEquals(longest, toolCall().callId(longest).build().callId(),
-                        "an id at the bound is admitted"));
+                        "an id at the bound is admitted"),
+                () -> assertEquals(supplementary, toolCall().callId(supplementary).build().callId(),
+                        "a supplementary character counts once"));
     }
 
     @Test

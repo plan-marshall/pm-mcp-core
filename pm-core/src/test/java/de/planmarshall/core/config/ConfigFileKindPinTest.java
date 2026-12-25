@@ -201,7 +201,7 @@ class ConfigFileKindPinTest {
                         "7eb888ddcfc28e8bb0f0b9d7e3b8f46981f2260b7822a155cf99959c5b0bad1f"));
         pins.put("de/planmarshall/core/queue/activity-entry.schema.json",
                 a("pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc",
-                        "0b7780b301f77d1d8317b2a089ad7e2bcb1e284c8b2274d58d200075590117d7"));
+                        "280cc03652a95bf17ebfa32d2bd84ef5e240477f6119c7a1403624a43a9c192a"));
         pins.put("de/planmarshall/core/queue/queue-task.schema.json",
                 p("63037af4313d5e3ab12ffe7687357741fbe077a943829a739287e7a8b5a4d4dd"));
         pins.put("de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json",

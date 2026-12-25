@@ -216,7 +216,7 @@ public final class ActivityEventMapper {
             return Optional.empty();
         }
         return resolve(root, declaration.callIdPointer()).flatMap(JsonNode::text)
-                .filter(id -> !id.isEmpty() && id.length() <= ActivityEntry.CALL_ID_BOUND);
+                .filter(ActivityEntry::isCallId);
     }
 
     private Optional<Mapped> fileChanged(JsonNode root, KindMapping declaration) {

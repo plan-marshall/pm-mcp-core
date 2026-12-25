@@ -213,6 +213,7 @@ class ActivityEventMapperTest {
         var call = "{\"type\":\"tool_use\",\"id\":\"%s\",\"name\":\"" + toolName + "\"}";
         var result = "{\"type\":\"tool_result\",\"tool_use_id\":\"" + callId + "\",\"size\":" + resultSize + "}";
         var tooLong = "c".repeat(ActivityEntry.CALL_ID_BOUND + 1);
+        var supplementary = "\ud83d\ude80".repeat(ActivityEntry.CALL_ID_BOUND);
 
         assertAll(
                 () -> assertEquals(callId, mapper.map(call.formatted(callId)).orElseThrow().callId(),
@@ -223,6 +224,8 @@ class ActivityEventMapperTest {
                         "a profile without the pointer gives no id"),
                 () -> assertNull(mapper.map(call.formatted("")).orElseThrow().callId(),
                         "an empty id leaves the entry without one"),
+                () -> assertEquals(supplementary, mapper.map(call.formatted(supplementary)).orElseThrow().callId(),
+                        "a supplementary character counts once"),
                 () -> assertNull(mapper.map(call.formatted(tooLong)).orElseThrow().callId(),
                         "an id above the bound is left out, not cut"),
                 () -> assertNull(mapper.map(call.formatted(callId).replace("\"id\"", "\"other\"")).orElseThrow().callId(),

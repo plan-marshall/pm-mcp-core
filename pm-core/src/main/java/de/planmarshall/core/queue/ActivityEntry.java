@@ -46,9 +46,9 @@ import de.planmarshall.core.store.StrictJson;
  * @param truncated     whether the text was cut to the bound; text only
  * @param tool          the tool call; tool_call only
  * @param result        the tool result; tool_result only
- * @param callId        the harness's own id of the call, masked: a tool_call and its tool_result carry the same one, by
- *                      which a client pairs them; {@code null} where the harness reports none; tool_call and
- *                      tool_result only, and no key of the server
+ * @param callId        the harness's own id of the call: a tool_call and its tool_result carry the same one, by which a
+ *                      client pairs them; {@code null} where the harness reports none and in the journal also where
+ *                      masking would change it; tool_call and tool_result only, and no key of the server
  * @param path          a path relative to the worktree; file_changed only
  * @param stopReason    the stop reason of the turn; turn only
  * @param usage         the turn's usage figures, a JSON object as raw text, kept unchanged: the five token components and
@@ -509,12 +509,21 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
         }
     }
 
+    /**
+     * @param value a harness's id of a call
+     * @return whether an entry can carry it: 1 to {@value #CALL_ID_BOUND} characters, counted as the schema counts them,
+     *         a supplementary character once
+     */
+    public static boolean isCallId(String value) {
+        return !value.isEmpty() && value.codePointCount(0, value.length()) <= CALL_ID_BOUND;
+    }
+
     private static void requireCallId(Kind kind, String callId) {
         if (kind != Kind.TOOL_CALL && kind != Kind.TOOL_RESULT) {
             throw new IllegalArgumentException("'call_id' belongs to a tool_call or a tool_result entry, not a "
                     + kind.wireName() + " entry");
         }
-        if (callId.isEmpty() || callId.length() > CALL_ID_BOUND) {
+        if (!isCallId(callId)) {
             throw new IllegalArgumentException("'call_id' has 1 to %d characters".formatted(CALL_ID_BOUND));
         }
     }

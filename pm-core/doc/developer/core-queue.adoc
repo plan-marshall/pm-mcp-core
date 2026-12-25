@@ -86,7 +86,7 @@ One line of `tasks/activity/<queue_task_id>.jsonl`: what a worker did (the harne
 entry carries the `host:port` a worker's egress proxy refused in its
 `egress.destination`, at most 259 characters; the journal masks it like a link target
 (link:../adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR 010]). A `tool_call` and its
-`tool_result` carry the harness's own `call_id` where it reports one
+`tool_result` carry the harness's own `call_id` where it reports one; an id that masking would change is left out
 (link:../adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc[ADR 015]). One entry per distinct
 destination per attempt is a requirement for the producer that is owed
 (link:../../../doc/plans/job-confinement-and-environment.adoc[the package file]), not a rule the codec enforces. The

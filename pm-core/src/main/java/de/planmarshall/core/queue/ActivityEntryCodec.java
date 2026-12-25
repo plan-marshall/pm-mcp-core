@@ -142,26 +142,7 @@ public class ActivityEntryCodec {
         generator.writeStringField(FIELD_KIND, entry.kind().wireName());
         writeNullable(generator, FIELD_TEXT, entry.text());
         generator.writeBooleanField(FIELD_TRUNCATED, entry.truncated());
-        if (entry.tool() == null) {
-            generator.writeNullField(FIELD_TOOL);
-        } else {
-            generator.writeObjectFieldStart(FIELD_TOOL);
-            generator.writeStringField(FIELD_NAME, entry.tool().name());
-            writeNullable(generator, FIELD_TARGET, entry.tool().target());
-            generator.writeEndObject();
-        }
-        if (entry.result() == null) {
-            generator.writeNullField(FIELD_RESULT);
-        } else {
-            generator.writeObjectFieldStart(FIELD_RESULT);
-            generator.writeNumberField(FIELD_BYTES, entry.result().bytes());
-            generator.writeBooleanField(FIELD_FAILED, entry.result().failed());
-            generator.writeEndObject();
-        }
-        if (entry.callId() != null) {
-            // left out, not null, where the harness reports no id: an entry without one reads as before the member
-            generator.writeStringField(FIELD_CALL_ID, entry.callId());
-        }
+        writeCall(generator, entry);
         writeNullable(generator, FIELD_PATH, entry.path());
         writeNullable(generator, FIELD_STOP_REASON,
                 entry.stopReason() == null ? null : entry.stopReason().wireName());
@@ -205,6 +186,30 @@ public class ActivityEntryCodec {
         }
         writeInstant(generator, FIELD_AT, entry.at());
         generator.writeEndObject();
+    }
+
+    /** Writes the members of a tool call and of its result, in schema order. */
+    private static void writeCall(JsonGenerator generator, ActivityEntry entry) throws IOException {
+        if (entry.tool() == null) {
+            generator.writeNullField(FIELD_TOOL);
+        } else {
+            generator.writeObjectFieldStart(FIELD_TOOL);
+            generator.writeStringField(FIELD_NAME, entry.tool().name());
+            writeNullable(generator, FIELD_TARGET, entry.tool().target());
+            generator.writeEndObject();
+        }
+        if (entry.result() == null) {
+            generator.writeNullField(FIELD_RESULT);
+        } else {
+            generator.writeObjectFieldStart(FIELD_RESULT);
+            generator.writeNumberField(FIELD_BYTES, entry.result().bytes());
+            generator.writeBooleanField(FIELD_FAILED, entry.result().failed());
+            generator.writeEndObject();
+        }
+        if (entry.callId() != null) {
+            // left out, not null, where the harness reports no id: an entry without one reads as before the member
+            generator.writeStringField(FIELD_CALL_ID, entry.callId());
+        }
     }
 
     private static void writeNullable(JsonGenerator generator, String field, @Nullable String value) throws IOException {
