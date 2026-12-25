@@ -24,6 +24,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.FieldSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -250,6 +251,14 @@ class HostileMarkdownTest {
                         "the text settles and is not withheld"),
                 () -> assertFalse(validator.validate(first.cleaned(), context).refused(),
                         "refusing mode has nothing against the text"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"'*keep\n<b>* after', '*keep*\nafter'", "'before\n*<b>\nkeep*', 'before\n\n*keep*'"})
+    @DisplayName("an emphasis whose first or last line was markup stays an emphasis")
+    void emphasisAroundRemovedMarkup(String markdown, String expected) {
+        assertEquals(expected, validator.validate(markdown, Mode.CLEANING, null, Context.closed()).cleaned(),
+                "the emphasis is written with its marks");
     }
 
     @ParameterizedTest(name = "{0}")
