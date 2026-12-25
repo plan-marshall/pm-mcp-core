@@ -476,7 +476,7 @@ class WorkerActivityPumpTest {
                     JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), Map.of());
             WorkerTaskActivity closedMeanwhile = queueTaskId -> queueTaskId.equals(next) ? Optional.empty()
                     : Optional.of(new WorkerTaskActivity.TaskActivity(1, OffTrackDetectorTest.role(Map.of()), Set.of(),
-                            List.of()));
+                    List.of()));
             var refused = pump(journal, mapper, ServedModelWatch.recordingNothing(), noSignals(), null,
                     closedMeanwhile);
             var jobLog = new JobLog(log);
