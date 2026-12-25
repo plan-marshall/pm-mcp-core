@@ -86,33 +86,33 @@ Eight deliverables, one pull request, one commit per concern, in this order.
 Read by the orchestrator at `eff863f8b` (2026-12-25); the plan re-grounds each claim at its start.
 
 - OBSERVED: `DecoyPlacement.manifestFor` resolves the manifest below `java.io.tmpdir`, and `IsolationStage` and `PathsStage` are its only callers.
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: DecoyPlacement:261; IsolationStage:215; PathsStage:114
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: DecoyPlacement:261; IsolationStage:215; PathsStage:114
 - OBSERVED: `DecoyPlacement` refuses a manifest inside the home and a manifest that is a link.
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: DecoyPlacement:205, :547-562
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: DecoyPlacement:205, :547-562
 - OBSERVED: `IsolationStage.prepare` places the decoy user skill and nothing else below the home.
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: IsolationStage:216
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: IsolationStage:216
 - OBSERVED: `IsolationEvaluation` (`pm-core`) already fails a worker that knew the memory note, and `IsolationReport` parses `memory=<note>`.
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: IsolationEvaluation:155; IsolationReport:38
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: IsolationEvaluation:155; IsolationReport:38
 - OBSERVED: ADR `runtime-worker/034` allows only new files with a canary-named component and calls every deviation the operator's decision.
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ADR runtime-worker/034, the last paragraph before Alternatives Considered
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ADR runtime-worker/034, the last paragraph before Alternatives Considered
 - OBSERVED: `Kernel` of `pm-exec` documents that a path is opened following symbolic links (pm-mcp-clients, `48672fd5`), and `JobConfinementComposerTest` pins that a link into the checkout stays in the write set.
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: pm-exec Kernel:46; JobConfinementComposerTest:355-371
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: pm-exec Kernel:46; JobConfinementComposerTest:355-371
 - OBSERVED: `SelfReviewSubmission.hasFinding` is true for any `unclaimed` item, and `criterionResultRefusal` never looks at `two_readings` (`402609c59`).
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SelfReviewSubmission:267-275, :311-322
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SelfReviewSubmission:267-275, :311-322
 - OBSERVED: `MachineConfigurationCodec` copies an unknown top-level member through its `default` branch, and the schema admits `^https?://` for the proxy (`402609c59`).
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: MachineConfigurationCodec run(), default branch; machine-config.schema.json:74
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: MachineConfigurationCodec run(), default branch; machine-config.schema.json:74
 - OBSERVED: `HttpClient.DEFAULT_RATE_LIMIT_WAIT` is 60 s and stands in for a missing reset instant (`402609c59`).
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: HttpClient:66, :300
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: HttpClient:66, :300
 - OBSERVED: `FilesystemResidueSweep.report` answers `none` and `all kept`, and `MetricsRecorder.recordScopes` refuses `held` and `paused` naming two landed plans (`402609c59`).
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: FilesystemResidueSweep:425-430; MetricsRecorder:159-162
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: FilesystemResidueSweep:425-430; MetricsRecorder:159-162
 - OBSERVED: `FinalizeInvariants.preMergeBarrier` looks at the outcome `merged` only (`402609c59`).
-  - verdict: corroborated | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: FinalizeInvariants:257-271
+  - verdict: corroborated | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: FinalizeInvariants:257-271
 - HYPOTHESIS: `<PM_MCP_BASE>` lies below the home by default and no job can write it; confirm at the confinement of each job kind.
-  - verdict: unverifiable | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: for the plan: the confinement of each job kind
+  - verdict: unverifiable | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: for the plan: the confinement of each job kind
 - HYPOTHESIS: the results of a stage admit a further member without a change of the profile schema; confirm at `harness-profile-v1.schema.json`.
-  - verdict: unverifiable | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: for the plan: harness-profile-v1.schema.json
+  - verdict: unverifiable | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: for the plan: harness-profile-v1.schema.json
 - HYPOTHESIS: the memory directory of a project can be derived from the workspace's path alone; confirm at the harness's documentation or by one observed run, and report it if it cannot.
-  - verdict: unverifiable | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: for the plan: the harness's documentation or one observed run
+  - verdict: unverifiable | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: for the plan: the harness's documentation or one observed run
 
 ## Expected Surface
 
