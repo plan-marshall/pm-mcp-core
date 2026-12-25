@@ -45,7 +45,9 @@ the footer phrases of the bot's catalogue record. `closed()` allows no origin, `
 |Stage 2 in cleaning mode: changes the parsed tree and renders the text back.
 
 |link:{src}/HtmlTags.java[`HtmlTags`]
-|Counts the `<details>` sections that raw HTML opens and closes, reading tags as a browser does.
+|Says whether the text after a piece of raw HTML is hidden, by an open `<details>` section or by a comment, a tag or an
+element such as `<script>` that has not ended. It reads names, attributes and comments as a browser does and decides for
+hidden where a browser's reading depends on more than the tokens.
 
 |link:{src}/LinkRules.java[`LinkRules`]
 |What speaks against the destination of a link: the scheme, the allowlist, the `cui-http` pipelines and the URL flags.
@@ -63,15 +65,19 @@ the footer phrases of the bot's catalogue record. `closed()` allows no origin, `
 == The Two Modes of Stage 2
 
 *Refusing mode* returns findings and leaves the text alone: `html_block`, `html_inline`, `image`, `hidden_character` (one
-written as a character reference) and, for a link or a reference definition, `link_scheme`, `link_rejected`,
-`link_malformed`, `link_ip_address`, `link_placeholder` or `link_outside_allowlist`. The files of a kit are checked this
+written as a character reference, in the text, a title, a destination or the info of a fence), `reference_definition`
+(every one, because its label and title are not shown) and, for a link or a reference definition, `link_scheme`,
+`link_rejected`, `link_malformed`, `link_ip_address`, `link_placeholder` or `link_outside_allowlist`. The files of a kit are checked this
 way, with `Context.closed()`.
 
 *Cleaning mode* removes or neutralises the same shapes and reports one finding per change: `html_block`, `html_inline`,
-`html_comment`, `details_block` (the section with everything in it), `image`, `link_neutralized` (the label stays, the
+`html_comment`, `details_block` (the section with everything in it; a comment, a tag or an element that hides what follows
+is one finding of its own kind in the same way), `image`, `link_neutralized` (the label stays, the
 destination goes), `reference_definition`, `footer`, `hidden_character` and `markup_withheld`. Code spans and fenced
 blocks are the parser's and stay as they are. A text that needs no change is delivered as it came; a changed one is in
 the renderer's form.
+
+Both modes flag the URL of an image like that of a link (`UrlFlag`), also inside a removed section.
 
 A relative link stays in both modes. A destination that begins with `//` names a host and is held against the allowlist.
 
@@ -81,6 +87,12 @@ A relative link stays in both modes. A destination that begins with `//` names a
   not settle within the compiled passes is withheld: the delivered text is empty and the finding `markup_withheld` says so.
 * *Nothing disappears silently.* What was removed is in the findings, and the rule table scans it, unless a registered
   review bot wrote the text.
+* *Hidden text is not delivered.* A section that is misread can only hide too much: an unclosed `<td>` in a section takes
+  the rest of the text with it, reported. Text hidden by a style or an attribute of another element is delivered without
+  its tags, so it is visible to the screener.
+* *Rendering can turn code into markup, never the other way unseen.* The renderer leaves some marks of a text unescaped, a
+  tilde fence written as `\~~~` among them, so a fence below it can end up outside its fence after a change. The next pass
+  cleans it like any other markup.
 * *A clamp can open markup.* Cutting a code span or a fence turns its content into markup, so stage 2 runs again on what
   stage 3 left.
 * *A rule hit never blocks.* It is a risk signal for the screener.
@@ -97,7 +109,8 @@ A relative link stays in both modes. A destination that begins with `//` names a
 == Testing
 
 link:{test}/HostileMarkdownTest.java[`HostileMarkdownTest`]:: the attack shapes that passed the source rewriting, their
-controls in code, and the property that a second run changes nothing over generated attack texts.
+controls in code, the texts hidden behind misread tags, that no sequence of false ends closes a section, and the property
+that a second run changes nothing over generated attack texts.
 link:{test}/LinkRulesTest.java[`LinkRulesTest`]:: the allowlist and each URL flag beside its control.
 link:{test}/IngestionValidatorTest.java[`IngestionValidatorTest`]:: refusing mode, each kind on the first finding.
 link:{test}/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]:: the stages in composition: the order, the hidden

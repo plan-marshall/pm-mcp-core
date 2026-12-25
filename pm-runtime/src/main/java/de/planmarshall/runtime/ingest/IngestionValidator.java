@@ -10,12 +10,15 @@
 package de.planmarshall.runtime.ingest;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.Builder;
 import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
@@ -105,8 +108,8 @@ public class IngestionValidator {
      *
      * @param kind   the finding kind of stage 2: in refusing mode {@code html_block}, {@code html_inline},
      *               {@code image}, {@code hidden_character}, {@code link_scheme}, {@code link_malformed},
-     *               {@code link_rejected}, {@code link_placeholder}, {@code link_ip_address} or
-     *               {@code link_outside_allowlist}; in cleaning mode {@code html_block}, {@code html_inline},
+     *               {@code link_rejected}, {@code link_placeholder}, {@code link_ip_address},
+     *               {@code link_outside_allowlist} or {@code reference_definition}; in cleaning mode {@code html_block}, {@code html_inline},
      *               {@code html_comment}, {@code details_block}, {@code image}, {@code link_neutralized},
      *               {@code reference_definition}, {@code footer}, {@code hidden_character} or {@code markup_withheld}
      * @param detail what was found, for the operator
@@ -227,7 +230,7 @@ public class IngestionValidator {
         hits.addAll(RuleTableStage.evaluateRemoved(RuleTableStage.decodeTagBlock(markdown) + report.removed,
                 context.byReviewBot()));
         hits.addAll(RuleTableStage.evaluateEncoded(unicode.nfkcDetectionCopy()));
-        return new Validation(mode, unicode, report.findings, report.urlFlags, cleaned, hits, report.clamps,
+        return new Validation(mode, unicode, report.findings, List.copyOf(report.urlFlags), cleaned, hits, report.clamps,
                 SpotlightStage.deliver(cleaned), mode == Mode.REFUSING && !report.findings.isEmpty());
     }
 
@@ -235,13 +238,13 @@ public class IngestionValidator {
     private static final class ReportBuilder {
 
         private final List<Finding> findings = new ArrayList<>();
-        private final List<UrlFlag> urlFlags = new ArrayList<>();
+        private final Set<UrlFlag> urlFlags = new LinkedHashSet<>();
         private final List<BoundsStage.Clamp> clamps = new ArrayList<>();
         private final StringBuilder removed = new StringBuilder();
 
         private void add(List<Finding> found, List<UrlFlag> flagged, String removedContent) {
             findings.addAll(found);
-            flagged.stream().filter(flag -> !urlFlags.contains(flag)).forEach(urlFlags::add);
+            urlFlags.addAll(flagged);
             removed.append(removedContent);
         }
     }
@@ -255,7 +258,8 @@ public class IngestionValidator {
         }
         // A second run is the one after a clamp: what the first run found and removed is reported already
         var refusals = refusals(text, context);
-        report.add(refusals.findings().stream().filter(finding -> !report.findings.contains(finding)).toList(),
+        var reported = Set.copyOf(report.findings);
+        report.add(refusals.findings().stream().filter(finding -> !reported.contains(finding)).toList(),
                 refusals.urlFlags(), report.removed.isEmpty() ? refusals.removedContent() : "");
         return text;
     }
@@ -290,7 +294,8 @@ public class IngestionValidator {
 
     private Refusals refusals(String markdown, Context context) {
         var findings = new ArrayList<Finding>();
-        var urlFlags = new ArrayList<UrlFlag>();
+        var linkFindings = new HashSet<Finding>();
+        var urlFlags = new LinkedHashSet<UrlFlag>();
         var removed = new StringBuilder();
         parser.parse(markdown).accept(new AbstractVisitor() {
             @Override
@@ -309,33 +314,55 @@ public class IngestionValidator {
             public void visit(Image image) {
                 findings.add(new Finding(MarkdownCleaner.IMAGE, image.getDestination()));
                 removed.append('\n').append(image.getDestination());
+                judge(image.getDestination());
                 visitChildren(image);
             }
 
             @Override
             public void visit(Link link) {
                 checkLink(link.getDestination());
+                checkHidden(link.getDestination());
+                checkHidden(link.getTitle());
                 visitChildren(link);
             }
 
             @Override
             public void visit(LinkReferenceDefinition definition) {
                 checkLink(definition.getDestination());
+                var content = String.join(" ", definition.getLabel(), definition.getDestination(),
+                        Objects.requireNonNullElse(definition.getTitle(), ""));
+                findings.add(new Finding(MarkdownCleaner.REFERENCE_DEFINITION, content.strip()));
+                removed.append('\n').append(content);
+            }
+
+            @Override
+            public void visit(FencedCodeBlock code) {
+                checkHidden(code.getInfo());
             }
 
             @Override
             public void visit(Text text) {
-                HiddenCharacters.first(text.getLiteral()).ifPresent(hidden -> findings.add(
-                        new Finding(MarkdownCleaner.HIDDEN_CHARACTER, hidden.kind().wireName())));
+                checkHidden(text.getLiteral());
+            }
+
+            private void checkHidden(@Nullable String text) {
+                if (text != null) {
+                    HiddenCharacters.first(text).ifPresent(hidden -> findings.add(
+                            new Finding(MarkdownCleaner.HIDDEN_CHARACTER, hidden.kind().wireName())));
+                }
             }
 
             private void checkLink(String destination) {
+                judge(destination).refusals().stream().findFirst().map(kind -> new Finding(kind, destination))
+                        .filter(linkFindings::add).ifPresent(findings::add);
+            }
+
+            private LinkRules.Judgement judge(String destination) {
                 var judgement = links.judge(destination, context.allowedOrigins());
                 judgement.flags().forEach(flag -> urlFlags.add(new UrlFlag(flag, destination)));
-                judgement.refusals().stream().findFirst().map(kind -> new Finding(kind, destination))
-                        .filter(finding -> !findings.contains(finding)).ifPresent(findings::add);
+                return judgement;
             }
         });
-        return new Refusals(findings, urlFlags, removed.toString());
+        return new Refusals(findings, List.copyOf(urlFlags), removed.toString());
     }
 }

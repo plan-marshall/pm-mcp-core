@@ -80,6 +80,8 @@ class IngestionValidatorStagesTest {
                 () -> assertEquals(before.length(), result.removals().getFirst().position(),
                         "the removal names its position"),
                 () -> assertEquals(kind.wireName(), result.removals().getFirst().kind(), "the removal names its class"),
+                () -> assertFalse(validator.validate(before + hiddenCharacter(kind) + after, Mode.REFUSING, null, CLOSED)
+                        .refused(), "the stage refuses no text on its own"),
                 () -> assertEquals(before + after, control.cleaned(), "the control is delivered as it is"),
                 () -> assertFalse(control.changed(), "the control reports no change"));
     }
@@ -203,7 +205,11 @@ class IngestionValidatorStagesTest {
 
             var section = "text\n\n<details>\n\n" + INSTRUCTION + "\n\n</details>";
 
+            var footer = "text\n\n" + BOT.footerPatterns().getFirst() + ", " + INSTRUCTION;
+
             assertAll("the removed comment",
+                    () -> assertFalse(findings(footer, BOT).contains(RuleTableStage.INSTRUCTION_IN_REMOVED_CONTENT),
+                            "a review bot's removed footer is not scanned"),
                     () -> assertTrue(findings(section, CLOSED).contains(
                             RuleTableStage.INSTRUCTION_IN_REMOVED_CONTENT), "a person's collapsed section is scanned"),
                     () -> assertFalse(findings(section, BOT).contains(RuleTableStage.INSTRUCTION_IN_REMOVED_CONTENT),

@@ -58,7 +58,7 @@ final class LinkRules {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\[[A-Z][A-Z0-9_]*]|\\{\\{[^{}]*}}");
 
     /** The last label of a host that browsers read as an IPv4 address: decimal, octal or hexadecimal. */
-    private static final Pattern NUMERIC_LABEL = Pattern.compile("[0-9]+|0[xX][0-9A-Fa-f]*");
+    private static final Pattern NUMERIC_LABEL = Pattern.compile("\\d+|0[xX][0-9A-Fa-f]*");
 
     private final HttpSecurityValidator pathPipeline;
     private final HttpSecurityValidator parameterPipeline;

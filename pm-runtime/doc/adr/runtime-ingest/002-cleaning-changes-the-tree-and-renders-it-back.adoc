@@ -26,8 +26,13 @@ parser can differ from the tree it came from, so the cleaner parses again until 
 settled after eight passes is withheld whole, with the finding `markup_withheld`. The same bound holds between a clamp of
 stage 3 and the cleaning of what the clamp left.
 
-What a `<details>` tag opens or closes is counted over all raw HTML of the document by `HtmlTags`, which reads tags as a
-browser does; everything inside an open section goes, up to the end of the text when it is never closed.
+Whether a text is hidden is decided over all raw HTML of the document by `HtmlTags`, which carries what is open from one
+piece of HTML to the next. It reads names, attributes and comments as the tokenizer of a browser does. What a browser
+decides from its tree (an end tag inside a table cell, a comment inside a script) is not rebuilt: a section opens wherever
+its start tag stands and ends only where nothing speaks against it, and a comment, a tag or a quoted value that has not
+ended with its piece hides the rest. Everything hidden goes as one change.
+
+Refusing mode refuses every link reference definition: its label and title are never shown, and cleaning mode removes it.
 
 `IngestionValidator.Context` carries what the server knows about a text: the allowed origins, whether a registered review
 bot wrote it, and the footer phrases of the bot's record. `LinkRules` holds a destination against the origins and names the
@@ -42,6 +47,8 @@ compares both.
   bracket nesting, and every difference is a hole.
 * *Escaping markup instead of removing it.* Rejected: the specification removes it, and an escaped comment still shows its
   instruction to a model.
+* *Rebuilding the tree a browser builds.* Rejected: it takes an HTML parser, a dependency for one question, and the page
+  that shows the text runs its own sanitizer. Deciding for hidden costs visible lines of badly formed texts, reported.
 * *Delivering the last pass of a text that does not settle.* Rejected: it is the one text known to hold live markup.
 * *A length for long segments and a table of tunnel hosts of our own.* Rejected by the operator (2026-12-23): the
   specification gives no value, so both are owed.
@@ -53,8 +60,9 @@ caller that needs the original keeps it beside the cleaned text. A caller names 
 `Context.closed()` no absolute link stays, which is what the intake of a kit asks for. A file of a kit is refused by every
 finding, so it is never rendered.
 
-The recursion of `commonmark` over deeply nested blocks is not bounded here; the length bound of the field a text is read
-for is the caller's.
+The parser bounds the nesting itself: `commonmark` opens at most 100 blocks and 100 inline nodes within each other and
+reads what is nested deeper as text. Stage 2 runs before the length bound of stage 3, so the length of a text that is read
+at all is the caller's.
 
 == Source
 
