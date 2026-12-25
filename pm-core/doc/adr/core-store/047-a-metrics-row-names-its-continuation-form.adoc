@@ -38,5 +38,5 @@ form. The specification's schema, its required list and the codec's required set
 
 == Source
 
-Pull request of the work package `doc/plans/question-continuation.adoc`; Store Schemas § Metrics & Quality Report; Model
+Pull request of the work package `question-continuation`; Store Schemas § Metrics & Quality Report; Model
 Work § Continuing after a Question (Accounting).

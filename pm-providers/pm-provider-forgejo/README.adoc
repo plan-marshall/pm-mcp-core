@@ -2,14 +2,13 @@
 :nofooter:
 
 `pm-provider-forgejo` connects the engine to Codeberg and every other Forgejo or Gitea forge. It holds the native REST
-client over the shared HTTP base of `pm-provider-http`, the adapter of the CI contract for the issue source and the
-pull-request read, and the host probe of the derived fact `ci_provider`. The module has no CLI variant. What the module
+client over the shared HTTP base of `pm-provider-http`, the adapter of the CI contract, and the host probe of the derived fact `ci_provider`. The module has no CLI variant. What the module
 may depend on is stated in the
 https://github.com/plan-marshall/plan-marshall-documentation/blob/main/doc/specification/module-structure.adoc[Module Structure Specification].
 
 == Package
 
-The line is the first sentence of the package's `package-info.java`.
+The line is a summary of the package's purpose, drawn from the first sentence of its `package-info.java`.
 
 * `de.planmarshall.provider.forgejo`: Forgejo for PM-MCP: the native REST client of Codeberg and every Forgejo or Gitea forge over the shared HTTP base of `pm-provider-http`, its adapter of the CI contract, and the unauthenticated host probe of the derived fact `ci_provider`.
 

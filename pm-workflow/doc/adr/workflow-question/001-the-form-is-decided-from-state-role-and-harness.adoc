@@ -44,5 +44,5 @@ new test cell; the reasons the stored session is refused (`session_missing`, `co
 
 == Source
 
-Pull request of the work package `doc/plans/question-continuation.adoc`; Model Work § Continuing after a Question and
+Pull request of the work package `question-continuation`; Model Work § Continuing after a Question and
 § Resume refused; Client Profiles § Resumability; Model Work § Role Artifact Schema (`questions`).

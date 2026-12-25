@@ -154,7 +154,7 @@ Remaining:: `CompositeWaitEvaluatorTest` covers the matrix rows, every cross-pro
 expected outcome and target state, the closed per-bot table enumeration test, the decision carrying the interrupted
 constituent and fate, an externally cancelled CI settling `ci_failed` and an engine cancel settling `cancelled`; the
 engine's operator-cancel transition into `plan.aborted` (never `finalize.restart-watch`) and the matched control of the
-same act on a plan resting in another wait are owed to the engine unit text.
+same act on a plan resting in another wait are owed to the unit text of `plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-HYP-4]

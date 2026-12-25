@@ -1,0 +1,32 @@
+= The update check and the upgrade of the runtime
+:nofooter:
+
+link:README.adoc[Work packages of `pm-mcp-core`] » `runtime-update`
+
+[horizontal]
+Roadmap item:: the check for and the installation of a newer release (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap], _Open Items Outside the Milestones_)
+Where:: pm-runtime package `runtime.start` (the update check, the upgrade); pm-core (the consent kind `check_updates`)
+Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
+
+== Tasks
+
+The specification sections named are the single statement of what each task builds. Both wait for the registry credential and the form of a release (link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#registry-credential[Open Questions, registry credential]).
+
+. *Update check* under the consent `check_updates`, with the version state of the lifecycle state: link:../specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-lifecycle-operations[Runtime Lifecycle § Drain, Stop & Upgrade], _Update check_ and _Lifecycle state_; link:../specification/store-schemas/12-machine-stores.adoc#consent[Store Schemas § Consent Before Acting]; link:../specification/timeouts/02-runtime-leases-operator-web.adoc#runtime-lifecycle[Timeouts § Runtime Lifecycle].
+. *Upgrade*, its withdrawal, its way back and its settlement at start: § Drain, Stop & Upgrade, _Upgrade_; link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/01-cli-and-installer.adoc#installation-layout[CLI & Security § Installation Layout].
+
+Left out: the routes, the verbs, the event types and the release with its attestation (link:owed-outside.adoc[`owed-outside`]).
+
+== Trace
+
+The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
+
+* Use cases: link:../../../plan-marshall-documentation/doc/use-cases/07-system.adoc#UC-SYS-1[UC-SYS-1]
+* Requirements: link:../../../plan-marshall-documentation/doc/requirements/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]; link:../../../plan-marshall-documentation/doc/requirements/10-distribution.adoc#PM-DIST-1[PM-DIST-1], link:../../../plan-marshall-documentation/doc/requirements/10-distribution.adoc#PM-DIST-4[PM-DIST-4]; link:../../../plan-marshall-documentation/doc/requirements/08-security.adoc#PM-SEC-3[PM-SEC-3], link:../../../plan-marshall-documentation/doc/requirements/08-security.adoc#PM-SEC-7[PM-SEC-7] (the operator's channels and devices)
+* Specification: the sections the tasks name; link:../specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle § Per-Project Recovery]; link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#local-api[Runtime Model § Local API]; link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#_start_modes[§ Start Modes]
+* Watch: link:../implementation-watch/runtime-lifecycle.adoc[Runtime Lifecycle]; link:../../../plan-marshall-documentation/doc/implementation-watch/runtime-model.adoc[Runtime Model]; link:../../../plan-marshall-documentation/doc/implementation-watch/cli-and-security.adoc[CLI & Security]
+
+== Done When
+
+* Watch: the items of link:../implementation-watch/runtime-lifecycle.adoc[Runtime Lifecycle] anchored to § Drain, Stop & Upgrade that name the update check or the upgrade.
+* Tests: the update check with and without its consent and by itself; an upgrade from a staged release; a failure before and one after the switch; an unattested release and a mismatching archive; an installation without versioned directories; the audit and the event stream of both acts.

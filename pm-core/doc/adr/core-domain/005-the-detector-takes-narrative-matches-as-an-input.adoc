@@ -92,7 +92,7 @@ the profile resolution's.
 
 == Source
 
-PLAN-AR-07 (`doc/plans/domain-extensions-and-architecture.adoc`, task 7); Phase Workflows § Widen-Only Domain Re-Merge
+PLAN-AR-07 (`domain-extensions-and-architecture`, task 7); Phase Workflows § Widen-Only Domain Re-Merge
 (`doc/specification/phase-workflows/01-planning-phases-1-2.adoc`), § 3 Single Domain Narrowing Pass
 (`doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc`); Domain Extensions § Four-Axis Domain
 Architecture and § Configuration (`doc/specification/domain-extensions/01-four-axis-architecture.adoc`,

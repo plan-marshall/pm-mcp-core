@@ -244,7 +244,7 @@ Finalize steps obtain the realized footprint (link:../store-schemas.adoc[Store S
 * *Capture Before Destruction*: `branch-cleanup` persists the realized footprint in `references.json` before it removes the worktree; every post-merge consumer reads the persisted capture.
 * *Only `measured` Is Evidence*: The three-way reconciliation, the scope-creep and coverage checks, the operator-path match (<<operator-paths>>), and every post-merge footprint consumer compare against `realized_files` only when `realized_state.state == measured`. `unresolved` and `not_captured` (link:../store-schemas/13-leases-integrity-testing.adoc#three-way-footprint[Store Schemas Specification]) make each of them record `indeterminate` with the state and cause named, never a clean or empty result.
 
-The resolver, the realized-footprint capture and the three-way reconciliation are built in `pm-workflow` (link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_realized_footprint_capture_resolver_and_reconciliation[Finalize Pipeline Developer Guide § The Realized Footprint Capture, Resolver and Reconciliation]); the engine re-capture hooks at Phase 6 entry and after every settle commit are owed to `plan-marshall-mcp`.
+The resolver, the realized-footprint capture and the three-way reconciliation are in `pm-workflow` (link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_realized_footprint_capture_resolver_and_reconciliation[Finalize Pipeline Developer Guide § The Realized Footprint Capture, Resolver and Reconciliation]); the assembly's hooks capture the footprint again at Phase 6 entry and after every settle commit.
 
 [#pre-merge-diff-check]
 == Checks of What a Plan Changed
@@ -270,7 +270,7 @@ The task of `review-requirement` in `finalize.self-review` (xref:04-finalize-ste
 
 |`unclaimed`
 |required list, may be empty
-|Each behaviour the change adds that no criterion and no deliverable claims, with its `file` and what it does. One that deletes or rewrites existing data, changes a default, or changes what existing callers observe is filed as a finding at the severity of its effect. An empty list states that the review found none; a submission without the list is refused.
+|Each behaviour the change adds that no criterion and no deliverable claims, with its `file`, its `effect` (what it does), and the `severity` of that effect, a value of the findings' severity enumeration; an item without one of them is refused. One that deletes or rewrites existing data, changes a default, or changes what existing callers observe is filed as a finding at the severity of its effect. An empty list states that the review found none; a submission without the list is refused.
 
 |`conflicts`
 |optional list; absent or empty states that the review found none
