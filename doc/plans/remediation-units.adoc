@@ -12,7 +12,6 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The evidence gathering against the failure envelope*: every gathering files only the kinds the envelope's schema closes per class, and a result it cannot read is stated as unread, never as a kind: link:../specification/workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL § The Unit Template]; link:../specification/workflow-dsl/08-remediation-units.adoc#remediation-units[§ Remediation Units].
 . *The choice against the offered set*: a choice of an action the state did not offer is refused, and the verifier checks the actions of a unit against the table of its class: link:../specification/workflow-dsl/08-remediation-units.adoc#remediation-invariants[Workflow DSL § Compiled Invariants of Remediation Units].
 
 Left out: the gather jobs, the default unit files with their drift test, the skills, the adapters of the findings seam's evidence ports and the seam's call at filing (link:owed-outside.adoc[`owed-outside`]); the states of Phase 5 that call a unit (link:phase-sub-workflows.adoc[`phase-sub-workflows`]); the fix balance of a round (link:operator-reports.adoc[`operator-reports`]).
@@ -28,4 +27,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: link:../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-30[PM-WATCH-DSL-30], link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-13[PM-WATCH-PHASE-13].
-* Tests: each gathering's envelope valid against the schema for every kind of its class; an unread check result stated as unread, with the control of a read one; a choice outside the offered set refused with the action named; a unit copy that binds an action outside its class refused.
+* Tests: a choice outside the offered set refused with the action named; a unit copy that binds an action outside its class refused.

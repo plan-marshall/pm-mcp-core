@@ -112,6 +112,19 @@ red there, or the provider holds no result for a check at that commit or cannot 
 and the provider does not merge over, and the hand-back lists the checks and the base commit the read used; `pr_closed`
 and `pr_merged` are the hand-back of a plan whose pull request was observed closed, or merged without the plan's `HEAD`.
 
+A gap is the record `GapRecord`, read and written by the package-private `GapCodec` with every member in schema order, an
+unset one as `null`; the member is omitted when it is empty and refused outside a plan scope. The record checks what the
+schema says only in words: `budget` stands with `exhausted`, `step_out_cause` with `stepped_out`, `follow_up_id` with
+`deliverable_removed` and `task_reason` beside `queue_task_id`. `GapAppender.append` is the one writer. It appends to the
+status the transaction would write, so a gap and the change it explains commit together.
+
+The engine computes a transition from a status it read before other parts of the transaction wrote. It writes through
+`WorkflowStatusStore.writeTransition(transaction, before, status)`, which keeps the staged members no transition moves
+(the counters, the amendments, the policy counters, the loop-back counts, the waiver requests, the
+pending trigger, the re-planning, follow-up and gap records, the queued revision, the worktree path and the remediation cause). It refuses when both sides changed one member, or when the
+transaction staged any other member. It returns the status the transaction writes, and the engine returns that one in its
+step, so the next advance does not write an older status over a gap or a cleared cause.
+
 === Invariants
 
 * *Format version first*: a document of another `format_version` is refused before any member is read.
@@ -4912,8 +4925,11 @@ core-store/121].
 
 * `FailureEnvelope` holds all 15 payload fields of `failure-envelope.schema.json` alongside `format_version = 1`,
   enforcing schema patterns (`FL-\d+`, `^[bcgp]-[0-9a-f]{16}$`, 64-hex `fingerprint`), single-line 400-code-point
-  `message` bound, `line >= 1`, closed `FailureClass`, and closed `BUILD_KINDS` (`compile`, `test`, `quality_gate`,
-  `arch_gate`, `unparsed`) for class `build`.
+  `message` bound, `line >= 1`, closed `FailureClass`, and a `kind` out of the closed set of its class
+  (`FailureClass.kinds()`, the sets the schema states in the description of `kind`), because the kind is part of the
+  fingerprint a base verdict is matched by
+  (link:../../../pm-workflow/doc/adr/workflow-screening/002-the-gatherings-use-the-kinds-of-the-envelope-schema.adoc[ADR
+  `workflow-screening/002`]).
 
 * `FailureEnvelopeCodec` reads and writes one envelope line via `StrictJson`, always emitting required nullable
   `gather_job_id`, defaulting optional `baseline` to `false` on read, and refusing duplicate, undeclared, or

@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -241,7 +242,7 @@ public final class DecisionLog {
                 throw new IllegalStateException(
                         "The decision log of %s has no decision id left".formatted(scope.pathBase()));
             }
-            var decisionId = DECISION_ID_FORMAT.formatted(next);
+            var decisionId = String.format(Locale.ROOT, DECISION_ID_FORMAT, next);
             transaction.markDecisionAllocation(storePath, decisionId);
             return decisionId;
         }
@@ -260,7 +261,7 @@ public final class DecisionLog {
                     .with(IdentifierCounters.Kind.DECISION_ID, highest)));
         }
         long next = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, transaction);
-        var decisionId = DECISION_ID_FORMAT.formatted(next);
+        var decisionId = String.format(Locale.ROOT, DECISION_ID_FORMAT, next);
         transaction.markDecisionAllocation(storePath, decisionId);
         return decisionId;
     }

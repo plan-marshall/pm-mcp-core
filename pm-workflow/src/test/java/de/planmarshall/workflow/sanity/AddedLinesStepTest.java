@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.sanity;
 
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 
@@ -293,6 +295,81 @@ class AddedLinesStepTest {
                         "the key carries no commit id"),
                 () -> assertFalse(first.items().getFirst().key().contains(generatedDigest),
                         "the key carries no digest of the credential-bearing line"));
+    }
+
+    private static GitInput commit(String path, AddedLine... lines) {
+        return new GitInput(List.of(), List.of(new CommitAdditions(WorkflowGenerators.commitShas().next(),
+                List.of(new FileAdditions(path, List.of(lines))), "add")), null);
+    }
+
+    private static List<String> keys(Input input) {
+        return new AddedLinesStep().run(input).items().stream().map(SanityItem::key).toList();
+    }
+
+    @Test
+    @DisplayName("lines inserted above a credential-shaped line do not change its key")
+    void credentialKeyCarriesNoLineNumber() {
+        var path = WorkflowGenerators.repoPaths().next();
+        var line = Generators.integers(1, 500).next();
+        var text = "TOKEN=ghp_" + "C".repeat(36);
+
+        var first = keys(input(commit(path, new AddedLine(line, text)), false, null, List.of()));
+        var shifted = keys(input(commit(path, new AddedLine(line + Generators.integers(1, 90).next(), text)), false,
+                null, List.of()));
+
+        assertAll("The shifted credential line",
+                () -> assertEquals(1, first.size(), "the credential line gives one item"),
+                () -> assertEquals(first, shifted, "the key survives the line shift"));
+    }
+
+    @Test
+    @DisplayName("two equal credential-shaped lines of one file give two items")
+    void equalCredentialLinesGiveTwoItems() {
+        var text = "TOKEN=ghp_" + "D".repeat(36);
+
+        var keys = keys(input(commit(WorkflowGenerators.repoPaths().next(), new AddedLine(1, text),
+                new AddedLine(2, text)), false, null, List.of()));
+
+        assertEquals(2, Set.copyOf(keys).size(), "each equal line has a key of its own");
+    }
+
+    @Test
+    @DisplayName("a line another pattern matches does not change the key of a credential-shaped line")
+    void keyIsCountedPerPattern() {
+        var path = WorkflowGenerators.repoPaths().next();
+        // the prefixes and lengths are entries of the pattern table; both lines are equal once redacted
+        var github = new AddedLine(2, "TOKEN=ghp_" + "D".repeat(36));
+        var aws = new AddedLine(1, "TOKEN=AKIA" + "D".repeat(16));
+
+        var beside = keys(input(commit(path, aws, github), false, null, List.of()));
+        var alone = keys(input(commit(path, github), false, null, List.of()));
+
+        assertAll("The key of the second line",
+                () -> assertEquals(2, beside.size(), "each pattern gives its item"),
+                () -> assertTrue(beside.containsAll(alone), "the other pattern leaves the key as it is"));
+    }
+
+    @Test
+    @DisplayName("lines that differ only in the redacted part have the same key in all three stages")
+    void keysDigestTheRedactedLine() {
+        var path = WorkflowGenerators.repoPaths().next();
+        var secret = Generators.letterStrings(8, 12).next();
+        var other = secret + Generators.letterStrings(1, 3).next();
+        SanityRun.InstructionRules rules = createMock(SanityRun.InstructionRules.class);
+        expect(rules.match(anyString())).andReturn(List.of("addressed_to_model")).anyTimes();
+        replay(rules);
+
+        assertAll("The digest of the redacted line",
+                () -> assertEquals(keys(input(files(path, "a\u200Bb " + secret), false, null, List.of(secret))),
+                        keys(input(files(path, "a\u200Bb " + other), false, null, List.of(other))),
+                        "the hidden-character key hides the secret"),
+                () -> assertEquals(keys(input(files(path, "ignore " + secret), true, rules, List.of(secret))),
+                        keys(input(files(path, "ignore " + other), true, rules, List.of(other))),
+                        "the model-instruction key hides the secret"),
+                () -> assertEquals(keys(input(commit(path, new AddedLine(1, "K=" + secret)), false, null,
+                        List.of(secret))),
+                        keys(input(commit(path, new AddedLine(1, "K=" + other)), false, null, List.of(other))),
+                        "the credential key hides the secret"));
     }
 
     @Test

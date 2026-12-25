@@ -16,7 +16,8 @@ Consequences now also covers the schema files of `pm-runtime` that no codec and 
 `CredentialFileSchemaDeviationTest` pins); amended 2026-12-12 (PLAN-CL-36: `decision-calibration-record.schema.json`
 gained `DecisionCalibrationRecordCodec` and its parity test, so eight of the 26 files have no codec of their own);
 amended 2026-12-21 (PLAN-CL-56: `review-participation.schema.json` gained `ReviewParticipationCodec` and its parity
-test, so seven of the 26 files have no codec of their own)
+test, so seven of the 26 files have no codec of their own); amended 2026-12-25 (PLAN-CL-88: `gap-record.schema.json`
+gained `GapCodec` and its parity test, so six of the 26 files have no codec of their own)
 
 == Context
 
@@ -75,7 +76,7 @@ The placement of the 26 files, which this decision rests on:
 |14 |`plan-overrides.schema.json` |`PlanOverridesCodec` |`pm-core` `de/planmarshall/core/store/`
 |14 |`waiver-request.schema.json` |`WorkflowStatusCodec` (`waiver_requests[]`) |`pm-core` `de/planmarshall/core/store/`
 |14 |`policy-counter.schema.json` |none (member `policy_counters` of `status`) |`pm-core` `de/planmarshall/core/store/`
-|14 |`gap-record.schema.json` |none (member `gaps[]` of `status`) |`pm-core` `de/planmarshall/core/store/`
+|14 |`gap-record.schema.json` |`GapCodec` since PLAN-CL-88; none before (member `gaps[]` of `status`) |`pm-core` `de/planmarshall/core/store/`
 |14 |`failure-envelope.schema.json` |none (plan evidence store) |`pm-core` `de/planmarshall/core/store/`
 |16 |`queue-task.schema.json` |`QueueTaskRecordCodec` |`pm-core` `de/planmarshall/core/queue/`
 |16 |`activity-entry.schema.json` |`ActivityEntryCodec` |`pm-core` `de/planmarshall/core/queue/`

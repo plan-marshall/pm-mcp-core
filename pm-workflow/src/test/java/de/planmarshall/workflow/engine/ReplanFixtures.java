@@ -452,6 +452,14 @@ public final class ReplanFixtures {
         return ports;
     }
 
+    /** The nice ports with the production writer of the gaps, for a test that asserts the stored gap records. */
+    public static ReplanPorts portsWritingGaps() {
+        var nice = nicePorts();
+        return ReplanPorts.builder().decisionLog(nice.decisionLog()).amendments(nice.amendments())
+                .declaredFootprint(nice.declaredFootprint()).gaps(new StatusGapPort())
+                .instanceVersions(nice.instanceVersions()).waitRows(nice.waitRows()).reports(nice.reports()).build();
+    }
+
     public static Object[] mocks(ReplanPorts ports) {
         return Arrays.stream(ReplanPorts.class.getRecordComponents()).map(component -> {
             try {
