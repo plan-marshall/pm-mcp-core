@@ -17,6 +17,10 @@ Amended in place a second time on 2026-12-24 (PLAN-AR-31 deliverable 1): the clo
 replaced by the opposite rule, a baseline diagnostic explains a red only where it names what failed, and only where the
 parser filed a diagnostic for every failure the log states. The section _Second Amendment of 2026-12-24_ says why.
 
+Amended in place on 2026-12-25 (PLAN-AR-32 deliverables 1 to 3): the parsers of TypeScript, ESLint, Jest, pytest, mypy and
+ruff say by count whether they filed every failure, and the goal lines of two Maven modules that fail in one goal lose
+none where their failures have lines of their own. The section _Amendment of 2026-12-25_ says why.
+
 == Date
 
 2026-12-13
@@ -67,10 +71,16 @@ too permissive.
   for every failure the log states. Where it is `false`, a red a baseline error would explain is a failed `build` row
   whose report says so. The Maven parser files every `[ERROR]` and `[WARNING]` line, so it sets the member unless the
   log was cut or an error line was dropped as the duplicate of another one that starts with the same 100 characters and
-  goes on in other words, as the goal lines of two failing modules can. The Gradle parser sets it when the log names a failed task, no block `What went wrong:` is without
+  goes on in other words. The goal lines of two failing modules are such a pair; they lose nothing where they name one
+  plugin goal, differ in the project alone and end with `There are test failures.` or an ending that begins with
+  `Compilation failure`. The Gradle parser sets it when the log names a failed task, no block `What went wrong:` is without
   one, and each failed task has its evidence by count: a test task by its count line and as many filed lines that name a
   failing test, a compile task by its `N errors` or `1 error` line and as many filed located compile errors; any other
-  failed task has none. The other parsers do not know it and leave it `false`.
+  failed task has none. The parsers of TypeScript, ESLint, Jest and pyproject (pytest, mypy, ruff) set it when the
+  number of failures each tool states is the number the parser filed for it, with at least one. A failure no count
+  includes, a cut log and, in the npm family, the marker of a second tool leave it `false`. The TAP and the npm error
+  parser leave it `false` always: a TAP `not ok` can be a suite, so tests and lines do not compare, and npm states no
+  number.
 * **The failing tests the baseline proves are counted by test.** The baseline's diagnostics are read as two groups,
   each counted by what it names: the test failures with a file by their place (the file with its line where the message holds that line itself, as Maven's `<Class>.<method>:<line>` does; the file, the line and the message where it does not or has no line, which for Jest and pytest is the name of the test or its own error, so two tests that fail in one shared line are two tests), and the lines that name the test (Maven's line of a failing test, in any
   category, Gradle's `<class> > <test> FAILED`, and the `<suite> › <test>` the Jest parser files where the log names no
@@ -124,6 +134,10 @@ too permissive.
   did not file still excused the new one.
 * *Set the member by default and let a parser clear it.* Not taken: a parser that does not know would then say that it
   filed everything; the default is `false`.
+* *Compare the sum of all failures of a log with the sum of all counts.* Not taken: a tool with one filed line too many
+  would hide the missing line of another. Each tool is compared on its own.
+* *Decide in the dispatch of the runtime whether a log holds a second npm tool.* Not taken: the `ParsedBuild` would then
+  claim completeness to every other caller. The parser asks `NpmTool`, whose patterns the dispatch reads too.
 * *Drop the lines that name nothing from the verdict.* Not taken: such a line the base does not show says that the plan
   made a green build red, so it stays a diagnostic and stays matched; it only stops being an explanation.
 * *Count every matching test-failure line as one proven failing test.* Not taken: one failing test files up to three
@@ -154,8 +168,11 @@ too permissive.
 * A Gradle task that fails on the plan and on the base over findings the parser has no pattern for gets no
   `baseline_red` row, also where another failure of the log is an old one the base explains.
 * Some true `baseline_red` rows are given up: a Kotlin compile error, whose compiler prints no count line, a dependency a
-  Gradle task could not resolve, an enforcer rule of Maven, and every red of the parsers that do not know whether they
-  filed everything. They are failed `build` rows, which is the intended direction.
+  Gradle task could not resolve, an enforcer rule of Maven, every red of TAP and of npm itself, two failures that leave
+  one diagnostic, and a log with two tools of the npm family, npm's own `npm error` lines after a failed script among them.
+  They are failed `build` rows, which is the intended direction.
+* A red of TypeScript or ESLint is a failed `build` row although its parser can say that every failure is filed: their logs
+  name no examined module (ADR `core-build/019`), and the step asks for the population first.
 * Three limits remain. A finding a Maven plugin prints at `[INFO]` only is not filed, and the parser does not know that it is missing. A test that fails on
   the base and on the plan for another cause is the base's failure, because the test is what is compared. And a line without a file names no module, so a test of one
   name that fails in one module on the base and in another on the plan is the base's failure too.
@@ -198,6 +215,16 @@ names what is evidence instead of what is none, and it asks the parser whether i
 the first amendment that say that the listed lines explain no red are read with this rule in place of the list. No
 format version changes.
 
+== Amendment of 2026-12-25
+
+The second amendment let the Maven and the Gradle parser alone say that they filed every failure (the landing analysis of
+PLAN-AR-31, findings L3-1 and L3-2). A failure of an npm or Python project that stood on the base was therefore always the
+plan's, although these tools print how many failures they found. And two Maven modules with failing tests under
+`--fail-at-end` counted as a lost failure, because their goal lines are equal in the 100 characters the deduplication
+reads; the recorded log of 2026-12-23 shows each failing test on a line of its own. Each parser now compares the number
+its tool states with what it filed, and the two endings of a Maven goal line whose failures have lines of their own are
+named. Where a log states no number the answer stays `false`. No format version changes, and no filed line or text does.
+
 == Source
 
 * Landing analysis: `landings/PLAN-AR-04.md` of the epic `pm-mcp-core-architecture`, defects L3-1, L3-2 and L3-3
@@ -208,6 +235,9 @@ format version changes.
 * Amendment of 2026-12-24: PLAN-AR-30 deliverables 1 to 3 (the landing analysis of PLAN-AR-29, finding L3-1); tests `BaselineVerdictMatchTest`,
   `BaselineVerdictRecordedLogTest`, `TestCountSummariesTest`, `BuildToolLinesTest`, `BaselineRedRowTest`,
   `ChangeLedgerRowStepTest`
+* Amendment of 2026-12-25: PLAN-AR-32 deliverables 1 to 3 (the landing analysis of PLAN-AR-31, findings L3-1 and L3-2);
+  tests `MavenOutputParserTest`, `EslintOutputParserTest`, `TypeScriptOutputParserTest`, `JestFailureEvidenceTest`,
+  `PythonFailureEvidenceTest`, `ChangeLedgerRowStepTest`
 * Second amendment of 2026-12-24: PLAN-AR-31 deliverable 1 (the landing analysis of PLAN-AR-30); tests
   `GradleFailureEvidenceTest`, `BuildToolLinesTest`, `BaselineRedRowTest`, `MavenOutputParserTest`,
   `ChangeLedgerRowStepTest`

@@ -42,8 +42,10 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
  * A module whose dependencies were not read completely is not reported ({@link DiscoveryJobOutput#reported()}), and its
  * diagnostics say why: a tree that ends with the output is cut off, a tree whose module coordinate never arrived has no
  * readable root, a branch without a readable coordinate, at any depth, hides a dependency, and a module can be named
- * without any tree. A line inside a tree that is no branch hides none, so it is a diagnostic of a reported module. The
- * Maven template prints no list of the project's
+ * without any tree. A line inside a tree that is neither a branch nor a line the build prints itself (a warning, an error,
+ * a download) can be a branch in other characters, as {@code -Dtokens=extended} and {@code -Dtokens=whitespace} print
+ * them, so it leaves the module unread as well; a line of the build hides no dependency and is a diagnostic of a reported
+ * module. The Maven template prints no list of the project's
  * build plugins, so {@link DiscoveryJobOutput#plugins()} stays empty here.
  *
  * @since 0.1
@@ -65,6 +67,9 @@ public final class MavenDiscoveryOutputParser {
     private static final String SPACE_INDENT = "   ";
     private static final String ACTIVE = "Active: ";
     private static final String SOURCE = ", Source: ";
+    /** How the lines start that the build prints itself between the lines of a tree. */
+    private static final List<String> BUILD_LINES =
+            List.of("[WARNING]", "[ERROR]", "Downloading from ", "Downloaded from ");
     private static final String NO_DEPENDENCY = "No dependencies";
     private static final int DIRECT_DEPTH = 1;
     private static final int MINIMUM_ROOT_FIELDS = 4;
@@ -148,6 +153,11 @@ public final class MavenDiscoveryOutputParser {
     private static boolean looksLikeBranch(String line) {
         var text = line.stripLeading();
         return text.startsWith("+") || text.startsWith("\\") || text.startsWith("|");
+    }
+
+    /** @return whether a line inside a tree is one the build prints itself, which hides no dependency */
+    private static boolean isLineOfTheBuild(String line) {
+        return BUILD_LINES.stream().anyMatch(line::startsWith);
     }
 
     private static String strip(String raw) {
@@ -295,10 +305,10 @@ public final class MavenDiscoveryOutputParser {
             var branch = branch(line);
             if (branch.isEmpty()) {
                 var reason = "an unreadable dependency line: " + line.trim();
-                if (looksLikeBranch(line)) {
-                    entry.unread(reason);
-                } else {
+                if (isLineOfTheBuild(line)) {
                     entry.diagnostics.add(reason);
+                } else {
+                    entry.unread(reason);
                 }
                 return;
             }

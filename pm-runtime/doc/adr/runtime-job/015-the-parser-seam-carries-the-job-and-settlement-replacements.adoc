@@ -47,7 +47,8 @@ The interface is a public seam of `pm-runtime` that the assembly `plan-marshall-
   success marker, the number of located diagnostics, the contradicting evidence (an error-severity diagnostic, the
   errors of ESLint's printed summary, or a measured failing test count) and the parser's `TestCounts`, which carries the
   population in its three states — absent, `Unmeasured`, `Measured` — so a consumer tells them apart (amendment of
-  2026-11-23). The cut fact reaches the Maven parser alone, so only a cut Maven log reports `Unmeasured` because of the
+  2026-11-23). Of the counts the cut fact reaches the Maven parser alone (ADR `core-build/017` states the one member other parsers
+  take it for, which this result does not carry), so only a cut Maven log reports `Unmeasured` because of the
   cut; a cut Jest, TAP, Gradle or pyproject tail carries a tail-only figure — `Measured`, or `Unmeasured` by its own
   rules — and no cut fact beside it. The carried
   population is deliberate: no production code branches on `testCounts()` yet, and ADR `core-build/011` rejected a

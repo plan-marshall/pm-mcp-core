@@ -411,11 +411,38 @@ class MavenDiscoveryOutputParserTest {
                     () -> assertEquals(1, output.diagnostics().size(), "the lost branch is the diagnostic"));
         }
 
-        @Test
-        @DisplayName("does not follow from a line of the build that is no branch")
-        void lineThatIsNoBranchKeepsTheModuleReported() {
-            var lines = List.of(BANNER, ROOT, "[INFO] +- org.slf4j:slf4j-api:jar:2.0.18:compile",
-                    "[WARNING] a plugin prints a line of its own", "[INFO] BUILD SUCCESS");
+        // Contract: the lines dependency:3.11.0:tree printed on 2026-12-25 with -Dtokens=extended and -Dtokens=whitespace.
+        @ParameterizedTest(name = "\"{0}\"")
+        @ValueSource(strings = {
+                "[INFO] └─ org.junit.jupiter:junit-jupiter-api:jar:6.1.3:test",
+                "[INFO] ├─ org.opentest4j:opentest4j:jar:1.3.0:test",
+                "[INFO]    org.junit.jupiter:junit-jupiter-api:jar:6.1.3:test",
+                "[INFO] a line no form of a tree knows"})
+        @DisplayName("follows from a line in other characters, which is the diagnostic")
+        void lineInOtherCharactersIsUnread(String line) {
+            var lines = List.of(BANNER, ROOT, line, "[INFO] ------", "[INFO] BUILD SUCCESS");
+
+            var output = module(MavenDiscoveryOutputParser.parse(String.join("\n", lines)), "de.example:app");
+
+            assertAll("a tree in other characters",
+                    () -> assertFalse(output.reported(), "a tree that cannot be read reports no module"),
+                    () -> assertEquals(List.of("an unreadable dependency line: "
+                            + line.substring("[INFO]".length()).strip()), output.diagnostics(),
+                            "the line is the diagnostic of the module"));
+        }
+
+        // Contract: the lines the build prints itself, which can stand inside a tree.
+        @ParameterizedTest(name = "\"{0}\"")
+        @ValueSource(strings = {
+                "[WARNING] a plugin prints a line of its own",
+                "[ERROR] a plugin prints a line of its own",
+                "[INFO] Downloading from central: https://repo.maven.apache.org/maven2/org/slf4j.pom",
+                "[INFO] Downloaded from central: https://repo.maven.apache.org/maven2/org/slf4j.pom (1.5 kB at 39 kB/s)",
+                "Downloading from central: https://repo.maven.apache.org/maven2/org/slf4j.pom"})
+        @DisplayName("does not follow from a line the build prints itself")
+        void lineOfTheBuildKeepsTheModuleReported(String line) {
+            var lines = List.of(BANNER, ROOT, "[INFO] +- org.slf4j:slf4j-api:jar:2.0.18:compile", line,
+                    "[INFO] BUILD SUCCESS");
 
             var output = module(MavenDiscoveryOutputParser.parse(String.join("\n", lines)), "de.example:app");
 

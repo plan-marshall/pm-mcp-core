@@ -36,8 +36,11 @@ import org.jspecify.annotations.Nullable;
  * <li>{@link #everyFailureFiled()} says whether {@link #diagnostics()} holds an entry for every failure the log states.
  * A parser files the lines its patterns know, so a failure in other words can be missing beside one that is filed. The
  * baseline proof reads it (Job Runtime § Gate Honesty Verification, item 4): a red is never explained by a failure of the
- * base while another one may stand unfiled beside it. A parse that does not know says {@code false}, which is also the
- * value of a builder that does not set it.</li>
+ * base while another one may stand unfiled beside it. Each tool has its own rule: Maven files every error line, so only a
+ * cut log and a dropped line with other words lose one; the parsers of Gradle, TypeScript, ESLint, Jest, pytest, mypy and
+ * ruff compare the number of failures the tool states with what they filed; TAP and npm's own errors state no number that
+ * compares and are never complete. A parse that does not know says {@code false}, which is also the value of a builder
+ * that does not set it.</li>
  * </ul>
  *
  * @param diagnostics        the diagnostics in log order — or, for a log that several tools wrote, grouped by tool in the

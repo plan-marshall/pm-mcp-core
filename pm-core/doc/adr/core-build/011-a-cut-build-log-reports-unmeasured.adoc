@@ -87,8 +87,10 @@ answers to the operator (2026-11-22), who chose the explicit absence.
   the two states of `TestCounts`: a log with no count line carries no `TestCounts` (`null`), and a cut log carries
   `Unmeasured`, which has no count accessor; neither is `Measured(0, …)`, so no consumer reads a lost head as a passing
   run.
-* The other parsers read the text alone and do not carry the flag. A parser whose figure a cut can falsify takes the
-  flag through `readLog` in the same way when a plan touches it.
+* The other parsers read their counts from the text alone. A parser whose figure a cut can falsify takes the
+  flag through `readLog` in the same way when a plan touches it. The TypeScript, ESLint, Jest and pyproject parsers take it
+  since PLAN-AR-32 for one member, `ParsedBuild.everyFailureFiled`, which a cut log leaves `false`
+  (ADR `core-build/017`); their counts are unchanged.
 * The contradiction check of a consumer still sees only the tail: a failing module in the lost head is not in the
   diagnostics. The absent measurement says that no whole-run figure exists; it does not restore the head.
 
