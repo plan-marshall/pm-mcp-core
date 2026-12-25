@@ -25,8 +25,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The identifier is the directory below {@code adr} and the number, so that the same number of two packages differs:
  * {@code doc/adr/007-x.adoc} is {@code 007} and {@code pm-core/doc/adr/core-store/007-y.adoc} is
- * {@code core-store/007}. The status is the text of the file, carried as it stands. A record is replaced only when
- * its status begins with {@code Superseded by} and names an ADR of the project.
+ * {@code core-store/007}. The status is the text of the file, carried as it stands. A record is replaced when its
+ * status begins with {@code Superseded by}: by the ADR of the project it names, or by something the project does not
+ * hold.
  *
  * @param identifier   the directory below {@code adr} and the three-digit number
  * @param number       the number the file is named by
@@ -37,19 +38,26 @@ import org.jspecify.annotations.Nullable;
  * @param text         the text of the file
  * @param supersededBy the repository-relative path of the ADR that replaced this one; {@code null} when the status
  *                     names none of the project's own
+ * @param successorUnknown whether the status says that the record was replaced and names no ADR of the project
  * @since 0.1
  */
 @Builder
 public record AdrRecord(String identifier, int number, String title, String status, @Nullable LocalDate date,
-String path, String text, @Nullable String supersededBy) {
+String path, String text, @Nullable String supersededBy, boolean successorUnknown) {
 
-    /** @throws NullPointerException if a required component is {@code null} */
+    /**
+     * @throws NullPointerException     if a required component is {@code null}
+     * @throws IllegalArgumentException if the record names its successor and calls it unknown
+     */
     public AdrRecord {
         Objects.requireNonNull(identifier, "identifier");
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(text, "text");
+        if (supersededBy != null && successorUnknown) {
+            throw new IllegalArgumentException("a successor that is named is not unknown: " + path);
+        }
     }
 
     /** @return the path of the ADR that replaced this one; empty when the status names none of the project's own */

@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.Optional;
 
 
@@ -92,6 +93,21 @@ class DecisionLogsRevisionTest {
                 () -> assertNotEquals(empty, one, "the first log changes the revision"),
                 () -> assertNotEquals(one, two, "a second log changes the revision"),
                 () -> assertNotEquals(two, removed, "a removed log changes the revision"));
+    }
+
+    @ParameterizedTest
+    @DisplayName("a directory whose name is no identifier is passed over by the revision and by the logs")
+    // A name with a period is outside the identifier grammar of the stores.
+    @ValueSource(strings = {"plans/plan-x.bak", "archive/plan-x.bak", "epics/epic-x.bak"})
+    void strayDirectoryIsPassedOver(String scopeDirectory) throws Exception {
+        var logs = DecisionLogs.project(base, PROJECT);
+        var before = logs.revision();
+        append(scopeDirectory);
+
+        assertAll("a project with a stray directory",
+                () -> assertTrue(before.isPresent(), "a project without logs has a revision"),
+                () -> assertEquals(before, logs.revision(), "a stray directory changes no revision"),
+                () -> assertEquals(List.of(), logs.logs(), "a stray directory holds no log"));
     }
 
     @Test

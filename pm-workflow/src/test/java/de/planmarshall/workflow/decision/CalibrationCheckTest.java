@@ -132,7 +132,7 @@ class CalibrationCheckTest {
     @DisplayName("an incomplete decision log answers calibration_failed")
     void incompleteLogCalibrationFailed() {
         var reader = readerOf(Optional.of(calibration(at, "0", "70")));
-        var logs = DecisionLogs.of(new Log("plan:plan-a", true, List.of()));
+        var logs = DecisionLogs.of(new Log("plan:plan-a", DecisionLogs.Completeness.PARTIAL, List.of()));
 
         var state = check(reader, logs).calibration("approach", quorum);
 

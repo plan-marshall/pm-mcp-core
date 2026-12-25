@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DecisionRecord.Cause;
 import de.planmarshall.workflow.decision.DecisionLogs;
+import de.planmarshall.workflow.decision.DecisionLogs.Completeness;
 import de.planmarshall.workflow.knowledge.KnowledgeAnswer.Hit;
 import de.planmarshall.workflow.knowledge.KnowledgeAnswer.NotSearched;
 import de.planmarshall.workflow.knowledge.KnowledgeAnswer.Searched;
@@ -258,6 +260,91 @@ class KnowledgeIndexTest {
                 () -> assertEquals(failed.notSearched(), first.notSearched(), "the failed reading is named"),
                 () -> assertEquals(1, second.total(), "the next query reads the unit again"),
                 () -> assertEquals(second.hits(), third.hits(), "a whole reading is kept by its stamp"));
+    }
+
+    @Test
+    @DisplayName("a log read in part is not read again at an unchanged revision and is named in every answer")
+    void tornLogIsKeptUnderItsRevision() {
+        var word = fixture.word();
+        // The scope and the revision are values of the mocked port alone.
+        DecisionLogs logs = createMock(DecisionLogs.class);
+        expect(logs.revision()).andReturn(Optional.of("revision-1")).times(2);
+        expect(logs.logs()).andReturn(List.of(new DecisionLogs.Log("archive:plan-torn", Completeness.PARTIAL,
+                List.of(decided("D-0001", null, word, START))))).once();
+        replay(logs);
+        var mocked = new KnowledgeSearch(List.of(new DecisionSource(logs)), List::of,
+                createNiceMock(FactsTrust.class));
+
+        var first = mocked.search(new KnowledgeQuery(word, null, null));
+        var second = mocked.search(new KnowledgeQuery(word, null, null));
+
+        verify(logs);
+        assertAll("two queries over a torn log",
+                () -> assertEquals(1, second.total(), "the readable part is still searched"),
+                () -> assertEquals(List.of(new NotSearched(KnowledgeKind.DECISION, "archive:plan-torn", "incomplete",
+                        true)), second.notSearched(), "the second answer names the log again"),
+                () -> assertEquals(first.notSearched(), second.notSearched(), "both answers name the same log"));
+    }
+
+    @Test
+    @DisplayName("a log that could not be read is read again, because its cause may lie outside the revision")
+    void unreadableLogIsReadAgain() {
+        var word = fixture.word();
+        // The scope and the revision are values of the mocked port alone.
+        DecisionLogs logs = createMock(DecisionLogs.class);
+        expect(logs.revision()).andReturn(Optional.of("revision-1")).times(2);
+        expect(logs.logs()).andReturn(List.of(new DecisionLogs.Log("plan:a", Completeness.UNREADABLE, List.of())))
+                .andReturn(List.of(new DecisionLogs.Log("plan:a", List.of(decided("D-0001", null, word, START)))));
+        replay(logs);
+        var mocked = new KnowledgeSearch(List.of(new DecisionSource(logs)), List::of,
+                createNiceMock(FactsTrust.class));
+
+        var first = mocked.search(new KnowledgeQuery(word, null, null));
+        var second = mocked.search(new KnowledgeQuery(word, null, null));
+
+        verify(logs);
+        assertAll("a log that is readable at the second query",
+                () -> assertEquals(List.of(new NotSearched(KnowledgeKind.DECISION, "plan:a", "unreadable", false)),
+                        first.notSearched(), "the unreadable log is named"),
+                () -> assertEquals(1, second.total(), "the log is read again"));
+    }
+
+    @Test
+    @DisplayName("a directory whose name is no identifier is no plan and no epic, and every kind is searched")
+    void strayDirectoriesArePassedOver() throws Exception {
+        var word = fixture.word();
+        fixture.lesson(fixture.words(3), fixture.word(), word, false, START);
+        fixture.adr("doc/adr/907-%s.adoc".formatted(fixture.word()), fixture.words(3), "Accepted", word);
+        fixture.writeLog("plans/plan-live", List.of(decided("D-0001", "alpha", word, START)));
+        fixture.writeLog("archive/plan-done", List.of(decided("D-0001", "alpha", word, START)));
+        fixture.writeLog("epics/epic-one", List.of(decided("D-0001", "alpha", word, START)));
+        // A name with a period is outside the identifier grammar of the stores.
+        for (var parent : List.of("plans", "archive", "epics")) {
+            fixture.writeLog(parent + "/plan-x.bak", List.of(decided("D-0001", "alpha", word, START)));
+        }
+
+        var answer = ask(word);
+
+        assertAll("a store with stray directories",
+                () -> assertEquals(5, answer.total(), "every record of the project is found"),
+                () -> assertEquals(List.of(), answer.notSearched(), "a stray directory is no source"));
+    }
+
+    @Test
+    @DisplayName("a lesson the sidecar records and whose file is gone is named as not searched")
+    void removedLessonIsNamed() throws Exception {
+        var word = fixture.word();
+        fixture.lesson(fixture.words(3), fixture.word(), word, false, START);
+        var gone = fixture.lesson(fixture.words(3), fixture.word(), fixture.word(), false, START);
+        Files.delete(fixture.lessonFile(gone));
+
+        var answer = ask(word);
+
+        // The reason is the wire name of the store's own state.
+        assertAll("a lesson removed by hand",
+                () -> assertEquals(1, answer.total(), "the other lesson is searched"),
+                () -> assertEquals(List.of(new NotSearched(KnowledgeKind.LESSON, gone.value(), "deleted_out_of_band",
+                        false)), answer.notSearched(), "the removed lesson is named"));
     }
 
     @Test

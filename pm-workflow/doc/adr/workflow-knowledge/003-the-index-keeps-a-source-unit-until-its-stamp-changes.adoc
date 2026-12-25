@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-12-24
+2026-12-24, amended 2026-12-25 (PLAN-CL-106 deliverable 6)
 
 == Context
 
@@ -30,9 +30,19 @@ project in one call and tells nothing about what changed.
 * `KnowledgeIndex.current()` is `synchronized` and returns an immutable `Snapshot`; a query ranks on its snapshot
   outside the lock. The kept state is replaced only after every source was listed and read, so a call that ends with
   an exception leaves the state of the query before it.
-* A reading that names something it could not search is not kept: the unit is read again by the next query. The cause
+* A reading that could not search something at all is not kept: the unit is read again by the next query. The cause
   of such a reading may lie outside the unit and its stamp — an open transaction of the lesson store, an unreadable
   sidecar, an interrupted or refused read — so a kept failure could outlive its cause.
+* A reading whose every gap is a part (`NotSearched.partial`) is kept, and named in every answer from the index. A
+  decision log with a refused line or a torn tail is damaged in the content its revision stands for, so reading it
+  again finds the same damage; one such log used to make every query read all logs of the project. For this
+  `DecisionLogs.Log` states a `Completeness`: `COMPLETE`, `PARTIAL` or `UNREADABLE`, the last one read again.
+* A directory below `plans/`, `archive/` or `epics/` whose name is no identifier is no plan and no epic, as the
+  creation of a plan already says: `logs()` and `revision()` pass over it. An error while a directory is listed is
+  named as `<kind>:<unreadable>` and leaves the project without a revision; neither ends the
+  search.
+* The units of the lessons are the lesson files and the lessons the digest sidecar records, so a lesson whose file is
+  gone is a unit and is named with the state of the store, `deleted_out_of_band`.
 * The stamp of a lesson also holds the stamps of every other file of the lesson directory, the digest sidecar and the
   journal of the scope among them: they decide whether the store counts a lesson as verified, so a lesson kept as
   verified is read again when a transaction opens or the sidecar changes.
@@ -54,12 +64,13 @@ project in one call and tells nothing about what changed.
 
 * A change that keeps size, modification time and file key of a file is not seen; an atomic replace, which the stores
   use, changes the file key.
-* A lesson the sidecar still lists but whose file is gone is not a unit and is neither searched nor named.
-* A decision appended to one log makes the next query read all logs of the project once; a log that stays incomplete,
-  or an ADR file that stays unreadable, is read by every query until it is repaired.
+* The listing of the lessons reads the digest sidecar, the one content a listing opens.
+* A decision appended to one log makes the next query read all logs of the project once; a log or an ADR file
+  that stays unreadable is read by every query until it is repaired.
 * A `DecisionLogs` implementation that cannot tell its revision is correct and slow.
 
 == Source
 
 * link:../../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification, Knowledge Search]
 * `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-103-knowledge-search.md` Deliverable 2
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-106-leftovers-of-five-landings.md` Deliverable 6 (amendment)

@@ -36,7 +36,8 @@ An ADR file lies below a directory `adr` and is named `NNN-<slug>.adoc`; the fil
 The identifier is the directory below `adr` and the number, so `doc/adr/007-…` is `007` and `pm-workflow/doc/adr/workflow-finalize/007-…` is `workflow-finalize/007`.
 
 A record holds identifier, number, title, the status text, the date where it parses, the path, the text and the path of the ADR it was replaced by.
-It is replaced only when its status begins with "Superseded by" and names one ADR, by a link to a tracked ADR file or by a number that one other file of the same directory carries.
+It is replaced only when its status begins with "Superseded by"; its successor is the one ADR the status names, by a link to a tracked ADR file or by a number that one other file of the same directory carries.
+A status that begins so and names no ADR of the project sets `successorUnknown`: the record is not in force, and what replaced it is not known here.
 "Superseded in part by" and "Amended by" replace nothing (ADR link:../adr/workflow-knowledge/004-an-adr-file-is-read-by-its-first-title-line-and-replaced-only-by-superseded-by.adoc[`workflow-knowledge/004`]).
 
 A file that is no regular file inside the checkout, is larger than `AdrFiles.MAX_BYTES`, is no UTF-8 or has no title is reported as `NotRead` with its `Reason`; the other files are read.
@@ -52,7 +53,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-
 |`lesson`
 |One lesson file of the `LessonStore`, active or retired
 |The lesson id; `lessons/<id>.md`
-|Title and body of a lesson whose digest is verified. Any other integrity state, and a file that cannot be parsed, is named in `notSearched` with the store's own code.
+|Title and body of a lesson whose digest is verified. Any other integrity state, a file that cannot be parsed and a lesson the sidecar records whose file is gone are named in `notSearched` with the store's own code.
 
 |`adr`
 |One tracked ADR file of the checkout
@@ -62,13 +63,13 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-
 |`decision`
 |All decision logs of the project, through `DecisionLogs`: plans, archived plans, epics and the workspace
 |`<scope>/<decision id>`; `pm://plan/<id>/decision-log`, `pm://epic/<id>/decision-log`, `pm://workspace/decision-log`, and for an archived plan the path `archive/<id>/decision-log.jsonl`
-|Decision point and choice as the title; rationale, reason and subject as the text. A `corrected` record is no hit: the decision it corrects shows `corrected later (<causes>)`. A log that is incomplete is named as `incomplete` and its readable part is searched.
+|Decision point and choice as the title; rationale, reason and subject as the text. A `corrected` record is no hit: the decision it corrects shows `corrected later (<causes>)`. A log with a refused line or a torn tail is named as `incomplete` and its readable part is searched; one that cannot be read is named as `unreadable`. A directory whose name is no identifier is no plan and no epic.
 |===
 
 `KnowledgeIndex` keeps every unit with the stamp it was read at and reads a unit again only when the stamp differs (ADR link:../adr/workflow-knowledge/003-the-index-keeps-a-source-unit-until-its-stamp-changes.adoc[`workflow-knowledge/003`]).
 The stamp of a file is its size, modification time and file key; the stamp of the decision logs is `DecisionLogs.revision()`, which `ProjectDecisionLogs` computes from file attributes alone.
 `current()` is synchronized and returns an immutable snapshot, so two queries at once read a changed unit once and each rank on one consistent state; the kept state is replaced only when the whole update succeeded.
-A reading that names something it could not search is not kept and is made again by the next query.
+A reading that could not search something at all is not kept and is made again by the next query; one searched in part is kept, because the damage is in the content the stamp stands for, and is named in every answer.
 
 The index lives as long as its `KnowledgeSearch`: the assembly keeps one per project.
 
@@ -83,7 +84,7 @@ The order is relevance, then the module match, then the later record, then the k
 A lesson names its component as its module; an ADR and a decision name the module ids their text holds as whole words or path segments (ADR link:../adr/workflow-knowledge/002-a-lesson-names-its-component-an-adr-and-a-decision-the-modules-their-text-names.adoc[`workflow-knowledge/002`]).
 `module` and `kind` narrow the matches.
 
-The excerpt is cut around the first word that matches, with white space collapsed, at most 300 characters long and never through a surrogate pair.
+The excerpt is cut around the first word that matches (for a record in force that matches nothing itself, at the start of its text), with white space collapsed, at most 300 characters long and never through a surrogate pair.
 An answer without a match has an empty `hits` list and still says in `searched` what was searched.
 
 == The Record in Force
@@ -92,7 +93,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-
 
 A hit whose record was replaced (an ADR by its status, a lesson by `retired.into`) names the last record of its chain as `successor`, and that record stands ahead of it in the list (directly ahead of the first hit that names it), also when it matches neither the query nor the module filter.
 It is listed once, it counts inside the 20, and `total` does not count it.
-A chain that is a circle or that names a record the index does not hold gives no successor (ADR link:../adr/workflow-knowledge/006-the-record-in-force-stands-ahead-of-the-hit-inside-the-bound.adoc[`workflow-knowledge/006`]).
+A chain that is a circle, that names a record the index does not hold, or whose last record was replaced by something the project does not hold gives no successor (ADR link:../adr/workflow-knowledge/006-the-record-in-force-stands-ahead-of-the-hit-inside-the-bound.adoc[`workflow-knowledge/006`]).
 
 == Redaction and the Untrusted Mark
 

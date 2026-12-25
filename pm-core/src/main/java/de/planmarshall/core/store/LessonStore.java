@@ -690,6 +690,20 @@ public final class LessonStore {
         } catch (IOException e) {
             throw new UncheckedIOException("The lesson store cannot be listed: " + directoryPath(), e);
         }
+        ids.addAll(recordedIds());
+        return Collections.unmodifiableSortedSet(ids);
+    }
+
+    /**
+     * The lessons the digest sidecar records, read without a lock, whether their files are there or not: a recorded
+     * lesson without a file was removed out of band.
+     *
+     * @return the recorded lesson ids, in their order; empty when the store has no sidecar yet
+     * @throws StoreRefusal         if the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException if the sidecar cannot be read
+     */
+    public SortedSet<LessonId> recordedIds() {
+        var ids = new TreeSet<>(BY_VALUE);
         DigestSidecar.load(scope.sidecarFile()).stores().keySet().stream()
                 .map(LessonStore::lessonIdOfStorePath).flatMap(Optional::stream).forEach(ids::add);
         return Collections.unmodifiableSortedSet(ids);
