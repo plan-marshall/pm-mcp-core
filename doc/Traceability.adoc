@@ -2869,6 +2869,24 @@ successor of an infeasible task and its repointed dependent)
 Documentation (PLAN-CL-104): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
 link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038] (the amendment of 2026-12-23)
 
+Implementation (PLAN-CL-106 deliverable 1: an infeasible task is settled when its deliverable is no active one, by the
+revision that answered it, or by the successor that names it in `replaces`; the loop-back derivation writes one
+successor for each task a re-entry at the outline named):
+link:../pm-core/src/main/java/de/planmarshall/core/store/InfeasibleAnswers.java[InfeasibleAnswers],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionGuards.java[RevisionGuards],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanTriggers.java[ReplanTriggers]
+
+Verified by (PLAN-CL-106): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanInfeasibleAnswerTest.java[ReplanInfeasibleAnswerTest]
+(`DroppedDeliverable`, the re-entry without a successor, the loop-back of another cause),
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest] (the
+successor of a second task of a profile and of a documentation task),
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusReplanAnswerTest.java[WorkflowStatusReplanAnswerTest]
+
+Documentation (PLAN-CL-106): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
+link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038] (the amendment of 2026-12-25)
+
 Implementation (PLAN-CL-83 deliverable 5: the exit barrier of the execute phase as the agreement of two gates read
 together — an infeasible task no re-planning has answered routes `none_runnable` also when no task is open, so the
 trigger is raised once more after a landed wait; open tasks behind an answered one are refused with the tasks named;

@@ -89,6 +89,7 @@ public class PlanTaskCodec {
     private static final String FIELD_SKILLS = "skills";
     private static final String FIELD_TARGET_FILES = "target_files";
     private static final String FIELD_DECLARED_PATHS = "declared_paths";
+    private static final String FIELD_REPLACES = "replaces";
     private static final String FIELD_VERIFICATION = "verification";
     private static final String FIELD_STEPS = "steps";
 
@@ -179,6 +180,9 @@ public class PlanTaskCodec {
         writeStringArray(generator, FIELD_SKILLS, task.skills());
         writeStringArray(generator, FIELD_TARGET_FILES, task.targetFiles());
         writeDeclaredPaths(generator, task.declaredPaths());
+        if (task.replaces() != null) {
+            generator.writeStringField(FIELD_REPLACES, task.replaces());
+        }
         if (task.verification() != null) {
             writeVerification(generator, task.verification());
         }
@@ -312,6 +316,7 @@ public class PlanTaskCodec {
                 case FIELD_SKILLS -> task.skills(stringList(parser, field));
                 case FIELD_TARGET_FILES -> task.targetFiles(stringList(parser, field));
                 case FIELD_DECLARED_PATHS -> task.declaredPaths(stringList(parser, field));
+                case FIELD_REPLACES -> task.replaces(string(parser, field));
                 case FIELD_VERIFICATION -> task.verification(readVerification(parser));
                 case FIELD_STEPS -> steps = array(parser, field, PlanTaskCodec::readStep);
                 case FIELD_SNAPSHOT -> task.snapshot(readSnapshots(parser));

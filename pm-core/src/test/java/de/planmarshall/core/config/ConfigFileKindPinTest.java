@@ -117,7 +117,10 @@ import org.junit.jupiter.api.io.TempDir;
  * PLAN-CL-48 deliverables 3, 6 and 7; and adds the optional member {@code declared_paths} in place under
  * {@code format_version: 1} per standing rule R13 — decided by the amendment of 2026-12-24 of ADR
  * {@code pm-workflow/doc/adr/workflow-plan/045-describe-tasks-derives-again-and-packs-from-handed-in-values.adoc},
- * for PLAN-CL-83 deliverable 7, which the pin names since.</li>
+ * for PLAN-CL-83 deliverable 7; and adds the optional member {@code replaces} in place under
+ * {@code format_version: 1} per standing rule R13 — decided by the amendment of 2026-12-25 of ADR
+ * {@code pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc},
+ * for PLAN-CL-106 deliverable 1, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/status.schema.json}: adds the optional members {@code outline_gate_passed} and
  * {@code queued_revision} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc},
@@ -355,8 +358,8 @@ class ConfigFileKindPinTest {
                 a("pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc",
                         "f448ddeb810e30484a666af651ec8b122e078e1ecf49237ff435ba6d7ca13a67"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
-                a("pm-workflow/doc/adr/workflow-plan/045-describe-tasks-derives-again-and-packs-from-handed-in-values.adoc",
-                        "3ff1b2b39fffdac83492cbd33b5d8dd1b3f65725da9c2fc32ca679a1b0127901"));
+                a("pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc",
+                        "dd8d993d9e4ec97de576c222252c1998ad97ec8cacf8f063152c13834b56153a"));
         pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
                 p("26316435549d186abbf9d840edd6b0382a049fba66263103745b2b17b4e94f3d"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",

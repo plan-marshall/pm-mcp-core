@@ -62,6 +62,10 @@ import org.jspecify.annotations.Nullable;
  * derivation writes it and no description or revision changes it, while {@code target_files} is replaced by each of
  * them; the derivations that follow read both ({@link #derivationPaths()}). A record written before the member
  * existed carries none and reads as its {@code target_files}.
+ * <p>
+ * The member {@code replaces} names the infeasible plan task whose work the task takes over (PM-WF-17). The task
+ * derivation after a re-entry at the outline writes it on the successor of an infeasible task, and a re-planning on
+ * the new task that replaces one; {@link InfeasibleAnswers} reads from it which infeasible task got a successor.
  *
  * @since 0.1
  */
@@ -72,7 +76,7 @@ List<String> dependsOn, List<String> derivationDependsOn, @Nullable Disposition 
 @Nullable String envelopeId, List<String> skills, List<String> targetFiles, @Nullable Verification verification,
 List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
 @Nullable VerificationState verificationState, @Nullable List<OwnCall.Recorded> ownCalls,
-@Nullable List<String> declaredPaths) {
+@Nullable List<String> declaredPaths, @Nullable String replaces) {
 
     /** The refusal detail of an implementing or testing task that carries no criterion. */
     public static final String VERIFICATION_CRITERION_MISSING = "verification_criterion_missing";
@@ -467,6 +471,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         skills = List.copyOf(skills);
         targetFiles = List.copyOf(targetFiles);
         declaredPaths = declaredPaths == null ? null : List.copyOf(declaredPaths);
+        requireReplaced(taskId, replaces);
         steps = List.copyOf(steps);
         if (steps.isEmpty()) {
             throw new IllegalArgumentException("A plan task carries at least one step");
@@ -493,6 +498,12 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         }
         if (title.isEmpty()) {
             throw new IllegalArgumentException("The title must not be empty");
+        }
+    }
+
+    private static void requireReplaced(String taskId, @Nullable String replaces) {
+        if (replaces != null && (!TASK_ID.matcher(replaces).matches() || replaces.equals(taskId))) {
+            throw new IllegalArgumentException("A task replaces another task of the plan: " + replaces);
         }
     }
 
@@ -816,6 +827,11 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         var paths = new LinkedHashSet<>(declaredOrTargetFiles());
         paths.addAll(targetFiles);
         return List.copyOf(paths);
+    }
+
+    /** @return the number of the deliverable the task belongs to */
+    public int deliverableNumber() {
+        return Integer.parseInt(deliverableId.substring(1));
     }
 
     /** @return the snapshot taken when the task ended; empty while it has not ended */

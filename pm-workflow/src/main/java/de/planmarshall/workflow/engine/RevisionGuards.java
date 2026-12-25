@@ -67,6 +67,8 @@ import de.planmarshall.workflow.plan.PlanQGateVerdict;
  * <li>{@value #INFEASIBLE_TASK_UNANSWERED}: a revision under the trigger {@code infeasible} does something about
  * every infeasible task the trigger names ({@link #unanswered}); the caller that knows the pending trigger asks
  * it;</li>
+ * <li>{@link #waitsForUnanswered}: a re-entry at the outline leaves no pending task waiting for an infeasible task
+ * that no re-planning has answered; the same caller asks it;</li>
  * <li>{@value #DERIVATION_DRY_RUN_UNWIRED}: a validator without the ports of the derivation dry-run is refused, never
  * taken as a dry-run that passed;</li>
  * <li>{@value #ACTION_SHAPE}: what the action itself fixes (the outline re-entry carries no new task, a split moves
@@ -236,7 +238,8 @@ public class RevisionGuards {
      * Holds a revision under the trigger {@code infeasible} to its task: it is taken only when it does something
      * about every infeasible task the trigger names. A new task replaces the task, or the task's deliverable is
      * {@code amended}, {@code deferred} or {@code removed}. A revision that leaves a named task untouched would end
-     * the re-planning with the task unanswered and nothing done about it.
+     * the re-planning with the task unanswered and nothing done about it. A named task whose deliverable an earlier
+     * revision deferred or removed is settled by that, so no revision has to name it.
      *
      * @param input  what the guards read
      * @param passed what the guards gave for the revision
@@ -252,13 +255,49 @@ public class RevisionGuards {
                 .map(NewTask::replaces).filter(Objects::nonNull).collect(Collectors.toSet());
         var leftOut = input.tasks().stream()
                 .filter(task -> named.contains(task.taskId()) && task.status() == Status.INFEASIBLE)
+                .filter(task -> input.outline().active(task.deliverableNumber()))
                 .filter(task -> !replaced.contains(task.taskId()))
-                .filter(task -> !answered(input, passed, Integer.parseInt(task.deliverableId().substring(1))))
+                .filter(task -> !answered(input, passed, task.deliverableNumber()))
                 .map(PlanTaskRecord::taskId).sorted().toList();
         return leftOut.isEmpty() ? Optional.empty()
                 : Optional.of(Rejected.of(INFEASIBLE_TASK_UNANSWERED,
                 "the revision does nothing about the infeasible tasks %s: replace each by a new task, or amend, "
                         .formatted(leftOut) + "defer or remove its deliverable"));
+    }
+
+    /**
+     * Holds a re-entry at the outline to what the derivation after it can link. An infeasible task that no re-planning
+     * has answered keeps its place in the chain of its deliverable, and the graph check refuses a pending task that
+     * waits for it. The derivation would find that when the loop-back budget is spent, so it is refused here.
+     *
+     * @param input    what the guards read
+     * @param passed   what the guards gave for the revision
+     * @param released the infeasible tasks that leave the chain: the ones a re-planning has answered and the ones the
+     *                 pending trigger names, which this re-entry answers
+     * @return the rejection naming the first pending task and the task it waits for; empty when none waits, and for
+     *         every submit that is no re-entry at the outline
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Optional<Rejected> waitsForUnanswered(Input input, Passed passed, Set<String> released) {
+        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(passed, "passed");
+        Objects.requireNonNull(released, "released");
+        if (!outlineReentry(input.submit())) {
+            return Optional.empty();
+        }
+        var dropped = passed.moved().keySet();
+        var held = input.tasks().stream().filter(task -> task.status() == Status.INFEASIBLE)
+                .filter(task -> input.outline().active(task.deliverableNumber())
+                        && !dropped.contains(task.deliverableNumber()) && !released.contains(task.taskId()))
+                .map(PlanTaskRecord::taskId).collect(Collectors.toSet());
+        return input.tasks().stream()
+                .filter(task -> !task.status().terminal() && !dropped.contains(task.deliverableNumber()))
+                .flatMap(task -> task.dependsOn().stream().filter(held::contains)
+                        .map(dependency -> Rejected.of(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED,
+                        "the task %s waits for the infeasible task %s, which no re-planning has answered: defer or "
+                                .formatted(task.taskId(), dependency) + "remove its deliverable, or do not re-enter "
+                                + "at the outline")))
+                .findFirst();
     }
 
     /**
@@ -534,10 +573,10 @@ public class RevisionGuards {
     private static Optional<Rejected> unrepairedAtTheOutline(List<PlanTaskRecord> tasks, Set<Integer> dropped) {
         var gone = tasks.stream()
                 .filter(task -> task.status() == Status.INFEASIBLE || task.status() == Status.REMOVED
-                        || dropped.contains(deliverableOf(task)))
+                        || dropped.contains(task.deliverableNumber()))
                 .map(PlanTaskRecord::taskId).collect(Collectors.toSet());
         for (var task : tasks) {
-            if (task.status().terminal() || dropped.contains(deliverableOf(task))) {
+            if (task.status().terminal() || dropped.contains(task.deliverableNumber())) {
                 continue;
             }
             var owned = task.dependsOn().stream().filter(dependency -> gone.contains(dependency)
@@ -549,10 +588,6 @@ public class RevisionGuards {
             }
         }
         return Optional.empty();
-    }
-
-    private static int deliverableOf(PlanTaskRecord task) {
-        return Integer.parseInt(task.deliverableId().substring(1));
     }
 
     /**
@@ -618,7 +653,7 @@ public class RevisionGuards {
                 .title(task.title()).profile(task.profile()).status(Status.PENDING)
                 .dependsOn(task.dependsOn().stream().map(dependency -> keys.getOrDefault(dependency, dependency))
                         .toList())
-                .derivationDependsOn(List.of()).skills(task.skills()).targetFiles(task.targetFiles())
+                .derivationDependsOn(List.of()).replaces(task.replaces()).skills(task.skills()).targetFiles(task.targetFiles())
                 .verification(task.verification()).steps(steps).build();
     }
 
@@ -630,7 +665,7 @@ public class RevisionGuards {
     private static List<PlanTaskRecord> removed(Input input, Set<Integer> movedNumbers) {
         var ids = new TreeSet<String>();
         for (var task : input.tasks()) {
-            if (movedNumbers.contains(Integer.parseInt(task.deliverableId().substring(1)))) {
+            if (movedNumbers.contains(task.deliverableNumber())) {
                 ids.add(task.taskId());
                 ids.addAll(ReplanUnit.dependents(task.taskId(), input.tasks()));
             }

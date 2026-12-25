@@ -1649,7 +1649,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The answered infeasible tasks handed to the envelope return
 |PLAN-CL-77 deliverable 5
-|The caller of `EnvelopeReturn.evaluate` hands in `WorkflowStatus.answeredInfeasibleTasks()`; with an empty set an answered infeasible task raises `infeasible_pending` again.
+|The caller of `EnvelopeReturn.evaluate` hands in the settled tasks, `WorkflowStatus.infeasibleAnswers().settled(tasks, outline)`, which the exit barrier and `ReplanTriggers.Infeasible` take as well; with an empty set a settled infeasible task raises `infeasible_pending` again.
 |`plan-marshall-mcp` (`pm-mcp-server`, `execute.evaluate-envelope-return`)
 |`re-planning`
 

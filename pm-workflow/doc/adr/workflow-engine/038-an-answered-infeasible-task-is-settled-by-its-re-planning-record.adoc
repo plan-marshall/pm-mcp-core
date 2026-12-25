@@ -66,6 +66,31 @@ it: a re-planning settles an infeasible task only by doing something about it.
   through a derivation-owned edge waits for the successor. The guards do not hold the task graph as it stands against
   such a revision, which writes no plan task; before, a pending dependent of the infeasible task refused the re-entry.
 
+=== Amendment of 2026-12-25: Settled by the Outline or by a Named Successor
+
+Two answers of the amendment above did nothing or could not be given. A task whose deliverable an earlier revision had
+removed or deferred raised the trigger, and no revision could answer it, because the deliverable is no active one. A
+re-entry at the outline counted as an answer from its record alone, while the derivation wrote a successor only for a
+profile no other task of the deliverable had, and never for a `documentation` task.
+
+* An infeasible task of a deliverable the outline no longer holds as active is settled, whatever revision took it out.
+  `InfeasibleAnswers.settled(tasks, outline)` replaces `WorkflowStatus.answeredInfeasibleTasks()`; the envelope
+  return, the exit barrier and `ReplanTriggers` are handed its result and read no outline. `RevisionGuards.unanswered`
+  asks no answer for such a task.
+* The task record gets the optional member `replaces`, under format version 1 (standing rule R13): the id of the
+  infeasible task whose work the task takes over. `RevisionGuards` writes it on a new task that replaces one,
+  `TaskDerivation` on a successor.
+* A record with the exit `reauthor` answers a task only when a plan task `replaces` it. `deriveAfterLoopBack` is handed
+  the answers and writes one successor per task the re-entry named, of the same profile. `infeasibleJudged` no longer
+  counts a `reauthor` record, so a named task without a successor is judged again, bounded by `replan_budget`.
+* An infeasible task that no re-planning answered keeps its place in the chain at a loop-back of another cause. It used
+  to leave the chain, and a task derived for its profile hid it. `RevisionGuards.waitsForUnanswered` refuses a
+  re-entry at the outline while a pending task waits for such a task.
+
+Rejected: matching a successor by deliverable and profile, because a second task of the profile makes the match
+ambiguous; and admitting the edge from a pending task to an infeasible one in `TaskGraphValidator`, because every other
+writer relies on its refusal.
+
 == Alternatives Considered
 
 * *Record on the re-planning record that the re-authored tasks are written.* Rejected: a second writer of the
@@ -84,8 +109,8 @@ it: a re-planning settles an infeasible task only by doing something about it.
 
 == Consequences
 
-* The caller of `EnvelopeReturn.evaluate` hands in `status.answeredInfeasibleTasks()`; an empty set is the behaviour
-  before this decision.
+* The caller of `EnvelopeReturn.evaluate` hands in the settled tasks; an empty set is the behaviour before this
+  decision.
 * The answer takes effect when the unit records its exit (`ReplanUnit.terminal`), not at the apply.
 * A dependent of an infeasible task that no new task replaces stays blocked; the revision has to remove or replace
   it, and the task graph guard says so.
@@ -93,5 +118,6 @@ it: a re-planning settles an infeasible task only by doing something about it.
 == Source
 
 Plan `PLAN-CL-77-chat-plan-revision` deliverable 5; the amendment: plan `PLAN-CL-104-engine-leftovers` deliverable 1
-(landing of `PLAN-CL-77`, findings F3 to F5); 08-dynamic-re-planning.adoc § Actions and Guards;
+(landing of `PLAN-CL-77`, findings F3 to F5); the amendment of 2026-12-25: plan
+`PLAN-CL-106-leftovers-of-five-landings` deliverable 1 (landing of `PLAN-CL-104`, findings M2 and M3); 08-dynamic-re-planning.adoc § Actions and Guards;
 03-q-gate-and-execute.adoc § Task Envelope Execution.

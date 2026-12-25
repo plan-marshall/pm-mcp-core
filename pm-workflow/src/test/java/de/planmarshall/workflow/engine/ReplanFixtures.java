@@ -223,6 +223,11 @@ public final class ReplanFixtures {
         return trigger;
     }
 
+    /** The settled infeasible tasks, as a caller of the envelope return, the exit barrier and the triggers reads them. */
+    public Set<String> settledInfeasible() {
+        return status().infeasibleAnswers().settled(storedTasks(), outlineStore());
+    }
+
     /** Makes every dependency of a stored plan task an edge the task owns, as a task of a revision carries them. */
     public void ownsItsDependencies(String taskId) {
         var task = storedTask(taskId).toBuilder().derivationDependsOn(List.of()).build();

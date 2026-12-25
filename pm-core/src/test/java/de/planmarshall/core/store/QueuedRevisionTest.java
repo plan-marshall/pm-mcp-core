@@ -330,7 +330,7 @@ class QueuedRevisionTest {
             var status = withReplans(judged("TASK-001,TASK-004", ReplanRecord.Outcome.REENTERED),
                     judged("TASK-007", ReplanRecord.Outcome.DONE));
 
-            assertEquals(Set.of("TASK-001", "TASK-004", "TASK-007"), status.answeredInfeasibleTasks(),
+            assertEquals(Set.of("TASK-001", "TASK-004", "TASK-007"), status.infeasibleAnswers().revised(),
                     "every task of both keys is answered");
         }
 
@@ -343,7 +343,7 @@ class QueuedRevisionTest {
             var status = withReplans(judged("TASK-002", ReplanRecord.Outcome.HAND_BACK), merge,
                     CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.OPERATOR));
 
-            assertTrue(status.answeredInfeasibleTasks().isEmpty(), "no infeasible task is answered");
+            assertTrue(status.infeasibleAnswers().equals(InfeasibleAnswers.none()), "no infeasible task is answered");
         }
     }
 }

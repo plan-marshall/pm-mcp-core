@@ -263,18 +263,19 @@ applies:
   `ledger_unreadable`, `worktree_sha_unavailable`).
 . `runnable_open` when a task is open and a task is runnable (`PlanTaskRecord.runnableTasks`) or in progress.
 . `guard_indeterminate` (`answered_infeasible_successors_waiting`) when tasks are open, none is runnable, an
-  infeasible task exists and every infeasible task is answered; the result names the waiting tasks.
-. `none_runnable` when a task is open and none is runnable, and when no task is open but an infeasible task has not
-  been answered by a re-planning.
+  infeasible task exists and every infeasible task is settled; the result names the waiting tasks.
+. `none_runnable` when a task is open and none is runnable, and when no task is open but an infeasible task is not
+  settled.
 . `stale` when the verdict is `stale` or `undecidable` for a reason a rebuild clears, or the working-tree hash moved
   after the sweep although the current tree has fresh evidence (`tree_modified_since_build`). A verdict that is stale
   on its own keeps its reason when the hash moved: a failed latest build is `last_build_failed`.
 . `pass` otherwise.
 
-The answered infeasible tasks are `WorkflowStatus.answeredInfeasibleTasks()`, the same set `EnvelopeReturn.evaluate`
-and `ReplanTriggers` read. A wait for a prerequisite answers nothing, so a plan whose wait landed and whose infeasible
+The settled infeasible tasks are `InfeasibleAnswers.settled(tasks, outline)` of `WorkflowStatus.infeasibleAnswers()`,
+the same set `EnvelopeReturn.evaluate` and `ReplanTriggers` read
+(link:workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement]). A wait for a prerequisite answers nothing, so a plan whose wait landed and whose infeasible
 task is still unanswered does not pass with the part undone: it routes `none_runnable` to `execute.replan`, where the
-trigger `infeasible` is raised once more. An answered task whose successors still wait raises no trigger, so that case
+trigger `infeasible` is raised once more. A settled task whose successors still wait raises no trigger, so that case
 is refused and never passed.
 
 The freshness verdict enters through `FreshnessVerdictSource`; this package compiles against no type of the freshness

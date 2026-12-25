@@ -1164,7 +1164,7 @@ class ReplanApplyTest {
                     () -> assertEquals(before, plan.storedTask("TASK-001"),
                             "the infeasible task keeps status and evidence"),
                     () -> assertEquals(ReplanUnit.Exit.REENTERED, revised.exit(), "the plan re-enters execute"),
-                    () -> assertEquals(Set.of("TASK-001"), plan.status().answeredInfeasibleTasks(),
+                    () -> assertEquals(Set.of("TASK-001"), plan.settledInfeasible(),
                             "the infeasible task is answered"));
         }
 
@@ -1184,9 +1184,9 @@ class ReplanApplyTest {
 
             var raised = ReplanTriggers.evaluate(status,
                     new ReplanTriggers.Checkpoint("execute.exit-barrier", EXECUTE, AT),
-                    new ReplanTriggers.Observed(new ReplanTriggers.Infeasible("infeasible_pending", List.of("TASK-001")), null, null),
+                    new ReplanTriggers.Observed(new ReplanTriggers.Infeasible("infeasible_pending", List.of("TASK-001"), plan.settledInfeasible()), null, null),
                     ReplanFixtures.declarations());
-            var atEnd = EnvelopeReturn.evaluate(end, finished, List.of(), status.answeredInfeasibleTasks());
+            var atEnd = EnvelopeReturn.evaluate(end, finished, List.of(), plan.settledInfeasible());
             var control = EnvelopeReturn.evaluate(end, finished, List.of(), Set.of());
 
             assertAll(
@@ -1209,7 +1209,7 @@ class ReplanApplyTest {
 
             var raised = ReplanTriggers.evaluate(plan.status(),
                     new ReplanTriggers.Checkpoint("execute.exit-barrier", EXECUTE, AT),
-                    new ReplanTriggers.Observed(new ReplanTriggers.Infeasible("infeasible_pending", List.of("TASK-001", "TASK-003")), null, null),
+                    new ReplanTriggers.Observed(new ReplanTriggers.Infeasible("infeasible_pending", List.of("TASK-001", "TASK-003"), plan.settledInfeasible()), null, null),
                     ReplanFixtures.declarations());
 
             assertEquals("TASK-003", raised.trigger().orElseThrow().evidenceKey(),
@@ -1320,7 +1320,7 @@ class ReplanApplyTest {
             var finished = plan.storedTasks().stream()
                     .map(task -> task.status() == PlanTaskRecord.Status.PENDING ? task.start().complete() : task).toList();
 
-            var atEnd = EnvelopeReturn.evaluate(end, finished, List.of(), plan.status().answeredInfeasibleTasks());
+            var atEnd = EnvelopeReturn.evaluate(end, finished, List.of(), plan.settledInfeasible());
 
             assertEquals(EnvelopeReturn.Outcome.ALL_COMPLETE, atEnd.outcome(), "the deferred plan ends complete");
         }

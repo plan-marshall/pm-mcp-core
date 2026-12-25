@@ -5170,7 +5170,8 @@ dependency-ordered selection `topologicalOrder`, `runnableTasks` and `nextRunnab
 broken by task id; a dangling dependency or a cycle is refused as a corrupt record (`task_dependency_unresolved`,
 `task_dependency_cycle`), which is the read of this plan; the full task-graph validator is `PLAN-CL-87`'s. An infeasible
 or removed task is never a completed dependency, so it stops only its transitive dependents while independent tasks
-stay runnable.
+stay runnable. The optional member `replaces` names the infeasible task whose work a task takes over; it is refused
+where it is no task id or the task's own.
 
 Tests: `PlanTaskRecordTest` round-trips the record against the schema, covers every transition and its refusals, the
 dependency order and the transitive dependents of an infeasible task. Design decision:
@@ -5389,8 +5390,11 @@ and never stored.
 the member only where those do not say it already, after `outline_review_revisions`, so a document of a plan that
 never went back keeps its bytes; an absent member reads `false` and the constructor derives the rest.
 
-`WorkflowStatus.answeredInfeasibleTasks()` is derived, not stored: the task ids of the evidence keys of the
-re-plannings of the trigger `infeasible` whose exit is `done` or `reentered`.
+`WorkflowStatus.infeasibleAnswers()` is derived, not stored: an `InfeasibleAnswers` with the task ids of the evidence
+keys of the re-plannings of the trigger `infeasible` that took a revision, `revised` for the exits `done` and
+`reentered`, `reauthored` for the exit `reauthor`. `answered(tasks)` adds to the revised ones the re-authored ones a task
+`replaces`, `owedSuccessor(tasks)` gives the others, and `settled(tasks, outline)` the infeasible tasks that are answered
+or whose deliverable is no active one. Tests: `WorkflowStatusReplanAnswerTest`, `TaskDerivationTest`.
 
 === Invariants
 

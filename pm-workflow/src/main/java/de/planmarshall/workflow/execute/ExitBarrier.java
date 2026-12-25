@@ -48,11 +48,12 @@ import de.planmarshall.workflow.execute.FreshnessVerdictSource.State;
  * ({@code unrecognized_build_notation}, {@code ledger_unreadable}, {@code worktree_sha_unavailable}).</li>
  * <li>{@link Route#RUNNABLE_OPEN} when a task is open and a task is runnable or in progress.</li>
  * <li>{@link Route#GUARD_INDETERMINATE} with {@value #SUCCESSORS_WAITING} when tasks are open, none is runnable, an
- * infeasible task exists and every infeasible task is answered: the tasks that still wait behind an answered task
+ * infeasible task exists and every infeasible task is settled: the tasks that still wait behind a settled task
  * raise no trigger, so the barrier refuses and names them.</li>
  * <li>{@link Route#NONE_RUNNABLE} when a task is open and none is runnable, and when no task is open but an
- * infeasible task has not been answered by a re-planning: such a task is never a pass. The route leads to
- * {@code execute.replan}, where the trigger {@code infeasible} is raised once more.</li>
+ * infeasible task is not settled (no re-planning has answered it and its deliverable is active): such a task is
+ * never a pass. The route leads to {@code execute.replan}, where the trigger {@code infeasible} is raised once
+ * more.</li>
  * <li>{@link Route#STALE} when the evidence does not cover the tree: the verdict is {@code stale} or
  * {@code undecidable} for a reason a rebuild clears, or the working-tree hash moved after the sweep
  * ({@value #TREE_MODIFIED}).</li>
@@ -115,20 +116,20 @@ public class ExitBarrier {
      * What the barrier reads besides its two ports.
      *
      * @param tasks              the plan's tasks
-     * @param answeredInfeasible the infeasible tasks a re-planning has answered
-     *                           ({@code WorkflowStatus.answeredInfeasibleTasks()})
+     * @param settledInfeasible  the settled infeasible tasks
+     *                           ({@link de.planmarshall.core.store.InfeasibleAnswers#settled})
      * @param sweepWorktreeSha   the working-tree hash the verify sweep ran against; {@code null} when none is known
      * @param worktreeSha        the working-tree hash of the tree now; {@code null} when it cannot be measured
      * @since 0.1
      */
     @Builder
-    public record Input(List<PlanTaskRecord> tasks, Set<String> answeredInfeasible,
+    public record Input(List<PlanTaskRecord> tasks, Set<String> settledInfeasible,
     @Nullable String sweepWorktreeSha, @Nullable String worktreeSha) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Input {
             tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
-            answeredInfeasible = Set.copyOf(Objects.requireNonNull(answeredInfeasible, "answeredInfeasible"));
+            settledInfeasible = Set.copyOf(Objects.requireNonNull(settledInfeasible, "settledInfeasible"));
         }
     }
 
@@ -150,7 +151,7 @@ public class ExitBarrier {
      * @param reason       why the route is {@link Route#GUARD_INDETERMINATE}; {@code null} for every other route
      * @param dirtyPaths   the uncommitted paths of the tree
      * @param staleReasons the stale reasons of the freshness gate
-     * @param tasks        the ids of the tasks the route is about: the open tasks, or the unanswered infeasible ones
+     * @param tasks        the ids of the tasks the route is about: the open tasks, or the unsettled infeasible ones
      *                     when none is open
      * @param counts       the number of tasks of every status
      * @param unfinished   every task that is not {@code completed}, with its status and its disposition, whatever
@@ -185,10 +186,10 @@ public class ExitBarrier {
         var dirty = porcelain.failed() ? List.<String>of() : dirtyPaths(porcelain.value());
         var fresh = freshness(input, freshness);
         var open = ids(input.tasks(), task -> task.status() == Status.PENDING || task.status() == Status.IN_PROGRESS);
-        var unanswered = ids(input.tasks(), task -> task.status() == Status.INFEASIBLE
-                && !input.answeredInfeasible().contains(task.taskId()));
+        var unsettled = ids(input.tasks(), task -> task.status() == Status.INFEASIBLE
+                && !input.settledInfeasible().contains(task.taskId()));
         var result = Result.builder().dirtyPaths(dirty).staleReasons(fresh.staleReasons())
-                .tasks(open.isEmpty() ? unanswered : open).counts(counts(input.tasks()))
+                .tasks(open.isEmpty() ? unsettled : open).counts(counts(input.tasks()))
                 .unfinished(input.tasks().stream().filter(task -> task.status() != Status.COMPLETED)
                         .map(task -> new Unfinished(task.taskId(), task.status(), task.disposition())).toList());
         if (porcelain.failed()) {
@@ -202,10 +203,10 @@ public class ExitBarrier {
             return result.route(Route.GUARD_INDETERMINATE).reason(unreadable.get()).build();
         }
         if (!open.isEmpty()) {
-            var route = tasksRoute(input, unanswered);
+            var route = tasksRoute(input, unsettled);
             return result.route(route).reason(route == Route.GUARD_INDETERMINATE ? SUCCESSORS_WAITING : null).build();
         }
-        if (!unanswered.isEmpty()) {
+        if (!unsettled.isEmpty()) {
             return result.route(Route.NONE_RUNNABLE).build();
         }
         return result.route(covers(fresh) ? Route.PASS : Route.STALE).build();
@@ -225,12 +226,12 @@ public class ExitBarrier {
     }
 
     /** The route of a plan with open tasks: runnable, waiting behind an answered task, or none runnable. */
-    private static Route tasksRoute(Input input, List<String> unanswered) {
+    private static Route tasksRoute(Input input, List<String> unsettled) {
         var held = input.tasks().stream().anyMatch(task -> task.status() == Status.IN_PROGRESS);
         if (held || !PlanTaskRecord.runnableTasks(input.tasks()).isEmpty()) {
             return Route.RUNNABLE_OPEN;
         }
-        var answeredHolds = unanswered.isEmpty() && input.tasks().stream()
+        var answeredHolds = unsettled.isEmpty() && input.tasks().stream()
                 .anyMatch(task -> task.status() == Status.INFEASIBLE);
         return answeredHolds ? Route.GUARD_INDETERMINATE : Route.NONE_RUNNABLE;
     }
