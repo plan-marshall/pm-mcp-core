@@ -208,7 +208,7 @@ class MachineConfigurationSchemaParityTest {
     /**
      * {@code pm-core} does not see this schema and keeps the one definition its {@code local-config.schema.json} refers
      * to in its test resources, compared there with its key table. This test compares the same table with the real
-     * definition and the reference with the real {@code $id}, so neither side moves alone.
+     * definition and the reference with the real {@code $id}, so the domain and the id do not move on one side alone.
      */
     @Test
     @DisplayName("the cleanup duration and the id are the ones the local configuration of pm-core refers to")

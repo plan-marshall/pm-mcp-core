@@ -27,9 +27,11 @@ answered which files a project has.
   is seen in the evidence of its technology and nowhere else: it does not enter `files`, the descriptor tree hash or the
   drift report.
 * The name in a rule is untrusted text. One that is absolute or not in its shortest form (`./x`, `a/../x`) names no file,
-  so that the evidence is the file's one path. A file counts when its path stays in the module's directory, it is a regular
+  so that the evidence is the file's one path. A file looked up counts when its path stays in the module's directory, it is a regular
   file, and it and the file a link leads to lie in the project and in no tree the crawl leaves out: git-ignored paths,
   third-party trees, version control and plan state. A link to another file of the project is followed.
+  The stored `files` stay evidence as before. They also hold directories (`src/main/java`), so a rule that names one of
+  those is met by the directory.
 * `DiscoveryOutcome.Discovered` carries `files`, the project's files that a technology of the vocabulary claims by a
   glob. The walk for the descriptors collects them, so what it leaves out is left out here too; build-output and fixture
   directories are left out as well, whose descriptors are modules only where a reactor names them. No link is followed.
@@ -55,6 +57,9 @@ answered which files a project has.
 * Where the ignored paths cannot be read, the crawl walks every path and says so in a diagnostic, as it does for the
   descriptors. A file found then can lie in an ignored tree, so a caller that offers a choice from the answer reads its
   diagnostics first.
+* The project root the caller selects is crawled also when it lies in an ignored tree of a larger repository: with the
+  ignored set applied to the root itself, every such crawl would be empty. Git lists such a tree as one entry, so the
+  ignored paths below the root are not known there.
 * `files` of the crawl's answer is not stored. A caller that needs the detected kit of a project crawls.
 
 == Source

@@ -8369,8 +8369,8 @@ the effective configuration key set of the Team and Operator bullets, each key w
 compiled default exists — `project.base_branch` is no compiled default (its stated fallback is the derived fact
 `base_branch_default`, not a compiled value) while `local-config.envelope_budget_tokens` is one (the configuration
 compiles its 400000 fallback), and the parity test reads the one definition of the machine-config schema it needs from the
-test resource `machine-config-reference.schema.json`, which `MachineConfigurationSchemaParityTest` of `pm-runtime` holds
-to the real schema: link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys],
+test resource `machine-config-reference.schema.json`, while `MachineConfigurationSchemaParityTest` of `pm-runtime` compares
+the domain of the real definition with the same key table: link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKey.java[EffectiveConfigKey],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigValueDomain.java[ConfigValueDomain];
 the effective configuration itself — the compiled default table, the closed readers of the three files, the resolver over

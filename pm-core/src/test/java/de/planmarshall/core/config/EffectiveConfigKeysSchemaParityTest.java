@@ -51,7 +51,8 @@ import de.planmarshall.core.SchemaResource;
  * {@code machine-config.json}'s {@code cleanup_duration}. The machine-config schema is {@code pm-runtime}'s, which
  * {@code pm-core} does not see, so this module's test resources hold the one definition its schemas refer to.
  * {@code MachineConfigurationSchemaParityTest} of {@code pm-runtime}, which sees both modules, compares the real
- * definition with the same key table and the real {@code $id} with the reference, so neither side can move alone.
+ * definition with the same key table and the real {@code $id} with the {@code $ref} of the local configuration, so the
+ * domain and the id cannot move on one side alone. The value of the default is not compared.
  */
 @DisplayName("Effective configuration key schema parity")
 class EffectiveConfigKeysSchemaParityTest {
