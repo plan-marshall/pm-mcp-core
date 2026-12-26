@@ -21,13 +21,16 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ChangeLedger;
+import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ReferencesRecord.Phase;
 import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.engine.LoopBackBudget;
 import de.planmarshall.workflow.envelope.UnplannedChanges;
 import de.planmarshall.workflow.execute.ChainTailCommit.CommitCall;
 import de.planmarshall.workflow.execute.ChainTailCommit.Decision;
@@ -150,8 +153,19 @@ public class RemediationCommit {
     }
 
     /**
-     * Decides how the state ends and stages the rows of the commit, with the unplanned changes of a fix, in the
-     * transaction of its transition.
+     * Writes the commit of a fix into the record of its round. Of a recovered and a new commit of one round the new one
+     * is the round's, as in the change ledger, whose latest row counts.
+     */
+    private static WorkflowStatus withFixCommit(WorkflowStatus status, @Nullable FixRound fix, Decision decision) {
+        var commits = decision.rows().stream().filter(row -> row.kind() == ChangeLedgerRecord.Kind.COMMIT)
+                .map(ChangeLedgerRecord::commitSha).filter(Objects::nonNull).toList();
+        return fix == null || commits.isEmpty() ? status
+                : LoopBackBudget.attachFixCommit(status, fix.remediation(), commits.getLast());
+    }
+
+    /**
+     * Decides how the state ends and stages the rows of the commit, with the unplanned changes of a fix and the commit
+     * in the record of its round, in the transaction of its transition.
      *
      * @param scope       the plan scope
      * @param transaction the scope transaction of the transition
@@ -167,8 +181,10 @@ public class RemediationCommit {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
-        var cause = new WorkflowStatusStore(scope).read(transaction).orElseThrow(() -> new IllegalStateException(
-                "The state %s has no status to read".formatted(STATE_ID))).remediationCause();
+        var statuses = new WorkflowStatusStore(scope);
+        var status = statuses.read(transaction).orElseThrow(() -> new IllegalStateException(
+                "The state %s has no status to read".formatted(STATE_ID)));
+        var cause = status.remediationCause();
         if (cause == null || cause == RemediationCause.LAND_EXIT) {
             throw new IllegalStateException("The state %s is entered with a cause of its row, not with %s"
                     .formatted(STATE_ID, cause));
@@ -189,6 +205,10 @@ public class RemediationCommit {
         ChainTailCommit.writeRows(ledger, transaction, decision);
         UnplannedChanges.stageFixes(transaction, new ReferencesStore(scope), decision.rows(), Phase.PHASE_5_EXECUTE,
                 input.at());
+        var attached = withFixCommit(status, input.fix(), decision);
+        if (attached != status) {
+            statuses.update(transaction, _ -> attached);
+        }
         return new Settled(decision,
                 decision.exit() == Exit.DONE ? RouteCommitCause.STATE_ID : RemediateBuildExit.HAND_BACK);
     }

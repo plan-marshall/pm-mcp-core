@@ -37,11 +37,12 @@ import de.planmarshall.workflow.ast.CallValue;
  * The calibration is pure: the finding, the cap table, the plan's build jobs and the policy counter's round records
  * arrive as values. Only a {@code security_audit} finding is calibrated; every other finding keeps its mapped severity
  * unchanged. {@code test_reproduced} is accepted only when the finding's {@code evidence.ref} names a build job of the
- * plan's run that failed the named reproducing test AND the finding is bound to that test through the per-round record
- * of the policy counter: a {@link RoundRecord} carries the finding's id and a fix commit. A model-named
- * {@code reproduced_test} that merely appears in a red job's failed tests is not bound to the finding and records
- * {@code reasoned} (PLAN-CL-96 D6 / PLAN-CL-41 deliverable 6). Otherwise the recorded level is {@code reasoned}. The
- * effective level then decides which caps of the table hold.
+ * plan's run that failed the named reproducing test AND one per-round record of the policy counter binds the finding to
+ * that test and to its fix: the {@link RoundRecord} names this test for the finding's id and carries a fix commit. A
+ * model-named {@code reproduced_test} that merely appears in a red job's failed tests is not bound to the finding and
+ * records {@code reasoned}. A finding whose fix is not committed yet is therefore {@code reasoned}; its submission is
+ * calibrated again once the commit stands in the round's record. The effective level then decides which caps of the
+ * table hold.
  * <p>
  * The severity is the lowest of the submitted severity and every cap whose condition holds. Calibration runs on the
  * finding as submitted: the submitted value is {@code submitted_severity} when already set, and its {@code severity}
@@ -212,7 +213,7 @@ public class SecurityCalibration {
      * @param caps          the cap table in declaration order
      * @param planBuildJobs the build jobs of the plan's run
      * @param rounds        the policy counter's per-round records; the reproduced test is bound to the finding only
-     *                      through a record that carries the finding's id and a fix commit
+     *                      through a record that names it for the finding's id and carries a fix commit
      * @return the calibrated finding; a finding of another source than {@code security_audit} is returned unchanged
      * @throws NullPointerException     if an argument, an element or the security facts of a security-audit finding is
      *                                  {@code null}
@@ -284,7 +285,8 @@ public class SecurityCalibration {
         var reproduced = reproducedTest != null && planBuildJobs.stream()
                 .anyMatch(job -> job.jobId().equals(ref) && job.failedTests().contains(reproducedTest));
         var bound = rounds.stream()
-                .anyMatch(round -> round.fixCommit() != null && round.findings().contains(finding.findingId()));
+                .anyMatch(round -> round.fixCommit() != null && reproducedTest != null
+                        && reproducedTest.equals(round.reproducedTests().get(finding.findingId())));
         return reproduced && bound ? Finding.Security.EvidenceLevel.TEST_REPRODUCED
                 : Finding.Security.EvidenceLevel.REASONED;
     }

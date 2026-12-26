@@ -21,14 +21,20 @@
     },
     "rounds": {
       "type": "array",
-      "description": "The per-round records of the charged fixes, append-only and kept across a renewal (renewed_from); one record per charged fix, carrying the round (the fix_used value the fix charged), the ids of the findings the round's fix task carried, and the fix commit where it exists.",
+      "description": "The per-round records of the charged fixes, append-only and kept across a renewal (renewed_from); one record per charged fix, carrying the round (the fix_used value the fix charged), the ids of the findings the round's fix task carried, the failing test that reproduced each of them where one did, and the fix commit, written once when it exists.",
       "items": {
         "type": "object",
-        "required": ["round", "findings", "fix_commit"],
+        "required": ["round", "findings", "reproduced_tests", "fix_commit"],
         "additionalProperties": false,
         "properties": {
           "round": { "type": "integer", "minimum": 1 },
           "findings": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
+          "reproduced_tests": {
+            "description": "The failing test per carried finding, by the finding's id. The codec refuses an id that findings does not name.",
+            "type": "object",
+            "propertyNames": { "minLength": 1, "pattern": "\\S" },
+            "additionalProperties": { "type": "string", "minLength": 1, "pattern": "\\S" }
+          },
           "fix_commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" }
         }
       }

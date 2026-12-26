@@ -39,6 +39,7 @@ class PolicyCounterSchemaParityTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/policy-counter.schema.json";
     private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
+    private static final Map<String, String> TESTS = Map.of("F-1", "src/AppTest.java:rejects");
 
     @Test
     @DisplayName("the schema's members and required set are those of the policy counter")
@@ -73,11 +74,11 @@ class PolicyCounterSchemaParityTest {
         var findingPattern = Pattern.compile(String.valueOf(findingItems.get("pattern")));
 
         assertAll("the round record schema",
-                () -> assertEquals(List.of("round", "findings", "fix_commit"),
+                () -> assertEquals(List.of("round", "findings", "reproduced_tests", "fix_commit"),
                         List.copyOf(itemProperties.keySet().stream().map(String::valueOf).toList()),
                         "the round record members are the codec's write order"),
-                () -> assertEquals(Set.of("round", "findings", "fix_commit"), required,
-                        "all three members are required"),
+                () -> assertEquals(Set.of("round", "findings", "reproduced_tests", "fix_commit"), required,
+                        "all four members are required"),
                 () -> assertEquals(1, ((Number) SchemaResource.object(itemProperties.get("round")).get("minimum"))
                         .intValue(), "the round starts at one"),
                 () -> assertFalse(findingPattern.matcher(" ").find(),
@@ -98,7 +99,7 @@ class PolicyCounterSchemaParityTest {
         var schemaRound = SchemaResource.object(SchemaResource.object(SchemaResource.object(
                 schemaCounter.get("rounds")).get("items")).get("properties"));
         var counter = new PolicyCounter(1, 1, null, null,
-                List.of(new RoundRecord(1, List.of("F-1"), COMMIT)));
+                List.of(new RoundRecord(1, List.of("F-1"), TESTS, COMMIT)));
         var instant = Instant.parse("2026-01-01T00:00:00Z");
         var status = WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
@@ -136,24 +137,32 @@ class PolicyCounterSchemaParityTest {
     @DisplayName("the round record refuses a round below one, a blank finding and a malformed commit")
     void roundRecordValidation() {
         assertAll("the round record validation",
-                () -> assertEquals(List.of(), new RoundRecord(1, List.of(), null).findings(),
+                () -> assertEquals(List.of(), new RoundRecord(1, List.of(), Map.of(), null).findings(),
                         "a round with no findings is explicit and empty"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(0, List.of(), null),
+                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(0, List.of(), Map.of(), null),
                         "a round below one is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> roundWithBlankFinding(),
                         "a blank finding id is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(), "abc"),
-                        "a malformed commit is refused"));
+                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(), Map.of(), "abc"),
+                        "a malformed commit is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> roundWithTests(Map.of("F-2", "a.Test")),
+                        "a test of a finding not carried is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> roundWithTests(Map.of("F-1", " ")),
+                        "a blank reproduced test is refused"));
     }
 
     private static RoundRecord roundWithBlankFinding() {
-        return new RoundRecord(1, List.of(" "), null);
+        return new RoundRecord(1, List.of(" "), Map.of(), null);
+    }
+
+    private static RoundRecord roundWithTests(Map<String, String> tests) {
+        return new RoundRecord(1, List.of("F-1"), tests, null);
     }
 
     @Test
     @DisplayName("the policy counter keeps its round records and requires them non-null")
     void policyCounterKeepsRounds() {
-        var rounds = List.of(new RoundRecord(1, List.of("F-1"), COMMIT));
+        var rounds = List.of(new RoundRecord(1, List.of("F-1"), TESTS, COMMIT));
         var counter = PolicyCounter.builder().retryUsed(0).fixUsed(1).rounds(rounds).build();
 
         assertAll("the policy counter",

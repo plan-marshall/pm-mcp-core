@@ -343,7 +343,7 @@ class ConfigFileKindPinTest {
                 p("342e77c131693097ab881f57ce2c92e054caa220fd119bcbdaf7865928751e27"));
         pins.put("de/planmarshall/core/store/policy-counter.schema.json",
                 n("a policy counter is a type plus codec, not a versioned file kind",
-                        "ca4a27b91d73fb2e5af808f09046505010a3bc518a5b02dddba24db228b0d933"));
+                        "071202beb457d8115ae62913b4593398fd792dc68c5a929b28fa8599acf2aeb6"));
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
                 p("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",

@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -43,6 +46,9 @@ import de.planmarshall.workflow.engine.LoopBackBudget.Charge;
 @EnableGeneratorController
 @DisplayName("LoopBackBudget")
 class LoopBackBudgetTest {
+
+    private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
+    private static final RemediationRound SECOND_ROUND = new RemediationRound(RemediationClass.CI_FAILURE, 2);
 
     private final WorkflowStatus plan = planStatus(EXECUTE, "execute.replan");
 
@@ -136,11 +142,11 @@ class LoopBackBudgetTest {
         }
 
         @Test
-        @DisplayName("Should append a round record per charged fix with its findings and commit")
+        @DisplayName("Should append a round record per charged fix with its findings and their tests")
         void shouldAppendRoundRecordPerChargedFix() {
-            var commit = "0123456789abcdef0123456789abcdef01234567";
+            var tests = Map.of("F-2", "src/AppTest.java:rejects");
             var charged = granted(LoopBackBudget.policyFix(plan, "review-findings", 3,
-                    LoopBackBudget.FixAttempt.FIXED, List.of("F-1", "F-2"), commit));
+                    LoopBackBudget.FixAttempt.FIXED, List.of("F-1", "F-2"), tests));
 
             var rounds = charged.policyCounters().get("review-findings").rounds();
             assertAll(
@@ -148,15 +154,16 @@ class LoopBackBudgetTest {
                     () -> assertEquals(1, rounds.getFirst().round(), "the round is the fix_used value charged"),
                     () -> assertEquals(List.of("F-1", "F-2"), rounds.getFirst().findings(),
                             "the round carries the findings of its fix task"),
-                    () -> assertEquals(commit, rounds.getFirst().fixCommit(), "the round carries its fix commit"));
+                    () -> assertEquals(tests, rounds.getFirst().reproducedTests(),
+                            "the round carries the reproducing tests"),
+                    () -> assertNull(rounds.getFirst().fixCommit(), "a charged fix has no commit yet"));
         }
 
         @Test
         @DisplayName("Should append no round record for a refused fix_unchanged")
         void shouldAppendNoRoundRecordForRefusedUnchanged() {
             var refused = granted(LoopBackBudget.policyFix(plan, "review-findings", 3,
-                    LoopBackBudget.FixAttempt.REFUSED_UNCHANGED, List.of("F-1"),
-                    "0123456789abcdef0123456789abcdef01234567"));
+                    LoopBackBudget.FixAttempt.REFUSED_UNCHANGED, List.of("F-1"), Map.of()));
 
             assertAll(
                     () -> assertEquals(0, refused.policyCounters().getOrDefault("review-findings",
@@ -171,10 +178,10 @@ class LoopBackBudgetTest {
         @DisplayName("Should keep the round records across a renewal and record an explicit empty list")
         void shouldKeepRoundsAcrossRenewalAndRecordEmptyList() {
             var charged = granted(LoopBackBudget.policyLoopBack(plan, "ci-failure", 3, List.of("F-1"),
-                    "0123456789abcdef0123456789abcdef01234567"));
+                    Map.of("F-1", "src/AppTest.java:rejects")));
             var renewed = LoopBackBudget.renew(charged, "ci-failure", "RP-1");
             var empty = granted(LoopBackBudget.policyFix(renewed, "ci-failure", 3,
-                    LoopBackBudget.FixAttempt.NO_CHANGE, List.of(), null));
+                    LoopBackBudget.FixAttempt.NO_CHANGE, List.of(), Map.of()));
 
             var counter = empty.policyCounters().get("ci-failure");
             assertAll("the round records across renewal",
@@ -189,6 +196,59 @@ class LoopBackBudgetTest {
                     () -> assertEquals(List.of(), counter.rounds().get(1).findings(),
                             "a round with no findings records an explicit empty list"),
                     () -> assertNull(counter.rounds().get(1).fixCommit(), "a fix without a commit records null"));
+        }
+
+        @Test
+        @DisplayName("Should attach the commit of a round once, and leave the other rounds and budgets as they are")
+        void shouldAttachTheFixCommitOnce() {
+            var tests = Map.of("F-1", "src/AppTest.java:rejects");
+            var first = granted(LoopBackBudget.policyFix(plan, "ci-failure", 3, LoopBackBudget.FixAttempt.FIXED));
+            var charged = granted(LoopBackBudget.policyFix(first, "ci-failure", 3, LoopBackBudget.FixAttempt.FIXED,
+                    List.of("F-1"), tests));
+
+            var attached = LoopBackBudget.attachFixCommit(charged, SECOND_ROUND, COMMIT);
+
+            var counter = attached.policyCounters().get("ci-failure");
+            assertAll("the attached commit",
+                    () -> assertNull(charged.policyCounters().get("ci-failure").rounds().get(1).fixCommit(),
+                            "the charge comes before the commit"),
+                    () -> assertEquals(new WorkflowStatus.RoundRecord(2, List.of("F-1"), tests, COMMIT),
+                            counter.rounds().get(1), "the round names its commit and keeps the rest"),
+                    () -> assertNull(counter.rounds().getFirst().fixCommit(), "the earlier round is left as it was"),
+                    () -> assertEquals(2, counter.fixUsed(), "the attachment charges no budget"),
+                    () -> assertSame(attached, LoopBackBudget.attachFixCommit(attached, SECOND_ROUND, COMMIT),
+                            "the same commit again changes nothing"),
+                    () -> assertThrows(IllegalStateException.class,
+                            () -> LoopBackBudget.attachFixCommit(attached, SECOND_ROUND, "f".repeat(40)),
+                            "a second commit of the round is refused"));
+        }
+
+        @Test
+        @DisplayName("Should leave a status whose counters hold no such round as it is")
+        void shouldAttachNothingWithoutTheRound() {
+            var selfReview = new RemediationRound(RemediationClass.SELF_REVIEW, 1);
+
+            assertAll("a round without a record",
+                    () -> assertSame(plan, LoopBackBudget.attachFixCommit(plan, SECOND_ROUND, COMMIT),
+                            "a class without a counter has no record"),
+                    () -> assertSame(plan, LoopBackBudget.attachFixCommit(plan, selfReview, COMMIT),
+                            "a self-review is no policy class"));
+        }
+
+        @Test
+        @DisplayName("Should refuse a test of a finding the round does not carry, also when the budget is spent")
+        void shouldRefuseATestOfAnotherFinding() {
+            var findings = List.of("F-1");
+            var tests = Map.of("F-2", "src/AppTest.java:rejects");
+
+            assertAll("the malformed round",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> LoopBackBudget.policyLoopBack(plan, "ci-failure", 0, findings, tests),
+                            "a spent loop-back budget checks the round"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> LoopBackBudget.policyFix(plan, "ci-failure", 3,
+                                    LoopBackBudget.FixAttempt.REFUSED_UNCHANGED, findings, tests),
+                            "an uncharged fix checks the round"));
         }
 
         @Test

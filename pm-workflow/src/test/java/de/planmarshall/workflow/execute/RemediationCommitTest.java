@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,6 +51,10 @@ import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.RemediationCause;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.engine.LoopBackBudget;
+import de.planmarshall.workflow.engine.LoopBackBudget.Charge;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.execute.ChainTailCommit.CommitCall;
 import de.planmarshall.workflow.execute.ChainTailCommit.EarlierCommit;
@@ -110,6 +115,22 @@ class RemediationCommitTest {
 
     private List<ChangeLedgerRecord> rows() {
         return ExecuteTestData.rows(new ChangeLedger(plan.scope()));
+    }
+
+    @Test
+    @DisplayName("the commit of a fix is written into the record of its round, which then binds the reproduced test")
+    void fixCommitEntersTheRoundRecord() {
+        entered(RemediationCause.SWEEP);
+        var tests = Map.of("F-1", "src/AppTest.java:rejects");
+        plan.committed(transaction -> new WorkflowStatusStore(plan.scope()).update(transaction, status ->
+                assertInstanceOf(Charge.Granted.class, LoopBackBudget.policyFix(status, "build-failure", 3,
+                        LoopBackBudget.FixAttempt.FIXED, List.of("F-1"), tests), "the fix charge is granted").status()));
+
+        settle(committing().fix(new FixRound("build-failure", 1)).build());
+
+        assertEquals(List.of(new WorkflowStatus.RoundRecord(1, List.of("F-1"), tests, commit)),
+                new WorkflowStatusStore(plan.scope()).read().orElseThrow().policyCounters().get("build-failure").rounds(),
+                "the round names its commit after commit-fix");
     }
 
     @ParameterizedTest(name = "a commit for the cause {0}")
