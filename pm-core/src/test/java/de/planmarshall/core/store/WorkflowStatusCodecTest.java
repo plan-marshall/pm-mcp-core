@@ -1160,8 +1160,9 @@ class WorkflowStatusCodecTest {
         void policyCounterRoundsRoundTrip() {
             var commit = "0123456789abcdef0123456789abcdef01234567";
             var counter = WorkflowStatus.PolicyCounter.builder().retryUsed(1).fixUsed(2)
-                    .rounds(List.of(new WorkflowStatus.RoundRecord(1, List.of("F-1", "F-2"), commit),
-                            new WorkflowStatus.RoundRecord(2, List.of(), null)))
+                    .rounds(List.of(new WorkflowStatus.RoundRecord(1, List.of("F-1", "F-2"),
+                                    Map.of("F-2", "src/AppTest.java:rejects"), commit),
+                            new WorkflowStatus.RoundRecord(2, List.of(), Map.of(), null)))
                     .build();
             var status = read(DOCUMENT).withPolicyCounters(Map.of("review-findings", counter));
 

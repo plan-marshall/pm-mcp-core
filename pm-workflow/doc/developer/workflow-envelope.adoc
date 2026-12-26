@@ -69,13 +69,12 @@ The re-verification against `plan-marshall` found two further differences, repor
 * Of the verification of a submit (<<_the_verification_of_a_submit>>): the sequencing of its steps and their
   transactions, the run of the re-run's job, the mapping of its arguments into the verified job's target by the
   assembly's `PrimitiveJobs`, the wiring of the job's end to `settle`, the adapter of the worktree-read port with its
-  content-digest read, the call of the start snapshot when a task is offered, the diff digests with the accepted
-  diffs, the observation of the paths outside the worktree and of the main checkout, the read of the plan's intent
-  record and outline for the own-call checks, the handing of an owed off-track report to the `ReportSink`, and the
-  unit text and route of `submit:TASK-NNN` (owed outside to `plan-marshall-mcp`; no class of `src/main` here calls
-  `TaskSubmitVerification`); the provenance of
-  a loop-back iteration: no caller hands the class `loop-back` and its iteration to the commit decision yet, and no
-  code writes the member `loop_back_iteration`.
+  content-digest read, the call of the start snapshot when a task is offered, the diff digests with the accepted diffs,
+  the observation of the paths outside the worktree and of the main checkout, the read of the plan's intent record and
+  outline for the own-call checks, the handing of an owed off-track report to the `ReportSink`, and the unit text and
+  route of `submit:TASK-NNN` (owed outside to `plan-marshall-mcp`; no class of `src/main` here calls
+  `TaskSubmitVerification`); the provenance of a loop-back iteration that no policy charged: no caller hands the class
+  `loop-back` and its iteration to the commit decision yet, and no code writes the member `loop_back_iteration`.
 * The recalibration of the table and the derived fact `cost_calibration`.
 * The reading of `envelope_budget_tokens` from `local-config.json`: it is the caller's, through the
   effective-configuration resolver, and the value is handed in. The role view that shows a budget above the threshold.

@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 
@@ -40,7 +41,7 @@ import de.planmarshall.workflow.engine.RemediationOutcome;
 class RemediationPolicyContractTest {
 
     // The unit ids, the action and outcome wire names and the mutation anchors are the specification's contract.
-    private static final String CI_FILE = "remediation-ci-failure.pmwf";
+    private static final String CI_FILE = InvariantFixtures.CI_REMEDIATION_FILE;
     private static final String MERGE_FILE = "remediation-merge-conflict.pmwf";
 
     static List<Arguments> unitRows() {
@@ -101,6 +102,36 @@ class RemediationPolicyContractTest {
                         "the CI-failure fixture passes"),
                 () -> assertEquals(List.of(), check(parse(MERGE_FILE, source(MERGE_FILE))).stream().toList(),
                         "the merge-conflict fixture passes"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unitRows")
+    @DisplayName("a unit declares every bindable action its class admits, and none beside them (INV-REM-1)")
+    void declaredActionsAreTheClassActions(String unitId, Set<String> actions, Set<String> outcomes) {
+        var bindable = new TreeSet<>(actions);
+        bindable.remove("request_waiver");
+        var foreign = new TreeSet<>(RemediationAction.BINDABLE);
+        foreign.removeAll(bindable);
+
+        assertAll("the declared actions of " + unitId,
+                () -> assertEquals(List.of(), actionViolations(unitId, bindable),
+                        "every admitted bindable action may be declared"),
+                () -> assertAll("each action of another class", foreign.stream().map(action -> () -> {
+                    var declared = new TreeSet<>(bindable);
+                    declared.add(action);
+                    assertTrue(actionViolations(unitId, declared).stream()
+                                    .anyMatch(message -> message.contains(unitId) && message.contains("admits only")),
+                            "an action the class does not admit is refused");
+                })));
+    }
+
+    /** @return the messages of INV-REM-1 on the actions of a unit of the given id that declares the given ones */
+    private static List<String> actionViolations(String unitId, Set<String> declared) {
+        var text = source(CI_FILE).replace("remediation.ci-failure", unitId)
+                .replace("list<enum[retry|fix|loop_back]>", "list<enum[" + String.join("|", declared) + "]>");
+        return check(parse(unitId.substring(unitId.indexOf('.') + 1) + ".pmwf", text)).stream()
+                .filter(violation -> violation.id() == InvariantId.INV_REM_1).map(InvariantViolation::message)
+                .filter(message -> message.contains("declares the actions")).toList();
     }
 
     @Test

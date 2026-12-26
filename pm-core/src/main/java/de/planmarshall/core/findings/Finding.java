@@ -47,7 +47,8 @@ import org.jspecify.annotations.Nullable;
  * @param batchId              the screening batch that ingested the finding's external text; nullable
  * @param screen               the screen of the finding's external text; {@code null} without external text
  * @param requirementRefs      the requirement ids or specification anchors the finding bears on; nullable
- * @param severity             the severity, set at creation and never changed
+ * @param severity             the severity, set at creation; only the security calibration sets it once more, when the
+ *                             fix commit of the finding's round exists
  * @param submittedSeverity    the severity the producer submitted, kept when the security calibration capped it; set
  *                             only for source {@link FindingSourceKind#SECURITY_AUDIT}, else {@code null}
  * @param security             the calibration facts of a security-audit finding; required for that source, {@code null}
