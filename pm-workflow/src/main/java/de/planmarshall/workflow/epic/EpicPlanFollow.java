@@ -40,12 +40,15 @@ import de.planmarshall.core.store.WorkflowStatus;
  * after-commit actions, which run while the plan's lock is still held). The epic is therefore told only of an act
  * that is durable, and a call that fails leaves the act carried out and the epic untold; a settings change whose call
  * fails on I/O is logged by the commit and reaches no caller. For an ended plan the reconciliation pass of
- * {@code epic.next-work} ({@link EpicReconciliation}) then gives the row the status of this table, and its caller
- * runs the reaction on the end; an untold pause, start or settings change is told by nothing. An orchestrated plan
+ * {@code epic.next-work} ({@link EpicReconciliation}) then gives the row the status of this table and appends the
+ * missing record, and its caller runs the reaction on the end; for a live plan the pass sets the row to the plan's
+ * activity, and the record of an untold pause, start or settings change is made up by nothing. An orchestrated plan
  * gets one server record in the epic's inbox of the
  * kind the act names (the activity kinds, the cancelled and abandoned outcomes, revisions and settings changes); a
- * detached or non-orchestrated plan appends nothing. The linkage read and the inbox append go through
- * {@link EpicToldPort}.
+ * plan of any other linkage appends nothing and moves no row. The record and the row are written under one hold of the
+ * epic's lock, the record first, so a pass never sees the one without the other while an act tells the epic; where the
+ * row has the outcome's status already, a pass has told the epic of the end and nothing is appended. The linkage read and
+ * the inbox append go through {@link EpicToldPort}.
  *
  * @since 0.1
  */
@@ -57,6 +60,9 @@ public final class EpicPlanFollow implements PlanFollow {
     private static final String REASON_ARGUMENT = "reason";
     private static final String CHANNEL_ARGUMENT = "channel";
     private static final String AT_ARGUMENT = "at";
+
+    /** The characters of the reason a one-line summary holds. */
+    private static final int SUMMARY_LENGTH = 200;
 
     private final EpicQueueStore rows;
     private final EpicToldPort port;
@@ -126,16 +132,14 @@ public final class EpicPlanFollow implements PlanFollow {
         Objects.requireNonNull(activity, ACTIVITY_ARGUMENT);
         Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         Objects.requireNonNull(at, AT_ARGUMENT);
-        var status = statusFor(activity);
-        rows.read(planId).ifPresent(row -> {
-            if (row.status().partition() == EpicQueueRow.Partition.LIVE) {
-                rows.replace(row.withStatus(status, at));
-            }
-        });
+        if (!orchestrated(planId)) {
+            return;
+        }
         var kind = activity == WorkflowStatus.Activity.RUNNING
                 ? MessageEvent.Kind.STARTED
                 : MessageEvent.Kind.PAUSED;
-        appendIfOrchestrated(planId, kind, activity.wireName(), channel, deviceId, at);
+        follow(planId, statusFor(activity), at,
+                () -> append(planId, kind, activity.wireName(), channel, deviceId, at));
     }
 
     @Override
@@ -147,17 +151,37 @@ public final class EpicPlanFollow implements PlanFollow {
         Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         Objects.requireNonNull(at, AT_ARGUMENT);
         var status = statusFor(outcome);
-        if (status.isPresent()) {
-            rows.read(planId).ifPresent(row -> {
-                if (row.status().partition() == EpicQueueRow.Partition.LIVE) {
-                    rows.replace(row.withStatus(status.get(), at));
-                }
-            });
+        if (status.isEmpty() || !orchestrated(planId)) {
+            return;
         }
         var kind = inboxKindFor(outcome);
-        if (kind.isPresent()) {
-            appendIfOrchestrated(planId, kind.get(), reason, channel, deviceId, at);
+        follow(planId, status.get(), at,
+                () -> kind.ifPresent(told -> append(planId, told, reason, channel, deviceId, at)));
+        if (status.get().partition() == EpicQueueRow.Partition.TERMINAL_SHIPPED) {
+            PrerequisiteHolds.lift(rows, at);
         }
+    }
+
+    /**
+     * Tells the epic and moves a live row under one hold of the epic's lock; without a row the epic is told alone.
+     *
+     * @param tell appends the record; not called where the row is terminal with this status already
+     */
+    private void follow(String planId, EpicQueueRow.Status status, Instant at, Runnable tell) {
+        var row = rows.update(planId, stored -> {
+            var live = stored.status().partition() == EpicQueueRow.Partition.LIVE;
+            if (live || stored.status() != status) {
+                tell.run();
+            }
+            return live ? stored.withStatus(status, at) : stored;
+        });
+        if (row.isEmpty()) {
+            tell.run();
+        }
+    }
+
+    private boolean orchestrated(String planId) {
+        return port.linkage(planId) == EpicLinkage.State.ORCHESTRATED;
     }
 
     @Override
@@ -181,21 +205,31 @@ public final class EpicPlanFollow implements PlanFollow {
 
     private void appendIfOrchestrated(String planId, MessageEvent.Kind kind, String reason, String channel,
             @Nullable String deviceId, Instant at) {
-        if (port.linkage(planId) != EpicLinkage.State.ORCHESTRATED) {
-            return;
+        if (orchestrated(planId)) {
+            append(planId, kind, reason, channel, deviceId, at);
         }
-        var sender = new MessageEvent.Sender(MessageEvent.Scope.PLAN, planId);
-        var body = "channel=" + channel + (deviceId == null ? "" : " device=" + deviceId)
-                + " reason=" + reason;
-        port.appendMessage(at, sender, kind, boundedSummary(reason), body, null);
     }
 
-    private static String boundedSummary(String reason) {
+    private void append(String planId, MessageEvent.Kind kind, String reason, String channel,
+            @Nullable String deviceId, Instant at) {
+        port.appendMessage(at, new MessageEvent.Sender(MessageEvent.Scope.PLAN, planId), kind,
+                boundedSummary(reason), body(reason, channel, deviceId), null);
+    }
+
+    /** The body of a server record of an act: its channel, its device and the reason, cut to the length of a body. */
+    static String body(String reason, String channel, @Nullable String deviceId) {
+        return cut("channel=" + channel + (deviceId == null ? "" : " device=" + deviceId) + " reason=" + reason,
+                MessageEvent.BODY_MAX_LENGTH);
+    }
+
+    /** The one-line summary of a server record of an act: the reason, cut to the length a summary admits. */
+    static String boundedSummary(String reason) {
         var normalized = reason.strip();
-        var text = normalized.isEmpty() ? "epic follow record" : normalized;
-        if (text.codePointCount(0, text.length()) <= 200) {
-            return text;
-        }
-        return text.substring(0, text.offsetByCodePoints(0, 200));
+        return cut(normalized.isEmpty() ? "epic follow record" : normalized, SUMMARY_LENGTH);
+    }
+
+    private static String cut(String text, int codePoints) {
+        return text.codePointCount(0, text.length()) <= codePoints ? text
+                : text.substring(0, text.offsetByCodePoints(0, codePoints));
     }
 }

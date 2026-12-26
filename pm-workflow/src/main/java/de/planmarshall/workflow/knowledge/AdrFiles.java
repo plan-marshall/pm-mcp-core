@@ -275,9 +275,11 @@ public class AdrFiles {
         var number = AdrLandingNumbers.fileNumber(fileName).orElseThrow(
                 () -> new IllegalArgumentException("no ADR file: " + path));
         var status = member(lines, "Status");
+        var supersededBy = supersededBy(status, path, adrPaths, listingComplete);
         return Optional.of(AdrRecord.builder().identifier(identifier(path)).number(number).title(title.get())
                 .status(status).date(date(member(lines, "Date")).orElse(null)).path(path).text(text)
-                .supersededBy(supersededBy(status, path, adrPaths, listingComplete).orElse(null)).build());
+                .supersededBy(supersededBy.orElse(null)).successorUnknown(replaced(status) && supersededBy.isEmpty())
+                .build());
     }
 
     private static Optional<String> title(List<String> lines) {
@@ -354,14 +356,19 @@ public class AdrFiles {
         return below.append(fileName, 0, 3).toString();
     }
 
+    /** Whether a status says that the record was replaced: it begins with the words {@code Superseded by}. */
+    private static boolean replaced(String status) {
+        return status.startsWith(SUPERSEDED_BY) && (status.length() == SUPERSEDED_BY.length()
+                || !Character.isLetterOrDigit(status.codePointAt(SUPERSEDED_BY.length())));
+    }
+
     /**
      * The ADR a status names as the one that replaced it: only a status that begins with {@code Superseded by} and
      * then names an ADR of the project, by a link or by a number of the same directory.
      */
     private static Optional<String> supersededBy(String status, String path, Set<String> adrPaths,
             boolean listingComplete) {
-        if (!status.startsWith(SUPERSEDED_BY) || status.length() == SUPERSEDED_BY.length()
-                || !Character.isWhitespace(status.charAt(SUPERSEDED_BY.length()))) {
+        if (!replaced(status)) {
             return Optional.empty();
         }
         var named = status.substring(SUPERSEDED_BY.length()).strip();

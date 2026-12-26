@@ -402,6 +402,28 @@ class DecompositionCommitTest {
                 () -> assertNull(headers.read().orElseThrow().intent(), "the header keeps no intent"));
     }
 
+    @Test
+    @DisplayName("an amendment that takes the edge to an ended plan away lifts the hold prerequisite_ended")
+    void amendmentLiftsTheHold() {
+        var ended = planId("plan-ended");
+        var dependant = planId("plan-dependant");
+        queue.create(position -> committedRow(ended, position, Status.CANCELLED, FILE_A));
+        queue.create(position -> committedRow(dependant, position, Status.STAGED, FILE_B));
+        var stored = queue.read(dependant).orElseThrow();
+        queue.replace(stored.withStaging(List.of(ended), stored.declaredSurface(), AT)
+                .withHeld(new EpicQueueRow.Held(EpicEndedPlanReaction.PREREQUISITE_ENDED, AT), AT));
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(dependant, PARSED));
+        var header = headers.update(current -> current.withDecomposition(intent(), List.of(
+                new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
+        var draft = draft(Run.AGAIN, null, List.of(row(dependant, dependant, FILE_B)), Map.of(dependant, PARSED),
+                header.workstreams(), List.of());
+        drafts.write(draft);
+
+        commit(null).commit(draft, view);
+
+        assertNull(queue.read(dependant).orElseThrow().held(), "the hold ends with its edge");
+    }
+
     private static EpicQueueRow withOrigin(EpicQueueRow row, ChatOrigin origin) {
         return EpicQueueRow.builder().formatVersion(row.formatVersion()).planId(row.planId()).ordinal(row.ordinal())
                 .position(row.position()).workstreamId(row.workstreamId()).status(row.status())

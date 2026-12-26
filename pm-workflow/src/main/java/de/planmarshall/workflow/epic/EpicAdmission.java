@@ -34,7 +34,9 @@ import de.planmarshall.core.store.EpicQueueRow;
  * {@code paused}, and only while the row's declared surface shares at most {@code overlap_max_files} files with each
  * running plan's realized footprint. The footprint arrives as a value; a running plan whose footprint is
  * {@code unresolved} is compared by its declared surface instead (conservative). Over the limit the row waits with the
- * reason {@code overlap} naming that running plan until it has ended. The wait reasons are derived on read.
+ * reason {@code overlap} naming that running plan until it has ended. A running plan that relies on the row, directly or
+ * through other rows, holds it for no overlap: that plan waits for the row, so neither would ever go on. The wait
+ * reasons are derived on read.
  * <p>
  * A row the pass admits counts as running for every row after it in the same pass: it takes a slot of the scope, and
  * a later row is compared with its declared surface, because a row that has not started has no realized footprint. Two
@@ -173,7 +175,7 @@ public class EpicAdmission {
         var admitted = new ArrayList<Admitted>();
         var scopeCount = running.size();
         for (var candidate : candidates) {
-            var overlapWith = overlapViolation(candidate, request, rowsById, running);
+            var overlapWith = overlapViolation(candidate, request, running);
             if (overlapWith != null) {
                 waiting.add(new Waiting(candidate.planId(), EpicLaunchability.WaitReason.OVERLAP, overlapWith,
                         "overlap_over_limit"));
@@ -190,9 +192,11 @@ public class EpicAdmission {
     }
 
     private static @Nullable String overlapViolation(EpicQueueRow candidate, Request request,
-            Map<String, EpicQueueRow> rowsById, List<EpicQueueRow> running) {
+            List<EpicQueueRow> running) {
         var candidateSurface = declaredPaths(candidate, request);
-        for (var runningRow : running) {
+        var racing = running.stream()
+                .filter(row -> !EpicStagingCheck.dependsOn(request.rows(), row.planId(), candidate.planId())).toList();
+        for (var runningRow : racing) {
             var footprint = request.footprints().get(runningRow.planId());
             Set<String> compared;
             if (footprint == null || footprint.unresolved()) {

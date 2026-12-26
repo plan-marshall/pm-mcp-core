@@ -61,20 +61,10 @@ public final class ChangeMapSection {
             }
         }
         var rendering = ChangeMapRenderer.render(map);
-        var fence = "`".repeat(Math.max(3, longestBacktickRun(rendering) + 1));
+        // The fence is one longer than every run of backticks in the rendering, so no value closes it.
+        var fence = "`".repeat(Math.max(3, BodySection.longestBacktickRun(rendering) + 1));
         return new BodySection.Rendered(HEADING,
                 HEADING + "\n\n" + fence + "text\n" + rendering + fence);
-    }
-
-    /** The longest run of backticks in the rendering: the fence around it is one longer, so no value closes it. */
-    private static int longestBacktickRun(String text) {
-        var longest = 0;
-        var run = 0;
-        for (var index = 0; index < text.length(); index++) {
-            run = text.charAt(index) == '`' ? run + 1 : 0;
-            longest = Math.max(longest, run);
-        }
-        return longest;
     }
 
     private static List<Value> values(ChangeMap map) {

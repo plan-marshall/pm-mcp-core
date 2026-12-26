@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 
 import de.planmarshall.core.queue.SecretRedactor;
@@ -35,7 +36,7 @@ import de.planmarshall.workflow.knowledge.KnowledgeAnswer.NotSearched;
  * The lessons of the project as a source of the knowledge index (PM-TOOL-3): one unit per lesson file, active or
  * retired. The listing reads the names and the attributes of the files; a lesson is read through
  * {@link LessonStore#get(LessonId)} and no second reader. A lesson is searched only when it decodes and its digest
- * verifies; every other lesson is named with its state.
+ * verifies; every other lesson is named with its state, one the sidecar records and whose file is gone included.
  *
  * @since 0.1
  */
@@ -78,9 +79,21 @@ final class LessonSource implements KnowledgeSource {
         } catch (IOException | UncheckedIOException _) {
             return new Listing(List.of(), List.of(notSearched(LINK_DIRECTORY, UNREADABLE)));
         }
+        for (var lessonId : recorded()) {
+            lessonFiles.putIfAbsent(lessonId.value(), store.store(lessonId));
+        }
         var units = new ArrayList<Unit>();
         lessonFiles.forEach((lessonId, file) -> units.add(new Unit(lessonId, FileStamps.of(file) + '|' + scope)));
         return new Listing(units, List.of());
+    }
+
+    /** The lessons the sidecar records; none when it cannot be read, which every lesson then reports itself. */
+    private Set<LessonId> recorded() {
+        try {
+            return store.recordedIds();
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return Set.of();
+        }
     }
 
     @Override

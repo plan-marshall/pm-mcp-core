@@ -286,13 +286,14 @@ public final class LessonStore {
 
     /**
      * Recovers a stopped transaction of the lesson scope under the lock of the caller's transaction, before a listing
-     * that does not read through {@link #get(ScopeTransaction, LessonId)}.
+     * that does not read through {@link #get(ScopeTransaction, LessonId)}, and before a caller reads several lessons
+     * one by one: a fault of the store then ends the call here, and one that a later read meets is that lesson's.
      *
      * @param transaction an open transaction of the lesson scope, which holds the lesson store lock
      * @throws IllegalArgumentException if the transaction belongs to another scope
      * @throws StoreRefusal             if the journal cannot be rolled forward
      */
-    void recover(ScopeTransaction transaction) {
+    public void recover(ScopeTransaction transaction) {
         requireOwnScope(transaction);
         if (JournalRecovery.recover(transaction.lockTransaction(), scope, transaction.auditSink())
                 instanceof JournalRecovery.InvariantViolation violation) {
@@ -329,15 +330,17 @@ public final class LessonStore {
      * The unclaimed candidates of a lesson start: every lesson that resolves {@link LessonResolution.Found} with a
      * verified digest, is {@code active} and carries no claim, newest id first. A lesson whose digest is unverified or
      * untracked is not a candidate: it is the state the specification forbids reaching a plan. A lesson marked
-     * {@code derived_from_untrusted} is listed and carries the mark in its front matter, which its caller screens.
+     * {@code derived_from_untrusted} is listed and carries the mark in its front matter, which its caller screens. A
+     * file that cannot be read, or that lies behind a symbolic link, is no candidate and hides no other one.
      *
      * @return the candidates, newest id first
-     * @see #list()
+     * @throws StoreRefusal         if the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException if the store cannot be listed
      */
     public List<LessonResolution.Found> unclaimed() {
         var candidates = new ArrayList<LessonResolution.Found>();
-        for (var resolution : list()) {
-            if (resolution instanceof LessonResolution.Found found
+        for (var lessonId : lessonIds()) {
+            if (readable(lessonId).orElse(null) instanceof LessonResolution.Found found
                     && found.integrity() == StoreIntegrity.VERIFIED
                     && found.lesson().frontMatter().status() == Status.ACTIVE
                     && found.lesson().frontMatter().claim() == null) {
@@ -353,10 +356,13 @@ public final class LessonStore {
     }
 
     /**
-     * The lessons the plan claimed, for the recovery of the plan's end.
+     * The lessons the plan claimed, for the recovery of the plan's end. A lesson that cannot be read states no claim
+     * here and hides no other one: {@link Claims#unreadable()} names it.
      *
      * @param planId the plan
      * @return the claimed lessons that resolve {@link LessonResolution.Found}, in the order of the ids
+     * @throws StoreRefusal         if the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException if the store cannot be listed
      * @see #claims()
      */
     public List<LessonResolution.Found> claimedBy(String planId) {
@@ -368,22 +374,36 @@ public final class LessonStore {
 
     /**
      * Every claim of the store, read from the front matter: the lessons that state a claim and resolve
-     * {@link LessonResolution.Found}, and the {@link LessonResolution.State#PRESENT_UNREADABLE} lessons listed
-     * separately by id, because their claim can be read by no one and is never released without an operator act.
+     * {@link LessonResolution.Found}, and the lessons that cannot be read listed separately by id, because their claim
+     * can be read by no one and is never released without an operator act: a {@link LessonResolution.PresentUnreadable}
+     * one, a file the read fails on, and one behind a symbolic link.
      *
      * @return the claims
+     * @throws StoreRefusal         if the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException if the store cannot be listed
      */
     public Claims claims() {
         var claimed = new ArrayList<LessonResolution.Found>();
         var unreadable = new TreeSet<>(BY_VALUE);
-        for (var resolution : list()) {
-            if (resolution instanceof LessonResolution.Found found && found.lesson().frontMatter().claim() != null) {
+        for (var lessonId : lessonIds()) {
+            var resolution = readable(lessonId);
+            if (resolution.isEmpty() || resolution.get() instanceof LessonResolution.PresentUnreadable) {
+                unreadable.add(lessonId);
+            } else if (resolution.get() instanceof LessonResolution.Found found
+                    && found.lesson().frontMatter().claim() != null) {
                 claimed.add(found);
-            } else if (resolution instanceof LessonResolution.PresentUnreadable present) {
-                unreadable.add(present.lessonId());
             }
         }
         return new Claims(claimed, unreadable);
+    }
+
+    /** @return the resolution of one lesson; empty when its file cannot be read or lies behind a symbolic link */
+    private Optional<LessonResolution> readable(LessonId lessonId) {
+        try {
+            return Optional.of(get(lessonId));
+        } catch (UncheckedIOException | JournalScope.SymbolicLinkRefusal _) {
+            return Optional.empty();
+        }
     }
 
     // ---------------------------------------------------------------- revision and retirement
@@ -690,6 +710,20 @@ public final class LessonStore {
         } catch (IOException e) {
             throw new UncheckedIOException("The lesson store cannot be listed: " + directoryPath(), e);
         }
+        ids.addAll(recordedIds());
+        return Collections.unmodifiableSortedSet(ids);
+    }
+
+    /**
+     * The lessons the digest sidecar records, read without a lock, whether their files are there or not: a recorded
+     * lesson without a file was removed out of band.
+     *
+     * @return the recorded lesson ids, in their order; empty when the store has no sidecar yet
+     * @throws StoreRefusal         if the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException if the sidecar cannot be read
+     */
+    public SortedSet<LessonId> recordedIds() {
+        var ids = new TreeSet<>(BY_VALUE);
         DigestSidecar.load(scope.sidecarFile()).stores().keySet().stream()
                 .map(LessonStore::lessonIdOfStorePath).flatMap(Optional::stream).forEach(ids::add);
         return Collections.unmodifiableSortedSet(ids);

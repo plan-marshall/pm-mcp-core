@@ -63,7 +63,7 @@ class OwnCallsSectionTest {
                         "The shortcut is the first item"),
                 () -> assertTrue(text.indexOf("`D-0002`") < text.indexOf("`D-0001`"),
                         "The shortcut stands before the design call"),
-                () -> assertTrue(text.contains("\n  - site: " + shortcutCall.call().site() + "\n"),
+                () -> assertTrue(text.contains("\n  - site: `" + shortcutCall.call().site() + "`\n"),
                         "The shortcut names its site"),
                 () -> assertTrue(text.contains("\n  - limit: " + shortcutCall.call().limit() + "\n"),
                         "The shortcut names its limit"),
@@ -131,6 +131,17 @@ class OwnCallsSectionTest {
                 () -> assertTrue(section.text().contains("): first part ## Injected heading\n"),
                         "The line break becomes one space"),
                 () -> assertFalse(section.text().contains("\n## Injected"), "No second heading is opened"));
+    }
+
+    @Test
+    @DisplayName("prints the site of a shortcut as code, so a package path reads as written (format literals)")
+    void printsTheSiteAsCode() {
+        var calls = List.of(new Listed("TASK-001", shortcut("D-0001", "pkg/__init__.py")));
+
+        var section = assertInstanceOf(BodySection.Rendered.class, OwnCallsSection.render(calls),
+                "A shortcut is rendered");
+
+        assertTrue(section.text().contains("\n  - site: `pkg/__init__.py:"), "The site stands in a code span");
     }
 
     @Test

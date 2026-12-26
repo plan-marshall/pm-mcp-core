@@ -167,11 +167,21 @@ public class EpicStagingCheck {
      *         surfaces cannot race
      */
     static boolean orderedEitherWay(List<EpicQueueRow> rows, String first, String second) {
+        return dependsOn(rows, first, second) || dependsOn(rows, second, first);
+    }
+
+    /**
+     * @param rows  the epic's rows, whose {@code prerequisites} are the ordering
+     * @param plan  one plan of the epic
+     * @param other another plan of the epic
+     * @return whether the first depends, transitively over {@code prerequisites}, on the other
+     */
+    static boolean dependsOn(List<EpicQueueRow> rows, String plan, String other) {
         var graph = new HashMap<String, Set<String>>();
         for (var row : rows) {
             graph.put(row.planId(), new TreeSet<>(row.prerequisites()));
         }
-        return ordered(graph, first, second) || ordered(graph, second, first);
+        return ordered(graph, plan, other);
     }
 
     private static Map<String, Set<String>> prerequisites(List<EpicQueueRow> rows, EpicQueueRow candidate) {
