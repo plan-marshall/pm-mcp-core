@@ -847,6 +847,95 @@ class ProjectReleaseTest {
         verify(plans, runs);
     }
 
+    /** A release of two plans that stops behind the commit of the first end. */
+    private void expectAStopBehindTheFirstEnd() {
+        live.add(new Item(Kind.PLAN, planId));
+        live.add(new Item(Kind.PLAN, planId + "-2"));
+        expect(plans.endPlan(planEnd())).andAnswer(() -> {
+            live.removeFirst();
+            throw new InternalError("the process stops behind the commit of the end");
+        });
+    }
+
+    private PlanEnd planEnd() {
+        return new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null);
+    }
+
+    private void stopAndEnrolAgain() {
+        var stopped = release(journalSink());
+        assertThrows(InternalError.class, () -> stopped.release(act), "the release stops behind an end");
+        enrolments.enrol(enrolment(), true);
+    }
+
+    @Test
+    @DisplayName("a project enrolled again behind a stop: what follows an end is made up, and no living plan is ended")
+    void makesUpAnEndUnderANewEnrolment() {
+        expectAStopBehindTheFirstEnd();
+        expect(plans.endPlan(planEnd())).andReturn(ScopeEnd.Result.ended());
+        replay(plans, runs);
+        stopAndEnrolAgain();
+
+        var resumed = release(journalSink()).resume();
+
+        assertAll("the overtaken release at the next start",
+                () -> assertEquals(Optional.empty(), resumed, "the release does not go on"),
+                () -> assertEquals(Optional.empty(), projectStore.openRelease(), "nothing is owed any more"),
+                () -> assertNull(stored().releasedAt(), "the project stays enrolled"),
+                () -> assertTrue(releasedReports().isEmpty(), "no release is reported"));
+        verify(plans, runs);
+    }
+
+    @Test
+    @DisplayName("what cannot be made up under a new enrolment stays owed, and the next release takes it along")
+    void theNextReleaseTakesTheOwedEndAlong() {
+        expectAStopBehindTheFirstEnd();
+        var failure = "the task queue cannot be read";
+        expect(plans.endPlan(planEnd())).andThrow(new IllegalStateException(failure)).times(2);
+        var owed = new ArrayList<ReleaseRecord>();
+        expect(plans.endPlan(planEnd())).andAnswer(() -> {
+            owed.add(projectStore.openRelease().orElseThrow());
+            return ScopeEnd.Result.ended();
+        });
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        stopAndEnrolAgain();
+
+        var resumed = release(journalSink()).resume();
+        var kept = projectStore.openRelease().orElseThrow();
+        live.clear();
+        var outcome = release(journalSink()).release(act);
+
+        var plan = List.of(new Ending(ReleaseRecord.Kind.PLAN, planId));
+        assertAll("the owed end of an overtaken release",
+                () -> assertEquals(Optional.empty(), resumed, "the release does not go on"),
+                () -> assertEquals(plan, kept.ending(), "the ended plan alone stays owed"),
+                () -> assertEquals(plan, owed.getFirst().ending(), "the next release names the plan"),
+                () -> assertEquals(new Released(at, true, List.of()), outcome, "the next release is complete"),
+                () -> assertEquals(Optional.empty(), projectStore.openRelease(), "nothing is owed any more"),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure));
+        verify(plans);
+    }
+
+    @Test
+    @DisplayName("without a listing of the living work nothing is made up under a new enrolment, and all stays owed")
+    void keepsTheOwedEndsWithoutAListing() {
+        expectAStopBehindTheFirstEnd();
+        replay(plans, runs);
+        stopAndEnrolAgain();
+        liveFailure = new IllegalStateException("status.json cannot be read");
+
+        var resumed = release(journalSink()).resume();
+
+        assertAll("the overtaken release beside the failing listing",
+                () -> assertEquals(Optional.empty(), resumed, "the release does not go on"),
+                () -> assertEquals(List.of(new Ending(ReleaseRecord.Kind.PLAN, planId),
+                        new Ending(ReleaseRecord.Kind.PLAN, planId + "-2")),
+                        projectStore.openRelease().orElseThrow().ending(), "both plans stay owed"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.RELEASE_INCOMPLETE.resolveIdentifierString()));
+        verify(plans, runs);
+    }
+
     @Test
     @DisplayName("the release makes no other call: the ports of an empty project stay silent but for the run")
     void emptyProject() {

@@ -283,8 +283,23 @@ public final class Enrolments {
      *                              {@code project_released} record owed unconfirmed
      */
     public Release release(EnrolmentCheck check, String projectId, ReleaseAct act) {
+        return release(check, projectId, act, List.of());
+    }
+
+    /**
+     * Records the release as {@link #release(EnrolmentCheck, String, ReleaseAct)}, and with it what an earlier release
+     * that a new enrolment ended still owes, so that no stop loses it when this record replaces that one.
+     *
+     * @param check     the check of the enrolment the release reads
+     * @param projectId the project
+     * @param act       the operator's reason and channel
+     * @param owed      the ended plans and epics the earlier release has not finished
+     * @return the release: the instant in the enrolment and whether this call recorded it
+     */
+    public Release release(EnrolmentCheck check, String projectId, ReleaseAct act, List<ReleaseRecord.Ending> owed) {
         Objects.requireNonNull(check, "check");
         Objects.requireNonNull(act, "act");
+        var ending = List.copyOf(owed);
         var projectStore = new ProjectStore(store.base(), projectId);
         final Instant releasedAt;
         try (var transaction = lockManager.openTransaction()) {
@@ -301,7 +316,7 @@ public final class Enrolments {
             var event = AuditEvent.projectReleased(projectId, act.reason(), act.channel().wireName(), act.deviceId(),
                     newTransactionId());
             writeOwing(transaction, projectId, event, () -> {
-                projectStore.openRelease(transaction, act.at(releasedAt));
+                projectStore.openRelease(transaction, act.at(releasedAt).toBuilder().ending(ending).build());
                 projectStore.startEnrolment(transaction,
                         recoverWorkspace(transaction, projectId) ? releasedAt : null);
                 store.write(transaction, released, sidecar);

@@ -85,6 +85,7 @@ import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
 import de.planmarshall.core.store.ProjectMark;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
+import de.planmarshall.core.store.ReleaseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
@@ -103,6 +104,7 @@ import de.planmarshall.runtime.enrolment.Enrolments.ScopeActiveException;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.workspace.AccessGrantCheck;
 
 /**
@@ -1024,6 +1026,20 @@ class EnrolmentsTest {
                             transactionIdOf(events.getFirst())), events.getFirst(), "it has the operator's act"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                             INFO.PROJECT_RELEASED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("the record of the open release takes along what an earlier release still owes")
+        void releaseTakesTheOwedEndsAlong() {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            var act = new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null);
+            var owed = List.of(new ReleaseRecord.Ending(ReleaseRecord.Kind.PLAN, RuntimeGenerators.planIds().next()));
+
+            enrolments.release(check, PROJECT, act, owed);
+
+            assertEquals(Optional.of(act.at(UNENROLLED_AT).toBuilder().ending(owed).build()),
+                    projectStore.openRelease(), "the record names the owed end");
         }
 
         @Test

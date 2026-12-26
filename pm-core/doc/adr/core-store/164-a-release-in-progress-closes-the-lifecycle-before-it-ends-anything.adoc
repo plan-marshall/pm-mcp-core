@@ -30,7 +30,8 @@ left plans running in a released project, with nothing that says what is still o
   of an entry and the re-check of `start.create-scope` both read. `CreateScopeSequence` calls no gate of its own.
 * *`release.json` holds what the ends need.* The enrolment has no member for the operator's reason, channel and device,
   and every end carries them. The record is written before `released_at`, in the same act, and removed last, after the
-  report. It is in force only when its instant equals `released_at`; any other is discarded.
+  report. It is in force only when its instant equals `released_at`; any other is discarded, once what it owes to
+  ended scopes is made up.
 * *The record names each item before its end begins* (`ending`: plans, epics, entries). An ended scope is live work no
   more, so a stop between the commit of its end and what follows it would leave its queued tasks, its lessons and its
   report to nobody. The resume asks for the named items again, and the engine repeats what follows for a scope that ended
@@ -41,8 +42,11 @@ left plans running in a released project, with nothing that says what is still o
   epics, because a creation commits its plan before its entry goes.
 * *A new enrolment ends the release.* It is looked for before each item and once more behind the last, which decides
   whether the release is complete; one written after that look follows a complete release, which is reported.
-  The enrolment does not wait for the release: one
-  that can never finish would keep the project out.
+  The enrolment does not wait for the release: one that can never finish would keep the project out.
+* *A new enrolment ends the right to end work, not what an end owes.* A plan or epic in `ending` that lives no more had
+  ended before the enrolment, and its queued tasks, its lessons and its report are owed whoever holds the project. The
+  resume and the next release ask for such a scope again, and for nothing that lives. What fails stays in the record; the
+  next release writes it into its own, in the write that replaces the record.
 * *The release ends the project's grants* through `ProjectStore.startEnrolment` with the release instant
   (link:159-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 159]).
 * *The audit record names the act, not its result.* `project_released` is written with the record, before anything ended,

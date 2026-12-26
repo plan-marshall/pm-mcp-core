@@ -107,8 +107,11 @@ of the enrolment that stopped behind its staging is completed first, so the rele
 
 |present
 |absent, or another instant
-|Discards the record. The process stopped before the enrolment was written, or a later enrolment ended the release. The
-operator asks again.
+|The process stopped before the enrolment was written, or a later enrolment ended the release. Asks for the plans and
+epics in `ending` that live no more, so that what follows their end is made up, then discards the record. Nothing that
+lives is ended, and no entry is deleted. What fails, or a listing of the live work that cannot be read, keeps the items in
+the record and is logged as `PM_RUNTIME-180`; the next start or the next release takes them up. The operator asks for the
+release again.
 
 |present
 |the same instant

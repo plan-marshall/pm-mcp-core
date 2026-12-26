@@ -38,7 +38,8 @@ import de.planmarshall.core.spi.ScopeEnd;
  * <p>
  * It is no state of the lifecycle: whether a project is released is told by {@code released_at} of its enrolment alone.
  * A record whose instant is not the one of the enrolment belongs to a release that stopped before it was recorded, or
- * to one a new enrolment ended, and is discarded.
+ * to one a new enrolment ended. It ends nothing that lives, and is discarded once what follows the end of the named
+ * plans and epics that live no more is made up.
  *
  * @param releasedAt the release instant, the same as {@code released_at} of the enrolment
  * @param reason     the operator's reason

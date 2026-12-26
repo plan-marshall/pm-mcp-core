@@ -12,6 +12,7 @@ package de.planmarshall.runtime.release;
 import de.cuioss.tools.logging.CuiLogger;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -63,6 +64,11 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * what follows such an end. The same holds for an item that could not be ended: the release stays open and unreported
  * until it is gone.
  * <p>
+ * <b>A release a new enrolment ended</b> ends nothing that lives any more. What it still owes to a plan or epic that
+ * had ended is made up all the same, by {@link #resume()} or the next {@link #release}: the engine's end of such a
+ * scope changes nothing but what follows it. What cannot be made up stays in the record, and the next release takes it
+ * along.
+ * <p>
  * One instance serves one project for the life of the runtime; its acts exclude each other, so a second call waits for
  * the first, and that time counts toward its own {@link #LANDING_WAIT}: the call is refused beside the first when a
  * landing runs at that bound, and waits on when none does. An enrolment does not wait: written while the ends run, it
@@ -87,6 +93,8 @@ public final class ProjectRelease {
     private static final CuiLogger LOGGER = new CuiLogger(ProjectRelease.class);
 
     private static final String PROJECT = "project";
+
+    private static final String LIVE_WORK = "live_work";
 
     private final Semaphore turn = new Semaphore(1);
     private final ProjectStore projectStore;
@@ -121,16 +129,19 @@ public final class ProjectRelease {
             if (earlier.isPresent()) {
                 return goOn(earlier.get());
             }
+            var owed = overtaken();
             final Enrolments.Release release;
             try (var _ = parts.gate().startReleasing(projectId())) {
                 var pending = awaitLandings(deadline);
                 if (pending.isPresent()) {
                     return new LandingPending(pending.get());
                 }
-                release = parts.enrolments().release(parts.check(), projectId(), act);
+                release = parts.enrolments().release(parts.check(), projectId(), act, owed);
             }
             // From here on the recorded instant closes the lifecycle, so an enrolment opens it beside an end that waits
-            return release.recorded() ? end(act.at(release.releasedAt()), true) : goOn(release.releasedAt());
+            return release.recorded()
+                    ? end(act.at(release.releasedAt()).toBuilder().ending(owed).build(), true)
+                    : goOn(release.releasedAt());
         } finally {
             turn.release();
         }
@@ -139,7 +150,7 @@ public final class ProjectRelease {
     /**
      * Goes on with a release a stop of the runtime cut off, before the runtime drives a plan of the project and after
      * the recovery of the project has rolled its journals forward. A record that belongs to no release in force is
-     * discarded.
+     * discarded, once what it owes to the scopes that had ended is made up.
      *
      * @return the release that went on; empty when none was open
      * @throws StoreRefusal as {@link Enrolments#releasedAt}, or if the record of the release cannot be read
@@ -160,10 +171,53 @@ public final class ProjectRelease {
         }
         var releasedAt = releasedAt();
         if (releasedAt.isEmpty() || !releasedAt.get().equals(open.get().releasedAt())) {
-            closeRelease();
+            settle(open.get());
             return Optional.empty();
         }
         return Optional.of(end(open.get(), false));
+    }
+
+    /**
+     * Makes up what a release that a new enrolment ended still owes, before the next one replaces its record.
+     *
+     * @return what is still owed; a record that cannot be read names nothing and is logged
+     */
+    private List<Ending> overtaken() {
+        var owed = new LinkedHashSet<Ending>();
+        var left = new LinkedHashSet<NotEnded>();
+        list("release_record", () -> projectStore.openRelease().map(this::settle).orElse(List.of()), owed, left);
+        incomplete(left);
+        return List.copyOf(owed);
+    }
+
+    /**
+     * Asks once more for the plans and epics the release was ending and that live no more, and discards its record. The
+     * engine repeats what follows an end it made, and refuses a scope that ended otherwise. An item that lives belongs
+     * to the new enrolment, and so does every entry. What fails stays in the record.
+     *
+     * @return what stays in the record
+     */
+    private List<Ending> settle(ReleaseRecord overtaken) {
+        var owed = new LinkedHashSet<>(overtaken.ending());
+        owed.removeIf(item -> item.kind() == ReleaseRecord.Kind.ENTRY);
+        var living = new LinkedHashSet<Ending>();
+        var left = new LinkedHashSet<NotEnded>();
+        if (!owed.isEmpty()) {
+            list(LIVE_WORK, () -> parts.ends().live(projectId()), living, left);
+        }
+        if (left.isEmpty()) {
+            owed.removeAll(living);
+            for (var item : List.copyOf(owed)) {
+                end(item, overtaken).ifPresentOrElse(left::add, () -> owed.remove(item));
+            }
+        }
+        if (owed.isEmpty()) {
+            closeRelease();
+        } else {
+            note(overtaken.toBuilder().ending(List.copyOf(owed)).build());
+        }
+        incomplete(left);
+        return List.copyOf(owed);
     }
 
     private Released goOn(Instant releasedAt) {
@@ -184,10 +238,16 @@ public final class ProjectRelease {
             }
             closeRelease();
         } else {
+            incomplete(left);
+        }
+        return new Released(release.releasedAt(), recorded, left);
+    }
+
+    private void incomplete(Collection<NotEnded> left) {
+        if (!left.isEmpty()) {
             LOGGER.warn(WARN.RELEASE_INCOMPLETE, projectId(),
                     left.stream().map(NotEnded::toString).collect(Collectors.joining(", ")));
         }
-        return new Released(release.releasedAt(), recorded, left);
     }
 
     /**
@@ -229,6 +289,7 @@ public final class ProjectRelease {
             note(release.toBuilder().ending(List.copyOf(unfinished)).build());
             for (var item : pass) {
                 if (!inForce(release)) {
+                    note(release.toBuilder().ending(List.copyOf(unfinished)).build());
                     return false;
                 }
                 end(item, release).ifPresentOrElse(left::add, () -> unfinished.remove(item));
@@ -245,7 +306,7 @@ public final class ProjectRelease {
     private List<Ending> pass(ReleaseRecord release, Set<Ending> asked, Set<NotEnded> left) {
         var found = new LinkedHashSet<>(release.ending());
         list("entries", parts.entries()::pending, found, left);
-        list("live_work", () -> parts.ends().live(projectId()), found, left);
+        list(LIVE_WORK, () -> parts.ends().live(projectId()), found, left);
         found.removeAll(asked);
         return found.stream().sorted(Comparator.comparing(Ending::kind)).toList();
     }
