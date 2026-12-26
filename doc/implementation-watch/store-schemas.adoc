@@ -138,7 +138,7 @@ Source:: design review.
 Anchor:: link:../specification/store-schemas/02-workflow-state-store.adoc#merge-outcome-mapping[Store Schemas § Merge Outcome Mapping]
 Hazard:: A plan handed back without a push credential while a push remote exists is mapped through the remote rows
 (`no_pr` or a failed observation), so its archive waits on a pull request that never existed.
-Guard:: A row of the test of the mapping table: a push remote present and no push credential (the hand-back's local form) maps
+Guard:: Open, a row of the owed test of the mapping table: a push remote present and no push credential (the hand-back's local form) maps
 to `merge_outcome: local_only` and `merge_state: not_applicable`. Matched control: with the credential present the row
 of the observed pull-request state applies.
 Source:: design review.

@@ -6880,6 +6880,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluatio
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ResumabilityEvaluation.java[ResumabilityEvaluation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/DecoyPlacement.java[DecoyPlacement],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/HarnessLayout.java[HarnessLayout],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/ProbeDirectoryRemoval.java[ProbeDirectoryRemoval],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/RecoveryManifest.java[RecoveryManifest],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageObservation.java[StageObservation]
 

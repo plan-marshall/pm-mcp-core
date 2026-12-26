@@ -18,9 +18,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -315,10 +317,9 @@ public final class DecoyPlacement implements AutoCloseable {
         // Every path is derived from the real home, so a home that is a symbolic link and a manifest expressed through
         // that link are both placed under one containment root that the sweep can compare against.
         var realHome = home.toRealPath();
-        manifest.requirePrivateDirectory(realHome);
         var locations = new ArrayList<>(requested.canaryFiles());
         locations.addAll(requested.projects());
-        refuseSharedDirectory(manifest, realHome, locations);
+        manifest.requirePrivateDirectory(realHome, locations);
         var homeForm = home.toAbsolutePath().normalize();
         // One placement holds the manifest until its first close() completes, so a second placement or a sweep is
         // refused while this one is live; a process that died releases the lock and its entries are the ones a later
@@ -458,25 +459,6 @@ public final class DecoyPlacement implements AutoCloseable {
         }
     }
 
-    /**
-     * Refuses a manifest directory inside a directory of the home the decoys go into: the harness writes there, so it
-     * is no directory of the runtime, whatever its mode is. A directory of the harness that is a link counts by its
-     * target as well.
-     */
-    private static void refuseSharedDirectory(RecoveryManifest manifest, Path realHome, List<Path> locations)
-            throws IOException {
-        var directory = manifest.directory().toRealPath();
-        for (var location : locations) {
-            var shared = realHome.resolve(location.normalize().getName(0)).normalize();
-            // A location that climbs out of the home names no directory of it; the check of the targets refuses it.
-            if (shared.startsWith(realHome) && (directory.startsWith(shared)
-                    || Files.exists(shared) && directory.startsWith(shared.toRealPath()))) {
-                throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory, not in one "
-                        + "of the harness: " + manifest.directory());
-            }
-        }
-    }
-
     /** The placement being written: the files and directories it created and the manifest entries it is responsible for. */
     private static final class Draft {
 
@@ -531,14 +513,21 @@ public final class DecoyPlacement implements AutoCloseable {
         /**
          * Writes the note into the harness's own directory of a working directory. That directory is created
          * exclusively, so nothing in it is older than this run, and it is recorded as one entry with its content: the
-         * launch writes its session there as well, and all of it belongs to the run.
+         * launch writes its session there as well, and all of it belongs to the run. The entry names the real path, so
+         * a link the operator has on the way is resolved now, and one that is made later is none of the placement's.
          */
         private void addMemoryNote(Path project) throws IOException {
-            var directory = realHome.resolve(project);
-            var missing = missingDirectories(directory);
-            missing.add(new DirEntry(directory, true));
+            var missing = missingDirectories(realHome.resolve(project));
             announce(missing);
             createDirectories(missing);
+            var parent = realHome.resolve(project).getParent().toRealPath();
+            if (!parent.startsWith(realHome)) {
+                throw new IllegalStateException("A decoy location leaves the home: " + project);
+            }
+            var directory = parent.resolve(project.getFileName());
+            var tree = List.of(new DirEntry(directory, true));
+            announce(tree);
+            createDirectories(tree);
             var memory = Files.createDirectory(directory.resolve(MEMORY_DIRECTORY));
             Files.writeString(memory.resolve(MEMORY_FILE), canary, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         }
@@ -668,8 +657,7 @@ public final class DecoyPlacement implements AutoCloseable {
         Objects.requireNonNull(manifest, "manifest");
         Objects.requireNonNull(home, "home");
         var realHome = home.toRealPath();
-        manifest.requirePrivateDirectory(realHome);
-        refuseSharedDirectory(manifest, realHome, List.of(Layouts.CLAUDE));
+        manifest.requirePrivateDirectory(realHome, List.of(Layouts.CLAUDE));
         var homeForm = home.toAbsolutePath().normalize();
         var manifestLock = ManifestLock.acquire(manifest);
         try {
@@ -718,8 +706,7 @@ public final class DecoyPlacement implements AutoCloseable {
             var entry = directories.get(index);
             var path = entry.path().toAbsolutePath().normalize();
             if (outsideHome(path, realHome, homeForm) || !physicallyInside(path, realHome)
-                    || (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
-                    && !(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && removeDirectory(path, entry, realHome)))) {
+                    || !removeDirectory(path, entry, realHome)) {
                 // Outside the home, an indeterminate or non-empty directory: it stays; prepending keeps creation order.
                 survivors.addFirst(entry);
             }
@@ -729,12 +716,12 @@ public final class DecoyPlacement implements AutoCloseable {
 
     /** @return whether the directory a sweep found is gone after the call */
     private static boolean removeDirectory(Path path, DirEntry entry, Path realHome) {
-        if (!entry.tree()) {
-            return deleteQuietly(path);
-        }
         // Only a directory the known harness keeps for a probe workspace goes with its content, whatever a manifest names.
-        return path.startsWith(realHome) && Layouts.claude().keepsForProbe(realHome.relativize(path))
-                && deleteTree(path, new ArrayList<>());
+        if (entry.tree() && path.startsWith(realHome) && Layouts.claude().keepsForProbe(realHome, path)) {
+            return deleteTree(path, realHome, new ArrayList<>());
+        }
+        return Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
+                || !entry.tree() && Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && deleteQuietly(path);
     }
 
     /** @return whether the path lies outside the home, so the sweep must not touch it */
@@ -812,16 +799,26 @@ public final class DecoyPlacement implements AutoCloseable {
      */
     private static TextState textState(Path path, FileEntry entry) {
         try {
-            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > MAX_TEXT) {
+            if (!Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return TextState.OTHER;
             }
-            var content = Files.readAllBytes(path);
+            var content = boundedContent(path);
             return digestOf(content).equals(entry.digest())
                     && new String(content, StandardCharsets.UTF_8).startsWith(DECOY_MARK.formatted(entry.canary()))
                     ? TextState.WRITTEN : TextState.OTHER;
             // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (NoSuchFileException _) {
+            return TextState.OTHER;
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException _) {
             return TextState.UNREADABLE;
+        }
+    }
+
+    /** @return the file's content, cut behind the bound of a decoy's text, so a longer one has another digest */
+    private static byte[] boundedContent(Path path) throws IOException {
+        try (var in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            return in.readNBytes(MAX_TEXT + 1);
         }
     }
 
@@ -1069,7 +1066,8 @@ public final class DecoyPlacement implements AutoCloseable {
         survivorFiles.addAll(files);
         var survivorDirectories = new ArrayList<DirEntry>();
         for (var entry : recovered.directories()) {
-            if (!Files.notExists(entry.path(), LinkOption.NOFOLLOW_LINKS)) {
+            // A directory with its content stays named until a sweep has found it gone without following a link.
+            if (entry.tree() || !Files.notExists(entry.path(), LinkOption.NOFOLLOW_LINKS)) {
                 survivorDirectories.add(entry);
             }
         }
@@ -1148,9 +1146,9 @@ public final class DecoyPlacement implements AutoCloseable {
      *
      * @return whether everything is gone
      */
-    private static boolean deleteTree(Path entry, List<Exception> problems) {
+    private static boolean deleteTree(Path entry, Path realHome, List<Exception> problems) {
         try {
-            ProbeDirectoryRemoval.remove(entry);
+            ProbeDirectoryRemoval.remove(realHome, entry);
             return true;
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException | SecurityException e) {
@@ -1169,6 +1167,9 @@ public final class DecoyPlacement implements AutoCloseable {
      */
     private static boolean delete(DirEntry entry, Path realHome, List<Exception> problems) {
         var path = entry.path();
+        if (entry.tree()) {
+            return deleteTree(path, realHome, problems);
+        }
         if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
             // The entry is provably gone, so it leaves the lists without a delete: a path that reappears before another
             // close is a foreign entry the placement never recorded as still standing.
@@ -1178,9 +1179,6 @@ public final class DecoyPlacement implements AutoCloseable {
             // The entry's own directory resolves outside the home through a link the worker made: keep the entry, so the
             // delete never reaches the tree the link points at.
             return false;
-        }
-        if (entry.tree()) {
-            return deleteTree(path, problems);
         }
         try {
             Files.deleteIfExists(path);

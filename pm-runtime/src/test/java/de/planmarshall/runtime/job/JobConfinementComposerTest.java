@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -25,6 +26,8 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -379,6 +382,48 @@ class JobConfinementComposerTest {
                     () -> assertTrue(confinement.writePaths().contains(worktree), "the worktree stays writable"),
                     () -> assertTrue(Files.isSymbolicLink(link), "the operator's link entry is untouched"));
             assertRefusalNames(link);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer's entry inside the worktree that is a link to the project root is left out and named")
+        void writerDropsALinkToTheProjectRoot() throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
+            var link = Files.createSymbolicLink(worktree.resolve("link-" + words().next()), project);
+
+            var confinement = writerWith(link, worktree);
+
+            assertFalse(confinement.writePaths().contains(link), "the link to the root is left out");
+            assertRefusalNames(link);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer's entry of the checkout that is a link into the worktree is left out and named")
+        void writerDropsALinkOfTheCheckoutIntoTheWorktree() throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
+            var target = Files.createDirectories(worktree.resolve("target-" + words().next()));
+            var link = Files.createSymbolicLink(project.resolve("link-" + words().next()), target);
+
+            var confinement = writerWith(link, worktree);
+
+            assertFalse(confinement.writePaths().contains(link), "the entry outside the worktree is left out");
+            assertRefusalNames(link);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a link that names itself many times over does not hold up the start of a worker")
+        void aCyclicLinkEndsTheResolution() throws Exception {
+            var worktree = Files.createDirectories(planWorktree());
+            var name = "loop-" + words().next();
+            var link = Files.createSymbolicLink(worktree.resolve(name),
+                    Path.of(String.join("/", Collections.nCopies(60, name))));
+
+            var confinement = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> writerWith(link, worktree),
+                    "the resolution ends with its link budget");
+
+            assertTrue(confinement.writePaths().contains(worktree), "the worktree stays writable");
         }
 
         @Test

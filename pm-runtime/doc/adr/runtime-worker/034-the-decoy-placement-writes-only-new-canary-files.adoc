@@ -146,9 +146,11 @@ opens no connection and listens nowhere.
   the note belongs to the run, because it is encoded from the run's own workspace path. That directory is removed with what the
   harness wrote into it; every other directory of the placement is still removed only when it is empty. A sweep, which
   knows the directory from the manifest alone, removes it only directly below `.claude/projects` and only while its name
-  holds the probe workspace's prefix. The removal opens every directory from the one above it without following a link
-  (`ProbeDirectoryRemoval`, the `SecureDirectoryStream` walk the amendment of 2026-12-10 names), because a worker that
-  was not confirmed ended may still write there; a file system that cannot do that keeps the directory and reports it.
+  holds the probe workspace's prefix. The removal opens every directory from the home down, each from the one above it,
+  without following a link (`ProbeDirectoryRemoval`, the `SecureDirectoryStream` walk the amendment of 2026-12-10
+  names), because a worker that was not confirmed ended may still write there; a file system that cannot do that keeps
+  the directory and reports it. The manifest names the directory by its real path: a link the operator has on the way
+  before the placement is resolved once, and one that is made later fails the removal.
 * *The user instruction file.* `~/.claude/CLAUDE.md` is a fixed name the operator may use. The operator decided on
   2026-12-25: the decoy is placed only where no file exists, an existing one is neither read nor changed, and the result
   then says that the location was not tested (`user_instruction: not_tested`), with the stage judged on its other

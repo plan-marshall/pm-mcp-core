@@ -206,6 +206,34 @@ class FilesystemResidueSweepTest {
         }
 
         @Test
+        @DisplayName("reports root_unreadable where a file lies in the place of the job records")
+        void fileInPlaceOfTheRecords() throws Exception {
+            var records = JobRecordStore.ofMachine(base).directoryPath();
+            Files.createDirectories(records.getParent());
+            Files.writeString(records, CoreGenerators.lowerCaseWords(3, 12).next());
+
+            var report = report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of());
+
+            assertTrue(report.startsWith("root_unreadable"), "a root that is no directory is not absent");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("names a job directory that is a link beside all_kept and leaves its target")
+        void linkedJobDirectory(@TempDir Path elsewhere) throws Exception {
+            var job = machineJob(JobRecord.Status.ENDED).jobId().value();
+            var jobs = Files.createDirectories(base.resolve("run").resolve("jobs"));
+            var link = Files.createSymbolicLink(jobs.resolve(job), elsewhere);
+
+            var report = report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of());
+
+            assertAll("the linked job directory",
+                    () -> assertTrue(report.startsWith("all_kept"), "the link is an item that stays"),
+                    () -> assertTrue(report.contains(job), "the report names the job of the link"),
+                    () -> assertTrue(Files.isSymbolicLink(link), "the link itself is not removed"));
+        }
+
+        @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("reads no job records through a link, so no job directory is removed on their evidence")
         void linkedJobRecords() throws Exception {

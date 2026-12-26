@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 
 import de.planmarshall.runtime.start.PosixModes;
@@ -73,15 +74,18 @@ public record RecoveryManifest(Path directory, Path file) {
      * job of this user reaching it through a link, could have prepared. An existing directory is checked, never
      * repaired.
      *
-     * @param realHome the real home the manifest's entries lie below
+     * @param realHome  the real home the manifest's entries lie below
+     * @param locations the harness's locations, relative to the home; the runtime's directory lies in none of the
+     *                  directories of the home that hold them
      * @throws IOException              if the directory cannot be created or inspected
      * @throws IllegalArgumentException if the directory is the home or lies above it, if it lies in the home under
-     *                                  another name than {@value DecoyPlacement#MANIFEST_DIRECTORY}, or if the directory,
-     *                                  the manifest or its lock is a symbolic link
+     *                                  another name than {@value DecoyPlacement#MANIFEST_DIRECTORY} or in a directory
+     *                                  of the harness, or if the directory, the manifest or its lock is a symbolic
+     *                                  link; nothing is created then
      * @throws IllegalStateException    if the directory is no directory, belongs to another user than the home, or has
      *                                  another mode than {@code 0700}
      */
-    void requirePrivateDirectory(Path realHome) throws IOException {
+    void requirePrivateDirectory(Path realHome, List<Path> locations) throws IOException {
         for (var entry : new Path[]{directory, file, lockFile()}) {
             if (Files.isSymbolicLink(entry)) {
                 throw new IllegalArgumentException("The decoy manifest must not be reached through a symbolic link: "
@@ -94,6 +98,7 @@ public record RecoveryManifest(Path directory, Path file) {
             throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory, not elsewhere "
                     + "in the home: " + directory);
         }
+        refuseSharedDirectory(real, realHome, locations);
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             Files.createDirectories(directory, PosixModes.directoryAttribute());
         }
@@ -109,6 +114,22 @@ public record RecoveryManifest(Path directory, Path file) {
         if (!PosixModes.DIRECTORY.equals(mode)) {
             throw new IllegalStateException("The directory of the decoy manifest has mode %s, expected %s: %s"
                     .formatted(PosixModes.octal(mode), PosixModes.octal(PosixModes.DIRECTORY), directory));
+        }
+    }
+
+    /**
+     * Refuses a directory inside one of the home the decoys go into: the harness writes there, so it is no directory of
+     * the runtime, whatever its mode is. A directory of the harness that is a link counts by its target as well.
+     */
+    private void refuseSharedDirectory(Path real, Path realHome, List<Path> locations) throws IOException {
+        for (var location : locations) {
+            var shared = realHome.resolve(location.normalize().getName(0)).normalize();
+            // A location that climbs out of the home names no directory of it; the check of the targets refuses it.
+            if (shared.startsWith(realHome) && (real.startsWith(shared)
+                    || Files.exists(shared) && real.startsWith(shared.toRealPath()))) {
+                throw new IllegalArgumentException("The decoy manifest lies in the runtime's own directory, not in one "
+                        + "of the harness: " + directory);
+            }
         }
     }
 }

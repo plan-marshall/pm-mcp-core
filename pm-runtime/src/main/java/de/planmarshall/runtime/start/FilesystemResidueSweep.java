@@ -217,7 +217,8 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         /**
          * @param directory a directory of the step
          * @param label     its name in the report
-         * @return whether the directory exists as one a sweep reads; a link in its place is reported and not followed
+         * @return whether the directory exists as one a sweep reads; anything else in its place, a link included, is
+         *         reported and not followed, and so is a place that cannot be inspected
          */
         private boolean readable(Path directory, String label) {
             if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
@@ -226,6 +227,8 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             }
             if (Files.isSymbolicLink(directory)) {
                 unreadable(label + LINKED_PATH);
+            } else if (!Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
+                unreadable(label + " (no readable directory)");
             }
             return false;
         }
@@ -298,7 +301,9 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
         }
         for (var job : records) {
             var directory = base.resolve(RUN_JOBS).resolve(job.jobId().value());
-            if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.isSymbolicLink(directory)) {
+                population.keptWithoutEvidence(job.jobId().value() + LINKED_PATH);
+            } else if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
                 population.listed();
                 if (job.status().isSettled()) {
                     selectJobDirectory(job, directory, selected, population);

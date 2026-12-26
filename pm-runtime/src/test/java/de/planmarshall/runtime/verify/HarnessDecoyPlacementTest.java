@@ -228,6 +228,23 @@ class HarnessDecoyPlacementTest {
         }
 
         @Test
+        @DisplayName("in a directory of the harness is refused before that directory is created")
+        void aRefusedDirectoryIsNotCreated() {
+            var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+            var state = home.resolve(".claude").resolve(DecoyPlacement.MANIFEST_DIRECTORY);
+            var manifest = new RecoveryManifest(state, state.resolve("manifest"));
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> DecoyPlacement.place(home, layout, canary, manifest),
+                            "A directory of the harness is refused"),
+                    () -> assertFalse(Files.exists(home.resolve(".claude")), "The placement created nothing"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> DecoyPlacement.sweep(manifest, home),
+                            "A sweep from it is refused as well"),
+                    () -> assertFalse(Files.exists(home.resolve(".claude")), "The sweep created nothing"));
+        }
+
+        @Test
         @DisplayName("leaves no staged copy of itself, also none of a run killed while it wrote")
         void leavesNoStagedCopy() throws Exception {
             Files.createDirectories(runtime, PosixModes.directoryAttribute());
@@ -369,6 +386,46 @@ class HarnessDecoyPlacementTest {
             assertAll(
                     () -> assertTrue(Files.exists(victim), "The target of the link is untouched"),
                     () -> assertFalse(Files.exists(project()), "The link went with the directory"));
+        }
+
+        @Test
+        @DisplayName("is not removed through a directory that became a link after the placement")
+        void aParentThatBecameALinkIsNotFollowed() throws Exception {
+            var projects = Files.createDirectories(home.resolve(PROJECTS));
+            var placement = place();
+            var moved = Files.move(projects, home.resolve("moved-" + words().next()));
+            Files.createSymbolicLink(projects, moved);
+            var note = moved.resolve(project().getFileName()).resolve("memory").resolve("MEMORY.md");
+
+            assertThrows(IllegalStateException.class, placement::close, "The directory that stays is reported");
+            var keptOnClose = Files.exists(note);
+            DecoyPlacement.sweep(manifest(), home);
+
+            assertAll(
+                    () -> assertTrue(keptOnClose, "The close does not follow the new link"),
+                    () -> assertTrue(Files.exists(note), "The sweep does not follow it either"),
+                    () -> assertTrue(Files.readString(manifest().file()).contains("tree\t"),
+                            "The manifest still names the directory"));
+        }
+
+        @Test
+        @DisplayName("is removed and swept where the operator's directory was a link before, the control")
+        void aLinkedMemoryDirectoryIsCleaned() throws Exception {
+            var dotfiles = Files.createDirectories(home.resolve("dotfiles-" + words().next()));
+            Files.createDirectories(home.resolve(".claude"));
+            Files.createSymbolicLink(home.resolve(PROJECTS), dotfiles);
+
+            place().close();
+            var closed = Files.exists(project());
+            killedRun();
+            var killed = Files.exists(project());
+            DecoyPlacement.sweep(manifest(), home);
+
+            assertAll(
+                    () -> assertFalse(closed, "The close removes the note behind the link"),
+                    () -> assertTrue(killed, "The killed run left its note"),
+                    () -> assertFalse(Files.exists(project()), "The sweep removes it"),
+                    () -> assertTrue(Files.isSymbolicLink(home.resolve(PROJECTS)), "The operator's link stays"));
         }
 
         @Test
@@ -543,6 +600,24 @@ class HarnessDecoyPlacementTest {
                     () -> assertTrue(stays, "The unreadable file is not removed"),
                     () -> assertTrue(named, "The manifest still names it for a later run"),
                     () -> assertTrue(Files.exists(instruction()), "The edited file stays after the retry"));
+        }
+
+        @Test
+        @DisplayName("in a directory that cannot be searched is not taken for an edited one")
+        void anInaccessibleDecoyIsRemovedLater() throws Exception {
+            var placement = place();
+            var harness = instruction().getParent();
+            var mode = Files.getPosixFilePermissions(harness);
+            Files.setPosixFilePermissions(harness, PosixFilePermissions.fromString("rw-------"));
+
+            try {
+                assertThrows(IllegalStateException.class, placement::close, "A file nobody can judge is reported");
+            } finally {
+                Files.setPosixFilePermissions(harness, mode);
+            }
+            placement.close();
+
+            assertFalse(Files.exists(instruction()), "The unchanged decoy goes with the retry");
         }
 
         @ParameterizedTest(name = "{0}")

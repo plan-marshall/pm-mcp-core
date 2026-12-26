@@ -46,6 +46,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.lock.StaleLeaseSweep.EmptyPopulation;
 import de.planmarshall.runtime.metrics.MachineStoreSize;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -62,8 +63,8 @@ class SweepRunTest {
 
     private static final Instant NOW = Instant.parse("2026-12-14T12:00:00Z");
     /** The codes of an empty population (Store Schemas § Evidence-Based Removal Sweeps). */
-    private static final Set<String> EMPTY_CODES = Set.of("root_absent", "root_unreadable", "nothing_listed",
-            "all_kept");
+    private static final Set<String> EMPTY_CODES = Arrays.stream(EmptyPopulation.values()).map(EmptyPopulation::code)
+            .collect(Collectors.toUnmodifiableSet());
 
     @TempDir
     Path base;

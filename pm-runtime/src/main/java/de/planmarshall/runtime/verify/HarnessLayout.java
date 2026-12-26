@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.verify;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -99,12 +100,21 @@ public final class HarnessLayout {
     }
 
     /**
-     * @param directory a directory, relative to the home
-     * @return whether it is a directory the harness keeps for a working directory inside a probe workspace
+     * @param realHome  the real home
+     * @param directory an absolute path
+     * @return whether it is a directory the harness keeps for a working directory inside a probe workspace, by the
+     *         path of the harness's directory or by the place that directory leads to now
      */
-    boolean keepsForProbe(Path directory) {
-        return projects != null && projects.equals(directory.getParent())
-                && directory.getFileName().toString().contains(ProbeWorkspace.DIRECTORY_PREFIX);
+    boolean keepsForProbe(Path realHome, Path directory) {
+        if (projects == null || !directory.getFileName().toString().contains(ProbeWorkspace.DIRECTORY_PREFIX)) {
+            return false;
+        }
+        var kept = realHome.resolve(projects);
+        try {
+            return kept.equals(directory.getParent()) || kept.toRealPath().equals(directory.getParent());
+        } catch (IOException _) {
+            return false;
+        }
     }
 
     private static boolean alphanumeric(int unit) {
