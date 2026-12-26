@@ -151,7 +151,7 @@ class RevisionWindowEngineTest {
                 """, queuedAt(EXECUTE, "execute.first"));
 
         assertAll(
-                () -> assertEquals("completed", status.phase(), "the plan has ended"),
+                () -> assertEquals("completed", status.phase(), "the plan has reached its end"),
                 () -> assertTrue(status.queued().isEmpty(), "the end clears the queued revision"));
     }
 

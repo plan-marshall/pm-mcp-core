@@ -1,0 +1,48 @@
+= ADR 040: The Engine Clears a Queued Revision Where the Plan Leaves Its Window
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+A revision accepted in a chat waits in `queued_revision` for the plan's next task boundary (ADR core-store/153). A plan
+can leave the time for a revision without a boundary: by its merge, a hand-back, a return to the outline or its end. The
+member then waited for an apply that never came, and refused every later accept with `conflict`.
+
+== Decision
+
+`RevisionWindow` states the window once: the phase is `phase-5-execute` or `phase-6-finalize`, the plan is not in
+`finalize.hand-back`, and no landing step (`default:branch-cleanup`, `default:land-files`) is done. The phase
+`sanity-check` is outside.
+
+* The engine clears the member in the status write of the transition that leaves the window: on the landing step, on a
+  state entered outside the window, and at the plan's end. `PlanEndActs` does the same for a plan that is ended by an
+  act.
+* `RevisionWindow.lapsed(before, after)` answers the revision a transition let lapse, for the caller that tells the
+  chats. A revision applied or refused at its boundary is cleared inside the window and is no lapse.
+* The member has no other change: its shape, its codec and the schema stay, and it survives a restart with the status.
+
+== Alternatives Considered
+
+* *Clearing at the next read.* Rejected: a status that says a revision is queued would be shown to the clients until
+  someone reads it with a purpose.
+* *A call from the chat's code.* Rejected: the engine makes the transition, and a crash between the two writes would
+  leave the member behind.
+
+== Consequences
+
+* The names of the landing steps are known to the engine. A further way to land a plan's work adds its step to
+  `RevisionWindow.LANDING_STEPS`.
+* The telling is not part of the transaction: the caller compares the status before and after and calls
+  `ChatReadBack.settled` and `ProposalWindow.windowLeft`.
+
+== Source
+
+Plan `PLAN-CL-80-chat-narrative` deliverables 3 and 7; state-catalogue.adoc § A Proposal's States;
+phase-workflows/08-dynamic-re-planning.adoc § Revision from a Chat.

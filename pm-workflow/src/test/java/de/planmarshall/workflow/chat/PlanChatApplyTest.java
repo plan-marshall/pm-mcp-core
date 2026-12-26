@@ -924,7 +924,7 @@ class PlanChatApplyTest {
                     () -> assertEquals("plan_changed", refused.check(), "the check names the changed plan"),
                     () -> assertEquals(new Finding(Finding.Key.CHANGED_SINCE, version.toString()), refused.finding(),
                             "the finding names the version in force"),
-                    () -> assertEquals(Optional.empty(), plan.status().queued(), "nothing is queued"));
+                    () -> assertEquals(Optional.empty(), plan.status().queued(), "the plan queues no revision"));
         }
 
         @Test

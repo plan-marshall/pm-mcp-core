@@ -152,9 +152,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`phase-sub-workflows` (the default units as phase sub-workflows); `decision-engine`; `start-from-clients` (chat while starting); `start-source-intake` (the entry's `chat/` and its move); `process-and-overview` (ended work)
 |Milestone 8; the client work of `pm-mcp-clients`
 
-|link:chat-plan-revision.adoc[`chat-plan-revision`]
-|A plan's revision from a chat, applied through the re-planning path: the proposal window, the accept with its queue (`queued_revision`), the apply at the boundary with the record, the report and the epic told, the decision closed `withdrawn` and the changed intent, as functions over the caller's transaction; their callers and ports are owed outside to `plan-marshall-mcp`. Open: the conflict of an accept with an older instance version, and the closing of a decision and the release of a held task at the boundary
-|`open`
+|`chat-plan-revision`
+|A plan's revision from a chat, applied through the re-planning path: the proposal window, the accept with its queue (`queued_revision`), the apply at the boundary with the record, the report and the epic told, the decision closed `withdrawn` and the changed intent, the conflict of an accept with an older plan, the held task released at the boundary, as functions over the caller's transaction; their callers and ports are owed outside to `plan-marshall-mcp`
+|`done`
 |`chat`; `re-planning` (the re-planning of a running plan, its unit `replan` and its guards)
 |Milestone 9; the client work of `pm-mcp-clients`
 
@@ -170,9 +170,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`chat`; `chat-reply-stream` (the turns and their ids); `chat-plan-revision` (the revision's record)
 |Milestone 9; the client work of `pm-mcp-clients`
 
-|link:chat-narrative.adoc[`chat-narrative`]
-|The subject's narrative in the chat: the closed lines derived from its events, written as notice turns between replies, offered as `since_last_turn`, and read from a point on; the states `lapsed`, `refused` and `conflict` of a proposal; the reply kept uncut and masked
-|`open`
+|`chat-narrative`
+|The subject's narrative in the chat: the closed lines derived from its events, written as notice turns between replies, offered as `since_last_turn`, and read from a point on; the states `lapsed`, `refused` and `conflict` of a proposal; the reply kept uncut and masked; as functions over the records, whose callers and routes are owed outside to `plan-marshall-mcp`
+|`done`
 |`chat-context`; `chat-plan-revision` (the revision window and its boundary); `re-planning` (the re-planning record and the apply path of a revision from a chat)
 |Milestone 9; the client work of `pm-mcp-clients`
 

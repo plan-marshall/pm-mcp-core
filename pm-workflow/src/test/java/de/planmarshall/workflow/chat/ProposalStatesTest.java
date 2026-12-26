@@ -122,7 +122,7 @@ class ProposalStatesTest {
     private Proposal accepted(int turn) {
         var proposal = proposed(turn);
         assertInstanceOf(Answer.Accepted.class, window.accept(chatId, chat, proposal.proposalId()),
-                "the accept is taken");
+                "the accept of the proposal is taken");
         return proposal;
     }
 
@@ -201,7 +201,7 @@ class ProposalStatesTest {
             window.refusedAfterAccept(chatId, chat, proposal.proposalId(), refusal(lapsed()));
 
             assertAll(
-                    () -> assertEquals(State.LAPSED, state(proposal), "the proposal lapsed"),
+                    () -> assertEquals(State.LAPSED, state(proposal), "the open proposal has lapsed"),
                     () -> assertFalse(window.isOpen(chatId), "the window is closed"));
         }
 
@@ -374,7 +374,7 @@ class ProposalStatesTest {
                     () -> assertEquals(outcome(1, ProposalOutcome.State.CONFLICT, changed), told(chatId).getLast(),
                             "the notice names the version in force"),
                     () -> assertInstanceOf(Answer.Rejected.class,
-                            window.reject(chatId, chat, proposal.proposalId()), "its reject is taken"));
+                            window.reject(chatId, chat, proposal.proposalId()), "the reject after it is taken"));
         }
 
         @Test

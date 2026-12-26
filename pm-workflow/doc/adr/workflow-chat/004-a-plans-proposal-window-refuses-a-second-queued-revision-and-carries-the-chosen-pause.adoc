@@ -23,11 +23,13 @@ over the status, and pausing and starting a plan are acts of `PlanActivityActs`,
 no proposal of its own.
 
 * A window opens when a chat proposes and closes on the accept of its proposal (`queuedAfterAccept`), on its refusal
-  (the operator's reject, or `refusedAfterAccept` when a check failed at the accept), on the chat's end and on the
-  plan's end. A proposal of another chat replaces nothing.
+  (the operator's reject, or `refusedAfterAccept` when a check failed at the accept), on the chat's end, and when the
+  plan leaves the time for a revision (`windowLeft`) or ends (`planEnded`), which lets every open proposal lapse. A
+  refusal `conflict` closes nothing. A proposal of another chat replaces nothing.
 * `accept` reads the plan's queued revision through `QueuedPort` before it asks the read-back. While one is queued it
   answers `Refused` with the reason `conflict` and the finding `a revision is already queued`, for another chat and
-  for the same chat, and leaves the proposal open, so that it can still be rejected.
+  for the same chat. The proposal takes the state `conflict`, is told by a notice (ADR 013) and stays the chat's open
+  one, so that it can still be rejected, or accepted again once nothing is queued.
 * The pause is the operator's choice, handed in with `propose` as the chat's origin. `PausePort.pause` asks for the
   pause form `after_task` and says whether it set the pause; `PausePort.start` releases it. The pause is the plan's,
   not a chat's: it is asked for once while any chat holds, and the window releases only a pause it set, once, when
@@ -52,10 +54,12 @@ no proposal of its own.
 == Consequences
 
 * The assembly wires `QueuedPort` to the plan's status and `PausePort` to the pause and start acts of the plan, and
-  calls `chatEnded` and `planEnded`.
+  calls `chatEnded`, `windowLeft` and `planEnded`.
 * The window is in memory like the read-backs it consumes; a restart loses open proposals and their windows together.
+  A window built after a restart claims no pause: a pause an earlier one set stays, as the operator's own.
 
 == Source
 
-Plan `PLAN-CL-77-chat-plan-revision` deliverable 1; state-catalogue.adoc § A Proposal's States;
+Plan `PLAN-CL-77-chat-plan-revision` deliverable 1; the states and the lapse: plan `PLAN-CL-80-chat-narrative`
+deliverables 3 and 4; state-catalogue.adoc § A Proposal's States;
 05-finalize-and-configuration.adoc § Revision from a Chat.

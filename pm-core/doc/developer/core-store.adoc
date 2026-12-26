@@ -4905,12 +4905,16 @@ one record per subject at the transcript's location, with one mapping.
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
 
 `ChatTurn` is one turn of a chat's transcript, kept in one JSONL file `turns-<chat_id>.jsonl` beside the chat record
-of its subject: `format_version` 1, `turn_id`, `kind` (`message` or `reply`), `status` (`recorded`, `streaming`,
+of its subject: `format_version` 1, `turn_id`, `kind` (`message`, `reply` or `notice`), `status` (`recorded`, `streaming`,
 `answered`, `stopped` or `failed`), `format` (`plain` or `markdown`), `untrusted`, `model`, the `text`, `reason`
 (`infeasible`, `lost` or `too_long` on a failed reply), `steps` (message keys derived from the worker's activity),
 `refs` (an operator act or a hold) and `client_turn_id` on the operator's message alone. The record refuses a message
 that is not plain, an untrusted turn that is not plain, a step that is no message key, a reason on a turn that did not
-fail and a failed turn without a reason. `ChatTurnCodec` reads and writes one line strictly over `StrictJson`; the
+fail and a failed turn without a reason. A `notice` is the runtime's turn between two replies: `recorded`, `plain`, with
+an empty text, and either `lines`, the lines of the subject's narrative, or `proposal`, the state one proposal of the
+chat took (`ChatTurn.ProposalOutcome`); no other kind carries one of the two. `NarrativeLine` is one line: its key from
+the closed catalogue `chat.line.*` declares the arguments, and every value is an identifier or one of a closed set, so
+no sentence fits in. `ChatTurnCodec` reads and writes one line strictly over `StrictJson`; the
 schema is `chat-turn.schema.json` (link:{spec}/store-schemas/19-chat-records.adoc#chat-turn[Store Schemas § Chat
 Records, Chat Turn]).
 
@@ -4931,7 +4935,10 @@ streaming reply turn and `restartReply` restarts that same attempt's streaming t
 `writeTurn` replaces a turn; `page` reads at most 50 turns older than a `before` cursor, newest page first, with the
 cursor of the next older page, scanning the JSONL lines from the end so a newest page decodes only its bounded
 window. Turn ids are monotonic within a chat (`t-0001`, `t-0002`, ...); each update rewrites the transcript
-atomically under the same per-file in-process lock and sibling `.lock` file as the chat record store. A blank line in
+atomically under the same per-file in-process lock and sibling `.lock` file as the chat record store. `recordLines` and
+`recordProposal` write a notice. While the latest reply is `streaming` they write nothing, and what the transcript tells
+already is not written again, so the caller repeats them. A turn whose id does not come after the last one is refused.
+A blank line in
 the transcript is refused as unreadable.
 
 Tested by `ChatTurnCodecTest` (every member round-trips, malformed documents and record rules refused),
@@ -4940,6 +4947,9 @@ Tested by `ChatTurnCodecTest` (every member round-trips, malformed documents and
 the pages and the cursor, the chat record directory, restart and an untrusted reply) and `ChatTranscriptLocationTest`
 (every subject maps to the chat record's directory, a root inside a ledger tree and a location below an epic's ledger
 are refused, no location is readable as a source file, the decision rows per scope and the refused machine scope).
+
+link:../adr/core-store/162-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc[ADR core-store/162]: the
+notice, its two contents and the closed line. `NarrativeLineTest` checks the catalogue and what a line refuses.
 
 link:../adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126]
 and link:../adr/core-store/127-the-transcript-location-reuses-the-chat-record-mapping.adoc[ADR core-store/127]: the
