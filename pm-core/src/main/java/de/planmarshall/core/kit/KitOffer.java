@@ -28,7 +28,8 @@ import lombok.Builder;
  * @param items      the items, each once
  * @param tools      per server item the tools the level may allow
  * @param shipped    the ids of the release's items, those the machine switched off included
- * @param own        the ids of the items the project itself brought, which an epic may adopt for itself alone
+ * @param own        the ids of the skills the project itself brought, which an epic may adopt for itself alone; a server
+ *                   the project brought is none of them and reaches an epic through the project's choice
  * @param ecosystems the machine's ecosystems, {@code general} always among them
  * @since 0.1
  */
@@ -89,14 +90,7 @@ Set<String> ecosystems) {
     public KitOffer forEpic(KitLevel project) {
         var chosen = project.items().stream().map(KitItem::id).collect(Collectors.toSet());
         var adoptable = items.stream().filter(item -> own.contains(item.id()) && !chosen.contains(item.id())).toList();
-        var offered = new LinkedHashMap<>(project.tools());
-        for (var item : adoptable) {
-            var names = tools.get(item.id());
-            if (names != null) {
-                offered.put(item.id(), names);
-            }
-        }
-        return new KitOffer(Stream.concat(project.items().stream(), adoptable.stream()).toList(), offered, shipped, own,
-                ecosystems);
+        return new KitOffer(Stream.concat(project.items().stream(), adoptable.stream()).toList(), project.tools(),
+                shipped, own, ecosystems);
     }
 }

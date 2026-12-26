@@ -404,7 +404,8 @@ link can differ from the directory it leads to. `installedFrom` is the entry of 
 or a refusal; the lock names no directory, so two skills of one name both carry it. A lock that cannot be read is `lockDefect`, and the skills are listed all the same.
 
 `adoption(skill, projectId)` is the request for `KitIntake.add`: the item belongs to the project, and its source is the
-checkout at the commit. `statusOf(item)` compares an adopted skill with the listed checkout and answers the status to
+checkout at the commit. The intake reads the checkout as it is then, so check that it is still at that commit once the intake
+has answered, and list again where it is not. `statusOf(item)` compares an adopted skill with the listed checkout and answers the status to
 record: `update_available` where its files changed at a later commit, `active` where they are the recorded ones again, or
 nothing (link:../adr/runtime-kit/018-a-checkout-is-listed-at-a-commit-and-its-lock-stops-nothing.adoc[ADR runtime-kit/018]).
 
@@ -416,7 +417,7 @@ _Requirements:_ link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
 `kit-epic-selection.schema.json`. A write is a transaction of the epic's scope, so its journal and digest sidecar cover
 the file. `write(selection, project, offer, revision)` answers `Written`, or `Refused` where the selection adds what the
 project does not offer; what is recorded already and was denied since stops no other
-change. Another revision is a `SettingsConflict`, a broken document a `StoreRefusal`.
+change. A skill the project brought is offered to the epic also where the project denied it; a server is not. Another revision is a `SettingsConflict`, a broken document a `StoreRefusal`.
 
 An epic without the file has made no choice and works with its project's kit; a file without items is the choice of none.
 Read what the epic delivers with `Selection.level(project, offer)`, which narrows the recorded choice by the project as it

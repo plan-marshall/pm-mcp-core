@@ -94,9 +94,9 @@ class KitIntakeSourcesTest {
         return digests;
     }
 
-    private KitIntakeRequest.KitIntakeRequestBuilder request(KitSourceKind kind, String location) {
+    private KitIntakeRequest request(KitSourceKind kind, String location) {
         return KitIntakeRequest.builder().itemId(itemId).kind(KitItemKind.SKILL).origin(KitOrigin.MACHINE)
-                .sourceKind(kind).location(location);
+                .sourceKind(kind).location(location).build();
     }
 
     private KitIntakeCase proposed(KitIntakeStep step) {
@@ -139,7 +139,7 @@ class KitIntakeSourcesTest {
         var commit = commit();
 
         var intake = proposed(fixture.start().add(request(KitSourceKind.CHECKOUT, outside.toString())
-                .subpath(subpath).pin(commit).build()));
+                .toBuilder().subpath(subpath).pin(commit).build()));
 
         assertStoredUnscreened(intake, commit);
         assertTrue(routing.requests().isEmpty(), "a checkout is read without a request");
@@ -157,7 +157,7 @@ class KitIntakeSourcesTest {
             return new Fetch.Done<>(destination);
         });
 
-        var intake = proposed(fixture.start().add(request(KitSourceKind.GIT, repository).subpath(subpath)
+        var intake = proposed(fixture.start().add(request(KitSourceKind.GIT, repository).toBuilder().subpath(subpath)
                 .pin(commit).build()));
 
         assertStoredUnscreened(intake, commit);
@@ -180,7 +180,8 @@ class KitIntakeSourcesTest {
             return new Fetch.Done<>(write(destination, files));
         });
 
-        var intake = proposed(fixture.start().add(request(KitSourceKind.GIT, repository).pin(commit).build()));
+        var intake = proposed(fixture.start().add(request(KitSourceKind.GIT, repository).toBuilder()
+                .pin(commit).build()));
 
         assertStoredUnscreened(intake, commit);
         fixture.verifyPorts();
@@ -196,7 +197,7 @@ class KitIntakeSourcesTest {
         fixture.credentials = new SourceCredential(fixture.secrets,
                 List.of(new SourceCredential.Entry(host, account)));
 
-        var refusal = refused(fixture.start().add(request(KitSourceKind.GIT, repository).pin(commit())
+        var refusal = refused(fixture.start().add(request(KitSourceKind.GIT, repository).toBuilder().pin(commit())
                 .build()));
 
         assertEquals(KitIntake.SOURCE_UNREACHABLE, refusal.reason(), "a failing store is no missing entry");
@@ -217,7 +218,7 @@ class KitIntakeSourcesTest {
         });
 
         var intake = proposed(fixture.start().add(request(KitSourceKind.ARCHIVE, root.resolve(path).toString())
-                .pin(pin).releaseUrl(KitReleaseUrl.none()).build()));
+                .toBuilder().pin(pin).releaseUrl(KitReleaseUrl.none()).build()));
 
         assertStoredUnscreened(intake, pin);
         fixture.verifyPorts();
@@ -234,7 +235,8 @@ class KitIntakeSourcesTest {
 
         var intake = fixture.start();
         var waiting = assertInstanceOf(KitIntakeStep.Proposed.class, intake.add(request(
-                        KitSourceKind.RELEASE_ASSET, root.resolve(path).toString()).pin(pin).releaseUrl(releaseUrl).build()),
+                        KitSourceKind.RELEASE_ASSET, root.resolve(path).toString()).toBuilder().pin(pin)
+                        .releaseUrl(releaseUrl).build()),
                 "the asset should reach the confirmation");
         var onlyTheArea = registryAndSkillsUntouched();
         intake.confirm(waiting, fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, "standards:" + word()));
@@ -255,7 +257,7 @@ class KitIntakeSourcesTest {
         // The asset is fetched once per request, so the route answers every time.
         routing.on("GET", path, _ -> Routing.response(200, text, Map.of()));
         var asset = request(KitSourceKind.RELEASE_ASSET, root.resolve(path).toString())
-                .pin(KitVerdictCache.digest(text)).releaseUrl(KitReleaseUrl.none()).build();
+                .toBuilder().pin(KitVerdictCache.digest(text)).releaseUrl(KitReleaseUrl.none()).build();
         var corrected = asset.toBuilder().releaseUrl(KitReleaseUrl.of(root.resolve("/" + word()))).build();
         var provides = "standards:" + word();
         var intake = fixture.start();
@@ -285,9 +287,9 @@ class KitIntakeSourcesTest {
         var intake = fixture.start();
 
         var archive = refused(intake.add(request(KitSourceKind.ARCHIVE, root.resolve("/" + word() + ".zip").toString())
-                .pin(digest()).build()));
+                .toBuilder().pin(digest()).build()));
         var asset = refused(intake.add(request(KitSourceKind.RELEASE_ASSET,
-                root.resolve("/SKILL.md").toString()).pin(digest()).build()));
+                root.resolve("/SKILL.md").toString()).toBuilder().pin(digest()).build()));
 
         // The reason code is the contract of the registry's source rule.
         assertAll(
@@ -304,7 +306,7 @@ class KitIntakeSourcesTest {
         routing.on("GET", path, Routing.response(404, "", Map.of()));
 
         var refusal = refused(fixture.start().add(request(KitSourceKind.ARCHIVE, root.resolve(path).toString())
-                .pin(digest()).releaseUrl(KitReleaseUrl.none()).build()));
+                .toBuilder().pin(digest()).releaseUrl(KitReleaseUrl.none()).build()));
 
         assertEquals(KitIntake.SOURCE_UNREACHABLE, refusal.reason(), "a failed download is unreachable");
         fixture.assertNothingWritten(itemId);
@@ -320,7 +322,7 @@ class KitIntakeSourcesTest {
         expect(fixture.unpacker.unpack(anyObject(), anyObject())).andReturn(new Fetch.Failed<>(detail));
 
         var refusal = refused(fixture.start().add(request(KitSourceKind.ARCHIVE, root.resolve(path).toString())
-                .pin(KitVerdictCache.digest(archive)).releaseUrl(KitReleaseUrl.none()).build()));
+                .toBuilder().pin(KitVerdictCache.digest(archive)).releaseUrl(KitReleaseUrl.none()).build()));
 
         assertAll(
                 () -> assertEquals(KitIntake.SOURCE_UNREACHABLE, refusal.reason(),
@@ -335,7 +337,7 @@ class KitIntakeSourcesTest {
         expect(fixture.git.fetch(anyObject(), anyObject(), isNull(), anyObject()))
                 .andReturn(new Fetch.Failed<>(word()));
 
-        var refusal = refused(fixture.start().add(request(KitSourceKind.GIT, repository()).pin(commit())
+        var refusal = refused(fixture.start().add(request(KitSourceKind.GIT, repository()).toBuilder().pin(commit())
                 .build()));
 
         assertEquals(KitIntake.SOURCE_UNREACHABLE, refusal.reason(), "a failed git fetch is unreachable");
@@ -351,7 +353,7 @@ class KitIntakeSourcesTest {
 
         var missing = refused(intake.add(directoryRequest(itemId, outside.resolve(word()))));
         var escaping = refused(intake.add(request(KitSourceKind.CHECKOUT,
-                checkout.toString()).subpath("../" + elsewhere.getFileName()).pin(commit()).build()));
+                checkout.toString()).toBuilder().subpath("../" + elsewhere.getFileName()).pin(commit()).build()));
 
         assertAll(
                 () -> assertEquals(KitIntake.SOURCE_UNREACHABLE, missing.reason(),
@@ -380,7 +382,7 @@ class KitIntakeSourcesTest {
         var intake = fixture.start();
 
         var name = refused(intake.add(directoryRequest("Not_An_Id", directory)));
-        var kind = refused(intake.add(request(KitSourceKind.REMOTE, root.toString()).build()));
+        var kind = refused(intake.add(request(KitSourceKind.REMOTE, root.toString())));
 
         // Both reason codes are the contract of the registry's item rule.
         assertAll(
@@ -424,8 +426,8 @@ class KitIntakeSourcesTest {
     @Test
     @DisplayName("a pin stated for a directory is held against its form before the directory is read (pin_invalid)")
     void statedPinOfADirectory() {
-        var refusal = refused(fixture.start().add(directoryRequest(itemId, outside.resolve(id("no"))).toBuilder()
-                .pin(word()).build()));
+        var refusal = refused(fixture.start().add(directoryRequest(itemId, outside.resolve(id("no")))
+                .toBuilder().pin(word()).build()));
 
         assertEquals("pin_invalid", refusal.reason(), "the malformed pin is refused unread");
     }
@@ -472,8 +474,8 @@ class KitIntakeSourcesTest {
         routing.on("GET", path, Routing.response(200, text, Map.of()));
 
         var refusal = refused(fixture.start().add(request(KitSourceKind.RELEASE_ASSET,
-                root.resolve(path).toString()).pin(KitVerdictCache.digest(text)).releaseUrl(KitReleaseUrl.none())
-                .build()));
+                root.resolve(path).toString()).toBuilder().pin(KitVerdictCache.digest(text))
+                .releaseUrl(KitReleaseUrl.none()).build()));
 
         assertEquals(Set.of("file_size"), rules(refusal.report()), "the asset is above the size of a file");
         fixture.assertNothingWritten(itemId);

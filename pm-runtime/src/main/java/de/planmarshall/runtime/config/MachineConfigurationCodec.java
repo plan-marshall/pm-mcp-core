@@ -456,26 +456,37 @@ public class MachineConfigurationCodec {
 
     /**
      * Reads the machine's ecosystems and reports a defect of that one member instead of refusing the document, so that
-     * the operator can replace it.
+     * the operator can replace it. A member of {@link #COPIED_MEMBERS} is not checked, here as in every other read. A
+     * tampered provider catalogue is audited once.
      *
      * @param file     the document's file, named by a refusal
      * @param document the document, UTF-8 encoded
      * @param key      the enrolment integrity key for the provider catalogue, or {@code null}
      * @param audit    the sink of a tampered provider catalogue
      * @return the ecosystems, or {@value #GENERAL_ECOSYSTEM} alone with the defect of the member; the document's revision
-     * @throws StoreRefusal if the document declares another format version or is unreadable elsewhere
+     * @throws StoreRefusal if the document declares another format version or another member this codec reads is
+     *                      unreadable
      */
     static MachineEcosystems readEcosystems(Path file, byte[] document, @Nullable SecretKey key,
             CatalogueAudit audit) {
+        var audited = new ArrayList<CatalogueFinding>();
         try {
-            var read = read(file, document, key, audit);
+            var read = read(file, document, key, finding -> {
+                audited.add(finding);
+                audit.security(finding);
+            });
             return new MachineEcosystems(read.ecosystems(), null, read.revision());
         } catch (StoreRefusal defect) {
-            // A pass that skips the member proves that nothing else is wrong; the first pass has audited already.
+            // A pass that skips the member proves that no other member this codec reads is wrong. The first pass audited
+            // a catalogue only where the providers came before the defect.
             StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
             var general = Set.of(GENERAL_ECOSYSTEM);
             var pass = new Pass(file, new Replacement(null, null, null, null, null, general, 0), key,
-                    CatalogueAudit.NONE);
+                    finding -> {
+                        if (!audited.contains(finding)) {
+                            audit.security(finding);
+                        }
+                    });
             pass.run(document);
             return new MachineEcosystems(general, defect.getMessage(), pass.readRevision);
         }

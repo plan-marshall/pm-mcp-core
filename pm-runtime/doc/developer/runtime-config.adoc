@@ -211,9 +211,9 @@ as `StoreRefusal.Outcome.UNREADABLE` naming the rule, and another member's write
 about the file (link:../adr/runtime-config/013-the-ecosystems-write-repairs-its-own-member.adoc[ADR runtime-config/013]).
 
 `MachineConfigurationStore.readEcosystems()` answers a `MachineEcosystems`: the set, the revision, and where this member is
-the document's only fault, `general` alone with the defect. `writeEcosystems(ecosystems, revision)` takes that revision and
+the only fault the codec finds, `general` alone with the defect. `writeEcosystems(ecosystems, revision)` takes that revision and
 replaces the member, so the operator can repair it. `read()` and every other write refuse such a document, and any other
-invalid member refuses this read and this write too
+invalid member the codec reads refuses this read and this write too; a member it only copies through is not checked
 (link:../adr/runtime-config/014-a-defect-of-the-ecosystems-is-answered-with-the-revision.adoc[ADR runtime-config/014]).
 
 The onboarding's write of `ecosystems` stays owed to `plan-marshall-mcp`; see

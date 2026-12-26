@@ -19,8 +19,8 @@ byte. `kit` had a reader and no writer.
 
 `ProjectKitStore` reads and writes the member `kit` under the lock of the local configuration, with the revision the caller
 saw. The replacement of one root member and of `revision` is `LocalConfigSplice`, taken out of `EpicSettingsCodec`, which
-uses it now. The written document is read back before it replaces the file, so a value `ProjectKit.from` refuses is never
-written. The member is written with `items`, `tools`, `switched_off` and `replacements`, also where they are empty: a
+uses it now. The kit is read by `ProjectKit.from` from its own serialisation before the lock is taken, so a value that reader
+refuses is never written. The member is written with `items`, `tools`, `switched_off` and `replacements`, also where they are empty: a
 choice of no item stays a choice.
 
 The store never creates the file. A project without one is refused `absent`, as `EpicSettingsStore` does it.

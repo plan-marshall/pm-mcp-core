@@ -22,7 +22,9 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.config.ProjectKit;
 import de.planmarshall.core.kit.KitItem;
+import de.planmarshall.core.kit.KitLevel;
 
 /**
  * What {@link KitRegistry} offers a project's level and its default (Kits § The Levels). The job and the ecosystem are
@@ -64,6 +66,28 @@ class KitRegistryOfferTest {
                 () -> assertEquals(Map.of(machine.id(), Set.of("navigate")), offer.tools(),
                         "the fetched tools should be offered"),
                 () -> assertEquals(Set.of("general", "java"), offer.ecosystems(), "general should be there"));
+    }
+
+    @Test
+    @DisplayName("a server the project brought is in an epic only where the project has it switched on")
+    void ownServerIsNotAdoptable() {
+        var server = KitItemFixtures.server("s" + word(), KitSourceKind.REMOTE).toBuilder()
+                .origin(KitOrigin.project(project)).build();
+        var skill = skill(id("o-")).toBuilder().origin(KitOrigin.project(project)).build();
+        var offer = registry(List.of(server, skill), List.of()).offerTo(project, Set.of("java"));
+        var both = ProjectKit.ofItems(List.of(server.id(), skill.id()));
+        var none = KitLevel.of(ProjectKit.ofItems(List.of()), offer);
+        var switchedOn = KitLevel.of(ProjectKit.ofItems(List.of(server.id())), offer);
+
+        assertAll(
+                () -> assertEquals(Set.of(server.id(), skill.id()), Set.copyOf(ids(offer.items())),
+                        "the project should be offered both"),
+                () -> assertEquals(Set.of(skill.id()), offer.own(), "only the skill should be adoptable"),
+                () -> assertEquals(List.of(skill.id()), ids(KitLevel.ofEpic(both, none, offer).items()),
+                        "the server the project denied should be absent"),
+                () -> assertEquals(Set.of(server.id(), skill.id()),
+                        Set.copyOf(ids(KitLevel.ofEpic(both, switchedOn, offer).items())),
+                        "the server the project has should be there"));
     }
 
     @Test

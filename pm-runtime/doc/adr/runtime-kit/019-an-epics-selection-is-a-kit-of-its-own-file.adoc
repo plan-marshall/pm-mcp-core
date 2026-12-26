@@ -29,8 +29,11 @@ carries its version, what a missing member means, or against what a write is che
   read is refused and never taken for no choice.
 * `write` holds what the selection adds to the recorded one against the project's level and the offer of the call
   (`KitLevelOperations.check`) and refuses what the project does not offer. An item the project denied since stays recorded,
-  out of effect; refusing for it would stop every other change of the epic. A reader takes `Selection.level(project, offer)`, which narrows again: the project may
-  have changed since.
+  out of effect; refusing for it would stop every other change of the epic. A reader takes
+  `Selection.level(project, offer)`, which narrows again: the project may have changed since.
+* A skill the project itself brought is the exception: the epic may hold it for itself alone, so it stays in effect there when
+  the project denies it, and only the epic's own `deny` or the removal of the item takes it away. A server the project
+  brought is no such skill and follows the project's choice, with the tools the project allows.
 
 == Alternatives Considered
 
@@ -46,7 +49,7 @@ carries its version, what a missing member means, or against what a write is che
 == Consequences
 
 * `project` and `offer` are read by the caller before the lock is taken. A project narrowed in between is met by the
-  narrowing of the reader.
+  narrowing of the reader, except for the project's own skills.
 * A change that reaches a running plan is PLAN-KIT-16.
 
 == Source

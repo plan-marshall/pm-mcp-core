@@ -224,7 +224,7 @@ activities are not asked, because they belong to a task (ADR core-kit/018).
 _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
 
 A level is a choice, a `ProjectKit`, read against what the level above offers, a `KitOffer`: the items, per server its
-tools, the shipped ids, the project's own items and the machine's ecosystems. `KitLevel.of(kit, offer)` is what is in
+tools, the shipped ids, the project's own skills and the machine's ecosystems. `KitLevel.of(kit, offer)` is what is in
 effect. The registry makes the offer of a project (`KitRegistry.offerTo`), `KitOffer.forEpic(project)` the one of its
 epics, and `KitLevel.ofEpic(selection, project, offer)` reads an epic, whose missing selection is its project's level.
 Read what a level delivers from `KitLevel`, never from the stored choice: the level above can have narrowed since.

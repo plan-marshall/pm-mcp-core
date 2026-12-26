@@ -206,11 +206,11 @@ class KitIntakeReAddTest {
         void recordTheSkill() {
             intake = fixture.start();
             directory = write(outside.resolve(id("a")), files);
-            confirmed(intake.add(request().licence(licence).build()));
+            confirmed(intake.add(request().toBuilder().licence(licence).build()));
         }
 
-        private KitIntakeRequest.KitIntakeRequestBuilder request() {
-            return directoryRequest(itemId, directory).toBuilder();
+        private KitIntakeRequest request() {
+            return directoryRequest(itemId, directory);
         }
 
         private KitItemRecord confirmed(KitIntakeStep step) {
@@ -222,9 +222,9 @@ class KitIntakeReAddTest {
         void correctedLicence() {
             var corrected = new KitLicence("EUPL-1.2", "Copyright " + word(), word());
 
-            assertPinUnchanged(intake.update(request().licence(licence).build()));
-            assertPinUnchanged(intake.update(request().build()));
-            var item = confirmed(intake.update(request().licence(corrected).build()));
+            assertPinUnchanged(intake.update(request().toBuilder().licence(licence).build()));
+            assertPinUnchanged(intake.update(request()));
+            var item = confirmed(intake.update(request().toBuilder().licence(corrected).build()));
 
             assertEquals(corrected, item.licence(), "the corrected licence is recorded");
         }
@@ -234,7 +234,7 @@ class KitIntakeReAddTest {
         void movedDirectory() {
             var moved = write(outside.resolve(id("b")), files);
 
-            var item = confirmed(intake.update(request().location(moved.toString()).build()));
+            var item = confirmed(intake.update(request().toBuilder().location(moved.toString()).build()));
 
             assertAll("the skill at its new place",
                     () -> assertEquals(moved.toString(), item.source().location(), "the new place is recorded"),
@@ -245,7 +245,7 @@ class KitIntakeReAddTest {
         @EnumSource(Again.class)
         @DisplayName("the same item stated for another origin does not change whom it is offered to")
         void anotherOrigin(Again again) {
-            var foreign = request().origin(KitOrigin.project(id("p"))).build();
+            var foreign = request().toBuilder().origin(KitOrigin.project(id("p"))).build();
 
             var step = again == Again.UPDATED ? intake.update(foreign)
                     : intake.confirm(proposed(intake.add(foreign)), fixture.confirmation(QUARKUS_LABELS, provides));

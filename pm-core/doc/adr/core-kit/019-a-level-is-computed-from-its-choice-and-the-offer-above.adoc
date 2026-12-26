@@ -21,12 +21,12 @@ Nothing checked that a `refines` names an item of a layer above. `KitOrder.order
 
 == Decision
 
-* `KitOffer` is what the level above offers: the items, per server its tools, which ids are shipped, which items are the
+* `KitOffer` is what the level above offers: the items, per server its tools, which ids are shipped, which skills are the
   project's own, and the machine's ecosystems. `KitLevel.of(kit, offer)` is what is in effect: the chosen items that are
   offered and whose ecosystem the machine has, without those a replacement takes the place of, and the chosen tools that
   are offered. It is computed on every read, so a narrower level above takes effect below without a write.
 * `KitOffer.forEpic(project)` offers an epic the items in effect in its project, with the tools the project allows, and the
-  project's own items. An epic without a selection has its project's level.
+  project's own skills. A server the project brought is offered only while the project has it in effect. An epic without a selection has its project's level.
 * `KitLevelOperations.allow` and `deny` answer `KitChange.Changed` with the new value or `Refused` with a closed reason and
   change nothing themselves. `allow` refuses `item_not_registered`, `ecosystem_not_on_machine`, `tool_not_offered`,
   `replacement_invalid`, `provides_conflict` and `refines_invalid`, in this order. `check` holds a whole choice against the

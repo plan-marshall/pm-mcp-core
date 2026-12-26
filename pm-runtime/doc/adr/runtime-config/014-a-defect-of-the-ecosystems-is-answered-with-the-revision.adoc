@@ -19,11 +19,13 @@ the operator saw, which a refused read does not tell.
 == Decision
 
 `MachineConfigurationStore.readEcosystems()` answers a `MachineEcosystems`: the set, the defect and the revision. Where the
-member is the document's only fault, the set is `general` alone, the defect says what is wrong, and the revision is that of
+member is the only fault the codec finds, the set is `general` alone, the defect says what is wrong, and the revision is that of
 the document. `writeEcosystems(ecosystems, revision)` compares the same revision under the lock and replaces the member.
 
-That the member is the only fault is shown by a second pass of the codec that skips it. Another invalid member, another
-format version or an unreadable document is refused as before, and the file is not changed. `read()` and every other write
+A second pass of the codec that skips the member shows that no other member it reads is wrong. A member the codec only copies
+through, as `max_lsp_instances`, is not checked, here as in every other read. A provider catalogue found tampered is audited
+once over both passes. Another invalid member, another format version or an unreadable document is refused as before, and
+the file is not changed. `read()` and every other write
 still refuse a document with an invalid `ecosystems`.
 
 == Alternatives Considered
