@@ -332,7 +332,8 @@ final class KitIntakeRecorder {
     private Standing registryTakenBack(Undo undo, Exception failure, List<String> left) {
         if (undo.written == Undo.NOT_WRITTEN) {
             if (undo.step != Step.REGISTRY || !outcomeUnknown(undo, failure)) {
-                return new Standing(undo.previous, true);
+                return attempted(ports.registry()::read).map(now -> standing(undo, now))
+                        .orElseGet(() -> new Standing(undo.previous, true));
             }
             left.add("the entry (it is not known whether it was written)");
             return new Standing(standing(undo, attempted(ports.registry()::read).orElse(null)).entry(), false);
@@ -412,22 +413,24 @@ final class KitIntakeRecorder {
         }).isPresent();
     }
 
+    private static boolean isOfTheOldDestination(@Nullable KitItemRecord previous, KitItemRecord entry) {
+        return previous != null && authenticated(entry) && sameDestination(previous, entry.source());
+    }
+
     /**
      * Gives the credential store what it held before, unless the entry that stands names another destination than the
-     * one that credential was stated for.
+     * one that credential was stated for. Where another writer removed the entry, no credential is left without one.
      */
     private boolean credentialTakenBack(Undo undo, Standing standing) {
         var account = undo.account;
         if (account == null || !undo.credentialTouched) {
             return true;
         }
-        var previous = undo.previous;
         var entry = standing.entry();
-        if (!standing.back() && (previous == null || entry == null || !authenticated(entry)
-                || !sameDestination(previous, entry.source()))) {
+        if (!standing.back() && entry != null && !isOfTheOldDestination(undo.previous, entry)) {
             return false;
         }
-        var before = undo.secretBefore;
+        var before = standing.back() || entry != null ? undo.secretBefore : null;
         return attempted(() -> {
             if (before == null) {
                 ports.secrets().delete(account);

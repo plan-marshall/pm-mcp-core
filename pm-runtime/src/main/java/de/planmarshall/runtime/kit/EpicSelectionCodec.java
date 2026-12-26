@@ -13,10 +13,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ProjectKit;
 import de.planmarshall.core.profile.CanonicalJson;
@@ -44,15 +42,10 @@ class EpicSelectionCodec {
     /**
      * What the document holds.
      *
-     * @param kit      the epic's selection, or {@code null} for an epic without a document
+     * @param kit      the epic's selection
      * @param revision the document's revision
      */
-    record Document(@Nullable ProjectKit kit, long revision) {
-
-        /** @return the document of an epic that made no choice */
-        static Document absent() {
-            return new Document(null, 0L);
-        }
+    record Document(ProjectKit kit, long revision) {
     }
 
     /**
@@ -67,8 +60,8 @@ class EpicSelectionCodec {
             var members = new LinkedHashMap<>(JsonDocument.parse(document, String.valueOf(file.getFileName())).members());
             members.remove(StrictJson.FIELD_FORMAT_VERSION);
             var revision = Optional.ofNullable(members.remove(FIELD_REVISION)).filter(JsonNode::isInteger)
-                    .map(node -> node.integerValue().orElseThrow()).filter(value -> value >= 0)
-                    .orElseThrow(() -> new IllegalArgumentException("'revision' is not an integer of at least 0"));
+                    .map(node -> node.integerValue().orElseThrow()).filter(value -> value >= 1)
+                    .orElseThrow(() -> new IllegalArgumentException("'revision' is not an integer of at least 1"));
             var kit = ProjectKit.from(JsonNode.object(members));
             if (!members.keySet().equals(kit.toNode().members().keySet())) {
                 throw new IllegalArgumentException("a member of the selection is missing");
@@ -84,8 +77,7 @@ class EpicSelectionCodec {
      * @return the document, UTF-8 encoded
      */
     static byte[] write(Document document) {
-        var kit = Objects.requireNonNull(document.kit(), "kit");
-        var members = new LinkedHashMap<>(kit.toNode().members());
+        var members = new LinkedHashMap<>(document.kit().toNode().members());
         members.put(StrictJson.FIELD_FORMAT_VERSION, JsonNode.integer(FORMAT_VERSION));
         members.put(FIELD_REVISION, JsonNode.integer(document.revision()));
         return CanonicalJson.write(JsonNode.object(members)).getBytes(UTF_8);

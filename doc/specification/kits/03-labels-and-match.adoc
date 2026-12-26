@@ -25,14 +25,14 @@ image::../../../../plan-marshall-documentation/doc/resources/kits-axes.svg[The f
 |`java`, `javascript`, `python`, `docs`, `marshall-plugin`; `general` for what needs no toolchain (<<kit-ecosystem>>)
 |exactly one, or none for an item only roles and states name
 |a release: an ecosystem needs a build system of its own
-|the build systems of the deliverable's module, and the ecosystems of the technologies its affected files show
+|the build systems of the deliverable's module, and the ecosystems of the technologies its changed files show
 
 |`technology`
 |Which library, framework, tool, or format?
 |`java`: `quarkus`, `junit`, `lombok`, `java-cui`; `javascript`: `svelte`, `sveltekit`, `react`, `jest`, `css`, `javascript-cui`; `python`: `pytest`; `docs`: `asciidoc`, `markdown`, `plantuml`, `requirements`; `general`: `oci`
 |zero or more, of its ecosystem
 |a release, and the operator with a detection rule
-|the technologies detected on the module, narrowed by the affected files; one the deliverable introduces, added by the role `outline`
+|the technologies detected on the module, narrowed by the changed files; one the deliverable introduces, added by the role `outline`
 
 |`concern`
 |Which part of a system?

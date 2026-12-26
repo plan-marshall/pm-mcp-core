@@ -200,6 +200,23 @@ class CheckoutSkillsTest {
         }
 
         @Test
+        @DisplayName("a skill linked under another name is listed and looked up in the lock by the name of its entry")
+        void linkedUnderAnotherName() throws IOException {
+            var target = write("tools/" + id("own-"));
+            Files.createDirectories(checkout.resolve(".claude/skills"));
+            Files.createSymbolicLink(checkout.resolve(".claude/skills").resolve(name), target);
+            lock("{\"version\": 2, \"skills\": {\"%s\": {\"sourceType\": \"github\"}}}".formatted(name));
+
+            var skill = only();
+
+            assertAll(
+                    () -> assertEquals(name, skill.name(), "the entry's name is the one the harness knows"),
+                    () -> assertEquals(checkout.toRealPath().relativize(target.toRealPath()).toString(), skill.path(),
+                            "the path should be the real one"),
+                    () -> assertTrue(skill.installedFromValue().isPresent(), "the lock's entry should be found"));
+        }
+
+        @Test
         @DisplayName("a skill whose entry names no usable source carries the refusal of the entry")
         void unusableEntry() throws IOException {
             write(".agents/skills/" + name);

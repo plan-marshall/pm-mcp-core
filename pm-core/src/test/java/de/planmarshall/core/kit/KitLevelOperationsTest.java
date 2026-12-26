@@ -51,9 +51,9 @@ class KitLevelOperationsTest {
     private final KitItem server = new KitItem("s" + word(), GENERAL, null, null);
     private final String read = "read." + word();
     private final String click = "click_" + word();
-    private final KitOffer offer = offer(shipped, team, other, own, server);
+    private final KitOffer offer = offerOf(shipped, team, other, own, server);
 
-    private KitOffer offer(KitItem... items) {
+    private KitOffer offerOf(KitItem... items) {
         return KitOffer.builder().items(List.of(items)).tools(Map.of(server.id(), Set.of(read, click)))
                 .shipped(Set.of(shipped.id())).own(Set.of(own.id())).ecosystems(Set.of("java")).build();
     }
@@ -115,7 +115,7 @@ class KitLevelOperationsTest {
         void ecosystemNotOnMachine() {
             var python = new KitItem("python-" + word(), itemLabels("python", Set.of(), Set.of(), Set.of()), null, null);
             var plain = new KitItem("plain-" + word(), itemLabels(null, Set.of(), Set.of(), Set.of()), null, null);
-            var wider = offer(python, plain, server);
+            var wider = offerOf(python, plain, server);
 
             var refusal = refused(Reason.ECOSYSTEM_NOT_ON_MACHINE,
                     KitLevelOperations.allow(EMPTY, KitAllowance.of(python.id()), wider));
@@ -201,6 +201,57 @@ class KitLevelOperationsTest {
         }
 
         @Test
+        @DisplayName("a replacing item that is allowed again keeps its place, with new tools as well")
+        void replacingItemAllowedAgain() {
+            var first = new KitItem("first-" + word(), GENERAL, job, null);
+            var second = new KitItem("s" + word(), GENERAL, job, null);
+            var servers = KitOffer.builder().items(List.of(first, second)).tools(Map.of(second.id(), Set.of(read, click)))
+                    .shipped(Set.of()).own(Set.of()).ecosystems(Set.of()).build();
+            var on = new ProjectKit(Set.of(first.id(), second.id()), Map.of(second.id(), Set.of(read)), Set.of(),
+                    Map.of(first.id(), second.id()));
+            var firstDenied = new ProjectKit(Set.of(second.id()), Map.of(), Set.of(), on.replacements());
+
+            var widened = changed(KitLevelOperations.allow(on, tools(second, read, click), servers));
+
+            assertAll(
+                    () -> assertEquals(Set.of(read, click), widened.tools().get(second.id()), "the tools should be wider"),
+                    () -> assertEquals(on.replacements(), widened.replacements(), "the replacement should be kept"),
+                    () -> assertEquals(on, changed(KitLevelOperations.allow(on, KitAllowance.of(second.id()), servers)),
+                            "an allow of what is on changes nothing"),
+                    () -> assertEquals(on, changed(KitLevelOperations.allow(on,
+                                    new KitAllowance(second.id(), null, first.id()), servers)),
+                            "the same replacement again changes nothing"),
+                    () -> assertEquals(firstDenied, changed(KitLevelOperations.allow(firstDenied,
+                            KitAllowance.of(second.id()), servers)), "no replacement should be lost silently"));
+        }
+
+        @Test
+        @DisplayName("an item whose job a switched-on one does that waits for its ecosystem is refused, or replaces it")
+        void rivalWithoutItsEcosystem() {
+            var python = new KitItem("python-" + word(), itemLabels("python", Set.of(), Set.of(), Set.of()), job, null);
+            var later = KitOffer.builder().items(List.of(python, team)).tools(Map.of()).shipped(Set.of()).own(Set.of())
+                    .ecosystems(Set.of("java", "python")).build();
+            var today = offerOf(python, team);
+            var kit = changed(KitLevelOperations.allow(EMPTY, KitAllowance.of(python.id()), later));
+
+            var refusal = refused(Reason.PROVIDES_CONFLICT,
+                    KitLevelOperations.allow(kit, KitAllowance.of(team.id()), today));
+            var replaced = changed(KitLevelOperations.allow(kit, replacing(team, python), today));
+
+            assertAll(
+                    () -> assertTrue(refusal.detail().contains(python.id()), "the refusal should name the waiting item"),
+                    () -> assertEquals(List.of(team), KitLevel.of(replaced, later).items(),
+                            "one item should do the job once it returns"));
+        }
+
+        @Test
+        @DisplayName("tools stated for an item that is no server are not recorded")
+        void noToolsOfASkill() {
+            assertEquals(ProjectKit.ofItems(List.of(team.id())), allowed(EMPTY, tools(team)),
+                    "a skill should have no entry of tools");
+        }
+
+        @Test
         @DisplayName("a replacement of an unknown item, of another job or of the item itself is refused")
         void replacementInvalid() {
             var unknown = new KitItem("unknown-" + word(), JAVA, job, null);
@@ -249,7 +300,7 @@ class KitLevelOperationsTest {
             var general = new KitItem("general-" + word(), GENERAL, practice, null);
             var beside = new KitItem("beside-" + word(), GENERAL, null, practice);
             var below = new KitItem("below-" + word(), JAVA, null, practice);
-            var wider = offer(general, beside, below);
+            var wider = offerOf(general, beside, below);
             var kit = ProjectKit.ofItems(List.of(general.id()));
             var refining = ProjectKit.ofItems(List.of(beside.id()));
 
@@ -312,8 +363,38 @@ class KitLevelOperationsTest {
             assertAll(
                     () -> assertEquals(ProjectKit.ofItems(List.of(shipped.id())), denied(kit, team),
                             "the shipped item should do its job again"),
-                    () -> assertEquals(EMPTY, denied(denied(kit, shipped), team),
+                    () -> assertEquals(Set.of(), denied(denied(kit, shipped), team).items(),
                             "an item denied while replaced stays away"));
+        }
+
+        @Test
+        @DisplayName("a shipped item stays switched off when its replacement goes, denied before it or while replaced")
+        void switchOffOutlivesTheReplacement() {
+            var off = new ProjectKit(Set.of(), Map.of(), Set.of(shipped.id()), Map.of());
+            var replaced = allowed(allowed(EMPTY, KitAllowance.of(shipped.id())), replacing(team, shipped));
+
+            assertAll(
+                    () -> assertEquals(off, denied(denied(replaced, shipped), team), "denied while it was replaced"),
+                    () -> assertEquals(off, denied(allowed(off, replacing(team, shipped)), team),
+                            "switched off before it was replaced"));
+        }
+
+        @Test
+        @DisplayName("a removal that would bring back an item another one may not refine is refused")
+        void refinedItemReturns() {
+            var general = new KitItem("general-" + word(), GENERAL, job, null);
+            var refining = new KitItem("refining-" + word(), JAVA, null, job);
+            var wider = offerOf(shipped, general, refining);
+            var kit = changed(KitLevelOperations.allow(changed(KitLevelOperations.allow(
+                    ProjectKit.ofItems(List.of(shipped.id())), replacing(general, shipped), wider)),
+                    KitAllowance.of(refining.id()), wider));
+
+            var refusal = refused(Reason.REFINES_INVALID, KitLevelOperations.deny(kit, general.id(), wider));
+
+            assertAll(
+                    () -> assertTrue(refusal.detail().contains(shipped.id()), "the returning item should be named"),
+                    () -> assertInstanceOf(KitChange.Changed.class,
+                            KitLevelOperations.deny(kit, refining.id(), wider), "the refining item may go"));
         }
 
         @Test
@@ -378,7 +459,7 @@ class KitLevelOperationsTest {
         @Test
         @DisplayName("a shipped item the machine switched off is absent from the project and the epic that name it")
         void switchedOffAtTheMachine() {
-            var without = offer(team, other, own, server);
+            var without = offerOf(team, other, own, server);
             var kit = ProjectKit.ofItems(List.of(shipped.id(), own.id()));
             var narrowed = KitLevel.of(kit, without);
 
@@ -463,7 +544,7 @@ class KitLevelOperationsTest {
         void replacementGone() {
             var kit = allowed(allowed(EMPTY, KitAllowance.of(shipped.id())), replacing(team, shipped));
 
-            assertEquals(List.of(shipped), KitLevel.of(kit, offer(shipped, server)).items(),
+            assertEquals(List.of(shipped), KitLevel.of(kit, offerOf(shipped, server)).items(),
                     "the shipped item should do its job again");
         }
     }
@@ -486,11 +567,40 @@ class KitLevelOperationsTest {
         }
 
         @Test
+        @DisplayName("a replacement between items of no job or of two jobs is refused and takes no item out of effect")
+        void replacementWithoutACommonJob() {
+            var jobless = new KitItem("jobless-" + word(), JAVA, null, null);
+            var wider = offerOf(shipped, own, server, jobless);
+            var noJob = new ProjectKit(Set.of(server.id(), jobless.id()), Map.of(), Set.of(),
+                    Map.of(server.id(), jobless.id()));
+            var twoJobs = new ProjectKit(Set.of(shipped.id(), own.id()), Map.of(), Set.of(),
+                    Map.of(shipped.id(), own.id()));
+
+            assertAll(
+                    () -> assertEquals(List.of(server, jobless), KitLevel.of(noJob, wider).items(),
+                            "both items should stay in effect"),
+                    () -> assertEquals(Optional.of(Reason.REPLACEMENT_INVALID), reason(noJob, wider),
+                            "a replacement without a job is refused"),
+                    () -> assertEquals(Optional.of(Reason.REPLACEMENT_INVALID), reason(twoJobs, wider),
+                            "a replacement of another job is refused"));
+        }
+
+        @Test
+        @DisplayName("two items of one job after the machine offers one again are found, with the reason to give")
+        void itemReturnsToTheMachine() {
+            var kit = ProjectKit.ofItems(List.of(shipped.id()));
+            var changed = changed(KitLevelOperations.allow(kit, KitAllowance.of(team.id()), offerOf(team, own, server)));
+
+            assertEquals(Optional.of(Reason.PROVIDES_CONFLICT), reason(changed, offer),
+                    "the check after a machine change should tell");
+        }
+
+        @Test
         @DisplayName("each rule a level can break is refused with its reason")
         void broken() {
             var refining = new KitItem("refining-" + word(), JAVA, null, job);
             var python = new KitItem("python-" + word(), itemLabels("python", Set.of(), Set.of(), Set.of()), null, null);
-            var wider = offer(shipped, team, server, refining, python);
+            var wider = offerOf(shipped, team, server, refining, python);
             var tooMany = new ProjectKit(Set.of(server.id()), Map.of(server.id(), Set.of("more_" + word())), Set.of(),
                     Map.of());
 

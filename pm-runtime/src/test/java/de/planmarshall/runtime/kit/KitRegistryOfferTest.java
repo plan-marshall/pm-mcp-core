@@ -77,6 +77,9 @@ class KitRegistryOfferTest {
                 () -> assertEquals(List.of(shipped.id()),
                         ids(registry.offerTo(id("project-other-"), Set.of("java")).items()),
                         "the other project should keep the shipped one"),
+                () -> assertEquals(List.of(shipped.id()), ids(registry.activeShipped(id("project-other-"))),
+                        "the other project's default should have it"),
+                () -> assertEquals(List.of(), registry.activeShipped(project), "the project replaced it by its own"),
                 () -> assertEquals(List.of(own.id()), ids(registry.offerTo(project, Set.of("java")).items()),
                         "the project should have its own"));
     }
@@ -91,7 +94,7 @@ class KitRegistryOfferTest {
         var offer = registry.offerTo(project, Set.of("java"));
 
         assertAll(
-                () -> assertEquals(List.of(kept.id()), ids(registry.activeShipped()),
+                () -> assertEquals(List.of(kept.id()), ids(registry.activeShipped(project)),
                         "the default should not see the item"),
                 () -> assertEquals(List.of(kept.id()), ids(offer.items()), "the item should not be offered"),
                 () -> assertEquals(Set.of(off.id(), kept.id()), offer.shipped(), "both should count as shipped"));
@@ -103,7 +106,7 @@ class KitRegistryOfferTest {
         var shipped = KitItemFixtures.shipped(id("a-"), JOB);
 
         assertEquals(List.of(shipped.id()),
-                ids(registry(List.of(skill(id("m-"))), List.of(), shipped).activeShipped()),
+                ids(registry(List.of(skill(id("m-"))), List.of(), shipped).activeShipped(project)),
                 "only the item of the release should be there");
     }
 }

@@ -117,13 +117,13 @@ class DefaultWhitelistTest {
     }
 
     @Test
-    @DisplayName("what two modules detect alike brings an item once")
-    void duplicateDetection() {
+    @DisplayName("the items of the default come in the order of the release, whatever the modules detect twice")
+    void orderOfTheRelease() {
         var kit = DefaultWhitelist.of(null, detected(module("java", "junit"), module("java", "junit")), shipped,
                 MACHINE, VOCABULARY).kit();
 
         assertEquals(List.of(practices.id(), javaCore.id(), junit.id()), List.copyOf(kit.items()),
-                "Each item should be listed once, as shipped");
+                "The items should come as the release lists them");
     }
 
     @Test

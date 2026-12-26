@@ -158,6 +158,42 @@ class EpicSelectionStoreTest {
     }
 
     @Test
+    @DisplayName("an item the project denied after the selection stops no other change, and cannot be picked anew")
+    void changedBesideAWithdrawnItem() {
+        written(ProjectKit.ofItems(List.of(chosen.id(), further.id())), 0L);
+        var narrowed = KitLevel.of(ProjectKit.ofItems(List.of(further.id())), offer);
+        var beside = ProjectKit.ofItems(List.of(chosen.id(), own.id()));
+
+        var kept = assertInstanceOf(EpicSelectionStore.Outcome.Written.class, store.write(beside, narrowed, offer, 1L),
+                "the other items should be free to change").selection();
+        store.write(ProjectKit.ofItems(List.of(own.id())), narrowed, offer, 2L);
+        var anew = store.write(beside, narrowed, offer, 3L);
+
+        assertAll(
+                () -> assertEquals(beside, kept.kit(), "the withdrawn item should stay recorded"),
+                () -> assertEquals(KitChange.Reason.ITEM_NOT_REGISTERED, reason(anew),
+                        "a withdrawn item cannot be picked again"));
+    }
+
+    @Test
+    @DisplayName("a tool the project took back stops no other change, and a tool added beside it is held to the offer")
+    void changedBesideAWithdrawnTool() {
+        written(new ProjectKit(Set.of(server.id()), Map.of(server.id(), Set.of("read")), Set.of(), Map.of()), 0L);
+        var narrowed = KitLevel.of(new ProjectKit(Set.of(chosen.id(), server.id()), Map.of(server.id(), Set.of()),
+                Set.of(), Map.of()), offer);
+
+        var added = store.write(new ProjectKit(Set.of(server.id()), Map.of(server.id(), Set.of("read", "click")),
+                Set.of(), Map.of()), narrowed, offer, 1L);
+        var beside = store.write(new ProjectKit(Set.of(server.id(), chosen.id()), Map.of(server.id(), Set.of("read")),
+                Set.of(), Map.of()), narrowed, offer, 1L);
+
+        assertAll(
+                () -> assertEquals(KitChange.Reason.TOOL_NOT_OFFERED, reason(added), "the added tool is not offered"),
+                () -> assertInstanceOf(EpicSelectionStore.Outcome.Written.class, beside,
+                        "another item should be free to change"));
+    }
+
+    @Test
     @DisplayName("what the project denies after the selection is absent from the epic")
     void narrowedLater() {
         var selection = written(ProjectKit.ofItems(List.of(chosen.id(), further.id(), own.id())), 0L);
@@ -228,6 +264,7 @@ class EpicSelectionStoreTest {
     @ValueSource(strings = {
             "", "[]", "{\"format_version\":1}",
             "{\"format_version\":1,\"revision\":1,\"items\":[],\"tools\":{},\"switched_off\":[]}",
+            "{\"format_version\":1,\"revision\":0,\"items\":[],\"tools\":{},\"switched_off\":[],\"replacements\":{}}",
             "{\"format_version\":1,\"revision\":-1,\"items\":[],\"tools\":{},\"switched_off\":[],\"replacements\":{}}",
             "{\"format_version\":1,\"revision\":1,\"items\":[\"ab\",\"ab\"],\"tools\":{},\"switched_off\":[],\"replacements\":{}}",
             "{\"format_version\":1,\"revision\":1,\"items\":[],\"tools\":{},\"switched_off\":[],\"replacements\":{},\"x\":1}",

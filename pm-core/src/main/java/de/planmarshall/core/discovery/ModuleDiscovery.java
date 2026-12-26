@@ -470,7 +470,7 @@ public final class ModuleDiscovery {
                         .ifPresent(content -> contents.put(path, content));
             }
         });
-        return new Readable(contents, thirdParty);
+        return new Readable(contents, thirdParty, new HashMap<>());
     }
 
     private static Set<String> modulePaths(Path root, Map<String, Descriptor> descriptors, Readable readable,
@@ -648,7 +648,7 @@ public final class ModuleDiscovery {
         if (descriptor == null || !readable.contents().containsKey(path)) {
             return false;
         }
-        for (var testRoot : pyprojectTestRoots(readable.contents().get(path), moduleRoot, path)) {
+        for (var testRoot : readable.testRoots(moduleRoot, path)) {
             var candidate = resolveTestRoot(moduleRoot, testRoot);
             if (candidate.isPresent() && candidate.get().startsWith(root)
                     && !candidate.get().equals(moduleRoot) && directory.startsWith(candidate.get())) {
@@ -1270,7 +1270,13 @@ public final class ModuleDiscovery {
     }
 
     /** The descriptors a confined read accepted, and those refused as third-party content by their target. */
-    private record Readable(Map<String, byte[]> contents, Set<String> thirdParty) {
+    private record Readable(Map<String, byte[]> contents, Set<String> thirdParty,
+    Map<String, List<String>> testRoots) {
+
+        /** The test roots a pyproject file declares; the file is parsed once, because every directory below it asks. */
+        private List<String> testRoots(Path moduleRoot, String path) {
+            return testRoots.computeIfAbsent(path, _ -> pyprojectTestRoots(contents.get(path), moduleRoot, path));
+        }
     }
 
     /** The accumulating facts of one module path, merged across the build systems that attribute it. */

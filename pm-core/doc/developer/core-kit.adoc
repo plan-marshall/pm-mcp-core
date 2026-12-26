@@ -217,7 +217,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.ado
 |===
 
 Pass the detection of a current crawl, and as `shipped` the active shipped items of the machine's registry
-(`KitRegistry.activeShipped()` of `pm-runtime`); an item of another origin has no way into the default. Concerns and
+(`KitRegistry.activeShipped(projectId)` of `pm-runtime`); an item of another origin has no way into the default. Concerns and
 activities are not asked, because they belong to a task (ADR core-kit/018).
 
 == The Levels
@@ -239,15 +239,19 @@ Read what a level delivers from `KitLevel`, never from the stored choice: the le
 |`ecosystem_not_on_machine` |the machine does not have the item's ecosystem
 |`tool_not_offered` |a stated tool is not among those the level above offers, or the item is no server
 |`replacement_invalid` |`replaces` names no other offered item of the same `provides`
-|`provides_conflict` |another item in effect has the same `provides`; the detail names it
+|`provides_conflict` |another item in effect, or one that waits for its ecosystem, has the same `provides`; the detail names it
 |`refines_invalid` |the item and one it refines, or that refines it, do not lie in layers in that order (`RefinesCheck`)
 |===
 
 `allow` with `KitAllowance.tools` takes the place of the recorded tools and without it keeps them; a server without a
-recorded pick has no tool. A replaced item stays in the choice and returns when its replacement is denied; no operation
-builds a chain that branches or closes. `deny` never fails for an item the level does not have or the level above no longer
-offers. `check` holds a whole choice against the rules, as the epic's store does before it writes. The value of every
-operation is one `ProjectKit.from` accepts (ADR core-kit/019).
+recorded pick has no tool. A replaced item stays in the choice and returns when its replacement is denied. `deny` never fails
+for an item the level does not have or the level above no longer offers; it is refused with `provides_conflict` or
+`refines_invalid` where the item that returns would break the rule. The value of every operation is one `ProjectKit.from`
+accepts.
+
+`check(kit, offer)` holds a whole choice against the rules. Ask it for every level after a change of the machine: a shipped
+item that is switched on again can do the job of one a project switched on meanwhile. `check(recorded, kit, offer)` refuses
+only what a stated choice adds to the recorded one, as the epic's store does before it writes (ADR core-kit/019).
 
 == Labels of a Deliverable
 _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_

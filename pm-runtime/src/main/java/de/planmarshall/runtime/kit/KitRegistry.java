@@ -91,9 +91,18 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
                         .map(KitItemRecord::item)).toList();
     }
 
-    /** @return the items of the release that are neither switched off nor replaced on the machine */
-    public List<KitItem> activeShipped() {
-        return shipped.stream().filter(item -> stateOf(item.id()) == ShippedState.ACTIVE).map(ShippedItem::item).toList();
+    /**
+     * @param projectId the project
+     * @return the items of the release the machine offers the project, which its default whitelist is made of: neither
+     *         switched off nor replaced by an item of the machine or of the project
+     * @throws KitRefusal if the text is no project id
+     */
+    public List<KitItem> activeShipped(String projectId) {
+        return shippedFor(KitOrigin.project(projectId)).toList();
+    }
+
+    private Stream<KitItem> shippedFor(KitOrigin project) {
+        return shipped.stream().filter(item -> isOfferedTo(project, item)).map(ShippedItem::item);
     }
 
     /**
@@ -110,7 +119,6 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
         var hidden = hiddenByShipped();
         var registered = document.items().values().stream().filter(item -> item.status().usable()
                 && !hidden.contains(item.id()) && isOf(project, item)).toList();
-        var released = shipped.stream().filter(item -> isOfferedTo(project, item)).map(ShippedItem::item);
         var tools = new LinkedHashMap<String, Set<String>>();
         for (var item : registered) {
             if (item.server() != null) {
@@ -118,7 +126,7 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
                         .collect(Collectors.toCollection(LinkedHashSet::new)));
             }
         }
-        return KitOffer.builder().items(Stream.concat(released, registered.stream().map(KitItemRecord::item)).toList())
+        return KitOffer.builder().items(Stream.concat(shippedFor(project), registered.stream().map(KitItemRecord::item)).toList())
                 .tools(tools).shipped(shippedById().keySet())
                 .own(registered.stream().filter(item -> project.equals(item.origin())).map(KitItemRecord::id)
                         .collect(Collectors.toSet()))

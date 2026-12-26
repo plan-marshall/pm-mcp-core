@@ -5255,7 +5255,8 @@ preserves the epic values, while its JSON serializer may normalize whitespace in
 `read()` answers a `Snapshot` with the revision and the `ProjectKit`, none where the member is absent: the project then has
 the default whitelist (link:core-kit.adoc#_the_default_whitelist[Core Kit Developer Guide § The Default Whitelist]).
 `write(kit, revision)` replaces the member and the revision and keeps every other byte; a document that does not exist is
-refused `absent`, another revision `conflict`, a malformed document `unreadable`. A value `ProjectKit.from` refuses is an
+refused `absent`, another revision `conflict`, and a malformed document, or one the kit would make larger than the
+configuration reader takes (64 KiB), `unreadable`. A value `ProjectKit.from` refuses is an
 `IllegalArgumentException`, and nothing is written.
 
 `LocalConfigSplice` is the replacement of one root member and the revision that `EpicSettingsCodec` uses as well. Use it for

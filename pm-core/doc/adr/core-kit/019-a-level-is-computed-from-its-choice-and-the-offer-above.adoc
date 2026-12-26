@@ -30,16 +30,22 @@ Nothing checked that a `refines` names an item of a layer above. `KitOrder.order
 * `KitLevelOperations.allow` and `deny` answer `KitChange.Changed` with the new value or `Refused` with a closed reason and
   change nothing themselves. `allow` refuses `item_not_registered`, `ecosystem_not_on_machine`, `tool_not_offered`,
   `replacement_invalid`, `provides_conflict` and `refines_invalid`, in this order. `check` holds a whole choice against the
-  same rules.
+  same rules, or against a recorded one only what it adds: an item the level above took back stays recorded and stops no
+  other change.
+* The two last rules are asked of what is in effect now and of what is in effect once the machine has every ecosystem. An
+  item that waits for its ecosystem is switched on and comes back without another operation.
 * Tools are a choice of their own: a server switched on without tools has none, stated tools take the place of the recorded
   ones, and an `allow` without tools keeps them.
 * A replaced item stays in `items`. It is out of effect while its replacement is in effect, and returns when the
-  replacement is denied. An item that is allowed again or denied is taken out of its chain of replacements: what it
-  replaced is replaced by its successor. So no two items name the same replacement, no circle can arise, and a removal
-  brings back one item at most. A removal is refused with `provides_conflict` only for a document written by hand that
-  replaced two items of one job by the same item.
+  replacement is denied. An item that takes its own place back or is denied is taken out of its chain of replacements:
+  what it replaced is replaced by its successor. An item that newly replaces another one stands behind it in the chain, and
+  what it replaced before stands before both. So no circle can arise, and a removal brings back one of the chosen items.
+* A removal is refused only where it brings back an item that breaks a rule: with `provides_conflict` two items of one job,
+  with `refines_invalid` one that another item in effect may not refine. The operator denies the one or the other first.
 * Denying a shipped item records it in `switched_off`, or keeps its replacement where it has one, because the two exclude
-  each other. Denying another item leaves no trace.
+  each other. When that replacement goes, a shipped item that is not chosen is recorded in `switched_off`. Denying another
+  item leaves no trace.
+* A replacement counts only between two items of one job; two items without a job have none in common.
 * *Where a wrong `refines` is refused*: at the level operation, for the item that is switched on and for one that would be
   refined by an item already there (`RefinesCheck`, reason `refines_invalid`). A `refines` nobody in the level holds is
   valid. A pair that was there before does not refuse the change of another item; `check` reports it.
@@ -60,8 +66,10 @@ Nothing checked that a `refines` names an item of a layer above. `KitOrder.order
 * The operator channel lists four refusals of `kit allow`. `replacement_invalid` and `refines_invalid` are new there and
   owed to `pm-mcp-clients` (`doc/plans/owed-outside.adoc`).
 * A caller reads what a level delivers from `KitLevel`, never from the stored `kit`.
-* A stored choice of two items of one job, which the operations never write, is not repaired by `KitLevel`: `check` and the
-  `BoundSet` of a plan refuse it.
+* A stored choice can come to hold two items of one job without an operation on it: the machine switches a shipped item off,
+  the project switches on another one of its job, and the machine switches the first on again. The offer does not say what
+  an item it lacks provides, so `allow` cannot see it. `KitLevel` does not repair it. The act that changes the machine asks
+  `check` for every project and epic (`doc/plans/owed-outside.adoc`); the `BoundSet` of a plan refuses what is left.
 
 == Source
 

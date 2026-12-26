@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -142,7 +143,8 @@ public final class EpicSelectionStore {
     }
 
     /**
-     * Writes a selection that keeps within what the project offers.
+     * Writes a selection that adds nothing the project does not offer. What the recorded selection names already stays
+     * allowed in the document, also where the project denied it since: it is out of effect, and stops no other change.
      *
      * @param selection the selection
      * @param project   what the epic's project has in effect
@@ -156,15 +158,16 @@ public final class EpicSelectionStore {
      */
     public Outcome write(ProjectKit selection, KitLevel project, KitOffer offer, long revision) {
         Objects.requireNonNull(selection, "selection");
-        var refusal = KitLevelOperations.check(selection, offer.forEpic(project));
-        if (refusal.isPresent()) {
-            return new Outcome.Refused(refusal.get());
-        }
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
             var current = read();
             if (current.revision() != revision) {
                 throw new SettingsConflict(store(), revision, current.revision(), current);
+            }
+            var refusal = KitLevelOperations.check(current.kitValue().orElseGet(() -> ProjectKit.ofItems(List.of())),
+                    selection, offer.forEpic(project));
+            if (refusal.isPresent()) {
+                return new Outcome.Refused(refusal.get());
             }
             var written = EpicSelectionCodec.write(new EpicSelectionCodec.Document(selection, revision + 1));
             // Read back first, so that the store never holds what it would refuse to read.

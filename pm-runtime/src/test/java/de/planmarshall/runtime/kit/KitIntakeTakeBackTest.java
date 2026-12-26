@@ -196,6 +196,20 @@ class KitIntakeTakeBackTest {
         }
 
         @Test
+        @DisplayName("a server another writer removed before the registry write does not get the old credential back")
+        void removedServerGetsNoOldCredential() {
+            var waiting = proposed(intake.add(at(elsewhere())));
+            fixture.afterCredentialDelete = () -> fixture.registry.remove(serverId, fixture.registry.read().revision());
+
+            var step = intake.confirm(waiting, fixture.confirmation(recorded.labels(), recorded.provides()));
+
+            assertAll("a registry that moved on after the credential was deleted",
+                    () -> assertEquals(Map.of(), fixture.registry.read().registered(), "the server stays removed"),
+                    () -> assertEquals(Map.of(), fixture.storedCredentials, "no credential is left without a server"),
+                    () -> assertEquals("revision_conflict", refusal(step).reason(), "nothing is owed to the operator"));
+        }
+
+        @Test
         @DisplayName("an entry that stays at another destination does not get the old credential back")
         void entryThatStaysGetsNoOldCredential() {
             var elsewhere = elsewhere();

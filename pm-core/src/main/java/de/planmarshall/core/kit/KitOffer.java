@@ -72,6 +72,13 @@ Set<String> ecosystems) {
         return item.labels().ecosystemLabel().map(ecosystems::contains).orElse(true);
     }
 
+    /** @return the offer on a machine that has the ecosystem of every item */
+    KitOffer withEveryEcosystem() {
+        return new KitOffer(items, tools, shipped, own, Stream.concat(ecosystems.stream(),
+                items.stream().map(item -> item.labels().ecosystemLabel()).flatMap(Optional::stream))
+                .collect(Collectors.toSet()));
+    }
+
     /**
      * Narrows the offer of a project to the one of its epics: what the project has in effect, with the tools it allows,
      * and the project's own skills, which an epic may adopt although the project did not.

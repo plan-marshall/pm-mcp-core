@@ -140,6 +140,20 @@ class ProjectKitStoreTest {
     }
 
     @Test
+    @DisplayName("a kit that would make the document larger than its reader takes is refused, and nothing is written")
+    void documentTooLarge() throws Exception {
+        document("{\"format_version\":1,\"revision\":1" + " ".repeat(64 * 1024 - 60) + "}");
+        var before = document();
+        var kit = kit();
+
+        var refusal = assertThrows(StoreRefusal.class, () -> store.write(kit, 1L), "the write should be refused");
+
+        assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(), "the outcome should say why"),
+                () -> assertEquals(before, document(), "the document should be as it was"));
+    }
+
+    @Test
     @DisplayName("a value the reader refuses is not written")
     void invalidValue() throws Exception {
         var text = "{\"format_version\":1,\"revision\":2}";

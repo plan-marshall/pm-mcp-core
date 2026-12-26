@@ -378,7 +378,7 @@ recorded item (`recorded`) and no `KitUpdate`.
 `KitRegistry.offerTo(projectId, ecosystems)` is what the machine offers a project, as the `KitOffer` the levels of
 `core.kit` read: the active shipped items, the usable registered items of the origins `machine` and `project:<projectId>`,
 and per server its recorded tools. An item of another project is left out, so switching it on there is
-`item_not_registered`; a shipped item that such an item replaces stays offered. `activeShipped()` is the input of the
+`item_not_registered`; a shipped item that such an item replaces stays offered. `activeShipped(projectId)`, its shipped part, is the input of the
 default whitelist.
 
 == The Skills of a Checkout
@@ -399,8 +399,9 @@ git runs here.
 |===
 
 A skill is a directory with a regular `SKILL.md`; links are followed inside the checkout only, and a skill several
-directories reach is listed once with all their harnesses. `installedFrom` is the entry of `skills-lock.json` for its name,
-a request or a refusal. A lock that cannot be read is `lockDefect`, and the skills are listed all the same.
+directories reach is listed once with all their harnesses. Its name is the one of its entry in the skill directory, which a
+link can differ from the directory it leads to. `installedFrom` is the entry of `skills-lock.json` for that name, a request
+or a refusal; the lock names no directory, so two skills of one name both carry it. A lock that cannot be read is `lockDefect`, and the skills are listed all the same.
 
 `adoption(skill, projectId)` is the request for `KitIntake.add`: the item belongs to the project, and its source is the
 checkout at the commit. `statusOf(item)` compares an adopted skill with the listed checkout and answers the status to
@@ -413,8 +414,9 @@ _Requirements:_ link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
 
 `EpicSelectionStore` keeps `epics/<epic_id>/kit.json` of the project's machine store, in the closed form of
 `kit-epic-selection.schema.json`. A write is a transaction of the epic's scope, so its journal and digest sidecar cover
-the file. `write(selection, project, offer, revision)` answers `Written`, or `Refused` where the selection picks what the
-project does not offer; another revision is a `SettingsConflict`, a broken document a `StoreRefusal`.
+the file. `write(selection, project, offer, revision)` answers `Written`, or `Refused` where the selection adds what the
+project does not offer; what is recorded already and was denied since stops no other
+change. Another revision is a `SettingsConflict`, a broken document a `StoreRefusal`.
 
 An epic without the file has made no choice and works with its project's kit; a file without items is the choice of none.
 Read what the epic delivers with `Selection.level(project, offer)`, which narrows the recorded choice by the project as it

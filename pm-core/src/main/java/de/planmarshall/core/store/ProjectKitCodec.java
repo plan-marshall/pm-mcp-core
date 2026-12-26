@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.store;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -67,7 +66,8 @@ class ProjectKitCodec {
      * @param document the document, UTF-8 encoded
      * @param kit      the kit to write
      * @return the document with the kit and the next revision, UTF-8 encoded
-     * @throws StoreRefusal if the document is refused by {@link #read} or its revision cannot be incremented
+     * @throws StoreRefusal if the document is refused by {@link #read}, its revision cannot be incremented, or it would
+     *                      become too large
      */
     static byte[] write(Path file, byte[] document, ProjectKit kit) {
         var revision = read(file, document).revision();
@@ -75,7 +75,6 @@ class ProjectKitCodec {
             throw StoreRefusal.unreadable(file, ProjectKitStore.FORMAT_VERSION,
                     "'revision' cannot be incremented: " + revision, null);
         }
-        return LocalConfigSplice.replace(new String(document, StandardCharsets.UTF_8), revision + 1, FIELD_KIT,
-                CanonicalJson.write(kit.toNode())).getBytes(StandardCharsets.UTF_8);
+        return LocalConfigSplice.replace(file, document, revision + 1, FIELD_KIT, CanonicalJson.write(kit.toNode()));
     }
 }

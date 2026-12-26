@@ -9,13 +9,13 @@
  */
 package de.planmarshall.core.kit;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.config.ProjectKit;
@@ -49,46 +49,50 @@ public class KitLevelOperations {
         if (refusal.isPresent()) {
             return refusal.get();
         }
-        var changed = switchedOn(kit, allowance);
-        var others = new ArrayList<KitItem>();
-        for (var item : KitLevel.of(changed, offer).items()) {
-            if (!item.id().equals(id)) {
-                others.add(item);
-            }
-        }
-        var item = offer.item(id).orElseThrow();
-        var conflict = ProvidesCheck.switchOn(others, item, Map.of()).conflictValue();
-        if (conflict.isPresent()) {
-            return providesConflict(conflict.get());
-        }
-        others.add(item);
-        // A pair that broke the rule before is not this item's fault, and refusing for it would name the wrong one.
-        return RefinesCheck.check(others).stream()
-                .filter(pair -> pair.item().equals(id) || pair.refined().equals(id)).findFirst()
-                .<KitChange>map(KitLevelOperations::refinesInvalid).orElseGet(() -> new KitChange.Changed(changed));
+        var changed = switchedOn(kit, allowance, offer);
+        return broken(kit, changed, offer).<KitChange>map(Function.identity())
+                .orElseGet(() -> new KitChange.Changed(changed));
     }
 
-    private static ProjectKit switchedOn(ProjectKit kit, KitAllowance allowance) {
+    private static ProjectKit switchedOn(ProjectKit kit, KitAllowance allowance, KitOffer offer) {
         var id = allowance.itemId();
         var items = new LinkedHashSet<>(kit.items());
         items.add(id);
         var tools = new LinkedHashMap<>(kit.tools());
-        if (allowance.tools() != null) {
+        if (allowance.tools() != null && offer.tools().containsKey(id)) {
             tools.put(id, allowance.tools());
         }
         var switchedOff = new LinkedHashSet<>(kit.switchedOff());
         switchedOff.remove(id);
-        var replacements = without(kit.replacements(), id);
-        if (allowance.replaces() != null) {
-            switchedOff.remove(allowance.replaces());
-            replacements.put(allowance.replaces(), id);
+        // What the item replaces stays replaced; only what took its own place does so no longer.
+        var replacements = kit.replacements().containsKey(id) ? without(kit.replacements(), id)
+                : new LinkedHashMap<>(kit.replacements());
+        var replaced = allowance.replaces();
+        if (replaced != null) {
+            switchedOff.remove(replaced);
+            replace(replacements, replaced, id, items);
         }
         return new ProjectKit(items, tools, switchedOff, replacements);
     }
 
     /**
-     * Takes an item out of the chains of replacements. What it replaced is replaced by its own replacement from now on,
-     * so no two items ever name the same replacement and a removal brings back one item at most.
+     * Puts the replaced item between the new one and what that one replaces already, so that the removal of the new one
+     * brings back the replaced item alone.
+     */
+    private static void replace(Map<String, String> replacements, String replaced, String by, Set<String> items) {
+        for (var next = replacements.get(replaced); next != null; next = replacements.get(next)) {
+            if (next.equals(by)) {
+                return;
+            }
+        }
+        if (items.contains(replaced)) {
+            replacements.replaceAll((_, target) -> target.equals(by) ? replaced : target);
+        }
+        replacements.put(replaced, by);
+    }
+
+    /**
+     * Takes an item out of the chains of replacements. What it replaced is replaced by its own replacement from now on.
      */
     private static Map<String, String> without(Map<String, String> replacements, String id) {
         var successor = replacements.get(id);
@@ -127,31 +131,56 @@ public class KitLevelOperations {
                 && offer.item(replaces).flatMap(KitItem::providesValue).equals(job)) {
             return Optional.empty();
         }
-        return refused(Reason.REPLACEMENT_INVALID,
-                "'%s' is no other offered item that provides what '%s' provides".formatted(replaces, id));
+        return Optional.of(replacementInvalid(id, replaces));
     }
 
     private static Optional<KitChange.Refused> refused(Reason reason, String detail) {
         return Optional.of(new KitChange.Refused(reason, detail));
     }
 
-    private static KitChange.Refused providesConflict(ProvidesConflict conflict) {
-        return new KitChange.Refused(Reason.PROVIDES_CONFLICT, conflict.message());
+    /**
+     * The first rule of a level that the change breaks and the value before it did not. A pair that broke a rule before
+     * is not this change's fault, and refusing for it would name the wrong item.
+     */
+    private static Optional<KitChange.Refused> broken(ProjectKit before, ProjectKit after, KitOffer offer) {
+        var known = rulesBroken(before, offer);
+        return rulesBroken(after, offer).stream().filter(rule -> !known.contains(rule)).findFirst();
     }
 
-    private static KitChange.Refused refinesInvalid(RefinesConflict conflict) {
-        return new KitChange.Refused(Reason.REFINES_INVALID, conflict.message());
+    /**
+     * The rules a level breaks, of what is in effect now and of what is in effect once the machine has the ecosystem of
+     * every item: an item that waits for its ecosystem is switched on and comes back without another operation.
+     */
+    private static Set<KitChange.Refused> rulesBroken(ProjectKit kit, KitOffer offer) {
+        var broken = new LinkedHashSet<KitChange.Refused>();
+        var complete = offer.withEveryEcosystem();
+        for (var view : List.of(offer, complete)) {
+            ProvidesCheck.check(KitLevel.of(kit, view).items(), Map.of()).forEach(conflict -> broken.add(
+                    new KitChange.Refused(Reason.PROVIDES_CONFLICT, conflict.message())));
+        }
+        for (var view : List.of(offer, complete)) {
+            RefinesCheck.check(KitLevel.of(kit, view).items()).forEach(conflict -> broken.add(
+                    new KitChange.Refused(Reason.REFINES_INVALID, conflict.message())));
+        }
+        return broken;
+    }
+
+    private static KitChange.Refused replacementInvalid(String by, String replaced) {
+        return new KitChange.Refused(Reason.REPLACEMENT_INVALID,
+                "'%s' is no other offered item that provides what '%s' provides".formatted(replaced, by));
     }
 
     /**
      * Removes the level's entry of an item, never the item of a level above. A shipped item is recorded as switched off,
-     * so that a later proposal does not offer it as new. An item the level does not have is no error.
+     * so that a later proposal does not offer it as new; so is a shipped item that is not switched on and whose
+     * replacement goes. An item the level does not have is no error.
      *
      * @param kit    the level's recorded value, or the default where it records none
      * @param itemId the item
      * @param offer  what the level above offers
      * @return the changed level; refused with {@code provides_conflict} where the removal would bring back two items of
-     *         one job, which only a document written by hand can hold
+     *         one job, and with {@code refines_invalid} where it would bring back one that an item in effect may not
+     *         refine, or that may not refine it
      */
     public static KitChange deny(ProjectKit kit, String itemId, KitOffer offer) {
         var items = new LinkedHashSet<>(kit.items());
@@ -168,14 +197,11 @@ public class KitLevelOperations {
                 replacements.put(itemId, successor);
             }
         }
+        kit.replacements().keySet().stream().filter(replaced -> !replacements.containsKey(replaced)
+                && !items.contains(replaced) && offer.shipped().contains(replaced)).forEach(switchedOff::add);
         var changed = new ProjectKit(items, tools, switchedOff, replacements);
-        var before = conflicts(kit, offer);
-        return conflicts(changed, offer).stream().filter(conflict -> !before.contains(conflict)).findFirst()
-                .<KitChange>map(KitLevelOperations::providesConflict).orElseGet(() -> new KitChange.Changed(changed));
-    }
-
-    private static List<ProvidesConflict> conflicts(ProjectKit kit, KitOffer offer) {
-        return ProvidesCheck.check(KitLevel.of(kit, offer).items(), Map.of());
+        return broken(kit, changed, offer).<KitChange>map(Function.identity())
+                .orElseGet(() -> new KitChange.Changed(changed));
     }
 
     /**
@@ -199,22 +225,50 @@ public class KitLevelOperations {
     }
 
     /**
-     * Holds a whole level against the one above, for a selection that is stated at once and when an item, a label or
-     * the vocabulary changes.
+     * Holds a whole level against the one above, for when the machine, an item, a label or the vocabulary changed: a
+     * shipped item that is switched on again can do the job of one the level switched on meanwhile.
      *
      * @param kit   the level's value
      * @param offer what the level above offers
      * @return the first refusal; empty where the level picks only from the offer and keeps its rules
      */
     public static Optional<KitChange.Refused> check(ProjectKit kit, KitOffer offer) {
+        return check(ProjectKit.ofItems(List.of()), kit, offer);
+    }
+
+    /**
+     * Holds a level that is stated at once against the one above. Only what it adds to the recorded value is checked: an
+     * item the level above took back meanwhile stays recorded and out of effect, and stops no other change.
+     *
+     * @param recorded the level's recorded value
+     * @param kit      the stated value
+     * @param offer    what the level above offers
+     * @return the first refusal; empty where everything added is offered and no further rule is broken
+     */
+    public static Optional<KitChange.Refused> check(ProjectKit recorded, ProjectKit kit, KitOffer offer) {
         for (var id : kit.items()) {
-            var refusal = unpickable(id, kit.tools().getOrDefault(id, Set.of()), offer);
-            if (refusal.isPresent()) {
-                return refusal;
+            var tools = new LinkedHashSet<>(kit.tools().getOrDefault(id, Set.of()));
+            tools.removeAll(recorded.tools().getOrDefault(id, Set.of()));
+            if (!recorded.items().contains(id) || !tools.isEmpty()) {
+                var refusal = unpickable(id, tools, offer);
+                if (refusal.isPresent()) {
+                    return refusal;
+                }
             }
         }
-        return conflicts(kit, offer).stream().findFirst().map(KitLevelOperations::providesConflict)
-                .or(() -> RefinesCheck.check(KitLevel.of(kit, offer).items()).stream().findFirst()
-                        .map(KitLevelOperations::refinesInvalid));
+        for (var replacement : kit.replacements().entrySet()) {
+            var replaced = replacement.getKey();
+            var by = replacement.getValue();
+            if (!by.equals(recorded.replacements().get(replaced)) && isOfTwoJobs(replaced, by, offer)) {
+                return Optional.of(replacementInvalid(by, replaced));
+            }
+        }
+        return broken(recorded, kit, offer);
+    }
+
+    /** Whether two offered items have no job in common; of an item that is not offered nothing is known. */
+    private static boolean isOfTwoJobs(String replaced, String by, KitOffer offer) {
+        return offer.item(replaced).flatMap(item -> offer.item(by).filter(other -> !KitLevel.sameJob(item, other)))
+                .isPresent();
     }
 }

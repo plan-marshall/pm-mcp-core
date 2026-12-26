@@ -11,7 +11,7 @@
   },
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
-    "revision": { "type": "integer", "minimum": 0 },
+    "revision": { "type": "integer", "minimum": 1 },
     "items": {
       "description": "The ids of the items the epic switched on.",
       "type": "array",

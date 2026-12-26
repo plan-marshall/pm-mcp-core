@@ -4570,10 +4570,11 @@ Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitInt
 (each kind of source, `source_unreachable`, the refusal of level 1 and `kit check <directory>`),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeScreeningTest.java[KitIntakeScreeningTest]
 (the address shapes of `PM-WATCH-TOOL-31`, also with a cached verdict, their twins and the fail-closed verdicts),
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeConfirmationTest.java[KitIntakeConfirmationTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeReAddTest.java[KitIntakeReAddTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeTakeBackTest.java[KitIntakeTakeBackTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeConfirmationTest.java[KitIntakeConfirmationTest]
 (the schema, the proposal, each refusal of a confirmation, `recorded` and `rejected`),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeReAddTest.java[KitIntakeReAddTest]
+(what a request states anew at an unchanged pin),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeTakeBackTest.java[KitIntakeTakeBackTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeServerTest.java[KitIntakeServerTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeUpdateTest.java[KitIntakeUpdateTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeCheckTest.java[KitIntakeCheckTest],
@@ -4585,7 +4586,8 @@ link:../pm-runtime/doc/adr/runtime-kit/012-the-release-lookup-takes-the-time-bou
 link:../pm-runtime/doc/adr/runtime-kit/013-the-intake-runs-from-one-operator-act-to-the-next-wait.adoc[013],
 link:../pm-runtime/doc/adr/runtime-kit/014-the-verdict-cache-keeps-only-a-verdict-the-screener-gave.adoc[014],
 link:../pm-runtime/doc/adr/runtime-kit/015-what-the-runtime-cannot-do-itself-is-a-port-of-the-intake.adoc[015],
-link:../pm-runtime/doc/adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[016]
+link:../pm-runtime/doc/adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[016],
+link:../pm-runtime/doc/adr/runtime-kit/017-a-take-back-restores-what-it-found-and-names-what-it-could-not.adoc[017]
 
 Implementation (the levels of the kit. A project without `kit` has the default whitelist, whose
 result keeps the operator's choice, the choice of nothing, the default of what the project detects and that of a project

@@ -46,7 +46,7 @@ import de.planmarshall.core.profile.JsonNode;
  * @param items        the ids of the registry items the project switched on
  * @param tools        per server item id the tool names the project allows
  * @param switchedOff  the shipped item ids the project switched off
- * @param replacements per shipped item id the id of the item that replaces it in the project's whitelist
+ * @param replacements per replaced item id the id of the item that replaces it in the project's whitelist
  * @since 0.1
  */
 @Builder

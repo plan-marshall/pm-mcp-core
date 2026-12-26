@@ -21,7 +21,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.Builder;
@@ -55,6 +57,14 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
     private static final Map<String, Set<String>> DIRECTORIES = Map.of(".claude/skills", Set.of("claude"),
             ".opencode/skills", Set.of("opencode"), ".agents/skills", Set.of("antigravity", "codex"),
             ".marshall/skills", Set.of());
+
+    /** One entry of a skill directory with the directory it leads to. */
+    private record Entry(String name, Path real) {
+    }
+
+    /** What the entries that lead to one skill say of it. */
+    private record Found(SortedSet<String> names, Set<String> harnesses) {
+    }
 
     /** The entries of the lock by the skill's name, or why it cannot be read. */
     private record Lock(Map<String, KitImport.Entry> entries, @Nullable String defect) {
@@ -91,31 +101,40 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
         try {
             var root = checkout.toRealPath();
             var lock = lock(root);
-            var harnesses = new TreeMap<String, Set<String>>();
+            var found = new TreeMap<String, Found>();
             for (var directory : DIRECTORIES.entrySet()) {
                 for (var skill : skillsBelow(root, root.resolve(directory.getKey()))) {
-                    harnesses.computeIfAbsent(root.relativize(skill).toString().replace(File.separatorChar, '/'),
-                            _ -> new HashSet<>()).addAll(directory.getValue());
+                    var at = found.computeIfAbsent(root.relativize(skill.real()).toString()
+                            .replace(File.separatorChar, '/'), _ -> new Found(new TreeSet<>(), new HashSet<>()));
+                    at.names().add(skill.name());
+                    at.harnesses().addAll(directory.getValue());
                 }
             }
-            var skills = harnesses.entrySet().stream().map(found -> {
-                var name = found.getKey().substring(found.getKey().lastIndexOf('/') + 1);
-                return new CheckoutSkill(name, found.getKey(), found.getValue(), lock.entries().get(name));
-            }).toList();
+            var skills = found.entrySet().stream().map(skill -> skill(skill.getKey(), skill.getValue(), lock)).toList();
             return new CheckoutSkills(root, commit, skills, lock.defect());
         } catch (IOException e) {
             throw new UncheckedIOException("The skills of the checkout cannot be read", e);
         }
     }
 
-    private static List<Path> skillsBelow(Path root, Path directory) throws IOException {
+    /**
+     * A skill is known by the name of its entry in a skill directory, which a link can differ from the directory it leads
+     * to. Of several names the directory's own one is taken, else the first.
+     */
+    private static CheckoutSkill skill(String path, Found found, Lock lock) {
+        var own = path.substring(path.lastIndexOf('/') + 1);
+        var name = found.names().contains(own) ? own : found.names().first();
+        return new CheckoutSkill(name, path, found.harnesses(), lock.entries().get(name));
+    }
+
+    private static List<Entry> skillsBelow(Path root, Path directory) throws IOException {
         var real = within(root, directory).filter(Files::isDirectory);
         if (real.isEmpty()) {
             return List.of();
         }
         try (var entries = Files.list(real.get())) {
-            return entries.map(entry -> within(root, entry)).flatMap(Optional::stream)
-                    .filter(entry -> !entry.equals(root) && isSkill(entry)).toList();
+            return entries.flatMap(entry -> within(root, entry).filter(skill -> !skill.equals(root) && isSkill(skill))
+                    .map(skill -> new Entry(entry.getFileName().toString(), skill)).stream()).toList();
         }
     }
 

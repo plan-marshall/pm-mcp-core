@@ -75,12 +75,18 @@ public record KitLevel(List<KitItem> items, Map<String, Set<String>> tools) {
         var next = replacements.get(item.id());
         while (next != null && seen.add(next)) {
             var replacement = offered.get(next);
-            if (replacement != null && Objects.equals(replacement.provides(), item.provides())) {
+            if (replacement != null && sameJob(replacement, item)) {
                 return true;
             }
             next = replacements.get(next);
         }
         return false;
+    }
+
+    /** Whether two items do one job; items that name none have no job in common. */
+    static boolean sameJob(KitItem item, KitItem other) {
+        var job = item.provides();
+        return job != null && job.equals(other.provides());
     }
 
     /**

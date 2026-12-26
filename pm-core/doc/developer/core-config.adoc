@@ -462,7 +462,7 @@ names no switched-on item, a replacement of an item by itself, replacements in a
 switched off, and an item both switched off and replaced. `ConfigFileReader` delegates `local-config.kit` to `ProjectKit.refusal`, so a kit that
 breaks any rule makes the configuration invalid, with one `value_out_of_domain` finding at `/kit` whose reason is the
 broken rule (link:../adr/core-config/017-the-kit-refuses-contradictions-and-names-the-broken-rule.adoc[ADR
-core-config/017]). 
+core-config/017]).
 `ProjectKit.toNode()` gives the member back, always with its four members, and `ProjectKit.ofItems` makes a choice of items
 alone. The canonical constructor does not check the cross-member rules; `KitLevelOperations`
 (link:core-kit.adoc#_the_levels[Core Kit Developer Guide § The Levels]) builds only values `from` accepts, and

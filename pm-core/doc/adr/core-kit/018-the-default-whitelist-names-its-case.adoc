@@ -31,7 +31,7 @@ axes `concern` and `activity` belong to a task and are not asked. An unlabelled 
 
 The detected ecosystems are taken within the machine's ecosystems of the call, `general` always, because the machine may
 have changed since the crawl. The shipped items are an argument: the caller passes those that are active in the machine's
-registry (`KitRegistry.activeShipped()`), so an item from outside the release has no way into the default, and one the
+registry (`KitRegistry.activeShipped(projectId)`), so an item from outside the release has no way into the default, and one the
 machine switched off or replaced is missing.
 
 == Alternatives Considered

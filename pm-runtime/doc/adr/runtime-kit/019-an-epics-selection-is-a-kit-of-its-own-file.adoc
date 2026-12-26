@@ -27,8 +27,9 @@ carries its version, what a missing member means, or against what a write is che
   `EpicIdentityStore` does, against the revision the caller saw. So the scope's journal and digest sidecar cover it.
 * No file is no choice: the epic has its project's level. A file without items is the choice of none. A file that cannot be
   read is refused and never taken for no choice.
-* `write` holds the selection against the project's level and the offer of the call (`KitLevelOperations.check`) and refuses
-  what the project does not offer. A reader takes `Selection.level(project, offer)`, which narrows again: the project may
+* `write` holds what the selection adds to the recorded one against the project's level and the offer of the call
+  (`KitLevelOperations.check`) and refuses what the project does not offer. An item the project denied since stays recorded,
+  out of effect; refusing for it would stop every other change of the epic. A reader takes `Selection.level(project, offer)`, which narrows again: the project may
   have changed since.
 
 == Alternatives Considered
@@ -38,6 +39,8 @@ carries its version, what a missing member means, or against what a write is che
 * A member of the epic's record: every reader of that record would carry the kit, and a kit written by a later version would
   make the epic unreadable.
 * A list of deviations from the project: an item the project adds later would enter the epic without the operator's choice.
+* Holding the whole selection against the project at every write: one item the project denied would refuse every later write,
+  also the removal of another item.
 * Storing only what is in effect: an item the project denies and allows again would be lost to the epic.
 
 == Consequences

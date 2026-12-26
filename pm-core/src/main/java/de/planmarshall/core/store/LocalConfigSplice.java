@@ -10,11 +10,15 @@
 package de.planmarshall.core.store;
 
 import static de.planmarshall.core.store.StrictJson.unreadable;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.profile.JsonDocument;
 
 /**
  * Replaces one root-level member and the {@code revision} of the operator's {@code local-config.json} in its raw text
@@ -44,13 +48,24 @@ class LocalConfigSplice {
     }
 
     /**
-     * @param raw      the document
+     * @param file     the document's file, named by a refusal
+     * @param document the document, UTF-8 encoded
      * @param revision the revision to write
      * @param member   the name of the root-level member
      * @param value    the member's new value as JSON
      * @return the document with the member and the revision replaced; a member it does not have is added at its end
+     * @throws StoreRefusal if the document would be larger than the configuration's reader takes
      */
-    static String replace(String raw, long revision, String member, String value) {
+    static byte[] replace(Path file, byte[] document, long revision, String member, String value) {
+        var written = replace(new String(document, UTF_8), revision, member, value).getBytes(UTF_8);
+        if (written.length > JsonDocument.MAX_BYTES) {
+            throw StoreRefusal.unreadable(file, ProjectKitStore.FORMAT_VERSION,
+                    "the document would be larger than %d bytes".formatted(JsonDocument.MAX_BYTES), null);
+        }
+        return written;
+    }
+
+    private static String replace(String raw, long revision, String member, String value) {
         var rootStart = skipWhitespace(raw, raw.startsWith("\uFEFF") ? 1 : 0);
         var root = scanRoot(raw, rootStart, member);
         var edits = new ArrayList<Edit>();

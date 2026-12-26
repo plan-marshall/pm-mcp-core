@@ -20,7 +20,6 @@ import static de.planmarshall.core.store.StrictJson.unreadable;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Objects;
@@ -141,8 +140,7 @@ public class EpicSettingsCodec {
         }
         var epicJson = "{\"parallelization_scope\":" + settings.parallelizationScope() + ",\"auto_start\":"
                 + settings.autoStart() + ",\"overlap_max_files\":" + settings.overlapMaxFiles() + "}";
-        return LocalConfigSplice.replace(new String(document, StandardCharsets.UTF_8), nextRevision, FIELD_EPIC, epicJson)
-                .getBytes(StandardCharsets.UTF_8);
+        return LocalConfigSplice.replace(file, document, nextRevision, FIELD_EPIC, epicJson);
     }
 
     private static final class DocumentReader {
