@@ -39,6 +39,7 @@ import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.domain.ActivatableProfile;
 import de.planmarshall.core.domain.ApplicabilityRule;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.PathClaim;
 import de.planmarshall.core.domain.TechnologyEvidence;
 import de.planmarshall.core.domain.WhenPredicate;
 import de.planmarshall.core.kit.DetectedKit;
@@ -413,6 +414,32 @@ class ModuleFileRulesTest {
                     () -> assertEquals(List.of(), discovered.files(), "the document is not listed"),
                     () -> assertEquals(Set.of("general", "java"), kit(discovered, MACHINE).ecosystems(),
                             "the document does not show docs"));
+        }
+
+        @Test
+        @DisplayName("a nested project spells its files from its own root, and a path claim in that spelling takes one")
+        void nestedProjectSpellsFilesFromItsRoot(@TempDir Path repository) throws Exception {
+            var project = repository.resolve("apps/service");
+            DiscoveryFixtures.file(project, "pom.xml", POM);
+            DiscoveryFixtures.file(project, "docs/guide.md", "# Guide\n");
+            var seed = KitVocabulary.seed();
+            var owner = CoreGenerators.lowerCaseWords(3, 12).next();
+
+            var outcome = ModuleDiscovery.discover(new WorkspaceRoots(repository, Set.of()), project, ignoring(), seed);
+            var discovered = assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "a nested root is discovered");
+            var claimed = DetectedKit.of(List.of(), discovered.files(), MACHINE,
+                    new FileAttributor(seed, List.of(new PathClaim("docs", owner))));
+            var otherSpelling = DetectedKit.of(List.of(), discovered.files(), MACHINE,
+                    new FileAttributor(seed, List.of(new PathClaim("apps/service/docs", owner))));
+
+            assertAll("the files of a nested project",
+                    () -> assertEquals(List.of("docs/guide.md"), discovered.files(),
+                            "the path is relative to the project root"),
+                    () -> assertTrue(discovered.snapshot().modules().stream().anyMatch(it -> ".".equals(it.path())),
+                            "the module paths are relative to it as well"),
+                    () -> assertEquals(Map.of(), claimed.fileEvidence(), "the claim takes the file from its glob"),
+                    () -> assertEquals(Map.of("markdown", "docs/guide.md"), otherSpelling.fileEvidence(),
+                            "a claim from the repository root misses it"));
         }
 
         @Test

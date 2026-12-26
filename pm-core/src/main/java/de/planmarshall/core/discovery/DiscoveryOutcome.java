@@ -29,8 +29,9 @@ public sealed interface DiscoveryOutcome permits DiscoveryOutcome.Discovered, Di
      * The project root is confined and crawled.
      *
      * @param snapshot the structural snapshot, never {@code null}
-     * @param files    the repository-relative paths of the project's files that a technology of the vocabulary claims by
-     *                 a glob, whatever module they lie in: the input of the project's detected kit
+     * @param files    the paths of the project's files that a technology of the vocabulary claims by a glob, whatever
+     *                 module they lie in, relative to the crawled project root as the module paths of the snapshot are,
+     *                 also where that root is nested in a repository: the input of the project's detected kit
      *                 ({@link de.planmarshall.core.kit.DetectedKit#of}). The crawl leaves out what it does not read
      *                 for a descriptor either, follows no link and keeps a bounded number per technology, the files
      *                 nearest to the root first

@@ -89,11 +89,11 @@ Map<String, String> fileEvidence) {
     /**
      * @param modules           the kit facts of the project's modules; a technology named by an alias is answered by its
      *                          label
-     * @param files             the repository-relative paths of the project's files, those of the crawl's answer
-     *                          ({@link de.planmarshall.core.discovery.DiscoveryOutcome.Discovered#files()})
+     * @param files             the paths of the project's files relative to the project root, those of the crawl's
+     *                          answer ({@link de.planmarshall.core.discovery.DiscoveryOutcome.Discovered#files()})
      * @param machineEcosystems the ecosystems the operator chose for the machine; {@code general} is added
      * @param attributor        the attribution of a file to its technology, with the vocabulary that places a
-     *                          technology in its ecosystem
+     *                          technology in its ecosystem; its path claims are relative to the project root as well
      * @return the detected kit facts of the project
      */
     public static DetectedKit of(Collection<ModuleKit> modules, Collection<String> files,

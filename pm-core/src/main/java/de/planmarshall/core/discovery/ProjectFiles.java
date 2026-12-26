@@ -47,7 +47,7 @@ final class ProjectFiles {
     }
 
     /**
-     * @param path the repository-relative path of a file of the project; one no technology claims is not kept
+     * @param path the path of a file of the project, relative to its root; one no technology claims is not kept
      */
     void add(String path) {
         attributor.attribute(path).technologyValue().ifPresent(technology -> {

@@ -229,9 +229,13 @@ class MachineConfigurationSchemaParityTest {
         assertAll(
                 () -> assertEquals(List.of(schema.get("$id") + "#/$defs/cleanup_duration"), references,
                         "the local configuration refers to this schema"),
+                () -> assertEquals(Set.of("oneOf", "default", "description"), duration.keySet(),
+                        "the alternatives alone restrict the duration"),
                 () -> assertEquals(2, alternatives.size(), "a duration is a number of days or never"),
                 () -> assertEquals(Set.of("type", "minimum"), alternatives.getFirst().keySet(),
                         "the days have a least value and no greatest"),
+                () -> assertEquals(Set.of("type", "const"), alternatives.getLast().keySet(),
+                        "never is one constant and nothing else"),
                 () -> assertEquals(List.of("integer", "string"),
                         alternatives.stream().map(alternative -> alternative.get("type")).toList(),
                         "the days are an integer and never is a string"),
