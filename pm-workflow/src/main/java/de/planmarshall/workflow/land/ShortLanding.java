@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 
 import lombok.Builder;
@@ -28,6 +29,7 @@ import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitExpectation;
 import de.planmarshall.core.spi.ShortLandingKind;
+import de.planmarshall.core.store.LifecycleGate;
 
 /**
  * The decisions and sequence of a short landing's prepare and commit (PM-WF-16; State Catalogue § Short Landings): a
@@ -46,9 +48,14 @@ import de.planmarshall.core.spi.ShortLandingKind;
  * {@code base_unreachable}, names none. The repeat of a landing that already took effect is no conflict: it answers {@link Left} under
  * {@code landing.files} and {@code nothing_to_land} where the base branch already holds the change.
  * <p>
- * A refusal names its cause: {@code nothing_to_land}, {@code path_outside_set}, {@code base_unreachable},
- * {@code worktree_failed}, {@code commit_failed}, {@code refused_push} or {@code pull_request_head_mismatch}. A
- * refused push is the one refusal that becomes the hold {@code landing_failed}
+ * The prepare asks the project's lifecycle right before the port writes anything: a project that is released, or whose
+ * release runs, starts no short landing. The caller registers the landing as running before it calls
+ * {@link #land}, and the release closes the lifecycle before it looks for running landings, so a landing is either
+ * refused here or seen and awaited by the release.
+ * <p>
+ * A refusal names its cause: {@code nothing_to_land}, {@code path_outside_set}, {@code lifecycle_closed},
+ * {@code base_unreachable}, {@code worktree_failed}, {@code commit_failed}, {@code refused_push} or
+ * {@code pull_request_head_mismatch}. A refused push is the one refusal that becomes the hold {@code landing_failed}
  * ({@link ShortLandingWait#holdOf(ShortLandingKind, Refused)}).
  *
  * @since 0.1
@@ -64,6 +71,9 @@ public class ShortLanding {
 
     /** A change set path lies outside the kind's set. */
     public static final String PATH_OUTSIDE_SET = ShortLandingGitPort.PATH_OUTSIDE_SET;
+
+    /** The project is released, or its release runs: it starts no short landing. */
+    public static final String LIFECYCLE_CLOSED = LifecycleGate.Decision.LIFECYCLE_CLOSED.code();
 
     /** The base branch of the landing cannot be reached. */
     public static final String BASE_UNREACHABLE = ShortLandingGitPort.BASE_UNREACHABLE;
@@ -231,13 +241,17 @@ public class ShortLanding {
      * @param request       the request
      * @param git           the short-landing git port
      * @param epicLanding   the epic landing port the pull request is opened through
+     * @param lifecycle     what {@link LifecycleGate#decideLanding} answers for the project now; asked once, right
+     *                      before the port prepares
      * @return the outcome
      * @throws IllegalArgumentException if the landing variant is not one of the three
      */
-    public static Outcome land(Request request, ShortLandingGitPort git, EpicLandingPort epicLanding) {
+    public static Outcome land(Request request, ShortLandingGitPort git, EpicLandingPort epicLanding,
+            Supplier<LifecycleGate.Decision> lifecycle) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(git, "git");
         Objects.requireNonNull(epicLanding, "epicLanding");
+        Objects.requireNonNull(lifecycle, "lifecycle");
         if (!isKnownLanding(request.landing())) {
             throw new IllegalArgumentException("Unknown landing variant: " + request.landing());
         }
@@ -249,6 +263,9 @@ public class ShortLanding {
             if (!request.kind().admits(path)) {
                 return new Refused(PATH_OUTSIDE_SET, path);
             }
+        }
+        if (lifecycle.get() == LifecycleGate.Decision.LIFECYCLE_CLOSED) {
+            return new Refused(LIFECYCLE_CLOSED, null);
         }
         var removal = request.removal();
         var result = git.prepare(PrepareRequest.builder()

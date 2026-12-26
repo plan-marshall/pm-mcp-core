@@ -57,8 +57,8 @@ again every grant of the ended enrolment admitted its reads once more, without a
 
 * Grants given for a project before this change count no more until the project is enrolled again and they are given
   anew.
-* The release of a project does not end its grants yet: no release handler exists. `PLAN-CL-13` builds it and must call
-  `ProjectStore.startEnrolment` with the release instant; the Scope Stores guide says so.
+* The release of a project ends its grants by the same rule: `Enrolments.release` calls `ProjectStore.startEnrolment`
+  with the release instant (link:164-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR 164]).
 * A plan's grants and the grants given once for a start are unchanged.
 * The instant is as trustworthy as `store.json`. The digest sidecar of the workspace covers `grants.jsonl` and not the
   identity record (the list of the covered stores in the Store Schemas specification, § Store Digest Verification), so

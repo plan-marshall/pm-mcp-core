@@ -9,7 +9,10 @@
  */
 package de.planmarshall.core.store;
 
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The lifecycle gate of the release (PM-MIG-1): whether a project may create a plan or an epic.
@@ -23,6 +26,15 @@ import java.util.Objects;
  * A released project ({@code released_at} set, PM-MIG-5) is refused with {@code lifecycle_closed} whatever the gate,
  * until it is enrolled again. The gate decides per creation: clearing {@code pilot} affects only later creations, and
  * the plans and epics that exist continue.
+ * <p>
+ * A release that runs holds its project <em>releasing</em> ({@link #startReleasing(String)}): from before it looks for
+ * a running short landing until the release is recorded or refused, the project admits no start and no short landing.
+ * The state lives in this process only and is never persisted, so a release that ends with the process before its
+ * record leaves nothing behind and is asked for again.
+ * <p>
+ * A short landing asks {@link #decideLanding(ProjectEnrolment)} and not {@link #decide(ProjectEnrolment)}: it is no
+ * creation of the plan lifecycle, so a project that is no pilot lands its setup and its units while the gate of the
+ * release is closed, and only the release of the project closes it for landings.
  *
  * @since 0.1
  */
@@ -35,6 +47,9 @@ public final class LifecycleGate {
     public static final LifecycleGate RELEASE = new LifecycleGate(OPEN_IN_THIS_RELEASE);
 
     private final boolean open;
+
+    /** The projects a running release holds, each with the number of its holders. */
+    private final Map<String, Integer> releasing = new ConcurrentHashMap<>();
 
     /**
      * Only the release constant and the tests of the open position construct a gate.
@@ -68,6 +83,18 @@ public final class LifecycleGate {
         }
     }
 
+    /**
+     * The hold of one running release on the lifecycle of its project.
+     *
+     * @since 0.1
+     */
+    public interface Releasing extends AutoCloseable {
+
+        /** Ends the hold; a second call does nothing. */
+        @Override
+        void close();
+    }
+
     /** @return whether the gate is open */
     public boolean isOpen() {
         return open;
@@ -78,10 +105,38 @@ public final class LifecycleGate {
      * @return whether a plan or an epic may be created in the project
      */
     public Decision decide(ProjectEnrolment enrolment) {
-        Objects.requireNonNull(enrolment, "enrolment");
-        if (enrolment.isReleased()) {
+        if (decideLanding(enrolment) == Decision.LIFECYCLE_CLOSED) {
             return Decision.LIFECYCLE_CLOSED;
         }
         return open || enrolment.pilot() ? Decision.ADMITTED : Decision.LIFECYCLE_CLOSED;
+    }
+
+    /**
+     * @param enrolment the enrolment of the project, read and verified
+     * @return whether a short landing may start in the project: refused while the project is being released and once it
+     *         is released, whatever the position of the gate and {@code pilot}
+     */
+    public Decision decideLanding(ProjectEnrolment enrolment) {
+        Objects.requireNonNull(enrolment, "enrolment");
+        return enrolment.isReleased() || releasing.containsKey(enrolment.projectId()) ? Decision.LIFECYCLE_CLOSED
+                : Decision.ADMITTED;
+    }
+
+    /**
+     * Holds a project releasing until the returned hold is closed. A project held twice stays releasing until both
+     * holds are closed.
+     *
+     * @param projectId the project whose release runs
+     * @return the hold, closed when the release is recorded or refused
+     */
+    public Releasing startReleasing(String projectId) {
+        Objects.requireNonNull(projectId, "projectId");
+        releasing.merge(projectId, 1, Integer::sum);
+        var held = new AtomicBoolean(true);
+        return () -> {
+            if (held.getAndSet(false)) {
+                releasing.computeIfPresent(projectId, (_, holders) -> holders == 1 ? null : holders - 1);
+            }
+        };
     }
 }

@@ -998,7 +998,7 @@ only `JOBS_AND_WORKERS` (over `JobRecordStore.ofEntry`) and `JOURNAL_ROLL_FORWAR
 interrupted journal and no job is left as it is. The assembly wires the factory at the start beside the project
 recovery; that wiring is owed to `plan-marshall-mcp` and listed in
 link:../../../doc/plans/owed-outside.adoc[`doc/plans/owed-outside.adoc`]
-(link:../adr/runtime-start/030-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR 030]).
+(link:../adr/runtime-start/037-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR 037]).
 
 |`OnboardingEntries`
 |The seam that lists the onboarding entry ids of `onboardings/<entry_id>/`: `of(base)` lists the directories whose name

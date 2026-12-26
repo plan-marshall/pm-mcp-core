@@ -194,34 +194,34 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`project-onboarding-unit`
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
-|link:epic-resource-and-release.adoc[`epic-resource-and-release`]
-|The epic's actions: next plan, archive with its check, cancel; and the release of a project. Open: the release of a project
-|`open`
+|`epic-resource-and-release`
+|The epic's actions: next plan, archive with its check, cancel; and the release of a project; the epic as a resource, the routes and the clients' views are owed outside
+|`done`
 |nothing
 |Milestones 6 and 12; the client work of `pm-mcp-clients`
 
 |`epic-decomposition`
 |The decomposition of an epic, reviewed by the operator: the draft apart from the ledger, the submits, the checks, the agreement commit, the re-cut evaluation, and the epic's intent with its source claims; the unit `decomposition`, its routes and the client views are owed outside
 |`done`
-|`chat`; `epic-resource-and-release` (the archive check, next plan)
+|`chat`
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |`epic-review`
 |An epic's findings and watches: the registers, the watch re-check, the review draft with its read-back guard and the commit with a promotion staged under the decomposition's checks; the unit `review`, its routes and the client views are owed outside
 |`done`
-|`chat`; `epic-resource-and-release` (the archive check reads its registers)
+|`chat`
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |`epic-auto`
 |An epic runs by itself: its automatic mode, the overlap wait, its reactions on a finished plan
 |`done`
-|`epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`
+|`epic-decomposition`
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:operator-reports.adoc[`operator-reports`]
-|Reports to the operator: the record, its catalogue and store, read per machine, the list and its events, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]). Open: the sources of the kinds `project.released` and `source.flagged`, and the completion report's own calls and change map
+|Reports to the operator: the record, its catalogue and store, read per machine, the list and its events, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]). Open: the source of the kind `source.flagged`, and the completion report's own calls and change map
 |`open`
-|`epic-resource-and-release` (the end of an epic, the release of a project); `decision-engine`; `start-source-intake` (a screened source flagged)
+|`decision-engine`; `start-source-intake` (a screened source flagged)
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |`runtime-control`
@@ -257,7 +257,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`cleanup`
 |One cleanup of the machine: the durations per kind of work history, the daily check with its report, the cleanup job, delete with its audit, remind, and the kept list; the technical residue removed by the sweeps; the endpoints, the verbs and the clients' views are owed outside
 |`done`
-|`operator-reports`; `epic-resource-and-release` (the archives of epics, the release; the unenrolment); `chat` (ended work, read-only); `runtime-metrics` (the token figures kept); `project-onboarding-unit` (the project's values)
+|`operator-reports`; `chat` (ended work, read-only); `runtime-metrics` (the token figures kept); `project-onboarding-unit` (the project's values)
 |Milestone 10; the client work of `pm-mcp-clients`
 
 |`task-envelope-execution`
@@ -371,7 +371,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`epic-surface-and-ended-acts`
 |The declared surface of an epic's row with untracked paths, the staging check and its overlap, and the acts refused on an ended epic
 |`done`
-|`epic-resource-and-release` (the epic's acts)
+|nothing
 |Milestone 12
 
 |`epic-staging-check-members-and-population`

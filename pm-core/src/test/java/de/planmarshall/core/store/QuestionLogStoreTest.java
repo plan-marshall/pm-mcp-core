@@ -30,6 +30,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +52,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.QuestionRecord.Answer;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
@@ -566,8 +570,124 @@ class QuestionLogStoreTest {
     }
 
     @Nested
+    @EnableTestLogger
+    @DisplayName("the end of the scope")
+    class ScopeEnds {
+
+        /** The instant of the end, apart from that of every other line. */
+        private final Instant end = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
+
+        private void end() {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+                log.cancelOpen(write, end);
+                if (write.isTarget(log.store())) {
+                    write.commit();
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("cancels each open question scope_ended, and leaves a closed one as it is")
+        void cancelsEachOpenQuestion() {
+            askSet();
+            write(t -> log.revise(t, List.of(revised("Q-001", 2), revised("Q-002", 2), revised("Q-003", 2))));
+            write(t -> log.answer(t, List.of(answered("Q-001", 2))));
+
+            end();
+
+            var lines = log.read().records();
+            assertAll("the ended log",
+                    () -> assertEquals(List.of("Q-002", "Q-003"), lines.stream()
+                            .filter(line -> line.event() == QuestionEvent.CANCELLED).map(QuestionRecord::questionId)
+                            .toList(), "the two open questions are cancelled"),
+                    () -> assertTrue(lines.stream().filter(line -> line.event() == QuestionEvent.CANCELLED)
+                                    .allMatch(line -> "scope_ended".equals(line.reason()) && end.equals(line.at())),
+                            "each line has the reason and the instant"),
+                    () -> assertEquals(QuestionEvent.ANSWERED, log.read().current("Q-001").orElseThrow().event(),
+                            "the answered question keeps its answer"));
+        }
+
+        @Test
+        @DisplayName("writes nothing where no question is open or no log exists")
+        void nothingOpen() throws Exception {
+            end();
+            var without = Files.exists(log.store());
+            askSet();
+            end();
+            var closed = content();
+
+            end();
+
+            assertAll("the untouched log",
+                    () -> assertFalse(without, "no log is created by the end"),
+                    () -> assertArrayEquals(closed, content(), "a closed log takes no further line"));
+        }
+
+        /** Lines no transaction writes: one of a question never asked, and one behind the answer of its question. */
+        @Test
+        @DisplayName("cancels the open questions beside a line whose question was edited away or is answered")
+        void cancelsBesideAnEditedLine() throws Exception {
+            askSet();
+            write(t -> log.answer(t, List.of(answered("Q-001", 1))));
+            appendRaw(delivered("Q-009", 1));
+            appendRaw(delivered("Q-001", 1));
+
+            end();
+
+            assertEquals(List.of("Q-002", "Q-003"), log.read().records().stream()
+                            .filter(line -> line.event() == QuestionEvent.CANCELLED).map(QuestionRecord::questionId).toList(),
+                    "the two open questions are cancelled");
+        }
+
+        @Test
+        @DisplayName("leaves a log that is a symbolic link, or no file, as it is and logs it")
+        void leavesWhatIsNoLog() throws Exception {
+            askSet();
+            var elsewhere = Files.move(log.store(), log.store().resolveSibling("elsewhere.jsonl"));
+            var before = Files.readAllBytes(elsewhere);
+            Files.createSymbolicLink(log.store(), elsewhere);
+
+            end();
+            Files.delete(log.store());
+            Files.createDirectory(log.store());
+            end();
+
+            assertArrayEquals(before, Files.readAllBytes(elsewhere), "nothing is written through the link");
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, "passes through the symbolic link");
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.OPEN_QUESTIONS_KEPT.resolveIdentifierString());
+        }
+
+        private void appendRaw(QuestionRecord line) throws IOException {
+            Files.write(log.store(), WaiverLog.line(QuestionRecordCodec.write(line)), StandardOpenOption.APPEND);
+        }
+    }
+
+    @Nested
+    @EnableTestLogger
     @DisplayName("a log with a refused line")
     class RefusedLine {
+
+        @Test
+        @DisplayName("stays as it is at the end of its scope, which goes on and is logged")
+        void endOfTheScope() throws Exception {
+            askSet();
+            appendRefusedAnswer();
+            var before = content();
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+                log.cancelOpen(write, CLOCK.instant());
+                assertFalse(write.isTarget(log.store()), "the ending transaction gets no line");
+            }
+
+            assertArrayEquals(before, content(), "no question of the log is cancelled");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.OPEN_QUESTIONS_KEPT.format(log.store(), "line 4 cannot be read"));
+        }
 
         /** The closing line of Q-001 in a newer format version: refused when read, so its question looks open. */
         private static final String NEWER_ANSWER =
