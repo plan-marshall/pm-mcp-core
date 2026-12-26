@@ -14,8 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
-
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.spi.validation.SelfReviewSubmission;
@@ -65,7 +63,7 @@ public final class UnaskedChangesSection {
             if (refused.isPresent()) {
                 return refused.get();
             }
-            lines.add("- `%s` (%s): %s".formatted(BodySection.oneLine(item.file()), severity(item),
+            lines.add("- %s (%s): %s".formatted(BodySection.code(item.file()), severity(item),
                     BodySection.oneLine(item.effect())));
         }
         return new BodySection.Rendered(HEADING, String.join("\n", lines));

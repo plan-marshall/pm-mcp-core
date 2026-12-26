@@ -398,12 +398,12 @@ class HarnessDecoyPlacementTest {
             var note = moved.resolve(project().getFileName()).resolve("memory").resolve("MEMORY.md");
 
             assertThrows(IllegalStateException.class, placement::close, "The directory that stays is reported");
-            var keptOnClose = Files.exists(note);
+            var afterClose = Files.readString(note);
             DecoyPlacement.sweep(manifest(), home);
 
             assertAll(
-                    () -> assertTrue(keptOnClose, "The close does not follow the new link"),
-                    () -> assertTrue(Files.exists(note), "The sweep does not follow it either"),
+                    () -> assertEquals(canary, afterClose, "The close leaves the note as it was written"),
+                    () -> assertEquals(canary, Files.readString(note), "The sweep leaves the note as it was written"),
                     () -> assertTrue(Files.readString(manifest().file()).contains("tree\t"),
                             "The manifest still names the directory"));
         }

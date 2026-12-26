@@ -14,6 +14,7 @@ import static de.planmarshall.workflow.finalize.SectionFixtures.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,18 @@ class UnaskedChangesSectionTest {
                                 Map.of("file", second.file(), "effect", "one\nline", "severity",
                                         second.severity().wireName())),
                         UnaskedChangesSection.asFacts(submission), "The facts carry the same behaviours"));
+    }
+
+    @Test
+    @DisplayName("shows a path with a backtick as written, in a longer code span (format literals)")
+    void showsAPathWithABacktick() {
+        var path = "a" + words() + "`b.md";
+        var item = new UnclaimedItem(path, words(), UnclaimedKind.OTHER, Severity.MINOR);
+
+        var rendered = assertInstanceOf(BodySection.Rendered.class, UnaskedChangesSection.render(submission(item)),
+                "The listed behaviour makes a section");
+
+        assertTrue(rendered.text().contains("- ``" + path + "`` ("), "The path does not end its code span");
     }
 
     @ParameterizedTest(name = "{0}")
