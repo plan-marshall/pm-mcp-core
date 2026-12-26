@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -74,6 +75,7 @@ import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.SourceManifest.Verdict;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.primitive.StartSources;
@@ -330,6 +332,43 @@ class PlanSourceScreeningTest {
             assertAll("the broken store",
                     () -> assertEquals(flagged(shown), recheck(shown), "the first diff should be flagged"),
                     () -> assertEquals(flagged(later), recheck(later), "the later diff should be flagged"));
+        }
+    }
+
+    @Nested
+    @DisplayName("releases nothing by a plan it cannot judge")
+    class NotJudged {
+
+        @Test
+        @DisplayName("a store with its digest that is no such document flags everything and takes no word")
+        void unreadableStore() {
+            acceptedPlan();
+            in(plan, write -> write.replace("accepted-changes.json", "{}".getBytes(StandardCharsets.UTF_8)));
+            var changes = new FlaggedChanges("def456", flagged(later));
+
+            assertAll("the unreadable store",
+                    () -> assertEquals(flagged(shown), recheck(shown), "the accepted diff should be flagged"),
+                    () -> assertThrows(StoreRefusal.class, () -> accept(changes), "the word should be refused"),
+                    () -> assertEquals(List.of(), acceptances(), "nothing should be audited"));
+        }
+
+        @Test
+        @DisplayName("a pull request nobody released takes no word on a later head")
+        void unreleasedSource() {
+            storePullRequest(List.of(WORKFLOW), Map.of(WORKFLOW, shown));
+            createPlan(Verdict.SUSPICIOUS);
+
+            assertAll("the source that was never released",
+                    () -> assertEquals(flagged(shown), recheck(shown), "the shown diff was accepted by nobody"),
+                    () -> assertEquals(Outcome.UNKNOWN_SOURCE, accept(new FlaggedChanges("def456", flagged(later))),
+                            "the plan has no released source of the id"));
+        }
+
+        @Test
+        @DisplayName("a plan directory without a status takes no word")
+        void withoutAStatus() {
+            assertEquals(Outcome.PLAN_CHANGED, accept(new FlaggedChanges("def456", flagged(later))),
+                    "nothing says what the plan is");
         }
     }
 

@@ -228,6 +228,18 @@ class HostileMarkdownTest {
         assertEquals("a [d](a.md) e", validation.cleaned(), "the link is delivered without its title");
     }
 
+    @Test
+    @DisplayName("a link around the start of a collapsed section loses its title into the section")
+    void titleOfALinkAroundTheStartOfASection() {
+        var validation = validator.validate("a [b<details>c](a.md 'hidden instruction') d</details> e", Mode.CLEANING,
+                null, Context.closed());
+
+        assertAll("the link and the section",
+                () -> assertEquals("a [b](a.md) e", validation.cleaned(), "the link is delivered without its title"),
+                () -> assertTrue(validation.findings().stream().map(Object::toString)
+                        .anyMatch(finding -> finding.contains("hidden instruction")), "the title is reported"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"[x](a&#xE0069;b.md)", "``` a&#xE0069;b\ncode\n```"})
     @DisplayName("a character reference to a hidden character is found in a destination and a fence")
