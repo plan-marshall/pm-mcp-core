@@ -1,4 +1,4 @@
-= ADR 041: The Engine Clears a Queued Revision Where the Plan Leaves Its Window
+= ADR 042: The Engine Clears a Queued Revision Where the Plan Leaves Its Window
 :nofooter:
 
 == Status
