@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-60",
+  "slug": "source-intake-external-sources",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-60-source-intake-external-sources",
+  "pr": "#1263",
+  "landing": "landings/PLAN-CL-60.md",
+  "seq": 60
+}
