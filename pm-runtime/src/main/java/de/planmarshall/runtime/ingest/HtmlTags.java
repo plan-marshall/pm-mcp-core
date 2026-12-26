@@ -24,8 +24,10 @@ import org.jspecify.annotations.Nullable;
  * It is no browser: it builds no tree of the elements and does not tell HTML from embedded SVG or MathML by their
  * nesting. Where a browser's reading depends on that, the reader decides for hidden. What it does not read hides the rest
  * of the document: {@code <plaintext>}, which no tag ends, and a CDATA section once an {@code <svg>} or a {@code <math>}
- * stood before it, which ends at {@code ]]>} there and at the next {@code >} elsewhere, and so does markup within a
- * {@code <style>}, {@code <title>} or another element of text after such a tag. A section opens wherever its
+ * stood before it, which ends at {@code ]]>} there and at the next {@code >} elsewhere. So does markup in an element of
+ * text where a browser may read it as markup: after such a tag, in a {@code <select>}, and in a {@code <noscript>},
+ * whose reading depends on whether scripts run; and markup in an element of SVG or MathML that holds HTML, such as
+ * {@code <foreignObject>}, within a section, because the end tags around it end nothing there. A section opens wherever its
  * start tag stands, but ends only at an end tag with no table cell or other scope still open in between, and a construct
  * that has not ended with its node hides the rest of the document. A text can so lose visible lines, each of them
  * reported; it cannot show hidden ones.
@@ -37,6 +39,8 @@ final class HtmlTags {
     private static final String DETAILS = "details";
     private static final String SCRIPT = "script";
     private static final String PLAINTEXT = "plaintext";
+    private static final String NOSCRIPT = "noscript";
+    private static final String SELECT = "select";
     private static final String COMMENT_START = "<!--";
     private static final String CDATA_START = "<![CDATA[";
     private static final String WHITESPACE = " \t\n\f\r";
@@ -46,14 +50,18 @@ final class HtmlTags {
 
     /** The elements whose content a browser reads as text up to their end tag. */
     private static final Set<String> TEXT_ELEMENTS =
-            Set.of(SCRIPT, "style", "textarea", "title", "iframe", "xmp", "noembed", "noframes", "noscript");
+            Set.of(SCRIPT, "style", "textarea", "title", "iframe", "xmp", "noembed", "noframes", NOSCRIPT);
 
     /** The elements within which the end tag of a section around them ends nothing. */
-    private static final Set<String> SCOPES = Set.of("table", "caption", "td", "th", "select", "template", "object",
+    private static final Set<String> SCOPES = Set.of("table", "caption", "td", "th", SELECT, "template", "object",
             "applet", "marquee", "svg", "math");
 
     /** The elements that embed another markup than HTML. */
     private static final Set<String> FOREIGN = Set.of("svg", "math");
+
+    /** The elements of SVG and MathML whose content is HTML again; {@code <title>} is an element of text already. */
+    private static final Set<String> HTML_HOLDERS =
+            Set.of("foreignobject", "desc", "mi", "mo", "mn", "ms", "mtext", "annotation-xml");
 
     /** The open sections and scopes, the innermost first. */
     private final Deque<String> nesting = new ArrayDeque<>();
@@ -132,7 +140,7 @@ final class HtmlTags {
             return finish(html, -1);
         }
         open(name);
-        if (TEXT_ELEMENTS.contains(name)) {
+        if (TEXT_ELEMENTS.contains(name) || foreignSeen && sections > 0 && HTML_HOLDERS.contains(name)) {
             textElement = name;
             return endOfText(html, end);
         }
@@ -161,15 +169,15 @@ final class HtmlTags {
     /**
      * The end of the open text element's content, which is the start of its end tag. A section, an embedded SVG and a
      * {@code <plaintext>} in the content count, because a browser reads the content as markup in some places, and a comment
-     * in a script hides its end tag. Once an SVG or a MathML was seen, any markup in the content ends the reading: within
-     * them the element is an ordinary one, and a comment, a CDATA section or an attribute can hold a false end tag.
+     * in a script hides its end tag. Where the element can be an ordinary one, any markup in the content ends the reading:
+     * a comment, a CDATA section or an attribute can hold a false end tag there.
      */
     private int endOfText(String html, int from) {
         var index = html.indexOf('<', from);
         while (textElement != null && index >= 0) {
             if (startsTag(html, index, "</" + textElement)) {
                 textElement = null;
-            } else if (foreignSeen || SCRIPT.equals(textElement) && html.startsWith(COMMENT_START, index)
+            } else if (canBeOrdinary() || SCRIPT.equals(textElement) && html.startsWith(COMMENT_START, index)
                     || startsTag(html, index, "<" + PLAINTEXT)) {
                 return finish(html, -1);
             } else {
@@ -181,6 +189,11 @@ final class HtmlTags {
             }
         }
         return index < 0 ? html.length() : index;
+    }
+
+    /** @return whether a browser can read the content of the open text element as markup */
+    private boolean canBeOrdinary() {
+        return foreignSeen || NOSCRIPT.equals(textElement) || nesting.contains(SELECT);
     }
 
     private static boolean embedsForeign(String html, int index) {

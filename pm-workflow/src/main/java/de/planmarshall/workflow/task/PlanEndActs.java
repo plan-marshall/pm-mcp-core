@@ -547,8 +547,9 @@ public final class PlanEndActs implements ScopeEnd {
     public sealed interface Ended permits Ended.Done, Ended.Refused {
 
         /**
-         * The plan ended: the outcome is written, the directory is archived, the lessons are released, and the report is
-         * handed over.
+         * The plan ended: the outcome is written, the directory is archived, the claims on lessons are ended, and the
+         * report is handed over. A claim that stays, because the status leaves open whether the plan's files were
+         * written, is in neither count and is logged by {@code LessonClaimEnd}.
          *
          * @param confirmation     what the end stopped
          * @param archiveDirectory the archived plan directory {@code archive/<plan_id>/}

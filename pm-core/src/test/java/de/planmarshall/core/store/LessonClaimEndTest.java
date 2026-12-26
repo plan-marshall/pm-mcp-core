@@ -328,11 +328,11 @@ class LessonClaimEndTest {
                         GapRecord.Cause.FILES_NOT_APPLICABLE),
                 End.handedBack("the step did no work", StepRecord.Outcome.DONE, false, null),
                 End.handedBack("the step was skipped", StepRecord.Outcome.SKIPPED, null, null),
-                new End("a pull request left to the operator", PlanOutcome.HANDED_BACK, "\"open\"", null, null,
+                new End("a pull request left to the operator", PlanOutcome.HANDED_BACK, "\"awaiting_human_merge\"", null, null,
                         GapRecord.Cause.MERGE_BY_OPERATOR),
-                End.handedBack("a local branch after the step began", StepRecord.Outcome.RUNNING, null,
-                        GapRecord.Cause.LOCAL_ONLY),
-                new End("another landing after the step began", PlanOutcome.HANDED_BACK, "\"open\"",
+                new End("a file did not apply, on a local branch", PlanOutcome.HANDED_BACK, "\"local_only\"",
+                        StepRecord.Outcome.DONE, null, GapRecord.Cause.FILES_NOT_APPLICABLE),
+                new End("a pull request after the step began", PlanOutcome.HANDED_BACK, "\"handed_back\"",
                         StepRecord.Outcome.RUNNING, null, null),
                 new End("cancelled before the landing", PlanOutcome.CANCELLED, null, null, null, null),
                 new End("cancelled after a step without work", PlanOutcome.CANCELLED, null, StepRecord.Outcome.DONE,
@@ -345,7 +345,11 @@ class LessonClaimEndTest {
                 new End("cancelled while the step ran", PlanOutcome.CANCELLED, null, StepRecord.Outcome.RUNNING, null,
                         null),
                 new End("cancelled after the step ended", PlanOutcome.CANCELLED, "\"no_pr\"", StepRecord.Outcome.DONE,
-                        null, null));
+                        null, null),
+                new End("cancelled with an explicit null", PlanOutcome.CANCELLED, "null", StepRecord.Outcome.RUNNING,
+                        null, null),
+                new End("the step failed, on a local branch", PlanOutcome.HANDED_BACK, "\"local_only\"",
+                        StepRecord.Outcome.FAILED, null, GapRecord.Cause.LOCAL_ONLY));
 
         /** Writes the status of a plan that ended this way, whose landing step stopped before it ended the claim. */
         private void writeEnd(End end) {

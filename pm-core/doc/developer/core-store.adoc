@@ -1571,8 +1571,8 @@ work performed, no gap `files_not_applicable`) retires whatever the outcome is. 
 one transaction of the lesson store of its own. A repeated call changes nothing and answers the state of each lesson, a
 lesson another plan claimed since is left, and a plan that wrote its files and then ends `handed_back` has no claim
 left to release. `reconcile` ends the claims of every plan that is terminal, archived or gone, by the same reading of the status; a plan
-whose status cannot be read keeps its claim. So does a plan, handed back without a pull request or cancelled, whose status holds the
-step and does not say whether it wrote: neither call ends that claim, and it is logged once (`PM_CORE-107`). Tested by `LessonClaimEndTest`; the caller at the landing is owed outside.
+whose status cannot be read keeps its claim. So does a plan, whatever its outcome, whose status holds the
+step, names no pull request and does not say whether the step wrote: neither call ends that claim, and it is logged once (`PM_CORE-107`). Tested by `LessonClaimEndTest`; the caller at the landing is owed outside.
 
 **The maintenance submits.** `LessonMaintenance` carries the submits only the operator-started `lessons.review` task
 issues (Store Schemas § Lesson Record, Lesson Maintenance; ADR `core-store/137`). Each takes the caller's transaction

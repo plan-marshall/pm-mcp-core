@@ -97,7 +97,7 @@ and the harness finds its files behind it. For the same reason the path of a pro
 protected path (`.vscode`, `.github`, `tools` over the hooks directory `tools/hooks`) is flagged. A link under any other name is
 not. `ProtectedPaths` gives the protected families, the
 project's hooks directory among them, wherever it lies: of `.marshall/**`, which is an open question, only a path inside
-it is flagged, or each one where the setting leaves the repository. A list of changed files that the forge cut is a flag of its own.
+it or a directory above it is flagged, or each one where the setting leaves the repository. A list of changed files that the forge cut is a flag of its own.
 
 A renamed file stands in the changed paths with its new and its old path, so a workflow or an instruction file that is
 renamed away is flagged under its old one. The diff the forge adapter answers for either path names both, which is what

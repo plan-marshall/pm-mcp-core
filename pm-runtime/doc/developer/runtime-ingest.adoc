@@ -49,7 +49,8 @@ the footer phrases of the bot's catalogue record. `closed()` allows no origin, `
 element such as `<script>` that has not ended. Names, attributes and comments end where a browser ends them, but it builds
 no tree and decides for hidden where a browser's reading depends on more than the tokens. What it does not read hides the
 rest of the text: `<plaintext>`, and, once an `<svg>` or a `<math>` stood before it, a CDATA section and markup in an element
-of text such as `<style>`.
+of text such as `<style>`; the same markup in a `<select>` and in a `<noscript>`; and, within a section, markup in an element of
+SVG or MathML that holds HTML, such as `<foreignObject>`.
 
 |link:{src}/LinkRules.java[`LinkRules`]
 |What speaks against the destination of a link: the scheme, the allowlist, the `cui-http` pipelines and the URL flags.

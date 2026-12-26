@@ -1138,7 +1138,7 @@ public final class GitHubClient {
                     return Result.of(Result.Outcome.FAILED, "a changed-files entry carries no usable filename");
                 }
                 changed.add(new ChangedFile(filename.get(), text(file, "previous_filename").orElse(null),
-                        text(file, "status").filter("renamed"::equals).isPresent()));
+                        text(file, STATUS).filter("renamed"::equals).isPresent()));
             }
         }
         return Result.ok(List.copyOf(changed), pages.complete());

@@ -29,8 +29,9 @@ import de.planmarshall.core.service.LockTransaction;
 
 /**
  * The end of a lesson's claim by what its plan did (Store Schemas § A Claimed Lesson Ends with the Landing): the lesson
- * is retired {@code applied} when the plan lands its changes, and released on every other end. It is the one function
- * that ends a claim at a plan's end, so no caller decides from the name of an outcome on its own.
+ * is retired {@code applied} when the plan lands its changes, and released on every other end the status
+ * names. It is the one function that ends a claim at a plan's end, so no caller decides from the name of an outcome on
+ * its own.
  * <p>
  * {@link #landed} is the call of the land step (the merge of {@code landing.pull-request}, the push of
  * {@code landing.main}, the write of {@code landing.files}); {@link #ended} the call after the plan's terminal
@@ -58,7 +59,8 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
     private static final String STATUS = "mcp/status.json";
     private static final String MERGE_OUTCOME = "merge_outcome";
     private static final String MERGE_OUTCOME_MERGED = "\"merged\"";
-    private static final String MERGE_OUTCOME_NO_PR = "\"no_pr\"";
+    /** What a status records of a landing without a pull request; none of them says whether files were written. */
+    private static final Set<String> WITHOUT_PULL_REQUEST = Set.of("null", "\"no_pr\"", "\"local_only\"");
     private static final String LAND_FILES_STEP = "default:land-files";
 
     /** What the end of a plan does to its claims. */
@@ -302,11 +304,8 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
         if (done && Boolean.TRUE.equals(step.workPerformed())) {
             return ClaimEnd.RETIRE;
         }
-        // A plan that was cancelled between the write and its record holds no landing; another landing wrote no files
-        var otherLanding = !MERGE_OUTCOME_NO_PR.equals(
-                status.retained().getOrDefault(MERGE_OUTCOME, MERGE_OUTCOME_NO_PR))
-                || hasGap(status, GapRecord.Cause.LOCAL_ONLY);
-        return otherLanding || done && Boolean.FALSE.equals(step.workPerformed()) ? ClaimEnd.RELEASE
+        var pullRequest = !WITHOUT_PULL_REQUEST.contains(status.retained().getOrDefault(MERGE_OUTCOME, "null"));
+        return pullRequest || done && Boolean.FALSE.equals(step.workPerformed()) ? ClaimEnd.RELEASE
                 : ClaimEnd.UNDECIDED;
     }
 

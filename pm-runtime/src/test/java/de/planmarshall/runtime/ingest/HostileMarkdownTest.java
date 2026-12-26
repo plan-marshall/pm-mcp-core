@@ -126,7 +126,20 @@ class HostileMarkdownTest {
             "a <details><SVG><script><![CDATA[</script></svg></details>]]>" + HIDDEN,
             "<details><svg><style><!--</style></svg></details>-->\n\n" + HIDDEN,
             "<details><svg><style><g title=\"</style></svg></details>\">\n\n" + HIDDEN,
-            "<details><noscript><svg><style><!--</noscript></details>-->\n\n" + HIDDEN);
+            "<details><noscript><svg><style><!--</noscript></details>-->\n\n" + HIDDEN,
+            "<details><svg><foreignObject><div></svg></details>\n\n" + HIDDEN,
+            "<details><svg><foreignObject><div></foreignObject></svg></details>\n\n" + HIDDEN,
+            "<details><svg><DESC><div></desc></svg></details>\n\n" + HIDDEN,
+            "<details><math><mi><b></mi></math></details>\n\n" + HIDDEN,
+            "<details><math><annotation-xml encoding=\"text/html\"><div></annotation-xml></math></details>\n\n"
+                    + HIDDEN,
+            "a <details><svg><foreignObject><b></svg></details>" + HIDDEN,
+            "<details><noscript><!--</noscript></details>-->\n\n" + HIDDEN,
+            "<details><noscript><b title=\"</noscript></details>\">\n\n" + HIDDEN,
+            "<details><noscript><table></noscript></details>\n\n" + HIDDEN,
+            "<details><noscript><style></noscript></details></style>\n\n" + HIDDEN,
+            "<details><select><style><!--</style></select></details>-->\n\n" + HIDDEN,
+            "<details><select><title><!--</title></select></details>-->\n\n" + HIDDEN);
 
     private final IngestionValidator validator = new IngestionValidator();
 

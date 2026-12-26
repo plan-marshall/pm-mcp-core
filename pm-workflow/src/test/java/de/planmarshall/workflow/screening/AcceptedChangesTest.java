@@ -92,17 +92,18 @@ class AcceptedChangesTest {
     @Test
     @DisplayName("refuses a blank id, a blank head and a reason outside its bounds")
     void refusesValues() {
-        var valid = acceptance("pr_7", "abc");
+        var diffs = acceptance("pr_7", "abc").diffs();
         var tooLong = "x".repeat(SourceManifest.MAX_VERDICT_REASON + 1);
 
         assertAll("the values",
-                () -> assertThrows(IllegalArgumentException.class, () -> new Acceptance(" ", valid.headSha(),
-                        valid.reason(), NOW, valid.diffs()), "a blank source should be refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Acceptance("pr_7", " ",
-                        valid.reason(), NOW, valid.diffs()), "a blank head should be refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Acceptance("pr_7", valid.headSha(),
-                        "", NOW, valid.diffs()), "an empty reason should be refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Acceptance("pr_7", valid.headSha(),
-                        tooLong, NOW, valid.diffs()), "a reason over the bound should be refused"));
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Acceptance(" ", "abc", "seen", NOW, diffs), "a blank source should be refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Acceptance("pr_7", " ", "seen", NOW, diffs), "a blank head should be refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Acceptance("pr_7", "abc", "", NOW, diffs), "an empty reason should be refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Acceptance("pr_7", "abc", tooLong, NOW, diffs),
+                        "a reason over the bound should be refused"));
     }
 }

@@ -79,6 +79,8 @@ public final class ProtectedPaths {
 
     private static final String DIRECTORY_PATTERN_SUFFIX = "/**";
 
+    private static final String PARAM_PATH = "repositoryRelativePath";
+
     /** The compiled harness table's protected project-configuration patterns, normalized once. */
     private static final List<String> HARNESS_PATTERNS = HarnessIntegrationTable.protectedProjectConfigurationPaths()
             .stream().map(ProtectedPaths::normalizeLower).toList();
@@ -203,7 +205,7 @@ public final class ProtectedPaths {
      * @return whether the path is protected
      */
     public static boolean isProtected(String repositoryRelativePath, MatchInputs inputs) {
-        Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath");
+        Objects.requireNonNull(repositoryRelativePath, PARAM_PATH);
         return !of(List.of(repositoryRelativePath), inputs).isEmpty();
     }
 
@@ -216,7 +218,7 @@ public final class ProtectedPaths {
      *         directory leaves the repository root, because then nothing tells where git looks
      */
     public static boolean inHooksDirectory(String repositoryRelativePath, String hooksDirectory) {
-        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath"));
+        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, PARAM_PATH));
         Objects.requireNonNull(hooksDirectory, "hooksDirectory");
         if (hooksDirectory.isBlank()) {
             return false;
@@ -239,7 +241,7 @@ public final class ProtectedPaths {
      *         below it
      */
     public static boolean isAboveProtected(String repositoryRelativePath, @Nullable String hooksDirectory) {
-        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath"));
+        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, PARAM_PATH));
         return Stream.of(lower.replace('\\', '/'), lower).map(ProtectedPaths::lexicalPath).flatMap(Optional::stream)
                 .filter(path -> !path.isEmpty()).map(path -> path + SEPARATOR)
                 .anyMatch(directory -> protectedPlaces(hooksDirectory).anyMatch(place -> place.startsWith(directory)));
@@ -384,7 +386,8 @@ public final class ProtectedPaths {
                         && file.contentDigest().equals(contentDigest));
     }
 
+    /** Upper case first: it unifies the letters that only a full case fold does, such as the long s. */
     private static String normalizeLower(String value) {
-        return Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(value, Normalizer.Form.NFC).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
     }
 }

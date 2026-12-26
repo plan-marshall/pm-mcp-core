@@ -306,6 +306,17 @@ class ProtectedPathsTest {
     }
 
     @Test
+    @DisplayName("a long s in a name is the s a file system without case takes it for")
+    void longS() {
+        assertAll("the long s",
+                () -> assertTrue(ProtectedPaths.isProtected(".v\u017Fcode/tasks.json"), "the tasks are protected"),
+                () -> assertTrue(ProtectedPaths.isAboveProtected(".v\u017Fcode", null), "the tasks lie below it"),
+                () -> assertTrue(ProtectedPaths.isAboveProtected("tool\u017F", "tools/hooks"), "the hooks lie below it"),
+                () -> assertTrue(ProtectedPaths.inHooksDirectory("tools/hook\u017F/a", "tools/hooks"),
+                        "the hook lies in the directory"));
+    }
+
+    @Test
     @DisplayName("a directory above a protected path or above the hooks directory is told apart from its neighbours")
     void directoryAboveAProtectedPath() {
         assertAll("the directories above",
