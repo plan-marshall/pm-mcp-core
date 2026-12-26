@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.start;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -26,6 +27,9 @@ import de.planmarshall.core.store.ArchiveTombstone;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.CleanupEvent;
 import de.planmarshall.core.store.CleanupJournal;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LessonClaimEnd;
+import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
@@ -45,7 +49,9 @@ import de.planmarshall.core.store.WorkflowStatusCodec;
  * The aggregate rows are written before the first file and not written again when rows of the plan are already stored,
  * so a stop between the aggregate and the deletion leaves the plan deletable again without changing the figures. An
  * archived plan with an undischarged owed item is never selected and is refused {@code no_longer_due} when its turn
- * comes.
+ * comes, and so is a plan a lesson is still claimed by, until the recovery ended the claim by the plan's record. A plan
+ * that was cancelled after its merge also stays while a lesson of the project cannot be read, because that lesson may be
+ * its own and the tombstone does not name the merge.
  *
  * @since 0.1
  */
@@ -126,6 +132,20 @@ public final class PlanDeletion {
         }
         if (!item.endedAt().plus(item.durationDays(), ChronoUnit.DAYS).isBefore(at)) {
             return new DeletionResult.NoLongerDue();
+        }
+        try {
+            // How the plan ended decides about its lessons, and the tombstone does not keep a merge before a cancel
+            var lessons = new LessonStore(JournalScope.lessons(base, projectId));
+            if (!lessons.claimedBy(planId).isEmpty()) {
+                return new DeletionResult.NoLongerDue();
+            }
+            // Only here would the tombstone say less than the status, so only here an unreadable lesson holds the plan
+            if (status.status() != null && LessonClaimEnd.endedAfterMerge(status.status())
+                    && !lessons.claims().unreadable().isEmpty()) {
+                return new DeletionResult.Failed(STORE_REFUSAL);
+            }
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return new DeletionResult.Failed(STORE_REFUSAL);
         }
         var title = status.status() != null ? status.status().title() : item.title();
         var outcome = status.status() != null && status.status().outcome() != null

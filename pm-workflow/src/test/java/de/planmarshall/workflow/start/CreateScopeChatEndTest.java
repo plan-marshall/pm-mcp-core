@@ -41,7 +41,6 @@ import de.planmarshall.core.spi.EntryChatEndPort;
 import de.planmarshall.core.spi.EntryChatEndPort.EndRequest;
 import de.planmarshall.core.spi.EntryChatEndPort.EndResult;
 import de.planmarshall.core.spi.EntryChatEndPort.Event;
-import de.planmarshall.core.spi.ReferencesCreatePort;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatRecordCodec;
 import de.planmarshall.core.store.ChatRecordStore;
@@ -69,7 +68,6 @@ class CreateScopeChatEndTest {
     Path directory;
 
     private CreateScopeFixture fixture;
-    private ReferencesCreatePort references;
     private ReportSink reports;
     private EntryId entryId;
     private String planId;
@@ -78,9 +76,8 @@ class CreateScopeChatEndTest {
     @BeforeEach
     void createAnEntry() throws IOException {
         fixture = new CreateScopeFixture(directory);
-        references = createNiceMock(ReferencesCreatePort.class);
         reports = createNiceMock(ReportSink.class);
-        replay(references, reports);
+        replay(reports);
         planId = fixture.planId();
         entryId = fixture.newEntry(null);
         request = fixture.request(entryId, fixture.status(planId, fixture.createdAt(),
@@ -88,8 +85,8 @@ class CreateScopeChatEndTest {
     }
 
     private CreateScopeSequence sequence(EntryChatEndPort chatEnd) {
-        return new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()), references,
-                reports, chatEnd));
+        return new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()), reports,
+                chatEnd));
     }
 
     @Test

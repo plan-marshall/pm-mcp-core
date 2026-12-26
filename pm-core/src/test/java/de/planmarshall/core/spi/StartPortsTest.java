@@ -119,7 +119,7 @@ class StartPortsTest {
         var pullRequest = PullRequestView.builder().url("https://github.com/o/r/pull/1")
                 .state(PullRequestView.State.OPEN).title("title").body("body").author("operator")
                 .baseBranch("main").headBranch("feature").headSha("abc").headWritable(true)
-                .changedPaths(List.of("src/A.java")).build();
+                .changedPaths(List.of("src/A.java")).changedPathsComplete(true).build();
 
         assertEquals("1.0", issue.milestone(), "The issue milestone should be kept");
         assertEquals(List.of("bug"), issue.labels(), "The issue labels should be kept");

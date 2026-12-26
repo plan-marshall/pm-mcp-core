@@ -16,8 +16,8 @@
         "additionalProperties": false,
         "properties": {
           "item_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", "description": "Batch-unique item identifier; for a finding its finding_id." },
-          "kind": { "type": "string", "enum": ["issue", "pull_request", "review_comment", "bot_finding", "analysis_message", "upstream_result"] },
-          "source": { "type": "string", "description": "Provider, bot kind, analysis provider, or upstream server that authored the text." },
+          "kind": { "type": "string", "enum": ["issue", "pull_request", "lesson", "review_comment", "bot_finding", "analysis_message", "upstream_result"] },
+          "source": { "type": "string", "description": "Provider, bot kind, analysis provider, or upstream server that authored the text; lesson-store for a lesson derived from untrusted text." },
           "fields": { "type": "object", "description": "The item's structured fields (author, file, line, rule_id, domain); never free text." },
           "text": { "type": "string", "description": "The level-1-cleaned text, enclosed in the spotlighting delimiters of the validator." },
           "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the cleaned text; the key of the verdict cache." }

@@ -129,7 +129,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:start-source-intake.adoc[`start-source-intake`]
-|The sources of a start: the entry as a directory, the source directory with its manifest and move at creation, documents copied or moved and written by others, an epic's sources in its ledger, and the write order of `start.create-scope`. Open: rate limits, screening once stored and failing closed, the flag of a pull request that changes an instruction file or a protected path, and a claimed lesson ending with the landing
+|The sources of a start. Built: the entry as a directory, the source directory with its manifest and move at creation, documents copied or moved and written by others, an epic's sources in its ledger, the write order of `start.create-scope`, rate limits, screening once stored and failing closed, the flag of a pull request that changes an instruction file or a protected path, and a claimed lesson ending with the landing. Open: the files an instruction file imports, and the persistent verdict cache
 |`open`
 |`project-onboarding-unit`
 |Milestones 3, 10, and 12; the client work of `pm-mcp-clients`

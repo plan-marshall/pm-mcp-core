@@ -39,6 +39,20 @@ specification's rule names the listing without a root.
 A new loopback-only act is one enum member. The routes and their own check are `plan-marshall-mcp`'s. `pm-runtime` opens
 no connection for any of this: the decision reads an identity, not a socket.
 
+== Amendment (2026-12-25, PLAN-CL-60)
+
+The origin of the request decides in every step of the intake, not in the store alone:
+
+* `DocumentsIntake.mode(stored, origin)` answers `copy` to a network device whatever the machine's value is. A stored
+  `move` had made every attachment from a phone fail.
+* `DocumentsIntake.answer(configuration, choice, always, origin)` refuses `move` from a network device with
+  `loopback_only` and writes nothing. With _always_ it had stored the machine's value.
+* `DocumentsCheck.check(roots, pick, origin)` refuses a network device's path outside the checkout with `loopback_only`,
+  the same answer whether the path exists or not, also where a link of the checkout leads out. A link inside a chosen
+  directory that leaves it is `outside_allowed` either way.
+
+The route hands in one `Origin` per request and passes it to all four calls.
+
 == Source
 
 * plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 4

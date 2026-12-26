@@ -79,9 +79,9 @@ class ProtectedPathsTest {
                 .sorted().toList();
 
         assertAll("The public surface of the matcher",
-                () -> assertEquals(List.of("isProtected/1/String", "isProtected/2/String,MatchInputs",
+                () -> assertEquals(List.of("inHooksDirectory/2/String,String", "isProtected/1/String", "isProtected/2/String,MatchInputs",
                                 "of/1/List", "of/2/List,MatchInputs"), signatures,
-                        "the matcher exposes the two methods and their inputs"),
+                        "the matcher exposes its three methods and their inputs"),
                 () -> assertFalse(publicMethods.stream().flatMap(method -> Arrays.stream(method.getParameterTypes()))
                                 .anyMatch(type -> type == Collection.class || type == Set.class),
                         "no public method takes a declared-files collection"));
@@ -233,6 +233,31 @@ class ProtectedPathsTest {
                         "dot segments resolve to the hooks directory"),
                 () -> assertFalse(ProtectedPaths.isProtected("hooks/pre-commit", climbing),
                         "a hooks directory above the root matches nothing"));
+    }
+
+    @Test
+    @DisplayName("a path of the hooks directory is told from the other protected paths")
+    void inHooksDirectory() {
+        assertAll("The hooks directory alone",
+                () -> assertTrue(ProtectedPaths.inHooksDirectory(".Marshall/hooks/pre-push", ".marshall/hooks/"),
+                        "a hook is in it whatever its case"),
+                () -> assertTrue(ProtectedPaths.inHooksDirectory(".marshall\\hooks\\pre-push", ".marshall/hooks"),
+                        "a backslash may be a separator"),
+                () -> assertFalse(ProtectedPaths.inHooksDirectory(".marshall/project.yml", ".marshall/hooks"),
+                        "a protected path beside it is no hook"),
+                () -> assertFalse(ProtectedPaths.inHooksDirectory(".marshall/project.yml", ".marshall-hooks"),
+                        "a directory of a similar name is another"),
+                () -> assertFalse(ProtectedPaths.inHooksDirectory(".husky/pre-commit", " "),
+                        "a blank setting names no directory"),
+                () -> assertTrue(ProtectedPaths.inHooksDirectory(".marshall/hooks/pre-push", ".marshall\\hooks"),
+                        "a backslash in the setting may be one too"),
+                () -> assertFalse(ProtectedPaths.inHooksDirectory(".marshall/project.yml", ".marshall\\hooks"),
+                        "a path beside that directory is no hook"),
+                () -> assertTrue(ProtectedPaths.isProtected("tools/hooks/pre-push",
+                                new ProtectedPaths.MatchInputs("tools\\hooks", List.of(), Map.of())),
+                        "the footprint check reads the setting alike"),
+                () -> assertTrue(ProtectedPaths.inHooksDirectory(".marshall/hooks/pre-push", "../hooks"),
+                        "a setting that leaves the root hides no hook"));
     }
 
     @Test

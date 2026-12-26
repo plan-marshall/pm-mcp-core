@@ -207,6 +207,27 @@ public final class ProtectedPaths {
         return !of(List.of(repositoryRelativePath), inputs).isEmpty();
     }
 
+    /**
+     * Decides for one path whether git runs it as a hook of the project, whatever else protects it.
+     *
+     * @param repositoryRelativePath a repository-relative path
+     * @param hooksDirectory         the effective hooks directory, repository-relative
+     * @return whether the path is the hooks directory or lies below it; also {@code true} where the path or the
+     *         directory leaves the repository root, because then nothing tells where git looks
+     */
+    public static boolean inHooksDirectory(String repositoryRelativePath, String hooksDirectory) {
+        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath"));
+        Objects.requireNonNull(hooksDirectory, "hooksDirectory");
+        if (hooksDirectory.isBlank()) {
+            return false;
+        }
+        if (readings(hooksDirectory).anyMatch(reading -> resolveHooksDirectory(reading).isEmpty())) {
+            return true;
+        }
+        return Stream.of(lower.replace('\\', '/'), lower).map(ProtectedPaths::lexicalPath)
+                .anyMatch(path -> path.isEmpty() || underHooksDirectory(path.get(), hooksDirectory));
+    }
+
     private static boolean matches(String originalPath, String lowerPath, MatchInputs inputs) {
         if (underHooksDirectory(lowerPath, inputs.hooksDirectory())) {
             return true;
@@ -279,13 +300,16 @@ public final class ProtectedPaths {
                 && lowerPath.length() > WORKSPACE_FILE_SUFFIX.length();
     }
 
+    /** Whether a path lies in the hooks directory, in either reading of the setting. */
     private static boolean underHooksDirectory(String lowerPath, @Nullable String hooksDirectory) {
-        var directory = resolveHooksDirectory(hooksDirectory);
-        if (directory.isEmpty()) {
-            return false;
-        }
-        var resolved = directory.get();
-        return ".".equals(resolved) || atOrUnder(lowerPath, resolved);
+        return hooksDirectory != null && readings(hooksDirectory).map(ProtectedPaths::resolveHooksDirectory)
+                .flatMap(Optional::stream).anyMatch(
+                directory -> ".".equals(directory) || atOrUnder(lowerPath, directory));
+    }
+
+    /** The setting with a backslash as the separator it is on Windows, and as the plain character it is elsewhere. */
+    private static Stream<String> readings(String hooksDirectory) {
+        return Stream.of(hooksDirectory, hooksDirectory.replace('\\', '/')).distinct();
     }
 
     private static Optional<String> resolveHooksDirectory(@Nullable String hooksDirectory) {

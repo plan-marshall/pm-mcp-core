@@ -24,12 +24,15 @@ the git adapter are the assembly's.
 
 |`DocumentsCheck`
 |Checks a pick (`Pick`: paths, `by_others`) against the two roots (`Roots`: the checkout, the home directory) and answers
-`Admitted` (the root, the documents with their stored paths) or `Refused` (every refused path with its cause). Reads no
+`Admitted` (the root, the documents with their stored paths, the git metadata left out) or `Refused` (every refused path with its cause). Reads no
 content.
 
 |`DocumentsIntake`
 |Decides the mode from the machine's value (`mode`), takes the operator's answer (`answer`), and stages an admitted pick
 as one source of the entry in the caller's workspace transaction (`store`).
+
+|`GitMetadata`
+|Package-private: what belongs to git itself, and whether a file lies in another repository.
 
 |`DocumentsListing`
 |Lists one directory of a root, confined to it.
@@ -40,10 +43,11 @@ as one source of the entry in the caller's workspace transaction (`store`).
 
 A caller runs them in this order: `LoopbackOnly` at the route, `DocumentsCheck.check`, `DocumentsIntake.mode` (and
 `answer` after the wait), then, under the workspace lock, `DocumentsIntake.store` in a `ScopeTransaction` it commits.
+Each of the four takes the `Origin` of the request.
 
 == The Check
 
-`check(roots, pick)` decides over the real path of what was picked
+`check(roots, pick, origin)` decides over the real path of what was picked
 (link:../adr/runtime-entry/002-documents-are-checked-by-their-real-path-and-a-move-deletes-after-the-commit.adoc[ADR runtime-entry/002]):
 
 * A pick names files, or one directory with its tree. A relative path is resolved against the checkout.
@@ -53,6 +57,8 @@ A caller runs them in this order: `LoopbackOnly` at the route, `DocumentsCheck.c
 * The stored path of a document is its path below that root, so a directory keeps its tree.
 * A link inside a chosen directory is followed only while its target stays inside that directory; it is a document
   stored under the link's name whose file is the target.
+* An entry named `.git`, a directory or a file at any depth, and the git directories the checkout's own `.git` names are
+  no documents. A chosen directory is admitted without them and names them.
 * The walk of a chosen directory ends one file over the bound of the count, and one entry over
   `MAX_VISITED_ENTRIES` (directories, links and files together), which refuses the directory as `too_large`: a tree of
   empty directories or of links that leave it costs no more to refuse.
@@ -72,7 +78,10 @@ filesystem addresses as one file.
 |A document over `MAX_DOCUMENT_BYTES` (16 MiB); a pick over `MAX_DOCUMENTS` (256).
 
 |`outside_allowed`
-|A path outside both roots; a link that leaves the chosen directory.
+|A path outside both roots; a link that leaves the chosen directory; a pick of git's metadata or inside it.
+
+|`loopback_only`
+|A path of a network device that leaves the checkout, whether it exists or not.
 |===
 
 A refused pick stores nothing: the check stages nothing, and the store reads every document before it stages any.
@@ -81,9 +90,11 @@ A refused pick stores nothing: the check stages nothing, and the store reads eve
 
 The machine key `sources.documents_mode` (`runtime.config.DocumentsMode`) is `copy`, `move` or `ask`:
 
-* `mode(COPY)` and `mode(MOVE)` are `Decided`: the pick is stored in that mode and no wait is opened.
-* `mode(ASK)` is `Ask` with `copy` preselected.
-* `answer(configuration, choice, always)` returns the mode of this pick; with `always` it writes the choice as the
+* From a network device `mode` is `Decided(copy)`, whatever the value is.
+* `mode(COPY, origin)` and `mode(MOVE, origin)` are `Decided`: the pick is stored in that mode and no wait is opened.
+* `mode(ASK, origin)` is `Ask` with `copy` preselected.
+* `answer(configuration, choice, always, origin)` answers the mode of this pick, or `AnswerRefused(loopback_only)` for a
+  `move` from a network device, and then writes nothing; with `always` it writes the choice as the
   machine's value (`MachineConfigurationStore.writeDocumentsMode`), so the next pick is `Decided`.
 
 == The Store
@@ -96,12 +107,15 @@ The machine key `sources.documents_mode` (`runtime.config.DocumentsMode`) is `co
   the store; `PendingEntryStore.verify` answers `Verified` after the commit.
 * The reference is `documents/<n>`, the origin the root's name (`checkout` or `home`).
 * The trust is `third_party` for a pick marked `by_others`, never screened, and `trusted` otherwise.
-* A copy leaves the originals. A move deletes them *after the commit*: a file git does not track is deleted where it
-  was; a file git tracks, as `core.spi.TrackedPathPort` answers, is never deleted here and is named in the
-  `core.spi.RemovalRequest` of the outcome, with the SHA-256 of the content that was stored for it, which the assembly
-  hands to the short landing `git.land-removal`. A stop before the deletion leaves a copy. An original is deleted only while it still holds the content that was stored: one
-  that changed between the read and the commit, became a link, or cannot be reached any more is kept. A kept original and a deletion that fails
-  are logged with `PM_RUNTIME-170`, and the stored source stands.
+* A copy leaves the originals. A move leaves them too, for now: the store records each original in the entry
+  (`PendingEntryStore.recordMovedDocuments`: its path, the stored path, the SHA-256 of what was stored, and the path in
+  the checkout where git tracks it, as `core.spi.TrackedPathPort` answers), and the completion after the creation of the
+  plan or the epic deletes the untracked ones and answers the tracked ones as the removal request
+  (link:../../../pm-core/doc/developer/core-store.adoc#_moved_documents[Scope Stores Developer Guide § Moved Documents]).
+  An abandoned start and a removed source leave every original where it is.
+* A move of a directory that holds git metadata is refused `outside_allowed`, naming it. A file inside another
+  repository is stored and its original kept, named in `Stored.kept`.
+* The directories of the stored files are forced to disk before the caller commits.
 * A move and a pick of the home directory are refused `loopback_only` for a network device, also when a route let the
   request through.
 
@@ -127,10 +141,10 @@ here opens a connection.
 
 == Invariants and Failure Modes
 
-* Nothing of a refused pick is staged, and nothing is deleted before the transaction committed. The originals of a
-  move are sorted before the first store is staged, so a tracked path the removal request cannot name refuses the
-  store whole.
-* A move deletes the real file; a link that named it is left.
+* Nothing of a refused pick is staged, and the intake deletes nothing. The originals of a move are sorted before the
+  first store is staged, so a tracked path the removal request cannot name refuses the store whole.
+* A move deletes the real file; a link that named it is left. A file and a link to it are one original.
+* git's own metadata is never a document, whatever the mode.
 * The read of a document is bound to its path, not to a directory handle. The file itself is opened without following
   a link, and its real path is compared with the checked one immediately before; a directory *above* the file that is
   exchanged for a link between that comparison and the open is not detected. Whoever can do that writes in the
@@ -138,18 +152,16 @@ here opens a connection.
   share this limit. Opening every component through a directory handle (`SecureDirectoryStream`) closes the exchange
   of a directory above the file on the platforms that have one and is left for a follow-up.
 * The deletion of a moved original is a comparison followed by a delete, two calls: an original that is changed between
-  the two is deleted with its change. No file API here makes the two one, a directory handle does not either; the
-  comparison narrows the window from the whole time between the read and the commit to that between two calls.
-* No tracked file is deleted by the intake, under any landing. The `RemovalRequest` names each tracked path with the
-  SHA-256 of the content the intake stored for it (`RemovalRequest.Document`), and the short landing's prepare deletes
-  a file only while it still holds that content: a tracked original edited after the intake is kept and named in the
-  landing's outcome (`kept`), and the others of the same request are removed
+  the two is deleted with its change. No file API here makes the two one.
+* No file git tracked when it was stored is deleted by the runtime itself, under any landing; one the operator committed
+  while the start was open is, unchanged, and git holds it. The removal request names each tracked path with
+  the SHA-256 of the content the intake stored for it, and the short landing's prepare deletes a file only while it still
+  holds that content
   (link:../../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/019-a-removal-deletes-a-document-only-while-it-holds-the-stored-digest.adoc[ADR provider-git-primitive/019]).
-* The removal request is not persisted. It is a value of the outcome `Stored` and lives nowhere else: a daemon that
-  stops after the commit of the intake and before the caller has started the landing leaves the tracked originals in
-  git, so that move of a tracked file ends as a copy. The caller that takes the request from the outcome and starts
-  `git.land-removal` is the assembly's, and so is the choice to persist the request with the entry
-  (link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).
+  The request is read from the record `moved-documents.json` of the plan or the epic, so it survives a restart until the
+  landing ended (`MovedDocumentsCompletion.removalEnded`). An original that a later move keeps where it is, because another
+  repository holds it by then, leaves the record of the earlier one in the same transaction, and so does one that is
+  picked again by copy: the later pick decides.
 * The listing never leaves its root: a directory is listed where its real path lies inside it, and an entry whose real
   path leaves the root is not listed.
 * `store` throws for the mode `ask` and for an entry that does not exist; every refusal of the operator's input is an
@@ -158,17 +170,18 @@ here opens a connection.
 == Extending
 
 A further loopback-only act is a member of `LoopbackOnly.Act`. A changed bound is a constant of `DocumentsCheck` and an
-amendment of ADR runtime-entry/002. A further refusal needs the specification first: it names four.
+amendment of ADR runtime-entry/002. A further refusal needs the specification first.
 
 == Tests
 
-`DocumentsCheckTest` (each refusal for its fixture, the roots, the tree, the links), `DocumentsIntakeTest` (nothing
-written on a refusal, the mode and `always`, copy, move with a tracked and an untracked original, `third_party` and the
+`DocumentsCheckTest` (each refusal for its fixture, the roots, the tree, the links, git's metadata, a network device),
+`DocumentsIntakeTest` (nothing written on a refusal, the mode and `always` per origin, copy, the originals a move records
+and keeps, `third_party` and the
 `trusted` control, size and digest of every stored file), `DocumentsListingTest` and `LoopbackOnlyTest` (each act per
 origin, the matched control).
 
 == Owed Outside
 
 `source-documents.pmwf` and its states, the file-listing route, the git adapter of `TrackedPathPort`, the hand-over of
-the removal request to `ShortLanding`, the unit text of `git-land-removal` and the machine-settings link of
+the removal request to `ShortLanding` and the call of `removalEnded` after it, the unit text of `git-land-removal` and the machine-settings link of
 `documents_mode` are `plan-marshall-mcp`'s (link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).
