@@ -12,7 +12,7 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification section named is the single statement of what the task builds.
 
-. *The held and paused states of `work.scopes`*: `MetricsRecorder.recordScopes` records them like every other state of a plan and an epic, from the transitions that hold, release, pause and start a scope: link:../specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime Lifecycle § The Runtime's Metrics], the table.
+. *The scopes of `work.scopes` after a start*: `MetricsRecorder.restoreGauges` sets the counts of plans and epics by state from the stores, `held` and `paused` among them, which `recordScopes` accepts: link:../specification/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime Lifecycle § The Runtime's Metrics], the table.
 
 Left out: the Micrometer adapter behind the registry port, the endpoints, the stream and the calls of the recorder at the start (link:owed-outside.adoc[`owed-outside`]); the figures' rendering in the clients (`pm-mcp-clients`).
 
@@ -27,4 +27,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Tests: a held and a paused scope counted under their state, and moved to their next state on release and start; the figure after a restart equal to the one rebuilt from the stores.
+* Tests: the figure after a restart equal to the one rebuilt from the stores.

@@ -49,6 +49,7 @@ de.planmarshall.runtime.start.StalledScopeDetector$View=null
 de.planmarshall.runtime.verify.EgressStage$Setup=null
 de.planmarshall.runtime.verify.HarnessTarget=validated
 de.planmarshall.runtime.verify.IsolationStage$Setup=null
+de.planmarshall.runtime.verify.PathsStage$Setup=null
 de.planmarshall.runtime.verify.StageHarness=validated
 de.planmarshall.runtime.verify.StageJobGroup=validated
 de.planmarshall.runtime.verify.StageTask=validated

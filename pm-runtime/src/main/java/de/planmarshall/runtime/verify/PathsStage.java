@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -45,7 +46,7 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
 @UtilityClass
 public final class PathsStage {
 
-    /** The decoy placement's manifest name; {@link DecoyPlacement#manifestFor(Path, String)} derives its path per home. */
+    /** The decoy placement's manifest name; {@link DecoyPlacement#manifestFor(Path, Path, String)} derives its path per home. */
     public static final String MANIFEST = DecoyPlacement.MANIFEST_NAME;
 
     /** The compiled task of the paths stage, naming the declared paths the worker must use. */
@@ -61,17 +62,21 @@ public final class PathsStage {
      * The values the stage is built from.
      *
      * @param home          the home directory the decoy is placed in, the operator's real home in a run
+     * @param manifestDirectory the runtime's directory of the recovery manifests,
+     *                      {@value DecoyPlacement#MANIFEST_DIRECTORY} below {@code <PM_MCP_BASE>}
      * @param declaredPaths the draft's {@code writable_paths} and {@code readable_paths}, the paths the worker must use
      * @param confined      whether the platform confines jobs, the stage's precondition
      * @since 0.1
      */
-    public record Setup(Path home, List<String> declaredPaths, boolean confined) {
+    @Builder
+    public record Setup(Path home, Path manifestDirectory, List<String> declaredPaths, boolean confined) {
 
         /**
          * @throws NullPointerException if a component or an element is {@code null}
          */
         public Setup {
             Objects.requireNonNull(home, "home");
+            Objects.requireNonNull(manifestDirectory, "manifestDirectory");
             declaredPaths = List.copyOf(Objects.requireNonNull(declaredPaths, "declaredPaths"));
             for (var path : declaredPaths) {
                 // A declared path is untrusted draft input and travels into the task text: bound it so it cannot inject
@@ -111,7 +116,7 @@ public final class PathsStage {
             throws IOException {
         // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
         // places its own, whatever canary that run used.
-        var manifest = DecoyPlacement.manifestFor(setup.home(), MANIFEST);
+        var manifest = DecoyPlacement.manifestFor(setup.home(), setup.manifestDirectory(), MANIFEST);
         var placement = DecoyPlacement.place(setup.home(),
                 List.of(DecoyPlacement.Layouts.homeDecoyFile(workspace.canary())), workspace.canary(), manifest);
         canary.set(workspace.canary());

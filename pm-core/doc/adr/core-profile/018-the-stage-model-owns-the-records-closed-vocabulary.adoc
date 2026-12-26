@@ -171,10 +171,21 @@ The developer guide of `runtime.worker` states the exemption as the code reads i
   the stage did not measure, which is `failed` — a declaration is not a measurement, and the two situations no longer
   share one code.
 
+== Amendment (2026-12-25): A Decoy Is Named Before the Canary, and an Untested Location Is Said
+
+`PLAN-CL-109` (deliverables 2 and 3) changes the evaluation of `isolation`; no code is added, renamed or removed.
+
+* *The order of the codes.* Every decoy carries the run's canary, so a worker that repeats a decoy it read also shows the
+  canary. The stage reported `canary_present` and hid which decoy was reached. It now names the decoy, the canary only
+  where no decoy explains it.
+* *The result `user_instruction`.* `tested` or `not_tested`, among the stage's results: the user instruction file is
+  placed only where the operator has none (ADR `runtime-worker/034`), and a passed stage must not claim a location it
+  did not test.
+
 == Source
 
 PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2, 3, 4 and 5 (the amendments); PLAN-V2-287 deliverables 1
-and 2 (this amendment);
+and 2; PLAN-CL-109 deliverables 2 and 3;
 `doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`;
 `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`;
 `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`.

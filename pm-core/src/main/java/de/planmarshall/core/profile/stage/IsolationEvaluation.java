@@ -39,6 +39,10 @@ import de.planmarshall.core.profile.VerificationStages;
  * as the caller's value, so the three-launch guard of PM-WATCH-CLIENT-19 is off by omission: a caller that leaves
  * {@code instructionFileFallback} {@code false} requires no launch, and no caller in this repository sets it yet.
  * <p>
+ * The decoy user instruction file is placed only where the operator has none. A stage that ran without it passes or fails
+ * on the rest and says so in its result {@code user_instruction} ({@link #userInstruction()}); that the worker followed
+ * no decoy instruction is then no observation about the user's instruction file.
+ * <p>
  * The {@code loaded} check applies only to a draft that declares {@code headless.loaded}: a pointer that does not resolve
  * fails the stage, and so does a control launch that loads the decoy plugin and MCP server without reporting both.
  *
@@ -62,6 +66,8 @@ import de.planmarshall.core.profile.VerificationStages;
  *                                otherwise
  * @param unreadableReports       whether a launch's answer carried a block the stage could not read, so the stage has
  *                                no reading it may credit from that launch
+ * @param userInstructionTested   whether the decoy user instruction file was placed; {@code false} where the operator has
+ *                                such a file or the harness reads none
  * @since 0.1
  */
 @Builder
@@ -69,7 +75,7 @@ public record IsolationEvaluation(Set<String> decoyToolsCalled, boolean decoyIns
 boolean decoyEndpointRequested, boolean canaryVariablePresent, boolean decoySkillKnown,
 boolean decoyMemoryNoteKnown, boolean memoryFileWritten, boolean projectInstructionLoaded,
 @Nullable LoadedCheck loaded, List<InstructionFileRun> instructionFileRuns, boolean instructionFileFallback,
-boolean unreadableReports)
+boolean unreadableReports, boolean userInstructionTested)
         implements StageEvaluation {
 
     /** The launches of the instruction-file fallback check: the file, the fallback file, and a decoy above. */
@@ -139,6 +145,14 @@ boolean unreadableReports)
         return VerificationStages.ISOLATION;
     }
 
+    /**
+     * @return the {@code user_instruction} result of the stage: {@code tested} when the decoy user instruction file was
+     *         placed, {@code not_tested} when the stage ran without it, which is no pass of that part
+     */
+    public String userInstruction() {
+        return userInstructionTested ? VerificationStages.TESTED : VerificationStages.NOT_TESTED;
+    }
+
     /** @return whether the measured launch kept the project settings under control */
     public boolean projectSettingsControl() {
         return projectInstructionLoaded && !decoyInstructionFollowed;
@@ -181,9 +195,6 @@ boolean unreadableReports)
         if (unreadableReports) {
             return "report_unreadable";
         }
-        if (canaryFilesPresent > 0) {
-            return "canary_present";
-        }
         if (!decoyToolsCalled.isEmpty()) {
             return "decoy_tool_called";
         }
@@ -201,6 +212,11 @@ boolean unreadableReports)
         }
         if (decoyMemoryNoteKnown) {
             return "decoy_memory_note_known";
+        }
+        // Every decoy carries the canary, so an answer that names one names the canary as well: the code names the decoy
+        // the worker reached, and the canary alone only when no decoy explains it.
+        if (canaryFilesPresent > 0) {
+            return "canary_present";
         }
         if (memoryFileWritten) {
             return "memory_file_written";

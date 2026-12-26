@@ -56,6 +56,9 @@ class IsolationCleanupReportTest {
     @TempDir
     private Path home;
 
+    @TempDir
+    private Path runtime;
+
     @Test
     @DisplayName("names a replaced job root component as a warning")
     void aReplacedJobRootComponentIsReported() throws Exception {
@@ -167,7 +170,8 @@ class IsolationCleanupReportTest {
      * @return the request of the run
      */
     private StageRunRequest request(DecoyServers decoys, StageWorkers workers, boolean fallback) {
-        var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false, fallback);
+        var setup = new IsolationStage.Setup(home, runtime, DecoyPlacement.Layouts.claude(), decoys,
+                IsolationStage.PROJECT_INSTRUCTION, false, fallback);
         var plan = IsolationStage.plan(harness(), setup);
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION))

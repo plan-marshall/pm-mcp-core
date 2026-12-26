@@ -37,6 +37,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.AuditCodec;
@@ -100,6 +102,166 @@ class FilesystemResidueSweepTest {
                     .createdAt(Instant.parse("2026-01-01T00:00:00Z")).build());
         }
         return root;
+    }
+
+    /** Writes the record of a job of the machine that ended, or that still runs. */
+    private JobRecord machineJob(JobRecord.Status status) {
+        var job = JobRecord.builder().jobId(JobId.random(JobId.Kind.BUILD)).execution(JobRecord.Execution.IN_PROCESS)
+                .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null)).status(status)
+                .confinement(JobRecord.Confinement.NOT_APPLICABLE).egress(JobRecord.Egress.UNENFORCED)
+                .budgetKey("build:maven").budgetSeconds(60)
+                .budgetDerivation(new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))
+                .createdAt(NOW.minusSeconds(60)).clampedValues(List.of());
+        if (status == JobRecord.Status.ENDED) {
+            job.fate(JobRecord.Fate.SUCCEEDED).endedAt(NOW.minusSeconds(30)).outcomeRow(1);
+        }
+        var written = job.build();
+        var store = JobRecordStore.ofMachine(base);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(store.lockKey(written.scope()));
+            if (status == JobRecord.Status.ENDED) {
+                store.writeFate(transaction, written);
+            } else {
+                store.writeAhead(transaction, written);
+            }
+        }
+        return written;
+    }
+
+    /** The report of a pass that removed nothing: one of the four codes of Store Schemas § Removal Sweeps. */
+    @Nested
+    @DisplayName("a pass that removed nothing")
+    class EmptyPopulations {
+
+        private String report(SweepStep.Name name, Set<String> currentDigests) {
+            return assertInstanceOf(RecoveryStep.Outcome.Done.class, sweep(name, currentDigests).run(projectId, NOW),
+                    "a pass without a removal is done").report();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = SweepStep.Name.class, names = {"FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES"})
+        @DisplayName("reports root_absent where no directory of the step exists")
+        void rootAbsent(SweepStep.Name name) {
+            assertEquals("root_absent", report(name, Set.of()), "the absent root is named by its code");
+        }
+
+        @Test
+        @DisplayName("reports nothing_listed where the directory holds nothing of the step")
+        void nothingListed() throws Exception {
+            Files.createDirectories(base.resolve("projects").resolve(projectId).resolve("daemons"));
+            Files.createDirectories(base.resolve("logs"));
+
+            assertAll("the empty directories",
+                    () -> assertEquals("nothing_listed", report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()),
+                            "an empty daemon directory lists nothing"),
+                    () -> assertEquals("nothing_listed", report(SweepStep.Name.ROTATED_AUDIT_FILES, Set.of()),
+                            "a log directory without a rotated file too"));
+        }
+
+        @Test
+        @DisplayName("reports all_kept where every item listed is still in use")
+        void allKept() throws Exception {
+            daemon(digest('b'));
+
+            assertEquals("all_kept", report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of(digest('b'))),
+                    "the current daemon store is kept");
+        }
+
+        @Test
+        @DisplayName("names the items it kept without evidence beside all_kept")
+        void allKeptNamesTheSkipped() throws Exception {
+            var stray = "stray-" + CoreGenerators.lowerCaseWords(3, 12).next();
+            daemon(stray);
+
+            var report = report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of());
+
+            assertAll("the kept item",
+                    () -> assertTrue(report.startsWith("all_kept"), "the population is named by its code"),
+                    () -> assertTrue(report.contains(stray + " (not a write-set digest)"),
+                            "the item without evidence is named"));
+        }
+
+        @Test
+        @DisplayName("reports root_unreadable where the job records cannot be read and nothing else is listed")
+        void rootUnreadable() throws Exception {
+            var store = JobRecordStore.ofProject(base, projectId);
+            Files.createDirectories(store.directoryPath());
+            Files.writeString(store.recordPath(new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next())), "{");
+
+            var report = report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of());
+
+            assertAll("the unreadable store",
+                    () -> assertTrue(report.startsWith("root_unreadable"), "the unreadable root is named by its code"),
+                    () -> assertTrue(report.contains("job records StoreRefusal"), "the unreadable store is named"));
+        }
+
+        @Test
+        @DisplayName("reports all_kept where the only job directory belongs to a running job")
+        void runningJobIsListed() throws Exception {
+            var job = machineJob(JobRecord.Status.RUNNING);
+            Files.createDirectories(base.resolve("run").resolve("jobs").resolve(job.jobId().value()));
+
+            assertEquals("all_kept", report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of()),
+                    "the directory of a running job is an item that stays");
+        }
+
+        @Test
+        @DisplayName("reports root_unreadable where a file lies in the place of the job records")
+        void fileInPlaceOfTheRecords() throws Exception {
+            var records = JobRecordStore.ofMachine(base).directoryPath();
+            Files.createDirectories(records.getParent());
+            Files.writeString(records, CoreGenerators.lowerCaseWords(3, 12).next());
+
+            var report = report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of());
+
+            assertTrue(report.startsWith("root_unreadable"), "a root that is no directory is not absent");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("names a job directory that is a link beside all_kept and leaves its target")
+        void linkedJobDirectory(@TempDir Path elsewhere) throws Exception {
+            var job = machineJob(JobRecord.Status.ENDED).jobId().value();
+            var jobs = Files.createDirectories(base.resolve("run").resolve("jobs"));
+            var link = Files.createSymbolicLink(jobs.resolve(job), elsewhere);
+
+            var report = report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of());
+
+            assertAll("the linked job directory",
+                    () -> assertTrue(report.startsWith("all_kept"), "the link is an item that stays"),
+                    () -> assertTrue(report.contains(job), "the report names the job of the link"),
+                    () -> assertTrue(Files.isSymbolicLink(link), "the link itself is not removed"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reads no job records through a link, so no job directory is removed on their evidence")
+        void linkedJobRecords() throws Exception {
+            var job = machineJob(JobRecord.Status.ENDED);
+            var directory = Files.createDirectories(base.resolve("run").resolve("jobs").resolve(job.jobId().value()));
+            var records = JobRecordStore.ofMachine(base).directoryPath();
+            var moved = Files.move(records, base.resolve("moved-records"));
+            Files.createSymbolicLink(records, moved);
+
+            var report = report(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of());
+
+            assertAll("the linked job records",
+                    () -> assertTrue(report.startsWith("root_unreadable"), "the linked store is not read"),
+                    () -> assertTrue(Files.exists(directory), "no directory is removed on its evidence"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reports root_unreadable where the log directory is a link, which no sweep follows")
+        void linkedRoot(@TempDir Path elsewhere) throws Exception {
+            Files.createSymbolicLink(base.resolve("logs"), elsewhere);
+
+            var report = report(SweepStep.Name.ROTATED_AUDIT_FILES, Set.of());
+
+            assertAll("the linked log directory",
+                    () -> assertTrue(report.startsWith("root_unreadable"), "a linked root is not read"),
+                    () -> assertTrue(report.contains("symbolic link"), "the reason of the refusal is named"));
+        }
     }
 
     @Nested
@@ -403,9 +565,12 @@ class FilesystemResidueSweepTest {
             var sweep = new FilesystemResidueSweep(SweepStep.Name.ROTATED_AUDIT_FILES, base, events::add,
                     Clock.fixed(NOW, ZoneOffset.UTC), 0, Set::of, FilesystemResidueSweep.DaemonProcesses.NONE);
 
-            sweep.run(projectId, NOW);
+            var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class, sweep.run(projectId, NOW),
+                    "the step should be done");
 
-            assertTrue(Files.exists(old), "a zero retention keeps every rotated file");
+            assertAll("the zero retention",
+                    () -> assertTrue(Files.exists(old), "a zero retention keeps every rotated file"),
+                    () -> assertEquals("all_kept", outcome.report(), "the kept files are reported by the code"));
         }
 
         @Test

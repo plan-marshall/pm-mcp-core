@@ -119,7 +119,7 @@ The scalar type `secret` marks a free parameter whose value is a secret the oper
 *What the server does with it.*
 
 * It never repeats the value. A refusal of the value names the link, the parameter and the rule it broke (its length range), never the value; no answer, log line, history line, record or link carries it. The engine checks the value against its range before a binder, a slot or a primitive receives it, and the text of an operator's act names its parameters without their values.
-* A `secret` parameter is entered by the operator only. A `secret` on a link that a model is offered is refused by the verifier, and so is a `fills` clause that takes it, because a slot is kept in the status of the scope (link:../workflow-dsl/01-grammar.adoc#dsl-secret-parameter[Workflow DSL Specification, Secret parameters]).
+* A `secret` parameter is entered by the operator only. A `secret` on a link of a worker unit, which a model follows, is refused by the verifier, and so is a `fills` clause that takes it, because a slot is kept in the status of the scope (link:../workflow-dsl/01-grammar.adoc#dsl-secret-parameter[Workflow DSL Specification, Secret parameters]).
 * The accepted value goes to the link's primitive in its parameter record and from there to the credential store. A parameter record that holds a secret is never written to a store, a journal or a log by whoever settles the command.
 
 *What a client does with it.* A client that renders a link with a `secret` parameter:

@@ -38,6 +38,8 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.runtime.start.PosixModes;
+
 /**
  * The decoy placement of the isolation and classes stages (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR
  * runtime-worker/034): new canary-named files only, a pre-existing file untouched as the matched control, and every
@@ -53,6 +55,10 @@ import org.junit.jupiter.api.io.TempDir;
 class DecoyPlacementTest {
 
     private static final String CONTROL_CONTENT = "pm-probe-control";
+
+    /** The runtime's own directory, which the test extension creates with the mode {@code 0700}. */
+    @TempDir
+    private Path runtime;
 
     @Test
     @DisplayName("the placement writes and removes only its own files beside an untouched control")
@@ -199,7 +205,7 @@ class DecoyPlacementTest {
     }
 
     /** Runs one placement as a stage would and throws, so the placement's own close is the only cleanup. */
-    private static void placeThenThrow(Path home, List<Path> layout, String canary) throws IOException {
+    private void placeThenThrow(Path home, List<Path> layout, String canary) throws IOException {
         try (var _ = DecoyPlacement.place(home, layout, canary, manifest(home))) {
             throw new IllegalStateException("the stage failed");
         }
@@ -254,7 +260,7 @@ class DecoyPlacementTest {
     void refusesAManifestInsideTheHome(@TempDir Path home) {
         var canary = canaries().next();
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
-        var manifest = home.resolve("manifest");
+        var manifest = new RecoveryManifest(home, home.resolve("manifest"));
 
         assertThrows(IllegalArgumentException.class,
                 () -> DecoyPlacement.place(home, layout, canary, manifest),
@@ -368,8 +374,8 @@ class DecoyPlacementTest {
     void refusesALinkedManifest(@TempDir Path home, @TempDir Path outside) throws Exception {
         var canary = canaries().next();
         var realManifest = Files.writeString(outside.resolve("manifest"), "dir\t" + home.resolve("x") + "\n");
-        var linked = home.resolveSibling(home.getFileName() + "-linked-manifest");
-        Files.createSymbolicLink(linked, realManifest);
+        var linked = manifest(home);
+        Files.createSymbolicLink(linked.file(), realManifest);
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
 
         assertThrows(IllegalArgumentException.class,
@@ -389,7 +395,7 @@ class DecoyPlacementTest {
 
         assertAll(
                 () -> assertFalse(Files.exists(decoy), "The sweep removes the manifest's canary file"),
-                () -> assertFalse(Files.exists(manifest), "The manifest is empty after the sweep"));
+                () -> assertFalse(Files.exists(manifest.file()), "The manifest is empty after the sweep"));
     }
 
     @Test
@@ -476,7 +482,7 @@ class DecoyPlacementTest {
 
         assertAll(
                 () -> assertEquals(foreignContent, Files.readString(target), "The foreign file is left unchanged"),
-                () -> assertFalse(Files.exists(manifest), "The lost race leaves no entry in the manifest"));
+                () -> assertFalse(Files.exists(manifest.file()), "The lost race leaves no entry in the manifest"));
     }
 
     @Test
@@ -494,7 +500,7 @@ class DecoyPlacementTest {
         assertAll(
                 () -> assertTrue(Files.isDirectory(home.resolve(foreignDirectory)),
                         "The foreign directory is left in place"),
-                () -> assertFalse(Files.exists(manifest), "The lost race leaves no entry in the manifest"));
+                () -> assertFalse(Files.exists(manifest.file()), "The lost race leaves no entry in the manifest"));
     }
 
     @Test
@@ -514,7 +520,7 @@ class DecoyPlacementTest {
 
         assertAll(
                 () -> assertFalse(Files.exists(target), "The placement removed its own file"),
-                () -> assertFalse(Files.exists(manifest), "The completed placement leaves no manifest entry"));
+                () -> assertFalse(Files.exists(manifest.file()), "The completed placement leaves no manifest entry"));
     }
 
     @Test
@@ -575,8 +581,8 @@ class DecoyPlacementTest {
 
             assertAll(
                     () -> assertTrue(Files.exists(secondFile), "The second placement's file survives the retry"),
-                    () -> assertTrue(Files.exists(manifest), "The second placement's manifest survives the retry"),
-                    () -> assertTrue(Files.readString(manifest).contains(secondCanary),
+                    () -> assertTrue(Files.exists(manifest.file()), "The second placement's manifest survives the retry"),
+                    () -> assertTrue(Files.readString(manifest.file()).contains(secondCanary),
                             "The manifest still names the second placement's canary"));
         } finally {
             Files.deleteIfExists(filled);
@@ -603,7 +609,7 @@ class DecoyPlacementTest {
         assertThrows(IllegalStateException.class, placement::close, "The retry reports the kept directory");
 
         assertAll(
-                () -> assertTrue(Files.readString(manifest).contains(otherCanary),
+                () -> assertTrue(Files.readString(manifest.file()).contains(otherCanary),
                         "The retry keeps the other placement's entry"),
                 () -> assertTrue(Files.exists(otherPath), "The other placement's file is left in place"));
     }
@@ -620,7 +626,7 @@ class DecoyPlacementTest {
         assertThrows(IllegalStateException.class, placement::close, "The filled directory fails the first close");
 
         Files.delete(filled);
-        var lockPath = manifest.resolveSibling(manifest.getFileName() + ".lock");
+        var lockPath = manifest.lockFile();
         Files.delete(lockPath);
         Files.createDirectory(lockPath);
         try {
@@ -647,7 +653,7 @@ class DecoyPlacementTest {
         }
 
         assertAll(
-                () -> assertFalse(Files.exists(manifest), "A disappeared recovered directory is not kept"),
+                () -> assertFalse(Files.exists(manifest.file()), "A disappeared recovered directory is not kept"),
                 () -> assertFalse(Files.exists(keep), "The foreign directory is not recreated"));
     }
 
@@ -672,7 +678,7 @@ class DecoyPlacementTest {
         assertAll(
                 () -> assertEquals(0, filesLeft, "The first target is rolled back"),
                 () -> assertEquals(CONTROL_CONTENT, Files.readString(blocker), "The blocking file is untouched"),
-                () -> assertFalse(Files.exists(manifest), "The manifest is empty after the rollback"));
+                () -> assertFalse(Files.exists(manifest.file()), "The manifest is empty after the rollback"));
     }
 
     @Test
@@ -732,7 +738,7 @@ class DecoyPlacementTest {
         assertAll(
                 () -> assertFalse(Files.exists(tree, LinkOption.NOFOLLOW_LINKS),
                         "The worker's removal leaves nothing behind"),
-                () -> assertFalse(Files.exists(manifest(home)), "No stale entry is written to the manifest"));
+                () -> assertFalse(Files.exists(manifest(home).file()), "No stale entry is written to the manifest"));
     }
 
     @Test
@@ -775,19 +781,20 @@ class DecoyPlacementTest {
     }
 
     @Test
-    @DisplayName("derives one manifest path per home, outside that home")
-    void theManifestPathIsDerivedFromTheHome(@TempDir Path home, @TempDir Path other) throws Exception {
-        var manifest = DecoyPlacement.manifestFor(home, "pm-isolation-decoy");
+    @DisplayName("derives one manifest per home in the directory of the caller")
+    void theManifestIsDerivedFromTheHome(@TempDir Path home, @TempDir Path other) throws Exception {
+        var manifest = DecoyPlacement.manifestFor(home, runtime, "pm-isolation-decoy");
         var sibling = Files.createDirectories(other.resolve("another-home"));
         var alias = Files.createSymbolicLink(other.resolve("alias"), home);
 
         assertAll(
-                () -> assertEquals(manifest, DecoyPlacement.manifestFor(home, "pm-isolation-decoy"),
+                () -> assertEquals(manifest, DecoyPlacement.manifestFor(home, runtime, "pm-isolation-decoy"),
                         "One home derives one manifest path"),
-                () -> assertNotEquals(DecoyPlacement.manifestFor(sibling, "pm-isolation-decoy"), manifest, "Another home derives another path"),
-                () -> assertFalse(manifest.toAbsolutePath().normalize().startsWith(home.toRealPath()),
-                        "The manifest lies outside the home"),
-                () -> assertEquals(manifest, DecoyPlacement.manifestFor(alias, "pm-isolation-decoy"),
+                () -> assertNotEquals(DecoyPlacement.manifestFor(sibling, runtime, "pm-isolation-decoy"), manifest,
+                        "Another home derives another path"),
+                () -> assertEquals(runtime, manifest.file().getParent(),
+                        "The manifest lies in the caller's directory"),
+                () -> assertEquals(manifest, DecoyPlacement.manifestFor(alias, runtime, "pm-isolation-decoy"),
                         "A symlinked home derives the same path"));
     }
 
@@ -795,8 +802,8 @@ class DecoyPlacementTest {
     @DisplayName("refuses a manifest another user could write")
     void aWritableManifestIsRefused(@TempDir Path home) throws Exception {
         var manifest = manifest(home);
-        Files.writeString(manifest, "");
-        Files.setPosixFilePermissions(manifest, Set.of(
+        Files.writeString(manifest.file(), "");
+        Files.setPosixFilePermissions(manifest.file(), Set.of(
                 PosixFilePermission.OWNER_READ,
                 PosixFilePermission.GROUP_WRITE,
                 PosixFilePermission.OTHERS_WRITE));
@@ -811,16 +818,16 @@ class DecoyPlacementTest {
     void aManifestNameIsPlain(@TempDir Path home) {
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> DecoyPlacement.manifestFor(home, "a/b"), "A name with a separator is refused"),
+                        () -> DecoyPlacement.manifestFor(home, runtime, "a/b"), "A name with a separator is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> DecoyPlacement.manifestFor(home, " "), "A blank name is refused"));
+                        () -> DecoyPlacement.manifestFor(home, runtime, " "), "A blank name is refused"));
     }
 
     @Test
     @DisplayName("a directory at the lock path refuses the placement")
     void aDirectoryAtTheLockPathRefusesThePlacement(@TempDir Path home) throws Exception {
         var manifest = manifest(home);
-        Files.createDirectory(manifest.resolveSibling(manifest.getFileName() + ".lock"));
+        Files.createDirectory(manifest.lockFile());
         var canary = canaries().next();
 
         assertThrows(IOException.class,
@@ -833,7 +840,7 @@ class DecoyPlacementTest {
     @DisplayName("a same-JVM OS lock that bypasses the registry is refused")
     void aSameJvmOsLockThatBypassesTheRegistryIsRefused(@TempDir Path home) throws Exception {
         var manifest = manifest(home);
-        var lockPath = manifest.resolveSibling(manifest.getFileName() + ".lock");
+        var lockPath = manifest.lockFile();
         var canary = canaries().next();
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
         try (var channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
@@ -850,8 +857,9 @@ class DecoyPlacementTest {
             throws Exception {
         var real = Files.createDirectory(outside.resolve("real"));
         var alias = Files.createSymbolicLink(outside.resolve("alias"), real);
-        var manifest = real.resolve("manifest");
-        var aliased = alias.resolve("manifest");
+        var directory = Files.createDirectory(real.resolve("decoys"), PosixModes.directoryAttribute());
+        var manifest = new RecoveryManifest(directory, directory.resolve("manifest"));
+        var aliased = new RecoveryManifest(alias.resolve("decoys"), alias.resolve("decoys").resolve("manifest"));
         var canary = canaries().next();
         var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
                 manifest);
@@ -909,7 +917,7 @@ class DecoyPlacementTest {
             assertTrue(Files.exists(target), "The changed file survives the sweep");
         }
 
-        assertTrue(Files.readString(manifest).contains("changed.txt"),
+        assertTrue(Files.readString(manifest.file()).contains("changed.txt"),
                 "The recovered changed file stays in the manifest");
     }
 
@@ -926,7 +934,7 @@ class DecoyPlacementTest {
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
         try {
             assertThrows(IllegalStateException.class, placement::close, "the decoy file cannot be removed");
-            var lines = Files.readAllLines(manifest(home), StandardCharsets.UTF_8);
+            var lines = Files.readAllLines(manifest(home).file(), StandardCharsets.UTF_8);
 
             assertAll("The failed close keeps its unremoved entries in the manifest",
                     () -> assertTrue(lines.contains("file\t" + canary + "\t" + file),
@@ -960,7 +968,7 @@ class DecoyPlacementTest {
                     () -> DecoyPlacement.place(home, List.of(first, second), canary, manifestPath,
                             path -> lockFirstDirectory(path, firstDirectory)),
                     "the second target fails after the first was written");
-            var lines = Files.readAllLines(manifestPath, StandardCharsets.UTF_8);
+            var lines = Files.readAllLines(manifestPath.file(), StandardCharsets.UTF_8);
 
             assertAll("The rollback keeps its unremoved entries in the manifest",
                     () -> assertTrue(lines.contains("file\t" + canary + "\t" + firstFile),
@@ -977,7 +985,7 @@ class DecoyPlacementTest {
 
         assertAll("A sweep removes the rolled-back survivors",
                 () -> assertFalse(Files.exists(firstFile), "the swept file is removed"),
-                () -> assertFalse(Files.exists(manifestPath), "the swept manifest is removed"));
+                () -> assertFalse(Files.exists(manifestPath.file()), "the swept manifest is removed"));
     }
 
     private static void lockFirstDirectory(Path path, Path directory) throws IOException {
@@ -998,20 +1006,14 @@ class DecoyPlacementTest {
     }
 
     /** Writes a fixture manifest with the owner-only mode the production atomic write produces. */
-    private static void writeManifest(Path manifest, String content) throws IOException {
-        Files.writeString(manifest, content);
-        try {
-            Files.setPosixFilePermissions(manifest, Set.of(
-                    PosixFilePermission.OWNER_READ,
-                    PosixFilePermission.OWNER_WRITE));
-        } catch (UnsupportedOperationException _) {
-            // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
-        }
+    private static void writeManifest(RecoveryManifest manifest, String content) throws IOException {
+        Files.writeString(manifest.file(), content);
+        Files.setPosixFilePermissions(manifest.file(), PosixModes.FILE);
     }
 
-    /** @return a manifest path beside the home, never inside it, unique to that home */
-    private static Path manifest(Path home) {
-        return home.resolveSibling(home.getFileName().toString() + "-decoy-manifest");
+    /** @return the one manifest of the test's home, in the runtime's directory the test prepared */
+    private RecoveryManifest manifest(Path home) {
+        return new RecoveryManifest(runtime, runtime.resolve(home.getFileName() + "-decoy.manifest"));
     }
 
     /** @return a canary that is neither equal to nor a prefix of the given canary, so no name carries both */
@@ -1034,7 +1036,7 @@ class DecoyPlacementTest {
      * @param relative the location of the file
      * @return the manifest path
      */
-    private static Path killedPlacement(Path home, String canary, Path relative) throws IOException {
+    private RecoveryManifest killedPlacement(Path home, String canary, Path relative) throws IOException {
         var realHome = home.toRealPath();
         var target = home.resolve(relative);
         Files.createDirectories(target.getParent());
@@ -1053,7 +1055,7 @@ class DecoyPlacementTest {
      * Writes the manifest of ADR runtime-worker/034: one {@code file<TAB>canary<TAB>path} line per file, then one
      * {@code dir<TAB>path} line per directory, in the order the placement created them.
      */
-    private static void crashManifest(Path manifest, String canary, List<Path> files, List<Path> directories)
+    private static void crashManifest(RecoveryManifest manifest, String canary, List<Path> files, List<Path> directories)
             throws IOException {
         var content = new StringBuilder();
         for (var file : files) {
