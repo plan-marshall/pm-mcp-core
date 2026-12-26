@@ -393,9 +393,10 @@ public class NarrativeLines {
      */
     public static Optional<NarrativeLine> autoChanged(EpicSettingsStore.Settings before,
             EpicSettingsStore.Settings after, Instant at) {
-        return before.autoStart() == after.autoStart() ? Optional.empty()
-                : Optional.of(NarrativeLine.of(Key.AUTO_CHANGED, at,
-                Map.of("state", after.autoStart() ? "on" : "off")));
+        if (before.autoStart() == after.autoStart()) {
+            return Optional.empty();
+        }
+        return Optional.of(NarrativeLine.of(Key.AUTO_CHANGED, at, Map.of("state", after.autoStart() ? "on" : "off")));
     }
 
     /**

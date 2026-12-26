@@ -62,7 +62,7 @@ public final class ProposalWindow {
     public static final String ALREADY_QUEUED = "a revision is already queued";
 
     /** The finding of that refusal as the proposal keeps it. */
-    static final Finding QUEUED = new Finding(Finding.Key.ALREADY_QUEUED, null);
+    static final Finding FINDING_QUEUED = new Finding(Finding.Key.ALREADY_QUEUED, null);
 
     private static final String CHAT_ID = "chatId";
 
@@ -160,7 +160,7 @@ public final class ProposalWindow {
         Objects.requireNonNull(proposalId, PROPOSAL_ID);
         var named = readBack.openProposal().filter(proposal -> proposal.proposalId().equals(proposalId));
         if (named.isPresent() && queued.queued(planId).isPresent()) {
-            readBack.settle(proposalId, ProposalOutcome.State.CONFLICT, QUEUED);
+            readBack.settle(proposalId, ProposalOutcome.State.CONFLICT, FINDING_QUEUED);
             readBack.tellHeld();
             return new Answer.Refused(CONFLICT, ALREADY_QUEUED);
         }

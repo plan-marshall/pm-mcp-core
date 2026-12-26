@@ -342,25 +342,16 @@ public final class ChatReadBack {
         }
         var open = proposalId.equals(openProposalId);
         var accepted = proposal.state() == State.ACCEPTED;
-        switch (outcome) {
-            case ACCEPTED, APPLIED, REFUSED -> {
-                if (accepted) {
-                    become(proposal, outcome, finding);
-                }
-            }
-            case LAPSED -> {
-                if (accepted || open) {
-                    become(proposal, outcome, finding);
-                }
-            }
-            case CONFLICT -> {
-                if (accepted && openProposalId != null) {
-                    proposals.put(proposalId, proposal.toBuilder().state(State.REPLACED).build());
-                } else if (accepted || open) {
-                    become(proposal, outcome, finding);
-                }
-            }
-            case REJECTED -> throw new IllegalArgumentException("a reject is the operator's answer");
+        if (outcome == ProposalOutcome.State.REJECTED) {
+            throw new IllegalArgumentException("a reject is the operator's answer");
+        }
+        if (outcome == ProposalOutcome.State.CONFLICT && accepted && openProposalId != null) {
+            proposals.put(proposalId, proposal.toBuilder().state(State.REPLACED).build());
+            return;
+        }
+        var changesAnOpenOne = outcome == ProposalOutcome.State.LAPSED || outcome == ProposalOutcome.State.CONFLICT;
+        if (accepted || open && changesAnOpenOne) {
+            become(proposal, outcome, finding);
         }
     }
 

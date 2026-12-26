@@ -281,7 +281,7 @@ public class SecretRedactor {
     private static final String NO_EMPTY_VALUE = "(?!\\3\\w)";
 
     private static final Pattern QUOTED_CREDENTIAL_FLAG = Pattern.compile(
-            CREDENTIAL_FLAG_HEAD + "([\"'])" + NO_EMPTY_VALUE + "(" + QUOTED_LINE + ")\\3",
+            CREDENTIAL_FLAG_HEAD + OPENING_QUOTE + NO_EMPTY_VALUE + "(" + QUOTED_LINE + ")\\3",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
     /**
@@ -291,7 +291,7 @@ public class SecretRedactor {
      * a later line was masked by {@link #redactValuesOverLines(String)} before.
      */
     private static final Pattern UNCLOSED_CREDENTIAL_FLAG = Pattern.compile(
-            CREDENTIAL_FLAG_HEAD + "([\"'])(?!" + NO_EMPTY_VALUE + QUOTED_LINE + "\\3)([^\\r\\n]*)",
+            CREDENTIAL_FLAG_HEAD + OPENING_QUOTE + "(?!" + NO_EMPTY_VALUE + QUOTED_LINE + "\\3)([^\\r\\n]*)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
     private static final Pattern CREDENTIAL_FLAG = Pattern.compile(
