@@ -48,8 +48,8 @@ import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.QuestionChannel;
-import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.ReviewDraft;
@@ -151,7 +151,7 @@ class NarrativeLinesTest {
                     .inputDigests(new TreeMap<>()).recordedAt(at).build();
 
             var lines = NarrativeLines.versions(List.of(composed(CompositionEvent.START, 1), refused,
-                    composed(CompositionEvent.REPLAN, 2), composed(CompositionEvent.REPLAN, 3)),
+                            composed(CompositionEvent.REPLAN, 2), composed(CompositionEvent.REPLAN, 3)),
                     List.of(byTask, byChat));
 
             assertEquals(3, lines.size(), "three versions were composed");

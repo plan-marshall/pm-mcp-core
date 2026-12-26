@@ -243,7 +243,7 @@ class ChatTurnSchemaParityTest {
                         enumValues(proposalProperties.get("finding")).stream().filter(key -> !"null".equals(key))
                                 .collect(Collectors.toUnmodifiableSet()), "the findings should be the schema enum"),
                 () -> assertEquals(Finding.DETAIL_BOUND, ((Number) SchemaResource
-                                .object(proposalProperties.get("detail")).get("maxLength")).intValue(),
+                        .object(proposalProperties.get("detail")).get("maxLength")).intValue(),
                         "the bound of a detail should be the schema's"));
     }
 

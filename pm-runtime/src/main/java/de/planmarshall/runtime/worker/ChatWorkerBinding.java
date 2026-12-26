@@ -70,7 +70,7 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     private final WorkerEnding ending;
     private final ChatCorePort core;
     private final Map<ChatId, Bound> bound = new HashMap<>();
-    
+
     /**
      * The open turns by their task. A turn stays here when its generation ends before the task closed, so that
      * {@link #turnsWithoutWorker()} names it; it leaves with the close of its task, the end of its chat or a refusal.

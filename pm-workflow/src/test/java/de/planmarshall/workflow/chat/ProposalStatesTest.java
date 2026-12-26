@@ -194,7 +194,7 @@ class ProposalStatesTest {
             assertAll(
                     () -> assertEquals(State.LAPSED, state(proposal), "the accepted revision lapsed"),
                     () -> assertEquals(List.of(outcome(1, ProposalOutcome.State.ACCEPTED, null),
-                            outcome(1, ProposalOutcome.State.LAPSED, lapsed())), told(chatId),
+                                    outcome(1, ProposalOutcome.State.LAPSED, lapsed())), told(chatId),
                             "the accept and the lapse are told"));
         }
 
@@ -366,10 +366,10 @@ class ProposalStatesTest {
         void findingIsBounded() {
             assertAll(
                     () -> assertEquals(Finding.DETAIL_BOUND, Objects.requireNonNull(ChatReadBack
-                            .checkFailed("x".repeat(Finding.DETAIL_BOUND + 5)).detail()).length(),
+                                    .checkFailed("x".repeat(Finding.DETAIL_BOUND + 5)).detail()).length(),
                             "the detail is cut at its bound"),
                     () -> assertEquals("the task token=[redacted] is used twice", ChatReadBack
-                            .checkFailed("the task token=hunter2hunter2 is used twice").detail(),
+                                    .checkFailed("the task token=hunter2hunter2 is used twice").detail(),
                             "a credential in the detail is masked"),
                     () -> assertFalse(Objects.requireNonNull(ChatReadBack.checkFailed(" ").detail()).isBlank(),
                             "a blank detail is replaced"),
@@ -418,7 +418,7 @@ class ProposalStatesTest {
             assertAll(
                     () -> assertEquals(State.CONFLICT, state, "the proposal is in conflict"),
                     () -> assertEquals(List.of(outcome(5, ProposalOutcome.State.CONFLICT,
-                            new Finding(Finding.Key.ALREADY_QUEUED, null))), told(chatId),
+                                    new Finding(Finding.Key.ALREADY_QUEUED, null))), told(chatId),
                             "one notice tells the queued revision"),
                     () -> assertInstanceOf(Answer.Accepted.class, later, "a later accept is taken"));
         }

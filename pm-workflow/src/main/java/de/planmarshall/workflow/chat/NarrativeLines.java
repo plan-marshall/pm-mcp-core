@@ -359,7 +359,7 @@ public class NarrativeLines {
                     }
                 }
                 case STAGED, RUNNING, PAUSING, PAUSED, HANDED_BACK, PARKED, SUPERSEDED, SPLIT, RETIRED, TRANSFERRED,
-                        RESOLVED -> {
+                    RESOLVED -> {
                     // no line of the catalogue
                 }
             }
@@ -395,7 +395,7 @@ public class NarrativeLines {
             EpicSettingsStore.Settings after, Instant at) {
         return before.autoStart() == after.autoStart() ? Optional.empty()
                 : Optional.of(NarrativeLine.of(Key.AUTO_CHANGED, at,
-                        Map.of("state", after.autoStart() ? "on" : "off")));
+                Map.of("state", after.autoStart() ? "on" : "off")));
     }
 
     /**

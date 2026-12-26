@@ -25,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.Firing;
@@ -60,7 +61,7 @@ class RevisionWindowTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"default:branch-cleanup", "default:land-files"})
+    @ValueSource(strings = {"default:branch-cleanup", "default:land-files"})
     @DisplayName("closes when the step that lands the work is done, and not while it runs or after it failed")
     void landingStep(String step) {
         assertAll(

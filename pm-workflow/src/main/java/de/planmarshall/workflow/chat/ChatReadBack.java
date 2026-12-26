@@ -18,8 +18,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-
 import java.util.stream.Stream;
+
 
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -307,7 +307,7 @@ public final class ChatReadBack {
 
     private boolean isTold(TurnId turnId, ProposalOutcome.State state) {
         return Stream.concat(held.stream(), transcripts.turns(chatId, subject, scope).stream()
-                        .map(ChatTurn::proposal).filter(Objects::nonNull))
+                .map(ChatTurn::proposal).filter(Objects::nonNull))
                 .anyMatch(outcome -> outcome.turnId().equals(turnId) && outcome.state() == state);
     }
 
