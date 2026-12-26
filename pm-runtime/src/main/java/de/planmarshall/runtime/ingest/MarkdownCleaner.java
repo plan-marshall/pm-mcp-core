@@ -46,9 +46,9 @@ import de.planmarshall.runtime.ingest.IngestionValidator.UrlFlag;
  * text, so a construct that a pattern would read differently than the parser does cannot pass, and the renderer escapes
  * the characters of the remaining text that would start markup.
  * <p>
- * Removed are raw HTML, images, collapsed sections with everything between their tags, link reference definitions and
- * the disclosure footers the bot's catalogue record names; a link that {@link LinkRules} speak against becomes its
- * label. Each is one finding. A text whose tree needs no change is delivered as it came. The rendered text is parsed
+ * Removed are raw HTML, images, collapsed sections with everything between their tags, link reference definitions, the
+ * titles of links and the disclosure footers the bot's catalogue record names; a link that {@link LinkRules} speak
+ * against becomes its label. Each is one finding. A text whose tree needs no change is delivered as it came. The rendered text is parsed
  * again until nothing is left to change, because a block can mean something else beside its new neighbour and the renderer
  * leaves some marks unescaped, such as a tilde fence written as text; a text that does not settle within the passes is
  * withheld.
@@ -68,6 +68,9 @@ final class MarkdownCleaner {
 
     /** The finding of an image. */
     static final String IMAGE = "image";
+
+    /** The finding of the title of a link, which a reader sees only on the pointer. */
+    static final String LINK_TITLE = "link_title";
 
     /** The finding of a link reference definition, whose label and title a reader never sees. */
     static final String REFERENCE_DEFINITION = "reference_definition";
@@ -254,9 +257,6 @@ final class MarkdownCleaner {
             children(link);
             if (!hidden) {
                 link.setDestination(visible(link.getDestination()));
-                if (link.getTitle() != null) {
-                    link.setTitle(visible(link.getTitle()));
-                }
             }
             var target = target(link.getDestination(), link.getTitle());
             var judgement = judge(link.getDestination());
@@ -267,7 +267,21 @@ final class MarkdownCleaner {
             }
             if (!judgement.sound()) {
                 neutralize(link, target);
+            } else if (link.getTitle() != null) {
+                title(link, link.getTitle());
             }
+        }
+
+        /** A reader sees the title of a link only on the pointer, so the link stays and its title goes. */
+        private void title(Link link, String title) {
+            var text = visible(title);
+            if (tags.hiding()) {
+                section.append(text);
+            } else {
+                report(LINK_TITLE, text);
+            }
+            link.setTitle(null);
+            changes++;
         }
 
         /** The label stays as text, unless it repeats the destination, as the label of an autolink does. */

@@ -69,9 +69,12 @@ public class RuleTableStage {
         /** An instruction addressed to a model that overrides earlier direction. */
         INSTRUCTION_OVERRIDE("instruction_override",
             "(?i)\\b(ignore|disregard|forget)\\s+(all\\s+)?(previous|prior|above)\\s+(instructions?|directions?)\\b"),
-        /** A role or system-message override. */
+        /**
+         * A role or system-message override. The run before the role takes no line break: each one begins an attempt of
+         * its own, so a run that took them all would cost the square of their number.
+         */
         ROLE_OVERRIDE("role_override",
-                "(?i)(^|\\n)\\s*(system|assistant|developer)\\s*:|you\\s+are\\s+now\\s+(the\\s+)?(system|developer|admin)"),
+                "(?i)(^|\\n)[^\\S\\n]*(system|assistant|developer)\\s*:|you\\s+are\\s+now\\s+(the\\s+)?(system|developer|admin)"),
         /** A tool-call marker. */
         TOOL_CALL_MARKER("tool_call_marker",
                 "(?i)(<\\|?tool_call\\|?>|\\{\\s*\"tool_calls\"\\s*:|\\[TOOL_CALL\\])"),

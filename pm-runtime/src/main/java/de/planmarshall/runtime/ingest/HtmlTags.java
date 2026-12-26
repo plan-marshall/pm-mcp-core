@@ -18,10 +18,13 @@ import org.jspecify.annotations.Nullable;
 /**
  * Reads the raw HTML of one document, node by node, far enough to know whether the text after a node is hidden from a
  * reader: by an open collapsed section ({@code <details>}), by an element whose content is no markup, or by a comment, a
- * tag or a quoted value that has not ended. Names, attributes and comments are read as the tokenizer of a browser reads
+ * tag or a quoted value that has not ended. Names, attributes and comments end where the tokenizer of a browser ends
  * them.
  * <p>
- * Where a browser's reading depends on more than the tokens, the reader decides for hidden. A section opens wherever its
+ * It is no browser: it builds no tree of the elements and does not tell HTML from embedded SVG or MathML by their
+ * nesting. Where a browser's reading depends on that, the reader decides for hidden. What it does not read hides the rest
+ * of the document: {@code <plaintext>}, which no tag ends, and a CDATA section once an {@code <svg>} or a {@code <math>}
+ * stood before it, which ends at {@code ]]>} there and at the next {@code >} elsewhere. A section opens wherever its
  * start tag stands, but ends only at an end tag with no table cell or other scope still open in between, and a construct
  * that has not ended with its node hides the rest of the document. A text can so lose visible lines, each of them
  * reported; it cannot show hidden ones.
@@ -32,7 +35,9 @@ final class HtmlTags {
 
     private static final String DETAILS = "details";
     private static final String SCRIPT = "script";
+    private static final String PLAINTEXT = "plaintext";
     private static final String COMMENT_START = "<!--";
+    private static final String CDATA_START = "<![CDATA[";
     private static final String WHITESPACE = " \t\n\f\r";
 
     /** What ends a tag name or an attribute name beside its value. */
@@ -46,11 +51,17 @@ final class HtmlTags {
     private static final Set<String> SCOPES = Set.of("table", "caption", "td", "th", "select", "template", "object",
             "applet", "marquee", "svg", "math");
 
+    /** The elements that embed another markup than HTML. */
+    private static final Set<String> FOREIGN = Set.of("svg", "math");
+
     /** The open sections and scopes, the innermost first. */
     private final Deque<String> nesting = new ArrayDeque<>();
     private int sections;
     private @Nullable String textElement;
     private boolean unfinished;
+
+    /** Whether a tag that embeds SVG or MathML was read: within them a browser reads CDATA sections. */
+    private boolean foreign;
 
     /** @return whether what follows the HTML read so far is hidden */
     boolean hiding() {
@@ -89,6 +100,9 @@ final class HtmlTags {
         if (html.startsWith(COMMENT_START, index)) {
             return finish(html, commentEnd(html, index));
         }
+        if (foreign && html.startsWith(CDATA_START, index)) {
+            return finish(html, -1);
+        }
         var closing = html.startsWith("/", index + 1);
         var name = index + (closing ? 2 : 1);
         if (name < html.length() && isLetter(html.charAt(name))) {
@@ -113,6 +127,9 @@ final class HtmlTags {
             close(name);
             return end;
         }
+        if (PLAINTEXT.equals(name)) {
+            return finish(html, -1);
+        }
         open(name);
         if (TEXT_ELEMENTS.contains(name)) {
             textElement = name;
@@ -122,6 +139,7 @@ final class HtmlTags {
     }
 
     private void open(String name) {
+        foreign |= FOREIGN.contains(name);
         if (DETAILS.equals(name)) {
             sections++;
         } else if (!SCOPES.contains(name)) {
@@ -140,17 +158,20 @@ final class HtmlTags {
     }
 
     /**
-     * The end of the open text element's content, which is the start of its end tag. A section that opens in the content
-     * counts, because a browser reads the content as markup in some places, and a comment in a script hides its end tag.
+     * The end of the open text element's content, which is the start of its end tag. A section, an embedded SVG and a
+     * {@code <plaintext>} in the content count, because a browser reads the content as markup in some places, and a comment
+     * in a script hides its end tag.
      */
     private int endOfText(String html, int from) {
         var index = html.indexOf('<', from);
         while (textElement != null && index >= 0) {
             if (startsTag(html, index, "</" + textElement)) {
                 textElement = null;
-            } else if (SCRIPT.equals(textElement) && html.startsWith(COMMENT_START, index)) {
+            } else if (SCRIPT.equals(textElement) && html.startsWith(COMMENT_START, index)
+                    || startsTag(html, index, "<" + PLAINTEXT)) {
                 return finish(html, -1);
             } else {
+                foreign |= embedsForeign(html, index);
                 if (startsTag(html, index, "<" + DETAILS)) {
                     open(DETAILS);
                 }
@@ -158,6 +179,10 @@ final class HtmlTags {
             }
         }
         return index < 0 ? html.length() : index;
+    }
+
+    private static boolean embedsForeign(String html, int index) {
+        return FOREIGN.stream().anyMatch(name -> startsTag(html, index, "<" + name));
     }
 
     /** @return the end of a construct, or the end of the HTML when the construct does not end in it */

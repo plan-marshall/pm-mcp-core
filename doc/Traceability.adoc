@@ -5898,7 +5898,7 @@ removal)
 
 Implementation (the level-1 validator's share: stage 1 `UnicodeStage`; stage 2 of
 `IngestionValidator`, refusing mode and the cleaning mode of `MarkdownCleaner`, which changes the parsed tree and renders the
-text back, with the link allowlist and the bot's footer phrases as inputs and the URL flags of `LinkRules`; stage 3
+text back, the titles of its links removed, with the link allowlist and the bot's footer phrases as inputs and the URL flags of `LinkRules`; stage 3
 `BoundsStage`, stage 4 `RuleTableStage` with the rules the specification lists and stage 5 `SpotlightStage`, composed in the
 specification's order; owed are the corpus and fuzz tests, the matched pairs of the detection pack, the item bound of a
 list field, the long-segment length, the tunnel-host table and the assembly's hand-over of the origins and the bot's
