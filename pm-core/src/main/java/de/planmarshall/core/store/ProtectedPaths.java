@@ -304,7 +304,7 @@ public final class ProtectedPaths {
     private static boolean underHooksDirectory(String lowerPath, @Nullable String hooksDirectory) {
         return hooksDirectory != null && readings(hooksDirectory).map(ProtectedPaths::resolveHooksDirectory)
                 .flatMap(Optional::stream).anyMatch(
-                        directory -> ".".equals(directory) || atOrUnder(lowerPath, directory));
+                directory -> ".".equals(directory) || atOrUnder(lowerPath, directory));
     }
 
     /** The setting with a backslash as the separator it is on Windows, and as the plain character it is elsewhere. */
