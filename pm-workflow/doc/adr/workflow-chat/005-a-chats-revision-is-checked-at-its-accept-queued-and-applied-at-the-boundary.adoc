@@ -36,12 +36,17 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
   for a plan no live epic started.
 * A decision's chat takes the same two functions; its member names the subject kind `decision`. The wait of a plan
   that is not paused and runs no task is itself the boundary: the caller calls `boundary` there.
-* When the applied revision removed the task that asked the decision the plan waits on, `DecisionWaitPort` withdraws
-  a held `awaiting_answer` task and closes the decision `withdrawn` with the reason `asking_task_removed`, in the
-  apply's transaction. A revision that keeps the asking task leaves the decision open.
+* When the plan waits on a decision whose asking task holds its envelope for the answer (`awaiting_answer`),
+  `DecisionWaitPort` withdraws that task in the apply's transaction, whether the revision removes the task or keeps it:
+  its attempt is not counted and its question is kept. The decision is closed `withdrawn` with the reason
+  `removed_by_revision` only where the revision removed the task that asked it. Where the task is kept, the decision
+  stays open, and the question's continuation is offered again once it closes.
+* `accept` and `boundary` read the window of a revision from the plan's status (`RevisionWindow`, ADR
+  workflow-engine/042). An accept outside it is refused `lapsed`, before every other check, because nothing would apply
+  the revision; at a boundary outside it the revision lapses and no guard is asked, so `lapsed` wins over `refused`.
 * A chat's revision replaces no infeasible task (`replaced_task_invalid`): the re-planning of the task's trigger
   answers it (ADR workflow-engine/038).
-* The conflict with an older instance version at the accept is PLAN-CL-80's and is not checked here.
+* After the queue, `accept` refuses a proposal that was made against an older plan `conflict` (ADR 013).
 
 == Alternatives Considered
 
@@ -60,6 +65,8 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
 * The assembly calls `accept` in `chat.apply`'s transaction, `boundary` at the end of a task, at the start of a paused
   plan and at a decision wait, and wires `DecisionWaitPort`, the ports of re-planning and the event
   `plan.revision_queued`. These are rows of `owed-outside.adoc`.
+* The epic is told only of a revision that was committed. A boundary that is retried after its commit finds no queued
+  revision, answers `revision_not_queued` and tells nothing, so the epic hears of one revision once.
 * A process that ends between the commit and the call, and a call that fails on I/O (which the commit logs), leaves the
   revision applied and the epic untold. Nothing makes the record of a revision up.
 * `queued_revision` names the chat and the turn, not the content of the revision. The caller of `boundary` hands in
@@ -72,5 +79,6 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
 
 == Source
 
-Plan `PLAN-CL-77-chat-plan-revision` deliverables 2 and 3; state-catalogue.adoc § Apply paths (`chat.apply`);
+Plan `PLAN-CL-77-chat-plan-revision` deliverables 2 and 3; the held task, the closing reason and the window: plan
+`PLAN-CL-80-chat-narrative` deliverables 3 and 7; state-catalogue.adoc § Apply paths (`chat.apply`);
 05-finalize-and-configuration.adoc § Revision from a Chat; state-catalogue.adoc § A Decision's Chat.

@@ -33,12 +33,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.id.TurnId;
 import de.planmarshall.core.store.ChatTurn.Format;
 import de.planmarshall.core.store.ChatTurn.Kind;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
 import de.planmarshall.core.store.ChatTurn.Reason;
 import de.planmarshall.core.store.ChatTurn.Ref;
 import de.planmarshall.core.store.ChatTurn.Status;
@@ -71,14 +74,28 @@ public class ChatTurnCodec {
     private static final String ACT = "act";
     private static final String SUBJECT = "subject";
     private static final String ID = "id";
+    private static final String LINES = "lines";
+    private static final String KEY = "key";
+    private static final String ARGS = "args";
+    private static final String AT = "at";
+    private static final String PROPOSAL = "proposal";
+    private static final String STATE = "state";
+    private static final String FINDING = "finding";
+    private static final String DETAIL = "detail";
     private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
 
     /** The members of the turn, in the order of the schema. */
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, TURN_ID, KIND, STATUS, FORMAT, UNTRUSTED, MODEL,
-            TEXT, REASON, STEPS, REFS, CLIENT_TURN_ID);
+            TEXT, REASON, STEPS, REFS, CLIENT_TURN_ID, LINES, PROPOSAL);
 
     /** The members of a reference, in the order of the schema. */
     static final List<String> REF_MEMBERS = List.of(KIND, ACT, SUBJECT, ID);
+
+    /** The members of a narrative line, in the order of the schema. */
+    static final List<String> LINE_MEMBERS = List.of(KEY, ARGS, REFS, AT);
+
+    /** The members of a proposal's state, in the order of the schema. */
+    static final List<String> PROPOSAL_MEMBERS = List.of(TURN_ID, STATE, FINDING, DETAIL, AT);
 
     /**
      * @param turn a chat turn
@@ -101,6 +118,8 @@ public class ChatTurnCodec {
             writeSteps(generator, turn.steps());
             writeRefs(generator, turn.refs());
             writeNullable(generator, CLIENT_TURN_ID, turn.clientTurnId());
+            writeLines(generator, turn.lines());
+            writeProposal(generator, turn.proposal());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Chat turn cannot be written", e);
@@ -134,17 +153,19 @@ public class ChatTurnCodec {
             switch (field) {
                 case FIELD_FORMAT_VERSION -> parser.skipChildren();
                 case TURN_ID -> builder.turnId(new TurnId(string(parser, field)));
-                case KIND -> builder.kind(kind(string(parser, field)));
-                case STATUS -> builder.status(status(string(parser, field)));
-                case FORMAT -> builder.format(format(string(parser, field)));
+                case KIND -> builder.kind(value(field, string(parser, field), Kind::fromWireName));
+                case STATUS -> builder.status(value(field, string(parser, field), Status::fromWireName));
+                case FORMAT -> builder.format(value(field, string(parser, field), Format::fromWireName));
                 case UNTRUSTED -> builder.untrusted(bool(parser, field));
                 case MODEL -> builder.model(nullableString(parser, field).orElse(null));
                 case TEXT -> builder.text(string(parser, field));
-                case REASON -> nullableString(parser, field).flatMap(ChatTurnCodec::reason)
-                        .ifPresent(builder::reason);
+                case REASON -> nullableString(parser, field)
+                        .ifPresent(reason -> builder.reason(value(field, reason, Reason::fromWireName)));
                 case STEPS -> builder.steps(stringList(parser, field));
                 case REFS -> builder.refs(array(parser, field, ChatTurnCodec::readRef));
                 case CLIENT_TURN_ID -> builder.clientTurnId(nullableString(parser, field).orElse(null));
+                case LINES -> builder.lines(array(parser, field, ChatTurnCodec::readLine));
+                case PROPOSAL -> builder.proposal(readProposal(parser, field).orElse(null));
                 default -> throw undeclared(field);
             }
         }
@@ -162,7 +183,7 @@ public class ChatTurnCodec {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
-                case KIND -> kind = refKind(string(parser, field));
+                case KIND -> kind = value(field, string(parser, field), Ref.Kind::fromWireName);
                 case ACT -> act = nullableString(parser, field).orElse(null);
                 case SUBJECT -> subject = nullableString(parser, field).orElse(null);
                 case ID -> id = nullableString(parser, field).orElse(null);
@@ -171,6 +192,116 @@ public class ChatTurnCodec {
         }
         requireFields(seen, name, REF_MEMBERS.toArray(String[]::new));
         return new Ref(kind, act, subject, id);
+    }
+
+    private static NarrativeLine readLine(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        var builder = NarrativeLine.builder();
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case KEY -> builder.key(value(field, string(parser, field), NarrativeLine.Key::fromWireName));
+                case ARGS -> builder.args(new TreeMap<>(StrictJson.map(parser, field, StrictJson::string)));
+                case REFS -> builder.refs(array(parser, field, ChatTurnCodec::readLineRef));
+                case AT -> builder.at(StrictJson.instant(parser, field));
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, LINE_MEMBERS.toArray(String[]::new));
+        return builder.build();
+    }
+
+    private static NarrativeLine.Ref readLineRef(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        NarrativeLine.Ref.@Nullable Kind kind = null;
+        @Nullable String id = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case KIND -> kind = value(field, string(parser, field), NarrativeLine.Ref.Kind::fromWireName);
+                case ID -> id = string(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, KIND, ID);
+        return new NarrativeLine.Ref(kind, id);
+    }
+
+    private static Optional<ProposalOutcome> readProposal(JsonParser parser, String name) throws IOException {
+        if (parser.currentToken() == JsonToken.VALUE_NULL) {
+            return Optional.empty();
+        }
+        requireObject(parser, name);
+        var builder = ProposalOutcome.builder();
+        ProposalOutcome.Finding.@Nullable Key finding = null;
+        @Nullable String detail = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case TURN_ID -> builder.turnId(new TurnId(string(parser, field)));
+                case STATE -> builder.state(value(field, string(parser, field), ProposalOutcome.State::fromWireName));
+                case FINDING -> {
+                    var key = nullableString(parser, field);
+                    finding = key.isEmpty() ? null
+                            : value(field, key.get(), ProposalOutcome.Finding.Key::fromWireName);
+                }
+                case DETAIL -> detail = nullableString(parser, field).orElse(null);
+                case AT -> builder.at(StrictJson.instant(parser, field));
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, PROPOSAL_MEMBERS.toArray(String[]::new));
+        if (finding == null && detail != null) {
+            throw unreadable("'%s' is given without a '%s'".formatted(DETAIL, FINDING));
+        }
+        return Optional.of(builder.finding(finding == null ? null : new ProposalOutcome.Finding(finding, detail))
+                .build());
+    }
+
+    private static <E> E value(String field, String wireName, Function<String, Optional<E>> values) {
+        return values.apply(wireName).orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, wireName)));
+    }
+
+    private static void writeLines(JsonGenerator generator, List<NarrativeLine> lines) throws IOException {
+        generator.writeArrayFieldStart(LINES);
+        for (var line : lines) {
+            generator.writeStartObject();
+            generator.writeStringField(KEY, line.key().wireName());
+            generator.writeObjectFieldStart(ARGS);
+            for (var argument : line.args().entrySet()) {
+                generator.writeStringField(argument.getKey(), argument.getValue());
+            }
+            generator.writeEndObject();
+            generator.writeArrayFieldStart(REFS);
+            for (var ref : line.refs()) {
+                generator.writeStartObject();
+                generator.writeStringField(KIND, ref.kind().wireName());
+                generator.writeStringField(ID, ref.id());
+                generator.writeEndObject();
+            }
+            generator.writeEndArray();
+            StrictJson.writeInstant(generator, AT, line.at());
+            generator.writeEndObject();
+        }
+        generator.writeEndArray();
+    }
+
+    private static void writeProposal(JsonGenerator generator, @Nullable ProposalOutcome proposal) throws IOException {
+        if (proposal == null) {
+            generator.writeNullField(PROPOSAL);
+            return;
+        }
+        var finding = proposal.finding();
+        generator.writeObjectFieldStart(PROPOSAL);
+        generator.writeStringField(TURN_ID, proposal.turnId().value());
+        generator.writeStringField(STATE, proposal.state().wireName());
+        writeNullable(generator, FINDING, finding == null ? null : finding.key().wireName());
+        writeNullable(generator, DETAIL, finding == null ? null : finding.detail());
+        StrictJson.writeInstant(generator, AT, proposal.at());
+        generator.writeEndObject();
     }
 
     private static void writeSteps(JsonGenerator generator, List<String> steps) throws IOException {
@@ -192,31 +323,6 @@ public class ChatTurnCodec {
             generator.writeEndObject();
         }
         generator.writeEndArray();
-    }
-
-    private static Kind kind(String wireName) {
-        return Kind.fromWireName(wireName)
-                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(KIND, wireName)));
-    }
-
-    private static Status status(String wireName) {
-        return Status.fromWireName(wireName)
-                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(STATUS, wireName)));
-    }
-
-    private static Format format(String wireName) {
-        return Format.fromWireName(wireName)
-                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(FORMAT, wireName)));
-    }
-
-    private static Optional<Reason> reason(String wireName) {
-        return Optional.of(Reason.fromWireName(wireName)
-                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(REASON, wireName))));
-    }
-
-    private static Ref.Kind refKind(String wireName) {
-        return Ref.Kind.fromWireName(wireName)
-                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(KIND, wireName)));
     }
 
     private static void writeNullable(JsonGenerator generator, String field, @Nullable String value) throws IOException {

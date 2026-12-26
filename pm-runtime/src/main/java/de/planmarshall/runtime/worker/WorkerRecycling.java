@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -62,10 +63,13 @@ public final class WorkerRecycling {
     private final Function<String, Optional<RoleArtifact.Recycling>> roleBounds;
     private final WorkerTaskActivity tasks;
     private final WorkerParameters parameters;
+    private final Predicate<String> holdsChatTurn;
     private final Set<String> recycled = new HashSet<>();
     private final Set<String> holdEnded = new HashSet<>();
 
     /**
+     * The recycling of a project that binds no worker to a chat.
+     *
      * @param environment the collaborators of the project, read for the model slots and the start-failure guard
      * @param ending      the one end path a recycle runs through
      * @param generations the registered generations of the supervisor, read by the idle yield
@@ -78,12 +82,34 @@ public final class WorkerRecycling {
             Supplier<List<WorkerGeneration>> generations,
             Function<String, Optional<RoleArtifact.Recycling>> roleBounds, WorkerTaskActivity tasks,
             WorkerParameters parameters) {
+        this(environment, ending, generations, roleBounds, tasks, parameters, _ -> false);
+    }
+
+    /**
+     * The recycling of a project whose chats have workers of their own.
+     *
+     * @param environment   the collaborators of the project, read for the model slots and the start-failure guard
+     * @param ending        the one end path a recycle runs through
+     * @param generations   the registered generations of the supervisor, read by the idle yield
+     * @param roleBounds    the recycling bounds of one role; empty for a fresh role
+     * @param tasks         the facts of a served task, which name the attempt an ended hold reports
+     * @param parameters    the worker values of the harness profile, which bound the idle trigger
+     * @param holdsChatTurn whether a generation holds a served turn of its chat, which makes it not idle although no
+     *                      worker has taken the turn yet ({@link ChatWorkerBinding#holdsTurn(String)}); it is asked
+     *                      under this recycling's monitor and takes none itself
+     * @throws NullPointerException if a collaborator is {@code null}
+     */
+    public WorkerRecycling(SupervisorEnvironment environment, WorkerEnding ending,
+            Supplier<List<WorkerGeneration>> generations,
+            Function<String, Optional<RoleArtifact.Recycling>> roleBounds, WorkerTaskActivity tasks,
+            WorkerParameters parameters, Predicate<String> holdsChatTurn) {
         this.environment = Objects.requireNonNull(environment, "environment");
         this.ending = Objects.requireNonNull(ending, "ending");
         this.generations = Objects.requireNonNull(generations, "generations");
         this.roleBounds = Objects.requireNonNull(roleBounds, "roleBounds");
         this.tasks = Objects.requireNonNull(tasks, "tasks");
         this.parameters = Objects.requireNonNull(parameters, "parameters");
+        this.holdsChatTurn = Objects.requireNonNull(holdsChatTurn, "holdsChatTurn");
     }
 
     /**
@@ -108,7 +134,8 @@ public final class WorkerRecycling {
     /**
      * Records one {@code wait_again} answer. A generation holding a lease — a consulting worker or one holding for an
      * answer — is not idle: its answer counts no idle wake-up and recycles nothing. A warm generation that reached its
-     * idle wake-ups is recycled.
+     * idle wake-ups is recycled. A generation bound to a chat counts its empty waits and is never recycled for them: the
+     * chat idle release of {@link ChatWorkerBinding}, the yield of an idle slot and the end of its chat end it.
      *
      * @param generation the generation the answer belongs to
      * @return the generation's idle wake-ups after the answer and the recycle it caused, when it caused one
@@ -120,7 +147,8 @@ public final class WorkerRecycling {
             return new WaitAgainResult(generation.idleWakeups(), null);
         }
         var idleWakeups = generation.idleWakeups() + 1;
-        if (generation.form() != RoleForm.WARM || idleWakeups < idleWakeupsBound(generation.role())) {
+        if (generation.form() != RoleForm.WARM || generation.chat() != null
+                || idleWakeups < idleWakeupsBound(generation.role())) {
             return new WaitAgainResult(idleWakeups, null);
         }
         return new WaitAgainResult(idleWakeups, recycle(generation, RecycleCause.IDLE).orElse(null));
@@ -229,7 +257,8 @@ public final class WorkerRecycling {
      * Yields a model slot to a waiting role: when a task of another role waits for a slot, the longest-idle warm
      * generation that holds no lease is recycled, so idle warm workers never starve queued work. An idle generation
      * bound to a chat is taken first, also for a waiting task of its own role, since it takes no task but its chat's
-     * turns; the chat's next turn primes a new one. A generation whose end
+     * turns; the chat's next turn primes a new one. A chat generation that holds a served turn is not idle, also before
+     * its worker has taken the turn, and is no candidate. A generation whose end
      * is requested — running, or failed and owed — or that this recycling already recycled is no candidate: its slot is
      * being freed already, and the next idle generation is chosen instead.
      *
@@ -247,6 +276,7 @@ public final class WorkerRecycling {
                 .filter(generation -> generation.lifecycle() == WorkerLifecycle.WAITING)
                 .filter(generation -> generation.leasedTask() == null)
                 .filter(generation -> generation.chat() != null || !generation.role().equals(waiting.get()))
+                .filter(generation -> generation.chat() == null || !holdsChatTurn.test(generation.generationId()))
                 .filter(generation -> !recycled.contains(generation.generationId()))
                 .filter(generation -> !ending.endRequested(generation.generationId()))
                 .min(Comparator.comparing((WorkerGeneration generation) -> generation.chat() == null)

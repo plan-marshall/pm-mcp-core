@@ -1,0 +1,64 @@
+= ADR 013: A Proposal Keeps What It Was Made Against, and Its State Is Told by a Notice
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+The specification refuses the accept of a proposal made against an older instance version of the plan with `conflict`,
+gives a proposal the states `accepted`, `applied`, `refused`, `rejected`, `lapsed` and `conflict`, and has each told by
+a notice (state-catalogue.adoc § A Proposal's States). The instance version of a plan moves only when a version is
+composed. A revision whose changes need no composition keeps the version although the outline is another one.
+
+== Decision
+
+* A proposal of a plan stores `ProposalBase`: the instance version in force and the revision of the outline when the
+  proposal was made. `PlanChatApply.accept` compares it with the plan as it is and refuses a difference `conflict` with
+  the check `plan_changed` and the finding `changed_since`, whose detail is the version now in force.
+* The order of the accept is: the window (`lapsed`), a queued revision (`conflict`, `already_queued`), an older plan
+  (`conflict`, `changed_since`), the checks of the apply (`refused`, `check_failed`).
+* `ChatReadBack` owns the state of a proposal, and each event has one method: `queued`, `applied`, `refused`, `reject`,
+  `settled` for what a boundary made of a queued revision, and `ProposalWindow` for `conflict` and `lapsed`. An event
+  that does not fit the state changes nothing, so an applied, refused, rejected or lapsed proposal keeps its state, and
+  the transcript takes no second outcome of its turn, also after a restart.
+* The accept takes `inWindow` from its caller, as the boundary does: the caller can see a merge at the provider
+  before the plan takes the transition that records its landing step.
+* A proposal in `conflict` is still the chat's open one: it can be rejected, and accepted again where the queued
+  revision was refused meanwhile. A later proposal of the chat replaces it like every open one.
+* Every other subject is told `applied` or `refused` with the finding of its own path. `conflict` has no method outside
+  the package, so a path that finds its subject changed cannot give it.
+* Each state is one notice (ADR core-store/172), written after the change it tells. While a reply is written the notice
+  is held; `tellHeld` writes it, and the caller calls it at the end of a reply and before it offers a turn. The same
+  state with the same finding is told once.
+* `replaced` and the proposal an ended chat drops are not told: the specification does not list them among the outcomes,
+  and the later proposal and the end are turns and states of the chat itself.
+
+== Alternatives Considered
+
+* *The instance version alone.* Rejected: an accept would pass against an outline another revision changed.
+* *A digest of the whole plan.* Rejected: a finished task would refuse every open proposal, although the guards check
+  exactly that at the accept.
+* *Closing a proposal in `conflict`.* Rejected: the specification keeps it visible to be rejected.
+
+== Consequences
+
+* A caller takes `ProposalBase.of` from the status and the outline in the read that starts the reply, and hands the
+  base of the accepted proposal to `AcceptInput`.
+* The states are in memory. The queued revision is durable, and `settled` tells it by its turn, also after a restart.
+* A daemon that stops between the write of the status and the notice owes the chat an outcome. `reconciled` finds it from
+  the transcript and the status, so no store of its own is needed: a queued revision not told yet is `accepted`; one
+  a re-planning record names by its chat and turn is `applied`; one told `accepted`, queued no more and not applied is
+  `lapsed` outside the window, and else `refused`, whose finding says that the result was lost.
+* An outcome that was held when the daemon stopped, and that neither the transcript nor the status tells, is lost: that
+  of an open proposal, and a lapse or a refusal whose `accepted` was held as well.
+
+== Source
+
+Plan `PLAN-CL-80-chat-narrative` deliverable 4; state-catalogue.adoc § A Proposal's States;
+phase-workflows/08-dynamic-re-planning.adoc § Revision from a Chat.

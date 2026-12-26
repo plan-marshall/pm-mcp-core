@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.stream.Stream;
 
 
@@ -67,7 +68,7 @@ class ChatReadBackTest {
     @Test
     @DisplayName("a message keeps the proposal open and is recorded as its own turn")
     void messageKeepsTheProposalOpen() {
-        var readBack = new ChatReadBack(store, chatId, planSubject, planScope);
+        var readBack = new ChatReadBack(store, chatId, planSubject, planScope, Clock.systemUTC());
         var proposal = readBack.propose(TurnId.of(1), "revise the outline");
 
         var turn = readBack.message("please keep it open", "client-1");
@@ -87,7 +88,7 @@ class ChatReadBackTest {
     @Test
     @DisplayName("end drops the open proposal and applies nothing")
     void endDropsTheOpenProposal() {
-        var readBack = new ChatReadBack(store, chatId, planSubject, planScope);
+        var readBack = new ChatReadBack(store, chatId, planSubject, planScope, Clock.systemUTC());
         var proposal = readBack.propose(TurnId.of(1), "revise the outline");
 
         var dropped = readBack.end();
@@ -103,7 +104,7 @@ class ChatReadBackTest {
     @Test
     @DisplayName("a new proposal of the same chat replaces the open one")
     void newProposalReplacesTheOpenOne() {
-        var readBack = new ChatReadBack(store, chatId, planSubject, planScope);
+        var readBack = new ChatReadBack(store, chatId, planSubject, planScope, Clock.systemUTC());
         var first = readBack.propose(TurnId.of(1), "first change");
         var second = readBack.propose(TurnId.of(2), "second change");
 
@@ -122,8 +123,10 @@ class ChatReadBackTest {
     @MethodSource("subjects")
     @DisplayName("an accept naming a replaced proposal is refused conflict while its reject is taken")
     void acceptOfReplacedProposalIsRefusedConflict(String description, ChatRecord.Subject subject,
-            ChatRecord.Scope scope) {
-        var readBack = new ChatReadBack(store, chatId, subject, scope);
+            ChatRecord.Scope scope) throws Exception {
+        Files.createDirectories(root.resolve(scope.type() == ChatRecord.ScopeType.PLAN ? "plans" : "epics")
+                .resolve(scope.id()));
+        var readBack = new ChatReadBack(store, chatId, subject, scope, Clock.systemUTC());
         var replaced = readBack.propose(TurnId.of(1), "first change");
         var open = readBack.propose(TurnId.of(2), "second change");
 
@@ -148,7 +151,7 @@ class ChatReadBackTest {
     @Test
     @DisplayName("an accept or reject of an unknown proposal is refused")
     void unknownProposalIsRefused() {
-        var readBack = new ChatReadBack(store, chatId, planSubject, planScope);
+        var readBack = new ChatReadBack(store, chatId, planSubject, planScope, Clock.systemUTC());
 
         var accept = assertInstanceOf(ChatReadBack.Answer.Refused.class,
                 readBack.accept("p-9999"), "an unknown accept should be refused");

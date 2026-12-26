@@ -1,0 +1,78 @@
+= ADR 012: A Narrative Line Is Derived from a Record and Told by a Notice
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+The specification names one closed catalogue of lines, `chat.line.*`, and three readers of it: the notices of the
+transcript, the fact `since_last_turn` of a turn's offer, and the history of a plan and an epic read from a point on
+(state-catalogue.adoc § The Subject's Narrative). It names the event of each key, and not where the event is read.
+
+== Decision
+
+`NarrativeLines` holds one pure function per event. Its input is a record of a store, never an announcement on the bus.
+
+* *Events with an instant of their own* give the same lines whenever they are read:
++
+[cols="2,3"]
+|===
+|Key |Read from
+
+|`phase_changed` |the lines `entered` of the plan's history whose phase differs from the one before
+|`version_changed` |the plan's composition log, a record with a version; the cause is `chat`, `replan` or `other`, from
+the re-planning record of that version
+|`decision_opened`, `decision_answered`, `decision_closed` |the question log of the subject; a question set is told
+once, by its first question
+|`hold_opened`, `hold_cleared` |the intervals of the subject's holds
+|`waiver_granted`, `waiver_revoked` |the plan's waiver log
+|`plan_pausing`, `plan_paused` |the pause in the plan's status
+|`replan_triggered` |the pending trigger of the status and the triggers of the re-planning records
+|`row_staged`, `row_started`, `row_landed`, `row_failed`, `row_cancelled` |the epic's queue rows
+|`register_added` |the epic's register, an item's opening
+|===
+* *Changes no record dates* are given as the state before and after with their instant: `task_ended`, `plan_started`,
+  `pr_opened`, `pr_merged`, `pr_closed`, `auto_changed`, `item_disposed`, `source_added`, `source_removed` and
+  `source_flagged`. The caller that makes the change keeps the line.
+* `SubjectHistory` orders the lines of all parts by their instants and reads them from a point on. `tell` writes those
+  that arose since the chat opened as one notice; the store leaves out what the transcript tells already (ADR
+  core-store/172).
+* `SinceLastTurn.after` reads the notices of the transcript after the turn the generation served last, which the caller
+  passes in. It is empty on a generation's first turn and holds empty lists where nothing happened.
+* An event without a line is no input of any function: a task that starts, steps, checks, the footprint, tokens and
+  progress are context only, and the workers' activity, metrics, runtime and device events, other subjects, reports and
+  the chat's own events are left out.
+
+== Alternatives Considered
+
+* *Deriving `since_last_turn` from the stores again.* Rejected: the role would be told something else than the operator
+  sees in the transcript, where a line is dated between two reads.
+* *Subscribing to the bus.* Rejected: an announcement is lost at a restart, and the records are the truth.
+* *A narrative log of its own per subject.* Rejected for this plan: most lines are in the records already, and a second
+  store would need its own recovery. The changes no record dates are the price.
+
+== Consequences
+
+* The history of a plan or an epic is complete only with the lines of undated changes the assembly keeps; the row in
+  `owed-outside.adoc` names them.
+* `task_ended` is never told with the outcome `failed`, because a plan task has no such status; the catalogue keeps the
+  value.
+* `decision_opened` names in `blocks` what the record of the question tells: the asking task, or the subject for a
+  question no task asked. What a decision blocks at a moment is derived on every read from the runnable work of its scope
+  and stored nowhere, so the decision itself can show the plan, or nothing, where the line names the task.
+* `source_flagged` gives the kind of the source as its reason, since the reason of a verdict is untrusted text.
+* `row_cancelled` tells a row that never started. A started row that ended without landing is `row_failed` with the
+  outcome of its plan, and waits for that outcome.
+* A chat about ended work has no narrative, and a decision's chat follows its decision's subject
+  (`SubjectHistory.followedBy`).
+
+== Source
+
+Plan `PLAN-CL-80-chat-narrative` deliverables 1 and 2; state-catalogue.adoc § The Subject's Narrative;
+model-work/02-task-protocol.adoc § Since the Last Turn.

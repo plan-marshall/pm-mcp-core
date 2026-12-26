@@ -129,21 +129,28 @@ ADR number 009 of this package is retired: it decided the navigation figures, wh
 writes a credential to a store. It masks the shapes below and leaves every other text alone; the decisions are
 link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR `core-build/006`] and
 link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR `core-build/009`].
-The replacement keeps the label, so a reader still sees what was removed, and redacting redacted text changes nothing.
+The replacement keeps the label, so a reader still sees what was removed, and redacting redacted text
+uncovers nothing: a second pass changes no text, or masks more of one with an unclosed quote.
 
 [cols="2,3,3",options="header"]
 |===
 |Shape |Masked |Stays readable, and why
 
-|Credential assignment (`password=`, `token:`, `api_key=`, a camelCase `fooSecret=`) and an `Authorization:` header with
+|Credential assignment (`password=`, `token:`, `api_key=`, `accesstoken=`, `otp=`, a camelCase `fooSecret=`) and an `Authorization:` header with
 `Bearer`, `Basic` or `Token`
-|the value after the separator; a quoted value runs to its closing quote on its line, and a close that a word character
-follows — or that lies on the next line — is read as unclosed, masking the rest of the first line, so a first word
-shorter than four characters (`token="ab cd ef"`) is masked whole. An escaped form masks the rest of the line from the
+|the value after the separator; a quoted value runs to its closing quote, over any number of line ends, so a first word
+shorter than four characters (`token="ab cd ef"`) is masked whole. A value between tripled quotes runs to the next three,
+and a doubled quote closes nothing. Up to three marks of Markdown (`+*+`, `+_+`, `` ` ``) can stand around the separator and
+before the value, `API key` is a label of two words, a camelCase label can stand behind up to four words
+(`githubAccessToken`), and `\=>` separates where the label or the value is quoted. A quote that a word character
+follows, or that opens
+another credential value, is no close: the rest of the first line is masked then. An escaped form masks the rest of the line from the
 escaped opening quote, so a JSON object embedded as a JSON string (`{\"password\":\"hunter2\"}`) is masked too
 |a secret in a query parameter whose name is no listed label; and under an `Authorization:` header of another scheme
 (`Digest`, `Negotiate`) the scheme word is taken as the value and masked, while the credential after it stays readable.
-An unquoted value shorter than four characters stays readable: the minimum is deliberate and an accepted residue.
+An unquoted value shorter than four characters stays readable: the minimum is deliberate and an accepted residue. An
+arrow between a bare label and a bare value (`token \=> token.trim()`) is code and stays readable when a space
+follows it.
 
 |Bearer value
 |the value after `Bearer`
@@ -174,9 +181,8 @@ because the secret runs to the last `@` of the token.
 
 |Spaced credential flag of the closed list `--password`, `--passwd`, `--passphrase`, `--token`, `--secret`,
 `--auth-token`, `--api-key`, `--apikey`, `--access-token`, `--client-secret`, `--otp`, in any case
-|an unquoted value to the next whitespace (a `,`, `;` or quote included); a quoted value to its closing quote, across at
-most one line end, which may be escaped by a backslash (a shell line continuation) and still counts as the one line end;
-an unclosed quote masks the rest of its line, and an escaped quote (`\"`) is no close
+|an unquoted value to the next whitespace (a `,`, `;` or quote included); a quoted value to its closing quote, over
+any number of line ends; an unclosed quote masks the rest of its line, and an escaped quote (`\"`) is no close
 |a flag outside the list (`--key value`, an operator decision) and `--password-file notes.txt`, a different flag. The
 false-positive cost: usage text such as `--token <token>` masks the placeholder.
 
@@ -188,6 +194,11 @@ before the label passes, so a block that is the value of a labelled assignment (
 |a block whose `BEGIN` line lies before the excerpt window, so that the text starts inside it: nothing in the text marks
 the body as a key, and the window is not widened to reach the marker. Prose that names `PRIVATE KEY` outside a marker.
 |===
+
+A text that is still being written is masked by `redactGrowing`: it answers the masked start of the text as far as no
+continuation can change its masking, up to the last whitespace and never into the word in which a quoted value, an
+authorization header or a key block is still open. What it leaves out may be a part of a secret, so the caller neither
+stores nor shows it; the reply of a chat is written with it.
 
 *The matcher is Unicode-aware where the labels and separators are.* The label, separator, URL and credential-flag
 patterns match `\s`, `\S`, `\w` and `\b` in their Unicode forms, so a no-break space (`U+00A0`) or a narrow no-break
@@ -216,7 +227,7 @@ ADR `core-build/009` records it.
 and the percent-encoded `%3A%2F%2F`): each scheme start is visited once, the user is taken up to the next colon, and a
 token's last `@` is looked up once and kept for every start of that token, so a token without that `@` costs one pass
 and no backtracking pattern is quadratic in one line. The quoted credential-flag value is an
-unrolled loop (a plain run, then escape pairs each followed by a plain run) with possessive repetitions only, so it
+unrolled loop (a plain run, then escape pairs or doubled quotes each followed by a plain run) with possessive repetitions only, so it
 neither backtracks nor recurses per character. The PEM or PGP key block is a single left-to-right scan: it finds a
 `BEGIN` marker, finds the next `END` marker after it once, masks the span and resumes after that `END`, so a text of many
 `BEGIN` markers without an `END` costs one pass, where a lazy `.*?` under `(?s)` would scan to the end of the text from

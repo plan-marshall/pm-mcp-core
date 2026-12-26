@@ -894,8 +894,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`chat-context`
 
 |The chat narrative's history read
-|staged `PLAN-CL-80` (chat-narrative)
-|The history routes and the events that carry a notice turn, a proposal's state and `plan.revision_queued`, and the placing of `since_last_turn` in a chat turn's offer; the client contract, the folded lines, the status cards and the marks of a queued revision; the message texts of the `chat.line.*` keys in the clients' catalogue.
+|landed `PLAN-CL-80` (chat-narrative)
+|The history routes over `SubjectHistory.since` and the events that carry a notice turn, a proposal's state and `plan.revision_queued`; the placing of `SinceLastTurn.after(turns, the turn the generation served last)` in a chat turn's offer, with the core's counts as they are now and each task whose status changed since that turn beside it. The caller of `NarrativeLines`: the lines of the records (`phases`, `versions`, `decisions`, `holds`, `waivers`, `paused`, `triggers`, `rows`, `registered`) read from the stores, and those of a change no record dates (`taskEnded`, `started`, `pullRequest`, `autoChanged`, `disposed`, `sources`) derived where the change is made and kept, since the history of a plan or an epic is complete only with them; `SubjectHistory.tell` and `ChatReadBack.tellHeld` with every change of a subject a chat is open about, at the end of a reply and before a turn is offered. The client contract, the folded lines, the status cards and the marks of a queued revision; the message texts of the `chat.line.*` keys in the clients' catalogue.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`chat-narrative`
 
@@ -1639,9 +1639,39 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The callers and adapters of a plan's chat revision
 |PLAN-CL-77 deliverables 1 to 4 (package `chat-plan-revision`)
-|The adapter of `ChatApplyPrimitive.ApplyPort` that calls `PlanChatApply.accept` for a plan's subject and the plan's `ProposalWindow` around it (`queuedAfterAccept`, `refusedAfterAccept`, `chatEnded`, `planEnded`); the call of `PlanChatApply.boundary` at the end of a task (`execute.replan-check`), at `finalize.next-step`, at the start of a paused plan and at a decision wait with no task running, with `inWindow` and the guards' input read from the stores; the adapters of `ProposalWindow.QueuedPort` and `PausePort` (pause form `after_task`, the plan's start), of `PlanChatApply.DecisionWaitPort` (the held task withdrawn, the decision closed `withdrawn`), of `PlanFollow` (`EpicPlanFollow`) and of `ReplanPorts` with `DeclaredFootprintPort.check`; `IntentRevision.Change.surface` from the plan's row. No class in `src/main` of this repository calls them.
+|The adapter of `ChatApplyPrimitive.ApplyPort` that calls `PlanChatApply.accept` for a plan's subject and the plan's `ProposalWindow` around it (`propose` with `ProposalBase.of` read when the reply starts, `queuedAfterAccept`, `refusedAfterAccept` with the refusal, `failedAfterAccept` after an exception, `chatEnded`, `planEnded`), the base of the accepted proposal handed to `AcceptInput` with `inWindow`, false once the provider shows the merge; the call of `PlanChatApply.boundary` at the end of a task (`execute.replan-check`), at `finalize.next-step`, at the start of a paused plan and at a decision wait with no task running, with `inWindow` and the guards' input read from the stores, and its result told with `ChatReadBack.settled`; after every advance of the plan, and after the result of a boundary in it is told, `RevisionWindow.lapsed(before, after)`, whose revision is told with `settled` as `Lapsed`; `ChatReadBack.reconciled` for each open chat of a plan and of its decisions at the start of the daemon; and `ProposalWindow.windowLeft` where the plan left the window without its end; the adapters of `ProposalWindow.QueuedPort` and `PausePort` (pause form `after_task`, the plan's start), of `PlanChatApply.DecisionWaitPort` (the held task withdrawn, also where the revision keeps it, and then its continuation offered again once the decision closes; the decision closed `withdrawn` with `removed_by_revision` where the task is removed), of `PlanFollow` (`EpicPlanFollow`) and of `ReplanPorts` with `DeclaredFootprintPort.check`; `IntentRevision.Change.surface` from the plan's row. No class in `src/main` of this repository calls them.
 |`plan-marshall-mcp` (`pm-mcp-server`, the chat routes and the plan's boundary states)
 |`chat-plan-revision`
+
+|The stop of a chat's reply and the reply turn it leaves
+|PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
+|The adapter of `ChatReplyStopPort` that ends the chat's task and the bridge of a warm worker's turn; it is idempotent, because the stop port is asked before the turn is stored, so a retry after a failed store asks it a second time. At the start of the daemon, and when the worker of a turn is lost, a reply turn still `streaming` that no worker writes is reconciled: `ChatTranscriptStore.streamingReply` names it, and it is served again (`restartReply`, with the worker's row below) or ends `failed` with the reason `lost`. No class in `src/main` of this repository reads it but `EntryChatEnd`, when the chat of an entry ends.
+|`plan-marshall-mcp` (`pm-mcp-server`, the worker adapters and the daemon's start)
+|`chat-reply-stream`
+
+|A transcript write whose directory force failed
+|PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
+|The recovery of a write that failed after the rename: `ChatTranscriptStore` throws although the file was replaced, so the route that wrote reads the page again before it answers a refusal. An operator's message is found by its `client_turn_id` and a retry adds none; a reply's final turn is found by its id, already in its final status.
+|`plan-marshall-mcp` (`pm-mcp-server`, the chat routes)
+|`chat-reply-stream`
+
+|The uncut text of a reply
+|PLAN-CL-80 deliverable 6
+|The pump's feed of a chat's reply: for a line of the worker's output the adapter passes `ActivityEventMapper.wholeText(line)` to `ChatReplySink.text` and the kind of the mapped entry to `ChatReplySink.step`, in the order of the lines. The text of an `ActivityEntry` is cut to its bound and is never the reply's text.
+|`plan-marshall-mcp` (`pm-mcp-server`, the worker adapters)
+|`chat-reply-stream`
+
+|The proposals of a chat after a restart
+|PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
+|`ChatReadBack` and `ProposalWindow` hold the proposals and the window in memory, and a proposal is no turn of its own in the transcript: the transcript names the reply turn that made it and the notice that told its state. The adapter that starts the read-back of a chat after a restart builds it without an open proposal; the operator asks for the proposal again. The parameter `proposal_open` of `chat.route` (`ChatRoutePrimitive.Params`) is filled from `ChatReadBack.openProposal()` of the chat. A durable proposal is a turn kind of its own and needs its member in the store schema first.
+|`plan-marshall-mcp` (`pm-mcp-server`, the chat routes and the binding of `chat.pmwf`)
+|`chat-reply-stream`
+
+|The masking of an operator's message in a chat
+|PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
+|The decision whether a credential the operator writes into a chat message is masked before it is stored. `ChatTranscriptStore.recordMessage` stores the text as it is written, since the message is the operator's own word and goes to the model as such; the route that takes the message is the place that would mask it or warn.
+|the operator; then `plan-marshall-mcp` (`pm-mcp-server`, the route `message`)
+|`chat-reply-stream`
 
 |The routes, events and unit text of a plan's chat revision
 |PLAN-CL-77 (Owed outside of the spec)
@@ -1698,8 +1728,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The chat worker's wiring
-|PLAN-CL-79 deliverables 1 to 4 (ADR `runtime-worker/041`)
-|The engine and the runtime hold the parts and nothing here composes them: the construction of `ChatWorkerBinding` with the project's supervisor and end path; the chat's own slots for `WorkerSupervisor(environment, chatSlots)` (a `read_only` claim that names no plan, `ModelSlots.over`); the binding handed to the task protocol as `core.spi.ChatOfferBinding`; the call of `serve` for each turn before its `chat-reply` task is offered, with the turn's count of changed paths, the plan's worktree and the envelope of a turn a fresh worker serves; the form the turn's task was queued in (`Turn.form`); the retry of a declined turn, which is offered to no worker until it is served; the call of `turnClosed` and of `chatEnded`; the `form_downgraded` of a `Serving.Fresh`; the implementation `ChatCore` of `pm-workflow` bound to `core.spi.ChatCorePort`; the acts a subject offers behind `ChatActReference.OfferedActs`; and the platform's confinement and the harness's tool set behind `ChatRouting.ReadOnlyContract`. The refresh of the chat's `context` with every turn is the route's: `ChatCore.summary` renders it on read and no record stores it.
+|PLAN-CL-79 deliverables 1 to 4, PLAN-CL-80 deliverable 8 (ADR `runtime-worker/041`)
+|The engine and the runtime hold the parts and nothing here composes them: the construction of `ChatWorkerBinding` with the project's supervisor and end path; the chat's own slots for `WorkerSupervisor(environment, chatSlots)` (a `read_only` claim that names no plan, `ModelSlots.over`); the binding handed to the task protocol as `core.spi.ChatOfferBinding`; the call of `serve` for each turn before its `chat-reply` task is offered, with the turn's count of changed paths, the plan's worktree and the envelope of a turn a fresh worker serves; the form the turn's task was queued in (`Turn.form`); the retry of a declined turn, which is offered to no worker until it is served; the turns `ChatWorkerBinding.turnsWithoutWorker` names (their generation was lost or recycled before their task closed), served again at every supervision pass, and after a restart every `chat-reply` task that is still queued, since the binding keeps its turns in memory; `ChatWorkerBinding.holdsTurn` handed to `WorkerRecycling`, so the yield passes over a served turn; a chat's task queued in the narrowed class `read_only`, whatever the role's class, with the chat skill among its required skills, and no worker of the role started for it, since only the binding starts one; the call of `turnClosed` and of `chatEnded`; the `form_downgraded` of a `Serving.Fresh`; the implementation `ChatCore` of `pm-workflow` bound to `core.spi.ChatCorePort`; the acts a subject offers behind `ChatActReference.OfferedActs`; and the platform's confinement and the harness's tool set behind `ChatRouting.ReadOnlyContract`. The refresh of the chat's `context` with every turn is the route's: `ChatCore.summary` renders it on read and no record stores it.
 |`plan-marshall-mcp` (`pm-mcp-server`, the worker composition and the chat routes)
 |`chat-context`
 

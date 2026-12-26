@@ -246,7 +246,7 @@ logs `WORKER_GENERATION_RECYCLED` exactly once with its link:{src}/RecycleCause.
 * *Idle yield* (`IDLE_YIELD`) — another role's queued task waits for a model slot. The longest-idle warm generation that
   is `WAITING`, holds no lease and serves another role is recycled, so idle warm workers never starve queued work. An idle
   generation bound to a chat is taken before every other, also for a waiting task of its own role, since it takes no
-  task but its chat's turns (<<_the_chats_worker>>).
+  task but its chat's turns; one that holds a served turn is not idle (<<_the_chats_worker>>).
 
 A `fresh` generation is never recycled: it ends after its one task. That end is the pass's observation of the settled
 job record: a succeeded fate maps onto the end reason `task_done` (`WorkerTermination.endReason`), which spends no
@@ -271,7 +271,8 @@ is the qualification's answer and not the form of the role's artifact.
   subject's core that link:../../../pm-core/src/main/java/de/planmarshall/core/spi/ChatCorePort.java[`ChatCorePort`]
   renders; `Serving.Warm.reprime` names the cause. The core is rendered before anything is ended. A generation that
   still serves an open turn of the chat is not replaced under that reply: the turn is served by it and the re-prime
-  waits for the next turn. A re-prime whose start is declined keeps its cause for the turn that is then served.
+  waits for the next turn, which makes it although its own changed paths are few. A re-prime whose start is declined
+  keeps its cause for the turn that is then served.
 +
 [cols="1,3"]
 |===
@@ -279,7 +280,8 @@ is the qualification's answer and not the form of the role's artifact.
 
 |`first_turn` |The chat has no generation yet.
 |`released` |The generation was ended without a loss: the idle release, an idle yield, a recycle.
-|`token_budget` |The context of the generation's latest turn reached `role.recycling.token_budget`.
+|`token_budget` |The context of the generation's latest turn reached `role.recycling.token_budget`, or the role's
+`context_budget_tokens` where it declares no `recycling`.
 |`lost` |The generation is `LOST`, or its end was requested for a loss.
 |`configuration_changed` |The generation's configuration digest is not the routed role's.
 |`changed_paths` |The turn's changed paths exceed `OFFER_BOUND_PATHS` (200).
@@ -291,15 +293,19 @@ is the qualification's answer and not the form of the role's artifact.
   turn's: `WorkerStartRequest.form()` is fresh for a chat's start with an envelope and warm for one without, whatever
   the artifact says.
 * *What is kept.* The binding keeps one entry per chat that has a warm generation and one per open turn. `turnClosed`
-  drops the turn, `chatEnded` ends the chat's warm generation and every fresh worker that still serves a turn of it
-  and drops their entries, and every `serve` drops the turns of
-  generations that live no more, so a turn whose task never closed holds nothing back.
+  drops the turn, and `chatEnded` ends the chat's warm generation and every fresh worker that still serves a turn of it
+  and drops their entries. A turn whose generation ended before its task closed keeps its entry and holds nothing back.
+* *A turn without a worker.* `turnsWithoutWorker()` names the served turns that no live generation holds (a loss, a
+  recycle). The caller serves each of them again, and the turn is then offered to the chat's new generation. The
+  entries are in memory: after a restart the caller serves every `chat-reply` task that is still queued.
 * *Working directory.* The plan worktree where the chat's scope is a plan and the turn names its worktree, else the
   project checkout; an epic's chat and a chat about ended work always run in the checkout.
 * *Idle.* When the last open turn of the generation closes, a timer of `IDLE_RELEASE` (600 s) is armed on the
   environment's `WorkerTimers`; the next turn cancels it, and its expiry ends the generation with `EndCause.RECYCLE`.
   Each armed timer has its own token, so a timer that had fired before it was cancelled releases nothing of a later idle period.
-  Under slot pressure `WorkerRecycling.yieldIdleSlot` takes an idle chat generation first (<<_recycling>>).
+  Under slot pressure `WorkerRecycling.yieldIdleSlot` takes an idle chat generation first (<<_recycling>>), but none
+  that holds a served turn (`holdsTurn`), also before its worker has taken the turn. The role's idle wake-ups never end
+  a chat's generation: `WorkerRecycling.waitAgain` only counts them.
 * *The supervisor's part.* A start request with a `ChatLaunch` is always started and its generation carries the chat
   (`WorkerGeneration.chat`); it is not one of the role's `count`. Its slot comes from the slots given to
   `WorkerSupervisor(environment, chatSlots)`. A pause at once leaves it (`SupervisorCalls.planPaused`,
@@ -1156,6 +1162,8 @@ link:{src}/ActivityEventMapper.java[`ActivityEventMapper`] maps one line of the 
 activity kinds through the profile's `headless.events` projection (`core.queue.ActivityEventMapping`, projected by
 `launch.HeadlessBlock`). It reads only the declared pointers: the tool's name and its target, never its arguments, and
 the size and failure of a tool result, never its content. A line that matches no mapping is counted, never shown.
+The text of an entry is cut to `ActivityEntry.TEXT_BOUND`; `wholeText(line)` gives the text a line reports uncut, for the
+reply of a chat, which masks and bounds it itself.
 
 link:{src}/WorkerActivityPump.java[`WorkerActivityPump`] drives the reading while the worker runs: it keeps the byte
 offset of the worker's `JobLog`, maps the complete lines the log gained, appends each through the recorder, and appends
