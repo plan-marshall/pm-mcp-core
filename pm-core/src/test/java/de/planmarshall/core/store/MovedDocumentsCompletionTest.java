@@ -64,6 +64,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.store.MovedDocumentsCompletion.Completed;
 import de.planmarshall.core.store.MovedDocumentsCompletion.Held;
@@ -507,19 +508,13 @@ class MovedDocumentsCompletionTest {
         void journalNotClosed() throws Exception {
             var original = document(1, null);
             createPlan(true);
-            AuditSink refusing = createMock(AuditSink.class);
-            refusing.append(anyObject(AuditEvent.class));
-            expectLastCall().andThrow(new UncheckedIOException(new IOException("no audit log"))).anyTimes();
-            replay(refusing);
+            var refusing = refusingAudit();
             var completion = new MovedDocumentsCompletion(workspace, refusing, clock);
 
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(workspace.lockKey());
                 transaction.acquire(plan.lockKey());
-                var write = ScopeTransaction.open(transaction, plan, refusing, clock);
-                write.replace("note.json", "{}".getBytes(UTF_8));
-                OrderedWrite.oweReconciled(write, RECONCILIATION);
-                write.commit();
+                writeOwed(transaction, refusing);
 
                 assertEquals(new Held(Held.Cause.FAILED), completion.complete(transaction, plan,
                         plan.resolve("sources")), "The move should be held");
@@ -551,6 +546,42 @@ class MovedDocumentsCompletionTest {
             assertEquals(1, audited.getValues().stream()
                             .filter(event -> "cross_scope_reconciled".equals(event.event())).count(),
                     "The recovery should hand the record over once");
+        }
+
+        private AuditSink refusingAudit() {
+            AuditSink refusing = createMock(AuditSink.class);
+            refusing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new UncheckedIOException(new IOException("no audit log"))).anyTimes();
+            replay(refusing);
+            return refusing;
+        }
+
+        /** A write of the plan whose audit record the sink does not take. */
+        private void writeOwed(LockTransaction transaction, AuditSink refusing) {
+            var write = ScopeTransaction.open(transaction, plan, refusing, clock);
+            write.replace("note.json", "{}".getBytes(UTF_8));
+            OrderedWrite.oweReconciled(write, RECONCILIATION);
+            write.commit();
+        }
+
+        @Test
+        @DisplayName("an ended removal leaves the record alone while a write of the plan is still owed")
+        void removalEndedOverAnOwedWrite() throws Exception {
+            document(1, "docs/tracked.md");
+            createPlan(true);
+            var file = plan.resolve(MovedDocuments.FILE_NAME);
+            var before = Files.readString(file);
+            var refusing = refusingAudit();
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(plan.lockKey());
+                writeOwed(transaction, refusing);
+                new MovedDocumentsCompletion(workspace, refusing, clock).removalEnded(transaction, plan);
+            }
+
+            assertEquals(before, Files.readString(file), "The record should keep the tracked original");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
         }
 
         @ParameterizedTest(name = "still parses: {0}")

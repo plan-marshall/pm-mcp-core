@@ -59,8 +59,10 @@ record of a reconciliation whose store is no journaled store.
   directory, transcript, question log and decision store moved in by `PendingEntryCreation.move` as it is, the base
   branch of a start from a pull request in `overrides.json`, and the initial `references.json`, with the captured
   changes of a start from local changes, through `ReferencesStore.create`. Before the
-  commit the entry is verified once more: a store of it edited outside the runtime since the first verification ends the
-  creation with an `IllegalStateException`, and no plan exists. There is no step and no crash window between them.
+  commit the entry is verified once more: a store of it that no longer has its recorded digest then, because it was edited
+  outside the runtime since the first verification, ends the creation with an `IllegalStateException`, and no plan
+  exists. The check reads the files of the entry as they stand, not the bytes the plan took: an edit that was undone
+  before it is not seen. There is no step and no crash window between them.
 . *The capture ref* of a plan from local changes, `refs/pm-mcp/captures/<plan_id>` at the recorded
   `captured_changes.snapshot_sha`, through `CaptureRefPort` and only while the plan still runs. The sequence takes the SHA as a value and makes no
   snapshot commit.

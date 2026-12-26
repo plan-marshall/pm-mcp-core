@@ -388,8 +388,8 @@ public final class CreateScopeSequence {
      * The authoritative write. The step holds the workspace lock, under which the entry is verified and read, and
      * acquires the plan lock after it, the order of the lock levels. The sources that enter the plan are the ones read
      * here, so they are judged here, before the plan's directory exists. The entry is verified once more when all of it
-     * was taken: a store edited outside the runtime in between reaches no plan. The workspace transaction the move stages
-     * its deletions in is not committed, because the entry is deleted last.
+     * was taken: an edit made outside the runtime in between that still stands then ends the creation. The workspace
+     * transaction the move stages its deletions in is not committed, because the entry is deleted last.
      */
     private PendingEntryCreation.Moved createScope(LockTransaction transaction, JournalScope workspace,
             JournalScope plan, Request request, AtomicReference<List<String>> taken) {
