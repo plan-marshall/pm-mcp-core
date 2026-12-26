@@ -336,12 +336,12 @@ class ServerTemplateCatalogueTest {
         private static final String SHA256_OK = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
         @Test
-        @DisplayName("the first absent required member is reported, in the declared order, on every run")
+        @DisplayName("the first absent required member is reported, in the order of the schema, on every run")
         void firstAbsentRequiredMemberIsReported() {
-            // the member names are the contract of the record schema
-            var record = List.of("template_id", "version", "package", "argv", "env", "egress_hosts", "state",
-                    "tools_by_role_class");
-            var pin = List.of("kind", "name", "sha256");
+            var schema = SchemaResource.load(SCHEMA);
+            var record = ordered(schema.get("required"));
+            var pin = ordered(SchemaResource.object(
+                    SchemaResource.object(schema.get("properties")).get("package")).get("required"));
 
             assertAll("The reported member",
                     () -> assertEquals(record.stream().map(name -> "/" + name).toList(),
@@ -522,8 +522,8 @@ class ServerTemplateCatalogueTest {
             assertAll("Member sets of the server-template schema",
                     () -> assertEquals(ServerTemplateCatalogue.MEMBERS, new HashSet<>(properties.keySet()),
                             "the validator members equal the schema properties"),
-                    () -> assertEquals(Set.copyOf(ServerTemplateCatalogue.REQUIRED),
-                            new HashSet<>(strings(SchemaResource.array(schema.get("required")))),
+                    () -> assertEquals(ServerTemplateCatalogue.REQUIRED,
+                            ordered(schema.get("required")),
                             "required members equal the schema list"),
                     () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
                             "the record schema is closed"));
@@ -564,8 +564,8 @@ class ServerTemplateCatalogueTest {
                     () -> assertEquals(ServerTemplateCatalogue.PACKAGE_MEMBERS,
                             new HashSet<>(packageProperties.keySet()),
                             "the package members equal the schema properties"),
-                    () -> assertEquals(Set.copyOf(ServerTemplateCatalogue.PACKAGE_REQUIRED),
-                            new HashSet<>(strings(SchemaResource.array(packageSchema.get("required")))),
+                    () -> assertEquals(ServerTemplateCatalogue.PACKAGE_REQUIRED,
+                            ordered(packageSchema.get("required")),
                             "the package required members equal the schema list"),
                     () -> assertEquals(ServerTemplateCatalogue.PACKAGE_KINDS,
                             strings(SchemaResource.array(
@@ -634,6 +634,11 @@ class ServerTemplateCatalogueTest {
         private static Set<String> strings(List<?> values) {
             return values.stream().map(String::valueOf).collect(Collectors.toSet());
         }
+    }
+
+    /** The strings of a schema array in the order of the schema. */
+    private static List<String> ordered(Object array) {
+        return SchemaResource.array(array).stream().map(String::valueOf).toList();
     }
 
     private static String fixture(String name) throws IOException {

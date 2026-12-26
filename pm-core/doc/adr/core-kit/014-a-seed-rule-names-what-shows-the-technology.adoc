@@ -38,8 +38,9 @@ requirements setup detect the first (ADR core-kit/009, Consequences).
 == Consequences
 
 * `ModuleFileRulesTest` pins each case on a crawled project.
-* A project whose requirements lie in a document of another name shows no `requirements`; the operator adds a technology
-  with that name.
+* A project whose requirements lie in a document of another name shows no `requirements`. The operator cannot change the
+  compiled rule, because a technology of the same name is refused (`operator_technology_shadows_compiled`); the project
+  names its document `Requirements.adoc`, or the operator adds a technology of another name with a rule of its own.
 
 == Source
 

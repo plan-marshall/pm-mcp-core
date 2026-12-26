@@ -364,9 +364,9 @@ class LanguageServerRecordValidatorTest {
             assertAll(
                     () -> assertEquals(LanguageServerRecordValidator.MEMBERS, properties.keySet(),
                             "The members are the schema's properties"),
-                    () -> assertEquals(Set.copyOf(LanguageServerRecordValidator.REQUIRED),
-                            Set.copyOf(SchemaResource.array(schema.get("required")).stream().map(String::valueOf)
-                                    .toList()), "The required members are the schema's"),
+                    () -> assertEquals(LanguageServerRecordValidator.REQUIRED,
+                            SchemaResource.array(schema.get("required")).stream().map(String::valueOf).toList(),
+                            "The required members are the schema's"),
                     () -> assertEquals(LanguageServerRecordValidator.LANGUAGE_ID_PATTERN,
                             SchemaResource.object(properties.get("language_id")).get("pattern"),
                             "The language id grammar is the schema's"),

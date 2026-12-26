@@ -250,8 +250,8 @@ class ReviewBotCatalogueTest {
             assertAll("Member sets",
                     () -> assertEquals(ReviewBotCatalogue.MEMBERS, new HashSet<>(properties.keySet()),
                             "the validator members equal the schema properties"),
-                    () -> assertEquals(Set.copyOf(ReviewBotCatalogue.REQUIRED),
-                            new HashSet<>(strings(SchemaResource.array(schema.get("required")))),
+                    () -> assertEquals(ReviewBotCatalogue.REQUIRED,
+                            SchemaResource.array(schema.get("required")).stream().map(String::valueOf).toList(),
                             "required members equal the schema list"));
         }
 

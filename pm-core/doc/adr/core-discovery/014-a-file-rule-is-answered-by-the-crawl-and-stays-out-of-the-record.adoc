@@ -52,6 +52,9 @@ answered which files a project has.
   rules are owned by `plan-marshall-mcp`; an answer for them needs a place in the record, which this decision avoids.
 * The bound is applied before a module's path claims, which the crawl does not know. A project with more than 256 files of
   one technology, all claimed and all nearer to the root than an unclaimed one, does not show that technology.
+* Where the ignored paths cannot be read, the crawl walks every path and says so in a diagnostic, as it does for the
+  descriptors. A file found then can lie in an ignored tree, so a caller that offers a choice from the answer reads its
+  diagnostics first.
 * `files` of the crawl's answer is not stored. A caller that needs the detected kit of a project crawls.
 
 == Source
