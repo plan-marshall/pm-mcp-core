@@ -9,9 +9,14 @@
  */
 package de.planmarshall.runtime.worker;
 
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import lombok.Builder;
+
+import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * The module-boundary contract between the supervisor and the task protocol (PM-WORK-3, PM-ARCH-8).
@@ -138,11 +143,25 @@ public interface WorkerProtocol {
      * Closes the queued tasks of one role on one harness as lost with the reason {@code role_unavailable}, with their
      * conservative fallback, when the start-failure guard holds.
      * <p>
-     * The implementation takes the queue lock and may wait for it. The caller therefore holds neither the supervisor's
-     * monitor nor the guard's, and is in no queue transaction (ADR {@code runtime-worker/042}).
+     * The implementation takes the queue lock and may wait for it. The guard can be cleared meanwhile, and the tasks of
+     * the opened role are then served and not closed: the implementation asks {@code stillHeld} inside its queue
+     * transaction, before it closes the first task, and closes none when the answer is {@code false}. The question
+     * takes no monitor, so it is safe under the queue lock.
+     * <p>
+     * The caller holds neither the supervisor's monitor nor the guard's, and is in no queue transaction. It does hold
+     * the monitor the guard serializes its closes with, and it can hold the monitor of the chat binding, when the start
+     * that failed served a chat's turn, and the one of the supervision pass, when that start was a successor's. An
+     * implementation therefore calls neither the guard nor the chat binding ({@link ChatWorkerBinding#turnClosed}
+     * among others), on this thread or on one it waits for: another thread may hold the binding's monitor and wait for
+     * this close (ADR {@code runtime-worker/042}).
      *
-     * @param role    the role
-     * @param harness the harness id of the harness
+     * @param role      the role
+     * @param harness   the harness id of the harness
+     * @param stillHeld whether the hold whose tasks are closed is still in force
+     * @throws StoreRefusal           if a record of the queue is unreadable or in another format version
+     * @throws UncheckedIOException   if the queue or its lock cannot be read or written
+     * @throws InternalFaultException if the queue lock must not be acquired after the locks the caller holds
+     * @throws IllegalStateException  if the queue lock is held by this process past its lock manager
      */
-    void closeUnavailable(String role, String harness);
+    void closeUnavailable(String role, String harness, BooleanSupplier stillHeld);
 }

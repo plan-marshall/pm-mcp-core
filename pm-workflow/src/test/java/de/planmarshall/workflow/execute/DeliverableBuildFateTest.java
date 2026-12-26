@@ -10,10 +10,14 @@
 package de.planmarshall.workflow.execute;
 
 import static de.planmarshall.workflow.engine.ReplanFixtures.AT;
+import static org.easymock.EasyMock.createStrictMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -40,6 +44,9 @@ import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.execute.DeliverableBuildFate.Fate;
 import de.planmarshall.workflow.execute.DeliverableBuildFate.Input;
+import de.planmarshall.workflow.plan.BuildMapRouting;
+import de.planmarshall.workflow.plan.DeliverableBuildScope;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The fates of the per-deliverable build ({@link DeliverableBuildFate}): every end of the build maps to one of four
@@ -232,6 +239,30 @@ class DeliverableBuildFateTest {
                 () -> assertEquals(Fate.INDETERMINATE, fate, "The fate is indeterminate"),
                 () -> assertEquals(RemediationCause.DELIVERABLE, plan.status().remediationCause(),
                         "The cause deliverable is set"));
+    }
+
+    @ParameterizedTest(name = "a build that ends {0}")
+    @EnumSource(value = Outcome.class, names = {"SUCCEEDED", "FAILED"})
+    @DisplayName("a stray path the remediation deleted again leaves the deliverable the end of its build")
+    void deletedStrayPathLeavesTheEndOfTheBuild(Outcome job) {
+        var claimed = ExecuteTestData.text();
+        var stray = "stray/" + ExecuteTestData.text();
+        BuildMapRouting routing = createStrictMock(BuildMapRouting.class);
+        expect(routing.route(claimed)).andStubReturn(new BuildMapRouting.Module(ExecuteTestData.text()));
+        expect(routing.route(stray)).andStubReturn(new BuildMapRouting.Unclaimed());
+        replay(routing);
+        var change = ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(ExecuteTestData.worktreeSha())
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).deliverableId("D1").recordedAt(AT)
+                .commitSha(WorkflowGenerators.commitShas().next())
+                .changeOrigin(ChangeLedgerRecord.ChangeOrigin.PLAN_CHANGE).changedPaths(List.of(claimed, stray))
+                .build();
+        var scope = DeliverableBuildScope.of("D1", List.of(change), List.of(stray), List.of(claimed), routing);
+
+        var fate = settle(input(job).scopeEndState(scope.endState()).build());
+
+        assertAll("The remediated deliverable",
+                () -> assertTrue(scope.runsBuild(), "The build of the claimed module runs"),
+                () -> assertEquals(expected(job), fate, "The state ends with the end of the build"));
     }
 
     @Test

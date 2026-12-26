@@ -11,6 +11,7 @@ package de.planmarshall.runtime.speech;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -26,8 +27,10 @@ import de.planmarshall.runtime.job.SubprocessJobRunner;
  * through {@code pm-exec} in the machine scope under the fixed budget, the recording reaches it as a private 16 kHz
  * mono WAV file and its text is read from standard output and kept nowhere. A silent recording starts no job, and a text
  * that holds only a transcriber's notes for sounds is empty: nothing heard is an answer and no failure
- * ({@link HeardSpeech}). A model that knows English only transcribes a request for {@code en} and no other. The job record holds the outcome and
- * the duration, never the audio or the text; the job log keeps no text after the transcription is read.
+ * ({@link HeardSpeech}). An empty text is a failure where the program says that it could not read the recording, and so
+ * is a run whose error output cannot be read. A model that knows English only transcribes a request for {@code en} and
+ * no other. The job record holds the outcome and the duration, never the audio or the text; the job log keeps no text
+ * after the transcription is read.
  * <p>
  * Operator decision of 2026-12-19 (handle-open, answer "2"): the local speech method does not run before the launcher
  * can refuse an outbound connection, so {@link #transcribeLocal} refuses with
@@ -43,6 +46,15 @@ public final class SpeechTranscription {
     /** The detail of that refusal. */
     public static final String LOCAL_TRANSCRIPTION_UNAVAILABLE_DETAIL =
             "the local speech method is unavailable until the launcher can refuse an outbound connection";
+
+    /**
+     * What {@code whisper-cli} writes to its standard error when it cannot read the recording; up to v1.9.4 it then
+     * ends with 0 and an empty output, as for a recording without speech. Source: {@code examples/cli/cli.cpp} of
+     * {@code https://github.com/ggml-org/whisper.cpp}, the first text in v1.7.5 to v1.9.6, the second in v1.7.2 to
+     * v1.7.4, read on 2026-12-25.
+     */
+    private static final List<String> UNREAD_RECORDING = List.of("error: failed to read audio file",
+            "error: failed to read WAV file");
 
     /** How long past the transcription timeout the settlement of the speech job is awaited. */
     private static final Duration SETTLE_MARGIN = Duration.ofSeconds(30);
@@ -168,16 +180,23 @@ public final class SpeechTranscription {
         return switch (SpeechJobRun.run(runner, base, start, consent, TranscriptionBounds.TIMEOUT.plus(SETTLE_MARGIN))) {
             case SpeechJobRun.NotStarted(var reason) -> failed("the local model was refused: " + reason);
             case SpeechJobRun.NotSettled() -> failed("the speech job did not settle");
-            case SpeechJobRun.Settled(var job, var output, _) -> outcome(job, output);
+            case SpeechJobRun.Settled(var job, var output, var standardError) -> outcome(job, output, standardError);
         };
     }
 
-    private static Result outcome(JobRecord settled, @Nullable String output) {
+    private static Result outcome(JobRecord settled, @Nullable String output, @Nullable String standardError) {
         if (settled.fate() != Fate.SUCCEEDED) {
             return failed(failureReason(settled));
         }
-        return output == null ? failed("the text of the local model could not be read")
-                : new Text(HeardSpeech.text(output.strip()));
+        if (output == null) {
+            return failed("the text of the local model could not be read");
+        }
+        if (standardError == null) {
+            return failed("the error output of the local model could not be read");
+        }
+        var text = HeardSpeech.text(output.strip());
+        return text.isEmpty() && UNREAD_RECORDING.stream().anyMatch(standardError::contains)
+                ? failed("the local model could not read the recording") : new Text(text);
     }
 
     private static Refused failed(String detail) {

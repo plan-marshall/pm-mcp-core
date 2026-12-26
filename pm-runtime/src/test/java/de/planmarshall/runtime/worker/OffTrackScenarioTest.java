@@ -383,7 +383,7 @@ class OffTrackScenarioTest {
             reports.add(new Reported(report.signal(), report.action(), report.measurement(), report.threshold()));
             return null;
         }).anyTimes();
-        mock.closeUnavailable(anyObject(String.class), anyObject(String.class));
+        mock.closeUnavailable(anyObject(String.class), anyObject(String.class), anyObject());
         expectLastCall().andAnswer(() -> {
             closed.add(getCurrentArguments()[0] + "/" + getCurrentArguments()[1]);
             return null;

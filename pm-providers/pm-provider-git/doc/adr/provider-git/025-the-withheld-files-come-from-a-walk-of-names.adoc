@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted. Amended 2026-12-25 (PLAN-CL-107): repositories within a checkout, directories that vanish during the walk.
 
 == Date
 
@@ -23,10 +23,28 @@ needs names only.
 does not track. It reads names and ignore files and never the content of another file. A directory ignored as a whole is
 one entry and is not entered, unless it holds a tracked file. `GitWithheldFiles` keeps the entries whose file name is on
 the list of `WithheldFilesPort`, for the checkout of each root and for every linked worktree of its repository that lies
-below it. A symbolic link is listed with the file it names where that file lies in a checkout that was read and is not
+below a project root. A symbolic link is listed with the file it names where that file lies in a checkout that was read and is not
 tracked there; a tracked target and one outside the checkouts are left alone. A root without git has no ignored file; a
 repository that cannot be read is a failure, and so is a directory that cannot be listed: JGit takes it for an empty
-one, so the walk opens each directory before it enters it.
+one, so the walk opens each directory before it enters it. A root below the directory that holds the `.git` is read for
+its own files; the worktrees are asked for with that directory, because `git-core` searches no parent directory for a
+repository since 2026-12-25.
+
+A repository within a checkout, a submodule or an untracked clone, is a checkout of its own: the walk names it and does
+not enter it, and `GitWithheldFiles` reads it by its own ignore rules and its own index, with its linked worktrees and
+the repositories within it. Its linked worktrees are bounded by the project roots and not by the clone: one that lies
+beside the clone, in a directory the outer repository ignores, is known to the clone alone. JGit takes such a directory
+for a git link by default and passes over it, and a directory-only ignore rule (`/clone/`) does not match a git link;
+the walk therefore reads directories as directories (`NoGitlinksStrategy`) and looks for the `.git` itself. A directory
+the outer repository ignores as a whole stays one entry, a clone in it included; a submodule in the index is read
+whatever the rules say. As for git, a `.git` that leads to no usable `HEAD`, object directory and `refs` directory makes
+no repository: such a directory is searched by the rules of the outer one, so a test fixture or a worktree whose
+administration was pruned stops no worker and hides no file. A repository whose index cannot be read, or whose format
+JGit does not know, fails the listing.
+
+A directory that is gone when the walk reaches it holds no file and fails nothing, a checkout and a nested repository
+included: builds delete directories, and lanes remove worktrees, at any moment. The failure is met first and the absence
+is asked for afterwards; one that is there, or whose absence cannot be told, stays a failure.
 
 == Alternatives Considered
 
@@ -34,12 +52,23 @@ one, so the walk opens each directory before it enters it.
 * *A search of the file system by name.* Not taken: it enters `node_modules/` and `target/`, and it cannot tell a tracked
   file.
 
+* *The rules of the outer repository for a nested one.* Not taken: they do not name the files its own rules ignore, and its
+  index alone tells which file is tracked.
+* *Follow a `.git` pointer only into an administration below the project roots.* Not taken: git follows it anywhere, and
+  a repository whose administration lies elsewhere would be missed without a word or stop every start. What is read
+  there is what git reads for every command in that directory, none of it is reported, and the listing answers paths
+  within the checkout only.
+* *Fail for a `.git` that leads nowhere.* Not taken: git reads the directory as a plain one, and the outer walk does not
+  miss a file in it.
+
 == Consequences
 
 The answer is the state at the start. A file created while the worker runs is not withheld from it. On this repository with
-six checkouts one listing took about 0.3 s (2026-12-24).
+six checkouts one listing took about 0.3 s (2026-12-24); with seven checkouts and the search for nested repositories, on a
+machine under load, 0.4 to 0.9 s in a warm JVM and 3.9 s for the first listing of a fresh one (2026-12-25). Each nested
+repository costs the walk of its own names.
 
 == Source
 
-* PLAN-CL-102 deliverable 5
+* PLAN-CL-102 deliverable 5; PLAN-CL-107 deliverable 4
 * `GitWithheldFiles.java`, `WorktreeStatusReader.java`, `GitWithheldFilesTest.java`

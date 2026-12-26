@@ -46,6 +46,14 @@ glob and a role and names no module, so it cannot answer which module claims a p
    leaves an unclaimed path, or whose deleted and renamed paths the caller could not read (`null`, as for the sweep),
    carries the end `indeterminate`, also when a build of the claimed modules runs and passes, and a refused build map
    carries the end `refused`: a change nobody can build never ends `succeeded`.
+7. An unclaimed path is judged by the state of the tree and not by the history of the rows (PLAN-CL-107). The `change`
+   rows keep a stray file after a remediation commit deleted it, so the caller hands in the paths whose state at `HEAD`
+   differs from the plan's base, and an unclaimed path that is not among them is dropped from the unclaimed ones and
+   named in the reason. `null` says that the caller cannot read them, and every path counts. A claimed path that was
+   deleted or renamed still widens.
+8. The decision is a value of the sweep's verdict (PLAN-CL-107). `VerifySweepVerdict` answers `all_green` for a sweep
+   without a constituent only when the handed-in decision `buildsNothing()`; without a decision, or with any other, the
+   empty sweep stays `red`.
 
 == Alternatives Considered
 
@@ -55,6 +63,10 @@ glob and a role and names no module, so it cannot answer which module claims a p
   architecture plans, so that none of them holds it.
 * *Widen to the whole tree for a footprint that is not measured.* Rejected: the specification asks that nothing is
   widened silently; the caller sees `indeterminate` with the resolver's reason and decides.
+* *Pass every empty sweep.* Rejected: an empty list of constituents is also what a sweep nobody ran has, and that is a
+  wiring fault, no proof.
+* *Drop a path from the rows when a later row deletes it.* Rejected: the rows say which paths a commit touched and not
+  how, and only the tree can be repaired, so only the tree can say that the repair is done.
 * *Extend the resolver's `Resolution` with the deleted paths.* Not taken here: the resolver and the references record
   are another plan's, and the deletion status is in the name-status the caller already reads.
 
@@ -64,11 +76,13 @@ glob and a role and names no module, so it cannot answer which module claims a p
   port.
 * What only the real build map proves — that `.github/**` routes as build-neutral and which module owns a path — is
   shown after the assembly wires the port; it is recorded in `doc/plans/owed-outside.adoc`.
+* A deliverable whose only stray path was deleted again gets the build of its modules and that build's end; one that
+  has no other path builds nothing and ends `succeeded`.
 * A null route is not representable: the three routes are distinct types, so a path without a module cannot be
   mistaken for an unknown one.
 
 == Source
 
-* The plan `PLAN-CL-44` (`cl-44-qgate-build-scope-and-lane-gate`), deliverables 2 and 3
+* The plan `PLAN-CL-44` (`cl-44-qgate-build-scope-and-lane-gate`), deliverables 2 and 3; the plan `PLAN-CL-107`, deliverables 1 and 2
 * link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#footprint-driven-scope[Phase Workflows § Footprint-Driven Scope &
   Relocation Override]

@@ -33,7 +33,9 @@ public interface PlanWorktrees {
      *
      * @param planId the plan id
      * @return the worktree at the plan's worktree directory with the branch it has checked out; empty when git
-     *         lists no worktree there
+     *         lists no worktree there, and also when git lists one as prunable because its directory is gone: git
+     *         keeps such an entry until it is pruned, and a caller that is told of it would keep a worktree that is
+     *         not there
      */
     Outcome<Optional<PlanWorktree>> find(String planId);
 
@@ -55,7 +57,9 @@ public interface PlanWorktrees {
     Outcome<PlanWorktree> create(String planId, String branch, String base);
 
     /**
-     * Creates the plan's worktree again on the plan's existing branch; no branch is created.
+     * Creates the plan's worktree again on the plan's existing branch; no branch is created. An entry git still
+     * lists as prunable for the plan's worktree directory, which {@link #find} answers as empty, is cleared first:
+     * git refuses to add a worktree at a path, or on a branch, that such an entry holds.
      *
      * @param planId the plan id
      * @param branch the plan's existing feature branch

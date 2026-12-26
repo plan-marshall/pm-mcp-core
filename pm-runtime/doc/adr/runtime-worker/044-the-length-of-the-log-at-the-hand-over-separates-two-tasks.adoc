@@ -1,0 +1,80 @@
+= ADR 044: The length of the log at the hand-over separates two tasks
+:nofooter:
+
+== Status
+
+Accepted. Amends the limit of
+link:029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR 029] and the retry of
+link:011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011].
+
+== Date
+
+2026-12-25
+
+== Context
+
+A warm worker writes the lines of all its tasks into one job log. `WorkerActivityPump` closes the attempt it tracks when
+the next task is handed over, and reads the log to its end for that. When the log could not be read at that moment, the
+pump stayed with the old task and a later pass read on to the end the log had by then: the lines the worker had written
+for the new task meanwhile were stored under the old one. In a chat, where every answer is a task, a reply lost its
+beginning.
+
+== Decision
+
+* *The hand-over is noted with the length of the log.* `WorkerActivityPump.begin` notes the task, its attempt and
+  `JobLog.length()` before it closes anything. The length is an attribute of the file and needs no permission to read it.
+  Every close of an attempt that was followed by a hand-over reads up to that length and no further
+  (`JobLog.readLines(offset, until)`), also when the log was readable at once.
+* *Every hand-over of the unreadable time is kept.* They form a list, so a worker that took two tasks meanwhile closes both
+  attempts with their own lines.
+* *The offer tells the length.* The supervisor tells the pump of a hand-over before the worker has its task
+  (`WorkerActivityPump.offered`), with no fact of the task read yet. The offer is a hand-over without an attempt, which
+  the begin of the attempt adds, so an attempt that can only be begun by a later pass starts at that length all the
+  same. A task whose attempt is never begun, because its facts could not be read before it closed, still ends the lines
+  of the task before it. Its own lines have no attempt to lie under: they are given to no other task, and their number
+  is named.
+* *Lines written without a task belong to none.* What a warm worker writes between the close of one attempt and the next
+  hand-over is passed over, as the specification accounts a turn to the task held at it. The lines of its start, before
+  its first task, are the exception: the pump reads that task from the begin of the log. The attempt closes with the
+  pump's close and not with the task's: the answer to the submission and the end of that turn are written after the task
+  closed and are still its lines.
+* *The pass reads the lease where it is told.* A call leases a task and tells the pump of it under the monitor of the
+  calls. `SupervisionPass` reads the present lease under the same monitor, so it begins no attempt before its hand-over
+  is noted. A close names the number of hand-overs it read before that lease (`WorkerActivityPump.offers`), and the pump
+  closes nothing when a task was handed over since. Without that, a pass that had read the worker without a task and then
+  waited for the call ended the attempt the call had just begun.
+* *A task whose facts are missing does not hold up the one before.* Each pass, the last one of an ended worker included,
+  closes the attempts before it (`closePrevious`). When the worker has ended, the number of that task's lines is named
+  too (`leaveUnopened`).
+* *Without a length the lines are in doubt.* When the length cannot be had either, the pump takes the first one it can
+  learn afterwards, at the latest the length of the next hand-over. The lines between the last line it read and that
+  length may be of either task: they are given to neither, the old attempt gets its end, and `PM_RUNTIME-178` names
+  their number and both tasks, never a line. The number counts the lines after the redaction, as the count of the
+  unmatched lines does.
+
+== Alternatives Considered
+
+* *Refuse the hand-over until the log can be read.* Not taken: the offer is answered by then, and a log that stays
+  unreadable would leave the queue's tasks without a worker.
+* *Close under the monitor of the calls.* Not taken: a close reads the log, and the timers of every worker wait for that
+  monitor.
+* *An entry in the journal for the lines in doubt.* Not taken: the kinds of the activity journal are closed, an entry
+  belongs to one task, and that is what is not known here.
+* *Give the lines in doubt to the new task.* Not taken: a chat would show the end of the last reply as the beginning of
+  the next one.
+
+== Consequences
+
+* A line the worker had not completed at the hand-over goes to the new task, as before.
+* The observation of the file changes still begins when the old attempt is closed; the writes of the time between are
+  folded into its baseline (ADR 029).
+* A worker that ends while its log is still unreadable ends its last task alone: an attempt before it that could not be
+  closed stays without an end, as the developer guide says for a tail that is unreadable at the settling pass.
+
+== Source
+
+* PLAN-CL-107 deliverable 5
+* link:../../../../doc/specification/model-work/04-worker-launch.adoc#worker-output[Model Work § Output Read While the
+  Worker Runs]
+* `WorkerActivityPump.java`, `SupervisionPass.java`, `JobLog.java`, `WorkerActivityPumpTest.java`,
+  `SupervisionPassTest.java`, `JobLogTest.java`

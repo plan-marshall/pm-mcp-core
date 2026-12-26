@@ -127,6 +127,8 @@ Consumer<ActivityEntry.Egress> egressActivity) {
         /**
          * @param request the composed launch and its budget
          * @return the started job, or the refusal of the runner
+         * @throws de.planmarshall.runtime.job.WithheldFilesUnlistedException if the ignored secret files of the worker's
+         *         projects cannot be listed; no worker runs, and the supervisor counts it as a start failure
          */
         JobRunner.StartResult startWorker(WorkerStart request);
 
@@ -332,8 +334,9 @@ Consumer<ActivityEntry.Egress> egressActivity) {
 
         /**
          * Closes the queued and new tasks of a role whose guard began to hold since the last call, once per hold;
-         * without such a hold it does nothing. Closing tasks takes the queue lock, so the caller holds neither the
-         * supervisor's monitor nor another lock an offer takes inside a queue transaction. The open guard never holds.
+         * without such a hold it does nothing. A close the task store refuses does not throw and is owed to the next
+         * call. Closing tasks takes the queue lock, so the caller holds neither the supervisor's monitor nor another
+         * lock an offer takes inside a queue transaction. The open guard never holds.
          *
          * @param role    the role
          * @param harness the harness id of the harness

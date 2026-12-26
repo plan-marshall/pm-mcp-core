@@ -31,7 +31,6 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -327,7 +326,7 @@ class WorkerJobTest {
         runner = runner(port);
         var request = start("ok");
 
-        var failure = assertThrows(UncheckedIOException.class, () -> runner.startWorker(request),
+        var failure = assertThrows(WithheldFilesUnlistedException.class, () -> runner.startWorker(request),
                 "the failed listing fails the start");
 
         var settled = runner.awaitSettled(new JobId(generation), SETTLE_TIMEOUT).orElseThrow();
