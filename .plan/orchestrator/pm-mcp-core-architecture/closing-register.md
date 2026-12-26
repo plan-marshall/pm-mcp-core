@@ -32,7 +32,8 @@ The entries those records grade `info` need no disposition: each states correct 
 - **PLAN-AR-13, `buildSrc` and `from files` outside the Gradle job key** (graded major on 2026-12-24): PLAN-AR-31 deliverable 4, landed (#1230).
 - **PLAN-AR-12, the Javadoc of `ModuleDiscoverySnapshot`**, and **PLAN-AR-27 M-3**, a library version in `core-architecture.adoc` (false claims): PLAN-AR-31 deliverable 5, landed (#1230).
 - **PLAN-AR-31 L3-1 to L3-4**, no evidence for npm, Python and several failing Maven modules, a false sentence on the failing count and the Maven tree in other characters: PLAN-AR-32, landed (#1247).
-- **PLAN-AR-32 L3-1 to L3-6 and L2-1 to L2-3**, runs that broke off, the shipped npm and Python commands, Jest's `todo` and deprecation block, and the documents: PLAN-AR-33, staged.
+- **PLAN-AR-32 L3-1 to L3-6 and L2-1 to L2-3**, runs that broke off, the shipped npm and Python commands, Jest's `todo` and deprecation block, and the documents: PLAN-AR-33 deliverables 1 to 4, staged.
+- **PLAN-AR-29 L3-5** (the duty to keep secrets out of a fault's message), **PLAN-AR-05 L1-2** (the example key of `SeededWaitBudget`), and of PLAN-AR-32 **L2-4** (the cut asserted for one case each), **Gradle without the cut** and **the run time in the header of a Jest suite**: PLAN-AR-33 deliverable 7, staged (operator, 2026-12-26).
 
 ## Dropped
 
@@ -41,22 +42,19 @@ None.
 ## Blocked outside
 
 - **`plan-marshall-mcp`:** the producer of `DiscoveryJobKey.decision` (PLAN-AR-13), and the native build that shows whether the schema loaders of `LimitProperties` and three others need a registration (PLAN-AR-26; it has no row of its own in `doc/plans/owed-outside.adoc`).
-- **The closure epic of this repository:** the `ci:checks` example of `SeededWaitBudget` (PLAN-AR-05 L1-2), to be reported on the operator's word.
 
 ## Open (to be dispositioned)
 
 - **PLAN-AR-29 L2-1**, the landing message calls a test a pin that fails at the base: a record error without effect on the code. Recommendation: accept.
 - **PLAN-AR-29 L3-4**, warning lines that look like test failures can count as proven failing tests (`ChangeLedgerRowStep.unattributedFailingTests`): needs the adapter to state a wrong fact. Recommendation: accept; PLAN-AR-30 deliverable 2(d) changes the same count.
-- **PLAN-AR-29 L3-5**, the duty to keep secrets out of a fault's message stands on `GateInputs` and not on `SettlementStep.Outcome.Failed`. Recommendation: one Javadoc sentence with the next change of that file.
-- **PLAN-AR-05's feed** (watch in `epic.md`): the `ci:checks` example of `SeededWaitBudget`, the escalation a killed retry clears, and the throwing probe of `TimingObservationStep`. Recommendation: report the example to the closure epic, accept the other two.
+- **PLAN-AR-05's feed** (watch in `epic.md`): the escalation a killed retry clears, and the throwing probe of `TimingObservationStep`. Recommendation: accept.
 - **PLAN-AR-30, residue 1, 3, 4 and 5** (`landings/PLAN-AR-30.md`): no execution scope and no count for an unmeasured run, a generic result line beside coverage debt, equal totals of two modules, located lines of an erroring test. Each fails closed or needs a cut log. Recommendation: accept.
 
 - **PLAN-AR-31 L3-5**, the separator of a Jest title in the text of a Maven or Gradle failure counts as the name of a test (`BuildToolLines.isFailingTest`): no wrong row was found. Recommendation: accept.
 - **PLAN-AR-31 L3-6**, `gradle.lockfile` and the wrappers' properties files are outside the discovery key: versions may be old, the edges between modules are not affected. Recommendation: accept.
 - **PLAN-AR-31, residue** (`landings/PLAN-AR-31.md`): a Gradle test process that crashes after its count line, the parts of an included build outside the key, a test of the same name in another module, and the plugins and source sets of an unreported Gradle project. The first was not reproduced; the others are stated limits. Recommendation: accept.
 - **PLAN-AR-32, discovery facts recorded before the change** are reused until a descriptor, the template or the environment changes (`DiscoveryJobKey`): a Maven tree in other characters that was recorded as empty stays so until then. It needs a project that sets the `tokens` parameter, and the key is part of a stored form. Recommendation: accept.
-- **PLAN-AR-32, residue on the safe side** (`landings/PLAN-AR-32.md`): two Jest runs in one log that fail different tests of one file, a Jest header with the run time in the file name, a test whose text repeats Jest's own words, coloured `tsc` output, and L2-4 (the cut is asserted for one case each). Recommendation: accept.
-- **PLAN-AR-32, Gradle's parser does not receive the cut** (`BuildLogParsers.compiled`): the failed tasks are named at the end of the log, which a cut keeps; a report longer than the kept tail was not examined. Recommendation: accept.
+- **PLAN-AR-32, residue on the safe side** (`landings/PLAN-AR-32.md`): two Jest runs in one log that fail different tests of one file, a test whose text repeats Jest's own words, and coloured `tsc` output. Recommendation: accept.
 
 ## Recommended for acceptance, waiting for the operator's word
 
