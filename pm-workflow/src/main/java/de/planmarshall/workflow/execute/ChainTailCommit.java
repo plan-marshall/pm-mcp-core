@@ -25,12 +25,12 @@ import org.jspecify.annotations.Nullable;
 
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
-import de.planmarshall.core.store.RemediationRound;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.log.WorkflowLogMessages;

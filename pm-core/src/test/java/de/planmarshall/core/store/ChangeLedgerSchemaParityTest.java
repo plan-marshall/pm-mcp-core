@@ -25,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Expect;

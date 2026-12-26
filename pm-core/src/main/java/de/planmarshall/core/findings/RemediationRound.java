@@ -7,11 +7,9 @@
  * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
  * the root of this repository.
  */
-package de.planmarshall.core.store;
+package de.planmarshall.core.findings;
 
 import java.util.Objects;
-
-import de.planmarshall.core.findings.RemediationClass;
 
 /**
  * The remediation class and round a fix belongs to: the shape of a finding's {@code introduced_by} without its

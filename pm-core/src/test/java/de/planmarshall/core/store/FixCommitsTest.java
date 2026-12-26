@@ -9,6 +9,9 @@
  */
 package de.planmarshall.core.store;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,11 +27,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.findings.FixDiffReader;
 import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
-import de.planmarshall.core.store.FixCommits.CommitState;
-import de.planmarshall.core.store.FixCommits.FixCommit;
+import de.planmarshall.core.findings.RemediationFixes.CommitState;
+import de.planmarshall.core.findings.RemediationFixes.FixCommit;
 
 /**
  * The fix commits of a plan ({@link FixCommits}): ledger order, the latest row of a replayed round, and the two answers
@@ -134,6 +139,26 @@ class FixCommitsTest {
         assertEquals(List.of(CommitState.UNRESOLVED, CommitState.UNREAD),
                 fixes.commits().stream().map(FixCommit::state).toList(),
                 "neither commit is dropped from the list");
+    }
+
+    @Test
+    @DisplayName("read the state of each commit through the git port")
+    void stateIsReadThroughThePort() {
+        var third = new RemediationRound(first.remediationClass(), first.round() + 2);
+        var rows = List.of(fix(commit(), first), fix(commit(), second), fix(commit(), third));
+        FixDiffReader git = createMock(FixDiffReader.class);
+        var answers = List.<FixDiffReader.Answer<String>>of(new FixDiffReader.Read<>(rows.getFirst().commitSha()),
+                new FixDiffReader.Unresolved<>(rows.get(1).commitSha()), new FixDiffReader.Failed<>("no pack"));
+        for (var index = 0; index < rows.size(); index++) {
+            var commit = rows.get(index).commitSha();
+            expect(git.mergeBase(commit, commit)).andReturn(answers.get(index));
+        }
+        replay(git);
+
+        var fixes = FixCommits.of(ledger(rows.toArray(ChangeLedgerRecord[]::new)), git);
+
+        assertEquals(List.of(CommitState.RESOLVED, CommitState.UNRESOLVED, CommitState.UNREAD),
+                fixes.commits().stream().map(FixCommit::state).toList(), "each answer gives its state");
     }
 
     @Test

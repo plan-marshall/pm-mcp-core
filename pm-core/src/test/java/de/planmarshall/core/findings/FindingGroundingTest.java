@@ -17,9 +17,12 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,6 +70,13 @@ class FindingGroundingTest {
         }
     }
 
+    /** Checks a finding of a plan without a fix: no line is read through the diff port. */
+    private static FindingGrounding.Outcome check(Finding finding, CommitFileReader reader) {
+        FixDiffReader git = createMock(FixDiffReader.class);
+        replay(git);
+        return FindingGrounding.check(finding, reader, new RemediationFixes(List.of(), List.of()), git);
+    }
+
     private static byte[] bytes(String text) {
         return text.getBytes(UTF_8);
     }
@@ -79,7 +89,7 @@ class FindingGroundingTest {
         expect(reader.readAtCommit("a".repeat(40), "src/App.java")).andReturn(Optional.of(bytes("one\ntwo\n")));
         replay(reader);
 
-        var outcome = FindingGrounding.check(finding, reader);
+        var outcome = check(finding, reader);
 
         assertAll(
                 () -> assertInstanceOf(Accepted.class, outcome, "the existing line is accepted"),
@@ -94,7 +104,7 @@ class FindingGroundingTest {
         expect(reader.readAtCommit("b".repeat(40), "src/Gone.java")).andReturn(Optional.empty());
         replay(reader);
 
-        var outcome = assertInstanceOf(Refused.class, FindingGrounding.check(finding, reader),
+        var outcome = assertInstanceOf(Refused.class, check(finding, reader),
                 "an absent path is refused");
 
         assertAll(
@@ -112,7 +122,7 @@ class FindingGroundingTest {
         expect(reader.readAtCommit("c".repeat(40), "src/App.java")).andReturn(Optional.of(bytes("one\ntwo\nthree\n")));
         replay(reader);
 
-        var outcome = assertInstanceOf(Refused.class, FindingGrounding.check(finding, reader),
+        var outcome = assertInstanceOf(Refused.class, check(finding, reader),
                 "a line past the file is refused");
 
         assertAll(
@@ -129,7 +139,7 @@ class FindingGroundingTest {
         expect(reader.readAtCommit("d".repeat(40), "src/App.java")).andReturn(Optional.of(bytes("one\ntwo")));
         replay(reader);
 
-        var outcome = FindingGrounding.check(finding, reader);
+        var outcome = check(finding, reader);
 
         assertAll(
                 () -> assertInstanceOf(Accepted.class, outcome, "the last unterminated line is accepted"),
@@ -146,7 +156,7 @@ class FindingGroundingTest {
         expect(reader.readAtCommit(head, "src/Missing.java")).andReturn(Optional.empty());
         replay(reader);
 
-        var outcome = assertInstanceOf(Refused.class, FindingGrounding.check(finding, reader),
+        var outcome = assertInstanceOf(Refused.class, check(finding, reader),
                 "an absent ingress is refused");
 
         assertAll(
@@ -165,7 +175,7 @@ class FindingGroundingTest {
         expect(reader.readAtCommit(head, "src/In.java")).andReturn(Optional.of(bytes("one\ntwo\n")));
         replay(reader);
 
-        var outcome = assertInstanceOf(Refused.class, FindingGrounding.check(finding, reader),
+        var outcome = assertInstanceOf(Refused.class, check(finding, reader),
                 "an ingress past the file is refused");
 
         assertAll(
@@ -183,7 +193,7 @@ class FindingGroundingTest {
                 .andReturn(Optional.of(bytes("kept at the raised head\n")));
         replay(reader);
 
-        var outcome = FindingGrounding.check(finding, reader);
+        var outcome = check(finding, reader);
 
         assertAll(
                 () -> assertInstanceOf(Accepted.class, outcome, "the commit object grounds the finding"),
@@ -197,7 +207,7 @@ class FindingGroundingTest {
         CommitFileReader reader = createMock(CommitFileReader.class);
         replay(reader);
 
-        var outcome = FindingGrounding.check(finding, reader);
+        var outcome = check(finding, reader);
 
         assertAll(
                 () -> assertInstanceOf(Accepted.class, outcome, "an unlocated finding is accepted"),
@@ -218,11 +228,41 @@ class FindingGroundingTest {
         CommitFileReader reader = createMock(CommitFileReader.class);
         replay(reader);
 
-        var outcome = FindingGrounding.check(finding, reader);
+        var outcome = check(finding, reader);
 
         assertAll(
                 () -> assertInstanceOf(Accepted.class, outcome, "an analysis finding is not checked"),
                 () -> verify(reader));
+    }
+
+    @Test
+    @DisplayName("an accepted finding carries the server's introduced_by, never the one the submission held")
+    void acceptedFindingCarriesTheAttribution() {
+        var head = "3".repeat(40);
+        var submitted = qgate(head, "src/App.java", 2);
+        CommitFileReader reader = createMock(CommitFileReader.class);
+        expect(reader.readAtCommit(head, "src/App.java")).andReturn(Optional.of(bytes("one\ntwo\n"))).times(2);
+        var fix = RemediationFixes.FixCommit.builder().remediation(new RemediationRound(RemediationClass.ANALYSIS, 1))
+                .commitSha(head).recordedAt(submitted.createdAt()).state(RemediationFixes.CommitState.RESOLVED).build();
+        FixDiffReader git = createMock(FixDiffReader.class);
+        expect(git.mergeBase(head, head)).andReturn(new FixDiffReader.Read<>(head));
+        expect(git.diff(head, head, List.of("src/App.java"))).andReturn(new FixDiffReader.Read<>(List.of()));
+        expect(git.diff(head + "^", head, List.of("src/App.java"))).andReturn(new FixDiffReader.Read<>(List.of(
+                FixDiffReader.ChangedFile.builder().path("src/App.java").changeKind(FixDiffReader.ChangeKind.MODIFIED)
+                        .linesAdded(1).linesRemoved(1).hunks(List.of(new FixDiffReader.Hunk(2, 1, 2, 1))).build())));
+        replay(reader, git);
+
+        var attributed = assertInstanceOf(Accepted.class, FindingGrounding.check(submitted, reader,
+                new RemediationFixes(List.of(fix), List.of()), git), "the located finding is accepted");
+        var without = assertInstanceOf(Accepted.class, check(submitted, reader),
+                "the finding of a plan without a fix is accepted");
+
+        assertAll(
+                () -> assertNotNull(submitted.introducedBy(), "the submission holds an introduced_by"),
+                () -> assertEquals(new Finding.IntroducedBy(RemediationClass.ANALYSIS, 1, head),
+                        attributed.finding().introducedBy(), "the fix of the line is written with the record"),
+                () -> assertNull(without.finding().introducedBy(), "without a fix the record names none"),
+                () -> verify(reader, git));
     }
 
     @Test

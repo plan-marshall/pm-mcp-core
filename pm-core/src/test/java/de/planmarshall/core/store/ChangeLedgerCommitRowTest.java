@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.testing.generators.CoreGenerators;

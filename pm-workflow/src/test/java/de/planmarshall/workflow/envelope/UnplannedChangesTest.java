@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.Derived;
@@ -34,7 +35,6 @@ import de.planmarshall.core.store.ReferencesRecord.Phase;
 import de.planmarshall.core.store.ReferencesRecord.Provenance;
 import de.planmarshall.core.store.ReferencesRecord.RealizedState;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
-import de.planmarshall.core.store.RemediationRound;
 
 /**
  * The unplanned changes of an accepted task submit (PM-WF-11): each path of the task's Task Diff Record beyond the

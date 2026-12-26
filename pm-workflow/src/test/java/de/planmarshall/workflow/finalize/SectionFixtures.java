@@ -16,6 +16,7 @@ import java.util.List;
 import lombok.experimental.UtilityClass;
 
 import de.cuioss.test.generator.Generators;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.OwnCall;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Profile;
@@ -25,7 +26,6 @@ import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
 import de.planmarshall.core.store.ReferencesRecord.Phase;
 import de.planmarshall.core.store.ReferencesRecord.Provenance;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
-import de.planmarshall.core.store.RemediationRound;
 import de.planmarshall.core.testing.generators.OwnCallGenerator;
 
 /** The records the tests of the server-owned sections and of the review facts share. */

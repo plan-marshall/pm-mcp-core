@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.RemediationRound;
+
 /**
  * One line of a {@code change-ledger.jsonl} (Store Schemas § Change Ledger Record): a {@code worktree_sha}-stamped build
  * execution, file footprint change, or asynchronous job outcome.

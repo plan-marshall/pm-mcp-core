@@ -9,67 +9,33 @@
  */
 package de.planmarshall.core.store;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
-import lombok.Builder;
+import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.findings.FixDiffReader;
+import de.planmarshall.core.findings.RemediationFixes;
+import de.planmarshall.core.findings.RemediationFixes.CommitState;
+import de.planmarshall.core.findings.RemediationFixes.FixCommit;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 
 /**
- * The commits of a plan's remediation fixes, read from the rows of its change ledger (Store Schemas § Fix Attribution,
+ * Reads the commits of a plan's remediation fixes from the rows of its change ledger (Store Schemas § Fix Attribution,
  * PM-WF-7): the {@code commit} rows of the origin {@code remediation_fix}, in ledger order.
  * <p>
  * A rebase that replays a fix appends a new row for the new commit, so the latest row of a class and round is the fix
  * and stands at its own place in the order. A commit that does not resolve any more stays in the list with that state,
  * and so does one whose state could not be read; neither is dropped. A line of the ledger that cannot be read could be a
- * fix as well, so its number is reported: a reader that needs every fix cannot take the list as complete then.
+ * fix as well, so its number is reported.
  *
- * @param commits         the fix commits, one per class and round, in ledger order
- * @param unreadableLines the numbers of the ledger's lines that could not be read; empty when the list is complete
  * @since 0.1
  */
-public record FixCommits(List<FixCommit> commits, List<Long> unreadableLines) {
-
-    /** What the repository says about a recorded commit. */
-    public enum CommitState {
-        /** The commit resolves. */
-        RESOLVED,
-        /** The repository was read and holds no such commit. */
-        UNRESOLVED,
-        /** The repository could not be read, so nothing is known about the commit. */
-        UNREAD
-    }
-
-    /**
-     * The commit of one remediation round.
-     *
-     * @param remediation the class and round of the fix
-     * @param commitSha   the fix commit, 40 lower-case hexadecimal digits
-     * @param recordedAt  the instant its row was recorded
-     * @param state       what the repository says about the commit
-     * @since 0.1
-     */
-    @Builder
-    public record FixCommit(RemediationRound remediation, String commitSha, Instant recordedAt, CommitState state) {
-
-        /** @throws NullPointerException if a component is {@code null} */
-        public FixCommit {
-            Objects.requireNonNull(remediation, "remediation");
-            Objects.requireNonNull(commitSha, "commitSha");
-            Objects.requireNonNull(recordedAt, "recordedAt");
-            Objects.requireNonNull(state, "state");
-        }
-    }
-
-    /** @throws NullPointerException if a list or an element is {@code null} */
-    public FixCommits {
-        commits = List.copyOf(Objects.requireNonNull(commits, "commits"));
-        unreadableLines = List.copyOf(Objects.requireNonNull(unreadableLines, "unreadableLines"));
-    }
+@UtilityClass
+public class FixCommits {
 
     /**
      * Lists the fix commits of a plan.
@@ -79,7 +45,7 @@ public record FixCommits(List<FixCommit> commits, List<Long> unreadableLines) {
      * @return the fix commits
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static FixCommits of(List<JsonlStoreFile.Entry<ChangeLedgerRecord>> entries,
+    public static RemediationFixes of(List<JsonlStoreFile.Entry<ChangeLedgerRecord>> entries,
             Function<String, CommitState> state) {
         Objects.requireNonNull(entries, "entries");
         Objects.requireNonNull(state, "state");
@@ -101,11 +67,24 @@ public record FixCommits(List<FixCommit> commits, List<Long> unreadableLines) {
         var commits = latest.entrySet().stream().map(fix -> FixCommit.builder().remediation(fix.getKey())
                 .commitSha(fix.getValue().commitSha()).recordedAt(fix.getValue().recordedAt())
                 .state(state.apply(fix.getValue().commitSha())).build()).toList();
-        return new FixCommits(commits, unreadable);
+        return new RemediationFixes(commits, unreadable);
     }
 
-    /** @return whether every line of the ledger was read, so that no fix can be missing from the list */
-    public boolean complete() {
-        return unreadableLines.isEmpty();
+    /**
+     * Lists the fix commits of a plan, with the state of each commit read from the repository.
+     *
+     * @param entries the lines of the plan's change ledger ({@link ChangeLedger#read()}), in ledger order
+     * @param git     the port the repository is read through
+     * @return the fix commits
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static RemediationFixes of(List<JsonlStoreFile.Entry<ChangeLedgerRecord>> entries, FixDiffReader git) {
+        Objects.requireNonNull(git, "git");
+        // a commit the repository holds is the merge base of itself with itself
+        return of(entries, commit -> switch (git.mergeBase(commit, commit)) {
+            case FixDiffReader.Read<String> _ -> CommitState.RESOLVED;
+            case FixDiffReader.Unresolved<String> _ -> CommitState.UNRESOLVED;
+            case FixDiffReader.Failed<String> _ -> CommitState.UNREAD;
+        });
     }
 }

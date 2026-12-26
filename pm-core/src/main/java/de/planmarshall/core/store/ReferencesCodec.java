@@ -40,6 +40,7 @@ import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
 import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
 import de.planmarshall.core.store.ReferencesRecord.Cause;

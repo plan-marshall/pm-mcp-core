@@ -28,7 +28,7 @@ the same reason an unplanned change that a fix made could not name the round tha
   (`LoopBackBudget`), so a class and a round name one round of the plan.
 * `ChainTailCommit` writes the member from the class and round its caller hands in, also on the row it owes for the
   commit of an earlier attempt, whether the repeated call ends `done` or `stepped_out`.
-* `FixCommits` reads the fixes: in ledger order, the latest row of a class and round, because a rebase that replays a fix
+* `FixCommits` reads the fixes (`RemediationFixes`): in ledger order, the latest row of a class and round, because a rebase that replays a fix
   appends a row for the new commit. A commit that does not resolve any more, and one whose state could not be read, stay
   in the list with that state. The numbers of the ledger's unreadable lines are reported, because one of them may be a
   fix.

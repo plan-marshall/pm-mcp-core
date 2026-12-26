@@ -33,8 +33,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
-import de.planmarshall.core.store.RemediationRound;
 import de.planmarshall.workflow.testing.generators.RepoPathGenerator;
 
 /**

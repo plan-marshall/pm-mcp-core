@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.RemediationRound;
+
 /**
  * A plan's {@code references.json}, the record of its declared, derived and realized file footprint and of its
  * unplanned changes (Store Schemas § Three-Way File Footprint Reconciliation; the schema file
