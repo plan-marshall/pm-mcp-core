@@ -413,7 +413,8 @@ public final class PendingEntryStore {
      * {@link MovedDocumentsCompletion} does, after the creation. The record is added to as it was committed, so it is
      * called once in a transaction, with every document of the source.
      * <p>
-     * An original that was moved before and stays this time leaves the record: the later pick decides about it.
+     * An original that was moved before and stays this time leaves the record: the later pick decides about it, a pick
+     * by copy as well.
      *
      * @param transaction an open transaction of the workspace scope, which holds the workspace lock
      * @param entryId     the entry

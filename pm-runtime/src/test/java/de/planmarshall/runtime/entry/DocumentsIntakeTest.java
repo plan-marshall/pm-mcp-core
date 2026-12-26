@@ -833,6 +833,23 @@ class DocumentsIntakeTest {
         }
 
         @Test
+        @DisplayName("an original recorded by a move leaves the record when it is picked again by copy")
+        void pickedAgainByCopy() throws Exception {
+            var file = write(home.resolve(name("a")));
+            var other = write(home.resolve(name("b")));
+            replay(tracked);
+            storedSource(checked(false, file, other), DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+
+            var stored = storedSource(checked(false, file), DocumentsMode.COPY, Origin.TERMINAL_CLIENT);
+
+            assertAll(
+                    () -> assertEquals(List.of(), stored.kept(), "a copy names no kept original"),
+                    () -> assertEquals(List.of(other.toString()), recorded().stream()
+                            .map(MovedDocuments.Document::original).toList(), "the copied one is recorded no more"));
+            verify(tracked);
+        }
+
+        @Test
         @DisplayName("matched control: the checkout's own .git makes no file of it another repository's")
         void ownRepository() throws Exception {
             write(checkout.resolve(".git/config"));

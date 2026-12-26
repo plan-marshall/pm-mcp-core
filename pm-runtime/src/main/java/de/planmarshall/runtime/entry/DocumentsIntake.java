@@ -227,7 +227,8 @@ public final class DocumentsIntake {
     /**
      * Stages the checked documents as one source of the entry, and for a move the record of their originals. Nothing is
      * deleted while the entry exists: the move becomes final with the creation
-     * ({@link de.planmarshall.core.store.MovedDocumentsCompletion}), and an abandoned start leaves every original.
+     * ({@link de.planmarshall.core.store.MovedDocumentsCompletion}), and an abandoned start leaves every original. The
+     * later pick of a file decides: a copy takes an original out of the record that an earlier move entered.
      *
      * @param transaction the workspace transaction, whose lock the caller holds
      * @param entryId     the entry
@@ -295,6 +296,10 @@ public final class DocumentsIntake {
         stage(transaction, entryId, files, read);
         if (mode == DocumentsMode.MOVE) {
             entries.recordMovedDocuments(transaction, entryId, originals.moved(), originals.kept());
+        } else {
+            // The later pick decides: an original taken by move before stays where it is, once it is picked by copy
+            entries.recordMovedDocuments(transaction, entryId, List.of(),
+                    admitted.documents().stream().map(DocumentsCheck.Document::file).toList());
         }
         return new Stored(source, updated, originals.kept());
     }

@@ -39,6 +39,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.ArchiveTombstone;
@@ -339,6 +341,36 @@ class PlanDeletionTest {
                 () -> assertTrue(keptWhileClaimed, "the record of the merge stays while claimed"),
                 () -> assertEquals("no_longer_due", skipped.getFirst().reason(), "the reason is no_longer_due"),
                 () -> assertTrue(Files.exists(archive().resolve("deleted.json")), "a later job deletes the plan"));
+    }
+
+    @ParameterizedTest(name = "cancelled after its merge: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("an unreadable lesson holds only the plan whose tombstone would lose its merge")
+    void unreadableLesson(boolean cancelledAfterMerge) throws Exception {
+        writeArchive(false);
+        if (cancelledAfterMerge) {
+            var merged = status(false);
+            Files.write(archive().resolve("mcp").resolve("status.json"), WorkflowStatusCodec.write(merged.toBuilder()
+                    .phase("aborted").outcome(PlanOutcome.CANCELLED).retained(Map.of("merge_outcome", "\"merged\""))
+                    .build()));
+        }
+        var lessons = JournalScope.lessons(base, project);
+        Files.createDirectories(lessons.pathBase());
+        var store = new LessonStore(lessons);
+        var lessonIds = new ArrayList<LessonId>();
+        inLessons(lessons, write -> lessonIds.add(submitted(store, write)));
+        Files.writeString(lessons.resolve(LessonStore.storePath(lessonIds.getFirst())), "no lesson");
+        var opened = formAndDelete();
+
+        engine().run(NOW);
+
+        var failures = jobEvents(opened).stream().filter(event -> event.event() == Event.DELETE_FAILED)
+                .map(CleanupEvent::reason).toList();
+        assertAll("the plan beside an unreadable lesson",
+                () -> assertEquals(cancelledAfterMerge ? List.of("store_refusal") : List.of(), failures,
+                        "only the cancelled plan is refused"),
+                () -> assertEquals(cancelledAfterMerge, Files.exists(archive().resolve("mcp").resolve("status.json")),
+                        "the record of its merge stays"));
     }
 
     private LessonId submitted(LessonStore store, ScopeTransaction write) {

@@ -221,7 +221,7 @@ public final class ProtectedPaths {
         if (hooksDirectory.isBlank()) {
             return false;
         }
-        if (resolveHooksDirectory(hooksDirectory).isEmpty()) {
+        if (readings(hooksDirectory).anyMatch(reading -> resolveHooksDirectory(reading).isEmpty())) {
             return true;
         }
         return Stream.of(lower.replace('\\', '/'), lower).map(ProtectedPaths::lexicalPath)
@@ -300,13 +300,16 @@ public final class ProtectedPaths {
                 && lowerPath.length() > WORKSPACE_FILE_SUFFIX.length();
     }
 
+    /** Whether a path lies in the hooks directory, in either reading of the setting. */
     private static boolean underHooksDirectory(String lowerPath, @Nullable String hooksDirectory) {
-        var directory = resolveHooksDirectory(hooksDirectory);
-        if (directory.isEmpty()) {
-            return false;
-        }
-        var resolved = directory.get();
-        return ".".equals(resolved) || atOrUnder(lowerPath, resolved);
+        return hooksDirectory != null && readings(hooksDirectory).map(ProtectedPaths::resolveHooksDirectory)
+                .flatMap(Optional::stream).anyMatch(
+                        directory -> ".".equals(directory) || atOrUnder(lowerPath, directory));
+    }
+
+    /** The setting with a backslash as the separator it is on Windows, and as the plain character it is elsewhere. */
+    private static Stream<String> readings(String hooksDirectory) {
+        return Stream.of(hooksDirectory, hooksDirectory.replace('\\', '/')).distinct();
     }
 
     private static Optional<String> resolveHooksDirectory(@Nullable String hooksDirectory) {

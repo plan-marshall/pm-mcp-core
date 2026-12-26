@@ -462,9 +462,10 @@ class MovedDocumentsCompletionTest {
                     () -> assertTrue(MovedDocuments.of(plan).isPresent(), "The record should stay for a retry"));
         }
 
-        @Test
-        @DisplayName("matched control: a directory above that may neither be opened nor written to holds nothing")
-        void directoryOfSomebodyElse() throws Exception {
+        @ParameterizedTest(name = "not permitted: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("matched control: a directory above that may not be written to holds nothing, whatever the force says")
+        void directoryOfSomebodyElse(boolean notPermitted) throws Exception {
             var original = document(1, null);
             createPlan(true);
             var root = temp.getRoot();
@@ -472,7 +473,9 @@ class MovedDocumentsCompletionTest {
 
             var outcome = complete(directory -> {
                 if (directory.equals(root)) {
-                    throw new AccessDeniedException(directory.toString());
+                    // A mount point such as /proc opens and answers the force with "Invalid argument"
+                    throw notPermitted ? new AccessDeniedException(directory.toString())
+                            : new IOException("Invalid argument");
                 }
             });
 
@@ -526,7 +529,7 @@ class MovedDocumentsCompletionTest {
         }
 
         @Test
-        @DisplayName("a reconciliation is owed by the completing transaction, and the ordinary completion owes none")
+        @DisplayName("a reconciliation is owed by the completing transaction and handed over by its recovery")
         void reconciliationIsOwed() throws Exception {
             var original = document(1, null);
             createPlan(true);
@@ -548,13 +551,14 @@ class MovedDocumentsCompletionTest {
                     "The recovery should hand the record over once");
         }
 
-        @Test
+        @ParameterizedTest(name = "still parses: {0}")
+        @ValueSource(booleans = {true, false})
         @DisplayName("an ended removal leaves a record alone that was edited outside a transaction")
-        void removalEndedOverAnEdit() throws Exception {
+        void removalEndedOverAnEdit(boolean parses) throws Exception {
             document(1, "docs/tracked.md");
             createPlan(true);
             var file = plan.resolve(MovedDocuments.FILE_NAME);
-            Files.writeString(file, Files.readString(file).replace("docs/tracked.md", "docs/other.md"));
+            Files.writeString(file, parses ? Files.readString(file).replace("docs/tracked.md", "docs/other.md") : "{");
             var edited = Files.readString(file);
 
             try (var transaction = locks.openTransaction()) {
@@ -563,6 +567,27 @@ class MovedDocumentsCompletionTest {
             }
 
             assertEquals(edited, Files.readString(file), "The edited record should not be signed");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("an ended removal over a record that became a link is logged and fails no caller")
+        void removalEndedOverALink() throws Exception {
+            document(1, "docs/tracked.md");
+            createPlan(true);
+            var file = plan.resolve(MovedDocuments.FILE_NAME);
+            var target = Files.move(file, temp.resolve("elsewhere.json"));
+            var recorded = Files.readString(target);
+            Files.createSymbolicLink(file, target);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(plan.lockKey());
+                new MovedDocumentsCompletion(workspace, audit, clock).removalEnded(transaction, plan);
+            }
+
+            assertEquals(recorded, Files.readString(target), "The linked file should not be written");
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                     CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
         }

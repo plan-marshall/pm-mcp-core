@@ -316,7 +316,9 @@ public final class SourceScreening {
 
     /**
      * Records the operator's word that a flagged or an unscreened source is used although it is untrusted. The text
-     * stays marked untrusted, and the acceptance is audited with its reason.
+     * stays marked untrusted, and the acceptance is audited with its reason. Of a pull request it covers the diffs that
+     * were shown: a changed file flagged without a diff and a cut list of changed files are covered by none, so
+     * {@link #recheck} keeps answering them and the removal of the source is the operator's one way out.
      *
      * @param entryId  the entry
      * @param sourceId the source

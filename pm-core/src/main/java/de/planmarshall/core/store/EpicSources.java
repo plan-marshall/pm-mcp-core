@@ -205,8 +205,8 @@ public final class EpicSources {
     /**
      * Copies an entry's source directory into the ledger: every file verified against the manifest before it is
      * written, the manifest last, and every directory a file was written into forced to the disk before the copy
-     * returns, with every directory above the ledger directory that this process can open, so the caller removes
-     * the entry only after the copy is durable. The caller holds the epic lock.
+     * returns, with every directory above the ledger directory up to the first one this process may not write to,
+     * so the caller removes the entry only after the copy is durable. The caller holds the epic lock.
      * <p>
      * A file that is in the ledger already with the content the manifest names is kept, so a copy a crash cut off is
      * completed by its repetition; a file that is there with another content, a file of the ledger's source directory

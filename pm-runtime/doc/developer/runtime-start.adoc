@@ -1290,7 +1290,8 @@ not written again). `CleanupItemKind` and `CleanupEngineTest` pin the engine.
 `core.store`): before the first file is removed, the metrics rows' usage is appended as `UsageAggregateRowStore` rows
 with `plan_id` or `epic_id` (existing rows of the same scope are not written again, so a cut between the aggregate and
 the deletion leaves the item deletable without changing the figures); an archived plan with an undischarged owed item
-is skipped `no_longer_due`, and so is one a lesson is still claimed by, because its record decides how the claim ends
+is skipped `no_longer_due`, and so is one a lesson is still claimed by, because its record decides how the claim ends;
+a plan cancelled after its merge fails `store_refusal` while a lesson of the project cannot be read
 (link:../../../pm-core/doc/adr/core-store/161-one-function-ends-a-claim-by-what-the-plan-did.adoc[ADR core-store/161]). Read reports are removed through `ReportJournal.removeRead`'s journaled rewrite; an unread
 report is never removed. `PlanDeletionTest` and `EpicDeletionTest` pin the tombstones, the aggregate rows and the
 resumable cut.

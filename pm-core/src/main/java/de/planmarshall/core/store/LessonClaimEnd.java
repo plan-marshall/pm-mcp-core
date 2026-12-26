@@ -232,6 +232,18 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
         };
     }
 
+    /**
+     * Whether a plan was ended otherwise after its work was merged. Only its status says so: the tombstone the cleanup
+     * leaves names the outcome alone.
+     *
+     * @param status the status of an ended plan
+     * @return whether the status records a merge that its outcome does not name
+     */
+    public static boolean endedAfterMerge(WorkflowStatus status) {
+        return MERGE_OUTCOME_MERGED.equals(status.retained().get(MERGE_OUTCOME))
+                && status.outcome() != PlanOutcome.MERGED;
+    }
+
     private static Optional<PlanOutcome> statusEnd(Path directory) {
         var file = directory.resolve(STATUS);
         return StoreSnapshot.read(file).content().map(document -> WorkflowStatusCodec.read(file, document))

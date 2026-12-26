@@ -249,6 +249,13 @@ class ProtectedPathsTest {
                         "a directory of a similar name is another"),
                 () -> assertFalse(ProtectedPaths.inHooksDirectory(".husky/pre-commit", " "),
                         "a blank setting names no directory"),
+                () -> assertTrue(ProtectedPaths.inHooksDirectory(".marshall/hooks/pre-push", ".marshall\\hooks"),
+                        "a backslash in the setting may be one too"),
+                () -> assertFalse(ProtectedPaths.inHooksDirectory(".marshall/project.yml", ".marshall\\hooks"),
+                        "a path beside that directory is no hook"),
+                () -> assertTrue(ProtectedPaths.isProtected("tools/hooks/pre-push",
+                                new ProtectedPaths.MatchInputs("tools\\hooks", List.of(), Map.of())),
+                        "the footprint check reads the setting alike"),
                 () -> assertTrue(ProtectedPaths.inHooksDirectory(".marshall/hooks/pre-push", "../hooks"),
                         "a setting that leaves the root hides no hook"));
     }

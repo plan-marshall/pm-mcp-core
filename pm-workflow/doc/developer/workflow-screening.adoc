@@ -88,13 +88,15 @@ accepts the edit or abandons the entry.
 author. `InstructionFiles` matches the instruction-file column of `core`'s `HarnessIntegrationTable`, the union over the
 harnesses, at any depth, ignoring case and after NFC normalisation; `ProtectedPaths` gives the protected families, the
 project's hooks directory among them, wherever it lies: of `.marshall/**`, which is an open question, only a path inside
-it is flagged. A list of changed files that the forge cut is a flag of its own.
+it is flagged, or each one where the setting leaves the repository. A list of changed files that the forge cut is a flag of its own.
 
 `StartSources.storePullRequest` reads the diffs of `pathsToShow` where the rule hits and stores the flags in
 `flagged-changes.json` (`FlaggedChanges`) beside the pull request. The file is never part of a batch and never delivered
 by `read`. An acceptance covers each path with exactly the shown diff; `recheck` compares a head with it and
 returns what waits again. A path whose diff the forge did not answer and a cut list of changed files are covered by no
-acceptance, also at the accepted head, so the caller reads the diffs for every `recheck`;
+acceptance, also at the accepted head, so the caller reads the diffs for every `recheck`, and the operator's one way out
+is to remove the source. The acceptance is therefore no promise that the pull request can be used, and a client says so
+where a flag has no diff;
 a failed read of the diffs is logged (`PM_WORKFLOW-112`).
 
 == Invariants

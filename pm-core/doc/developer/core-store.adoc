@@ -4636,14 +4636,14 @@ once the entry is gone:
 
 |`Held`
 |The entry still exists, the record was edited outside a transaction, a directory of the stored copies or above them
-cannot be forced to disk (one this process may neither open nor write to holds nothing of it and ends the walk), a store cannot be read or
+cannot be forced to disk (one this process may not write to holds nothing of it and ends the walk), a store cannot be read or
 written or is a link, or an earlier write of the scope still waits for its audit record. The record stays, and all but the first are
 logged (`PM_CORE-106`). Nothing is deleted, unless it is the write of the record after the deletions that failed: the
 next run finds those originals gone. No outcome is an exception, because the new scope is committed by then.
 
 |`Completed`
 |The untracked originals are gone (`gone`), the changed, linked, unreachable and undeletable ones are kept, named and logged
-(`PM_CORE-105`); those that must be kept leave the record in a transaction of their own before the first deletion. `removal` names the tracked ones for `git.land-removal`, which stay recorded until `removalEnded`. What git tracks
+(`PM_CORE-105`); those that must be kept at the first look leave the record in a transaction of their own before the first deletion, one found changed later with the last write. `removal` names the tracked ones for `git.land-removal`, which stay recorded until `removalEnded`. What git tracks
 is what the intake recorded; an unchanged original committed since then is deleted, and git holds it.
 |===
 

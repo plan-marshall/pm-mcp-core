@@ -47,8 +47,9 @@ import de.planmarshall.core.spi.RemovalRequest;
  * deletion.
  * <p>
  * A stop before the record is written again leaves the originals, or some of them, and the record: the completion runs
- * again and finds the deleted ones gone. An original that is kept leaves the record before it is logged and before the
- * first deletion, so that no later start deletes a file the operator went on working with.
+ * again and finds the deleted ones gone. An original that must be kept at the first look leaves the record before the
+ * first deletion, one found changed only when its own turn comes, or that cannot be deleted, with the last write. Each is
+ * logged after it left, so that no later start deletes a file that was named as kept.
  *
  * @since 0.1
  */
@@ -181,10 +182,14 @@ public final class MovedDocumentsCompletion {
         try {
             return completeRecorded(transaction, scope, sources, reconciliation);
         } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
-            LOGGER.warn(e, CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
-                    "a store could not be read or written");
+            warnUnusable(scope, e);
             return new Held(Held.Cause.FAILED);
         }
+    }
+
+    private static void warnUnusable(JournalScope scope, RuntimeException failure) {
+        LOGGER.warn(failure, CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
+                "a store could not be read or written");
     }
 
     private Outcome completeRecorded(LockTransaction transaction, JournalScope scope, Path sources,
@@ -263,17 +268,27 @@ public final class MovedDocumentsCompletion {
 
     /**
      * Takes the tracked originals out of the record, once the short landing that removes them ended, whatever it kept. A
-     * record that was edited outside a transaction, or whose scope has a write to recover, stays as it is and is logged:
-     * the next {@link #complete} answers for it.
+     * record that was edited outside a transaction or cannot be read, or whose scope has a write to recover, stays as it
+     * is and is logged: the next {@link #complete} answers for it.
      *
      * @param transaction the lock transaction, which holds the lock of the scope
      * @param scope       the plan or the epic
      */
     public void removalEnded(LockTransaction transaction, JournalScope scope) {
         Objects.requireNonNull(transaction, "transaction");
-        var moved = MovedDocuments.of(scope);
-        if (moved.isPresent() && !moved.get().tracked().isEmpty() && barred(transaction, scope).isEmpty()) {
-            rewrite(transaction, scope, new MovedDocuments(moved.get().entryId(), moved.get().untracked()), null);
+        Objects.requireNonNull(scope, "scope");
+        try {
+            // The digest first: an edited record may not even parse
+            if (!Files.exists(scope.resolve(MovedDocuments.FILE_NAME), LinkOption.NOFOLLOW_LINKS)
+                    || barred(transaction, scope).isPresent()) {
+                return;
+            }
+            var moved = MovedDocuments.of(scope).orElseThrow();
+            if (!moved.tracked().isEmpty()) {
+                rewrite(transaction, scope, new MovedDocuments(moved.entryId(), moved.untracked()), null);
+            }
+        } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
+            warnUnusable(scope, e);
         }
     }
 
