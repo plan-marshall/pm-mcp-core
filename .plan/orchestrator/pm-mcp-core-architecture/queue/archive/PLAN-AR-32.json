@@ -2,10 +2,10 @@
   "id": "PLAN-AR-32",
   "slug": "completeness-evidence-for-every-build-system",
   "workstream": "WS-06-recorded-red-leftovers",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "rb-ar-32-completeness-evidence-for-every-build-system",
+  "pr": "1247",
+  "landing": "landings/PLAN-AR-32.md",
   "seq": 32
 }
