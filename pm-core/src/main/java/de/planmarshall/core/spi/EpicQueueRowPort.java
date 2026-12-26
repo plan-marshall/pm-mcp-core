@@ -18,7 +18,8 @@ import java.util.Set;
  * plan is started only by its epic. A terminal row leaves the identifier free.
  * <p>
  * The production adapter reads the epic queue stores; the engine reads this contract, so no epic ledger store is
- * reached from the start logic directly.
+ * reached from the start logic directly. The port has no default: an adapter that read no store would let a staged
+ * plan be started past its epic.
  *
  * @since 0.1
  */
@@ -28,19 +29,4 @@ public interface EpicQueueRowPort {
      * @return the plan ids of every non-terminal queue row of the project's epics
      */
     Set<String> nonTerminalPlanIds();
-
-    /**
-     * @param planId a plan id
-     * @return whether a non-terminal queue row of some epic names that plan
-     */
-    default boolean hasNonTerminalRow(String planId) {
-        return nonTerminalPlanIds().contains(planId);
-    }
-
-    /**
-     * @return the port of a project without epic queue rows
-     */
-    static EpicQueueRowPort empty() {
-        return Set::of;
-    }
 }

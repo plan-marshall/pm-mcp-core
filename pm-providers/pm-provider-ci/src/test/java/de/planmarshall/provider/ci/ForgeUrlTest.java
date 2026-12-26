@@ -11,6 +11,7 @@ package de.planmarshall.provider.ci;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -364,6 +365,22 @@ class ForgeUrlTest {
     }
 
     @Test
+    @DisplayName("an origin with the default port 443 equals the origin without a port; another port does not")
+    void defaultPortEqualsNoPort() {
+        var path = "/%s/%s/issues/%d".formatted(segment(), segment(), number());
+
+        var withPort = ForgeUrl.resolve("https://github.com:443" + path).url().orElseThrow();
+        var without = ForgeUrl.resolve("https://github.com" + path).url().orElseThrow();
+        var another = ForgeUrl.resolve("https://github.com:8443" + path).url().orElseThrow();
+
+        assertAll("the default port",
+                () -> assertEquals(without, withPort, "port 443 names the same source"),
+                () -> assertEquals("https://github.com", withPort.repository().origin(),
+                        "the origin carries no default port"),
+                () -> assertNotEquals(without, another, "control: another port is another origin"));
+    }
+
+    @Test
     @DisplayName("covers the remaining URL-grammar branches (ports, operations and the nesting limit are the grammar)")
     void coversRemainingGrammarBranches() {
         var owner = segment();
@@ -450,9 +467,10 @@ class ForgeUrlTest {
                         "a path over the length bound is refused by the path rule"),
                 () -> assertEquals("the path is not a plain URL path", backslash.detail(),
                         "a backslash in the path is refused by the path rule"),
-                () -> assertEquals("the path has an empty, dotted or over-long segment", encodedParent.detail(),
+                () -> assertEquals("the path has a segment '.' or '..'", encodedParent.detail(),
                         "an encoded parent segment is refused by the segment rule"),
-                () -> assertEquals("the path has an empty, dotted or over-long segment", tooManySegments.detail(),
+                () -> assertEquals("the path has no segment, or an empty, over-long or too numerous one",
+                        tooManySegments.detail(),
                         "a path over 25 segments is refused"),
                 () -> assertEquals(owner, encodedSlash.repository().ownerOrPath(),
                         "an encoded slash separates owner and name"),

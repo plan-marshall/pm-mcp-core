@@ -33,12 +33,14 @@ import java.util.stream.Stream;
 
 
 import org.easymock.EasyMock;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
@@ -215,19 +217,30 @@ class StartSourceNetworkTest {
         return Stream.of(
                 Arguments.of("a zero number is not_found", "0", false, "not_found"),
                 Arguments.of("an over-long number is not_found", "999999999999999999999", false, "not_found"),
-                Arguments.of("a non-numeric reference is unknown_forge", "abc", false, "unknown_forge"),
-                Arguments.of("a cleartext URL is unknown_forge", "http://github.com/o/r/issues/1", false,
-                        "unknown_forge"),
-                Arguments.of("a malformed URL is unknown_forge", "https://[bad", false, "unknown_forge"),
-                Arguments.of("a host without a path is unknown_forge", "https://github.com", false,
-                        "unknown_forge"),
-                Arguments.of("a root path is unknown_forge", "https://github.com/", false, "unknown_forge"),
+                Arguments.of("a non-numeric reference is malformed_url", "abc", false, "malformed_url"),
+                Arguments.of("a cleartext URL is not_https", "http://github.com/o/r/issues/1", false, "not_https"),
+                Arguments.of("a cleartext pull request URL is not_https", "http://github.com/o/r/pull/1", true,
+                        "not_https"),
+                Arguments.of("a malformed URL is malformed_url", "https://[bad", false, "malformed_url"),
+                Arguments.of("a URL with user information is url_user_info",
+                        "https://user:secret@github.com/o/r/issues/1", false, "url_user_info"),
+                Arguments.of("user information before an unusual host is url_user_info",
+                        "https://user@git_hub.com/o/r/issues/1", false, "url_user_info"),
+                Arguments.of("a host without a path is malformed_url", "https://github.com", false,
+                        "malformed_url"),
+                Arguments.of("a root path is malformed_url", "https://github.com/", false, "malformed_url"),
+                Arguments.of("an empty segment is malformed_url", "https://github.com/o//r/issues/1", false,
+                        "malformed_url"),
                 Arguments.of("a URL without an issue path is not_readable", "https://github.com/o/r", false,
                         "not_readable"),
                 Arguments.of("a pull URL as an issue is not_readable", "https://github.com/o/r/pull/1", false,
                         "not_readable"),
-                Arguments.of("a parent segment is unknown_forge", "https://github.com/o/../r/issues/1", false,
-                        "unknown_forge"),
+                Arguments.of("a parent segment is dotted_segment", "https://github.com/o/../r/issues/1", false,
+                        "dotted_segment"),
+                Arguments.of("an encoded parent segment is dotted_segment",
+                        "https://github.com/o/%2e%2e/r/issues/1", false, "dotted_segment"),
+                Arguments.of("a segment of one dot is dotted_segment", "https://github.com/o/./r/pull/1", true,
+                        "dotted_segment"),
                 Arguments.of("a non-numeric issue number is not_readable",
                         "https://github.com/o/r/issues/abc", false, "not_readable"),
                 Arguments.of("a prefixed issue number is not_readable", "https://github.com/o/r/issues/0x1", false,
@@ -372,21 +385,91 @@ class StartSourceNetworkTest {
                 "The source directory should carry the bounded repository key");
     }
 
-    @Test
-    @DisplayName("Should refuse a pull request of another repository before reading")
-    void refusesForeignPullRequestBeforeReading() {
+    @ParameterizedTest(name = "granted {0}: {1}")
+    @CsvSource({"false, grant_missing", "true, not_readable"})
+    @DisplayName("Should check the grant of a pull request of another repository and never read or adopt it")
+    void refusesForeignPullRequestBeforeReading(boolean granted, String cause) {
         var otherUrl = "https://github.com/other/repo/pull/5";
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         replay(provider);
         GrantCheckPort grants = createMock(GrantCheckPort.class);
+        expect(grants.isGranted(GrantCheckPort.Request.builder().target("https://github.com/other/repo")
+                .access("read").entryId(entryId.value()).build())).andReturn(granted);
         replay(grants);
 
         var foreign = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(tx,
                 entries, entryId, new SourceRequest(otherUrl, OWN, null, grants, provider, IngestionDoubles.validator(), null), NOW)),
                 "A foreign pull request should be refused");
 
-        assertEquals("not_readable", foreign.cause(), "The foreign pull request should be not_readable");
+        assertEquals(cause, foreign.cause(), "The foreign pull request should name its cause");
         verify(provider, grants);
+    }
+
+    private static Stream<Arguments> authorship() {
+        // The author of the pull request, the credential's login and its operator login.
+        return Stream.of(Arguments.of("Operator", new CredentialIdentity("github", "operator", null), true),
+                Arguments.of("operator", new CredentialIdentity("github", "app-bot", "operator"), true),
+                Arguments.of("app-bot", new CredentialIdentity("github", "app-bot", "operator"), false),
+                Arguments.of("operator", null, false),
+                Arguments.of("", new CredentialIdentity("github", "", null), false),
+                Arguments.of(" ", new CredentialIdentity("github", "app-bot", " "), false),
+                Arguments.of("", new CredentialIdentity("github", "operator", null), false));
+    }
+
+    @ParameterizedTest(name = "author {0} of {1}: {2}")
+    @MethodSource("authorship")
+    @DisplayName("Should take a pull request for the operator's own only when both name the same login")
+    void authoredByTheOperator(String author, @Nullable CredentialIdentity identity, boolean authored) {
+        var pullRequest = pullRequestView("https://github.com/plan-marshall/pm-mcp-core/pull/11", author);
+
+        assertEquals(authored, StartSources.isOperatorAuthored(pullRequest, identity),
+                "Only a named, equal login makes it the operator's");
+    }
+
+    private static Stream<Arguments> answersOfAnotherReference() {
+        return Stream.of(
+                Arguments.of("another number", "https://github.com/plan-marshall/pm-mcp-core/%s/12"),
+                Arguments.of("another repository", "https://github.com/plan-marshall/pm-mcp-other/%s/11"),
+                Arguments.of("another owner", "https://github.com/other/pm-mcp-core/%s/11"),
+                Arguments.of("another host", "https://codeberg.org/plan-marshall/pm-mcp-core/%s/11"),
+                Arguments.of("another port", "https://github.com:8443/plan-marshall/pm-mcp-core/%s/11"),
+                Arguments.of("no URL of a source", "https://github.com/plan-marshall/pm-mcp-core?%s"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("answersOfAnotherReference")
+    @DisplayName("Should store nothing when the forge answers another issue or pull request than the one named")
+    void refusesAnAnswerOfAnotherReference(String label, String answered) {
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue("https://github.com/plan-marshall/pm-mcp-core/issues/11"))
+                .andReturn(ProviderReadResult.ok(issueView(answered.formatted("issues"))));
+        expect(provider.readPullRequest("https://github.com/plan-marshall/pm-mcp-core/pull/11"))
+                .andReturn(ProviderReadResult.ok(pullRequestView(answered.formatted("pull"), "operator")));
+        expect(provider.credentialIdentity("github")).andReturn(Optional.empty()).anyTimes();
+        replay(provider);
+
+        var issue = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId, request("11", provider), NOW));
+        var pullRequest = withoutCommit(
+                tx -> StartSources.storePullRequest(tx, entries, entryId, request("11", provider), NOW));
+
+        assertEquals("not_readable", assertInstanceOf(StoreOutcome.Failed.class, issue,
+                "Another issue should not be stored: " + label).cause(), "The issue should be not_readable");
+        assertEquals("not_readable", assertInstanceOf(StoreOutcome.Failed.class, pullRequest,
+                "Another pull request is not stored").cause(), "The pull request should be not_readable");
+        verify(provider);
+    }
+
+    @Test
+    @DisplayName("Should accept an answer that writes the repository in another case or names the default port")
+    void acceptsAnEquivalentAnswer() {
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue("https://github.com/plan-marshall/pm-mcp-core/issues/11")).andReturn(
+                ProviderReadResult.ok(issueView("https://github.com:443/Plan-Marshall/PM-MCP-Core/issues/11")));
+        replay(provider);
+
+        var outcome = inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, request("11", provider), NOW));
+
+        assertInstanceOf(StoreOutcome.Stored.class, outcome, "An equivalent URL is the same issue");
     }
 
     @Test

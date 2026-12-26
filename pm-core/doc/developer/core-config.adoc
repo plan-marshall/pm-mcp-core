@@ -374,15 +374,20 @@ of a kind does: `refuse_lifecycle` (the two team files), `refuse_use` (the act t
 pins the rows.
 
 The per-kind schema pins live in the three modules as `ConfigFileKindPinTest` (`pm-core`, `pm-runtime`,
-`pm-workflow`). The module rules keep the three copies (the `pm-core` test JAR include list does not publish a pin
-package and the plan does not edit `pom.xml`); each differs only in its module's schema table. Each pins one
-`(path, format_version, digest)` per schema: an edit under an unchanged version fails the digest check, a schema
-without a `format_version` is listed with its stated reason or fails, the population is every `*.schema.json` of the
-module plus a test-owned list of required kinds named by the kind table (a schema missing from the pin or a pinned
-schema missing from disk fails), and the matched pair runs on a copied schema (an unchanged version fails, a bumped
-table passes). A pin's optional `adr` field names the ADR that decided an in-place change under version 1; a blank
-`adr` fails, and a same-version digest update names its ADR in review, because the table stores only the current
-digest and has no earlier baseline to compare against. `ConfigFileReaderTest` compares the reader's open object key set
+`pm-workflow`) over one shared check, `SchemaPins` of `pm-core:tests`
+(link:../../../doc/adr/012-generator-artifacts.adoc[ADR 012]). Each table pins one `(path, format_version, digest)` per
+schema. An edit without a new pin fails the digest check, and a schema without a `format_version` needs a stated reason.
+The population is every `*.schema.json` of the module and the kinds the table of
+link:../../../doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds[Configuration File Kinds] assigns
+to it with a file path: a kind without a pin, a pinned schema that is not on disk and an empty table all fail.
+
+A pasted digest of a versioned kind does not pass either. Each module keeps `src/test/resources/schema-first-digests.txt`, one line
+`path version digest` per kind and version, begun on 2026-12-26 with the digests of that day. A new version adds a line, and
+no line ever changes, which the review of a change to that file holds, not a test. A schema without a `format_version` has
+no line there; its pin alone guards it. A schema whose digest is no longer the first one of its version was changed in place: its pin must
+name an ADR, and that file must exist and name the new digest. So a change in place takes three steps: the schema, the
+pin with its ADR, and the digest in the ADR. `SchemaPinsTest` holds each refusal on a copied schema with its control.
+`ConfigFileReaderTest` compares the reader's open object key set
 with the workflow schema's one open object node.
 
 An older reader that predates the open object node reports `unknown_config_key` for a `workflow.json` whose
@@ -502,7 +507,7 @@ pair is free. The glue between the mark values and the other rules is the acts o
 glyph of a mark are not unique.
 
 Tests: `ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decision
-link:../adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015].
+link:../adr/core-config/018-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/018].
 
 == The Null Contract of This Package
 

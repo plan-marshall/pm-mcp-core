@@ -859,7 +859,7 @@ class RecipeStartTest {
 
             PlanLocationPort location = createMock(PlanLocationPort.class);
             RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
-            expect(location.isFree(planId)).andReturn(true);
+            expect(location.locate(planId)).andReturn(PlanLocationPort.Location.FREE);
             expect(port.create(EasyMock.anyObject(RecipePlanCreationPort.Request.class)))
                     .andReturn(new RecipePlanCreationPort.Created(planId));
             replay(location, port);
@@ -919,7 +919,7 @@ class RecipeStartTest {
             PlanLocationPort location = createMock(PlanLocationPort.class);
             RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
             Capture<RecipePlanCreationPort.Request> captured = newCapture();
-            expect(location.isFree(planId)).andReturn(true);
+            expect(location.locate(planId)).andReturn(PlanLocationPort.Location.FREE);
             expect(port.create(capture(captured))).andReturn(new RecipePlanCreationPort.Created(planId));
             replay(location, port);
 
@@ -957,13 +957,13 @@ class RecipeStartTest {
                     Kind.DISCOVERED_MODULES, Scope.CODEBASE_WIDE)), port);
 
             PlanLocationPort takenLocation = createMock(PlanLocationPort.class);
-            expect(takenLocation.isFree(planId)).andReturn(false);
+            expect(takenLocation.locate(planId)).andReturn(PlanLocationPort.Location.ARCHIVED);
             replay(takenLocation);
             var taken = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", takenLocation,
                     new StartGate.Ready(), "title"), current, port);
 
             PlanLocationPort gateLocation = createMock(PlanLocationPort.class);
-            expect(gateLocation.isFree(planId)).andReturn(true);
+            expect(gateLocation.locate(planId)).andReturn(PlanLocationPort.Location.FREE);
             replay(gateLocation);
             var gate = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", gateLocation,
                     StartGate.Refused.builder().reason(StartGate.CONFIG_DIRTY)
@@ -982,6 +982,8 @@ class RecipeStartTest {
                             "a descriptor-only change names recipe_changed"),
                     () -> assertEquals(RecipeStart.PLAN_ID_TAKEN,
                             ((RecipeStart.CreationRefused) taken).reason(), "a taken id names plan_id_taken"),
+                    () -> assertEquals(planId + ": archived", ((RecipeStart.CreationRefused) taken).detail(),
+                            "a taken id names where it was found"),
                     () -> assertEquals(StartGate.CONFIG_DIRTY,
                             ((RecipeStart.CreationRefused) gate).reason(), "a closed gate keeps its reason"),
                     () -> assertTrue(((RecipeStart.CreationRefused) gate).detail()
@@ -998,7 +1000,7 @@ class RecipeStartTest {
             var planId = RecipeStart.planId("code-review", AT);
             PlanLocationPort location = createMock(PlanLocationPort.class);
             RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
-            expect(location.isFree(planId)).andReturn(true).times(2);
+            expect(location.locate(planId)).andReturn(PlanLocationPort.Location.FREE).times(2);
             replay(location, port);
 
             var missing = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
@@ -1033,7 +1035,7 @@ class RecipeStartTest {
             var planId = RecipeStart.planId("code-review", AT);
             PlanLocationPort location = createMock(PlanLocationPort.class);
             RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
-            expect(location.isFree(planId)).andReturn(true);
+            expect(location.locate(planId)).andReturn(PlanLocationPort.Location.FREE);
             expect(port.create(EasyMock.anyObject(RecipePlanCreationPort.Request.class)))
                     .andReturn(new RecipePlanCreationPort.Refused("plan_id_taken", planId));
             replay(location, port);
@@ -1060,7 +1062,7 @@ class RecipeStartTest {
             PlanLocationPort location = createMock(PlanLocationPort.class);
             RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
             Capture<RecipePlanCreationPort.Request> captured = newCapture();
-            expect(location.isFree(planId)).andReturn(true);
+            expect(location.locate(planId)).andReturn(PlanLocationPort.Location.FREE);
             expect(port.create(capture(captured))).andReturn(new RecipePlanCreationPort.Created(planId));
             replay(location, port);
 
@@ -1084,7 +1086,7 @@ class RecipeStartTest {
             var planId = RecipeStart.planId("plain-recipe", AT);
             PlanLocationPort location = createMock(PlanLocationPort.class);
             RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
-            expect(location.isFree(planId)).andReturn(true);
+            expect(location.locate(planId)).andReturn(PlanLocationPort.Location.FREE);
             replay(location, port);
 
             var result = RecipeStart.create(input("plain-recipe", RecipeStart.digest(entry), "{\"x\":1}", location,

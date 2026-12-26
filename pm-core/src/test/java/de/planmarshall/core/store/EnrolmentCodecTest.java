@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -265,14 +266,26 @@ class EnrolmentCodecTest {
         @DisplayName("a marked enrolment round-trips its letters, colour and glyph")
         void markedRoundTrip() {
             var document = mutate(FULL, "\"released_at\":null,",
-                    "\"released_at\":null,\"letters\":\"CR\",\"colour\":\"indigo\",\"glyph\":\"star\",");
+                    "\"released_at\":null,\"letters\":\"CR\",\"colour\":\"indigo\",\"glyph\":\"anchor\",");
             var enrolment = read(document);
 
             assertAll("the marked enrolment should round trip",
-                    () -> assertEquals(new ProjectMark("CR", IdentityColour.INDIGO, IdentityGlyph.STAR),
+                    () -> assertEquals(new ProjectMark("CR", IdentityColour.INDIGO, IdentityGlyph.ANCHOR),
                             enrolment.mark(), "The mark should be read into the record"),
                     () -> assertEquals(document, text(EnrolmentCodec.write(enrolment)),
                             "The marked document should be written back byte for byte"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"star", "sun", "snowflake", "heart", "diamond", "circle", "square", "triangle",
+                "hexagon", "shield", "bell"})
+        @DisplayName("a glyph that was removed from the set reads as a mark without a glyph")
+        void removedGlyphReadsAsNone(String removed) {
+            var document = mutate(FULL, "\"released_at\":null,",
+                    "\"released_at\":null,\"letters\":\"CR\",\"colour\":\"indigo\",\"glyph\":\"" + removed + "\",");
+
+            assertEquals(new ProjectMark("CR", IdentityColour.INDIGO, null), read(document).mark(),
+                    "The mark should keep its letters and colour");
         }
 
         @Test
@@ -307,7 +320,7 @@ class EnrolmentCodecTest {
             var partialLetters = mutate(FULL, "\"released_at\":null,",
                     "\"released_at\":null,\"letters\":\"CR\",");
             var partialGlyph = mutate(FULL, "\"released_at\":null,",
-                    "\"released_at\":null,\"glyph\":\"star\",");
+                    "\"released_at\":null,\"glyph\":\"anchor\",");
             var badLetters = mutate(FULL, "\"released_at\":null,",
                     "\"released_at\":null,\"letters\":\"cR\",\"colour\":\"indigo\",");
             var badColour = mutate(FULL, "\"released_at\":null,",

@@ -132,6 +132,7 @@
 |PM_RUNTIME-178 |%s lines of a worker belong to no task, written between task '%s' and task '%s'
 |PM_RUNTIME-179 |Worker '%s' left running, the record of its task '%s' cannot be read
 |PM_RUNTIME-180 |Release of '%s' is recorded, but this did not end: %s
+|PM_RUNTIME-181 |Enrolment of '%s' refused, its identity mark is in use: %s
 |===
 
 === ERROR Level (200-299)

@@ -10,31 +10,48 @@
 package de.planmarshall.core.spi;
 
 /**
- * The port through which the start re-checks whether a plan identifier is free (State Catalogue § Starting from the
- * Clients, {@code start.create-scope}; Phase Workflows § Plan Source Contracts, No Reuse While Live, Archived, or
- * Staged). The production adapter wraps {@code core.store.PlanLocation} over the project's stores; the start's
- * re-check reads only whether the resolver answers the identifier free, never guessing a location state of its own.
+ * The port through which the start's re-check asks where a candidate plan id is taken (State Catalogue § Starting from
+ * the Clients, {@code start.create-scope}; Phase Workflows § Plan Source Contracts, No Reuse While Live, Archived, or
+ * Staged). The production adapter wraps {@code core.store.PlanLocation} over the project's stores and answers what it
+ * found, so that a refused start names the cause; the re-check never guesses a location of its own.
  * <p>
- * Only a plan location that answers absent is free. A live, archived or deleted plan (a tombstone, {@code
- * archive/<id>/deleted.json}) is taken, and an unreadable or contradictory location is refused as not free as well,
- * because the re-check fails closed.
+ * Only {@link Location#FREE} is free. A live, archived or deleted plan (a tombstone, {@code archive/<id>/deleted.json})
+ * is taken, and an unreadable or contradictory location is refused as well, because the re-check fails closed. The port
+ * has no default: a start without an adapter that reads the stores cannot be asked.
  *
  * @since 0.1
  */
+@FunctionalInterface
 public interface PlanLocationPort {
+
+    /** Where a plan id was found. */
+    enum Location {
+        /** No plan of the project has or had the id. */
+        FREE("free"),
+        /** A live plan has the id. */
+        LIVE("live"),
+        /** An archived plan has the id. */
+        ARCHIVED("archived"),
+        /** The cleanup deleted the plan of the id and left its tombstone. */
+        DELETED("deleted"),
+        /** The location cannot be read, or the id is found both live and archived. */
+        UNREADABLE("unreadable");
+
+        private final String wireName;
+
+        Location(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the location in the detail of a refusal */
+        public String wireName() {
+            return wireName;
+        }
+    }
 
     /**
      * @param planId the candidate plan id
-     * @return whether the plan location resolves the identifier free
+     * @return where the project's stores hold the id; {@link Location#FREE} only when no store does
      */
-    boolean isFree(String planId);
-
-    /**
-     * The port of a store without plans: every valid identifier is free.
-     *
-     * @return the port that answers free for every id
-     */
-    static PlanLocationPort free() {
-        return planId -> true;
-    }
+    Location locate(String planId);
 }

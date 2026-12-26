@@ -857,9 +857,9 @@ server store it owns with its current version and the SHA-256 of its schema file
 its fixture document where the schema is a type and its codec). Matched pair: a fixture schema edited without a bump
 fails the test; the same edit with the bump, or with the pin naming an ADR, passes. A non-vacuity check asserts that
 the pinned population equals the kinds the module's readers serve, so a new kind without a pin fails.
-Remaining:: `ConfigFileKindPinTest` of `pm-core`, `pm-workflow` and `pm-runtime` pins every schema file of its module with
-the matched pair and the population check. Its population is the module's schema files, so a kind whose schema is a type
-and its codec, without a schema file, is not in it.
+Remaining:: `ConfigFileKindPinTest` of `pm-core`, `pm-workflow` and `pm-runtime` pins every schema file of its module and
+refuses a digest changed in place unless an ADR names it. A kind whose schema is a type and its codec, without a schema
+file, is not in the population.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 
 == Review-Bot Registry Record and Catalogue Level Files

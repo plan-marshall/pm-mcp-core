@@ -50,8 +50,6 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
 import de.planmarshall.core.spi.EntryChatEndPort;
-import de.planmarshall.core.spi.EpicQueueRowPort;
-import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.store.CrossScopeReconciler.Reconciliation;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicLedgerResolver;
@@ -87,6 +85,7 @@ import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.start.CreateScopeSequence.Request;
 import de.planmarshall.workflow.start.CreateScopeSequence.Stores;
 import de.planmarshall.workflow.task.TestLocks;
+import de.planmarshall.workflow.testing.StartPortDoubles;
 
 /**
  * The stores of one project in a temporary directory, as the tests of {@code start.create-scope} need them: the
@@ -434,8 +433,8 @@ final class CreateScopeFixture {
                         .pendingSteps(List.of()).completedSteps(Set.of("language", "harnesses")).build())
                 .project(StartGate.ProjectFacts.builder().enrolled(true).setupComplete(true)
                         .integrations(List.of(new StartGate.Integration("git", true))).build())
-                .config(StartGate.ConfigFacts.clean()).planId(planId).planLocation(PlanLocationPort.free())
-                .epicQueueRows(EpicQueueRowPort.empty()).fromEpicRow(false).epicRowLaunchable(true)
+                .config(StartGate.ConfigFacts.clean()).planId(planId).planLocation(StartPortDoubles.everyIdFree())
+                .epicQueueRows(StartPortDoubles.noRows()).fromEpicRow(false).epicRowLaunchable(true)
                 .lifecycle(StartGate.LifecycleState.ADMITTED).manifest(SourceManifest.empty())
                 .missingSourceIds(Set.of()).localChangesEmpty(false).landing("landing.pull-request");
     }

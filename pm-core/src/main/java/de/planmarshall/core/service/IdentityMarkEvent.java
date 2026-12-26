@@ -12,8 +12,8 @@ package de.planmarshall.core.service;
 /**
  * The closed set of the event names a changed identity mark announces (Provenance item 7; deliverable 3(c)): the
  * project's stream carries {@code project.mark_changed} and the epic's {@code epic.mark_changed}, with the subject id
- * and the old and new letters pair of the mark. The event names follow the catalogue's dot-separated naming and are
- * stated in the specification.
+ * and the whole old and new mark ({@link AnnouncedMark}). The event names follow the catalogue's dot-separated naming
+ * and are stated in the specification.
  *
  * @since 0.1
  */

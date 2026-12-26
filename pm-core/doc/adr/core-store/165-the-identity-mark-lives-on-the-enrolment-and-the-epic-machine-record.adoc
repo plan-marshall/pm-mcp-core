@@ -1,4 +1,4 @@
-= ADR core-store/126: The Identity Mark Lives on the Enrolment and the Epic Machine Record
+= ADR core-store/165: The Identity Mark Lives on the Enrolment and the Epic Machine Record
 :nofooter:
 
 == Status
@@ -29,7 +29,12 @@ project configuration or the epic ledger, which the operator excluded.
   read and written by `EnrolmentCodec`. They are written only when the record carries a mark, so an enrolment written
   before the mark existed reads with no mark and writes back byte for byte; `letters` and `colour` are written
   together and `glyph` only when set. The format version stays 1 and no compatibility shim or constructor is added
-  (R13). `ProjectMark` and the two enums validate themselves; a partial or invalid mark is refused as unreadable.
+  (R13). `ProjectMark` and the two enums validate themselves; a partial or invalid mark is refused as unreadable,
+  except for the 11 glyph names of the first list the clients do not draw, which are read as no glyph.
+* *The pair is unique on the write path* (added 2026-12-26, PLAN-CL-13): `Enrolments.enrol` and `rebaseline` refuse the
+  pair of another active project, under the credentials lock and the locks of every enrolment, so a second writer cannot take it between
+  the check and the write. A neighbour's stopped write is settled first; an enrolment that cannot be read holds no pair,
+  because it would otherwise block every other project of the machine.
 * *Epic record*: the epic's mark is the epic's machine-side record `epics/<epic_id>/identity.json` in the per-project
   machine store, not in the git-tracked `.marshall/epics/<epic_id>/` ledger. It is `EpicIdentity` (an optional
   `EpicMark`), its strict codec `EpicIdentityCodec` (format version 1, closed members `letters` and `colour`, both

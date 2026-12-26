@@ -136,34 +136,30 @@ link:../adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-
 [#_the_identity_mark_acts]
 == The Identity Mark Acts
 
-`ProjectMarkActs` is the engine half of the project's identity mark (Provenance items 4 to 7; deliverable 3(c) for
-the event); `ProjectOnboardingStart.proposeIdentityMark`, `setIdentityMark` and `restoreIdentityMark` (the latter with
-an overload carrying the archived record's stored previous mark) are the onboarding's entry points that delegate to
-it, and the onboarding unit (`plan-marshall-mcp`) calls them and writes the returned mark to the enrolment at
-`project.enrol`. The read the form calls before the act is
-`propose(projectId, activeProjects)`: the letters by `ProjectMarkProposal` over the id and the active projects, the
-least-used colour and no glyph; it announces nothing. `ActiveProject(projectId, mark)` is the read's and the acts'
-view of one active project, its `mark` absent (`null`) for an unmarked record.
+`ProjectMarkActs` is the engine half of the project's identity mark. `ProjectOnboardingStart.proposeIdentityMark` and
+`setIdentityMark` are the onboarding's entry points that delegate to it. Every method takes the
+enrolments of the machine and reads the state from the record: a released project holds no pair.
 
-The act wire name is `set_identity_mark` (`ProjectMarkActs.ACT_NAME`). `setAtIdentity(projectId, requested,
-activeProjects, events)` sets the mark at `project.identity`, where the project is not active yet;
-`changeInSettings(projectId, requested, activeProjects, events)` changes it in the project's settings, where the
-project's own pair is not a conflict with itself and `activeProjects` includes the project; and
-`restoreArchived(projectId, requested, previous, activeProjects, events)` restores an archived project's mark with the
-same refusal and with the archived project absent from the active projects, so its pair is free again; the
-`previous` overload takes the archived record's stored mark and announces its letters as the old pair. The
-four-argument `restoreArchived(projectId, requested, activeProjects, events)` passes `null` as `previous` and
-announces no old pair. Each act answers
-`Applied(mark, previous)` or `Refused(IdentityMarkRefusal)`; the caller writes the returned mark to the project's
-enrolment record. A pair in use among the other active projects is refused `identity_mark_in_use` with the free
-alternatives (`IdentityMarkRules.pairInUse`) and announces nothing. An accepted change calls the `IdentityMarkAnnouncer`
-port once with `IdentityMarkEvent.PROJECT_MARK_CHANGED` (`project.mark_changed`), the project id, the old letters pair
-(`null` when the project carried no mark) and the new pair. The act calls the port before returning the `Applied` mark
-to the caller that writes the enrolment record; the assembly's `IdentityMarkAnnouncer` implementation must buffer the
-announcement and deliver it only after that write succeeds (and must not throw), so a failed write announces no
-unapplied change. The two projects may share colour and glyph; only the letters are unique.
+[horizontal]
+`propose(projectId, enrolments)`:: The read the form calls before the act: the letters by `ProjectMarkProposal` over the
+  id and the active projects, the least-used colour and no glyph. It announces nothing.
+`setAtIdentity(projectId, requested, enrolments, write, events)`:: Sets the mark at `project.identity`, where the project
+  is not active yet; a released project that is onboarded again meets the same refusal.
+`changeInSettings(projectId, requested, enrolments, write, events)`:: Changes it in the settings of an active project,
+  whose own pair is no conflict.
+
+The act wire name is `set_identity_mark` (`ProjectMarkActs.ACT_NAME`). Each act answers `Applied(mark, previous)` or
+`Refused(IdentityMarkRefusal)`. A pair in use among the other active projects is refused `identity_mark_in_use` with the
+free alternatives (`IdentityMarkRules.pairInUse`); nothing is written or announced. Two projects may share the colour and
+the glyph; only the letters are unique.
+
+An accepted change is made in this order: the act calls `write` with the mark, the caller's write of the enrolment, and
+then the `IdentityMarkAnnouncer` port once with `project.mark_changed`, the project id, the previous mark (`null` when the
+project carried none) and the new one. A write that throws announces nothing. The write itself checks the pair again under
+its locks (link:../../../pm-runtime/doc/developer/runtime-enrolment.adoc#_the_identity_mark_of_an_enrolment[Enrolments § The
+Identity Mark of an Enrolment]), because the act reads a snapshot.
 
 Tests: `ProjectMarkActsTest`; `IdentityMarkSpecificationTest` holds the specification to the act, refusal and event
 names. Design decisions
 link:../adr/workflow-setup/004-the-identity-mark-act-refusal-and-events.adoc[ADR workflow-setup/004] and
-link:../../../pm-core/doc/adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015].
+link:../../../pm-core/doc/adr/core-config/018-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/018].

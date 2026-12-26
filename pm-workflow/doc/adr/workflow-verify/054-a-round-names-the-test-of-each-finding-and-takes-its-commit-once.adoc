@@ -35,7 +35,7 @@ ADR link:053-the-reproduced-test-is-bound-to-the-finding-through-the-per-round-r
   test for the finding's id and has a fix commit.
 
 This amends ADR 053 and ADR
-link:../../../../pm-core/doc/adr/core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[core-store/140].
+link:../../../../pm-core/doc/adr/core-store/169-policy-counter-keeps-the-round-records-of-its-fixes.adoc[core-store/169].
 
 == Alternatives Considered
 

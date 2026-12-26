@@ -39,8 +39,10 @@ caller-held `ScopeTransaction` of the workspace or lesson scope; the gate itself
 == Consequences
 
 * The assembly wraps these functions as primitives and registers them; the `.pmwf` units stay `plan-marshall-mcp`'s.
-* The ports have no production adapter in this repository except as the assembly wires them; a port without an
-  adapter fails closed (`GrantCheckPort.none()` refuses every grant).
+* The ports have no production adapter in this repository except as the assembly wires them. Exactly one port has a
+  default, and it fails closed: `GrantCheckPort.none()` refuses every grant, so a source of another repository is refused
+  `grant_missing`. `ProviderReadPort`, `PlanLocationPort` and `EpicQueueRowPort` have none. For the last two a default
+  could only claim that an id is free or that no row exists, which would admit what the re-check is there to refuse.
 * The lifecycle gate is passed into `StartGate` as a fact, which `StartGate.lifecycleOf` maps from the gate's decision for
   the opening and the re-check, so the sequence of the creation has no call site of its own.
 

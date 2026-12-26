@@ -1,4 +1,4 @@
-= ADR core-store/132: The Evidence Class Is Derived on Read and Not Stored
+= ADR core-store/167: The Evidence Class Is Derived on Read and Not Stored
 :nofooter:
 
 == Status

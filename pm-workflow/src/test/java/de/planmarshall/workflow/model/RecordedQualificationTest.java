@@ -183,7 +183,7 @@ class RecordedQualificationTest {
             Files.createDirectories(file.getParent());
             Files.writeString(file, """
                     {"format_version":1,"revision":1,
-                     "settings":{"qualification":{"agreement_level":%d,"allowed_gap":%d}}}
+                     "qualification":{"agreement_level":%d,"allowed_gap":%d}}
                     """.formatted(level, gap), UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

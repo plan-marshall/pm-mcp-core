@@ -1,4 +1,4 @@
-= ADR core-config/015: The Identity Mark Proposal and Its Closed Sets
+= ADR core-config/018: The Identity Mark Proposal and Its Closed Sets
 :nofooter:
 
 == Status
@@ -22,7 +22,8 @@ project id and display name from the remote.
 == Decision
 
 * The closed sets live in `core.store`: the ten `IdentityColour` hues (declaration order is the tie-break of the
-  least-used colour), the 24 `IdentityGlyph` names, and the sixteen `EpicColour` values (the ten hue names plus
+  least-used colour), the 24 `IdentityGlyph` names the clients draw (corrected 2026-12-26, PLAN-CL-13: 11 names of the
+  first list were not drawn and are read as no glyph, so no enrolment becomes unreadable), and the sixteen `EpicColour` values (the ten hue names plus
   `tone:1` to `tone:6`). The glyph and colour names are stated once in the specification (Store Schemas § Project
   Enrolment Store, Field Semantics).
 * The proposal is a pure read, not part of the act: `ProjectMarkProposal.propose(projectId, activeProjects,

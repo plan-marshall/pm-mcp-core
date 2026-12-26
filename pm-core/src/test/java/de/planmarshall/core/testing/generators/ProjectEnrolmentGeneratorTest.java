@@ -16,9 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.ProjectEnrolment;
 
 @DisplayName("Project enrolment generator")
@@ -38,6 +41,22 @@ class ProjectEnrolmentGeneratorTest {
                 () -> assertNotEquals(first, second, "Two calls yield distinct values"),
                 () -> assertTrue(first.projectRoot().startsWith("/tmp/"), "The root is an absolute path"),
                 () -> assertNotNull(first.build(), "The enrolment carries the build defaults"));
+    }
+
+    @Test
+    @DisplayName("Should yield marks that the enrolment file keeps")
+    void shouldYieldMarksTheEnrolmentFileKeeps() {
+        var enrolments = Stream.generate(generator::next).limit(64).toList();
+
+        assertAll("generated marks",
+                () -> assertTrue(enrolments.stream().anyMatch(enrolment -> enrolment.mark() != null),
+                        "Some enrolments should carry a mark"),
+                () -> assertTrue(enrolments.stream().anyMatch(enrolment -> enrolment.mark() == null),
+                        "Some enrolments should carry no mark"),
+                () -> assertEquals(enrolments, enrolments.stream()
+                                .map(enrolment -> EnrolmentCodec.read(Path.of("enrolment.json"),
+                                        EnrolmentCodec.write(enrolment))).toList(),
+                        "Every enrolment should survive a round trip"));
     }
 
     @Test

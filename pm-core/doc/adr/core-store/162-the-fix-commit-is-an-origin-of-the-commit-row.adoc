@@ -66,6 +66,6 @@ Both schemas change in place at format version 1.
 
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record]
 * xref:088-a-commit-is-a-kind-of-the-change-ledger.adoc[ADR 088], which introduced the `commit` row
-* xref:140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR 140], the round records of the policy counter
+* xref:169-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR 169], the round records of the policy counter
 * `pm-core/src/main/java/de/planmarshall/core/store/FixCommits.java`,
   `pm-workflow/src/main/java/de/planmarshall/workflow/execute/ChainTailCommit.java`

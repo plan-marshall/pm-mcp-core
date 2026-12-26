@@ -380,6 +380,22 @@ appended to the sink directly and are never owed.
 
 The names and keys are constants of `AuditEvent`; use the factories, never build an enrolment record by hand.
 
+=== The Identity Mark of an Enrolment
+
+_Requirements:_ link:{req}/15-extensions-and-recipes.adoc#PM-EXT-8[PM-EXT-8]
+
+`enrol` refuses an enrolment whose identity letters another active project of the machine holds, with an
+`IdentityMarkInUseException` (code `identity_mark_in_use`; its `refusal()` names the holder and three free pairs), and
+`rebaseline` refuses to sign one. Nothing of that enrolment is written; the refusal is logged as `PM_RUNTIME-181` and not audited. The check runs under the lock of the credential
+stores and then the locks of every enrolment of the machine in sorted order, so of two concurrent writes one is refused.
+
+* A write of a neighbour that a stop cut off is settled before its pair is read. When it cannot be settled, the pair of the
+  enrolment on disk counts.
+* A released project holds no pair. It is refused when it is enrolled again and its pair has been taken since.
+* An enrolment that cannot be read holds no pair; it would otherwise block every other project. One that reads but does not
+  verify, because it was edited outside the runtime, holds the pair it names.
+* `rebaseline` signs a released enrolment without the check, because it holds no pair.
+
 === The Release of a Project
 
 _Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]

@@ -17,7 +17,7 @@ import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
 
 /**
- * The writer and reader of a project's qualification settings, the {@code settings.qualification} member of its
+ * The writer and reader of a project's qualification settings, the {@code qualification} member of its
  * {@code local-config.json} (Store Schemas § Operator Local Configuration).
  * <p>
  * The store never creates the operator's file: the project's onboarding writes it, and this store changes the one

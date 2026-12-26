@@ -95,6 +95,11 @@ public class CoreGenerators {
         return new ProjectEnrolmentGenerator();
     }
 
+    /** @return a generator of identity marks of a project */
+    public static ProjectMarkGenerator projectMarks() {
+        return new ProjectMarkGenerator();
+    }
+
     /** @return a generator of valid endpoint profiles */
     public static TypedGenerator<EndpointProfile> endpointProfiles() {
         return new EndpointProfileGenerator();

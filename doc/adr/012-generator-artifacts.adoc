@@ -24,7 +24,8 @@ artifact, the CI and git generators and the two consumers of the CI artifact); c
 artifact contents stated as they
 are, the runtime factories named in `pm-runtime/README.adoc`, and the `cui-test-generator` dependency a consumer of
 `pm-runtime:tests` needs for `TestBases`); corrected 2026-12-22 (`pm-provider-forgejo`, added by PLAN-PV-05, named in
-the consumption matrix as a consumer of the HTTP and the CI artifact).
+the consumption matrix as a consumer of the HTTP and the CI artifact); amended 2026-12-26 by PLAN-CL-13 (`SchemaPins`,
+the shared check of the schema pins, beside the assertion-message scanner).
 
 == Context
 
