@@ -167,7 +167,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`chat-context`
 |What a chat knows: one warm `read_only` worker per open chat, re-primed with its subject's core and the transcript window within the chat's budgets, released when idle; the chat skill; the context summary; a paused plan's chat; an act named, never performed; the origin of every change a chat leads to
 |`done`
-|`chat`; `chat-plan-revision` (the revision's record)
+|`chat`; `chat-reply-stream` (the turns and their ids); `chat-plan-revision` (the revision's record)
 |Milestone 9; the client work of `pm-mcp-clients`
 
 |link:chat-narrative.adoc[`chat-narrative`]

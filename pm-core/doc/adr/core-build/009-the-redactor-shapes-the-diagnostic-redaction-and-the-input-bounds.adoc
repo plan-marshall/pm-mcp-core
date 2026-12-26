@@ -52,11 +52,9 @@ numbered `Decision` sections below.
    which replaces the backtracking pattern this ADR had named as quadratic).
 * *R2: Credential flags.* The three flag patterns are case-insensitive; the closed list gains `auth-token`, `api-key`,
    `apikey`, `access-token`, `client-secret` and `otp`, and not `key`. An unquoted value runs to the next whitespace and
-   may hold a `,`, a `;` or a quote; a quoted value keeps its escape pairs (read as an unrolled loop) and may run across one line end to
-   its closing quote on the next line, never further; that line end may be escaped by a backslash (a shell line
-   continuation inside the quotes) and still counts as the one line end, so both halves of such a value are masked. An
-   unclosed quote masks the rest of its line; the unclosed form's lookahead reads the same value as the quoted form, so a
-   value that closes after one line end, escaped or not, is never taken for an unclosed one.
+   may hold a `,`, a `;` or a quote; a quoted value keeps its escape pairs (read as an unrolled loop) and runs to its
+   closing quote, over line ends as well (_A quoted value over several lines_ below). An unclosed quote masks the rest of
+   its line.
 * *R3: Token and key shapes.* The npm access token stays `npm_` followed by exactly 36 alphanumeric characters. A
    PEM block or a PGP block (`-----BEGIN PGP PRIVATE KEY BLOCK-----` to its `END` line, label tail
    `PRIVATE KEY(?: BLOCK)?-----`) is masked by a single left-to-right scan, and a `BEGIN` without a later `END` keeps
@@ -113,9 +111,8 @@ numbered `Decision` sections below.
   order that produces it. The provider path has no such residue: `ProviderVerification` masks a user-information head
   that its own cut leaves without the `@`. A collected stack trace is cut to the same stored bound (PLAN-V2-151), so a
   partial password that a line cut left in a stack frame is carried at most 500 characters, not once per frame;
-* a quoted assignment whose closing quote lies on the next line: the assignment form closes on its own line only, so
-  such a value is read as unclosed and only the first line is masked; the continuation stays readable. A close on the
-  next line is indistinguishable from the next label's quote, which the blocked-swallow rule refuses.
+* the later lines of a quoted credential whose next quote is refused as its close (_A quoted value over several lines_):
+  only its first line is masked;
 * a credential label split by a zero-width joiner (`U+200C`, `U+200D`) or a bidi control: the class keeps those
   characters, so one of them between the parts of a label keeps the label from matching. The operator kept the
   characters on 2026-11-17 (PLAN-V2-151), because they carry meaning in Persian, Indic and right-to-left text and in
@@ -130,11 +127,30 @@ closing it. A closing quote is accepted only when whitespace, a delimiter (`, ; 
 it; anything else is refused, because it would swallow the next label and leave that label's value readable, and such a
 text is masked by the unclosed form instead, to the end of its line. The closed form runs before the unclosed one, so an
 enclosing quoted value is masked whole before an inner label is looked at, and a credentialed URL is masked before the
-assignment forms, so an inner match cannot remove the `@` the URL shape needs. The assignment form closes on its own
-line only: a value that would close on the next line is read as unclosed, because a cross-line close is
-indistinguishable from the next label's quote, and that residue is named in "What stays readable". The four-character
+assignment forms, so an inner match cannot remove the `@` the URL shape needs. The four-character
 minimum therefore applies to unquoted values only. The false-positive costs: a short quoted value of an ordinary text is
 masked with its label, and a refused close masks the rest of its line.
+
+=== A quoted value over several lines
+
+A quoted value of a credential label or flag that closes on a later line is masked in every line (PLAN-CL-80;
+`redactValuesOverLines`, one scan before the forms that read one line). Before, an assignment lost its first line only
+and a flag value its first two, and the lines after them stayed readable. The value runs to the next unescaped quote of
+the same kind, whatever number of line ends lies between. That quote is refused as a close in two cases, and the first
+line alone is masked then:
+
+* it is the opening quote of another credential value (`pass="abc`, then `token="…"` on the next line);
+* a letter, a digit or an underscore follows it, as after the opening quote of a word in prose or of a JSON key. A flag
+  value that closes on its own line or the next is not held to this rule, as before.
+
+The false-positive cost: after a credential quote that was never closed, the text up to a later quote that ends a quoted
+phrase is masked. `redactGrowing` reads the same values for a text that is still being written: a credential quote
+without its close is open, and nothing behind it is answered.
+
+The labels gain the joined lower-case forms `accesstoken`, `authtoken` and `clientsecret` and the one-time password
+`otp`, which no word boundary separates from the label they end in. The cost: a line such as `OTP: 27.1` loses its value.
+
+=== The escaped JSON form
 
 An escaped form reads the JSON object that is embedded as a JSON string (PLAN-V2-151): in
 `{\"password\":\"hunter2\"}` every quote is preceded by a backslash, so the escaped opening quote is taken with the

@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -34,8 +35,8 @@ import de.planmarshall.core.build.BuildLogText;
  * characters;</li>
  * <li>the user-information form of a URL ({@code scheme://user:secret@host});</li>
  * <li>the value of a spaced credential flag of a closed list, whatever its case ({@code --password <value>}, quoted or
- * not; a quoted value is matched through its closing quote, spaces and at most one line end included, that line end
- * also when a backslash escapes it, and an unclosed quote masks the rest of the line);</li>
+ * not; a quoted value is matched through its closing quote, spaces and line ends included, and an unclosed quote masks
+ * the rest of the line);</li>
  * <li>a PEM private-key block or a PGP private-key block ({@code -----BEGIN PGP PRIVATE KEY BLOCK-----}) whose
  * {@code BEGIN} line is carried inside the text.</li>
  * </ul>
@@ -130,13 +131,19 @@ public class SecretRedactor {
     /** The label of an auth-shaped assignment. */
     private static final String LABEL_AUTH = "auth";
 
+    /**
+     * The labels written as one lower-case word, whose last part no word boundary separates, and the one-time password.
+     * The accepted cost: a line such as {@code OTP: 27.1} loses its value.
+     */
+    private static final String LABEL_JOINED = "(?:access|auth)token|clientsecret|otp";
+
     /** The camelCase label suffix: a label that follows a letter only when it starts a camelCase word. */
     private static final String LABEL_CAMEL_CASE = "(?-i:[a-z]+(?=[A-Z]))"
             + "(?:Secret|Token|Password|Passwd|Passphrase|Passcode|Passkey|ApiKey|AccessKey|PrivateKey)";
 
     /** The credential labels, one entry each, shared by every assignment form so the three lists cannot drift apart. */
     private static final List<String> ASSIGNMENT_LABELS = List.of(LABEL_PASSWORD, LABEL_SECRET, LABEL_TOKEN, LABEL_KEY,
-            LABEL_AUTH, LABEL_CAMEL_CASE);
+            LABEL_AUTH, LABEL_JOINED, LABEL_CAMEL_CASE);
 
     /**
      * The credential labels as one pattern each: a label's own alternation stays small, so neither the regex nor the
@@ -221,11 +228,10 @@ public class SecretRedactor {
      * The flag name is matched whatever its case ({@code --PASSWORD x}). The leading {@code --} anchors the shape, so
      * {@code --password-file notes.txt} is a different flag and stays readable, and a flag outside the list
      * ({@code --key value}, an operator decision) stays readable as well. The quoted forms are matched first: a quoted
-     * value runs to the first unescaped closing quote, also across one line end to its closing quote on the next line
-     * (never further; the line end may be escaped by a backslash, a shell line continuation, and still counts as the
-     * one line end), and a quote that does not close on its own line or the next masks the rest of its line (an escaped
-     * quote is no close, so {@code --password "abc\"def} masks {@code abc\"def}); an unquoted value runs to the next
-     * whitespace and may carry a comma, a {@code ;} or a quote.
+     * value runs to its unescaped closing quote, also over line ends ({@link #redactValuesOverLines(String)}), and a
+     * quote that does not close masks the rest of its line (an escaped quote is no close, so
+     * {@code --password "abc\"def} masks {@code abc\"def}); an unquoted value runs to the next whitespace and may carry a
+     * comma, a {@code ;} or a quote.
      * <p>
      * The false-positive cost: the word after a listed flag is read as its value, so usage text such as
      * {@code --token <token>} masks the placeholder {@code <token>}.
@@ -248,29 +254,18 @@ public class SecretRedactor {
     private static final String QUOTED_LINE =
             QUOTED_PLAIN_RUN + "(?:\\\\[^\\r\\n]" + QUOTED_PLAIN_RUN + ")*+";
 
-    /**
-     * The one line end a quoted flag value may run across: a CR LF, a CR or an LF, optionally preceded by a backslash
-     * (a shell line continuation inside the quotes). {@link #QUOTED_LINE} cannot consume a backslash before a line end,
-     * because its escape pair takes a character that is not a line end, so the backslash is taken here and the escaped
-     * line end counts as the one line end; the limit stays one line end.
-     */
-    private static final String QUOTED_LINE_END = "\\\\?(?:\\r\\n|\\r|\\n)";
-
-    /** A quoted flag value up to its closing quote: one line, then at most one line end and one more line. */
-    private static final String QUOTED_VALUE = QUOTED_LINE + "(?:" + QUOTED_LINE_END + QUOTED_LINE + ")?";
-
     private static final Pattern QUOTED_CREDENTIAL_FLAG = Pattern.compile(
-            CREDENTIAL_FLAG_HEAD + "([\"'])(" + QUOTED_VALUE + ")\\3",
+            CREDENTIAL_FLAG_HEAD + "([\"'])(" + QUOTED_LINE + ")\\3",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
     /**
-     * A quoted flag value whose quote does not close on its own line or the next: the lookahead refuses the value
-     * exactly when {@link #QUOTED_VALUE}, the form {@link #QUOTED_CREDENTIAL_FLAG} matches, reaches an unescaped closing
-     * quote, so an escaped quote ({@code --password "abc\"def}) is no close and the rest of the line is masked, while a
-     * value that closes after one line end, escaped or not, is left to the quoted form.
+     * A quoted flag value whose quote does not close on its own line: the lookahead refuses the value exactly when
+     * {@link #QUOTED_LINE}, the form {@link #QUOTED_CREDENTIAL_FLAG} matches, reaches an unescaped closing quote, so an
+     * escaped quote ({@code --password "abc\"def}) is no close and the rest of the line is masked. A value that closes on
+     * a later line was masked by {@link #redactValuesOverLines(String)} before.
      */
     private static final Pattern UNCLOSED_CREDENTIAL_FLAG = Pattern.compile(
-            CREDENTIAL_FLAG_HEAD + "([\"'])(?!" + QUOTED_VALUE + "\\3)([^\\r\\n]*)",
+            CREDENTIAL_FLAG_HEAD + "([\"'])(?!" + QUOTED_LINE + "\\3)([^\\r\\n]*)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
     private static final Pattern CREDENTIAL_FLAG = Pattern.compile(
@@ -310,6 +305,29 @@ public class SecretRedactor {
      */
     private static final List<Pattern> QUOTED_ASSIGNMENTS =
             ASSIGNMENT_LABELS.stream().map(SecretRedactor::quotedAssignment).toList();
+
+    /**
+     * What opens a quoted credential value, a credential label with its separator or a credential flag, up to and
+     * including the opening quote. The labels and flags are those of the forms above, so no label can be masked by one
+     * form and missed by another.
+     */
+    private static final String QUOTED_OPENER = "(?iU)(?:(?<![a-z0-9])(?:" + String.join("|", ASSIGNMENT_LABELS) + ")\\b"
+            + SEPARATOR_HEAD + "|(?<flag>(?<![\\w-])--(?:" + CREDENTIAL_FLAG_NAMES + ")\\h+))[\"']";
+
+    private static final Pattern QUOTED_VALUE_OPENER = Pattern.compile(QUOTED_OPENER);
+
+    /** An opener whose quote is the last character of the text, which tells an opening quote from a closing one. */
+    private static final Pattern QUOTED_VALUE_OPENER_AT_END = Pattern.compile(QUOTED_OPENER + "$");
+
+    /** The most characters before a quote that are read for the label or flag it belongs to. */
+    private static final int OPENER_WINDOW = 128;
+
+    /** An authorization header whose credential is still to come: the scheme word would be taken for the value. */
+    private static final Pattern OPEN_AUTH_HEADER = Pattern.compile(
+            "(?iU)\\bauthorization\\b\\s*[:=]\\s*((?:bearer|basic|token)\\s+)$");
+
+    /** The start of a {@code BEGIN} line at the end of a text that can still name a private key. */
+    private static final Pattern OPEN_PEM_BEGIN = Pattern.compile("-----BEGIN[^-]{0,64}$");
 
     /**
      * The head of a PEM private-key block or a PGP private-key block ({@code -----BEGIN PGP PRIVATE KEY BLOCK-----}).
@@ -533,6 +551,7 @@ public class SecretRedactor {
         for (var separator : URL_SCHEME_SEPARATORS) {
             masked = redactUrlUserInformation(masked, separator);
         }
+        masked = redactValuesOverLines(masked);
         // the closed form first: an outer quoted value is masked whole before an inner label can be looked at
         for (var pattern : QUOTED_ASSIGNMENTS) {
             masked = pattern.matcher(masked)
@@ -559,6 +578,137 @@ public class SecretRedactor {
         masked = CREDENTIAL_FLAG.matcher(masked)
                 .replaceAll("$1$2" + Matcher.quoteReplacement(REDACTED));
         return Optional.of(masked);
+    }
+
+    /**
+     * Masks the start of a text that is still being written, as far as no continuation can change its masking: up to
+     * its last whitespace, and never into a credential that is still open (a quoted value without its closing quote, an
+     * authorization header before its credential, a private-key block before its {@code END}). What the answer leaves
+     * out may be a part of a secret and is not to be stored or shown.
+     *
+     * @param text the text so far, its terminal escape sequences stripped by the caller
+     * @return the masked start of the text; empty while nothing of it is certain
+     */
+    public static String redactGrowing(String text) {
+        var normalized = INVISIBLE.matcher(text).replaceAll("");
+        var end = normalized.length();
+        while (end > 0 && !isWhiteSpace(normalized.charAt(end - 1))) {
+            end--;
+        }
+        var certain = normalized.substring(0, end);
+        // a cut can put another open credential at the end, so the cut is repeated until it holds
+        for (var open = openCredential(certain); open < certain.length(); open = openCredential(certain)) {
+            certain = certain.substring(0, open);
+        }
+        return redactText(certain).orElseThrow();
+    }
+
+    /** The index from which the text holds a credential that is still open; the length of the text where none is. */
+    private static int openCredential(String text) {
+        var open = Math.min(openQuotedValue(text), openKeyBlock(text));
+        var header = OPEN_AUTH_HEADER.matcher(text);
+        return header.find() ? Math.min(open, header.start(1)) : open;
+    }
+
+    private static int openKeyBlock(String text) {
+        var begin = PEM_BEGIN.matcher(text);
+        var end = PEM_END.matcher(text);
+        var position = 0;
+        while (begin.find(position)) {
+            if (!end.find(begin.end())) {
+                return begin.start();
+            }
+            position = end.end();
+        }
+        var undecided = OPEN_PEM_BEGIN.matcher(text);
+        return undecided.find(position) ? undecided.start() : text.length();
+    }
+
+    private static int openQuotedValue(String text) {
+        var opener = QUOTED_VALUE_OPENER.matcher(text);
+        var position = 0;
+        while (opener.find(position)) {
+            var value = quotedValue(text, opener);
+            if (value.close() < 0) {
+                return value.open();
+            }
+            position = value.next();
+        }
+        return text.length();
+    }
+
+    /**
+     * Masks every quoted credential value that closes on a later line than it opens, whatever number of line ends lies
+     * between. A value that closes on its own line and one that does not close are left to the forms that read one line.
+     */
+    private static String redactValuesOverLines(String text) {
+        var out = new StringBuilder(text.length());
+        var opener = QUOTED_VALUE_OPENER.matcher(text);
+        var copied = 0;
+        var position = 0;
+        while (opener.find(position)) {
+            var value = quotedValue(text, opener);
+            if (value.closed() && value.lineEnds() > 0) {
+                out.append(text, copied, value.open() + 1).append(REDACTED);
+                copied = value.close();
+            }
+            position = value.next();
+        }
+        return out.append(text, copied, text.length()).toString();
+    }
+
+    /**
+     * One quoted credential value.
+     *
+     * @param open     the index of the opening quote
+     * @param close    the index of the next unescaped quote of the same kind; {@code -1} where the text holds none
+     * @param lineEnds the line ends between the two
+     * @param closed   whether that quote closes the value
+     */
+    @Builder
+    private record QuotedValue(int open, int close, int lineEnds, boolean closed) {
+
+        /** Where the search for the next opener goes on: behind the value, or right behind an opener left open. */
+        private int next() {
+            return (closed ? close : open) + 1;
+        }
+    }
+
+    private static QuotedValue quotedValue(String text, Matcher opener) {
+        var open = opener.end() - 1;
+        var close = open + 1;
+        var lineEnds = 0;
+        while (close < text.length() && text.charAt(close) != text.charAt(open)) {
+            if (text.charAt(close) == '\\') {
+                close++;
+            }
+            if (close < text.length() && isLineEnd(text, close)) {
+                lineEnds++;
+            }
+            close++;
+        }
+        if (close >= text.length()) {
+            return QuotedValue.builder().open(open).close(-1).lineEnds(lineEnds).closed(false).build();
+        }
+        var closed = !opensValue(text, close)
+                && (opener.group("flag") != null && lineEnds <= 1 || !isWordAt(text, close + 1));
+        return QuotedValue.builder().open(open).close(close).lineEnds(lineEnds).closed(closed).build();
+    }
+
+    /** Whether a line end ends at the index: a line feed, or a carriage return no line feed follows. */
+    private static boolean isLineEnd(String text, int index) {
+        return text.charAt(index) == '\n'
+                || text.charAt(index) == '\r' && (index + 1 == text.length() || text.charAt(index + 1) != '\n');
+    }
+
+    /** Whether the quote is the opening quote of a credential of its own, so it closes nothing before it. */
+    private static boolean opensValue(String text, int quote) {
+        return QUOTED_VALUE_OPENER_AT_END.matcher(text.substring(Math.max(0, quote - OPENER_WINDOW), quote + 1)).find();
+    }
+
+    /** Whether a word goes on at the index: the quote before it opens a word of prose or the key of a JSON object. */
+    private static boolean isWordAt(String text, int index) {
+        return index < text.length() && (Character.isLetterOrDigit(text.charAt(index)) || text.charAt(index) == '_');
     }
 
     /**

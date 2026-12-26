@@ -1631,6 +1631,36 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, the chat routes and the plan's boundary states)
 |`chat-plan-revision`
 
+|The stop of a chat's reply and the reply turn it leaves
+|PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
+|The adapter of `ChatReplyStopPort` that ends the chat's task and the bridge of a warm worker's turn; it is idempotent, because the stop port is asked before the turn is stored, so a retry after a failed store asks it a second time. At the start of the daemon, and when the worker of a turn is lost, a reply turn still `streaming` that no worker writes is reconciled: `ChatTranscriptStore.streamingReply` names it, and it is served again (`restartReply`, with the worker's row below) or ends `failed` with the reason `lost`. No class in `src/main` of this repository reads it but `EntryChatEnd`, when the chat of an entry ends.
+|`plan-marshall-mcp` (`pm-mcp-server`, the worker adapters and the daemon's start)
+|`chat-reply-stream`
+
+|A transcript write whose directory force failed
+|PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
+|The recovery of a write that failed after the rename: `ChatTranscriptStore` throws although the file was replaced, so the route that wrote reads the page again before it answers a refusal. An operator's message is found by its `client_turn_id` and a retry adds none; a reply's final turn is found by its id, already in its final status.
+|`plan-marshall-mcp` (`pm-mcp-server`, the chat routes)
+|`chat-reply-stream`
+
+|The uncut text of a reply
+|PLAN-CL-80 deliverable 6
+|The pump's feed of a chat's reply: for a line of the worker's output the adapter passes `ActivityEventMapper.wholeText(line)` to `ChatReplySink.text` and the kind of the mapped entry to `ChatReplySink.step`, in the order of the lines. The text of an `ActivityEntry` is cut to its bound and is never the reply's text.
+|`plan-marshall-mcp` (`pm-mcp-server`, the worker adapters)
+|`chat-reply-stream`
+
+|The proposals of a chat after a restart
+|PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
+|`ChatReadBack` and `ProposalWindow` hold the proposals and the window in memory, and a proposal is no turn of its own in the transcript: the transcript names the reply turn that made it and the notice that told its state. The adapter that starts the read-back of a chat after a restart builds it without an open proposal; the operator asks for the proposal again. The parameter `proposal_open` of `chat.route` (`ChatRoutePrimitive.Params`) is filled from `ChatReadBack.openProposal()` of the chat. A durable proposal is a turn kind of its own and needs its member in the store schema first.
+|`plan-marshall-mcp` (`pm-mcp-server`, the chat routes and the binding of `chat.pmwf`)
+|`chat-reply-stream`
+
+|The masking of an operator's message in a chat
+|PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
+|The decision whether a credential the operator writes into a chat message is masked before it is stored. `ChatTranscriptStore.recordMessage` stores the text as it is written, since the message is the operator's own word and goes to the model as such; the route that takes the message is the place that would mask it or warn.
+|the operator; then `plan-marshall-mcp` (`pm-mcp-server`, the route `message`)
+|`chat-reply-stream`
+
 |The routes, events and unit text of a plan's chat revision
 |PLAN-CL-77 (Owed outside of the spec)
 |The routes of a plan's chat and the events of a proposal and of the queue (`plan.revision_queued`, the refused and the lapsed revision); the text of `chat.pmwf` and `replan.pmwf` for the proposal of a revision, the facts of an infeasible task with `replaces` and the answer to a submit refused by `ReplanApply.precheck`.

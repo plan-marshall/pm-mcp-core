@@ -278,13 +278,15 @@ workflow-chat/011]).
 
 == The Reply as It Is Written
 
-`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the `chat-reply` task's mapped activity.
-Each `text` entry is a piece of the reply: the pieces are joined in memory, the complete tokens (up to and including
-a whitespace delimiter) are masked like the activity over the joined text and released to the reply's turn through
-`ChatTranscriptStore`, and the trailing non-whitespace token is held back until a delimiter closes it, so an
-unbounded credential-shaped token (a URL's user information, a token value, a quoted credential) is masked before any
-part of it is stored or announced and a secret split across two pieces is masked in both. Each released piece is
-announced as `delta`; a derived step (`chat.step.tool_call`, `chat.step.tool_result`, `chat.step.file_changed`)
+`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the `chat-reply` task's activity: `text`
+with each piece whole, as `ActivityEventMapper.wholeText` reads it and not cut to the activity's bound, and `step` with
+the kind of any other activity. The pieces are joined in memory. `SecretRedactor.redactGrowing` masks the part of the
+joined text that no later piece can change any more, and that part is written to the reply's turn through
+`ChatTranscriptStore`; the trailing token, an open quoted credential, an authorization header before its credential and an
+open private-key block are held back, and so is an escape sequence a later piece can still complete
+(`BuildLogText.incompleteEscapeStart`). So no part of a secret is stored or announced, however the pieces cut it
+(link:../adr/workflow-chat/003-the-reply-streams-through-a-carry-over-masking-window-and-is-bounded-to-64-kib.adoc[ADR
+workflow-chat/003]). Each released piece is announced as `delta`; a derived step (`chat.step.tool_call`, `chat.step.tool_result`, `chat.step.file_changed`)
 becomes a step message key of the turn and is announced as `progress`, never the tool's or the model's words; a
 reference the reply names is collected through `referenced` and stored on the turn only at the submit
 (<<_the_act_a_reply_names>>). At the end, the submitted reply replaces the pieces
@@ -293,13 +295,14 @@ sends no pieces and appears whole at its end.
 
 The reply is bounded to 64 KiB (`ChatReply.REPLY_BOUND_BYTES`, on both the masked and the raw text). A longer
 streamed or submitted reply asks the `core.spi.ChatReplyStopPort` to stop its job and fails the turn `failed` with
-`too_long`, keeping the text written before the overflow. The implicit operator link `stop` asks the same port (via
+`too_long`, keeping the text streamed before the overflow. The implicit operator link `stop` asks the same port (via
 `ChatReplyStopPort.StopRequest` with the chat, the routed role and the turn) to withdraw the task and stop the job,
 and keeps the text with the status `stopped`; `infeasible` and `lost` keep the text with status `failed` and the
-reason. `begin` starts a new reply's turn, or restarts its own streaming turn through `ChatTranscriptStore.restartReply`
+reason. In each of these cases the held rest is left out, because it may be the start of a secret. `begin` starts a new reply's turn, or restarts its own streaming turn through `ChatTranscriptStore.restartReply`
 clearing the text and steps of the attempt and announcing the turn again; a later reply never reuses an abandoned
 streaming turn. The entry points are serialized: a terminal state is persisted and the reply marked finished before
-its completion is announced. `ChatReplyTest` covers the order of the pieces, the split secret and a long URL
+its completion is announced; whatever arrives after the end changes nothing. A stop the port refuses throws and leaves the
+turn streaming. `ChatReplyMaskingTest` covers what a reply shows of a secret, and `ChatReplyTest` covers the order of the pieces, the split secret and a long URL
 credential in the turn and the announcement, the step message keys, the recorded reference, the submitted reply
 replacing the pieces, the stop port asserted with EasyMock, the two failure reasons, the bound at and beyond
 64 KiB on both paths, and the restart.

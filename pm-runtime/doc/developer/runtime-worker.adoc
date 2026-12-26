@@ -1162,6 +1162,8 @@ link:{src}/ActivityEventMapper.java[`ActivityEventMapper`] maps one line of the 
 activity kinds through the profile's `headless.events` projection (`core.queue.ActivityEventMapping`, projected by
 `launch.HeadlessBlock`). It reads only the declared pointers: the tool's name and its target, never its arguments, and
 the size and failure of a tool result, never its content. A line that matches no mapping is counted, never shown.
+The text of an entry is cut to `ActivityEntry.TEXT_BOUND`; `wholeText(line)` gives the text a line reports uncut, for the
+reply of a chat, which masks and bounds it itself.
 
 link:{src}/WorkerActivityPump.java[`WorkerActivityPump`] drives the reading while the worker runs: it keeps the byte
 offset of the worker's `JobLog`, maps the complete lines the log gained, appends each through the recorder, and appends
