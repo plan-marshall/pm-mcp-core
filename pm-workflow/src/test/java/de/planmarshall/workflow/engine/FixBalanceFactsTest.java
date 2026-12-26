@@ -140,7 +140,9 @@ class FixBalanceFactsTest {
         var root = Path.of("src/main/java");
         List<String> readers;
         try (var files = Files.walk(root)) {
-            readers = files.filter(file -> file.toString().endsWith(".java")).filter(FixBalanceFactsTest::namesBalance)
+            // a package description names types and holds no code
+            readers = files.filter(file -> file.toString().endsWith(".java"))
+                    .filter(file -> !file.endsWith("package-info.java")).filter(FixBalanceFactsTest::namesBalance)
                     .map(file -> file.getFileName().toString()).sorted().toList();
         }
 
