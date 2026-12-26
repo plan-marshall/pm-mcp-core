@@ -79,9 +79,10 @@ class ProtectedPathsTest {
                 .sorted().toList();
 
         assertAll("The public surface of the matcher",
-                () -> assertEquals(List.of("inHooksDirectory/2/String,String", "isProtected/1/String", "isProtected/2/String,MatchInputs",
-                                "of/1/List", "of/2/List,MatchInputs"), signatures,
-                        "the matcher exposes its three methods and their inputs"),
+                () -> assertEquals(List.of("inHooksDirectory/2/String,String", "isAboveProtected/2/String,String",
+                                "isProtected/1/String", "isProtected/2/String,MatchInputs", "of/1/List",
+                                "of/2/List,MatchInputs"), signatures,
+                        "the matcher exposes its methods and their inputs"),
                 () -> assertFalse(publicMethods.stream().flatMap(method -> Arrays.stream(method.getParameterTypes()))
                                 .anyMatch(type -> type == Collection.class || type == Set.class),
                         "no public method takes a declared-files collection"));
