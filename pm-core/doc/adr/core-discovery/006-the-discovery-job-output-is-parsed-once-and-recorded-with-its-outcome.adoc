@@ -9,6 +9,9 @@ Amended in place on 2026-12-24 (PLAN-AR-31 deliverables 3 and 4): a module whose
 is `reported: false` with its diagnostics, and the cache key covers the build logic the job reads. The Decision below
 states both, and the section _Amendment of 2026-12-24_ says what changed and why.
 
+Amended in place on 2026-12-25 (PLAN-AR-32 deliverable 4): a line inside a Maven tree that is neither a branch nor a line
+the build prints itself leaves the module unread. The section _Amendment of 2026-12-25_ says why.
+
 == Date
 
 2026-12-13.
@@ -48,9 +51,11 @@ would state a dependency the module never declared. A Gradle dependency constrai
 skipped. A module whose dependencies the parse did not read completely is `reported: false` and states no fact but the
 diagnostics that say why, so a part of a list never poses as the whole one: a missing dependency tree or report, one the
 end of the output cuts off, a tree whose root coordinate never arrived, and a branch line, at any depth, whose
-coordinate cannot be read or that stands after the empty line that ended the tree. Between the banner of a Maven tree and its root the parser skips every line that is not the
-root coordinate of the module the banner names, because Maven prints its downloads and warnings there. A line inside a
-tree that is no branch costs no dependency: it is a diagnostic of a module that stays reported, and so is a Gradle file
+coordinate cannot be read or that stands after the empty line that ended the tree, and any other line inside a Maven tree
+that is not `No dependencies` and not one the build prints itself. Between the banner of a Maven tree and its root the parser skips every line that is not the
+root coordinate of the module the banner names, because Maven prints its downloads and warnings there. Inside a
+tree a line the build prints itself (`[WARNING]`, `[ERROR]`, `Downloading from`, `Downloaded from`) costs no dependency:
+it is a diagnostic of a module that stays reported, and so is a Gradle file
 dependency, which Gradle prints as `unspecified`. The Maven template prints no list of the project's
 build plugins, so `plugins` stays empty for Maven and is filled from the Gradle `properties` report, which states the
 applied plugins as class names.
@@ -181,6 +186,15 @@ Two rules let an unread or an old output pass as a current one:
   convention plugin reused the recorded output, and so did a changed `.mvn/extensions.xml`.
 
 The stored form keeps its version: `diagnostics` beside `reported: false` is a member of the untyped `value`.
+
+== Amendment of 2026-12-25
+
+The first amendment said that a line inside a tree that is no branch costs no dependency. The goal `dependency:tree` prints
+the branches in the characters of its parameter `tokens`: with `extended` they start with `├─` and `└─`, with `whitespace`
+with three spaces alone (both run with the plugin 3.11.0 on 2026-12-25). An enrolled template or a user property can set
+it, and no such line is a branch the parser knows, so the module was reported with an empty dependency list. The lines of
+the build are now the closed list, and every other line is a dependency that may be missing (the landing analysis of
+PLAN-AR-31). The stored form keeps its version.
 
 == Source
 

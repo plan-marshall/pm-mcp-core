@@ -83,9 +83,9 @@ public class NpmErrorParser {
     /**
      * The install family's completion line: {@code added 150 packages in 10s}, {@code removed 3 packages in 1s},
      * {@code changed 2 packages} or {@code up to date, audited 5 packages}. Each branch requires its printed count, so a
-     * prose sentence that merely carries the words {@code added} and {@code packages} does not match. The adapter
-     * {@code BuildOutputParser.npm} reads the same pattern to dispatch an install log here, so the marker and the
-     * dispatch cannot drift apart. The dispatch runs it over the whole log, so its leading run is horizontal space only:
+     * prose sentence that merely carries the words {@code added} and {@code packages} does not match.
+     * {@link NpmTool#NPM} holds the same pattern as its marker, by which an install log is dispatched here, so the two
+     * cannot drift apart. The dispatch runs it over the whole log, so its leading run is horizontal space only:
      * a {@code \s*} there would cross every line end of a blank-line run and cost the square of the run's length.
      */
     public static final Pattern INSTALL_SUMMARY = Pattern.compile(
