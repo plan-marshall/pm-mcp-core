@@ -21,6 +21,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -130,11 +131,9 @@ public final class ChatTranscriptStore {
                     .steps(List.of())
                     .refs(List.of())
                     .clientTurnId(clientTurnId)
+                    .lines(List.of())
                     .build();
-            var updated = new ArrayList<>(turns);
-            updated.add(turn);
-            writeTurns(path, updated);
-            return turn;
+            return append(path, turns, turn);
         });
     }
 
@@ -165,10 +164,70 @@ public final class ChatTranscriptStore {
                     .steps(List.of())
                     .refs(List.of())
                     .clientTurnId(null)
+                    .lines(List.of())
                     .build();
             turns.add(created);
             writeTurns(path, turns);
             return created;
+        });
+    }
+
+    /**
+     * Writes the narrative lines that arose since the last notice as one notice turn (State Catalogue § The Subject's
+     * Narrative). While a reply is written nothing is recorded: the caller hands the lines in again after the reply's
+     * end, and they are then the one notice after it. A line the transcript holds already is not told again, so the
+     * caller may hand in every line since the chat opened.
+     *
+     * @param chatId  the chat's id
+     * @param subject the chat's subject
+     * @param scope   the subject's scope
+     * @param lines   the lines of the subject, in the order of their events
+     * @return the recorded notice; empty while a reply is written and where no line is new
+     * @throws StoreRefusal if the transcript cannot be read or written
+     */
+    public Optional<ChatTurn> recordLines(ChatId chatId, ChatRecord.Subject subject, ChatRecord.Scope scope,
+            List<NarrativeLine> lines) {
+        var given = List.copyOf(Objects.requireNonNull(lines, "lines"));
+        Objects.requireNonNull(chatId, CHAT_ID);
+        var path = transcriptPath(chatId, subject, scope);
+        return locked(path, () -> {
+            var turns = readTurns(path);
+            var untold = new LinkedHashSet<>(given);
+            turns.forEach(turn -> untold.removeAll(turn.lines()));
+            if (untold.isEmpty() || replying(turns)) {
+                return Optional.empty();
+            }
+            return Optional.of(append(path, turns, ChatTurn.notice(nextTurnId(turns), List.copyOf(untold), null)));
+        });
+    }
+
+    /**
+     * Writes the state a proposal of the chat took as a notice turn of its own. As with
+     * {@link #recordLines(ChatId, ChatRecord.Subject, ChatRecord.Scope, List)}, nothing is recorded while a reply is
+     * written, and an outcome the transcript holds already is not told again.
+     *
+     * @param chatId   the chat's id
+     * @param subject  the chat's subject
+     * @param scope    the subject's scope
+     * @param proposal the state the proposal took
+     * @return whether the transcript tells the outcome now; {@code false} while a reply is written
+     * @throws StoreRefusal if the transcript cannot be read or written
+     */
+    public boolean recordProposal(ChatId chatId, ChatRecord.Subject subject, ChatRecord.Scope scope,
+            ChatTurn.ProposalOutcome proposal) {
+        Objects.requireNonNull(chatId, CHAT_ID);
+        Objects.requireNonNull(proposal, "proposal");
+        var path = transcriptPath(chatId, subject, scope);
+        return locked(path, () -> {
+            var turns = readTurns(path);
+            if (turns.stream().anyMatch(turn -> proposal.equals(turn.proposal()))) {
+                return true;
+            }
+            if (replying(turns)) {
+                return false;
+            }
+            append(path, turns, ChatTurn.notice(nextTurnId(turns), List.of(), proposal));
+            return true;
         });
     }
 
@@ -367,6 +426,22 @@ public final class ChatTranscriptStore {
         public Optional<TurnId> beforeCursor() {
             return Optional.ofNullable(before);
         }
+    }
+
+    /**
+     * @return whether the latest reply is still being written. An earlier reply that was abandoned while it was written
+     *         holds nothing back.
+     */
+    private static boolean replying(List<ChatTurn> turns) {
+        return turns.reversed().stream().filter(turn -> turn.kind() == Kind.REPLY).findFirst()
+                .filter(turn -> turn.status() == Status.STREAMING).isPresent();
+    }
+
+    private static ChatTurn append(Path path, List<ChatTurn> turns, ChatTurn turn) {
+        var updated = new ArrayList<>(turns);
+        updated.add(turn);
+        writeTurns(path, updated);
+        return turn;
     }
 
     private static TurnId nextTurnId(List<ChatTurn> turns) {

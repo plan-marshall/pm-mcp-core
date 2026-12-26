@@ -70,17 +70,17 @@ Five deliverables, one pull request, one commit per deliverable, in this order. 
 ## Claim Labels
 
 - OBSERVED: `WaitReason` has thirteen values, and `PauseSlices` writes a sleep span as `paused` (`8fe36a314`).
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WaitReason:30-57; PauseSlices:87
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WaitReason:30-57; PauseSlices:87
 - OBSERVED: `PlanCompletionReport.pause` sums the slices of the reason `paused` over all rows and reads no other reason (`8fe36a314`).
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanCompletionReport:226-241
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanCompletionReport:227-236
 - OBSERVED: a wait that is still open appends no row, and the end of a plan clears its state and its pause without writing one (`8fe36a314`).
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WaitSlices:32; PlanEndActs:383-405
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WaitSlices:32; PlanEndActs:383-405
 - OBSERVED: the engine writes the reasons `operator_wait`, `model_job`, `server_retry`, `build` and `git` from the state it leaves, and none for a CI or merge wait (`8fe36a314`).
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkflowEngine:1481-1506
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkflowEngine:1481-1506
 - OBSERVED: `RunningWork.PlanEntry` carries `createdAt` and `phaseEnteredAt` and no instant of the state; `NeedsOperatorSource.Entry` carries kind, count and address (`8fe36a314`).
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: RunningWork:145-147; NeedsOperatorSource:102
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: RunningWork:145-147; NeedsOperatorSource:102
 - OBSERVED: `ProcessNode.lastEnteredAt` tells when a state was entered (`8fe36a314`).
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanProcessTree:337
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanProcessTree:338
 - HYPOTHESIS: the queue records of an ended plan are still readable from its archive; confirm at the archive's layout, else the queue time of an ended plan is `unmeasured`.
 - HYPOTHESIS: `updated_at` of an ended plan's status does not move after its end; else the end is the instant of its last phase; confirm at the writers of the status.
 

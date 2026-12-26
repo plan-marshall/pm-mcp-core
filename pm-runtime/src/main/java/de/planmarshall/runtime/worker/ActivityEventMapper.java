@@ -104,6 +104,21 @@ public final class ActivityEventMapper {
      * @return the mapped activity, or empty when the line matches no mapping
      */
     public Optional<Mapped> map(@Nullable String line) {
+        return event(line).flatMap(event -> switch (event.kind()) {
+            case TEXT -> text(event.root(), event.declaration());
+            case TOOL_CALL -> toolCall(event.root(), event.declaration());
+            case TOOL_RESULT -> toolResult(event.root(), event.declaration());
+            case FILE_CHANGED -> fileChanged(event.root(), event.declaration());
+            case TURN -> turn(event.root(), event.declaration());
+            default -> Optional.empty();
+        });
+    }
+
+    /** A line whose kind pointer names a mapped kind. */
+    private record Event(ActivityEntry.Kind kind, JsonNode root, KindMapping declaration) {
+    }
+
+    private Optional<Event> event(@Nullable String line) {
         if (mapping == null || line == null || line.isBlank()) {
             return Optional.empty();
         }
@@ -117,23 +132,27 @@ public final class ActivityEventMapper {
             return Optional.empty();
         }
         var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
-        var kind = mapping.kindOf(kindValue).orElse(null);
-        if (kind == null) {
-            return Optional.empty();
-        }
-        var declaration = mapping.kinds().get(kind);
-        return switch (kind) {
-            case TEXT -> text(root, declaration);
-            case TOOL_CALL -> toolCall(root, declaration);
-            case TOOL_RESULT -> toolResult(root, declaration);
-            case FILE_CHANGED -> fileChanged(root, declaration);
-            case TURN -> turn(root, declaration);
-            default -> Optional.empty();
-        };
+        return mapping.kindOf(kindValue).map(kind -> new Event(kind, root, mapping.kinds().get(kind)));
+    }
+
+    /**
+     * Reads the whole text of a line of the kind {@code text}, for the reply of a chat: a reply is not cut to the
+     * activity's bound (State Catalogue, The Reply as It Is Written), while {@link #map(String)} cuts it.
+     *
+     * @param line the line of the output stream
+     * @return the text as the harness reported it, neither cut nor masked; empty for a line of any other kind
+     */
+    public Optional<String> wholeText(@Nullable String line) {
+        return event(line).filter(event -> event.kind() == ActivityEntry.Kind.TEXT)
+                .flatMap(event -> reportedText(event.root(), event.declaration()));
+    }
+
+    private static Optional<String> reportedText(JsonNode root, KindMapping declaration) {
+        return resolve(root, declaration.textPointer()).flatMap(JsonNode::text);
     }
 
     private Optional<Mapped> text(JsonNode root, KindMapping declaration) {
-        var text = resolve(root, declaration.textPointer()).flatMap(JsonNode::text).orElse(null);
+        var text = reportedText(root, declaration).orElse(null);
         if (text == null) {
             return Optional.empty();
         }

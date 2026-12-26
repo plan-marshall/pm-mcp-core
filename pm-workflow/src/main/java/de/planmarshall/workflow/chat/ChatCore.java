@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 
 import org.jspecify.annotations.Nullable;
@@ -75,6 +76,9 @@ public final class ChatCore implements ChatCorePort {
 
     /** The chat core text start ({@code chat_core_text_chars}): the length a long text is given whole up to. */
     public static final int TEXT_START_CHARS = 1500;
+
+    /** Every form of a line end a reader may show as one. */
+    private static final Pattern LINE_END = Pattern.compile("\\R");
 
     /** The characters one token is estimated as. */
     private static final int CHARS_PER_TOKEN = 4;
@@ -242,11 +246,19 @@ public final class ChatCore implements ChatCorePort {
     }
 
     private static String rendered(ChatTurn turn) {
+        if (turn.kind() == ChatTurn.Kind.NOTICE) {
+            return "[%s] notice: %s".formatted(turn.turnId().value(), SinceLastTurn.of(turn).rendered());
+        }
         var speaker = turn.kind() == ChatTurn.Kind.MESSAGE ? "operator" : "role";
         var mark = turn.untrusted() ? ", untrusted" : "";
         // a turn's text is data: its further lines are indented, so none of them reads as a turn or a heading
         return "[%s] %s (%s%s): %s".formatted(turn.turnId().value(), speaker, turn.status().wireName(), mark,
-                turn.text().replace("\n", "\n    "));
+                indented(turn.text()));
+    }
+
+    /** A text that is data, with every line behind its first one indented, whatever character ends a line. */
+    static String indented(String data) {
+        return LINE_END.matcher(data).replaceAll("\n    ");
     }
 
     /**

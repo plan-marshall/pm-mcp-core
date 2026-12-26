@@ -18,6 +18,8 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.IntentAcceptance;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QueuedRevision;
@@ -27,23 +29,28 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.ReplanApply;
 import de.planmarshall.workflow.engine.ReplanPorts;
 import de.planmarshall.workflow.engine.RevisionGuards;
+import de.planmarshall.workflow.engine.RevisionWindow;
 import de.planmarshall.workflow.epic.PlanFollow;
 
 /**
  * The apply path of a revision a chat proposed for a plan, the plan's part of {@code chat.apply} (PM-WF-24,
  * PM-WF-17; State Catalogue § Apply paths, {@code chat.apply}; Phase Workflows § Revision from a Chat).
  * <p>
- * Both functions run inside the caller's open transaction of the plan scope and write nothing outside it.
+ * Both functions stage every write of the plan in the caller's open transaction of the plan scope. The one effect
+ * outside it is the epic's record of an applied revision, which {@link #boundary} hands to the commit: it is appended
+ * after the commit, in the epic's own store, and a commit that fails appends none.
  * <ul>
- * <li>{@link #accept} takes the operator's accept: while a revision of the plan is queued it is refused
- * {@code conflict}; otherwise the revision passes every check its apply would run
+ * <li>{@link #accept} takes the operator's accept: a plan outside the {@linkplain RevisionWindow window of a revision}
+ * refuses it {@code lapsed}, and while a revision of the plan is queued it is refused {@code conflict}; otherwise the
+ * revision passes every check its apply would run
  * ({@link ReplanApply#precheck}: the guards of a re-planning action, the acceptance of a revised intent, the
  * re-derivation of the declared files), and a revision that passes is queued in the status member
  * {@code queued_revision}. A refused one writes nothing and names the failed check.</li>
  * <li>{@link #boundary} is what the plan's next task boundary does with a queued revision: it checks the revision
  * again against the plan as it is then and applies it as {@code replan.apply} applies one
- * ({@link ReplanApply#apply}), with the operator as the decider. In the same transaction a decision whose asking task
- * the revision removed is closed {@code withdrawn}. After the commit the epic of the plan is told through
+ * ({@link ReplanApply#apply}), with the operator as the decider. In the same transaction the task that holds its
+ * envelope for the decision the plan waits on is withdrawn, whether the revision keeps or removes it, and a decision
+ * whose asking task the revision removed is closed {@code withdrawn}. After the commit the epic of the plan is told through
  * {@link PlanFollow#onRevision}, which appends nothing for a plan no live epic started. A revision refused at its
  * boundary, and one of a plan that left the window of a revision, leaves the queue and changes nothing else.</li>
  * </ul>
@@ -59,13 +66,22 @@ public class PlanChatApply {
     /** The reason of an accept that is refused while another revision of the plan is queued. */
     public static final String CONFLICT = ProposalWindow.CONFLICT;
 
-    /** The check that accept names. */
+    /** The check of an accept whose proposal was made against an older plan. */
+    public static final String PLAN_CHANGED = "plan_changed";
+
+    /** The check of an accept that meets a queued revision. */
     public static final String REVISION_QUEUED = "revision_queued";
 
     private static final String SUBJECT = "subject";
 
     /** The reason a decision is closed {@code withdrawn} for: the revision removed the task that asked it. */
-    public static final String ASKING_TASK_REMOVED = "asking_task_removed";
+    public static final String REMOVED_BY_REVISION = "removed_by_revision";
+
+    /** The reason of an accept that is refused because the plan left the window of a revision. */
+    public static final String LAPSED = "lapsed";
+
+    /** The check of an accept outside the window. */
+    public static final String REVISION_WINDOW = "revision_window";
 
     /**
      * The subject a queued revision names for a chat on a plan.
@@ -115,6 +131,7 @@ public class PlanChatApply {
      * @param chatId         the chat
      * @param turnId         the turn of the accepted proposal
      * @param subject        the subject of the chat
+     * @param base           what the accepted proposal was made against
      * @param guards         what the guards read, with the plan as it is; an operator's revision
      * @param taskId         the chat's task, which a revision of the intent record names
      * @param intentContext  the context of the intent record's acceptance; needed when the revision carries an intent
@@ -122,10 +139,14 @@ public class PlanChatApply {
      *                       waits on a decision with no task running the task before the wait; {@code null} only for
      *                       a paused plan, which applies the revision when it is started. A plan that is pausing
      *                       while the named task runs applies the revision after that task
+     * @param inWindow       whether the caller still sees the plan within the window of a revision, as at the
+     *                       boundary ({@link BoundaryInput#inWindow}): false once the provider shows the merge, which
+     *                       the status tells only with the transition that lands the work
      */
     @Builder
-    public record AcceptInput(String chatId, String turnId, ChatSubject subject, RevisionGuards.Input guards,
-    String taskId, IntentAcceptance.@Nullable Context intentContext, @Nullable String boundaryTaskId) {
+    public record AcceptInput(String chatId, String turnId, ChatSubject subject, ProposalBase base,
+    RevisionGuards.Input guards, String taskId, IntentAcceptance.@Nullable Context intentContext, @Nullable String boundaryTaskId,
+    boolean inWindow) {
 
         /**
          * @throws NullPointerException     if a component other than the context and the boundary task is
@@ -136,6 +157,7 @@ public class PlanChatApply {
             Objects.requireNonNull(chatId, "chatId");
             Objects.requireNonNull(turnId, "turnId");
             Objects.requireNonNull(subject, SUBJECT);
+            Objects.requireNonNull(base, "base");
             Objects.requireNonNull(guards, "guards");
             Objects.requireNonNull(taskId, "taskId");
             if (!guards.operatorRevision()) {
@@ -166,11 +188,14 @@ public class PlanChatApply {
     /**
      * A check failed; nothing of the plan changed, except that a revision refused at its boundary left the queue.
      *
-     * @param code   the refusal code: {@code conflict} or the code of the failed guard
-     * @param check  the failed check
-     * @param detail the finding shown to the operator
+     * @param code    the refusal code: {@code lapsed}, {@code conflict} or the code of the failed guard
+     * @param check   the failed check
+     * @param detail  the finding shown to the operator
+     * @param finding the finding the proposal keeps, whose cause gives the state it takes: {@code lapsed},
+     *                {@code conflict} or {@code refused}
      */
-    public record Refused(String code, String check, String detail) implements Accepted, AtBoundary {
+    @Builder
+    public record Refused(String code, String check, String detail, Finding finding) implements Accepted, AtBoundary {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -179,10 +204,21 @@ public class PlanChatApply {
             Objects.requireNonNull(code, "code");
             Objects.requireNonNull(check, "check");
             Objects.requireNonNull(detail, "detail");
+            Objects.requireNonNull(finding, "finding");
         }
 
         private static Refused of(ReplanApply.Refused refused) {
-            return new Refused(refused.code(), refused.check(), refused.detail());
+            return new Refused(refused.code(), refused.check(), refused.detail(),
+                    ChatReadBack.checkFailed(refused.detail()));
+        }
+
+        /** @return the state the finding gives the proposal of an accept */
+        ProposalOutcome.State state() {
+            return switch (finding.key()) {
+                case CHECK_FAILED -> ProposalOutcome.State.REFUSED;
+                case LAPSED -> ProposalOutcome.State.LAPSED;
+                case CHANGED_SINCE, ALREADY_QUEUED -> ProposalOutcome.State.CONFLICT;
+            };
         }
     }
 
@@ -206,8 +242,21 @@ public class PlanChatApply {
         Objects.requireNonNull(ports, "ports");
         var subject = subject(input.subject());
         var status = status(scope, transaction);
+        if (!input.inWindow() || !RevisionWindow.contains(status)) {
+            return new Refused(LAPSED, REVISION_WINDOW,
+                    "the plan left the time for a revision (%s, %s)".formatted(status.phase(), status.state()),
+                    ChatReadBack.LAPSED);
+        }
         if (status.queued().isPresent()) {
-            return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED);
+            return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED, ProposalWindow.FINDING_QUEUED);
+        }
+        var now = ProposalBase.of(status, input.guards().outline());
+        if (!now.equals(input.base())) {
+            // The version alone names the plan now: a revision of the outline without a composition keeps the number.
+            var version = status.instanceVersionInForce().map(String::valueOf).orElse("none");
+            return new Refused(CONFLICT, PLAN_CHANGED,
+                    "the plan changed since the proposal was made; its version is %s".formatted(version),
+                    new Finding(Finding.Key.CHANGED_SINCE, version));
         }
         var paused = paused(status, input.boundaryTaskId());
         if (!paused && input.boundaryTaskId() == null) {
@@ -253,8 +302,9 @@ public class PlanChatApply {
      *
      * @param apply    the apply of the revision as the boundary state hands it in: the guards with the plan as it is
      *                 now, the chat's origin, and the queued revision the status carries
-     * @param inWindow whether the plan is still within the window of a revision (Phase 5, or finalize before the
-     *                 merge); a plan that left it lets the revision lapse
+     * @param inWindow whether the caller still sees the plan within the window of a revision, the provider's
+     *                 observation of a merge included; a plan that left it, by the caller or by its own status
+     *                 ({@link RevisionWindow#contains}), lets the revision lapse
      * @param reason   the reason of the revision the epic is told, the rationale the operator accepted
      * @param waiting  the decision the plan waits on with no task running; {@code null} at a boundary after a task
      */
@@ -335,7 +385,8 @@ public class PlanChatApply {
 
         /**
          * Withdraws the task that holds its envelope for the answer, as a recycle does: its attempt ends uncounted
-         * and its question is kept.
+         * and its question is kept. Where the revision keeps the task, its decision stays open, and the port's owner
+         * offers the question's continuation again once the decision closes.
          *
          * @param transaction the apply's transaction
          * @param taskId      the held plan task
@@ -347,7 +398,7 @@ public class PlanChatApply {
          *
          * @param transaction the apply's transaction
          * @param decisionId  the decision
-         * @param reason      the reason, {@value PlanChatApply#ASKING_TASK_REMOVED}
+         * @param reason      the reason, {@value PlanChatApply#REMOVED_BY_REVISION}
          * @param removedTask the removed task that asked the decision
          */
         void closeWithdrawn(ScopeTransaction transaction, String decisionId, String reason, String removedTask);
@@ -378,11 +429,11 @@ public class PlanChatApply {
         var status = status(scope, transaction);
         var store = new WorkflowStatusStore(scope);
         if (!status.queued().filter(queued::equals).isPresent()) {
-            return new Refused(CONFLICT, ReplanApply.REVISION_NOT_QUEUED,
-                    "the plan queues no revision of the chat %s and the turn %s".formatted(queued.chatId(),
-                            queued.turnId()));
+            var detail = "the plan queues no revision of the chat %s and the turn %s".formatted(queued.chatId(),
+                    queued.turnId());
+            return new Refused(CONFLICT, ReplanApply.REVISION_NOT_QUEUED, detail, ChatReadBack.checkFailed(detail));
         }
-        if (!input.inWindow()) {
+        if (!input.inWindow() || !RevisionWindow.contains(status)) {
             store.update(transaction, current -> current.withQueuedRevision(null));
             return new Lapsed(queued);
         }
@@ -394,20 +445,29 @@ public class PlanChatApply {
         var revised = (ReplanApply.Revised) applied;
         transaction.afterCommit(() -> boundary.follow().onRevision(apply.planId(), input.reason(),
                 chat.channel().wireName(), chat.deviceId(), apply.guards().at()));
-        return new Applied(revised, withdrawn(transaction, input.waiting(), revised.removedTaskIds(),
+        return new Applied(revised, settleWait(transaction, input.waiting(), revised.removedTaskIds(),
                 boundary.decisions()).orElse(null));
     }
 
-    private static Optional<String> withdrawn(ScopeTransaction transaction, @Nullable AskedDecision waiting,
+    /**
+     * Settles the decision wait an applied revision met: a held task is withdrawn whether it is kept or removed, so no
+     * task waits in an envelope the revision made stale, and the decision is closed only where its task is removed.
+     *
+     * @return the closed decision; empty where it stays open or the plan waited on none
+     */
+    private static Optional<String> settleWait(ScopeTransaction transaction, @Nullable AskedDecision waiting,
             List<String> removedTaskIds, DecisionWaitPort decisions) {
-        if (waiting == null || waiting.askingTaskId() == null
-                || !removedTaskIds.contains(waiting.askingTaskId())) {
+        if (waiting == null || waiting.askingTaskId() == null) {
             return Optional.empty();
         }
+        var askingTaskId = waiting.askingTaskId();
         if (waiting.held()) {
-            decisions.withdrawHeldTask(transaction, waiting.askingTaskId());
+            decisions.withdrawHeldTask(transaction, askingTaskId);
         }
-        decisions.closeWithdrawn(transaction, waiting.decisionId(), ASKING_TASK_REMOVED, waiting.askingTaskId());
+        if (!removedTaskIds.contains(askingTaskId)) {
+            return Optional.empty();
+        }
+        decisions.closeWithdrawn(transaction, waiting.decisionId(), REMOVED_BY_REVISION, askingTaskId);
         return Optional.of(waiting.decisionId());
     }
 

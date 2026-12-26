@@ -652,6 +652,219 @@ class ChatWorkerBindingTest {
     }
 
     @Nested
+    @DisplayName("the bounds of the chat's generation")
+    class Bounds {
+
+        /** The harness's bound on empty waits, which no chat's generation is ended by. */
+        private static final int IDLE_WAKEUPS = 3;
+
+        private EffectiveRole roleWithoutRecycling() {
+            return fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        }
+
+        private WorkerRecycling recycling() {
+            return new WorkerRecycling(environment, ending, supervisor::generations,
+                    _ -> Optional.of(new RoleArtifact.Recycling(null, TOKEN_BUDGET, null)), fixture.tasks, PARAMETERS,
+                    binding::holdsTurn);
+        }
+
+        private Serving.Warm closedFirstTurn(EffectiveRole role) {
+            var opening = turn(planChat, role).build();
+            var served = warm(opening);
+            binding.turnClosed(opening.queueTaskId());
+            return served;
+        }
+
+        @Test
+        @DisplayName("the chat of a role without recycling is primed anew at the role's context budget")
+        void contextBudgetReprimesARoleWithoutRecycling() {
+            renders(planChat, 2);
+            var role = roleWithoutRecycling();
+            var first = closedFirstTurn(role);
+            supervisor.replaced(generation(first.generationId())
+                    .withContextTokens(ContextTokens.measured(role.contextBudgetTokens())));
+
+            var next = warm(turn(planChat, role).build());
+
+            assertAll("the context budget of a role without recycling",
+                    () -> assertEquals(Optional.of(Reprime.TOKEN_BUDGET), next.reprimed(),
+                            "the reached budget primes a new generation"),
+                    () -> assertNotEquals(first.generationId(), next.generationId(),
+                            "a new generation serves the turn"));
+            verify(core);
+        }
+
+        @Test
+        @DisplayName("the matched control: one token below the context budget keeps the generation")
+        void belowTheContextBudgetKeepsTheGeneration() {
+            renders(planChat, 1);
+            var role = roleWithoutRecycling();
+            var first = closedFirstTurn(role);
+            supervisor.replaced(generation(first.generationId())
+                    .withContextTokens(ContextTokens.measured(role.contextBudgetTokens() - 1)));
+
+            var next = warm(turn(planChat, role).build());
+
+            assertEquals(first.generationId(), next.generationId(), "the generation serves the next turn");
+            verify(core);
+        }
+
+        @Test
+        @DisplayName("a role's own token budget stands before its larger context budget")
+        void tokenBudgetStandsBeforeTheContextBudget() {
+            renders(planChat, 2);
+            var first = closedFirstTurn(warmRole());
+            supervisor.replaced(generation(first.generationId())
+                    .withContextTokens(ContextTokens.measured(TOKEN_BUDGET)));
+
+            var next = warm(turn(planChat, warmRole()).build());
+
+            assertEquals(Optional.of(Reprime.TOKEN_BUDGET), next.reprimed(),
+                    "the declared recycling budget decides");
+        }
+
+        @Test
+        @DisplayName("empty waits past the idle wake-ups leave the chat's generation, the idle release ends it")
+        void idleWakeUpsNeverEndTheChatsGeneration() {
+            renders(planChat, 1);
+            var served = closedFirstTurn(warmRole());
+            var recycling = recycling();
+            var last = generation(served.generationId()).withLifecycle(WorkerLifecycle.WAITING);
+
+            for (var wait = 1; wait <= IDLE_WAKEUPS + 2; wait++) {
+                last = last.withIdleWakeups(recycling.waitAgain(last).idleWakeups());
+            }
+            var wakeUps = last.idleWakeups();
+            var endedByWaits = ending.endRequested(served.generationId());
+            fixture.advance(ChatWorkerBinding.IDLE_RELEASE);
+
+            assertAll("the empty waits of a chat's generation",
+                    () -> assertEquals(IDLE_WAKEUPS + 2L, wakeUps, "every empty wait is still counted"),
+                    () -> assertFalse(endedByWaits, "no number of empty waits ends the generation"),
+                    () -> assertEquals(Optional.of(EndCause.RECYCLE), ending.requestedCause(served.generationId()),
+                            "the chat idle release ends it"));
+        }
+
+        @Test
+        @DisplayName("the matched control: a warm worker without a chat ends at the idle wake-ups")
+        void idleWakeUpsEndAWorkerWithoutAChat() {
+            renders(planChat, 0);
+            var planner = assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class,
+                    supervisor.start(List.of(fixture.warmRequest(
+                            fixture.role("planner", RoleClass.WRITER, RoleForm.WARM, 1), fixture.workdir)))
+                            .getFirst(), "a worker without a chat is started").generation();
+
+            var result = recycling().waitAgain(planner.withLifecycle(WorkerLifecycle.WAITING)
+                    .withIdleWakeups(IDLE_WAKEUPS - 1L));
+
+            assertEquals(RecycleCause.IDLE, result.recycleCause(), "the idle bound ends the other worker");
+        }
+
+        @Test
+        @DisplayName("a generation with a served turn nobody has taken is passed over by the yield")
+        void yieldPassesOverAServedTurn() {
+            renders(planChat, 1);
+            var untaken = turn(planChat, warmRole()).build();
+            var served = warm(untaken);
+            supervisor.replaced(generation(served.generationId()).withLifecycle(WorkerLifecycle.WAITING));
+            fixture.waitingRole = "reviewer";
+            var recycling = recycling();
+
+            var whileServed = recycling.yieldIdleSlot();
+            binding.turnClosed(untaken.queueTaskId());
+            var afterTheClose = recycling.yieldIdleSlot();
+
+            assertAll("the yield and a served turn",
+                    () -> assertEquals(Optional.empty(), whileServed, "a served turn makes the generation busy"),
+                    () -> assertEquals(Optional.of(RecycleCause.IDLE_YIELD), afterTheClose,
+                            "without a turn its slot is yielded"));
+        }
+
+        @Test
+        @DisplayName("a turn whose generation was lost before the offer is named and served to a new generation")
+        void turnOfALostGenerationIsServedAgain() {
+            renders(planChat, 2);
+            var open = turn(planChat, warmRole()).build();
+            var first = warm(open);
+            var whileLive = binding.turnsWithoutWorker();
+
+            supervisor.replaced(generation(first.generationId()).withLifecycle(WorkerLifecycle.LOST));
+            var afterTheLoss = binding.turnsWithoutWorker();
+            var again = warm(open);
+
+            assertAll("a turn without a worker",
+                    () -> assertEquals(List.of(), whileLive, "a turn with a live worker is not named"),
+                    () -> assertEquals(List.of(open.queueTaskId()), afterTheLoss, "the turn of the loss is named"),
+                    () -> assertEquals(Optional.of(Reprime.LOST), again.reprimed(), "a new generation is primed"),
+                    () -> assertEquals(Optional.of(again.generationId()), binding.generationOf(open.queueTaskId()),
+                            "the turn is offered to the new generation"),
+                    () -> assertEquals(List.of(), binding.turnsWithoutWorker(), "the served turn is named no more"));
+        }
+
+        @Test
+        @DisplayName("a turn of a lost generation stays named while another chat's turn is served")
+        void turnStaysNamedWhileAnotherChatIsServed() {
+            var epicChat = epicChat();
+            rendersEither(planChat, epicChat);
+            var open = turn(planChat, warmRole()).build();
+            var first = warm(open);
+            supervisor.replaced(generation(first.generationId()).withLifecycle(WorkerLifecycle.LOST));
+
+            warm(turn(epicChat, warmRole()).build());
+
+            assertEquals(List.of(open.queueTaskId()), binding.turnsWithoutWorker(),
+                    "serving another chat drops no waiting turn");
+        }
+
+        @Test
+        @DisplayName("a turn without a worker is forgotten when its chat ends and when it is refused")
+        void turnWithoutAWorkerIsForgotten() {
+            var epicChat = epicChat();
+            rendersEither(planChat, epicChat);
+            var ofThePlan = turn(planChat, warmRole()).build();
+            var ofTheEpic = turn(epicChat, warmRole()).build();
+            for (var served : List.of(warm(ofThePlan), warm(ofTheEpic))) {
+                supervisor.replaced(generation(served.generationId()).withLifecycle(WorkerLifecycle.LOST));
+            }
+            var both = binding.turnsWithoutWorker();
+
+            binding.chatEnded(planChat.chatId());
+            var afterTheEnd = binding.turnsWithoutWorker();
+            binding.serve(turn(epicChat, warmRole()).queueTaskId(ofTheEpic.queueTaskId())
+                    .disabledReason("tool_set_advisory").build());
+
+            assertAll("the turns that need no worker any more",
+                    () -> assertEquals(2, both.size(), "both lost turns are named first"),
+                    () -> assertEquals(List.of(ofTheEpic.queueTaskId()), afterTheEnd,
+                            "the ended chat's turn is forgotten"),
+                    () -> assertEquals(List.of(), binding.turnsWithoutWorker(), "a refused turn is forgotten"));
+        }
+
+        @Test
+        @DisplayName("a re-prime for changed paths that waited for an open turn is made with the next turn")
+        void waitingReprimeForChangedPathsIsKept() {
+            renders(planChat, 2);
+            var open = turn(planChat, warmRole()).build();
+            var first = warm(open);
+            var overBound = turn(planChat, warmRole()).changedPaths(ChatWorkerBinding.OFFER_BOUND_PATHS + 1).build();
+            var during = warm(overBound);
+            binding.turnClosed(open.queueTaskId());
+            binding.turnClosed(overBound.queueTaskId());
+
+            var next = warm(turn(planChat, warmRole()).build());
+            var closed = turn(planChat, warmRole()).build();
+            var afterwards = warm(closed);
+
+            assertAll("a re-prime that waited",
+                    () -> assertEquals(first.generationId(), during.generationId(),
+                            "the open turn's generation serves it"),
+                    () -> assertEquals(Optional.of(Reprime.CHANGED_PATHS), next.reprimed(),
+                            "the next turn makes the waiting re-prime"),
+                    () -> assertEquals(Optional.empty(), afterwards.reprimed(), "the cause is spent once"));
+        }
+    }
+
+    @Nested
     @DisplayName("the re-prime of the chat's own worker")
     class Reprimed {
 

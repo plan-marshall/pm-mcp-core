@@ -31,6 +31,7 @@ import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.InstanceHeader;
 import de.planmarshall.workflow.ast.InstanceInputs;
+import de.planmarshall.workflow.ast.LandingSteps;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.UnitFrontmatter;
@@ -134,12 +135,6 @@ public final class PlanInstanceComposer {
 
     /** The landing variant that lands into the main checkout's files and owns its own step at order 70. */
     private static final String LANDING_FILES = "landing.files";
-
-    /** The hand-over step the landing variant {@code landing.files} keeps at the merge-gate order. */
-    private static final String LAND_FILES_STEP = "default:land-files";
-
-    /** The merge-gate step every other landing variant keeps at order 70. */
-    private static final String BRANCH_CLEANUP_STEP = "default:branch-cleanup";
 
     private final VerificationContext context;
 
@@ -761,8 +756,8 @@ public final class PlanInstanceComposer {
     private static RuleEffects withLandingStepPrune(RuleEffects effects, PlanFacts facts, CompositionRequest request) {
         var bound = facts.bound(PlanFacts.Axis.LANDING);
         var landingFiles = LANDING_FILES.equals(bound.variant());
-        var unboundStep = landingFiles ? BRANCH_CLEANUP_STEP : LAND_FILES_STEP;
-        var boundStep = landingFiles ? LAND_FILES_STEP : BRANCH_CLEANUP_STEP;
+        var unboundStep = landingFiles ? LandingSteps.BRANCH_CLEANUP : LandingSteps.LAND_FILES;
+        var boundStep = landingFiles ? LandingSteps.LAND_FILES : LandingSteps.BRANCH_CLEANUP;
         var ids = request.finalizeSteps().stream().map(CompositionRequest.Step::id).toList();
         if (!ids.contains(unboundStep) || !ids.contains(boundStep)) {
             return effects;

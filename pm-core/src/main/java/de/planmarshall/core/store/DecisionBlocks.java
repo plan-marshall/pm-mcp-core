@@ -103,7 +103,7 @@ public enum DecisionBlocks {
         }
 
         /** @return what the scope blocks while it has no other runnable work */
-        DecisionBlocks block() {
+        public DecisionBlocks block() {
             return block;
         }
     }

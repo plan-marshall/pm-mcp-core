@@ -271,6 +271,11 @@ public final class ReplanFixtures {
         });
     }
 
+    /** The status of a plan in a phase and a state, with nothing recorded. */
+    public static WorkflowStatus status(String phase, String state) {
+        return EngineFixtures.planStatus(phase, state);
+    }
+
     /** The queued revision of a chat on this plan, as the operator's accept writes it. */
     public static QueuedRevision queued() {
         return QueuedRevision.builder().chatId("chat-" + text(4, 10)).turnId("turn-" + text(4, 10))

@@ -156,6 +156,22 @@ class ActivityEventMapperTest {
     }
 
     @Test
+    @DisplayName("the whole text of a text line is read uncut, and no other line has one")
+    void wholeText() {
+        var longText = Generators.letterStrings(ActivityEntry.TEXT_BOUND + 10, ActivityEntry.TEXT_BOUND + 10).next();
+        var line = "{\"type\":\"assistant\",\"message\":{\"content\":\"" + longText + "\"}}";
+        var toolLine = "{\"type\":\"tool_use\",\"name\":\"" + toolName + "\",\"input\":{}}";
+
+        assertAll("the whole text of a line",
+                () -> assertEquals(Optional.of(longText), mapper().wholeText(line), "the text of the line is not cut"),
+                () -> assertTrue(mapper().map(toolLine).isPresent(), "the control line is a mapped tool call"),
+                () -> assertEquals(Optional.empty(), mapper().wholeText(toolLine), "a tool call has no text"),
+                () -> assertEquals(Optional.empty(), mapper().wholeText("no JSON"), "an unmapped line has no text"),
+                () -> assertEquals(Optional.empty(), new ActivityEventMapper(null, Map.of()).wholeText(line),
+                        "a harness without events reports no text"));
+    }
+
+    @Test
     @DisplayName("a short text line is not marked truncated")
     void shortText() {
         var mapped = mapper().map("{\"type\":\"assistant\",\"message\":{\"content\":\"" + shortText + "\"}}")

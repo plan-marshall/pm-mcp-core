@@ -528,6 +528,11 @@ first line beginning inside it, so a log longer than the cap reaches a parser as
 ANSI escape at the head of the tail; `stripAnsi` does not match it and the fragment stays in the text, which no parser
 pattern reads as a marker.
 
+A text that is still being written can end inside an escape. `BuildLogText.incompleteEscapeStart` gives the index such an
+escape starts at, or the length of the text: it asks the expression of `stripAnsi` itself whether more characters could
+complete a match, so an `ESC` that `stripAnsi` never strips is no start of one. The reply of a chat holds its text back
+from that index on.
+
 include::../../src/main/resources/de/planmarshall/core/build/build-limits.properties[tag=log-max-bytes]
 
 All nine parsers cut every line at the per-line bound of the same resource before a pattern of theirs sees the text
