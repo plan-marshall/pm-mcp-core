@@ -64,7 +64,8 @@ link:{spec}/model-work/07-untrusted-text-screening.adoc#screen-stored[Model Work
 The report `source.flagged` is written after the commit. The spans and the flags are for the operator.
 
 |`Unscreened`
-|A task was `Lost`, a stored file is gone or changed (`stored_file_changed`), or a file has no verdict
+|A task was `Lost`, a stored file is gone or changed or another source took the id since the judgement
+(`stored_file_changed`), or a file has no verdict
 (`verdict_missing`). The cause is in the outcome; the manifest stays as it was, and `open` starts the retry.
 
 |`Undisturbed`

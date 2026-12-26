@@ -1565,7 +1565,8 @@ reports the retirement without writing.
 **The end of a claim.** `LessonClaimEnd` is the one function that ends a claim at a plan's end
 (link:../adr/core-store/161-one-function-ends-a-claim-by-what-the-plan-did.adoc[ADR core-store/161]). `landed` retires
 the plan's lessons `applied` and is the call of the land step at the merge, the push or the write of the files; `ended`
-follows the plan's terminal transaction and retires for the outcome `merged` and releases for every other one. Each is
+follows the plan's terminal transaction: it retires for the outcome `merged`, and for a plan that was cancelled after
+its recorded merge, and releases for every other end. Each is
 one transaction of the lesson store of its own. A repeated call changes nothing and answers the state of each lesson, a
 lesson another plan claimed since is left, and a plan that wrote its files and then ends `handed_back` has no claim
 left to release. `reconcile` ends the claims of every plan that is terminal, archived or gone; a plan whose status

@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -69,7 +70,8 @@ class PullRequestFlagsTest {
         @MethodSource("de.planmarshall.workflow.screening.PullRequestFlagsTest#instructionFileNames")
         @DisplayName("finds the file of every harness at the root and at any depth, in any case")
         void everyHarness(String name) {
-            for (var path : List.of(name, "a/b/" + name, "a/" + name.toLowerCase(), "a/" + name.toUpperCase())) {
+            for (var path : List.of(name, "a/b/" + name, "a/" + name.toLowerCase(Locale.ROOT),
+                    "a/" + name.toUpperCase(Locale.ROOT))) {
                 assertTrue(InstructionFiles.isInstructionFile(path), "each spelling should name the file");
             }
         }

@@ -60,6 +60,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditEvent.ActingOperator;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CredentialIdentity;
 import de.planmarshall.core.spi.GrantCheckPort;
@@ -169,9 +170,13 @@ class SourceScreeningTest {
 
     /** A new flow over the same stores, as after a restart. */
     private SourceScreening screening() {
+        return screening(new TestLocks());
+    }
+
+    private SourceScreening screening(LockManager locks) {
         return new SourceScreening(SourceScreening.Ports.builder().projectId(PROJECT).workspace(workspace)
                 .entries(entries).validation(IngestionDoubles.validator()).verdicts(verdicts).reports(reports)
-                .locks(new TestLocks()).audit(audit).clock(CLOCK).build());
+                .locks(locks).audit(audit).clock(CLOCK).build());
     }
 
     private void inWorkspace(Consumer<ScopeTransaction> work) {
@@ -414,6 +419,34 @@ class SourceScreeningTest {
                             "the change should be the cause"),
                     () -> assertEquals(new Withheld("unscreened"), screening.read(ENTRY, ISSUE),
                             "the changed text should not be delivered"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(ScreeningVerdicts.Verdict.class)
+        @DisplayName("writes no verdict for a source that took the id of the judged one before the write")
+        void replacedBeforeTheWrite(ScreeningVerdicts.Verdict verdict) {
+            storeIssue();
+            var batch = batch(ISSUE);
+            var answers = batch.parts().stream().<ScreenerAnswer>map(part -> answer(part, verdict)).toList();
+            LockManager locks = createMock(LockManager.class);
+            // The first transaction reads the source that is judged, the second one writes the verdict
+            expect(locks.openTransaction()).andAnswer(new TestLocks()::openTransaction);
+            expect(locks.openTransaction()).andAnswer(() -> {
+                inWorkspace(write -> StartSources.removeSource(write, entries, ENTRY, ISSUE));
+                storeText(ISSUE, Kind.LESSON, Trust.UNTRUSTED, body + "unseen");
+                return new TestLocks().openTransaction();
+            });
+            expect(locks.openTransaction()).andAnswer(new TestLocks()::openTransaction).anyTimes();
+            replay(locks);
+
+            var settled = screening(locks).settle(ENTRY, ISSUE, batch, answers);
+
+            assertAll("the replacement",
+                    () -> assertEquals(new Unscreened("stored_file_changed", null, List.of()), settled,
+                            "the replacement waits for a screening"),
+                    () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "it has no verdict of its own"),
+                    () -> assertEquals(new Withheld("unscreened"), screening.read(ENTRY, ISSUE),
+                            "its text should not be delivered"));
         }
 
         @Test

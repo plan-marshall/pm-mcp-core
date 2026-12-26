@@ -311,7 +311,8 @@ public final class SourceScreening {
         if (lost != null) {
             return stayUnscreened(entryId, sourceId, lost);
         }
-        return disordered ? flag(entryId, sourceId) : conclude(entryId, sourceId);
+        return disordered ? unscreened(entryId, sourceId).map(source -> flag(entryId, source))
+                .orElseGet(() -> undisturbed(entryId, sourceId)) : conclude(entryId, sourceId);
     }
 
     /**
@@ -439,18 +440,19 @@ public final class SourceScreening {
             return changed(entryId, source.get());
         }
         if (suspicious || heldBack(source.get())) {
-            return flag(entryId, sourceId);
+            return flag(entryId, source.get());
         }
         if (texts(entryId, source.get()).isEmpty()) {
             // The verdicts are of the texts the manifest names, and a file is not that text any more
             return changed(entryId, source.get());
         }
-        return decide(entryId, sourceId, Verdict.CLEAN) ? new Clean() : undisturbed(entryId, sourceId);
+        return decide(entryId, source.get(), Verdict.CLEAN) ? new Clean() : undecided(entryId, sourceId);
     }
 
-    private Settled flag(EntryId entryId, String sourceId) {
-        if (!decide(entryId, sourceId, Verdict.SUSPICIOUS)) {
-            return undisturbed(entryId, sourceId);
+    private Settled flag(EntryId entryId, Source judged) {
+        var sourceId = judged.sourceId();
+        if (!decide(entryId, judged, Verdict.SUSPICIOUS)) {
+            return undecided(entryId, sourceId);
         }
         // After the commit and at most once: a stop in between leaves the wait, which the entry's verdict shows
         ports.reports().report(ReportKind.SOURCE_FLAGGED, ReportFrom.project(ports.projectId()),
@@ -460,15 +462,25 @@ public final class SourceScreening {
                 source.map(found -> flags(entryId, found)).orElse(List.of()));
     }
 
-    /** Writes the verdict of a source that has none yet; {@code false} if it has one by now or is gone. */
-    private boolean decide(EntryId entryId, String sourceId, Verdict verdict) {
+    /**
+     * Writes the verdict of a source that has none yet; {@code false} if it has one by now, is gone, or is another one of
+     * the same id: a source removed and added again since it was judged was never screened.
+     */
+    private boolean decide(EntryId entryId, Source judged, Verdict verdict) {
+        var sourceId = judged.sourceId();
         return write(entryId, sourceId, (transaction, manifest, source) -> {
-            if (source.verdict() != Verdict.UNSCREENED) {
+            if (source.verdict() != Verdict.UNSCREENED || !source.files().equals(judged.files())) {
                 return Optional.<Verdict>empty();
             }
             ports.entries().replaceSources(transaction, entryId, manifest.withVerdict(sourceId, verdict, null));
             return Optional.of(verdict);
         }).isPresent();
+    }
+
+    /** Where a source stands whose verdict was not written: one that replaced the judged one waits for its own. */
+    private Settled undecided(EntryId entryId, String sourceId) {
+        return unscreened(entryId, sourceId).<Settled>map(source -> changed(entryId, source))
+                .orElseGet(() -> undisturbed(entryId, sourceId));
     }
 
     private Settled stayUnscreened(EntryId entryId, String sourceId, Lost lost) {

@@ -28,6 +28,8 @@ over a foreign pull request's changed files meets the screener's verdict, and wh
 * *`clean` needs a verdict on every file*, and the file as the manifest names it: a stored file that changed while the
   screener ran leaves the source `unscreened`. What a screener returned is cached before anything is decided, so a retry
   after a failed part screens the rest.
+* *A verdict belongs to the files it judged.* It is written only while the source still names exactly those files, compared
+  under the lock of the write: a source removed and added again under the same id was never screened.
 * *One reading.* `read` is the way a model gets an external source. It answers nothing before `clean` or `accepted`,
   and the text always comes between the spotlighting delimiters.
 * *The server's rule needs no model.* `PullRequestFlags` flags a changed instruction file, a changed protected path and

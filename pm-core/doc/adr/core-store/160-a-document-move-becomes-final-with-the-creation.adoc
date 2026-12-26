@@ -56,6 +56,10 @@ the hand-over of the removal request and the call of `removalEnded` are owed to 
 (`doc/plans/owed-outside.adoc`); for a plan `CreateScopeSequence` runs it and `MovedDocumentsReconciler` recovers it, with the audit record of the
 reconciliation owed by the completing transaction.
 
+A move that is still held when its plan ends and is archived is not completed any more. The originals stay where they are,
+beside the copies of the archive, and the held move was logged (`PM_CORE-106`): the operator deletes them or not. Deleting
+files for a plan that is over, weeks later perhaps, would surprise more than a copy that stayed.
+
 == Source
 
 PLAN-CL-60 deliverable 7 (c) and (e), the settled decision of 2026-12-23;
