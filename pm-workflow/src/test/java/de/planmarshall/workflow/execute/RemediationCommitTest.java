@@ -38,10 +38,15 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.findings.RemediationClass;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.core.store.ReferencesRecord;
+import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
+import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.RemediationCause;
+import de.planmarshall.core.store.RemediationRound;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.execute.ChainTailCommit.CommitCall;
 import de.planmarshall.workflow.execute.ChainTailCommit.EarlierCommit;
@@ -144,6 +149,31 @@ class RemediationCommitTest {
                         "Both rows name the deliverable"),
                 () -> assertEquals(List.of(path), scope.changedPaths(), "The deliverable's build takes the paths"),
                 () -> assertEquals(fix, settled.decision().fix(), "The fix round reaches the decision"));
+    }
+
+    private ReferencesRecord references(String declared) {
+        return ReferencesRecord.builder().declaredFiles(List.of(declared))
+                .derivedFiles(ReferencesRecord.Derived.empty()).unplannedChanges(List.of()).realizedFiles(List.of())
+                .realizedRenames(List.of()).realizedState(ReferencesRecord.RealizedState.notCaptured()).build();
+    }
+
+    @Test
+    @DisplayName("the commit of a fix records its undeclared paths in references.json with its class and round")
+    void fixRecordsItsUnplannedChanges() {
+        var declared = "declared/" + path;
+        var store = new ReferencesStore(plan.scope());
+        plan.committed(transaction -> store.write(transaction, references(declared)));
+        entered(RemediationCause.SWEEP);
+        var fix = new FixRound("build-failure", Generators.integers(1, 5).next());
+
+        settle(committing().fix(fix).changedPaths(List.of(path, declared)).build());
+
+        var changes = store.snapshot().orElseThrow().unplannedChanges();
+        assertAll("The unplanned changes of the fix",
+                () -> assertEquals(List.of(path), changes.stream().map(UnplannedChange::path).toList(),
+                        "The undeclared path alone is recorded"),
+                () -> assertEquals(new RemediationRound(RemediationClass.BUILD_FAILURE, fix.round()),
+                        changes.getFirst().remediation(), "The change names the class and round"));
     }
 
     @Test

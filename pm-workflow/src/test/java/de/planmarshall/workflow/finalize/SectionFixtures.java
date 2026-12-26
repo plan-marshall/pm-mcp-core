@@ -25,6 +25,7 @@ import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
 import de.planmarshall.core.store.ReferencesRecord.Phase;
 import de.planmarshall.core.store.ReferencesRecord.Provenance;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
+import de.planmarshall.core.store.RemediationRound;
 import de.planmarshall.core.testing.generators.OwnCallGenerator;
 
 /** The records the tests of the server-owned sections and of the review facts share. */
@@ -66,6 +67,11 @@ class SectionFixtures {
 
     static UnplannedChange byLoopBack(String path, int round) {
         return UnplannedChange.builder().path(path).provenance(Provenance.LOOP_BACK).loopBackIteration(round)
+                .phase(Phase.PHASE_5_EXECUTE).recordedAt(at()).build();
+    }
+
+    static UnplannedChange byRemediation(String path, RemediationRound remediation) {
+        return UnplannedChange.builder().path(path).provenance(Provenance.LOOP_BACK).remediation(remediation)
                 .phase(Phase.PHASE_5_EXECUTE).recordedAt(at()).build();
     }
 

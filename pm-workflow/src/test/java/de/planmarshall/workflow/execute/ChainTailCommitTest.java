@@ -31,10 +31,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.RemediationClass;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.core.store.RemediationRound;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.execute.ChainTailCommit.CommitCall;
 import de.planmarshall.workflow.execute.ChainTailCommit.Decision;
@@ -207,6 +209,55 @@ class ChainTailCommitTest {
                 () -> assertThrows(IllegalArgumentException.class, fixing::build, "A chain tail is no fix"),
                 () -> assertTrue(ChainTailCommit.decide(interactive.build()).rows().stream()
                         .allMatch(row -> row.deliverableId() == null), "The interactive rows name none"));
+    }
+
+    /** The class and round of a fix as its commit row carries them. */
+    private static RemediationRound remediationOf(ChainTailCommit.FixRound fix) {
+        return new RemediationRound(RemediationClass.fromWireName(fix.remediationClass()).orElseThrow(), fix.round());
+    }
+
+    private static ChainTailCommit.FixRound fixRound() {
+        return new ChainTailCommit.FixRound("build-failure", Generators.integers(1, 5).next());
+    }
+
+    @Test
+    @DisplayName("the commit row of a fix carries remediation_fix with its class and round, the change row none")
+    void fixNamesItsRoundOnTheCommitRow() {
+        var fix = fixRound();
+        var given = input(MessageMode.INTERACTIVE, new CommitCall.Done(ExecuteTestData.commit(), false, false, false))
+                .message(ExecuteTestData.text());
+
+        var fixing = recorded(ChainTailCommit.decide(given.fix(fix).build()));
+        var changing = ChainTailCommit.decide(given.fix(null).build()).rows();
+
+        assertAll("The rows of a fix and of a plan change",
+                () -> assertEquals(List.of(ChangeOrigin.PLAN_CHANGE, ChangeOrigin.REMEDIATION_FIX), fixing.stream()
+                        .map(ChangeLedgerRecord::changeOrigin).toList(), "The commit row alone is the fix"),
+                () -> assertEquals(remediationOf(fix), fixing.getLast().remediation(),
+                        "The commit row names class and round"),
+                () -> assertNull(fixing.getFirst().remediation(), "The change row names no round"),
+                () -> assertTrue(changing.stream().allMatch(row -> row.changeOrigin() == ChangeOrigin.PLAN_CHANGE
+                        && row.remediation() == null), "A commit without a round is a plan change"));
+    }
+
+    @Test
+    @DisplayName("a step-out that recovers the commit of an earlier fix gives its row the class and round")
+    void steppedOutFixKeepsItsRound() {
+        var fix = fixRound();
+        var earlier = new ChainTailCommit.EarlierCommit(ExecuteTestData.commit(), List.of(ExecuteTestData.path()));
+        // push_failed is a cause of a server step-out of git.commit_and_push
+        var given = input(MessageMode.INTERACTIVE, new CommitCall.SteppedOut("push_failed", ExecuteTestData.text()))
+                .message(ExecuteTestData.text()).changedPaths(List.of()).fix(fix);
+
+        var recovered = ChainTailCommit.decide(given.earlier(earlier).build());
+        var without = ChainTailCommit.decide(given.earlier(null).build());
+
+        assertAll("The step-out of a fix",
+                () -> assertEquals(fix, recovered.fix(), "The recovered fix round is returned"),
+                () -> assertEquals(remediationOf(fix), recovered.rows().getLast().remediation(),
+                        "The recovered commit row names its round"),
+                () -> assertNull(without.fix(), "A step-out without a commit has no fix"),
+                () -> assertTrue(without.rows().isEmpty(), "A step-out without a commit owes no row"));
     }
 
     @Test

@@ -39,6 +39,7 @@ import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.RemediationClass;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Expect;
@@ -71,6 +72,12 @@ public class ChangeLedgerCodec {
     private static final String FIELD_COMMIT_SHA = "commit_sha";
     private static final String FIELD_CHANGED_PATHS = "changed_paths";
     private static final String FIELD_CHANGE_ORIGIN = "change_origin";
+    private static final String FIELD_REMEDIATION = "remediation";
+    private static final String FIELD_REMEDIATION_CLASS = "remediation_class";
+    private static final String FIELD_ROUND = "round";
+
+    /** The members the remediation of a fix must declare, in the schema's order. */
+    static final List<String> REMEDIATION_REQUIRED = List.of(FIELD_REMEDIATION_CLASS, FIELD_ROUND);
     private static final String FIELD_EXPECT = "expect";
     private static final String FIELD_EXPECT_RESULT = "expect_result";
     private static final String FIELD_HEAD = "head";
@@ -124,6 +131,7 @@ public class ChangeLedgerCodec {
             generator.writeEndArray();
             writeNullableString(generator, FIELD_CHANGE_ORIGIN, row.changeOrigin() == null ? null
                     : row.changeOrigin().wireName());
+            writeRemediation(generator, row.remediation());
             writeNullableString(generator, FIELD_EXPECT, row.expect() == null ? null : row.expect().wireName());
             writeNullableString(generator, FIELD_EXPECT_RESULT,
                     row.expectResult() == null ? null : row.expectResult().wireName());
@@ -196,6 +204,21 @@ public class ChangeLedgerCodec {
         generator.writeEndObject();
     }
 
+    /**
+     * Writes the member {@code remediation}, {@code null} when the record belongs to no remediation fix. The references
+     * record's codec writes the same member of an unplanned change through it.
+     */
+    static void writeRemediation(JsonGenerator generator, @Nullable RemediationRound remediation) throws IOException {
+        if (remediation == null) {
+            generator.writeNullField(FIELD_REMEDIATION);
+            return;
+        }
+        generator.writeObjectFieldStart(FIELD_REMEDIATION);
+        generator.writeStringField(FIELD_REMEDIATION_CLASS, remediation.remediationClass().wireName());
+        generator.writeNumberField(FIELD_ROUND, remediation.round());
+        generator.writeEndObject();
+    }
+
     private static void writeBaseline(JsonGenerator generator, @Nullable Baseline baseline) throws IOException {
         if (baseline == null) {
             generator.writeNullField(FIELD_BASELINE);
@@ -251,6 +274,7 @@ public class ChangeLedgerCodec {
         @Nullable String commitSha = null;
         List<String> changedPaths = List.of();
         @Nullable ChangeOrigin changeOrigin = null;
+        @Nullable RemediationRound remediation = null;
         @Nullable Expect expect = null;
         @Nullable ExpectResult expectResult = null;
         @Nullable String head = null;
@@ -279,6 +303,7 @@ public class ChangeLedgerCodec {
                 case FIELD_CHANGED_PATHS -> changedPaths = stringList(parser, field);
                 case FIELD_CHANGE_ORIGIN -> changeOrigin = nullableEnum(parser, field, ChangeOrigin::fromWireName)
                         .orElse(null);
+                case FIELD_REMEDIATION -> remediation = nullableRemediation(parser, field).orElse(null);
                 case FIELD_EXPECT -> expect = nullableEnum(parser, field, Expect::fromWireName).orElse(null);
                 case FIELD_EXPECT_RESULT -> expectResult = nullableEnum(parser, field, ExpectResult::fromWireName)
                         .orElse(null);
@@ -300,8 +325,8 @@ public class ChangeLedgerCodec {
             return ChangeLedgerRecord.builder().kind(kind).worktreeSha(worktreeSha)
                     .worktreeShaVersion(worktreeShaVersion).worktreeShaFailure(failure).gateKind(gateKind)
                     .outcome(outcome).durationMs(durationMs).jobId(jobId).commitSha(commitSha)
-                    .changedPaths(changedPaths).changeOrigin(changeOrigin).expect(expect).expectResult(expectResult)
-                    .head(head).dirtyPaths(dirtyPaths).testFiles(testFiles).failedTests(failedTests)
+                    .changedPaths(changedPaths).changeOrigin(changeOrigin).remediation(remediation)
+                    .expect(expect).expectResult(expectResult).head(head).dirtyPaths(dirtyPaths).testFiles(testFiles).failedTests(failedTests)
                     .modules(modules).baseline(baseline).deliverableId(deliverableId).taskId(taskId)
                     .recordedAt(recordedAt).build();
         } catch (IllegalArgumentException e) {
@@ -337,6 +362,35 @@ public class ChangeLedgerCodec {
         }
         requireFields(seen, field, FIELD_COMMAND, FIELD_FAILURE);
         return Optional.of(new WorktreeShaFailure(command, failure, exitCode, signal));
+    }
+
+    /**
+     * Reads the member {@code remediation}; the references record's codec reads the same member of an unplanned change
+     * through it.
+     */
+    static Optional<RemediationRound> nullableRemediation(JsonParser parser, String field) throws IOException {
+        if (parser.currentToken() == JsonToken.VALUE_NULL) {
+            return Optional.empty();
+        }
+        requireObject(parser, field);
+        @Nullable RemediationClass remediationClass = null;
+        var round = 0;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var name = nextField(parser, seen);
+            switch (name) {
+                case FIELD_REMEDIATION_CLASS -> remediationClass = enumValue(parser, name,
+                        RemediationClass::fromWireName);
+                case FIELD_ROUND -> round = intValue(parser, name);
+                default -> throw undeclared(name);
+            }
+        }
+        requireFields(seen, field, REMEDIATION_REQUIRED.toArray(String[]::new));
+        try {
+            return Optional.of(new RemediationRound(remediationClass, round));
+        } catch (IllegalArgumentException e) {
+            throw unreadable(e.getMessage(), e);
+        }
     }
 
     private static Optional<Baseline> nullableBaseline(JsonParser parser, String field) throws IOException {

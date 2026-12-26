@@ -25,6 +25,14 @@
       }
     },
     {
+      "if": { "properties": { "change_origin": { "const": "remediation_fix" } }, "required": ["change_origin"] },
+      "then": {
+        "required": ["remediation"],
+        "properties": { "kind": { "const": "commit" }, "remediation": { "type": "object" } }
+      },
+      "else": { "properties": { "remediation": { "type": "null" } } }
+    },
+    {
       "if": { "properties": { "kind": { "const": "build" } }, "required": ["kind"] },
       "then": {
         "properties": {
@@ -121,8 +129,18 @@
     "changed_paths": { "type": "array", "items": { "type": "string" } },
     "change_origin": {
       "type": ["string", "null"],
-      "enum": ["plan_change", "quality_gate_autofix", null],
-      "description": "For kind == 'change' or 'commit': quality_gate_autofix marks commits produced by a quality gate's auto-fix; footprint reconciliation reports those paths separately from deliverable changes."
+      "enum": ["plan_change", "quality_gate_autofix", "remediation_fix", null],
+      "description": "For kind == 'change' or 'commit': quality_gate_autofix marks commits produced by a quality gate's auto-fix; footprint reconciliation reports those paths separately from deliverable changes. remediation_fix, on a 'commit' row only, marks the commit of a remediation fix, whose class and round the member remediation names."
+    },
+    "remediation": {
+      "type": ["object", "null"],
+      "description": "Required (non-null) iff change_origin == 'remediation_fix'; null otherwise. The remediation class and round the fix commit belongs to: the introduced_by of a finding record without its commit_sha, which is the row's own. A rebase that replays the fix appends a new row, and the latest row of a class and round is the fix.",
+      "required": ["remediation_class", "round"],
+      "additionalProperties": false,
+      "properties": {
+        "remediation_class": { "type": "string", "enum": ["qgate-findings", "build-failure", "ci-failure", "analysis", "review-findings", "merge-conflict", "self-review", "loop-back"] },
+        "round": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      }
     },
     "expect": {
       "type": ["string", "null"],

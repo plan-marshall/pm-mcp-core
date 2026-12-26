@@ -35,6 +35,7 @@ import de.planmarshall.core.store.OutlineRecord.ExecutionMode;
 import de.planmarshall.core.store.OutlineRecord.FileIntent;
 import de.planmarshall.core.store.OutlineRecord.Profile;
 import de.planmarshall.core.store.OutlineRecord.Verification;
+import de.planmarshall.core.findings.RemediationClass;
 import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
 import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
 import de.planmarshall.core.store.ReferencesRecord.Derived;
@@ -156,6 +157,29 @@ class ReferencesCodecTest {
                 () -> assertEquals(references, ReferencesCodec.read(FILE, document),
                         "The null task id and loop-back iteration round-trip"),
                 () -> assertPassesSchema(references));
+    }
+
+    @Test
+    @DisplayName("round-trips the remediation round of a loop-back change and refuses it beside another provenance")
+    void unplannedChangeOfARemediationRoundRoundTrip() {
+        var remediation = new RemediationRound(Generators.enumValues(RemediationClass.class).next(),
+                Generators.integers(1, 9).next());
+        var change = UnplannedChange.builder().path(path()).provenance(Provenance.LOOP_BACK).remediation(remediation)
+                .phase(Phase.PHASE_5_EXECUTE).recordedAt(AT);
+        var references = ReferencesRecord.builder()
+                .declaredFiles(List.of()).derivedFiles(Derived.empty()).unplannedChanges(List.of(change.build()))
+                .realizedFiles(List.of()).realizedRenames(List.of())
+                .realizedState(RealizedState.notCaptured()).capturedChanges(null).build();
+
+        var read = ReferencesCodec.read(FILE, ReferencesCodec.write(references));
+        var ofATask = change.provenance(Provenance.TASK).taskId("TASK-001");
+
+        assertAll("The remediation round of a change",
+                () -> assertEquals(remediation, read.unplannedChanges().getFirst().remediation(),
+                        "The class and round round-trip"),
+                () -> assertPassesSchema(references),
+                () -> assertThrows(IllegalArgumentException.class, ofATask::build,
+                        "A task's change names no remediation round"));
     }
 
     @Test
