@@ -198,7 +198,12 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
         List<Path> list(Path directory) throws IOException;
     }
 
-    private static Finding decode(Path ledger, byte[] bytes) {
+    /**
+     * Reads one line of a findings ledger.
+     *
+     * @throws StoreRefusal if the line is no finding record
+     */
+    static Finding decode(Path ledger, byte[] bytes) {
         try {
             return FindingCodec.read(bytes);
         } catch (IllegalArgumentException e) {
