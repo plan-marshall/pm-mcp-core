@@ -292,7 +292,7 @@ public final class LoopBackBudget {
 
     /** The outcome of one fix attempt charged to the fix budget. */
     public enum FixAttempt {
-        /** The fix commits a change. */
+        /** The fix task submitted a change; its commit comes later. */
         FIXED,
         /** The fix task submitted no change; still charged, so it consumes its attempt. */
         NO_CHANGE,

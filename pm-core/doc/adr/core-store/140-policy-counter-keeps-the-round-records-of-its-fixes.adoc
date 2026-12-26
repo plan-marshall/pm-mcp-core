@@ -47,4 +47,4 @@ append-only.
 
 * link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#policy-counter[Store Schemas § Remediation Budget Accounting]
 * link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution]
-* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/57cfe75f0/doc/plans/remediation-units.adoc[`remediation-units`], Task 5; PLAN-CL-41 deliverable 5.
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/289177514/doc/plans/remediation-units.adoc[`remediation-units`]; PLAN-CL-41 deliverable 5.

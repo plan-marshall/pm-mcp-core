@@ -23,10 +23,10 @@ import de.planmarshall.core.store.WorkflowStatus.LastRetry;
  * The validation of a model's remediation choice (Workflow DSL Specification § Unit Template item 6; State Catalogue
  * § Deciding the Remedy): the action is one {@code decide} offered ({@link RemediationOffer.Outcome#offered()}), so an
  * action that is spent, unbound or was never offered is refused whatever its text says; a {@code retry} reason from the
- * closed enumeration and not already answered over the same fingerprints, a {@code fix} summary of 1 to 500 characters, a {@code loop_back} remediation summary and a
- * {@code request_waiver} rationale of 1 to 2000 characters; a {@code fix} or {@code loop_back} is refused
- * {@code fix_unchanged} unless its artifact is known to have changed since the previous attempt. A refusal names the
- * field it concerns.
+ * closed enumeration and not already answered over the same fingerprints, a {@code fix} summary of 1 to 500 characters,
+ * a {@code loop_back} remediation summary and a {@code request_waiver} rationale of 1 to 2000 characters; a
+ * {@code fix} or {@code loop_back} is refused {@code fix_unchanged} unless its artifact is known to have changed since
+ * the previous attempt. A refusal names the field it concerns.
  *
  * @since 0.1
  */

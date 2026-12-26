@@ -23,8 +23,9 @@ ADR link:053-the-reproduced-test-is-bound-to-the-finding-through-the-per-round-r
 
 * A `RoundRecord` has the member `reproduced_tests`, a map from the id of a carried finding to the failing test that
   reproduced it. A finding no test reproduced has no entry, and an id the round does not carry is refused. The caller
-  that charges the fix hands the map in. It takes the test from the builds of the round, never from the finding: a test
-  the fix made pass and a build job of the plan had failed.
+  that charges the fix hands the map in. It enters a test only when a build job of the plan's run has reported it
+  as failed, never because the finding names it: that is known at every charge, also at that of a `loop_back`, which
+  comes before the fix.
 * The charge takes no commit. `LoopBackBudget.attachFixCommit` writes the commit into the record of the class and round
   once it exists. The same commit again changes nothing, and another one is refused. The rounds stay append-only: no
   other member of a record changes and none is removed.
@@ -52,9 +53,10 @@ link:../../../../pm-core/doc/adr/core-store/140-policy-counter-keeps-the-round-r
 * A finding whose fix is not committed is `reasoned`, and its filed record names no test. The calibration is repeated
   after the commit over the finding as it was submitted, which sets its severity a second time. The caller, which keeps
   the submission, is owed to `plan-marshall-mcp`.
-* `RemediationCommit` commits the fixes that run in the caller. An in-branch fix is committed by the state `commit-fix` of
-  its unit, whose transition calls `attachFixCommit`; that is owed to `plan-marshall-mcp` as well
-  (link:../../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
+* `RemediationCommit` commits the Phase 5 remediation fixes that run in the caller. An in-branch fix is committed by the
+  state `commit-fix` of its unit, whose transition calls `attachFixCommit`; that is owed to `plan-marshall-mcp` as well
+  (link:../../../../doc/plans/owed-outside.adoc[Owed outside this repository]). A round of `remediation.merge-conflict`,
+  whose rebase makes the commit, and one of `remediation.qgate-findings`, which commits nothing, keep `fix_commit: null`.
 * The classes `self-review` and `loop-back` have no policy counter, so no record takes their commit. The commit of a
   `loop_back` a policy charged is handed in with the class of that policy, or its round stays without a commit.
 * The rule of the later commit holds within one decision. A second transition that brings another commit for a round whose
