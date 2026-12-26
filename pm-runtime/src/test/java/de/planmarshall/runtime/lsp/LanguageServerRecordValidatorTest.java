@@ -365,8 +365,8 @@ class LanguageServerRecordValidatorTest {
                     () -> assertEquals(LanguageServerRecordValidator.MEMBERS, properties.keySet(),
                             "The members are the schema's properties"),
                     () -> assertEquals(LanguageServerRecordValidator.REQUIRED,
-                            Set.copyOf(SchemaResource.array(schema.get("required")).stream().map(String::valueOf)
-                                    .toList()), "The required members are the schema's"),
+                            SchemaResource.array(schema.get("required")).stream().map(String::valueOf).toList(),
+                            "The required members are the schema's"),
                     () -> assertEquals(LanguageServerRecordValidator.LANGUAGE_ID_PATTERN,
                             SchemaResource.object(properties.get("language_id")).get("pattern"),
                             "The language id grammar is the schema's"),
@@ -441,5 +441,11 @@ class LanguageServerRecordValidatorTest {
             assertTrue(resource != null && "file".equals(resource.getProtocol()),
                     "The schema file resolves from the module's resources");
         }
+    }
+
+    @Test
+    @DisplayName("an empty document is refused at the same member on every run")
+    void firstAbsentRequiredMemberIsTheSameOnEveryRun() {
+        assertEquals("/language_id", refused("{}").pointer(), "the first absent member in order is named");
     }
 }

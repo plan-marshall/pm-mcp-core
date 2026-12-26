@@ -1,0 +1,36 @@
+= 016: A shipped name collides between two skills, not between two descriptors
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-25
+
+== Context
+
+ADR core-kit/005 has the build check report a short name that occurs in two descriptors. The short name is the id of the
+skill. Two descriptors may list the same skill, which is one id and no collision, but was reported, and its name outside
+the grammar was reported once per descriptor. Two skills of one descriptor with the same short name share an id, and
+were not reported.
+
+== Decision
+
+`ShippedLabelsCheck` compares the skills. Two different skills with one short name are a `shipped_name_duplicate`,
+whether two descriptors list them or one. A skill that is listed again is judged where it is listed first: it is no
+duplicate of itself, and `shipped_name_not_an_id` reports it once.
+
+== Alternatives Considered
+
+* Keeping the descriptor as the owner and exempting equal skills: the collision inside one descriptor would stay unseen.
+
+== Consequences
+
+* The violation names both skills and the descriptors that list them.
+
+== Source
+
+PLAN-KIT-10 deliverable 6; link:../../../../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-kit-item[Identifiers § `id-kit-item`].

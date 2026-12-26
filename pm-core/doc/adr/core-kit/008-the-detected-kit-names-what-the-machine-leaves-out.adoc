@@ -35,6 +35,7 @@ project without modules gives `DetectedKit.empty()`, which holds `general` alone
 * The same module is listed once per ecosystem the machine lacks.
 * A module without an ecosystem is not unlisted; its tasks get `general` items.
 * The value is computed from stored records or from a crawl; it is not stored.
+* ADR core-kit/015 adds the project's files to the input and takes `docs` out of `unlisted`.
 
 == Source
 

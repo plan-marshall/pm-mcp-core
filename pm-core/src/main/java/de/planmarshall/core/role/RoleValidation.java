@@ -44,7 +44,7 @@ public final class RoleValidation {
     private static final String PM_BUILD = "pm_build";
     private static final String PM_LSP = "pm_lsp";
 
-    private static final Set<String> REQUIRED_TOOLS = Set.of(PM_WAIT, PM_STATE, PM_DO, PM_SKILL, PM_SKILL_FILE);
+    private static final List<String> REQUIRED_TOOLS = List.of(PM_WAIT, PM_STATE, PM_DO, PM_SKILL, PM_SKILL_FILE);
 
     private static final Set<String> WRITER_TOOLS = Set.of(PM_WAIT, PM_STATE, PM_DO, PM_SKILL, PM_SKILL_FILE, PM_BUILD,
             PM_LSP);

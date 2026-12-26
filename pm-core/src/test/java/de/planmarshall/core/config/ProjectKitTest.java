@@ -18,9 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
@@ -49,22 +47,26 @@ class ProjectKitTest {
 
     private static final String SCHEMA = "de/planmarshall/core/config/local-config.schema.json";
     private static final String KIT_FIXTURES = "de/planmarshall/core/config/kit/";
-    private static final String MACHINE_SCHEMA =
-            "../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json";
-    private static final String MACHINE_SCHEMA_ID = "https://cuioss.de/planmarshall-mcp/schemas/machine-config.json";
+    /** The part of the machine-config schema the local-config schema refers to. */
+    private static final String MACHINE_SCHEMA = "de/planmarshall/core/config/machine-config-reference.schema.json";
 
     private static String localConfig(String kit) {
         return "{\"format_version\":1,\"revision\":0,\"kit\":" + kit + "}";
     }
 
     private static Schema schema() {
-        try {
-            var machine = Files.readString(Path.of(MACHINE_SCHEMA), UTF_8);
-            return SchemaValidation.compileResolving(Map.of(MACHINE_SCHEMA_ID, machine),
-                    SchemaResource.text(SCHEMA));
-        } catch (IOException e) {
-            throw new IllegalStateException("The machine-config schema is unreadable at " + MACHINE_SCHEMA, e);
-        }
+        return SchemaValidation.compileResolving(
+                Map.of(String.valueOf(SchemaResource.load(MACHINE_SCHEMA).get("$id")),
+                        SchemaResource.text(MACHINE_SCHEMA)), SchemaResource.text(SCHEMA));
+    }
+
+    private static Map<?, ?> kitProperties() {
+        var kit = SchemaResource.object(SchemaResource.object(SchemaResource.load(SCHEMA).get("properties")).get("kit"));
+        return SchemaResource.object(kit.get("properties"));
+    }
+
+    private static Object pattern(Object node) {
+        return SchemaResource.object(node).get("pattern");
     }
 
     @Test
@@ -98,11 +100,8 @@ class ProjectKitTest {
     @Test
     @DisplayName("the typed member set is the schema's kit member set")
     void membersMatchSchema() {
-        var schema = SchemaResource.load(SCHEMA);
-        var kit = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("kit"));
-        var properties = SchemaResource.object(kit.get("properties"));
         var declared = new HashSet<String>();
-        properties.keySet().forEach(name -> declared.add(String.valueOf(name)));
+        kitProperties().keySet().forEach(name -> declared.add(String.valueOf(name)));
 
         assertEquals(declared, ProjectKit.members(),
                 "the typed members should equal the schema kit members");
@@ -149,31 +148,121 @@ class ProjectKitTest {
                         "an undeclared kit member is refused by the schema"));
     }
 
+    @Test
+    @DisplayName("the item id and tool name grammars are the patterns of the schema")
+    void grammarsAreTheSchemaPatterns() {
+        var properties = kitProperties();
+        var items = SchemaResource.object(properties.get("items"));
+        var tools = SchemaResource.object(properties.get("tools"));
+        var switchedOff = SchemaResource.object(properties.get("switched_off"));
+        var replacements = SchemaResource.object(properties.get("replacements"));
+
+        assertAll("the grammars of the kit",
+                () -> assertEquals(ProjectKit.ITEM_ID_PATTERN, pattern(items.get("items")),
+                        "an item is a kit item id"),
+                () -> assertEquals(ProjectKit.ITEM_ID_PATTERN, pattern(tools.get("propertyNames")),
+                        "a server of the tools is a kit item id"),
+                () -> assertEquals(ProjectKit.TOOL_NAME_PATTERN,
+                        pattern(SchemaResource.object(tools.get("additionalProperties")).get("items")),
+                        "an allowed tool is a tool name"),
+                () -> assertEquals(ProjectKit.ITEM_ID_PATTERN, pattern(switchedOff.get("items")),
+                        "a switched-off item is a kit item id"),
+                () -> assertEquals(ProjectKit.ITEM_ID_PATTERN, pattern(replacements.get("propertyNames")),
+                        "a replaced item is a kit item id"),
+                () -> assertEquals(ProjectKit.ITEM_ID_PATTERN, pattern(replacements.get("additionalProperties")),
+                        "a replacement is a kit item id"));
+    }
+
+    @Test
+    @DisplayName("the schema's reference to the machine configuration resolves to its cleanup duration")
+    void machineReferenceResolves() {
+        // 7 days is the least cleanup duration of the machine-config schema
+        var schema = schema();
+
+        assertAll("the referenced cleanup duration",
+                () -> assertEquals(List.of(), SchemaValidation.validate(schema,
+                                "{\"format_version\":1,\"revision\":0,\"cleanup\":{\"plans_after_days\":7}}"),
+                        "the least duration is valid"),
+                () -> assertFalse(SchemaValidation.validate(schema,
+                                "{\"format_version\":1,\"revision\":0,\"cleanup\":{\"plans_after_days\":6}}").isEmpty(),
+                        "a shorter duration is refused"));
+    }
+
     static Stream<Arguments> kitFixtures() {
         return Stream.of(
-                Arguments.of("item-id-invalid.json", true),
-                Arguments.of("tool-name-invalid.json", true),
-                Arguments.of("duplicate-id.json", true),
-                Arguments.of("replacement-not-id.json", true),
-                Arguments.of("unknown-member.json", true),
-                Arguments.of("replacement-unknown.json", false),
-                Arguments.of("server-not-switched-on.json", false),
-                Arguments.of("switched-off-and-replaced.json", false));
+                Arguments.of("item-id-invalid.json", true, "'kit.items' entry is no kit item id",
+                        "{\"items\":[\"an-id\"]}"),
+                Arguments.of("tool-name-invalid.json", true, "'kit.tools.server-a' entry is no tool name",
+                        "{\"items\":[\"server-a\"],\"tools\":{\"server-a\":[\"a_tool\"]}}"),
+                Arguments.of("duplicate-id.json", true, "'kit.items' lists 'item-a' more than once",
+                        "{\"items\":[\"item-a\",\"item-b\"]}"),
+                Arguments.of("replacement-not-id.json", true, "'kit.replacements.shipped-x' names no kit item id",
+                        "{\"items\":[\"item-a\"],\"replacements\":{\"shipped-x\":\"item-a\"}}"),
+                Arguments.of("replacement-unknown.json", false,
+                        "'kit.replacements.shipped-x' names no switched-on item: item-b",
+                        "{\"items\":[\"item-b\"],\"replacements\":{\"shipped-x\":\"item-b\"}}"),
+                Arguments.of("server-not-switched-on.json", false,
+                        "'kit.tools' names item 'server-b' that the project did not switch on",
+                        "{\"items\":[\"server-b\"],\"tools\":{\"server-b\":[\"tool_one\"]}}"),
+                Arguments.of("switched-off-and-replaced.json", false, "'kit' switches off and replaces 'shipped-x'",
+                        "{\"items\":[\"item-a\"],\"switched_off\":[\"shipped-y\"],"
+                                + "\"replacements\":{\"shipped-x\":\"item-a\"}}"),
+                Arguments.of("item-and-switched-off.json", false, "'kit' switches on and switches off 'item-a'",
+                        "{\"items\":[\"item-a\"],\"switched_off\":[\"item-b\"]}"),
+                Arguments.of("replaced-by-itself.json", false, "'kit.replacements' replaces 'item-a' by itself",
+                        "{\"items\":[\"item-a\"],\"replacements\":{\"item-b\":\"item-a\"}}"),
+                Arguments.of("replacement-circle.json", false,
+                        "'kit.replacements' replaces in a circle: item-a, item-b",
+                        "{\"items\":[\"item-a\",\"item-b\"],"
+                                + "\"replacements\":{\"item-a\":\"item-b\",\"shipped-x\":\"item-a\"}}"),
+                Arguments.of("replacement-into-a-circle.json", false,
+                        "'kit.replacements' replaces in a circle: item-a, item-b",
+                        "{\"items\":[\"item-a\",\"item-b\"],"
+                                + "\"replacements\":{\"shipped-x\":\"item-a\",\"shipped-y\":\"item-a\"}}"));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("kitFixtures")
-    @DisplayName("each refusing fixture is refused by the closed reader and by the schema where expressible")
-    void refusingFixture(String name, boolean refusedBySchema) {
+    @DisplayName("each refusing fixture is one value_out_of_domain at /kit naming its rule; its control is read")
+    void refusingFixture(String name, boolean refusedBySchema, String rule, String control) {
         var document = SchemaResource.text(KIT_FIXTURES + name);
+        var schema = schema();
+
         var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, document);
+        var controlReading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, localConfig(control));
 
         assertAll("the refusing fixture " + name,
                 () -> assertEquals(ConfigFileReader.Status.INVALID, reading.status(),
                         "the closed reader should refuse the fixture"),
-                () -> assertEquals(refusedBySchema,
-                        !SchemaValidation.validate(schema(), document).isEmpty(),
-                        "the schema should refuse exactly the expressible ones"));
+                () -> assertEquals(List.of(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN),
+                        reading.findings().stream().map(ConfigFinding::code).toList(),
+                        "the one finding is value_out_of_domain"),
+                () -> assertEquals(List.of("/kit"), reading.findings().stream().map(ConfigFinding::pointer).toList(),
+                        "the finding points at the kit"),
+                () -> assertTrue(reading.findings().stream().allMatch(finding -> finding.reason().contains(rule)),
+                        () -> "the reason names the broken rule: " + reading.findings()),
+                () -> assertEquals(refusedBySchema, !SchemaValidation.validate(schema, document).isEmpty(),
+                        "the schema should refuse exactly the expressible ones"),
+                () -> assertTrue(ConfigFileReader.projectKit(controlReading).isPresent(),
+                        "the matched control is read as a kit"),
+                () -> assertEquals(List.of(), SchemaValidation.validate(schema, localConfig(control)),
+                        "the matched control is valid for the schema"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ConfigFileReader.Kind.class, names = "LOCAL_CONFIG", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("a reading of another configuration file is refused instead of answered as a project without a kit")
+    void readingOfAnotherKindRefused(ConfigFileReader.Kind kind) {
+        var reading = ConfigFileReader.read(kind, null);
+        var control = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, null);
+
+        var refusal = assertThrows(IllegalArgumentException.class, () -> ConfigFileReader.projectKit(reading),
+                "a reading of another file carries no kit");
+
+        assertAll("the wrong reading",
+                () -> assertTrue(refusal.getMessage().contains(kind.fileName()), "the refusal names the file read"),
+                () -> assertTrue(ConfigFileReader.projectKit(control).isEmpty(),
+                        "an absent local configuration has no kit"));
     }
 
     @Test
@@ -199,8 +288,10 @@ class ProjectKitTest {
     @Test
     @DisplayName("an unknown kit member is reported as unknown_config_key at its pointer")
     void unknownKitMemberReportedAtPointer() {
-        var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG,
-                localConfig("{\"items\":[],\"mystery\":true}"));
+        var document = SchemaResource.text(KIT_FIXTURES + "unknown-member.json");
+        var schema = schema();
+
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, document);
 
         assertAll("the unknown kit member",
                 () -> assertEquals(ConfigFileReader.Status.INVALID, reading.status(),
@@ -208,6 +299,10 @@ class ProjectKitTest {
                 () -> assertEquals(ConfigFinding.Code.UNKNOWN_CONFIG_KEY, reading.findings().getFirst().code(),
                         "the finding should be unknown_config_key"),
                 () -> assertEquals("/kit/mystery", reading.findings().getFirst().pointer(),
-                        "the finding should name the member's pointer"));
+                        "the finding should name the member's pointer"),
+                () -> assertTrue(reading.findings().getFirst().reason().contains("local-config.kit.mystery"),
+                        "the reason should name the undeclared key"),
+                () -> assertFalse(SchemaValidation.validate(schema, document).isEmpty(),
+                        "the closed schema should refuse the member"));
     }
 }

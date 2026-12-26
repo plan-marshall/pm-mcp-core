@@ -60,7 +60,8 @@ public final class KitVocabulary {
     private static final String REACT = "react";
     private static final String JEST = "jest";
     private static final String JAVASCRIPT_CUI = "javascript-cui";
-    private static final String CUI = "cui";
+    /** The coordinate fragment of the CUI libraries: the group of the Java ones, the scope of the npm ones. */
+    private static final String CUI = "cuioss";
     private static final String PYTEST = "pytest";
     private static final String ASCIIDOC = "asciidoc";
     private static final String MARKDOWN = "markdown";
@@ -503,7 +504,7 @@ public final class KitVocabulary {
                 seed(JAVA, LOMBOK, JAVA, Set.of(), dependency(LOMBOK), List.of()),
                 seed(JAVA, JAVA_CUI, JAVA, Set.of(), dependency(CUI), List.of()),
                 seed(JAVASCRIPT, SVELTE, JAVASCRIPT, Set.of("ui"), dependency(SVELTE), List.of("*.svelte")),
-                seed(JAVASCRIPT, SVELTEKIT, SVELTE, Set.of(), dependency(SVELTEKIT), List.of()),
+                seed(JAVASCRIPT, SVELTEKIT, SVELTE, Set.of(), dependency("@sveltejs/kit"), List.of()),
                 seed(JAVASCRIPT, REACT, JAVASCRIPT, Set.of(), dependency(REACT), List.of()),
                 seed(JAVASCRIPT, JEST, JAVASCRIPT, Set.of(), dependency(JEST), List.of()),
                 seed(JAVASCRIPT, CSS, JAVASCRIPT, Set.of("ui"), dependency(CSS), List.of("*.css")),
@@ -512,8 +513,8 @@ public final class KitVocabulary {
                 seed(DOCS, ASCIIDOC, DOCS, Set.of(), documentation(), List.of("*.adoc")),
                 seed(DOCS, MARKDOWN, DOCS, Set.of(), documentation(), List.of("*.md")),
                 seed(DOCS, PLANTUML, DOCS, Set.of(), documentation(), List.of("*.puml", "*.plantuml")),
-                seed(DOCS, REQUIREMENTS, DOCS, Set.of(), documentation(), List.of()),
-                seed(GENERAL, OCI, GENERAL, Set.of("infrastructure"), dockerfile(), List.of()));
+                seed(DOCS, REQUIREMENTS, DOCS, Set.of(), file("Requirements.adoc"), List.of()),
+                seed(GENERAL, OCI, GENERAL, Set.of("infrastructure"), file("Dockerfile"), List.of()));
     }
 
     private static SeedTechnology seed(String ecosystem, String name, String parent, Set<String> concerns,
@@ -530,8 +531,8 @@ public final class KitVocabulary {
         return WhenPredicate.builder().buildSystem("documentation").build();
     }
 
-    private static WhenPredicate dockerfile() {
-        return WhenPredicate.builder().fileExists("Dockerfile").build();
+    private static WhenPredicate file(String name) {
+        return WhenPredicate.builder().fileExists(name).build();
     }
 
     @Builder

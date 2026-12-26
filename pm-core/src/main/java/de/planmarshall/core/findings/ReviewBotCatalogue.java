@@ -88,7 +88,7 @@ public final class ReviewBotCatalogue {
             "attempt_ceiling", "actionable_content_markers", "contentless_review_markers", "ignore_patterns",
             "footer_patterns", "severity_map", "config_verdicts");
 
-    static final Set<String> REQUIRED = Set.of("bot_kind", "implementation", "author_login", "trigger_token",
+    static final List<String> REQUIRED = List.of("bot_kind", "implementation", "author_login", "trigger_token",
             "publish_shapes", "participation_evidence", "participation_requires_update", "reviewed_sha_carrier",
             "rate_limit_class");
 
