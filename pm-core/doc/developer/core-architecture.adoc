@@ -72,7 +72,7 @@ the architecture queries derive from that metadata which resolver reports must b
 answered. `EdgeDerivationAxis.all()` answers the eight sealed permits listed once in resolver-id order without
 reflection, so no query constructs the resolvers again; `EdgeDerivationAxisTest` compares the list with the permits
 clause and fails when a permit is added without its list entry. The native build of `pm-mcpd` in
-`plan-marshall-mcp` against this list is owed outside (R24); a claim about native-image behaviour remains a hypothesis
+`plan-marshall-mcp` against this list is owed outside; a claim about native-image behaviour remains a hypothesis
 until that build runs.
 
 `WorkspaceDiscoveryContext(repositoryRoot, modules, jobFacts, edgeResolverJobs)` is widened by PLAN-AR-06 with the

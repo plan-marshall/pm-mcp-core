@@ -15,7 +15,7 @@ The specification sections named are the single statement of what each task buil
 . *The conflict of an accept* made against an older instance version of the plan, together with the proposal states of link:chat-narrative.adoc[`chat-narrative`]: link:../specification/state-catalogue.adoc#chat-proposal-states[State Catalogue § A Proposal's States].
 . *The boundary of a revision*: the decision closed with its specified reason, a held task released, and the epic told once: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-chat[Phase Workflows § Revision from a Chat], _Next Task Boundary_ and _Record_; link:../specification/state-catalogue/16-decision.adoc[State Catalogue § Decision].
 
-Left out: the re-planning path itself (link:re-planning.adoc[`re-planning`]); the chat sub-workflow (link:chat.adoc[`chat`]); the callers, the adapters of the ports, the routes, the events and the unit text (link:owed-outside.adoc[`owed-outside`]); the chat in the clients.
+Left out: the re-planning path itself (`re-planning`); the chat sub-workflow (link:chat.adoc[`chat`]); the callers, the adapters of the ports, the routes, the events and the unit text (link:owed-outside.adoc[`owed-outside`]); the chat in the clients.
 
 == Trace
 

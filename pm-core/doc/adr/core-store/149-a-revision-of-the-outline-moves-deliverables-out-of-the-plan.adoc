@@ -47,6 +47,6 @@ revision that leaves the plan no active deliverable.
 
 == Source
 
-* PLAN-CL-43 deliverable 4; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* PLAN-CL-43 deliverable 4; work package `re-planning`.
 * link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-apply[Phase Workflows § Apply, Re-Entry & Instance Version].
 * link:../../developer/core-store.adoc#_the_outline_record[Scope Stores Developer Guide § The Outline Record].

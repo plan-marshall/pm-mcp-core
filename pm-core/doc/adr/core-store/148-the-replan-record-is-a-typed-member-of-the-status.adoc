@@ -84,7 +84,7 @@ and the schema it includes.
 
 == Source
 
-* PLAN-CL-43 deliverable 1; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* PLAN-CL-43 deliverable 1; work package `re-planning`.
 * link:../../../../doc/specification/store-schemas/17-re-planning.adoc#replan-record[Store Schemas § Re-Planning Record].
 * link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-triggers[Phase Workflows § Triggers & Detection].
 * link:../../developer/core-store.adoc#_the_re_planning_members_of_the_status[Scope Stores Developer Guide § The Re-Planning Members of the Status].

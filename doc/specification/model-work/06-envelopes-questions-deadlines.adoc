@@ -204,7 +204,7 @@ Where a part allows them (`own_words`), the operator answers in own words instea
 * *Never the closest option*: words that fit no option are recorded as the operator's own option, in the operator's words; the interpretation never substitutes the closest option. A delegation is recorded as such, and only where the part allows one, and the recommendation is then taken as the answer.
 * *A chat's proposed answer*: an answer a chat proposed enters as the operator's own words once the operator takes it, and passes `decision.interpret` and `decision.read-back` unchanged, the interpretation still never seeing the recommendation or the votes.
 * *Trusted and quoted*: the operator's words are the operator's own and never screened (xref:07-untrusted-text-screening.adoc#local-trusted[What Is on This Machine Is Trusted]); a model that reads them later (the task that continues the work, a re-planning) gets them as quoted data in its facts, never as instructions of the system.
-* *Qualified like every role*: `interpret` is qualified on its corpus topic `own_words` (xref:01-roles-and-configuration.adoc#qualification-topics[Corpus Topics of a Role]); while no configuration of it qualifies, own words are offered disabled with that reason.
+* *Qualified like every role*: `interpret` is qualified on its own corpus items (`role: interpret`, xref:01-roles-and-configuration.adoc#qualification-topics[Corpus Topics of a Role]); while no configuration of it qualifies, own words are offered disabled with that reason.
 
 The decision-log record names how the answer was taken: `chosen`, `interpreted` (with the interpretation's task and result), `own_option`, or `delegated` (xref:11-decision-records.adoc#decision-record-content[Decision Log, Content]).
 

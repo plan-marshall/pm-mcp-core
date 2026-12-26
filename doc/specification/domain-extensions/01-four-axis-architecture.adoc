@@ -114,7 +114,7 @@ The module discovery evaluates the technologies' detection rules with the domain
 === Documentation Domain Verbs
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1: Four-Axis Domain Descriptors (Axes A–D)]_
 
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-37[PM-WATCH-EXT-37]_
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-37[PM-WATCH-EXT-37], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[PM-WATCH-EXT-50]_
 
 The `documentation` domain declares three compiled AsciiDoc verbs (`asciidoc.validate`, `asciidoc.verify-links` and
 `asciidoc.format`) and one model review (`Tone and content`). Each verb is a primitive with a closed outcome and

@@ -62,7 +62,7 @@ follow-up is written, and the pending trigger stays.
 
 == Source
 
-* PLAN-CL-43 deliverable 4; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* PLAN-CL-43 deliverable 4; work package `re-planning`.
 * link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-actions[Phase Workflows § Actions & Guards] (`wait_for_prerequisite`).
 * link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee].
 * link:../../developer/workflow-engine.adoc#_re_planning_cycle[Workflow Engine Developer Guide § The Prerequisite Cycle Check].

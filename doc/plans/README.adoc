@@ -94,8 +94,8 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 
 |link:client-profile-measured-values.adoc[`client-profile-measured-values`]
 |The harness-profile values the question-loop follow-up measures: the `headless.resumability` values of the shipped profiles, the place in the schema of each finding, the roles' `questions` values, and the values handed to `pm-api`
-|`blocked` — recipient `pm-mcp-verification` / `question-loop-follow-up` and `pm-mcp-clients` / `pm-api`
-|`pm-mcp-verification` / `question-loop-follow-up`; `pm-mcp-clients` / `pm-api`
+|`blocked` — recipient `pm-mcp-verification` / `question-loop-follow-up`
+|`pm-mcp-verification` / `question-loop-follow-up`
 |Milestones 4 and 14
 
 |`supervision-scenarios`
@@ -110,9 +110,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`start-source-intake` (the entry's decision logs and their move)
 |Milestone 7; the client work of `pm-mcp-clients`
 
-|link:phase-sub-workflows.adoc[`phase-sub-workflows`]
-|The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), the plan's history, the builder check and the remediation states of Phase 5, whose unit text and routes are owed outside to `plan-marshall-mcp`. Open: no task; its file is deleted together with the links three ADRs hold to it
-|`open`
+|`phase-sub-workflows`
+|The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), the plan's history, the builder check and the remediation states of Phase 5, whose unit text and routes are owed outside to `plan-marshall-mcp`
+|`done`
 |
 |Milestones 3, 7, 8, 9 and 10, per task; the client work of `pm-mcp-clients`
 
@@ -267,7 +267,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |Milestone 9
 
 |`task-diff-record`
-|The Task Diff Record of a `submit:TASK-NNN`: the task snapshot and the paths changed since the previous task's, the non-empty diff and the boundary check, the independent re-run of the declared verification command, the appended `task_diff` row with the derived `change_attribution`, and the unplanned changes with their provenance
+|The Task Diff Record of a `submit:TASK-NNN`: the task snapshots and the paths changed between a task's start and its end, the non-empty diff and the boundary check, the independent re-run of the declared verification command, the appended `task_diff` row with the derived `change_attribution`, and the unplanned changes with their provenance
 |`done`
 |nothing
 |Milestone 9
@@ -320,9 +320,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`decision-engine`
 |Milestones 8, 9 and 10
 
-|link:re-planning.adoc[`re-planning`]
-|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, the budgets and fallback, and the apply path of a revision from a chat, as functions over the caller's transaction; their wiring is owed outside to `plan-marshall-mcp`. Open: an answer for every infeasible task
-|`open`
+|`re-planning`
+|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, the budgets and fallback, and the apply path of a revision from a chat, as functions over the caller's transaction; their wiring is owed outside to `plan-marshall-mcp`
+|`done`
 |
 |Milestones 9 and 10
 
@@ -333,7 +333,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |Milestone 9
 
 |link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
-|The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path with the gate entry and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` figure, the Pre-Merge Review Barrier with its waivable gates, the composite wait, the compiled-in review-bot records, and the phase `sanity-check`; the unit text, the adapters and the routes are owed outside to `plan-marshall-mcp`. Open: the keys of the sanity items
+|The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path with the gate entry and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` figure, the Pre-Merge Review Barrier with its waivable gates, the composite wait, the compiled-in review-bot records, and the phase `sanity-check`; the unit text, the adapters and the routes are owed outside to `plan-marshall-mcp`. Open: the missing tests of the sanity items' keys
 |`open`
 |`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes)
 |Milestone 10

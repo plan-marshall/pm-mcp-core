@@ -67,7 +67,7 @@ The unit's action set is `retry` and `fix`. A merge conflict is not waivable, so
 [#state-catalogue-remediation-qgate]
 === `remediation.qgate-findings`
 
-The unit's action set is `fix`; the Q-Gate findings are waivable, so `decide` also offers `request_waiver` while no request of the unit instance is pending or was declined. With the shipped bindings (`actions=[fix]`) `decide` therefore offers `fix` and `request_waiver`, and the unit's `choose` decides between them.
+The unit's action set is `fix`; the Q-Gate findings are waivable, so `decide` also offers `request_waiver` while `remediation.waiver-requestable` holds (link:../workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL Specification, Unit Template], item 5). With the shipped bindings (`actions=[fix]`) `decide` therefore offers `fix` and `request_waiver`, and the unit's `choose` decides between them.
 
 [cols="2,1,1,2,3,2,2"]
 |===

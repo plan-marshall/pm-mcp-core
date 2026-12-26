@@ -298,7 +298,7 @@ The operator verb `pm-operator decision-log export` (link:https://github.com/pla
 |"Does the artifact have a blocking defect?"; `clean`, `blocking`
 |===
 
-For every role decision point the item's `role` is the `decider.role` of the record, so an item grades the role that decided in the project's units; the topic stays the one of its point. Every other decision point is a server rule and goes only to the calibration rows.
+For every role decision point the item's `role` is the `decider.role` of the record, so an item grades the role that decided in the project's units; the topic stays the one of its point. Every other decision point is exported as no item: a server rule goes only to the calibration rows, and any other is skipped (`not_exportable`).
 
 [#decision-visibility]
 === Reading the Decision Log
