@@ -44,8 +44,8 @@ import de.planmarshall.workflow.task.TaskProtocol;
  * {@code .marshall/epics/<epic_id>/}, its rows keep their status and nothing is landed.
  * <p>
  * After the status committed, the epic's open tasks are withdrawn, its workers and jobs are ended with the kind
- * {@link WorkerEndPort#RELEASED}, and {@code epic.ended} is reported once. An epic that ended already is refused and
- * stays as it is.
+ * {@link WorkerEndPort#RELEASED}, and {@code epic.ended} is reported once. An epic that ended otherwise is refused and
+ * stays as it is; for one that ended {@code released}, what follows the commit is made again.
  *
  * @since 0.1
  */
@@ -142,9 +142,11 @@ public final class EpicRelease implements EpicReleasePort {
 
     /** Whether the report of the epic's end is in the journal; a stop behind the commit can have cut it off. */
     private boolean reported(String epicId) {
-        var from = ReportFrom.epic(projectId, epicId);
-        return new ReportJournal(base, clock).fold().reports().stream()
-                .anyMatch(report -> report.kind() == ReportKind.EPIC_ENDED && from.equals(report.from()));
+        var journal = new ReportJournal(base, clock);
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(journal.lockKey());
+            return !journal.recorded(lock, audit, ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId)).isEmpty();
+        }
     }
 
     private static AuditEvent auditEvent(ReleaseRequest request, Instant at) {

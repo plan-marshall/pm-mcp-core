@@ -183,15 +183,16 @@ public final class CoreLogMessages {
                 .build();
 
         /**
-         * Logged when a scope ends while its question log holds a line that was refused when read: no question can be
-         * cancelled then, so its open questions stay open in the ended scope. Names the log and the refused line.
+         * Logged when a scope ends while its question log holds a line that was refused when read, is a symbolic link
+         * or cannot be read: no question can be cancelled then, so its open questions stay open in the ended scope.
+         * Names the log and the cause.
          * <p>
          * The component is {@code QuestionLog}.
          */
         public static final LogRecord OPEN_QUESTIONS_KEPT = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(107)
-                .template("The open questions of the ended scope in '%s' stay open: line %s cannot be read")
+                .template("The open questions of the ended scope in '%s' stay open: %s")
                 .build();
     }
 

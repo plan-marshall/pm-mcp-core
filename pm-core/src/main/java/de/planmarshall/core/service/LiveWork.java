@@ -23,6 +23,9 @@ import java.util.Objects;
 public interface LiveWork {
 
     /**
+     * A plan or an epic whose status cannot be read is listed: nobody can tell that it has ended, and the act that asks
+     * then names it, instead of failing for every other item.
+     *
      * @param projectId the enrolled project
      * @return the live work of the project, each item once; empty if the project has none
      */

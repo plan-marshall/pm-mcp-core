@@ -570,6 +570,7 @@ class QuestionLogStoreTest {
     }
 
     @Nested
+    @EnableTestLogger
     @DisplayName("the end of the scope")
     class ScopeEnds {
 
@@ -623,6 +624,45 @@ class QuestionLogStoreTest {
                     () -> assertFalse(without, "no log is created by the end"),
                     () -> assertArrayEquals(closed, content(), "a closed log takes no further line"));
         }
+
+        /** Lines no transaction writes: one of a question never asked, and one behind the answer of its question. */
+        @Test
+        @DisplayName("cancels the open questions beside a line whose question was edited away or is answered")
+        void cancelsBesideAnEditedLine() throws Exception {
+            askSet();
+            write(t -> log.answer(t, List.of(answered("Q-001", 1))));
+            appendRaw(delivered("Q-009", 1));
+            appendRaw(delivered("Q-001", 1));
+
+            end();
+
+            assertEquals(List.of("Q-002", "Q-003"), log.read().records().stream()
+                    .filter(line -> line.event() == QuestionEvent.CANCELLED).map(QuestionRecord::questionId).toList(),
+                    "the two open questions are cancelled");
+        }
+
+        @Test
+        @DisplayName("leaves a log that is a symbolic link, or no file, as it is and logs it")
+        void leavesWhatIsNoLog() throws Exception {
+            askSet();
+            var elsewhere = Files.move(log.store(), log.store().resolveSibling("elsewhere.jsonl"));
+            var before = Files.readAllBytes(elsewhere);
+            Files.createSymbolicLink(log.store(), elsewhere);
+
+            end();
+            Files.delete(log.store());
+            Files.createDirectory(log.store());
+            end();
+
+            assertArrayEquals(before, Files.readAllBytes(elsewhere), "nothing is written through the link");
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, "passes through the symbolic link");
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.OPEN_QUESTIONS_KEPT.resolveIdentifierString());
+        }
+
+        private void appendRaw(QuestionRecord line) throws IOException {
+            Files.write(log.store(), WaiverLog.line(QuestionRecordCodec.write(line)), StandardOpenOption.APPEND);
+        }
     }
 
     @Nested
@@ -646,7 +686,7 @@ class QuestionLogStoreTest {
 
             assertArrayEquals(before, content(), "no question of the log is cancelled");
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                    CoreLogMessages.WARN.OPEN_QUESTIONS_KEPT.format(log.store(), 4L));
+                    CoreLogMessages.WARN.OPEN_QUESTIONS_KEPT.format(log.store(), "line 4 cannot be read"));
         }
 
         /** The closing line of Q-001 in a newer format version: refused when read, so its question looks open. */

@@ -33,8 +33,10 @@ settle that failed left an epic reported as ended that was not.
   does the same for a plan that ended `released`, its archive and its lessons included. The runtime asks again for each
   scope it had begun to end (link:../../../../pm-core/doc/adr/core-store/162-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR
   core-store/162]).
-* *Each end cancels the open decisions of its scope*, reason `scope_ended`, in the transaction that ends it. No end did so
-  before, although the specification asks for it.
+* *The operator's end, the release, the integrity abort and the settled archive cancel the open decisions of their scope*,
+  reason `scope_ended`, in the transaction that ends it. None did so before, although the specification asks for it. A plan
+  that ends by its delivery does not: the specification names no such closure. A question log that is damaged keeps no
+  scope from ending; it stays as it is and is logged.
 
 == Alternatives Considered
 

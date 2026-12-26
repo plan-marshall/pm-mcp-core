@@ -72,11 +72,13 @@ The passes are what catches a creation that was admitted just before the lifecyc
 entry goes, and the entries are listed first: either its entry is listed, and another pass follows, or its plan is. A
 creation that finds its entry deleted is refused.
 
-An enrolment written while the ends run ends the release. It is looked for before each item; the release then stops, names
-`enrolled_again` and reports nothing, so nothing started under the new enrolment is ended.
+An enrolment written while the ends run ends the release. It is looked for before each item, before the run and before the
+report; the release then stops, names `enrolled_again` and reports nothing, so nothing started under the new enrolment is
+ended.
 
-An item that cannot be ended keeps none of the others. It is a `NotEnded` of the answer, is logged as `PM_RUNTIME-180`
-and keeps the release open and unreported, so the next call takes it up again.
+An item that cannot be ended keeps none of the others, and a listing that fails (`entries`, `live_work`) keeps nothing the
+other one names. Each is a `NotEnded` of the answer, is logged as `PM_RUNTIME-180` and keeps the release open and
+unreported, so the next call takes it up again.
 
 == The Resume
 
@@ -110,7 +112,8 @@ journal has no report of it. A scope that ended otherwise is left alone.
 the ends still owed, and changes nothing when none is.
 
 The report is written once also across a stop: the resume looks for a `project.released` of the project in the journal
-that is not older than the release and does not report again.
+that is not older than the release and does not report again. `ReportJournal.recorded` writes a report a stopped writer left
+owed before it looks, so that one counts.
 
 [#_ports_and_the_assembly]
 == Ports and the Assembly

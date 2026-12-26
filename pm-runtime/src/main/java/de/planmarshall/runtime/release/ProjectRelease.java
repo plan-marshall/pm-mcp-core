@@ -12,7 +12,6 @@ package de.planmarshall.runtime.release;
 import de.cuioss.tools.logging.CuiLogger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,9 +20,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.Builder;
 
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.InFlightLandingStatePort;
@@ -178,15 +179,15 @@ public final class ProjectRelease {
      */
     private List<NotEnded> endAll(ReleaseRecord release) {
         var asked = new LinkedHashSet<Ending>();
-        var left = new ArrayList<NotEnded>();
+        var left = new LinkedHashSet<NotEnded>();
         if (endPasses(release, asked, left)) {
             parts.entries().endRun(projectId(), release.reason()).ifPresent(left::add);
             if (endPasses(release, asked, left)) {
-                return left;
+                return List.copyOf(left);
             }
         }
         left.add(new NotEnded(PROJECT, projectId(), ENROLLED_AGAIN));
-        return left;
+        return List.copyOf(left);
     }
 
     /**
@@ -197,8 +198,8 @@ public final class ProjectRelease {
      *
      * @return whether the release is still in force; {@code false} ends nothing further
      */
-    private boolean endPasses(ReleaseRecord release, Set<Ending> asked, List<NotEnded> left) {
-        for (var pass = pass(release, asked); !pass.isEmpty(); pass = pass(release, asked)) {
+    private boolean endPasses(ReleaseRecord release, Set<Ending> asked, Set<NotEnded> left) {
+        for (var pass = pass(release, asked, left); !pass.isEmpty(); pass = pass(release, asked, left)) {
             asked.addAll(pass);
             begin(release.toBuilder().ending(List.copyOf(asked)).build());
             for (var item : pass) {
@@ -208,19 +209,27 @@ public final class ProjectRelease {
                 end(item, release).ifPresent(left::add);
             }
         }
-        return true;
+        return inForce(release);
     }
 
     /**
      * What is to be ended now: what an earlier run of this release began to end, and what lives. The entries are read
      * before the plans and epics, because a creation commits its plan before its entry goes.
      */
-    private List<Ending> pass(ReleaseRecord release, Set<Ending> asked) {
+    private List<Ending> pass(ReleaseRecord release, Set<Ending> asked, Set<NotEnded> left) {
         var found = new LinkedHashSet<>(release.ending());
-        found.addAll(parts.entries().pending());
-        found.addAll(parts.ends().live(projectId()));
+        list("entries", parts.entries()::pending, found, left);
+        list("live_work", () -> parts.ends().live(projectId()), found, left);
         found.removeAll(asked);
         return found.stream().sorted(Comparator.comparing(Ending::kind)).toList();
+    }
+
+    /** Adds what a listing names; one that fails is left itself and keeps nothing the other listing names. */
+    private void list(String subject, Supplier<List<Ending>> listing, Set<Ending> found, Set<NotEnded> left) {
+        NotEnded.after(subject, projectId(), () -> {
+            found.addAll(listing.get());
+            return Optional.empty();
+        }).ifPresent(left::add);
     }
 
     private Optional<NotEnded> end(Ending item, ReleaseRecord release) {
@@ -246,10 +255,12 @@ public final class ProjectRelease {
 
     /** Whether the report of this release is in the journal, from a run that stopped before it closed the release. */
     private boolean reported(Instant releasedAt) {
-        return parts.journal().fold().reports().stream()
-                .anyMatch(report -> report.kind() == ReportKind.PROJECT_RELEASED
-                        && projectId().equals(report.from().projectId())
-                        && !report.createdAt().isBefore(releasedAt));
+        try (var transaction = parts.locks().openTransaction()) {
+            transaction.acquire(parts.journal().lockKey());
+            return parts.journal().recorded(transaction, parts.audit(), ReportKind.PROJECT_RELEASED,
+                    ReportFrom.project(projectId())).stream()
+                    .anyMatch(report -> !report.createdAt().isBefore(releasedAt));
+        }
     }
 
     private void closeRelease() {
@@ -301,6 +312,7 @@ public final class ProjectRelease {
      * @param locks      the lock manager of the runtime
      * @param reports    where {@code project.released} is handed over
      * @param journal    the journal those reports are written to, read by a resume
+     * @param audit      where the record of a repair of that journal is handed over
      * @param nanoTime   the monotonic clock of the wait, {@code System::nanoTime}
      * @param pause      how the wait sleeps, {@code Thread::sleep}
      * @since 0.1
@@ -308,7 +320,7 @@ public final class ProjectRelease {
     @Builder
     public record Parts(Enrolments enrolments, EnrolmentCheck check, LifecycleGate gate,
     InFlightLandingStatePort landings, ReleaseEnds ends, ReleaseEntries entries, LockManager locks,
-    ReportSink reports, ReportJournal journal, LongSupplier nanoTime, Pause pause) {
+    ReportSink reports, ReportJournal journal, AuditSink audit, LongSupplier nanoTime, Pause pause) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Parts {
@@ -321,6 +333,7 @@ public final class ProjectRelease {
             Objects.requireNonNull(locks, "locks");
             Objects.requireNonNull(reports, "reports");
             Objects.requireNonNull(journal, "journal");
+            Objects.requireNonNull(audit, "audit");
             Objects.requireNonNull(nanoTime, "nanoTime");
             Objects.requireNonNull(pause, "pause");
         }

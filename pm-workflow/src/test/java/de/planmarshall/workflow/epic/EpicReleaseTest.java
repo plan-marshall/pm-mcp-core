@@ -274,14 +274,18 @@ class EpicReleaseTest {
         var resumed = release.release(request());
         var journal = new ReportJournal(base, Clock.fixed(at, ZoneOffset.UTC));
         try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
             journal.append(transaction, events::add, ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
                     Map.of("epic_id", epicId), Map.of("terminal_reason", "released"), "/api/v1/epics/" + epicId);
         }
+        // where a write stopped behind its intent leaves the report; the name is the contract
+        Files.move(journal.file(), journal.file().resolveSibling("reports.jsonl.report-intent"));
         var again = release.release(request());
 
         assertAll("the release made up",
                 () -> assertEquals(ScopeEnd.Result.ended(), resumed, "the epic counts as ended"),
                 () -> assertEquals(ScopeEnd.Result.ended(), again, "a further call answers the same"),
+                () -> assertEquals(1, journal.fold().reports().size(), "the journal has the owed report"),
                 () -> assertEquals(released, statusStore().read().orElseThrow(), "the status stays as it is"),
                 () -> assertEquals(QueueTaskRecord.LostReason.WITHDRAWN,
                         queue.read("qt-0000000000000001").orElseThrow().reason(), "the open task is withdrawn"),

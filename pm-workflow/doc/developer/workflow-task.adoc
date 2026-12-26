@@ -313,8 +313,8 @@ epic's own acts end an epic. A crash between the status write and the rename lea
 `PlanArchiveRecovery` finishes; a crash after the write but before the commit is rolled forward by the plan's journal.
 
 The release of a project ends its plans through the port method `endPlan` with the outcome `released`. Asked again for a
-plan that ended so, it makes up what a stop behind the commit cut off: the move into the archive, the withdrawal of the
-tasks, the end of the workers, the release of the lessons, and the report when the journal has none
+plan that ended so, it makes up what a stop behind the commit cut off: the withdrawal of the tasks, the end of the
+workers, the release of the lessons, the move into the archive, and the report when the journal has none
 (link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]). A
 plan that ended otherwise is refused and left as it is.
 

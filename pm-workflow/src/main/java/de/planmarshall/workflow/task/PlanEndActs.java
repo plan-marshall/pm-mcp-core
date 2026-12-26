@@ -343,29 +343,41 @@ public final class PlanEndActs implements ScopeEnd {
 
     /**
      * Makes up what follows the end of a plan that ended {@code released} and whose caller asks again, because a stop
-     * can have cut it off behind the commit: the move into the archive, the withdrawal of the plan's tasks, the end of
-     * its workers, the release of its lessons, and the report, unless the journal has it. Each may be made twice.
+     * can have cut it off behind the commit: the withdrawal of the plan's tasks, the end of its workers, the release of
+     * its lessons, the move into the archive, and the report, unless the journal has it. Each may be made twice. The
+     * archive comes behind the ends, so one that refuses keeps no worker of the plan.
      *
      * @return whether the plan ended {@code released}; any other plan is left as it is
      */
     private boolean completeRelease(String planId, String reason) {
         var scope = JournalScope.plan(base, projectId, planId);
+        final boolean live;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
-            if (isReleased(new WorkflowStatusStore(scope).read())) {
-                archive(lock, planId);
-            }
+            live = isReleased(new WorkflowStatusStore(scope).read());
         }
-        if (!isReleased(archivedStatus(planId))) {
+        if (!live && !isReleased(archivedStatus(planId))) {
             return false;
         }
         endWork(planId, PlanOutcome.RELEASED, clock.instant());
-        var from = ReportFrom.plan(projectId, planId);
-        if (new ReportJournal(base, clock).fold().reports().stream()
-                .noneMatch(report -> report.kind() == ReportKind.PLAN_ENDED && from.equals(report.from()))) {
+        if (live) {
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(scope.lockKey());
+                archive(lock, planId);
+            }
+        }
+        if (!reported(planId)) {
             report(planId, PlanOutcome.RELEASED, reason);
         }
         return true;
+    }
+
+    private boolean reported(String planId) {
+        var journal = new ReportJournal(base, clock);
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(journal.lockKey());
+            return !journal.recorded(lock, audit, ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId)).isEmpty();
+        }
     }
 
     private static boolean isReleased(Optional<WorkflowStatus> status) {

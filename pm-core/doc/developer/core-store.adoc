@@ -1728,9 +1728,9 @@ chat and the turn it took (`ChatReference`), while the transcript stays in the c
 and `pending/<entry_id>/questions.jsonl` of a pending entry, which belongs to the workspace scope (`ofEntry`); the lesson
 store has none. `ask`, `revise`, `adjudicate`, `deliver`, `answer`, `withdraw` and `cancel` check the event of their
 lines and append them through `append(transaction, lines)`. `cancelOpen(transaction, at)` cancels every open question
-with the reason `scope_ended` in the transaction that ends the scope: the end of a plan, the release, the integrity abort
-and the settled archive of an epic call it. A log with a refused line stays as it is, which is logged `PM_CORE-107`, and
-the scope ends all the same (link:../adr/core-store/039-question-append-refused-while-the-log-holds-a-refused-line.adoc[ADR
+with the reason `scope_ended` in the transaction that ends the scope: the operator's end of a plan, the release, the
+integrity abort and the settled archive of an epic call it. A log with a refused line, or one that is a symbolic link or
+cannot be read, stays as it is, which is logged `PM_CORE-107`, and the scope ends all the same (link:../adr/core-store/039-question-append-refused-while-the-log-holds-a-refused-line.adoc[ADR
 039]). `read()` takes no lock, and `Lines.current(questionId)`,
 `isClosed` and `currentRevision` answer from the readable lines.
 `QuestionRefusal`:: The two invariants the store holds, as values: `AlreadyAnswered(questionId)` and

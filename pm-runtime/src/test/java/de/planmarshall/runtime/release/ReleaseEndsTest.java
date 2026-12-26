@@ -107,8 +107,8 @@ class ReleaseEndsTest {
         ports.replay();
 
         assertAll("the ends",
-                () -> assertEquals(Optional.empty(), ends.endPlan(plan.id(), release), "the plan ended"),
-                () -> assertEquals(Optional.empty(), ends.endEpic(epic.id(), release), "the epic ended"));
+                () -> assertEquals(Optional.empty(), ends.endPlan(plan.id(), release), "the plan is not left"),
+                () -> assertEquals(Optional.empty(), ends.endEpic(epic.id(), release), "the epic is not left"));
         ports.verify();
     }
 

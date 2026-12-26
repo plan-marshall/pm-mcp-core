@@ -1057,7 +1057,8 @@ class EnrolmentsTest {
 
             assertAll("the project enrolled again",
                     () -> assertEquals(LifecycleGate.Decision.LIFECYCLE_CLOSED, closed, "control: it was closed"),
-                    () -> assertEquals(Optional.empty(), enrolments.releasedAt(check, PROJECT), "no release is left"),
+                    () -> assertEquals(Optional.empty(), enrolments.releasedAt(check, PROJECT),
+                            "no release of the project is left"),
                     () -> assertEquals(LifecycleGate.Decision.ADMITTED, LifecycleGate.RELEASE.decide(verify()),
                             "a start is admitted again"));
         }

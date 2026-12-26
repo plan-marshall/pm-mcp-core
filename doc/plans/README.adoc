@@ -371,7 +371,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`epic-surface-and-ended-acts`
 |The declared surface of an epic's row with untracked paths, the staging check and its overlap, and the acts refused on an ended epic
 |`done`
-|NONE
+|nothing
 |Milestone 12
 
 |`epic-staging-check-members-and-population`

@@ -730,6 +730,8 @@ class PlanEndActsTest {
         expectReportOnce("released", REASON);
         replay(reports);
         assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan cannot be archived");
+        assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan still cannot be archived");
+        var withdrawn = queue.read(QUEUE_TASK).orElseThrow().status();
         Files.delete(target);
 
         var resumed = releasePlan(acts);
@@ -737,8 +739,45 @@ class PlanEndActsTest {
         assertAll("the release made up",
                 () -> assertEquals(ScopeEnd.Result.ended(), resumed, "the plan counts as ended"),
                 () -> assertTrue(Files.isDirectory(target), "the plan is in the archive"),
-                () -> assertEquals(Status.CLOSED, queue.read(QUEUE_TASK).orElseThrow().status(),
-                        "the open task is withdrawn"));
+                () -> assertEquals(Status.CLOSED, withdrawn, "the task is withdrawn although the archive refuses"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a report of the end that a stopped writer left owed is written, and not a second time")
+    void owedReportIsNotRepeated() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().phase(ENDED_PHASE).state("plan.aborted")
+                .outcome(PlanOutcome.RELEASED).build());
+        appendReport();
+        // where a write stopped behind its intent leaves the report; the name is the contract
+        var journal = new ReportJournal(base, CLOCK);
+        Files.move(journal.file(), journal.file().resolveSibling("reports.jsonl.report-intent"));
+        replay(reports);
+
+        var result = releasePlan(acts);
+
+        assertAll("the owed report",
+                () -> assertEquals(ScopeEnd.Result.ended(), result, "the plan counts as ended"),
+                () -> assertEquals(1, journal.fold().reports().size(), "the journal has the owed report"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a plan whose question log is a symbolic link ends all the same")
+    void endsBesideALinkedQuestionLog() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        ScopeQuestions.write(scope(), AT);
+        var log = scope().pathBase().resolve("questions.jsonl");
+        var elsewhere = Files.move(log, base.resolve("elsewhere.jsonl"));
+        Files.createSymbolicLink(log, elsewhere);
+        expectReportOnce("released", REASON);
+        replay(reports);
+
+        var result = releasePlan(acts);
+
+        assertAll("the end beside the linked log",
+                () -> assertEquals(ScopeEnd.Result.ended(), result, "the plan ends beside the link"),
+                () -> assertFalse(Files.exists(scope().pathBase()), "the plan went into the archive"));
         verify(reports);
     }
 
@@ -753,7 +792,8 @@ class PlanEndActsTest {
         var result = releasePlan(acts);
 
         assertAll("the plan with another end",
-                () -> assertEquals(ScopeEnd.Result.refused(ScopeEnd.Cause.ALREADY_ENDED), result, "it is refused"),
+                () -> assertEquals(ScopeEnd.Result.refused(ScopeEnd.Cause.ALREADY_ENDED), result,
+                        "the release of it is refused"),
                 () -> assertEquals(PlanOutcome.CANCELLED, readStatus().outcome(), "its outcome stays cancelled"),
                 () -> assertEquals(Status.QUEUED, queue.read(QUEUE_TASK).orElseThrow().status(),
                         "its open task is left alone"));

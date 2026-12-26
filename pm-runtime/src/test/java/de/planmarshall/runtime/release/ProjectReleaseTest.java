@@ -48,6 +48,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -124,6 +125,7 @@ class ProjectReleaseTest {
     private String planId;
     private ReleaseAct act;
     private Runnable onPause;
+    private @Nullable RuntimeException liveFailure;
     private Consumer<String> onEntryChatEnd = _ -> {
     };
     private final Set<String> deletedEntries = new HashSet<>();
@@ -200,7 +202,12 @@ class ProjectReleaseTest {
         expect(tasks.endEntry(anyObject(), anyObject())).andReturn(0).anyTimes();
         replay(epics, chats, tasks);
         LiveWork liveWork = createMock(LiveWork.class);
-        expect(liveWork.of(projectId)).andAnswer(() -> List.copyOf(live)).anyTimes();
+        expect(liveWork.of(projectId)).andAnswer(() -> {
+            if (liveFailure != null) {
+                throw liveFailure;
+            }
+            return List.copyOf(live);
+        }).anyTimes();
         InFlightLandingStatePort inFlight = createMock(InFlightLandingStatePort.class);
         expect(inFlight.inFlight()).andAnswer(() -> List.copyOf(landings)).anyTimes();
         replay(inFlight, liveWork);
@@ -208,7 +215,7 @@ class ProjectReleaseTest {
                 .gate(gate).landings(inFlight).ends(new ReleaseEnds(liveWork, plans, epics))
                 .entries(new ReleaseEntries(JournalScope.workspace(base, projectId), locks, events::add,
                         Clock.fixed(at, ZoneOffset.UTC), chats, tasks, runs))
-                .locks(locks).reports(reports).journal(journal).nanoTime(nanos::get)
+                .locks(locks).reports(reports).journal(journal).audit(events::add).nanoTime(nanos::get)
                 .pause(duration -> {
                     if (interrupted) {
                         throw new InterruptedException();
@@ -449,7 +456,8 @@ class ProjectReleaseTest {
         assertAll("the release resumed behind an end",
                 () -> assertEquals(List.of(new Ending(ReleaseRecord.Kind.PLAN, planId)), open.ending(),
                         "the record names the plan"),
-                () -> assertEquals(Optional.of(new Released(at, false, List.of())), resumed, "nothing is left"),
+                () -> assertEquals(Optional.of(new Released(at, false, List.of())), resumed,
+                        "nothing of the project is left"),
                 () -> assertEquals(1, releasedReports().size(), "the release is reported once"));
         verify(plans);
     }
@@ -476,7 +484,7 @@ class ProjectReleaseTest {
         var outcome = release(journalSink()).release(act);
 
         assertAll("the late work",
-                () -> assertEquals(new Released(at, true, List.of()), outcome, "nothing is left"),
+                () -> assertEquals(new Released(at, true, List.of()), outcome, "nothing of the project is left"),
                 () -> assertTrue(new PendingEntryStore(JournalScope.workspace(base, projectId)).entryIds().isEmpty(),
                         "no entry of the project is left"));
         verify(plans);
@@ -522,11 +530,119 @@ class ProjectReleaseTest {
 
         assertAll("the overtaken release",
                 () -> assertEquals(new Released(at, true, List.of(
-                        new NotEnded("project", projectId, "enrolled_again"))), outcome, "the reason is named"),
+                        new NotEnded("project", projectId, "enrolled_again"))), outcome,
+                        "the new enrolment is named as the reason"),
                 () -> assertEquals(Decision.ADMITTED, gate.decide(stored()), "the lifecycle is open again"),
                 () -> assertEquals(Optional.empty(), resumed, "the release does not go on"),
                 () -> assertTrue(releasedReports().isEmpty(), "no release is reported"));
         verify(plans, runs);
+    }
+
+    @Test
+    @DisplayName("an enrolment written behind the last item keeps its own run, and the release is not reported")
+    void stopsBeforeTheRunOfANewEnrolment() {
+        live.add(new Item(Kind.PLAN, planId));
+        expect(plans.endPlan(new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
+                .andAnswer(() -> {
+                    live.clear();
+                    enrolments.enrol(enrolment(), true);
+                    return ScopeEnd.Result.ended();
+                }).once();
+        replay(plans, runs);
+
+        var outcome = release(journalSink()).release(act);
+
+        assertAll("the release overtaken behind its last item",
+                () -> assertEquals(new Released(at, true, List.of(
+                        new NotEnded("project", projectId, "enrolled_again"))), outcome, "the reason is the enrolment"),
+                () -> assertTrue(releasedReports().isEmpty(), "no release is reported"));
+        verify(plans, runs);
+    }
+
+    @Test
+    @DisplayName("an enrolment written while the run ends leaves the release unreported")
+    void stopsBeforeTheReportOfANewEnrolment() {
+        replay(plans);
+        expect(runs.end(projectId, act.reason())).andAnswer(() -> {
+            enrolments.enrol(enrolment(), true);
+            return new SetupRunEndPort.EndResult.Ended(1);
+        });
+        replay(runs);
+
+        var outcome = release(journalSink()).release(act);
+
+        assertAll("the release overtaken behind the run",
+                () -> assertEquals(new Released(at, true, List.of(
+                        new NotEnded("project", projectId, "enrolled_again"))), outcome, "the reason is the enrolment"),
+                () -> assertTrue(releasedReports().isEmpty(), "no release is reported"));
+        verify(runs);
+    }
+
+    @Test
+    @DisplayName("a listing of the live work that fails is named, and the entries are ended all the same")
+    void aFailingLiveListingKeepsNoEntry() {
+        createEntry("ent-0000000000000001");
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        liveFailure = new IllegalStateException("status.json cannot be read");
+
+        var outcome = release(journalSink()).release(act);
+
+        assertAll("the release beside the failing listing",
+                () -> assertEquals(new Released(at, true, List.of(
+                        new NotEnded("live_work", projectId, "status.json cannot be read"))), outcome,
+                        "the listing is named once"),
+                () -> assertTrue(new PendingEntryStore(JournalScope.workspace(base, projectId)).entryIds().isEmpty(),
+                        "the entry is deleted all the same"),
+                () -> assertTrue(projectStore.openRelease().isPresent(), "the release stays open"));
+    }
+
+    @Test
+    @DisplayName("a directory of entries that cannot be listed is named, and the plans are ended all the same")
+    void aFailingEntryListingKeepsNoPlan() throws IOException {
+        var entries = JournalScope.workspace(base, projectId).resolve(PendingEntryStore.DIRECTORY);
+        Files.deleteIfExists(entries);
+        Files.writeString(entries, "no directory");
+        live.add(new Item(Kind.PLAN, planId));
+        expect(plans.endPlan(new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
+                .andReturn(ScopeEnd.Result.ended()).once();
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+
+        var outcome = assertInstanceOf(Released.class, release(journalSink()).release(act), "the project is released");
+
+        assertAll("the release beside the failing listing",
+                () -> assertEquals(List.of("entries"), outcome.left().stream().map(NotEnded::subject).toList(),
+                        "the listing is named once"),
+                () -> assertTrue(projectStore.openRelease().isPresent(), "the release stays open"));
+        verify(plans);
+    }
+
+    @Test
+    @DisplayName("a report a stopped writer left owed is written by the resume, and not a second time")
+    void owedReportIsNotRepeated() {
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        var sink = journalSink();
+        var stopped = release((kind, from, subject, body, detail) -> {
+            sink.report(kind, from, subject, body, detail);
+            leaveOwed();
+            throw new InternalError("the process stops before the journal has the report");
+        });
+        assertThrows(InternalError.class, () -> stopped.release(act), "the release stops in its report");
+
+        release(journalSink()).resume();
+
+        assertEquals(1, releasedReports().size(), "the journal has the owed report alone");
+    }
+
+    /** Puts the journal's one report where a write stopped behind its intent leaves it; the name is the contract. */
+    private void leaveOwed() {
+        try {
+            Files.move(journal.file(), journal.file().resolveSibling("reports.jsonl.report-intent"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test
