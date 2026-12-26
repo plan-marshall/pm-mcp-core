@@ -198,7 +198,7 @@ class ProposalStatesTest {
             queuedAndStopped();
 
             assertEquals(List.of(outcome(1, ProposalOutcome.State.ACCEPTED, null),
-                    outcome(1, ProposalOutcome.State.LAPSED, lapsed())),
+                            outcome(1, ProposalOutcome.State.LAPSED, lapsed())),
                     reconciled(status("phase-6-finalize", "finalize.hand-back")), "the lapse is told after the start");
         }
 
