@@ -69,8 +69,12 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json} and
  * {@code de/planmarshall/core/store/references.schema.json}: add the origin {@code remediation_fix} and the member
  * {@code remediation} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
- * {@code pm-core/doc/adr/core-store/160-the-fix-commit-is-an-origin-of-the-commit-row.adoc} and PLAN-CL-85 deliverable
+ * {@code pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc} and PLAN-CL-85 deliverable
  * 1; the pin names the ADR of the last change.</li>
+ * <li>{@code de/planmarshall/core/store/landing-envelope.schema.json}: gives {@code fix_balance} its closed row and adds
+ * {@code size_before_fix}, {@code size_at_landing} and {@code binary_files} in place per standing rule R13 — decided by
+ * ADR {@code pm-core/doc/adr/core-store/163-the-fix-balance-of-the-landing-envelope-has-a-closed-shape.adoc} and
+ * PLAN-CL-85 deliverable 4. The envelope is a type plus codec without a format version of its own.</li>
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required
  * {@code gate_facts.diagnostic_paths_outside_root} in place under {@code format_version: 1} per standing rule R13 —
  * decided by ADR {@code pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc}
@@ -256,7 +260,7 @@ class ConfigFileKindPinTest {
                 a("pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc",
                         "c0e94cc54d6019fe929a66f5dba8297d7fd3fad3a454aaba392fa308f00a0356"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
-                a("pm-core/doc/adr/core-store/160-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
+                a("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
                         "8b1c6cf9f7ab04e75e32d0580f169cacdf9b19d8a04b7626c293b9a7f4c20b2d"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
                 a("pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc",
@@ -312,7 +316,7 @@ class ConfigFileKindPinTest {
                 a("pm-core/doc/adr/core-store/133-the-job-record-egress-bound-and-the-unreadable-older-records.adoc",
                         "96cd21034851bf8b7b3202c3102843a3388e82140abeba4e1db8a6da3593d7d1"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
-                n("a landing envelope is a type plus codec, not a versioned file kind",
+                a("pm-core/doc/adr/core-store/163-the-fix-balance-of-the-landing-envelope-has-a-closed-shape.adoc",
                         "91d312dd0315f27ca3dc556b792daae608e77926e602f0aa3098d9abc2419c3d"));
         pins.put("de/planmarshall/core/store/landing-record.schema.json",
                 p("99d5b820a3a9f4fdaac0768dd5faa0ccd16795fb4dcd945b0729b79658a52535"));
@@ -346,7 +350,7 @@ class ConfigFileKindPinTest {
                 a("pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc",
                         "4757f23b54f5a987048851e0b12faa02ade5f5af0357c9c154542417d75c7b39"));
         pins.put("de/planmarshall/core/store/references.schema.json",
-                a("pm-core/doc/adr/core-store/160-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
+                a("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
                         "8d3ae41d87af342c007c801af2d0306815e87b39bb7304876aab204f9a89f96a"));
         pins.put("de/planmarshall/core/store/register-item.schema.json",
                 a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",

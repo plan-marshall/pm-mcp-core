@@ -87,6 +87,8 @@ bounds. `WaitSettings`:: The machine-wide progress upper bound and interval.
 `RemediationOffer`:: The server's computation of the offered remedies (`offer`, `decide`), the budget check before every
   `decide` (`checkBudgets`), the conservative fallback
   (`conservative`) and the decision-log port `DecisionLog` with its `DecisionRecord`.
+`FixBalanceFacts`:: What a decision task is told of the unit's previous fix: the findings it cleared and introduced, its
+  size and the two sizes of the plan's change. `RemediationOffer.appendChoose` takes it in `ChoiceBasis`.
 `RemediationChoice`:: The validation of a model's remediation choice, naming the field of a refusal and the
   `fix_unchanged` and `retry_not_applicable` codes. The accepted choice then calls `RemediationOffer.appendChoose` to
   append its `remediation.choose` decision-log record.
@@ -634,6 +636,10 @@ link:../../../doc/plans/owed-outside.adoc[_Owed outside this repository_] names 
 `RemediationOffer.DecisionRecord` through the `DecisionLog` port (EasyMock in the tests; the assembly wires
 `PLAN-CL-32`'s writer, link:../adr/workflow-engine/031-the-offered-remedies-are-computed-by-the-server.adoc[ADR 031],
 link:../adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-port.adoc[ADR 032]).
+The caller reads the plan's balance against its present head, takes `FixBalanceFacts.of(unitId, balance)` and renders
+`asFacts()` in the decision task. The value is empty while no fix of the unit's class has landed. No offer, budget check
+or trigger takes it, and `FixBalanceFactsTest` holds the closed list of the classes that name the balance
+(link:../adr/workflow-engine/040-a-decision-is-told-the-balance-as-a-value-it-cannot-act-on.adoc[ADR 040]).
 `RemediationChoice.validate` refuses an invalid choice with the field named and refuses an unchanged artifact with
 `fix_unchanged` and a repeated retry over the same fingerprints with `retry_not_applicable`.
 `RemediationCallSites` holds the call-state table, the effective ceiling with its source (call argument, composition
@@ -1687,6 +1693,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
   answered task is settled for the envelope return and for the triggers.
 * link:../adr/workflow-engine/039-a-submit-asks-every-check-of-its-apply-before-its-record-is-written.adoc[ADR 039]: the submit of a revision asks every check of its apply before its record is written, and a validator without
   the derivation dry-run is refused.
+* link:../adr/workflow-engine/040-a-decision-is-told-the-balance-as-a-value-it-cannot-act-on.adoc[ADR 040]: a decision
+  is told the balance of the previous fix as a typed value that no offer, budget or trigger takes.
 * link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]: a wait for a prerequisite
   that closes a cycle of waiting plans is rejected `prerequisite_cycle`.
 

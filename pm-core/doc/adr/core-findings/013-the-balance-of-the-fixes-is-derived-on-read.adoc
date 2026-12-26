@@ -1,0 +1,58 @@
+= ADR 013: The Balance of the Fixes Is Derived on Read
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+Per remediation round the server states the findings its fix cleared and introduced and its size, and per plan the size
+of the change before the first fix and at the landing (link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution],
+link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-size[Store Schemas § Fix Size]).
+The specification names no store for these figures. Each follows from records that exist: the fix commits in the change
+ledger, `introduced_by` and the resolution in the findings ledger, the findings a round carried in the round records of
+the policy counters, and the sizes in git.
+
+== Decision
+
+* `FixBalance.derive` computes every figure from its records at each read. `PlanFixBalance` reads the records of a
+  plan's directory, live or archived. No store holds a second copy.
+* `findings_introduced` counts the findings whose `introduced_by` names the round, as the ledger states them.
+* `findings_cleared` counts the findings the round's record carried that are resolved `fixed`. A finding that several
+  rounds carried counts once, for the last of them, because the earlier fixes did not clear it.
+* A round has a row exactly when the change ledger holds its fix commit.
+* A figure that could not be read is absent in the value and written `unknown`, never `0`: the cleared count without a
+  readable round record, the introduced count without a readable findings ledger, and a size whose commit does not
+  resolve. A fix commit that is no longer in the history of the head has no size to state.
+* When the change ledger holds an unreadable line, a round may be missing. `FixBalance.complete` says so, and the
+  completion report shows it.
+
+== Alternatives Considered
+
+1. *Write the figures to a store when a round ends.*
+   _Rejected_: a rebase replaces the fix commits and a later triage changes a resolution, so the copy would be stale.
+2. *Write `0` for a figure that could not be read, with a flag beside it.*
+   _Rejected_: a sum over rounds reads the `0`, not the flag.
+3. *Take the fix commit from the round record of the policy counter.*
+   _Rejected_: a self-review round and a loop-back iteration have no policy counter, and the ledger row follows a rebase.
+
+== Consequences
+
+* An archived plan shows the figures its records and its repository still give. When the repository no longer holds the
+  commits, the sizes are `unknown` and the counts remain.
+* The balance is read, never consulted: no gate, budget or re-planning trigger takes it. `FixBalanceFactsTest` holds the
+  closed list of the classes of `pm-workflow` that name it.
+
+== Source
+
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution], link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-size[Store Schemas § Fix Size]
+* xref:012-the-fix-attribution-reads-git-through-a-port.adoc[ADR 012],
+  link:../core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140],
+  link:../core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc[ADR core-store/162]
+* `pm-core/src/main/java/de/planmarshall/core/findings/FixBalance.java`,
+  `pm-core/src/main/java/de/planmarshall/core/store/PlanFixBalance.java`

@@ -925,7 +925,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The fix balance
 |staged `PLAN-CL-85` (fix-balance)
-|The adapter of the port onto the diff and merge-base operations and its wiring at filing; `emit-landing`, which writes the envelope; the unit text that commits a remediation fix with its class and round; the fix-balance member of `PlanCompletionReport` in `pm-api`, which has none at the head, and the rendering of the section.
+|The adapter of `FixDiffReader` over `GitOperations.diff` and `mergeBase`, which also resolves `<commit>^`, with the scenario over a real repository (link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-116[PM-WATCH-PHASE-116]); the filing route's call of `FindingGrounding.check` with the plan's `FixCommits`, and its report of an attribution that could not be read; the reader `PlanFixBalance::read` behind `CompletionSections` and the text of `FixBalanceSection`; the facts of a decision task from `FixBalanceFacts.of`, read against the present head and handed to `RemediationOffer.appendChoose`; the call of `LandingFixBalance.withFixBalance` by the composer of the envelope in `emit-landing`, which counts every `unknown` in `missing_facts`; the unit text that commits a remediation fix with its class and round; the fix-balance member of `PlanCompletionReport` in `pm-api`, which has none at the head, and the rendering of the section.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`operator-reports`
 

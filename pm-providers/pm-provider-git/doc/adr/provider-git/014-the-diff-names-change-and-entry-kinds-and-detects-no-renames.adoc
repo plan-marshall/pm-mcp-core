@@ -52,6 +52,5 @@ new kind is added once, in the tree listing's vocabulary, and the diff follows.
 
 * link:../../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas
   Specification § Fix Attribution] and § Fix Size
-* link:../../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-116[PM-WATCH-PHASE-116],
-  link:../../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-126[PM-WATCH-PHASE-126]
+* link:../../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-116[PM-WATCH-PHASE-116]
 * `PLAN-PV-09` Deliverable 2

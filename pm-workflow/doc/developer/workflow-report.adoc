@@ -34,10 +34,17 @@ makes goes through the store that owns it.
   yield the same report.
 * `CompletionSections` — the ports whose readers this package does not own: the deliverables done, the pull request with
   the size of its change (`ChangeSize`) and the count of its unplanned changes, the re-planning records, the decisions,
-  the writers' own calls, the change map and the fix balance per remediation round. The own calls stand apart from the
+  the writers' own calls, the change map and the fix balance of the plan. The own calls stand apart from the
   decisions, shortcuts first whatever order the reader answers. Each section is a `CompletionSection`: `Built` with its
   content, or `NotBuilt` with the reason — the reason of an unwired port is "no reader stands behind the section's
   port".
+* `FixBalanceSection` — the text of the fix-balance section: a table with one row per round, the rounds that introduced
+  more findings than they cleared named above it, the two sizes, the binary files, and the sentence that an attribution
+  states a location and not a cause. A plan without a fix gets the sentence that none landed; a figure that could not be
+  read is shown as `unknown`. The reader behind the section is `PlanFixBalance::read` of `pm-core`, which reads a live and
+  an archived plan alike
+  (link:../../../pm-core/doc/developer/core-findings.adoc#_the_fixes_of_a_plan[Findings Developer Guide § The Fixes of a
+  Plan]).
 * `CompletionTokens` — the Tokens section: the figures per population (`model_job`, `model_task`), each with the total
   and its split, the coverage, and the figure per phase, per role with the harness, model and effort the role pins, per
   model and harness, per spend class and per cause class; the plan's wall time rides beside them.
@@ -59,6 +66,9 @@ a missing reader, and an empty list from a wired reader is a measurement of "non
   arrived since. The service adds no rule to it; a marking of an empty list is refused as a programming error.
 * Every read of the service folds the journal as it is at the moment of the read. A page is ordered newest first by
   `created_at` and, where two reports share it, by the identity, so two reads of one journal page identically.
+* Every marking calls the journal's act once, through the port `ReportMarking`. The journal's events cannot show a second
+  call, so a test of a new marking counts the calls with a double of the port
+  (link:../adr/workflow-report/002-the-marking-act-is-called-through-a-port.adoc[ADR 002]).
 * `markAllShown` names the unread reports of the journal at the moment of the call — the set the unread list shows.
 * The pause is never absent: with no `wait` row the section is `NotBuilt`, never `0`. With rows, the figure is the sum
   of the `paused` slices `PauseSlices.derive` forms — a sleep span inside a wait is a pause, a CI wait is not — so a plan

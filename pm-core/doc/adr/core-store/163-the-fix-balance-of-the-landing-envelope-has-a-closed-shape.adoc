@@ -1,0 +1,54 @@
+= ADR 163: The Fix Balance of the Landing Envelope Has a Closed Shape
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+`fix_balance` of the landing envelope was an array of open objects, and the two sizes the specification places beside it
+(link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase Workflows § Landing Envelope])
+had no member. An epic reads the landings of its plans without their directories, so a row that lacks a figure or spells
+it otherwise would be found by nobody.
+
+== Decision
+
+* `fix_balance` is an array of closed rows with the members `remediation_class`, `round`, `commit_sha`,
+  `findings_cleared`, `findings_introduced`, `net_worse`, `lines_added` and `lines_removed`, all required.
+* `size_before_fix`, `size_at_landing` and `binary_files` are three members of the envelope's closed top level, which
+  now has seventeen. A size is `{lines_added, lines_removed}`.
+* A figure that could not be read is the text `unknown`; a size as a whole is a measurement or `unknown`.
+* The codec refuses a row whose `net_worse` contradicts its two counts, and one that states it although a count is
+  `unknown`. A JSON schema cannot compare two members, so the schema file names this rule in its description.
+* `LandingFixBalance.withFixBalance` writes the four members from a `FixBalance`. `LandingEnvelopeCodec` applies the
+  strict reading of the same class, and `LandingRecordSchemaParityTest` holds codec and schema to each other.
+
+The shape changes in place at format version 1.
+
+== Alternatives Considered
+
+1. *Sizes and binary files inside `fix_balance`.*
+   _Rejected_: the specification defines `fix_balance` as the list of the rounds, with an explicit empty list when no fix
+   landed.
+2. *Leave the rows open and let the writer document them.*
+   _Rejected_: no production code validates a landing against a schema; an open row accepts a misspelled figure.
+3. *Carry `complete` of the balance in the envelope.*
+   _Rejected_: the specification names no such member. The composer counts what is unknown among the `missing_facts`.
+
+== Consequences
+
+* The composer of the envelope, owed to `plan-marshall-mcp`, calls `withFixBalance` and counts every `unknown` among the
+  `missing_facts`.
+* An envelope without the four members is refused as every envelope with a missing member is.
+
+== Source
+
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase Workflows § Landing Envelope]
+* link:../core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR core-findings/013]
+* `pm-core/src/main/java/de/planmarshall/core/store/LandingFixBalance.java`,
+  `pm-core/src/main/resources/de/planmarshall/core/store/landing-envelope.schema.json`

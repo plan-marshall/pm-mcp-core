@@ -30,7 +30,10 @@
  * outcome ({@link de.planmarshall.core.findings.Transmission}), each registered under its key in
  * the {@link de.planmarshall.core.findings.FindingRegistry}, whose members are passed to its constructor;</li>
  * <li>the review participation record ({@link de.planmarshall.core.findings.ReviewParticipationRecord}) and its strict
- * codec ({@link de.planmarshall.core.findings.ReviewParticipationCodec}) over the review-participation schema.</li>
+ * codec ({@link de.planmarshall.core.findings.ReviewParticipationCodec}) over the review-participation schema;</li>
+ * <li>the fixes of a plan: the fix a located finding stands on ({@link de.planmarshall.core.findings.FixAttribution})
+ * and what the fixes cleared, introduced and changed in size ({@link de.planmarshall.core.findings.FixBalance}), both
+ * over the {@link de.planmarshall.core.findings.FixDiffReader} port.</li>
  * </ul>
  * The package holds declarations, validation and lookup only: it makes no HTTP call and writes no file or store.
  * <p>
