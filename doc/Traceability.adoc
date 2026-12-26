@@ -845,7 +845,7 @@ link:../pm-core/doc/developer/core-spi.adoc#outcomes-and-reasons[Developer Guide
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
 
-Implementation (the persisted counters of bullets 4 and 6, as far as the library modules carry them: the outline loop-back counted against the compiled budget `1` or a raised budget, the retry and fix counters per remediation policy class, the loop-back iteration, each only ever raised and yielding `exhausted` when spent; the retry counts of `retry_counters`, persisted with the status and cleared by the engine only when it pops or unwinds the frame of the sub-workflow whose state counted them. The remediation actions, offers and choices are traced in the paragraphs below and the waivers under <<PM-SEC-3>>. Not implemented yet: the unit text of the remediation units, the retrying primitives that count through `retry_counters`, the derivation of a finding's `introduced_by` at filing (bullet 7), and the fix size of bullet 8): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
+Implementation (the persisted counters of bullets 4 and 6, as far as the library modules carry them: the outline loop-back counted against the compiled budget `1` or a raised budget, the retry and fix counters per remediation policy class, the loop-back iteration, each only ever raised and yielding `exhausted` when spent; the retry counts of `retry_counters`, persisted with the status and cleared by the engine only when it pops or unwinds the frame of the sub-workflow whose state counted them. The remediation actions, offers and choices are traced in the paragraphs below and the waivers under <<PM-SEC-3>>. Not implemented yet: the unit text of the remediation units, the retrying primitives that count through `retry_counters`. The derivation of a finding's `introduced_by` (bullet 7) and the fix size (bullet 8) are traced in the paragraph on the fixes of a plan below): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
 link:../pm-core/src/main/java/de/planmarshall/core/store/RetryCounters.java[RetryCounters],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
 
@@ -895,6 +895,47 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudget
 
 Documentation (the per-round record): link:../pm-core/doc/developer/core-store.adoc#_policy_counter_round_records[Scope Stores Developer Guide § Policy Counter Round Records],
 link:../pm-core/doc/adr/core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140]
+
+Implementation (the fixes of a plan — a fix commit names its class and round in the change ledger; a located finding is
+attributed at filing to the latest fix whose lines it stands on; the findings each round cleared and introduced and the
+size of the fixes are derived on read, `unknown` where a source could not be read; and the figures stand in the completion
+report, in the facts of the next decision of the same unit and in the landing envelope, where no transition reads them.
+The adapter of the port, the filing route, the read of the balance for a decision with the rendering of its facts, the
+composer of the envelope and the wiring of the report are the assembly's):
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FixDiffReader.java[FixDiffReader],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FixAttribution.java[FixAttribution],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FixBalance.java[FixBalance],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/RemediationFixes.java[RemediationFixes],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/RemediationRound.java[RemediationRound],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingGrounding.java[FindingGrounding],
+link:../pm-core/src/main/java/de/planmarshall/core/store/FixCommits.java[FixCommits],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanFixBalance.java[PlanFixBalance],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LandingFixBalance.java[LandingFixBalance],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/ChainTailCommit.java[ChainTailCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/UnplannedChanges.java[UnplannedChanges],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/FixBalanceFacts.java[FixBalanceFacts],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/FixBalanceSection.java[FixBalanceSection]
+
+Verified by (the fixes of a plan): link:../pm-core/src/test/java/de/planmarshall/core/findings/FixAttributionTest.java[FixAttributionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FixBalanceTest.java[FixBalanceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingGroundingTest.java[FindingGroundingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/FixCommitsTest.java[FixCommitsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanFixBalanceTest.java[PlanFixBalanceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerCommitRowTest.java[ChangeLedgerCommitRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingFixBalanceTest.java[LandingFixBalanceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LandingRecordSchemaParityTest.java[LandingRecordSchemaParityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/ChainTailCommitTest.java[ChainTailCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/UnplannedChangesTest.java[UnplannedChangesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/FixBalanceFactsTest.java[FixBalanceFactsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/FixBalanceSectionTest.java[FixBalanceSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest]
+
+Documentation (the fixes of a plan): link:../pm-core/doc/developer/core-findings.adoc#_the_fixes_of_a_plan[Findings Developer Guide § The Fixes of a Plan],
+link:../pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc[ADR core-store/162],
+link:../pm-core/doc/adr/core-store/163-the-fix-balance-of-the-landing-envelope-has-a-closed-shape.adoc[ADR core-store/163],
+link:../pm-core/doc/adr/core-findings/012-the-fix-attribution-reads-git-through-a-port.adoc[ADR core-findings/012],
+link:../pm-core/doc/adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR core-findings/013],
+link:../pm-workflow/doc/adr/workflow-engine/040-a-decision-is-told-the-balance-as-a-value-it-cannot-act-on.adoc[ADR workflow-engine/040]
 
 Implementation (the closed remediation action set and per-class outcome
 vocabulary in `RemediationAction`/`RemediationOutcome`, checked by `RemediationInvariants` with the unit named; the
@@ -1320,8 +1361,8 @@ with the read-only exemption and `footprint_violation` for a path outside the wo
 file or an unaccepted protected path; the independent re-run started as a build job through `JobStarter` with the task
 held in `envelope.task.active` and the decision over the job's end; the unplanned changes of a Task Diff Record with
 their task as provenance, never extending `declared_files`, and the sibling overlap noted for the landing. Proved
-against EasyMock doubles of the worktree-read port and the job starter only. Not built: the provenance of a loop-back
-round, because the `commit` row carries no round member; the run of the job, the mapping of its
+against EasyMock doubles of the worktree-read port and the job starter only. The changes of a remediation fix carry its
+class and round. Not built: a caller that names a loop-back iteration; the run of the job, the mapping of its
 arguments, the adapter of the port, the observation of the paths outside the worktree and the unit text and route,
 owed to `plan-marshall-mcp`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskBoundaryCheck.java[TaskBoundaryCheck],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskSubmitVerification.java[TaskSubmitVerification],
@@ -3266,7 +3307,7 @@ named and all shown through the journal's one act, the opening of a detail that 
 `report.sent` and `report.read` events, the representation of a report with the addresses of its project, epic and plan
 and its `detail` link, and a report whose subject the cleanup deleted resolving to its tombstone's date; and the
 completion report of an ended plan — the eight outcomes with the reason the history states, the six port-read sections,
-the fix-balance seam, the duration, the pause the metrics `wait` rows sum to, the same report for an archived plan, the
+the duration, the pause the metrics `wait` rows sum to, the same report for an archived plan, the
 refusal of an unended plan and the tombstone of a deleted one; the routes, the stream and the representation types stay
 owed to the assembly): link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportService.java[ReportService],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportList.java[ReportList],
@@ -3276,13 +3317,14 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/CompletionSect
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/ReportServiceTest.java[ReportServiceTest]
 (the unread list with its grouping, order and count, the deleted plan and epic subjects, the detail link, the two
-event payloads, each marking and the opening of a detail over the real journal, the pages by cursor),
+event payloads, each marking and the opening of a detail with one call of the marking act, the pages by cursor),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest]
-(one fixture per outcome, the ports built and not built, the fix-balance seam, the pause from the wait rows and
+(one fixture per outcome, the ports built and not built, the fix balance of a live and an archived plan, the pause from the wait rows and
 from the sleep span inside a wait, the archived plan, the unended, absent, faulty and unreadable plan, the tombstone)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
-Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001]
+Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001],
+link:../pm-workflow/doc/adr/workflow-report/002-the-marking-act-is-called-through-a-port.adoc[ADR workflow-report/002]
 
 Implementation (the fixed-width text of the change map with its reach and its
 hard-to-undo decisions, the form the completion report is to show): link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapRenderer.java[ChangeMapRenderer],
@@ -3782,8 +3824,8 @@ link:../pm-workflow/doc/adr/workflow-chat/010-a-start-offers-its-chat-once-its-s
 link:../pm-workflow/doc/adr/workflow-chat/011-a-follow-up-from-ended-work-opens-a-start-and-leaves-the-archive-untouched.adoc[ADR workflow-chat/011],
 link:../pm-workflow/doc/adr/workflow-chat/012-a-narrative-line-is-derived-from-a-record-and-told-by-a-notice.adoc[ADR workflow-chat/012],
 link:../pm-workflow/doc/adr/workflow-chat/013-a-proposal-keeps-what-it-was-made-against-and-every-state-is-a-notice.adoc[ADR workflow-chat/013],
-link:../pm-workflow/doc/adr/workflow-engine/040-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR workflow-engine/040],
-link:../pm-core/doc/adr/core-store/162-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc[ADR core-store/162],
+link:../pm-workflow/doc/adr/workflow-engine/041-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR workflow-engine/041],
+link:../pm-core/doc/adr/core-store/164-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc[ADR core-store/164],
 link:../pm-workflow/doc/adr/workflow-decision/012-a-decisions-chat-proposes-an-answer-that-enters-the-interpretation-as-own-words.adoc[ADR workflow-decision/012],
 link:../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR core-spi/027],
 link:../pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc[ADR core-store/158],

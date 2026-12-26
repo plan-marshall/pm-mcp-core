@@ -1,0 +1,71 @@
+= ADR 162: The Fix Commit Is an Origin of the Commit Row
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+The server attributes a located finding to the remediation fix that changed its lines, and it states per remediation
+round what the round's fix cleared, introduced and changed in size
+(link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution]).
+Both read the plan's fix commits from `change-ledger.jsonl`. The ledger did not say which of its commits is a fix:
+`change_origin` knew `plan_change` and `quality_gate_autofix`, and no member named a remediation class or a round. For
+the same reason an unplanned change that a fix made could not name the round that produced it in `references.json`.
+
+== Decision
+
+* `change_origin` gains `remediation_fix`, and the row gains the member `remediation` of the shape
+  `{remediation_class, round}`: the `introduced_by` of a finding record without its `commit_sha`, which is the row's own.
+  The member is set exactly for that origin, and the origin stands on a `commit` row alone, because a fix is read from
+  the row that names its commit. The `change` row beside it records a footprint and stays a `plan_change`.
+* The round of a policy class is the fix charge in the plan's policy counter, counted from 1 and never reset
+  (`LoopBackBudget`). A loop-back iteration has the plan's `loop_back_iteration`, and a self-review round is counted by its
+  caller. A class and a round name one round of the plan.
+* `ChainTailCommit` writes the member from the class and round its caller hands in, also on the row it owes for the
+  commit of an earlier attempt, whether the repeated call ends `done` or `stepped_out`.
+* `FixCommits` reads the fixes (`RemediationFixes`): in ledger order, the latest row of a class and round, because the
+  row of a fix that a rebase replayed follows the row of the commit it replaced. A commit that does not resolve any more, and one whose state could not be read, stay
+  in the list with that state. The numbers of the ledger's unreadable lines are reported, because one of them may be a
+  fix.
+* An unplanned change that a fix made carries the same `remediation` in `references.json`, with the provenance
+  `loop_back`. `RemediationCommit` stages it in the transaction that writes the commit row. It is recorded beside the
+  record of the task that changed the path, once per round.
+
+Both schemas change in place at format version 1.
+
+== Alternatives Considered
+
+1. *A store of its own for the fix commits.*
+   _Rejected_: the specification reads them from the ledger, and a second list would have to be kept in step with it.
+2. *The class and round on both rows of the commit.*
+   _Rejected_: a fix would be listed twice, and the `change` row of a commit names no fix the reader could resolve.
+3. *A new provenance `remediation` for an unplanned change.*
+   _Rejected_: the specification records the changes of a remediation as `loop_back`; the member adds which round it was.
+4. *Drop a commit that no longer resolves.*
+   _Rejected_: the round would vanish from the balance, which reads as a round that never had a fix.
+
+== Consequences
+
+* A round whose fix consists of two commits, one an earlier attempt made and one the repeated call made, is named by the
+  later one: a class and round have one fix commit. The rows of both commits stay in the ledger. The size of the round
+  and the lines a finding is compared with are then those of the later commit alone, and when the round is the plan's
+  first, `size_before_fix` counts the lines of the earlier one.
+* No class of this repository appends the row of a replayed commit. The rebase is a primitive of the assembly, which
+  owes the row with the class and round of the row it replaces. Without it the old commit is no ancestor of the head any
+  more: no finding is attributed to the round, and its size is `unknown`.
+* The caller that hands in the class and round is the unit text of the assembly; a commit without them stays a plan
+  change.
+
+== Source
+
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record]
+* xref:088-a-commit-is-a-kind-of-the-change-ledger.adoc[ADR 088], which introduced the `commit` row
+* xref:140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR 140], the round records of the policy counter
+* `pm-core/src/main/java/de/planmarshall/core/store/FixCommits.java`,
+  `pm-workflow/src/main/java/de/planmarshall/workflow/execute/ChainTailCommit.java`

@@ -210,3 +210,23 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 
 - 2026-12-23, minors of the shipped PLAN-KIT-19 (`landings/PLAN-KIT-19.md`: F1, F3 to F6): ADR 037 says the wrong history of the `owed-outside.adoc` rows; the guard reads `input` only, so an address in `target` or `notes` passes; the twin rule runs one way and does not pin the 10 to 10 balance; three enum checks have no control; four of six labelling items have no rubric item for `provides`. F2 and F7 are inputs of PLAN-KIT-17 and stand in its spec.
   [keep: open_item — PLAN-KIT-17 is staged and changes the same rule; the entry stays until it has landed]
+
+## Open Defect: PLAN-KIT-06 layer-3 major L3-1 (relocated 2026-12-26)
+
+- 2026-12-22, PLAN-KIT-06 layer-3 major L3-1: `ShippedLabelsCheck.checkShippedNames` (`ShippedLabelsCheck.java:386-405`) keys its `owners` map by the short name and guards on `previous.descriptor().equals(descriptor)`, so a skill listed by two descriptors is a false `shipped_name_duplicate` (and a false `shipped_name_not_an_id` per listing descriptor) while two same-short-name skills of different domains inside ONE descriptor are not reported. Latent until the assembly's build test enforces an empty result (owed outside). The fix compares the skill id and drops the descriptor guard, with a shared-skill control and a same-descriptor collision control; carried by PLAN-KIT-10 deliverable 6 (operator, 2026-12-25). `landings/PLAN-KIT-06.md`.
+  [keep: open_item — the carrying plan is staged; open until PLAN-KIT-10 has landed]
+
+## Open Defect: PLAN-KIT-08 layer-3 majors L3-1, L3-3, L3-5 (relocated 2026-12-26)
+
+- 2026-12-25, PLAN-KIT-08 layer-3 majors L3-1, L3-3, L3-5 (`landings/PLAN-KIT-08.md`, all re-read at `b862ef79d`). L3-1: `oci` and every operator rule with `file_exists` never hold on a crawled project, because the crawl puts only descriptors, source and test directories, plugin names and link targets into a module's `files` (`DiscoveryParsers.java:210,248,269,280,298`) and `DiscoveredModuleFacts.fileExists` asks that set; ADR `core-discovery/013` and `core-discovery.adoc` say that a `Dockerfile` changes a fresh crawl. L3-5 (seed of PLAN-KIT-06): the rule of `sveltekit` asks for a coordinate that contains `sveltekit`, the package is `@sveltejs/kit` (`KitVocabulary.java:506`), against the first row of the specification's match table. L3-3: `DetectedKit` takes a project's ecosystems from the build systems alone, the specification says build systems and files (`kits/03-labels-and-match.adoc:97`), so a project of `pom.xml` and `README.md` has no `docs` and a default whitelist would leave the `docs` items out. Edges: L2-1 (no test runs a file rule through the crawl), L3-6 (`requirements` and `plantuml` detected on every `doc/` tree), L3-7 (substring rules: `circuit-breaker` is `javascript-cui`). Reported to the operator 2026-12-25; carried by PLAN-KIT-10 deliverables 7 and 8 (operator, 2026-12-25).
+  [keep: open_item — the carrying plan is staged; open until PLAN-KIT-10 has landed]
+
+## Watch: minors of the shipped PLAN-KIT-08 (relocated 2026-12-26)
+
+- 2026-12-25, minors of the shipped PLAN-KIT-08 (`landings/PLAN-KIT-08.md`: L1-2, L2-2 to L2-4, L3-2, L3-6 to L3-10): a path claim `doc` ties with `*.md` on a file and a module's claim brings no ecosystem (L3-2, an input of PLAN-KIT-13 and in its spec); two of the three specification examples pass a value the code does not compute; an old record without kit facts reads as "none"; the attributor takes raw claims the merge would drop.
+  [keep: open_item — PLAN-KIT-13 landed 2026-12-25 and has fixtures for L3-2 (a tie outside a `docs` module is still open, its F2); PLAN-KIT-10 is staged and carries L3-6 and L3-7; the entry stays until it has landed]
+
+## Watch: F1 of the shipped PLAN-KIT-17 (relocated 2026-12-26)
+
+- 2026-12-25, F1 of the shipped PLAN-KIT-17 (`landings/PLAN-KIT-17.md`): `MachineQualification` (Javadoc), `workflow-model.adoc` and ADR `workflow-model/006` say an undeclared member of `machine-config.json` is tolerated because the codec keeps it; the specification calls such a file invalid, and the running PLAN-CL-109 makes the codec refuse it. Sent to that plan through the inbox of `pm-mcp-core-closure`. Check when PLAN-CL-109 has landed: if the three places still give the old reason, their correction goes to a staged plan here.
+  [keep: open_item — PLAN-CL-109 of `pm-mcp-core-closure` is running; the entry stays until it has landed and the three places are checked]

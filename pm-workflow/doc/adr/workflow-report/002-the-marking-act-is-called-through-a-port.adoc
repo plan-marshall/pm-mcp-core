@@ -1,0 +1,39 @@
+= ADR 002: The Marking Act Is Called Through a Port
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+`ReportService` marks reports read through `ReportJournal.markRead`, once per act of the operator. The journal appends
+nothing for a report that is read already. A service that called the act twice would leave the same events as one that
+calls it once, so tests that count the events cannot see the second call.
+
+== Decision
+
+`ReportService` calls the act through the package-private port `ReportMarking`, whose one method has the signature of
+`markRead`. The public constructor binds it to the journal. The tests bind an EasyMock double that admits one call with
+the given ids, channel and device, hands it to the real journal and refuses a second.
+
+== Alternatives Considered
+
+1. *A partial mock of `ReportJournal`.*
+   _Rejected_: the class is final, and the reads of the service must stay those of the real journal.
+2. *A counter in the journal.*
+   _Rejected_: production code would hold state that only a test reads.
+
+== Consequences
+
+The tests of the service prove the number of calls and their arguments, and over the real journal their effect. That the
+act marks only the unread reports, once per machine, stays the journal's own test.
+
+== Source
+
+* `pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportMarking.java`,
+  `pm-workflow/src/test/java/de/planmarshall/workflow/report/ReportServiceTest.java`

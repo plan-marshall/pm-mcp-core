@@ -77,7 +77,7 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
 - OBSERVED (deliverable 8): `DetectedKit.of` joins the modules' ecosystems (`pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java:77-102`), which come from the build systems (`TechnologyDetector.java:95-102`); no list of a project's files reaches either.
   - verdict: corroborated | checked_at: 6a308f0be | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: DetectedKit.java:77-102; TechnologyDetector.java:95-102 re-read
 - HYPOTHESIS (deliverable 7): the domains' applicability rules with `file_exists` (Axis A) read the same `files` and have the same gap; confirm, and record whether the fix covers them or leaves them (verify before you build on it).
-  - verdict: unverifiable | checked_at: bb680f2e9 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: hypothesis; WhenPredicate.java:122 is shared by both rule sets
+  - verdict: corroborated | checked_at: c0e897abe | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: DeclarativeDomainAxisA.java:102-103; left open by ADR core-discovery/014
 
 ## Expected Surface
 

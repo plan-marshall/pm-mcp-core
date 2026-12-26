@@ -42,7 +42,7 @@ once, by its first question
   `source_flagged`. The caller that makes the change keeps the line.
 * `SubjectHistory` orders the lines of all parts by their instants and reads them from a point on. `tell` writes those
   that arose since the chat opened as one notice; the store leaves out what the transcript tells already (ADR
-  core-store/162).
+  core-store/164).
 * `SinceLastTurn.after` reads the notices of the transcript after the turn the generation served last, which the caller
   passes in. It is empty on a generation's first turn and holds empty lists where nothing happened.
 * An event without a line is no input of any function: a task that starts, steps, checks, the footprint, tokens and

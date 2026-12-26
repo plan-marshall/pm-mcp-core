@@ -21,12 +21,11 @@ import java.util.Optional;
  * specification's bullets name, each carried as the raw JSON text it was read with.
  * <p>
  * The envelope is deliberately not a typed tree: the members whose shape the specification states are checked by
- * {@link LandingEnvelopeCodec}, and the members it only names ({@code steps}, {@code waivers_and_gaps}, {@code review},
- * {@code fix_balance}) stay untyped below their coarse kind — {@code steps} and {@code fix_balance} arrays of open
- * objects, {@code waivers_and_gaps} and {@code review} open objects — bounded only by this closed top level, so a later
- * writer ({@code PLAN-CL-85}) fills a shape by changing the codec, the schema file and the parity test together (grilling
- * pass 3, A-1). The drawer that keeps the raw text is the one thing the record guarantees: what was read is written again
- * unchanged.
+ * {@link LandingEnvelopeCodec}, and the members it only names ({@code steps}, {@code waivers_and_gaps}, {@code review})
+ * stay untyped below their coarse kind — {@code steps} an array of open objects, {@code waivers_and_gaps} and
+ * {@code review} open objects — bounded only by this closed top level, so a later writer fills a shape by changing the
+ * codec, the schema file and the parity test together, as {@link LandingFixBalance} did for the fix balance. The drawer
+ * that keeps the raw text is the one thing the record guarantees: what was read is written again unchanged.
  * <p>
  * The member order is the schema file's, so a written document is byte-stable for the same members.
  *

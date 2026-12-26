@@ -24,8 +24,8 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 
 /**
  * The server-owned section {@code ## Unplanned Changes} (PM-IMPL-7, PM-WF-30): every path the plan changed outside
- * its declared write intents, with its provenance — the task and its deliverable, the loop-back round, or a finalize
- * commit.
+ * its declared write intents, with its provenance — the task and its deliverable, the remediation or loop-back round, or
+ * a finalize commit.
  * <p>
  * The unplanned changes with their provenance exist only in the persisted references record
  * ({@link ReferencesRecord#unplannedChanges()}), which the caller reads through that record's store and codec; the
@@ -114,6 +114,11 @@ public final class UnplannedChangesSection {
                         deliverable == null ? DELIVERABLE_NOT_RECORDED : "deliverable `" + deliverable + "`");
             }
             case LOOP_BACK -> {
+                var remediation = change.remediation();
+                if (remediation != null) {
+                    yield "remediation round %d of `%s`".formatted(remediation.round(),
+                            remediation.remediationClass().wireName());
+                }
                 var round = change.loopBackIteration();
                 yield round == null ? "loop-back round not recorded" : "loop-back round " + round;
             }
@@ -125,7 +130,8 @@ public final class UnplannedChangesSection {
      * @param changes      the unplanned changes of the persisted references record, in its order
      * @param deliverables the deliverable of each task by its task id
      * @return the same content as data: per change {@code path}, {@code provenance} and, where the record holds
-     *         them, {@code task_id}, {@code deliverable_id} and {@code loop_back_iteration}
+     *         them, {@code task_id}, {@code deliverable_id}, {@code loop_back_iteration}, and {@code remediation_class}
+     *         with {@code round}
      * @throws NullPointerException if an argument is {@code null}
      */
     public static List<Map<String, Object>> asFacts(List<UnplannedChange> changes, Map<String, String> deliverables) {
@@ -147,6 +153,11 @@ public final class UnplannedChangesSection {
             var round = change.loopBackIteration();
             if (round != null) {
                 fact.put("loop_back_iteration", round);
+            }
+            var remediation = change.remediation();
+            if (remediation != null) {
+                fact.put("remediation_class", remediation.remediationClass().wireName());
+                fact.put("round", remediation.round());
             }
             facts.add(fact);
         }

@@ -42,7 +42,7 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
   `removed_by_revision` only where the revision removed the task that asked it. Where the task is kept, the decision
   stays open, and the question's continuation is offered again once it closes.
 * `accept` and `boundary` read the window of a revision from the plan's status (`RevisionWindow`, ADR
-  workflow-engine/040). An accept outside it is refused `lapsed`, before every other check, because nothing would apply
+  workflow-engine/041). An accept outside it is refused `lapsed`, before every other check, because nothing would apply
   the revision; at a boundary outside it the revision lapses and no guard is asked, so `lapsed` wins over `refused`.
 * A chat's revision replaces no infeasible task (`replaced_task_invalid`): the re-planning of the task's trigger
   answers it (ADR workflow-engine/038).
