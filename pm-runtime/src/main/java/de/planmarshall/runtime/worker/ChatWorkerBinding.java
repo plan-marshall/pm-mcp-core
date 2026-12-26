@@ -51,7 +51,8 @@ import de.planmarshall.runtime.launch.LaunchRequest;
  * to while that generation lives, so the turn is offered to no other worker of the role, and which generations are
  * chat generations, so they take no other task. The caller serves a turn before its task is offered, a fresh worker's
  * turn included, and tells the binding when a turn's task closed and when a chat ended; a turn that is bound to no
- * generation is offered to no worker.
+ * generation is offered to no worker. A served turn whose generation ended before its task closed is named by
+ * {@link #turnsWithoutWorker()}, and the caller serves it again.
  *
  * @since 0.1
  */
@@ -69,7 +70,12 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     private final WorkerEnding ending;
     private final ChatCorePort core;
     private final Map<ChatId, Bound> bound = new HashMap<>();
-    private final Map<String, String> turns = new ConcurrentHashMap<>();
+    
+    /**
+     * The open turns by their task. A turn stays here when its generation ends before the task closed, so that
+     * {@link #turnsWithoutWorker()} names it; it leaves with the close of its task, the end of its chat or a refusal.
+     */
+    private final Map<String, ServedTurn> turns = new ConcurrentHashMap<>();
 
     /**
      * @param supervisor the supervisor that starts and registers the chat's generations
@@ -96,7 +102,10 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         /** The generation was released: idle past the chat idle release, or for a slot queued work waited for. */
         RELEASED("released"),
 
-        /** The generation's context reached its role's token budget. */
+        /**
+         * The context of the generation's last turn reached its role's bound: the {@code token_budget} of the role's
+         * recycling, or the role's {@code context_budget_tokens} where it declares no recycling.
+         */
         TOKEN_BUDGET("token_budget"),
 
         /** The generation was lost. */
@@ -258,7 +267,7 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
      * Serves one turn: by the chat's generation where it lives and no re-prime cause holds, else by a newly primed
      * generation of the chat, and by a fresh worker for ended work and a role served in the fresh form. A generation
      * that still serves an open turn of the chat is never replaced under that reply: the turn is served by it and
-     * the re-prime waits for the next turn. The core is rendered before anything is ended, so a store that cannot
+     * the re-prime waits for the next turn, which makes it although its own changed paths are few. The core is rendered before anything is ended, so a store that cannot
      * be read leaves the chat's generation as it is.
      * <p>
      * A turn whose routing refuses the routed role's configuration ({@link Turn#disabledReason()}) is refused: no
@@ -272,20 +281,21 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
      */
     public synchronized Serving serve(Turn turn) {
         Objects.requireNonNull(turn, "turn");
-        turns.values().removeIf(generationId -> live(generationId).isEmpty());
         var chatId = turn.chat().chatId();
         var entry = bound.get(chatId);
         var live = entry == null ? Optional.<WorkerGeneration>empty() : live(entry.generationId());
         var disabledReason = turn.disabledReason();
         if (disabledReason != null) {
-            return refuse(chatId, entry, live.orElse(null), disabledReason);
+            return refuse(turn, entry, live.orElse(null), disabledReason);
         }
         if (turn.fresh()) {
             return serveFresh(turn, live.orElse(null));
         }
-        var cause = live.map(generation -> cause(generation, turn)).orElseGet(() -> Optional.of(causeOfNone(entry)));
-        if (live.isPresent() && (cause.isEmpty() || turns.containsValue(live.get().generationId()))) {
-            return bind(turn, live.get().generationId(), null);
+        var waiting = entry == null ? null : entry.pending();
+        var cause = live.map(generation -> cause(generation, turn).or(() -> Optional.ofNullable(waiting)))
+                .orElseGet(() -> Optional.of(causeOfNone(entry)));
+        if (live.isPresent() && (cause.isEmpty() || holdsTurn(live.get().generationId()))) {
+            return bind(turn, live.get().generationId(), null, cause.orElse(null));
         }
         var launch = new ChatLaunch(turn.chat(), core, core.render(turn.chat()));
         live.ifPresent(generation -> ending.end(generation, EndCause.RECYCLE));
@@ -297,7 +307,7 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
             }
             return new Serving.Declined();
         }
-        return bind(turn, started.get(), cause.orElseThrow());
+        return bind(turn, started.get(), cause.orElseThrow(), null);
     }
 
     /**
@@ -309,10 +319,11 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
      */
     public synchronized void turnClosed(String queueTaskId) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ID);
-        var generationId = turns.remove(queueTaskId);
-        if (generationId == null || turns.containsValue(generationId)) {
+        var closed = turns.remove(queueTaskId);
+        if (closed == null || holdsTurn(closed.generationId())) {
             return;
         }
+        var generationId = closed.generationId();
         for (var entry : bound.entrySet()) {
             if (entry.getValue().generationId().equals(generationId)) {
                 var chatId = entry.getKey();
@@ -320,7 +331,7 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
                 var at = supervisor.environment().clock().instant().plus(IDLE_RELEASE);
                 var token = new Object();
                 var timer = supervisor.environment().timers().schedule(at, () -> releaseIdle(chatId, token));
-                entry.setValue(new Bound(generationId, new Idle(timer, token), null));
+                entry.setValue(new Bound(generationId, new Idle(timer, token), entry.getValue().pending()));
                 return;
             }
         }
@@ -338,15 +349,12 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         var entry = bound.remove(chatId);
         if (entry != null) {
             cancelIdle(entry);
-            turns.values().removeIf(entry.generationId()::equals);
             live(entry.generationId()).ifPresent(generation -> ending.end(generation, EndCause.RECYCLE));
         }
-        var serving = turns.values().stream().distinct().map(this::live).flatMap(Optional::stream)
-                .filter(generation -> chatId.equals(generation.chat())).toList();
-        for (var generation : serving) {
-            turns.values().removeIf(generation.generationId()::equals);
-            ending.end(generation, EndCause.RECYCLE);
-        }
+        var ofTheChat = turns.values().stream().filter(turn -> chatId.equals(turn.chatId())).distinct().toList();
+        turns.values().removeAll(ofTheChat);
+        ofTheChat.stream().map(turn -> live(turn.generationId())).flatMap(Optional::stream)
+                .forEach(generation -> ending.end(generation, EndCause.RECYCLE));
     }
 
     /**
@@ -359,7 +367,8 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     @Override
     public Optional<String> generationOf(String queueTaskId) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ID);
-        return Optional.ofNullable(turns.get(queueTaskId)).filter(supervisor::liveGeneration)
+        return Optional.ofNullable(turns.get(queueTaskId)).map(ServedTurn::generationId)
+                .filter(supervisor::liveGeneration)
                 .filter(generationId -> !ending.endRequested(generationId));
     }
 
@@ -374,10 +383,36 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         return supervisor.chatGeneration(generationId);
     }
 
-    private Serving refuse(ChatId chatId, @Nullable Bound entry, @Nullable WorkerGeneration warm, String reason) {
-        if (entry != null && (warm == null || !turns.containsValue(warm.generationId()))) {
+    /**
+     * The served turns that no live generation holds: their worker was lost, recycled or released before their task
+     * closed. The caller serves each of them again, which binds it to a new generation of its chat; until then it is
+     * offered to no worker.
+     *
+     * @return the {@code chat-reply} tasks of these turns, sorted
+     */
+    public synchronized List<String> turnsWithoutWorker() {
+        return turns.entrySet().stream().filter(turn -> live(turn.getValue().generationId()).isEmpty())
+                .map(Map.Entry::getKey).sorted().toList();
+    }
+
+    /**
+     * Whether a served turn of a chat still stands with a generation: the turn waits to be taken, or its reply is
+     * being written. Like {@link #generationOf} it takes no monitor, because the idle yield asks under its own.
+     *
+     * @param generationId the worker's generation
+     * @return whether an open turn is bound to the generation
+     */
+    public boolean holdsTurn(String generationId) {
+        Objects.requireNonNull(generationId, ModelSlots.GENERATION_ID);
+        return turns.values().stream().anyMatch(turn -> turn.generationId().equals(generationId));
+    }
+
+    private Serving refuse(Turn turn, @Nullable Bound entry, @Nullable WorkerGeneration warm, String reason) {
+        turns.computeIfPresent(turn.queueTaskId(),
+                (_, served) -> live(served.generationId()).isEmpty() ? null : served);
+        if (entry != null && (warm == null || !holdsTurn(warm.generationId()))) {
             cancelIdle(entry);
-            bound.remove(chatId);
+            bound.remove(turn.chat().chatId());
             if (warm != null) {
                 ending.end(warm, EndCause.RECYCLE);
             }
@@ -392,7 +427,7 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         }
         // a warm generation the chat was served by before (its role qualified warm then) serves it no more; one
         // that still writes a reply keeps its entry, so the close of that turn arms its idle release
-        if (warm == null || !turns.containsValue(warm.generationId())) {
+        if (warm == null || !holdsTurn(warm.generationId())) {
             var entry = bound.remove(turn.chat().chatId());
             if (entry != null) {
                 cancelIdle(entry);
@@ -401,16 +436,20 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
                 ending.end(warm, EndCause.RECYCLE);
             }
         }
-        turns.put(turn.queueTaskId(), started.get());
+        turns.put(turn.queueTaskId(), new ServedTurn(turn.chat().chatId(), started.get()));
         return new Serving.Fresh(started.get(), !turn.endedWork());
     }
 
-    private Serving bind(Turn turn, String generationId, @Nullable Reprime reprime) {
-        var entry = bound.put(turn.chat().chatId(), new Bound(generationId, null, null));
+    /**
+     * @param reprime why the generation was newly primed for this turn, or {@code null}
+     * @param waiting the cause of a re-prime that waits because the generation serves an open turn, or {@code null}
+     */
+    private Serving bind(Turn turn, String generationId, @Nullable Reprime reprime, @Nullable Reprime waiting) {
+        var entry = bound.put(turn.chat().chatId(), new Bound(generationId, null, waiting));
         if (entry != null) {
             cancelIdle(entry);
         }
-        turns.put(turn.queueTaskId(), generationId);
+        turns.put(turn.queueTaskId(), new ServedTurn(turn.chat().chatId(), generationId));
         return new Serving.Warm(generationId, reprime);
     }
 
@@ -428,7 +467,7 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
     private synchronized void releaseIdle(ChatId chatId, Object token) {
         var entry = bound.get(chatId);
         var idle = entry == null ? null : entry.idle();
-        if (entry == null || idle == null || idle.token() != token || turns.containsValue(entry.generationId())) {
+        if (entry == null || idle == null || idle.token() != token || holdsTurn(entry.generationId())) {
             return;
         }
         live(entry.generationId()).ifPresent(generation -> ending.end(generation, EndCause.RECYCLE));
@@ -464,9 +503,10 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
         if (!generation.configurationDigest().equals(turn.role().configurationDigest())) {
             return Optional.of(Reprime.CONFIGURATION_CHANGED);
         }
-        var budget = turn.role().artifact().recyclingBounds().map(RoleArtifact.Recycling::tokenBudget);
+        int budget = turn.role().artifact().recyclingBounds().map(RoleArtifact.Recycling::tokenBudget)
+                .orElseGet(turn.role()::contextBudgetTokens);
         var tokens = generation.contextTokens().tokens();
-        if (budget.isPresent() && tokens != null && tokens >= budget.get()) {
+        if (tokens != null && tokens >= budget) {
             return Optional.of(Reprime.TOKEN_BUDGET);
         }
         if (turn.changedPaths() > OFFER_BOUND_PATHS) {
@@ -492,9 +532,14 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
 
     /**
      * What the binding keeps of a chat: its generation, the idle timer armed while no turn is open, and the cause
-     * of a re-prime whose start was declined, so that the next turn names it.
+     * of a re-prime that was not made yet, because its start was declined or an open turn held it off, so that the next
+     * turn makes and names it.
      */
     private record Bound(String generationId, @Nullable Idle idle, @Nullable Reprime pending) {
+    }
+
+    /** An open turn: its chat and the generation it was served by, which may have ended since. */
+    private record ServedTurn(ChatId chatId, String generationId) {
     }
 
     /** An armed idle timer with the token its expiry is told by. */
