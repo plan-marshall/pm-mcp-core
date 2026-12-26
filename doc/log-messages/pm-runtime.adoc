@@ -47,6 +47,7 @@
 |PM_RUNTIME-43 |Upstream server instance '%s' ended (template '%s')
 |PM_RUNTIME-44 |Removed the body of retired lesson '%s' (%s)
 |PM_RUNTIME-45 |Ignored secret files listed for worker job '%s', not yet withheld by the launcher: %s
+|PM_RUNTIME-46 |Project '%s' released at %s
 |===
 
 === WARN Level (100-199)
@@ -129,6 +130,8 @@
 |PM_RUNTIME-176 |The decoy instruction file '%s' was changed during the verification and stays in place
 |PM_RUNTIME-177 |Tasks of role '%s' on harness '%s' are not closed yet, the next start tries again: %s
 |PM_RUNTIME-178 |%s lines of a worker belong to no task, written between task '%s' and task '%s'
+|PM_RUNTIME-179 |Worker '%s' left running, the record of its task '%s' cannot be read
+|PM_RUNTIME-180 |Release of '%s' is recorded, but this did not end: %s
 |===
 
 === ERROR Level (200-299)

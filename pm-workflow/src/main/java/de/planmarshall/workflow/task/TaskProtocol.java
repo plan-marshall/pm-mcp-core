@@ -52,6 +52,8 @@ import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.ChatOfferBinding;
+import de.planmarshall.core.spi.EntryTaskEndPort;
+import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
@@ -85,7 +87,7 @@ import de.planmarshall.workflow.question.ResumeGate;
  *
  * @since 0.1
  */
-public final class TaskProtocol {
+public final class TaskProtocol implements EntryTaskEndPort {
 
     /** The state whose task is a chat's turn (State Catalogue, {@code chat.reply}). */
     public static final String CHAT_REPLY_STATE = "chat.reply";
@@ -1584,6 +1586,22 @@ public final class TaskProtocol {
     }
 
     /**
+     * Ends a plan's tasks as {@link #endPlan(String, Instant)} does, and then takes the step that follows, also when
+     * the tasks could not be withdrawn: the withdrawal reads the whole queue, and one unreadable task of any scope
+     * must not keep the workers of the ended plan at work.
+     *
+     * @param planId the plan
+     * @param at     the instant of the end
+     * @param then   what follows the withdrawal; its failure is suppressed in that of the withdrawal
+     * @return the number of tasks the end closed
+     */
+    public int endPlan(String planId, Instant at, Runnable then) {
+        try (var _ = (Following) then::run) {
+            return endPlan(planId, at);
+        }
+    }
+
+    /**
      * Ends an epic's tasks: every task of the epic scope that has not closed is withdrawn and closed, its open attempt
      * ended {@code withdrawn} without spending a re-offer, and its lease and continuation released. A plan's tasks
      * are not touched; the operator's cancel ends a plan through the plan end.
@@ -1596,22 +1614,66 @@ public final class TaskProtocol {
         return endScope(ScopeType.EPIC, epicId, at);
     }
 
+    /**
+     * Ends an epic's tasks as {@link #endEpic(String, Instant)} does, and then takes the step that follows, also when
+     * the tasks could not be withdrawn, as {@link #endPlan(String, Instant, Runnable)} does for a plan.
+     *
+     * @param epicId the epic
+     * @param at     the instant of the end
+     * @param then   what follows the withdrawal; its failure is suppressed in that of the withdrawal
+     * @return the number of tasks the end closed
+     */
+    public int endEpic(String epicId, Instant at, Runnable then) {
+        try (var _ = (Following) then::run) {
+            return endEpic(epicId, at);
+        }
+    }
+
+    /** The step behind a withdrawal, taken when the withdrawal is left, by its return or by its failure. */
+    @FunctionalInterface
+    private interface Following extends AutoCloseable {
+
+        @Override
+        void close();
+    }
+
+    /**
+     * Ends a pending entry's tasks before the entry is deleted: every task of the workspace scope whose entity is the
+     * entry and that has not closed is withdrawn and closed like the tasks of an ended epic. Another entry's tasks and
+     * those of the workspace itself are not touched.
+     *
+     * @param entryId the pending entry
+     * @param at      the instant of the end
+     * @return the number of tasks the end closed
+     */
+    @Override
+    public int endEntry(EntryId entryId, Instant at) {
+        Objects.requireNonNull(entryId, "entryId");
+        return endTasks(task -> task.scope().type() == ScopeType.WORKSPACE && entryId.value().equals(task.entity()),
+                at);
+    }
+
     private int endScope(ScopeType type, String scopeId, Instant at) {
         Objects.requireNonNull(scopeId, "scopeId");
+        return endTasks(task -> task.scope().type() == type && scopeId.equals(task.scope().id()), at);
+    }
+
+    private int endTasks(Predicate<QueueTaskRecord> ended, Instant at) {
         Objects.requireNonNull(at, "at");
         var closed = new AtomicReference<>(0);
         var scopeTaskIds = new ArrayList<String>();
-        queue.updateAllAfter(records -> endScopeRecords(records, type, scopeId, at, closed, scopeTaskIds),
+        queue.updateAllAfter(records -> endRecords(records, ended, at, closed, scopeTaskIds),
                 transaction -> deleteDeliveredAnswers(transaction, scopeTaskIds));
         return closed.get();
     }
 
-    private static List<QueueTaskRecord> endScopeRecords(List<QueueTaskRecord> records, ScopeType type,
-            String scopeId, Instant at, AtomicReference<Integer> closed, List<String> scopeTaskIds) {
+    private static List<QueueTaskRecord> endRecords(List<QueueTaskRecord> records,
+            Predicate<QueueTaskRecord> ended, Instant at, AtomicReference<Integer> closed,
+            List<String> scopeTaskIds) {
         var count = 0;
         var updated = new ArrayList<QueueTaskRecord>(records.size());
         for (var task : records) {
-            var inScope = task.scope().type() == type && scopeId.equals(task.scope().id());
+            var inScope = ended.test(task);
             if (inScope) {
                 scopeTaskIds.add(task.queueTaskId());
             }

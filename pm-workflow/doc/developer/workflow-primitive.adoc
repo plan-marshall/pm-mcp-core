@@ -30,8 +30,9 @@ injected port or a caller-held transaction.
   screened sources, the unclaimed lesson (mapped from `LessonStore.claim`'s refusals), the pull request head, the
   local-changes capture and the landing that commits (`landing_not_committing` for a `landing.files` project). A dirty configuration
   refuses a plan from a description and is admitted for a plan from local changes. The gate writes nothing, so a
-  repeated check changes nothing. The `LifecycleGate` call is wired by `PLAN-CL-13` through the `lifecycle` fact; the
-  gate adds no second onboarding rule.
+  repeated check changes nothing. The caller maps the decision of `LifecycleGate.decide` to the `lifecycle` fact
+  with `StartGate.lifecycleOf`, for the opening and the re-check alike, so a released and a releasing project are both
+  refused; the gate adds no second onboarding rule.
 
 `StartSourceOffer`:: The facts `start.sources` offers: the kinds that combine with those stored (a pull request or the
   local changes only with descriptions and documents, never with an issue, a lesson or each other), the local changes

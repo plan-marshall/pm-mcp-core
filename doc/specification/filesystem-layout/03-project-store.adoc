@@ -159,6 +159,7 @@ The per-project machine store `<PM_MCP_BASE>/projects/<project_id>/` is the one 
 │
 ├── derived-facts.json                   # Cache of derived facts (Store Schemas § Derived Facts Store); deletable
 ├── store.json                           # Store identity: project_id, project_root, display name, enrolled_at, unenrolled_at
+├── release.json                         # Only while a release's ends are not complete: its instant, reason, channel and device, and what it is ending
 ├── local-config.json                    # The operator's values of this project (Store Schemas § Operator Local Configuration)
 ├── role-assignments.json                # The project's role assignment, where it sets one (Store Schemas § Role Assignments)
 └── model-catalogue.json                 # The project's allowed models, where it sets them (Store Schemas § Model Catalogue)

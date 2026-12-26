@@ -175,7 +175,8 @@ between is ended before the directory goes. Under the lock it verifies the entry
 
 Neither class has a caller in this repository: the states `start.create-scope` and `start.abandoned` are registered
 by the assembly, and the creation of an epic from an entry has no sequence here yet. The release of a project calls
-the port with `RELEASE` from `pm-runtime` (PLAN-CL-13).
+the port with `RELEASE` from `pm-runtime`
+(link:../../../pm-runtime/doc/developer/runtime-release.adoc[The Release of a Project Developer Guide]).
 
 == Using and Extending
 

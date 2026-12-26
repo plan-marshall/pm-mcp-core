@@ -302,7 +302,7 @@ link:../../plan-marshall-documentation/doc/concepts/runtime-lifecycle.adoc#perio
 link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Developer Guide § Runtime Lifecycle],
 link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Developer Guide § The Operator's Control of the Runtime],
 link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029],
-link:../pm-runtime/doc/adr/runtime-start/030-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR runtime-start/030],
+link:../pm-runtime/doc/adr/runtime-start/037-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR runtime-start/037],
 link:../pm-runtime/doc/adr/runtime-start/031-a-withdrawal-whose-readmit-fails-returns-to-running-audited-and-announced.adoc[ADR runtime-start/031],
 link:../pm-runtime/doc/developer/runtime-lock.adoc#_the_stale_lease_sweep[Developer Guide § The Stale Lease Sweep],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#drain-timeout-seconds[User Guide § drain_timeout_seconds],
@@ -3274,13 +3274,13 @@ committed, with the durable intent that carries an owed report across a stop bet
 append (the window between the committed transition and the sink call is owed outside to `plan-marshall-mcp`, the
 caller-side durable record and start hook, link:plans/owed-outside.adoc[`owed-outside`]); a caller retrying after a
 failed append gets a second report, the intent's and its own; the sources of
-twelve kinds, each the transition that owns it: `plan.started` (`CreateScopeSequence`), `plan.ended` (`PlanEndActs`),
+thirteen kinds, each the transition that owns it: `plan.started` (`CreateScopeSequence`), `plan.ended` (`PlanEndActs`),
 `plan.revised` (`ReplanApply`), `plan.hold_released` (`HoldReleasedReport`, `HoldActs`), `epic.launchable` and
-`epic.waits_overlap` (`EpicNextWork`), `epic.ended` (`EpicNextWork`, `EpicCancel`), `epic.recut_applied`
+`epic.waits_overlap` (`EpicNextWork`), `epic.ended` (`EpicArchiveLedger`, `EpicCancel`, `EpicRelease`), `epic.recut_applied`
 (`RecutEvaluation`), `epic.through` (`EpicThrough`), `decision.closed_elsewhere` (`DecisionAnswerEndpoint`),
-`task.off_track` (`OffTrackReport`) and `system.cleanup_due` (`CleanupCheck`);
+`task.off_track` (`OffTrackReport`), `system.cleanup_due` (`CleanupCheck`) and `project.released` (`ProjectRelease`);
 the journal's journaled rewrite of read reports; the list and the completion report are the paragraph below; the
-endpoints, the routes and the sources of `project.onboarded`, `project.released` and `source.flagged` are not
+endpoints, the routes and the sources of `project.onboarded` and `source.flagged` are not
 implemented here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEvent.java[ReportEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEventCodec.java[ReportEventCodec],
@@ -3543,7 +3543,8 @@ Implementation (the plan's end: the typed outcome of the workflow state and its 
 and pending condition; the operator's confirmation with its required reason, the pull request's choice and the facts of
 what the end stops; the end transaction that writes `plan.aborted` with its outcome, closes the pending waiver requests
 `cancelled`, archives the plan, releases its claimed lessons, ends its workers and cancels its jobs, and hands the report
-`plan.ended` over; the port's plan half, which the release of a project ends `released` and an integrity hold `aborted`;
+`plan.ended` over; the port's plan half, which the release of a project ends `released` (<<PM-MIG-5>>) and an integrity hold `aborted`;
+the end of an epic's workers and jobs by the epic's own scope, for its cancel and its release;
 the merge section's explicit non-waiting set the pause act and the engine share): link:../pm-core/src/main/java/de/planmarshall/core/store/PlanOutcome.java[PlanOutcome],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
@@ -5353,7 +5354,7 @@ link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and
 link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018],
 link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
 link:../pm-core/doc/adr/core-build/023-the-module-scope-of-a-build-row-is-closed-by-default.adoc[ADR core-build/023],
-link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030],
+link:../pm-runtime/doc/adr/runtime-job/040-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/040],
 link:../pm-runtime/doc/adr/runtime-job/033-the-change-ledger-rows-are-read-inside-the-append-transaction.adoc[ADR runtime-job/033]
 
 Implementation (the examined population and the untracked side state of `pm-core` package `core.build`: the modules a
@@ -5719,7 +5720,7 @@ link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide],
 link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
 link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
 link:../pm-core/doc/adr/core-build/023-the-module-scope-of-a-build-row-is-closed-by-default.adoc[ADR core-build/023],
-link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030],
+link:../pm-runtime/doc/adr/runtime-job/040-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/040],
 link:../pm-runtime/doc/adr/runtime-job/033-the-change-ledger-rows-are-read-inside-the-append-transaction.adoc[ADR runtime-job/033]
 
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
@@ -6762,6 +6763,45 @@ link:../pm-core/src/test/java/de/planmarshall/core/profile/DescriptionShapeRuleT
 Documentation: link:../pm-core/doc/developer/core-profile.adoc#resident-surface-inventory[Harness Profiles Developer
 Guide § The Resident Surface Inventory],
 link:../pm-core/doc/adr/core-profile/025-the-resident-surface-inputs-and-the-derived-bounds.adoc[ADR core-profile/025]
+
+Implementation (the release of a project: the lifecycle closed while the release runs and while `released_at` is set, for the
+starts and the short landings; the bounded wait for a running short landing and its refusal; the release recorded in the
+enrolment with its audit record; the plans and epics ended `released` with
+their open decisions cancelled, the pending entries deleted with their sources and a
+running onboarding or setup ended; the resume after a stop and the report `project.released`; the route, the clients' act and
+the wiring are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`, link:plans/owed-outside.adoc[`owed-outside`]):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/release/ProjectRelease.java[ProjectRelease],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/release/ReleaseEnds.java[ReleaseEnds],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/release/ReleaseEntries.java[ReleaseEntries],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/Enrolments.java[Enrolments],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReleaseRecord.java[ReleaseRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java[ProjectStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LifecycleGate.java[LifecycleGate],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionLog.java[QuestionLog],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicReleasePort.java[EpicReleasePort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EntryTaskEndPort.java[EntryTaskEndPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/SetupRunEndPort.java[SetupRunEndPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRelease.java[EpicRelease],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java[PlanEndActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLanding.java[ShortLanding]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/release/ProjectReleaseTest.java[ProjectReleaseTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/release/ReleaseEndsTest.java[ReleaseEndsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/release/ReleaseEntriesTest.java[ReleaseEntriesTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReleaseRecordTest.java[ReleaseRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LifecycleGateTest.java[LifecycleGateTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogStoreTest.java[QuestionLogStoreTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicReleaseTest.java[EpicReleaseTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingTest.java[ShortLandingTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-release.adoc[The Release of a Project Developer Guide],
+link:../pm-core/doc/adr/core-store/164-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR core-store/164],
+link:../pm-workflow/doc/adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]
 
 == link:../../plan-marshall-documentation/doc/requirements/12-testing.adoc[Testing]
 

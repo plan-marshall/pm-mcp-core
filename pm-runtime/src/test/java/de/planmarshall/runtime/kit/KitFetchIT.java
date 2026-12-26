@@ -11,7 +11,6 @@ package de.planmarshall.runtime.kit;
 
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -213,9 +212,9 @@ class KitFetchIT {
         var planId = RuntimeGenerators.planIds().next();
         PlanWorkerEnding.WorkerEnds workers = createMock(PlanWorkerEnding.WorkerEnds.class);
         PlanWorkerEnding.JobCancels jobs = createMock(PlanWorkerEnding.JobCancels.class);
-        workers.end(planId, EndCause.PLAN_ENDED);
-        expectLastCall();
-        expect(jobs.cancel(planId, EndCause.PLAN_ENDED.cancelCause())).andReturn(0);
+        var scope = new PlanWorkerEnding.EndedScope(WorkerEndPort.EndRequest.Scope.PLAN, planId);
+        expect(workers.end(scope, EndCause.PLAN_ENDED)).andReturn(0);
+        expect(jobs.cancel(scope, EndCause.PLAN_ENDED.cancelCause())).andReturn(0);
         replay(workers, jobs);
         var ended = new PlanWorkerEnding(workers, jobs)
                 .end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, now));

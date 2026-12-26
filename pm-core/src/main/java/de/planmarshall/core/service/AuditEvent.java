@@ -30,10 +30,11 @@ import de.planmarshall.core.store.StoreDigest;
  * Every record is built by the factory of its event, which fixes its name, category and outcome and exactly the
  * details the specification names; the enrolment records (PM-EXEC-2, PM-SEC-4, PM-SEC-5) carry the project and, for
  * a refusal ({@code enrolment_tampered}, {@code enrolment_insecure}, {@code enrolment_invalid},
- * {@code unenrol_refused}), its reason. The three records of a succeeded operator write ({@code enrolment_written},
- * {@code enrolment_removed}, {@code enrolment_rebaselined}) also carry the transaction of the write: they are owed in
- * a durable intent before the write and handed over at least once, and a record handed over again carries the same
- * transaction id. Before the write the intent holds the record in its unconfirmed form ({@link #notConfirmed()},
+ * {@code unenrol_refused}), its reason. The records of a succeeded operator write ({@code enrolment_written},
+ * {@code enrolment_removed}, {@code enrolment_rebaselined}, {@code project_released}) also carry the transaction of the
+ * write: they are owed in a durable intent before the write and handed over at least once, and a record handed over
+ * again carries the same transaction id. Before the write the intent holds the record in its unconfirmed form
+ * ({@link #notConfirmed()},
  * outcome {@code failed}, reason {@code not_confirmed}); only the completed write replaces it by the succeeded record,
  * so a record never claims a success the runtime did not see. A refusal changed nothing and is not owed; its record
  * carries no transaction. The operator command that resolves a refused enrolment is named by the refusal, not by its
@@ -159,6 +160,9 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
 
     /** The name of the event that records the sidecar of an enrolment rewritten by {@code accept-edit enrolment}. */
     public static final String ENROLMENT_REBASELINED = "enrolment_rebaselined";
+
+    /** The name of the event that records the release of a project. */
+    public static final String PROJECT_RELEASED = "project_released";
 
     /** The name of the event that records the lesson-store entry rewritten by {@code accept-edit lesson}. */
     public static final String LESSON_REBASELINED = "lesson_rebaselined";
@@ -784,6 +788,31 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static AuditEvent enrolmentRebaselined(String projectId, String transactionId) {
         return operatorSucceeded(ENROLMENT_REBASELINED, projectId, transactionId);
+    }
+
+    /**
+     * The record of the release of a project (PM-MIG-5): an {@code operator} record with the project, the operator's
+     * reason, the channel and, on the {@code web} channel, the paired device. It is owed like the other enrolment
+     * writes, so its unconfirmed form carries the reason {@code not_confirmed} in the place of the operator's.
+     *
+     * @param projectId     the released project
+     * @param reason        the operator's reason
+     * @param channel       the channel of the act: {@code cli} or {@code web}
+     * @param deviceId      the paired device of a {@code web} act; {@code null} where there is none
+     * @param transactionId the transaction of the release, by which a record handed over again is recognised as the
+     *                      same
+     * @return the record of the release
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    public static AuditEvent projectReleased(String projectId, String reason, String channel,
+            @Nullable String deviceId, String transactionId) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put(DETAIL_PROJECT_ID, Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT));
+        details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
+        details.put(DETAIL_CHANNEL, Objects.requireNonNull(channel, DETAIL_CHANNEL));
+        putIfPresent(details, DETAIL_DEVICE_ID, deviceId);
+        details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+        return new AuditEvent(PROJECT_RELEASED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
     }
 
     /**

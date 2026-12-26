@@ -581,6 +581,17 @@ public final class RuntimeLogMessages {
                 .identifier(45)
                 .template("Ignored secret files listed for worker job '%s', not yet withheld by the launcher: %s")
                 .build();
+
+        /**
+         * Logged when a project was released; names the project and the release instant.
+         * <p>
+         * The component is {@code Enrolments}.
+         */
+        public static final LogRecord PROJECT_RELEASED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(46)
+                .template("Project '%s' released at %s")
+                .build();
     }
 
     /** WARN level messages. */
@@ -965,11 +976,11 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when an enrolment cannot roll the open journal of the project's workspace forward before it begins;
-         * names the project and the cause. The enrolment is written all the same, because the start recovers enrolled
-         * projects only and a refusal would keep the project out for good; the journal is left in place. An enrolment that
-         * begins this way records no instant, so no grant of the project counts until the journal is settled and the
-         * project is enrolled again.
+         * Logged when an enrolment, or the release that writes into it, cannot roll the open journal of the project's
+         * workspace forward before it begins; names the project and the cause. The enrolment is written all the same,
+         * because the start recovers enrolled projects only and a refusal would keep the project out for good; the
+         * journal is left in place. An enrolment that begins this way records no instant, so no grant of the project
+         * counts until the journal is settled and the project is enrolled again.
          * <p>
          * The component is {@code Enrolments}.
          */
@@ -1624,6 +1635,31 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(178)
                 .template("%s lines of a worker belong to no task, written between task '%s' and task '%s'")
+                .build();
+
+        /**
+         * Logged when the queue record of a worker's task cannot be read while the workers of an epic are ended, so it
+         * is unknown whether the worker serves the epic; names the generation and the task. The worker is left as it
+         * is.
+         * <p>
+         * The component is {@code PlanWorkerEnding}.
+         */
+        public static final LogRecord WORKER_SCOPE_UNREADABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(179)
+                .template("Worker '%s' left running, the record of its task '%s' cannot be read")
+                .build();
+
+        /**
+         * Logged when a recorded release could not end everything of its project; names the project and what is left
+         * with the reason of each. The release stays open and is taken up again by its next call.
+         * <p>
+         * The component is {@code ProjectRelease}.
+         */
+        public static final LogRecord RELEASE_INCOMPLETE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(180)
+                .template("Release of '%s' is recorded, but this did not end: %s")
                 .build();
     }
 

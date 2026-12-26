@@ -1,4 +1,4 @@
-= ADR 030: The change-ledger row step is the single row writer
+= ADR 040: The change-ledger row step is the single row writer
 
 :nofooter:
 

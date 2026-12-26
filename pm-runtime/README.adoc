@@ -99,6 +99,7 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
 * link:doc/developer/runtime-entry.adoc[Pending Entry Reader and Index (`runtime.entry`)]
 * link:doc/developer/runtime-documents-intake.adoc[Documents Intake (`runtime.entry`)]
 * link:doc/developer/runtime-question.adoc[Question Record Reader (`runtime.question`)]
+* link:doc/developer/runtime-release.adoc[The Release of a Project (`runtime.release`)]
 * link:doc/developer/runtime-security.adoc[Authentication Seams (`runtime.security`)]
 * link:doc/developer/runtime-start.adoc[Sweep Steps, the Audit Chain Seam, the Store Move Resume and Job Recovery (`runtime.start`)]
 * link:doc/developer/runtime-upstream.adoc[Local Upstream MCP Server Pool (`runtime.upstream`)]

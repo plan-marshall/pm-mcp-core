@@ -25,11 +25,15 @@ import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
+import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LifecycleGate;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Source;
@@ -89,10 +93,12 @@ class StartGateTest {
         var project = readyProject();
         var config = ConfigFacts.clean();
 
-        var planRefused = refused(StartGate.open(Act.START_PLAN, incomplete(), project, config));
-        var epicRefused = refused(StartGate.open(Act.START_EPIC, incomplete(), project, config));
-        var admittedPlan = StartGate.open(Act.START_PLAN, complete(), project, config);
-        var admittedEpic = StartGate.open(Act.START_EPIC, complete(), project, config);
+        var planRefused = refused(StartGate.open(Act.START_PLAN, incomplete(), project, config,
+                LifecycleState.ADMITTED));
+        var epicRefused = refused(StartGate.open(Act.START_EPIC, incomplete(), project, config,
+                LifecycleState.ADMITTED));
+        var admittedPlan = StartGate.open(Act.START_PLAN, complete(), project, config, LifecycleState.ADMITTED);
+        var admittedEpic = StartGate.open(Act.START_EPIC, complete(), project, config, LifecycleState.ADMITTED);
 
         assertEquals(StartGate.MACHINE_NOT_ONBOARDED, planRefused.reason(),
                 "An incomplete machine should refuse a plan start");
@@ -107,11 +113,11 @@ class StartGateTest {
     void refusesProjectNotReady() {
         var notEnrolled = refused(StartGate.open(Act.START_PLAN, complete(),
                 ProjectFacts.builder().enrolled(false).setupComplete(true).integrations(List.of()).build(),
-                ConfigFacts.clean()));
+                ConfigFacts.clean(), LifecycleState.ADMITTED));
         var invalidIntegration = refused(StartGate.open(Act.START_PLAN, complete(),
                 ProjectFacts.builder().enrolled(true).setupComplete(true)
                         .integrations(List.of(new Integration("git", false))).build(),
-                ConfigFacts.clean()));
+                ConfigFacts.clean(), LifecycleState.ADMITTED));
 
         assertEquals(StartGate.PROJECT_NOT_READY, notEnrolled.reason(),
                 "An unenrolled project should not be ready");
@@ -119,17 +125,58 @@ class StartGateTest {
                 "An invalid integration should be named in the refusal");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Act.class)
+    @DisplayName("Should refuse the opening of a plan and of an epic while the lifecycle is closed")
+    void refusesOpeningWhileLifecycleClosed(Act act) {
+        var closed = refused(StartGate.open(act, complete(), readyProject(), ConfigFacts.clean(),
+                LifecycleState.LIFECYCLE_CLOSED));
+        var beforeTheConfiguration = refused(StartGate.open(act, complete(), readyProject(),
+                ConfigFacts.of(ConfigState.DIRTY, ".marshall/config/project.json"), LifecycleState.LIFECYCLE_CLOSED));
+        var notEnrolled = refused(StartGate.open(act, complete(),
+                ProjectFacts.builder().enrolled(false).setupComplete(false).integrations(List.of()).build(),
+                ConfigFacts.clean(), LifecycleState.LIFECYCLE_CLOSED));
+
+        assertEquals("lifecycle_closed", closed.reason(), "A closed lifecycle should refuse the opening");
+        assertEquals("lifecycle_closed", beforeTheConfiguration.reason(),
+                "The lifecycle should be named before the configuration");
+        assertEquals(StartGate.PROJECT_NOT_READY, notEnrolled.reason(),
+                "An unenrolled project should not name its lifecycle");
+    }
+
+    @Test
+    @DisplayName("Should refuse a follow-up while the lifecycle is closed")
+    void refusesFollowUpWhileLifecycleClosed() {
+        var refused = refused(StartGate.openFollowUp(EntryId.random(), complete(), readyProject(),
+                ConfigFacts.clean(), LifecycleState.LIFECYCLE_CLOSED));
+
+        assertEquals("lifecycle_closed", refused.reason(), "A closed lifecycle should refuse the follow-up");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(LifecycleGate.Decision.class)
+    @DisplayName("Should map each decision of the lifecycle gate to one answer of the opening and the re-check")
+    void mapsTheLifecycleDecisionOnce(LifecycleGate.Decision decision) {
+        var lifecycle = StartGate.lifecycleOf(decision);
+
+        var opened = StartGate.open(Act.START_PLAN, complete(), readyProject(), ConfigFacts.clean(), lifecycle);
+        var rechecked = StartGate.recheck(recheck().lifecycle(lifecycle).build());
+
+        assertEquals(decision.name(), lifecycle.name(), "The mapping should keep the gate's decision");
+        assertEquals(opened, rechecked, "The opening and the re-check should answer alike");
+    }
+
     @Test
     @DisplayName("Should name the configuration cause and its file")
     void refusesEachConfigurationCause() {
         var dirty = refused(StartGate.open(Act.START_PLAN, complete(), readyProject(),
-                ConfigFacts.of(ConfigState.DIRTY, ".marshall/config/project.json")));
+                ConfigFacts.of(ConfigState.DIRTY, ".marshall/config/project.json"), LifecycleState.ADMITTED));
         var invalid = refused(StartGate.open(Act.START_PLAN, complete(), readyProject(),
-                ConfigFacts.of(ConfigState.INVALID, ".marshall/config/workflow.json")));
+                ConfigFacts.of(ConfigState.INVALID, ".marshall/config/workflow.json"), LifecycleState.ADMITTED));
         var outdated = refused(StartGate.open(Act.START_PLAN, complete(), readyProject(),
-                ConfigFacts.of(ConfigState.FORMAT_OUTDATED, ".marshall/config/project.json")));
+                ConfigFacts.of(ConfigState.FORMAT_OUTDATED, ".marshall/config/project.json"), LifecycleState.ADMITTED));
         var newer = refused(StartGate.open(Act.START_PLAN, complete(), readyProject(),
-                ConfigFacts.of(ConfigState.FORMAT_NEWER, ".marshall/config/project.json")));
+                ConfigFacts.of(ConfigState.FORMAT_NEWER, ".marshall/config/project.json"), LifecycleState.ADMITTED));
 
         assertEquals(StartGate.CONFIG_DIRTY, dirty.reason(), "A dirty configuration should refuse");
         assertEquals(StartGate.CONFIG_INVALID, invalid.reason(), "An invalid configuration should refuse");
