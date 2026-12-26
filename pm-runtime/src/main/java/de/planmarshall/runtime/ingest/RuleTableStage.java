@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 
 /**
  * Stage 4 (Rule table) of the level-1 ingestion validator (Job Runtime § Ingestion Validator): a closed list of
@@ -36,7 +37,8 @@ import lombok.Builder;
  *
  * @since 0.1
  */
-public final class RuleTableStage {
+@UtilityClass
+public class RuleTableStage {
 
     /** The finding of a risk signal in the detected text. */
     public static final String RISK_SIGNAL = "risk_signal";
@@ -57,9 +59,6 @@ public final class RuleTableStage {
             Pattern.compile("[A-Za-z0-9+/_-]{%d,}={0,2}".formatted(MIN_BASE64_RUN));
 
     private static final int TAG_BLOCK_SHIFT = 0xE0000;
-
-    private RuleTableStage() {
-    }
 
     /**
      * One rule of the closed table.

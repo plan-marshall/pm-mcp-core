@@ -735,7 +735,25 @@ Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#ingestion-v
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: A single Unicode pass leaves smuggled characters that a removal exposes (nested tag sequences, an ANSI escape
 split by a removed code point); a silently dropped span hides what the validator did from the screener and the audit.
-Guard:: Owed: the property, fuzz and corpus tests over the `cui-http` attack generators and the garak and promptfoo corpora, the server-derived allowlist origins, the review-bot catalogue's `footer_patterns` and the closed rule list (the specification names the rule families and lists no patterns; `RuleTableStage` holds seven compiled patterns). Built: `UnicodeStage`, `BoundsStage`, `RuleTableStage`, `SpotlightStage` and the cleaning mode of `IngestionValidator`, with their unit tests (`IngestionValidatorStagesTest`, `RuleTableStageTest`, `SpotlightStageTest`).
+Guard:: Covered: running the validator on its own output changes nothing, shown over generated attack texts, and images, raw
+HTML and links outside the allowlist are removed or neutralized with one reported change each (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/HostileMarkdownTest.java[`HostileMarkdownTest`],
+link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/LinkRulesTest.java[`LinkRulesTest`]); no code point of a hidden-character class
+(link:../specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden Characters]), lone
+surrogate or ANSI escape survives, each beside its matched control, and the Unicode stage refuses no text; no text hidden
+behind misread tags is delivered, and no generated sequence of false ends closes a collapsed section; a rule-table hit is recorded as a finding and never
+blocks on its own; a hidden instruction that level 1 removes (a tag-block run, an HTML comment, a collapsed section)
+appears as a rule hit in removed content, removed markup without an instruction yields none, and a registered review
+bot's removed section, comment or footer yields none (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]); an instruction encoded as a Base64 run yields
+a rule hit in encoded content and is delivered unchanged, a run without an instruction and one that decodes to binary data yield none, an eleventh run is
+not decoded and a run is decoded once (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`], link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[`RuleTableStageTest`]); a
+data-carrying URL template yields its URL flag beside the clean control (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/LinkRulesTest.java[`LinkRulesTest`]); the compiled rules are
+the ones the specification lists (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[`RuleTableStageTest`]). +
+Owed: the property and fuzz tests over the `cui-http` attack generators and the garak and promptfoo corpora as JUnit
+fixtures; the matched pairs in the other shapes of an incident-response detection pack (a tool description with an
+instruction block, CSS-hidden instructions as an HTML block and inline, a rules-file text with coercive directives, a
+typosquatted package name), each beside the clean control of the same document; the item bound of a list field; the
+length that makes a path or query segment long and the table of tunnel hosts, for which the specification gives no
+value; and the hand-over of the server-derived origins and of the bot's record by the assembly.
 Source:: design review; article analyses `ai-dfir-toolkit` and `argus` of plan-marshall-documentation.
 
 [#PM-WATCH-JOB-29]
@@ -746,7 +764,12 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-
 Hazard:: The screener flagged 23 to 27 % of real review comments as suspicious because their collapsed sections, HTML
 comments, and the disclosure footers of the review bots (instructions addressed to an AI agent) reached it; every
 false flag withholds a real finding from triage.
-Guard:: Owed: the corpus test over recorded comments of every shipped review-bot record reading each record's `footer_patterns`. Built: cleaning mode removes `<details>` blocks, HTML comments and the compiled footer patterns with a reported change, and a review bot's removed content is not scanned by the rule table (`IngestionValidatorStagesTest`, `RuleTableStageTest`).
+Guard:: Covered: after level 1 no `<details>` block, HTML comment or footer matched by the `footer_patterns` the caller hands
+in from the bot's record remains, and each removal is one reported change (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/HostileMarkdownTest.java[`HostileMarkdownTest`],
+link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]); an injected instruction in the visible body of a review bot's comment survives level
+1 and is recorded as a risk signal (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]). +
+Owed: the corpus test over recorded comments of every shipped review-bot record, and that the screener flags the
+injected instruction in the visible body.
 Source:: harness-as-worker evaluation (doc/specification/evaluation.adoc).
 
 [#PM-WATCH-JOB-46]

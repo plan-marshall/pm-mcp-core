@@ -15,14 +15,10 @@ Package `de.planmarshall.runtime.ingest` of `pm-runtime` holds the level-1 inges
 five stages that clean and bound external text before it reaches a store or a model, and the rule table whose hits are
 risk signals handed to the screener.
 
-Stages 1 to 5 are built: `UnicodeStage` (stage 1), `IngestionValidator` (stage 2 in refusing and cleaning mode),
-`BoundsStage` (stage 3), `RuleTableStage` (stage 4) and `SpotlightStage` (stage 5). Owed outside to the assembly or
-the specification list: the server-derived allowlist origins and the review-bot catalogue's `footer_patterns` (the
-compiled footer patterns of stage 2 are a placeholder, not the catalogue), the per-field bounds of each ingested
-record's closed schema (stage 3 takes the bounds as input), the closed rule list (the specification names the rule
-families and lists no patterns; the seven patterns in `RuleTableStage` are this plan's compiled table) and the
-corpus/fuzz tests. The decision is
-link:../adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001].
+Why it cleans as it does is recorded in
+link:../adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001] (the stages) and
+link:../adr/runtime-ingest/002-cleaning-changes-the-tree-and-renders-it-back.adoc[ADR runtime-ingest/002] (the tree, the
+allowlist and the footers).
 
 == Main Types
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_
@@ -32,63 +28,100 @@ _Requirements: link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_
 |Type |What it is
 
 |link:{src}/IngestionValidator.java[`IngestionValidator`]
-|The validator: `validate(markdown)` parses the text with `commonmark` and returns the `Report`. The no-argument
-constructor uses the default `cui-http` security configuration and its own `SecurityEventCounter`.
+|The entry point. `validate(markdown, context)` runs the stages 1 and 2 in refusing mode and returns the `Report`;
+`validate(markdown, mode, bounds, context)` runs all five stages and returns the `Validation`.
 
-|`IngestionValidator.Finding` 
-|One finding: its `kind` (`html_block`, `html_inline`, `image`, `link_scheme`, `link_malformed` or `link_rejected`) and the
-`detail` the operator sees.
+|`IngestionValidator.Context`
+|What the server knows about the text: the allowed `https` origins of links, whether a registered review bot wrote it, and
+the footer phrases of the bot's catalogue record. `closed()` allows no origin, `linkingTo(origins)` names them.
 
-|`IngestionValidator.Report`
-|Every finding in document order, as a copied list, and `refused()`: `true` when the list is not empty.
+|`IngestionValidator.Finding`, `UrlFlag`
+|One refused shape or one change, with its kind and the text the operator sees; and one URL shaped for carrying data out.
+
+|link:{src}/UnicodeStage.java[`UnicodeStage`]
+|Stage 1: the hidden characters removed with their positions, the text in NFC, the NFKC copy for detection.
+
+|link:{src}/MarkdownCleaner.java[`MarkdownCleaner`]
+|Stage 2 in cleaning mode: changes the parsed tree and renders the text back.
+
+|link:{src}/HtmlTags.java[`HtmlTags`]
+|Says whether the text after a piece of raw HTML is hidden, by an open `<details>` section or by a comment, a tag or an
+element such as `<script>` that has not ended. It reads names, attributes and comments as a browser does and decides for
+hidden where a browser's reading depends on more than the tokens.
+
+|link:{src}/LinkRules.java[`LinkRules`]
+|What speaks against the destination of a link: the scheme, the allowlist, the `cui-http` pipelines and the URL flags.
+
+|link:{src}/BoundsStage.java[`BoundsStage`]
+|Stage 3: clamps the length, the lines and the line length of a field and reports each clamp.
+
+|link:{src}/RuleTableStage.java[`RuleTableStage`]
+|Stage 4: the rules the specification lists, over the NFKC copy, the removed content and the first Base64 runs.
+
+|link:{src}/SpotlightStage.java[`SpotlightStage`]
+|Stage 5: the delimiters with a nonce the text does not contain.
 |===
 
-== What the Validator Refuses
+== The Two Modes of Stage 2
 
-The text is parsed into a Markdown AST and visited once. Every visit appends to the report in document order:
+*Refusing mode* returns findings and leaves the text alone: `html_block`, `html_inline`, `image`, `hidden_character` (one
+written as a character reference, in the text, a title, a destination or the info of a fence), `reference_definition`
+(every one, because its label and title are not shown) and, for a link or a reference definition, `link_scheme`,
+`link_rejected`, `link_malformed`, `link_ip_address`, `link_placeholder` or `link_outside_allowlist`. The files of a kit are checked this
+way, with `Context.closed()`.
 
-* an `html_block` or an `html_inline`: raw HTML is a finding, so a text cannot smuggle markup past the check;
-* an `image`: an image destination is a finding, because the validator does not dereference or proxy it;
-* a link whose destination is not an `https` URL or a relative link: `link_scheme`;
-* a link whose destination does not parse as a URI: `link_malformed`;
-* an `https` link with a user-info part or no host, or whose path or query parameter fails the `cui-http` URL security
-  pipelines: `link_rejected` (the detail names the failure type).
+*Cleaning mode* removes or neutralises the same shapes and reports one finding per change: `html_block`, `html_inline`,
+`html_comment`, `details_block` (the section with everything in it; a comment, a tag or an element that hides what follows
+is one finding of its own kind in the same way), `image`, `link_neutralized` (the label stays, the
+destination goes; a label that repeats the destination, as that of an autolink does, goes with it), `reference_definition`, `footer`, `hidden_character` and `markup_withheld`. Code spans and fenced
+blocks are the parser's and stay as they are. A text that needs no change is delivered as it came; a changed one is in
+the renderer's form.
 
-The `cui-http` path pipeline validates the raw path and the parameter pipeline validates every query parameter's value,
-the same pipelines the provider adapters use for their outbound URLs. The schemes are compared case-insensitively. A link
-with no scheme is admitted as a relative link; that includes a network-path reference such as `//host/path`, which this
-stage does not reject — a known limitation of the Markdown-AST stage, not a guarantee that the link stays in the document's
-repository.
+Both modes flag the URL of an image like that of a link (`UrlFlag`), also inside a removed section.
+
+A relative link stays in both modes unless another rule speaks against it, such as a placeholder in its path or query; a
+fragment is not looked at, because no browser sends it. A destination that begins with `//` names a host and is held against the allowlist.
 
 == Invariants and Failure Modes
 
-* *Refusing, never sanitising.* The validator returns findings; it does not rewrite the text. A caller that wants to
-  accept a text after a change must make the change itself and validate the result again.
-* *The report is in document order.* The visitor walks the tree in document order, so the findings of one text come in
-  the order a reader meets them.
-* *Every finding kind has a name.* A kind is one of the string literals `html_block`, `html_inline`, `image`,
-  `link_scheme`, `link_malformed` and `link_rejected`; a caller switches on it, never on the detail text.
-* *The detail is for the operator.* A `link_rejected` detail may quote the destination and the failure type. For a link
-  with a user-info part it therefore contains that text, including a secret the author put there; a caller that emits or
-  persists a detail passes it through the runtime's redaction. The validator itself dereferences nothing.
-* *The counter is not shared with another validator.* Each instance builds its own `SecurityConfiguration.defaults()` and
-  `SecurityEventCounter`; a validator is cheap and stateless towards its input.
+* *A second run changes nothing.* The cleaner parses its own output again until a pass changes nothing. A text that does
+  not settle within the compiled passes is withheld: the delivered text is empty and the finding `markup_withheld` says so.
+* *Nothing disappears silently.* Each stage reports in an output of its own. A hidden character that stage 1 removed is
+  in `unicode().removals()`, and `unicode().hadHiddenCharacters()` says that there is one; it is no finding.
+  `unicode().changed()` is true as well when only the normalisation to NFC changed the text. What stage 2 removed or
+  neutralised is in `findings()`. What stage 3 cut is in `clamps()`. The rule table scans what stage 2 took
+  out and the tag-block characters of the text decoded to ASCII, unless a registered review bot wrote the text. It does
+  not scan the payload of an escape sequence that stage 1 removed; that one is only in the removals, by its kind.
+* *Hidden text is not delivered.* A section that is misread can only hide too much: an unclosed `<td>` in a section takes
+  the rest of the text with it, reported. Text hidden by a style or an attribute of another element is delivered without
+  its tags, so it is visible to the screener.
+* *Rendering can turn code into markup, never the other way unseen.* The renderer leaves some marks of a text unescaped, a
+  tilde fence written as `\~~~` among them, so a fence below it can end up outside its fence after a change. The next pass
+  cleans it like any other markup.
+* *A clamp can open markup.* Cutting a code span or a fence turns its content into markup, so stage 2 runs again on what
+  stage 3 left.
+* *A rule hit never blocks.* It is a risk signal for the screener.
+* *The detail is for the operator.* A finding can quote the destination of a link, a secret in its user-info part included;
+  a caller that emits or persists a detail passes it through the runtime's redaction.
 
 == Extending the Validator
 
-. Extend the visitor, not the parser: a new node type is a new `visit` override that appends a `Finding`.
-2. Give the new kind a stable name and add it to the pitfall list above; a caller never matches the detail.
-3. Add a test with one text that trips exactly the new rule and one matched control that does not.
-4. Do not fold another stage into this class: the Unicode stage (it removes every hidden character, then normalizes to
-   NFC, once, with no pass limit), the bounds and the spotlighting belong to their own stage and their own refusal, so
-   the record of why a text was refused names one stage.
+. A new shape of stage 2 is a case in the walk of `MarkdownCleaner` and a `visit` in refusing mode, with a stable kind; a
+  caller never matches the detail.
+. A rule of stage 4 is changed in the specification's list and in `RuleTableStage` together; a test compares the two.
+. Add one text that trips exactly the new rule and one matched control that does not.
 
 == Testing
 
-link:{test}/IngestionValidatorTest.java[`IngestionValidatorTest`]:: a plain Markdown text with `https` and relative links
-passes; a raw HTML block (including a comment), inline HTML, an image, another scheme, a user-info destination, a
-traversal path, a control character in a query and a malformed destination are refused, each with its kind asserted on the
-first finding.
+link:{test}/HostileMarkdownTest.java[`HostileMarkdownTest`]:: the attack shapes that passed the source rewriting, their
+controls in code, the texts hidden behind misread tags, that no sequence of false ends closes a section, and the property
+that a second run changes nothing over generated attack texts.
+link:{test}/LinkRulesTest.java[`LinkRulesTest`]:: the allowlist and each URL flag beside its control.
+link:{test}/IngestionValidatorTest.java[`IngestionValidatorTest`]:: refusing mode, each kind on the first finding.
+link:{test}/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]:: the stages in composition: the order, the hidden
+characters, the clamps, the removed and the encoded instructions, the review bot's footers.
+link:{test}/RuleTableStageTest.java[`RuleTableStageTest`], link:{test}/SpotlightStageTest.java[`SpotlightStageTest`]:: the rule
+table against the specification's list, and the delimiters.
 
 == Specification Tracing
 
