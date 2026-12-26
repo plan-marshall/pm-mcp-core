@@ -247,6 +247,34 @@ class KitIntakeSourcesTest {
                         .releaseUrl(), "the registry records the release URL"));
     }
 
+    @Test
+    @DisplayName("a corrected release URL of a recorded asset is recorded; the same one again is pin_unchanged")
+    void correctedReleaseUrl() {
+        var text = files.get(KitDigests.SKILL_FILE);
+        var path = "/" + word() + "/SKILL.md";
+        // The asset is fetched once per request, so the route answers every time.
+        routing.on("GET", path, _ -> Routing.response(200, text, Map.of()));
+        var asset = request(KitSourceKind.RELEASE_ASSET, root.resolve(path).toString())
+                .pin(KitVerdictCache.digest(text)).releaseUrl(KitReleaseUrl.none()).build();
+        var corrected = asset.toBuilder().releaseUrl(KitReleaseUrl.of(root.resolve("/" + word()))).build();
+        var provides = "standards:" + word();
+        var intake = fixture.start();
+        assertInstanceOf(KitIntakeStep.Recorded.class, intake.confirm(new KitIntakeStep.Proposed(
+                        proposed(intake.add(asset)), null), fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, provides)),
+                "the asset should be recorded first");
+
+        var same = refused(intake.update(asset));
+        var step = intake.confirm(assertInstanceOf(KitIntakeStep.Proposed.class, intake.update(corrected),
+                        "the corrected address should reach the confirmation"),
+                fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, provides));
+
+        assertAll("the asset at its recorded pin",
+                () -> assertEquals(KitIntake.PIN_UNCHANGED, same.reason(), "the same statement is refused"),
+                () -> assertInstanceOf(KitIntakeStep.Recorded.class, step, "the correction is recorded"),
+                () -> assertEquals(corrected.releaseUrl(), fixture.registry.read().registered().get(itemId)
+                        .source().releaseUrl(), "the registry holds the corrected address"));
+    }
+
     private boolean registryAndSkillsUntouched() {
         return fixture.registry.read().registered().isEmpty() && !Files.exists(fixture.skillDirectory(itemId));
     }

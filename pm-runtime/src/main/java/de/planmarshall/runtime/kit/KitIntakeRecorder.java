@@ -14,10 +14,13 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -33,8 +36,10 @@ import de.planmarshall.runtime.kit.KitIntakeStep.ConfirmationRefusal;
  * skill directory and a server's credential into the credential store, and deletes the intake area.
  * <p>
  * The registry is the commit: a skill's files are staged beside the skill directory before it and moved into place after
- * it, and the credential is stored after it, so no credential exists without its entry. A step that fails after the
- * commit takes back what this confirmation wrote, and nothing another writer wrote since. One recorder confirms one
+ * it, and the credential is stored after it, so no credential exists without its entry. A credential that was stated for
+ * another destination is deleted before the commit, so no entry names a destination the stored credential is not for. A
+ * step that fails takes back what this confirmation wrote, and nothing another writer wrote since; each step of the
+ * take-back runs although another one failed, and the refusal names what was not taken back. One recorder confirms one
  * intake at a time, so the composition holds one driver per base.
  *
  * @since 0.1
@@ -56,7 +61,7 @@ final class KitIntakeRecorder {
     /** The operator confirmed an item whose suspicious verdict was neither accepted nor rejected. */
     static final String SCREENING_UNRESOLVED = "screening_unresolved";
 
-    /** The confirmation failed after the registry was written, and the entry could not be taken back. */
+    /** The confirmation failed, and a part of what it wrote could not be taken back; the detail names the parts. */
     static final String TAKE_BACK_FAILED = "take_back_failed";
 
     /** The directory of the intake area that holds the item's files, by its name marked as not yet screened. */
@@ -213,26 +218,37 @@ final class KitIntakeRecorder {
             return Optional.of(KitLabelling.refusal(KitStoreRefusal.Reason.REPLACEMENT_INVALID.wire(),
                     "'%s' is no shipped item that provides the same".formatted(replaces)));
         }
-        return KitLabelling.providesConflict(item(intake, confirmation).item(), replaces, registry);
+        return KitLabelling.providesConflict(item(intake, confirmation, registry.registered().get(id)).item(), replaces,
+                registry);
     }
 
-    /** The registry is the commit; what fails with it or after it takes this confirmation's writes back. */
+    /**
+     * The registry is the commit; what fails with it or after it takes this confirmation's writes back. The entry a
+     * take-back restores is the one the registry holds now, not the one of the start of the intake: another writer may
+     * have changed it since.
+     */
     private KitIntakeStep commit(KitIntakeCase intake, KitConfirmation confirmation, Staged staged) {
-        var item = item(intake, confirmation);
+        var found = ports.registry().read();
+        var previous = found.registered().get(intake.request().itemId());
+        var item = item(intake, confirmation, previous);
         var replaces = confirmation.replaces();
-        var undo = new Undo(item, intake.recorded(), replaces,
-                replaces == null ? null : ports.registry().read().document().shipped().get(replaces),
-                confirmation.registryRevision());
+        var undo = new Undo(item, previous, replaces,
+                replaces == null ? null : found.document().shipped().get(replaces), confirmation.registryRevision());
         KitRegistry registry;
         try {
-            var written = undo.previous == null ? ports.registry().add(item, confirmation.registryRevision())
-                    : ports.registry().update(item, confirmation.registryRevision());
+            foreignCredential(intake, undo, found.revision());
+            undo.step = Step.REGISTRY;
+            var written = intake.recorded() == null ? ports.registry().add(item, undo.seen)
+                    : ports.registry().update(item, undo.seen);
             undo.written = written.revision();
+            undo.step = Step.FILES;
             staged.moveIntoPlace();
+            undo.step = Step.REGISTRY;
             registry = replaces == null ? written
                     : ports.registry().replace(replaces, item.id(), written.revision());
             undo.written = registry.revision();
-            credential(intake, undo);
+            undo.step = Step.CREDENTIAL;
+            statedCredential(intake, undo);
             // Whatever fails after the commit takes it back. cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException | RuntimeException failure) {
             return takenBack(intake, undo, staged, failure);
@@ -243,47 +259,55 @@ final class KitIntakeRecorder {
     }
 
     /**
-     * Stores the credential the request states, or deletes the one of a server that is recorded as no longer
-     * authenticated. What the store held before is kept for the take-back.
+     * Reads what the credential store holds, for the take-back, and deletes the credential of a server that is recorded
+     * at another destination. Both come before the registry write: a store that cannot be read refuses with nothing
+     * written, and a crash after the write leaves no credential under an entry that names another destination. Where the
+     * registry has moved on, the write is refused and nothing is deleted for it.
+     *
+     * @param found the revision of the registry as it was found
      */
-    private void credential(KitIntakeCase intake, Undo undo) {
-        var secret = intake.request().credential();
-        var key = secret != null ? undo.item.ownedCredentialKey() : droppedCredential(undo);
-        if (key.isEmpty()) {
+    private void foreignCredential(KitIntakeCase intake, Undo undo, long found) {
+        var foreign = undo.previous != null && authenticated(undo.previous)
+                && !sameDestination(undo.previous, undo.item.source());
+        var key = undo.item.ownedCredentialKey();
+        if (key.isEmpty() || !foreign && intake.request().credential() == null) {
             return;
         }
         var account = CredentialAccount.global(key.get());
         undo.secretBefore = ports.secrets().get(account).orElse(null);
         undo.account = account;
-        if (secret != null) {
-            ports.secrets().put(account, secret);
-        } else {
+        if (foreign && found == undo.seen) {
+            undo.credentialTouched = true;
             ports.secrets().delete(account);
         }
     }
 
-    private static Optional<String> droppedCredential(Undo undo) {
-        var before = undo.previous == null ? null : undo.previous.server();
-        var after = undo.item.server();
-        return before != null && before.authenticated() && after != null && !after.authenticated()
-                ? undo.item.ownedCredentialKey() : Optional.empty();
+    /** Stores the credential the request states, after the entry it belongs to. */
+    private void statedCredential(KitIntakeCase intake, Undo undo) {
+        var secret = intake.request().credential();
+        if (secret != null && undo.account != null) {
+            undo.credentialTouched = true;
+            ports.secrets().put(undo.account, secret);
+        }
     }
 
+    private static boolean authenticated(KitItemRecord item) {
+        return item.server() != null && item.server().authenticated();
+    }
+
+    /** Runs every step of the take-back, and names in the refusal those that did not succeed. */
     private KitIntakeStep takenBack(KitIntakeCase intake, Undo undo, Staged staged, Exception failure) {
-        try {
-            if (undo.written == Undo.NOT_WRITTEN && outcomeUnknown(undo, failure)) {
-                return refused(intake, TAKE_BACK_FAILED, "the registry write failed and the registry has changed; "
-                        + "whether this confirmation wrote its entry is not known, so nothing is undone");
-            }
-            if (undo.written != Undo.NOT_WRITTEN && !undone(undo)) {
-                return refused(intake, TAKE_BACK_FAILED,
-                        "the confirmation failed after the registry was written by another; it is left as it is");
-            }
-            staged.restore();
-            // A take-back that fails for any reason is reported. cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (RuntimeException _) {
+        var left = new ArrayList<String>();
+        var standing = registryTakenBack(undo, failure, left);
+        if (!filesTakenBack(undo, staged, standing)) {
+            left.add("the files");
+        }
+        if (!credentialTakenBack(undo, standing)) {
+            left.add("the credential");
+        }
+        if (!left.isEmpty()) {
             return refused(intake, TAKE_BACK_FAILED,
-                    "the confirmation failed and the entry could not be taken back; remove the item");
+                    "the confirmation failed, and not taken back: " + String.join(", ", left));
         }
         return switch (failure) {
             case SecretStoreException e ->
@@ -292,9 +316,45 @@ final class KitIntakeRecorder {
                 refused(intake, REVISION_CONFLICT, "the registry was changed meanwhile");
             case KitStoreRefusal _, KitVocabularyRefusal _, KitRefusal _ ->
                 refused(intake, wire((RuntimeException) failure), failure.getMessage());
-            default -> refused(intake, undo.written == Undo.NOT_WRITTEN ? REGISTRY_UNWRITABLE
-                    : SKILL_DIRECTORY_UNWRITABLE, failure.getClass().getSimpleName());
+            default -> refused(intake, undo.step.reason, failure.getClass().getSimpleName());
         };
+    }
+
+    /**
+     * Undoes the registry writes of this confirmation and of no other. The registry's revision is the token of
+     * ownership: every step names the revision this confirmation wrote last, so the store refuses it once another
+     * writer wrote, also an equal entry. The override of the replaced shipped item comes first, because the recorded
+     * entry need not fit the shipped item the new one replaces.
+     *
+     * @param left receives the names of what was not taken back
+     * @return the entry that stands now
+     */
+    private Standing registryTakenBack(Undo undo, Exception failure, List<String> left) {
+        if (undo.written == Undo.NOT_WRITTEN) {
+            if (undo.step != Step.REGISTRY || !outcomeUnknown(undo, failure)) {
+                return new Standing(undo.previous, true);
+            }
+            left.add("the entry (it is not known whether it was written)");
+            return new Standing(standingEntry(undo, attempted(ports.registry()::read)), false);
+        }
+        attempted(() -> restoreOverride(undo));
+        attempted(() -> revertEntry(undo));
+        var now = attempted(ports.registry()::read);
+        if (undo.replaces != null && !now.map(registry -> Objects.equals(undo.overrideBefore,
+                registry.document().shipped().get(undo.replaces))).orElse(false)) {
+            left.add("the state of the shipped item '%s'".formatted(undo.replaces));
+        }
+        var entry = standingEntry(undo, now);
+        var back = Objects.equals(entry, undo.previous);
+        if (!back) {
+            left.add("the entry");
+        }
+        return new Standing(entry, back);
+    }
+
+    /** The entry of the registry as it stands; the confirmed one while the registry cannot be read. */
+    private static @Nullable KitItemRecord standingEntry(Undo undo, Optional<KitRegistry> now) {
+        return now.isEmpty() ? undo.item : now.get().registered().get(undo.item.id());
     }
 
     /**
@@ -306,69 +366,109 @@ final class KitIntakeRecorder {
      */
     private boolean outcomeUnknown(Undo undo, Exception failure) {
         return !(failure instanceof SettingsConflict) && !(failure instanceof KitStoreRefusal)
-                && ports.registry().read().revision() != undo.seen;
+                && attempted(ports.registry()::read).filter(now -> now.revision() == undo.seen).isEmpty();
     }
 
-    /**
-     * Undoes the writes of this confirmation and of no other. The registry's revision is the token of ownership: the
-     * entry is undone only while the registry is at the revision this confirmation wrote last, so an entry another
-     * writer wrote since, also an equal one, is left alone. With it go the override of the shipped item it replaced and
-     * the credential, as they were before.
-     *
-     * @return {@code false} if the registry was written by another since this confirmation's commit, so nothing was
-     *         undone
-     */
-    private boolean undone(Undo undo) {
-        var now = ports.registry().read();
-        if (now.revision() != undo.written) {
-            return false;
-        }
-        var undoneRegistry = undo.previous == null ? ports.registry().remove(undo.item.id(), now.revision()).registry()
-                : ports.registry().update(undo.previous, now.revision());
-        if (undo.replaces != null) {
-            restoreOverride(undo.replaces, undo.overrideBefore, undoneRegistry);
-        }
-        if (undo.account != null && undo.secretBefore != null) {
-            ports.secrets().put(undo.account, undo.secretBefore);
-        } else if (undo.account != null) {
-            ports.secrets().delete(undo.account);
-        }
-        return true;
+    private KitRegistry revertEntry(Undo undo) {
+        var reverted = undo.previous == null ? ports.registry().remove(undo.item.id(), undo.written).registry()
+                : ports.registry().update(undo.previous, undo.written);
+        undo.written = reverted.revision();
+        return reverted;
     }
 
     /** Gives a shipped item the state it had before this confirmation replaced it. */
-    private void restoreOverride(String shippedId, @Nullable ShippedOverride before, KitRegistry registry) {
-        if (Objects.equals(registry.document().shipped().get(shippedId), before)) {
-            return;
+    private KitRegistry restoreOverride(Undo undo) {
+        var registry = ports.registry().read();
+        var shippedId = undo.replaces;
+        var before = undo.overrideBefore;
+        if (shippedId == null || Objects.equals(registry.document().shipped().get(shippedId), before)) {
+            return registry;
         }
+        KitRegistry restored;
         if (before == null) {
-            ports.registry().restore(shippedId, registry.revision());
+            restored = ports.registry().restore(shippedId, undo.written);
         } else if (before.replacement() == null) {
-            ports.registry().switchOff(shippedId, registry.revision());
+            restored = ports.registry().switchOff(shippedId, undo.written);
         } else {
-            ports.registry().replace(shippedId, before.replacement(), registry.revision());
+            restored = ports.registry().replace(shippedId, before.replacement(), undo.written);
+        }
+        undo.written = restored.revision();
+        return restored;
+    }
+
+    /** Puts the recorded files back, unless the entry that stands is the one the new files belong to. */
+    private static boolean filesTakenBack(Undo undo, Staged staged, Standing standing) {
+        if (!standing.back() && staged.movedIn && standing.entry() != null
+                && standing.entry().digests().equals(undo.item.digests())) {
+            staged.finish();
+            return false;
+        }
+        return attempted(() -> {
+            staged.restore();
+            return true;
+        }).isPresent();
+    }
+
+    /**
+     * Gives the credential store what it held before, unless the entry that stands names another destination than the
+     * one that credential was stated for.
+     */
+    private boolean credentialTakenBack(Undo undo, Standing standing) {
+        var account = undo.account;
+        if (account == null || !undo.credentialTouched) {
+            return true;
+        }
+        var previous = undo.previous;
+        var entry = standing.entry();
+        if (!standing.back() && (previous == null || entry == null || !authenticated(entry)
+                || !sameDestination(previous, entry.source()))) {
+            return false;
+        }
+        var before = undo.secretBefore;
+        return attempted(() -> {
+            if (before == null) {
+                ports.secrets().delete(account);
+            } else {
+                ports.secrets().put(account, before);
+            }
+            return true;
+        }).isPresent();
+    }
+
+    /** Runs one step of the take-back; a step that fails for any reason stops no other one and is reported. */
+    private static <T> Optional<T> attempted(Supplier<T> step) {
+        try {
+            return Optional.of(step.get());
+            // A fault of any kind is an answer here. cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException _) {
+            return Optional.empty();
         }
     }
 
-    private KitItemRecord item(KitIntakeCase intake, KitConfirmation confirmation) {
+    /**
+     * @param previous the entry the registry holds, or {@code null}; it gives what the request does not state: a
+     *                 licence, and of a server at the same destination its timeouts and its stored credential
+     */
+    private KitItemRecord item(KitIntakeCase intake, KitConfirmation confirmation, @Nullable KitItemRecord previous) {
         var request = intake.request();
+        var licence = request.licence() == null && previous != null ? previous.licence() : request.licence();
         return KitItemRecord.builder().id(request.itemId()).kind(request.kind()).origin(request.origin())
-                .source(intake.source()).recordedAt(ports.clock().instant()).licence(request.licence())
+                .source(intake.source()).recordedAt(ports.clock().instant()).licence(licence)
                 .digests(intake.digests()).verdicts(intake.verdicts()).labels(confirmation.labels())
                 .provides(confirmation.provides()).refines(confirmation.refines())
-                .reference(confirmation.reference()).status(KitStatus.active()).server(server(intake)).build();
+                .reference(confirmation.reference()).status(KitStatus.active()).server(server(intake, previous))
+                .build();
     }
 
     /**
      * A server that is added again keeps its timeouts, and stays authenticated where the request states no new
      * credential: the stored one is still its own.
      */
-    private static @Nullable KitServer server(KitIntakeCase intake) {
+    private static @Nullable KitServer server(KitIntakeCase intake, @Nullable KitItemRecord previous) {
         if (intake.request().kind() != KitItemKind.SERVER) {
             return null;
         }
-        var recorded = intake.recordedValue().filter(item -> sameDestination(item, intake.source()))
-                .map(KitItemRecord::server).orElse(null);
+        var recorded = previous != null && sameDestination(previous, intake.source()) ? previous.server() : null;
         var stated = intake.request().credential() != null;
         return recorded == null ? new KitServer(stated, null, null, intake.tools())
                 : new KitServer(stated || recorded.authenticated(), recorded.connectTimeoutSeconds(),
@@ -419,6 +519,28 @@ final class KitIntakeRecorder {
         return new KitIntakeStep.Proposed(intake, refusal);
     }
 
+    /**
+     * The entry that stands after the take-back.
+     *
+     * @param entry the entry, or {@code null} for none
+     * @param back  whether it is the one the commit found
+     */
+    private record Standing(@Nullable KitItemRecord entry, boolean back) {
+    }
+
+    /** The store a confirmation is writing, with the reason that reports a failure of it. */
+    private enum Step {
+        CREDENTIAL(SecretStoreException.Reason.FAILED.code()),
+        REGISTRY(REGISTRY_UNWRITABLE),
+        FILES(SKILL_DIRECTORY_UNWRITABLE);
+
+        private final String reason;
+
+        Step(String reason) {
+            this.reason = reason;
+        }
+    }
+
     /** What a confirmation wrote and what was there before, for the take-back. */
     private static final class Undo {
 
@@ -430,7 +552,9 @@ final class KitIntakeRecorder {
         private final @Nullable String replaces;
         private final @Nullable ShippedOverride overrideBefore;
         private final long seen;
+        private Step step = Step.CREDENTIAL;
         private long written = NOT_WRITTEN;
+        private boolean credentialTouched;
         private @Nullable CredentialAccount account;
         private @Nullable String secretBefore;
 

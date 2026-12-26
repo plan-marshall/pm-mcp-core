@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import de.planmarshall.core.domain.GlobPattern;
 
@@ -30,14 +31,18 @@ import de.planmarshall.core.domain.GlobPattern;
  * <p>
  * The ecosystems are those of the module record; the technologies are those detected on the module, narrowed by the
  * changed files, and the one each changed file is attributed to, with its ecosystem. A file a path claim gives to another
- * module brings that module's ecosystems. The concerns are those the technologies and their parents imply. Nothing of an
- * ecosystem the machine does not hold becomes a label; the ecosystem is named as left out.
+ * module brings that module's ecosystems, and a tie brings the ecosystems all its contenders have, but no technology. The
+ * concerns are those the technologies and their parents imply. Nothing of an ecosystem the machine does not hold becomes
+ * a label; the ecosystem is named as left out.
  * <p>
  * A detected technology with file globs is a label only where a changed file shows it: the file matches the globs, and
- * neither another technology's narrower glob nor another module's path claim takes it. Where the technology's own claim
- * is one of those that tie, or the deliverable's own module claims the file, the detection stands. A technology without globs of its own is
- * narrowed by those of its nearest parent that has some, so {@code sveltekit} goes with {@code *.svelte}; one without
- * any is always a label.
+ * neither another technology's narrower glob nor another module's path claim takes it. A child of the technology does
+ * not take the file from it. Where the technology's claim or that of its child is one of those that tie, or the
+ * deliverable's own module claims the file, the detection stands. A technology without globs of its own is narrowed by
+ * those of its nearest parent that has some, so {@code sveltekit} goes with {@code *.svelte}; one without any is always a
+ * label.
+ * <p>
+ * A technology the module record detects is never an introduced one, also where the changed files narrowed it out.
  *
  * @param attributor        the file attribution over the vocabulary and the Axis-D path claims
  * @param machineEcosystems the ecosystems the operator chose for the machine; {@code general} is added
@@ -84,7 +89,7 @@ List<ModuleKit> modules) {
         var derivation = new Derivation(new LinkedHashSet<>(), new TreeSet<>());
         addModuleLabels(scope, derivation);
         addFileLabels(scope, derivation);
-        var findings = introductions(scope, additions, derivation.technologies());
+        var findings = introductions(scope, additions, derivation);
         additions.forEach(addition -> derivation.add(addition.axis(), addition.label(),
                 new LabelSource.AddedByOutline(addition.reason())));
         addImpliedConcerns(derivation);
@@ -122,10 +127,30 @@ List<ModuleKit> modules) {
                     .flatMap(_ -> attribution.technologyValue())
                     .ifPresent(technology -> derivation.add(KitAxis.TECHNOLOGY, technology, file));
             attribution.moduleValue().filter(module -> !module.equals(scope.module().moduleId()))
-                    .flatMap(this::module)
-                    .ifPresent(module -> module.ecosystems()
-                            .forEach(ecosystem -> addEcosystem(ecosystem, file, derivation)));
+                    .map(this::ecosystemsOf).orElseGet(() -> sharedEcosystems(attribution))
+                    .forEach(ecosystem -> addEcosystem(ecosystem, file, derivation));
         }
+    }
+
+    /** What a tie leaves decided: the ecosystems every contender has, whichever of them the file belongs to. */
+    private Set<String> sharedEcosystems(FileAttribution attribution) {
+        var modules = new ArrayList<>(attribution.contenders());
+        attribution.contendingTechnologies().forEach(modules::remove);
+        var claimed = new ArrayList<Set<String>>();
+        attribution.contendingTechnologies().forEach(name -> claimed.add(
+                Set.of(attributor.vocabulary().technology(name).orElseThrow().ecosystem())));
+        modules.forEach(module -> claimed.add(ecosystemsOf(module)));
+        if (claimed.isEmpty()) {
+            return Set.of();
+        }
+        var shared = new TreeSet<>(claimed.getFirst());
+        claimed.forEach(shared::retainAll);
+        return shared;
+    }
+
+    /** The ecosystems of a module's record; none where the project has no record of the module. */
+    private Set<String> ecosystemsOf(String moduleId) {
+        return module(moduleId).map(ModuleKit::ecosystems).orElse(Set.of());
     }
 
     private Optional<ModuleKit> module(String moduleId) {
@@ -150,9 +175,13 @@ List<ModuleKit> modules) {
         return line;
     }
 
+    /** The module holds what its record detects, whether the changed files show it or not (ADR core-kit/017). */
     private List<KitFinding> introductions(DeliverableScope scope, Collection<AddedLabel> additions,
-            Set<String> derived) {
-        var held = derived.stream().map(this::withParents).flatMap(List::stream).collect(Collectors.toSet());
+            Derivation derivation) {
+        var detected = scope.module().technologies().keySet().stream()
+                .flatMap(name -> attributor.vocabulary().technology(name).stream()).map(KitTechnology::name);
+        var held = Stream.concat(derivation.technologies().stream(), detected)
+                .map(this::withParents).flatMap(List::stream).collect(Collectors.toSet());
         return additions.stream().filter(addition -> addition.axis() == KitAxis.TECHNOLOGY)
                 .map(AddedLabel::label).distinct().sorted()
                 .filter(technology -> !held.contains(technology) && !introducible(technology, scope))
@@ -173,11 +202,11 @@ List<ModuleKit> modules) {
                 .map(owner -> attributions.stream().anyMatch(file -> shows(owner, moduleId, file))).orElse(true);
     }
 
-    private static boolean shows(KitTechnology technology, String moduleId, FileAttribution file) {
+    private boolean shows(KitTechnology technology, String moduleId, FileAttribution file) {
         return matches(technology.fileGlobs(), file.path())
-                && (file.technologyValue().filter(technology.name()::equals).isPresent()
-                || file.moduleValue().filter(moduleId::equals).isPresent()
-                || file.contendingTechnologies().contains(technology.name()));
+                && (file.moduleValue().filter(moduleId::equals).isPresent()
+                || Stream.concat(file.technologyValue().stream(), file.contendingTechnologies().stream())
+                .anyMatch(owner -> withParents(owner).contains(technology.name())));
     }
 
     private static boolean matches(Collection<String> globs, String path) {

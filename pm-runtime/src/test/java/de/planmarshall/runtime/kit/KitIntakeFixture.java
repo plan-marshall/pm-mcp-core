@@ -69,6 +69,8 @@ final class KitIntakeFixture {
     final Map<CredentialAccount, String> storedCredentials = new HashMap<>();
     /** Whether the next write of a store fails before it writes, once: the store's lock cannot be opened. */
     boolean nextStoreWriteFails;
+    /** The writes that still succeed before the one that fails. */
+    int storeWritesBeforeTheFailure;
     /** What happens to the stores between the start of the failing write and its failure. */
     Runnable beforeStoreWriteFails = () -> {
     };
@@ -103,7 +105,7 @@ final class KitIntakeFixture {
         });
         LockManager locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andAnswer(() -> {
-            if (nextStoreWriteFails) {
+            if (nextStoreWriteFails && storeWritesBeforeTheFailure-- <= 0) {
                 nextStoreWriteFails = false;
                 beforeStoreWriteFails.run();
                 throw new UncheckedIOException(new IOException(word()));

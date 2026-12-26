@@ -455,6 +455,33 @@ public class MachineConfigurationCodec {
     }
 
     /**
+     * Reads the machine's ecosystems and reports a defect of that one member instead of refusing the document, so that
+     * the operator can replace it.
+     *
+     * @param file     the document's file, named by a refusal
+     * @param document the document, UTF-8 encoded
+     * @param key      the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit    the sink of a tampered provider catalogue
+     * @return the ecosystems, or {@value #GENERAL_ECOSYSTEM} alone with the defect of the member; the document's revision
+     * @throws StoreRefusal if the document declares another format version or is unreadable elsewhere
+     */
+    static MachineEcosystems readEcosystems(Path file, byte[] document, @Nullable SecretKey key,
+            CatalogueAudit audit) {
+        try {
+            var read = read(file, document, key, audit);
+            return new MachineEcosystems(read.ecosystems(), null, read.revision());
+        } catch (StoreRefusal defect) {
+            // A pass that skips the member proves that nothing else is wrong; the first pass has audited already.
+            StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
+            var general = Set.of(GENERAL_ECOSYSTEM);
+            var pass = new Pass(file, new Replacement(null, null, null, null, null, general, 0), key,
+                    CatalogueAudit.NONE);
+            pass.run(document);
+            return new MachineEcosystems(general, defect.getMessage(), pass.readRevision);
+        }
+    }
+
+    /**
      * @param providers the provider defaults of the new document
      * @return a machine configuration document at revision 1 holding only the required members and the defaults
      */
@@ -515,7 +542,7 @@ public class MachineConfigurationCodec {
      * The ecosystems read back or written always hold {@link #GENERAL_ECOSYSTEM}: the set is unique, every entry is
      * an ecosystem id of the kit label grammar, and an entry general comes first.
      */
-    private static Set<String> normalizedEcosystems(Collection<String> values) {
+    static Set<String> normalizedEcosystems(Collection<String> values) {
         var seen = new LinkedHashSet<String>();
         for (var value : values) {
             if (value == null || !ECOSYSTEM_ID.matcher(value).matches()) {

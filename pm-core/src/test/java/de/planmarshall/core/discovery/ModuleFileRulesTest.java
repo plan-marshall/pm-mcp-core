@@ -417,6 +417,74 @@ class ModuleFileRulesTest {
         }
 
         @Test
+        @DisplayName("a style sheet below a test root shows nothing, the same file below src/main/resources shows css")
+        void testRootFileIsNoFileOfTheProject(@TempDir Path test, @TempDir Path main) throws Exception {
+            DiscoveryFixtures.file(test, "pom.xml", POM);
+            DiscoveryFixtures.file(test, "src/test/resources/site.css", "a {}\n");
+            DiscoveryFixtures.file(main, "pom.xml", POM);
+            DiscoveryFixtures.file(main, "src/main/resources/site.css", "a {}\n");
+
+            var ofTest = kit(discover(test, KitVocabulary.seed()), MACHINE);
+            var ofMain = kit(discover(main, KitVocabulary.seed()), MACHINE);
+
+            assertAll("a style sheet in a java project",
+                    () -> assertEquals(Set.of("general", "java"), ofTest.ecosystems(),
+                            "the test's file brings no ecosystem"),
+                    () -> assertEquals(Set.of(), ofTest.technologies(), "the test's file shows no technology"),
+                    () -> assertEquals(Set.of("general", "java", "javascript"), ofMain.ecosystems(),
+                            "the project's file brings javascript"),
+                    () -> assertEquals(Set.of("css"), ofMain.technologies(), "the project's file shows css"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.core.discovery.ModuleFileRulesTest#testRoots")
+        @DisplayName("a file below the test root of a module is not listed, one beside it is")
+        void filesOfTestRoots(String label, String descriptor, String content, String test, @TempDir Path root)
+                throws Exception {
+            DiscoveryFixtures.file(root, descriptor, content);
+            DiscoveryFixtures.file(root, test, "# Test\n");
+            DiscoveryFixtures.file(root, "guide/README.md", "# Guide\n");
+
+            assertEquals(List.of("guide/README.md"), discover(root, KitVocabulary.seed()).files(),
+                    "only the file outside the test root is listed");
+        }
+
+        @Test
+        @DisplayName("a module a reactor names below a test root is a module, and its files stay no files of the project")
+        void reactorNamedModuleBelowATestRoot(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", """
+                    <project>
+                      <groupId>de.planmarshall</groupId>
+                      <artifactId>parent</artifactId>
+                      <packaging>pom</packaging>
+                      <modules><module>src/test/sample</module></modules>
+                    </project>
+                    """);
+            DiscoveryFixtures.file(root, "src/test/sample/pom.xml", POM);
+            DiscoveryFixtures.file(root, "src/test/sample/src/main/resources/site.css", "a {}\n");
+
+            var discovered = discover(root, KitVocabulary.seed());
+
+            assertAll("a module below a test root",
+                    () -> assertTrue(discovered.snapshot().modules().stream()
+                            .anyMatch(it -> "src/test/sample".equals(it.path())), "the reactor makes it a module"),
+                    () -> assertEquals(List.of(), discovered.files(), "its style sheet is no file of the project"));
+        }
+
+        @Test
+        @DisplayName("the files of a test root do not use up the bound of their technology")
+        void testFilesDoNotUseUpTheBound(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "pom.xml", POM);
+            for (var index = 0; index <= ProjectFiles.MAX_PER_TECHNOLOGY; index++) {
+                DiscoveryFixtures.file(root, "src/test/n%04d.md".formatted(index), "");
+            }
+            DiscoveryFixtures.file(root, "src/main/resources/docs/guide.md", "");
+
+            assertEquals(List.of("src/main/resources/docs/guide.md"), discover(root, KitVocabulary.seed()).files(),
+                    "the deeper file of the project is kept");
+        }
+
+        @Test
         @DisplayName("a nested project spells its files from its own root, and a path claim in that spelling takes one")
         void nestedProjectSpellsFilesFromItsRoot(@TempDir Path repository) throws Exception {
             var project = repository.resolve("apps/service");
@@ -475,6 +543,23 @@ class ModuleFileRulesTest {
                             "another technology keeps its deeper file"),
                     () -> assertFalse(files.contains("pom.xml"), "a file no technology claims is left out"));
         }
+    }
+
+    static Stream<Arguments> testRoots() {
+        var gradle = "rootProject.name = 'tool'\n";
+        var python = """
+                [project]
+                name = "tool"
+                version = "1.0"
+                [tool.pytest.ini_options]
+                testpaths = ["checks"]
+                """;
+        return Stream.of(
+                Arguments.of("maven", "pom.xml", POM, "src/test/java/README.md"),
+                Arguments.of("a further maven test tree", "pom.xml", POM, "src/testFixtures/README.md"),
+                Arguments.of("a nested maven module", "service/pom.xml", POM, "service/src/test/resources/README.md"),
+                Arguments.of("gradle", "settings.gradle", gradle, "src/test/README.md"),
+                Arguments.of("pyproject", "pyproject.toml", python, "checks/data/README.md"));
     }
 
     static Stream<Arguments> treesTheCrawlLeavesOut() {
