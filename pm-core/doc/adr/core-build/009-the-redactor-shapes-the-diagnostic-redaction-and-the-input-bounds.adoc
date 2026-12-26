@@ -124,12 +124,14 @@ numbered `Decision` sections below.
 An assignment whose value is quoted (`token="ab cd ef"`, `password="my pass phrase"`) masks the whole quoted value: the
 value runs to its own closing quote on its line, and the escape handling of the flag form keeps an escaped quote from
 closing it. A closing quote is accepted only when whitespace, a delimiter (`, ; ) ] }`) or the end of the text follows
-it, up to three marks of Markdown between them; anything else is refused, because it would swallow the next label and leave that label's value readable, and such a
-text is masked by the unclosed form instead, to the end of its line. The closed form runs before the unclosed one, so an
-enclosing quoted value is masked whole before an inner label is looked at, and a credentialed URL is masked before the
-assignment forms, so an inner match cannot remove the `@` the URL shape needs. The four-character
-minimum therefore applies to unquoted values only. The false-positive costs: a short quoted value of an ordinary text is
-masked with its label, and a refused close masks the rest of its line.
+it, up to three marks of Markdown between them. A value without such a quote is masked to the end of its line, because
+its close would swallow the next label and leave that label's value readable. All labels are read in one pass, and the
+credential that starts first decides: nothing inside its value is read as a credential of its own. Until PLAN-CL-80 each
+label had its own pass, so an inner value was masked first, with a quote the outer value depended on, and `password="a
+token='x"y' b" c` kept the words of the password. A credentialed URL is masked before the assignment forms, so an inner
+match cannot remove the `@` the URL shape needs. The four-character minimum therefore applies to unquoted values only.
+The false-positive costs: a short quoted value of an ordinary text is masked with its label, and a refused close masks
+the rest of its line.
 
 === A quoted value over several lines
 
@@ -179,8 +181,8 @@ The labels gain the joined lower-case forms `accesstoken`, `authtoken` and `clie
 
 An escaped form reads the JSON object that is embedded as a JSON string (PLAN-V2-151): in
 `{\"password\":\"hunter2\"}` every quote is preceded by a backslash, so the escaped opening quote is taken with the
-separator and the rest of the line is masked, as the unclosed form does — neither sharp form can read it, because their
-opening quote is a bare one. A separator also accepts a backslash before a quote without accepting a bare backslash, so
+separator and the rest of the line is masked, as for a value without a close. The quoted form cannot read it, because
+its opening quote is a bare one. A separator also accepts a backslash before a quote without accepting a bare backslash, so
 `password\=value` stays unread. That is the whole escaped-JSON shape list: the escaped single-quoted value and the
 escaped credential flag are not shapes of their own (the operator's choice, PLAN-V2-151). The negative control: an
 escaped key outside the credential labels (`{\"tokenizer\":\"wordpiece\"}`) stays readable.
