@@ -270,7 +270,7 @@ class ConfigFileKindPinTest {
                 a("pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc",
                         "aa445f4b50079d20934a49c7206e0afeb42b91570673866cb4568062eb6adea7"));
         pins.put("de/planmarshall/core/store/chat-turn.schema.json",
-                a("pm-core/doc/adr/core-store/164-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc",
+                a("pm-core/doc/adr/core-store/172-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc",
                         "32fcbf5b3a8bf88aef0f7a4dd6f4db8238759f0459cdcc1fc93dd909e8640add"));
         pins.put("de/planmarshall/core/store/cleanup-event.schema.json",
                 p("8d86429d5ae6146bf0a395981e30112795ddfc32526a875ac2118969ab1dc41d"));

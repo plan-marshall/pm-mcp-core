@@ -1,4 +1,4 @@
-= ADR 164: A Notice Turn Carries Narrative Lines or One Proposal's State
+= ADR 172: A Notice Turn Carries Narrative Lines or One Proposal's State
 :nofooter:
 
 == Status

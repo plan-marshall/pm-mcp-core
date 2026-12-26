@@ -4965,7 +4965,7 @@ the pages and the cursor, the chat record directory, restart and an untrusted re
 (every subject maps to the chat record's directory, a root inside a ledger tree and a location below an epic's ledger
 are refused, no location is readable as a source file, the decision rows per scope and the refused machine scope).
 
-link:../adr/core-store/164-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc[ADR core-store/164]: the
+link:../adr/core-store/172-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc[ADR core-store/172]: the
 notice, its two contents and the closed line. `NarrativeLineTest` checks the catalogue and what a line refuses.
 
 link:../adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126]

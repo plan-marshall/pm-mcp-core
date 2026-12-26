@@ -3831,7 +3831,7 @@ link:../pm-workflow/doc/adr/workflow-chat/011-a-follow-up-from-ended-work-opens-
 link:../pm-workflow/doc/adr/workflow-chat/012-a-narrative-line-is-derived-from-a-record-and-told-by-a-notice.adoc[ADR workflow-chat/012],
 link:../pm-workflow/doc/adr/workflow-chat/013-a-proposal-keeps-what-it-was-made-against-and-every-state-is-a-notice.adoc[ADR workflow-chat/013],
 link:../pm-workflow/doc/adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR workflow-engine/042],
-link:../pm-core/doc/adr/core-store/164-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc[ADR core-store/164],
+link:../pm-core/doc/adr/core-store/172-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc[ADR core-store/172],
 link:../pm-workflow/doc/adr/workflow-decision/012-a-decisions-chat-proposes-an-answer-that-enters-the-interpretation-as-own-words.adoc[ADR workflow-decision/012],
 link:../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR core-spi/027],
 link:../pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc[ADR core-store/158],

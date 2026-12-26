@@ -33,7 +33,7 @@ composed. A revision whose changes need no composition keeps the version althoug
   revision was refused meanwhile. A later proposal of the chat replaces it like every open one.
 * Every other subject is told `applied` or `refused` with the finding of its own path. `conflict` has no method outside
   the package, so a path that finds its subject changed cannot give it.
-* Each state is one notice (ADR core-store/164), written after the change it tells. While a reply is written the notice
+* Each state is one notice (ADR core-store/172), written after the change it tells. While a reply is written the notice
   is held; `tellHeld` writes it, and the caller calls it at the end of a reply and before it offers a turn. The same
   state with the same finding is told once.
 * `replaced` and the proposal an ended chat drops are not told: the specification does not list them among the outcomes,
