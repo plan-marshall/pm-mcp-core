@@ -929,7 +929,7 @@ class ProjectReleaseTest {
         assertAll("the overtaken release beside the failing listing",
                 () -> assertEquals(Optional.empty(), resumed, "the release does not go on"),
                 () -> assertEquals(List.of(new Ending(ReleaseRecord.Kind.PLAN, planId),
-                        new Ending(ReleaseRecord.Kind.PLAN, planId + "-2")),
+                                new Ending(ReleaseRecord.Kind.PLAN, planId + "-2")),
                         projectStore.openRelease().orElseThrow().ending(), "both plans stay owed"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         WARN.RELEASE_INCOMPLETE.resolveIdentifierString()));
