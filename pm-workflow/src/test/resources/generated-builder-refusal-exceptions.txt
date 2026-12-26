@@ -48,6 +48,7 @@ de.planmarshall.workflow.report.CompletionTokens$PopulationTokens=null
 de.planmarshall.workflow.report.CompletionTokens$RoleUsage=null
 de.planmarshall.workflow.report.PlanCompletionReport$Built=null
 de.planmarshall.workflow.report.ReportLinks=null
+de.planmarshall.workflow.screening.SourceScreening$Ports=null
 de.planmarshall.workflow.task.WaitRequest=validated
 de.planmarshall.workflow.unit.BuildingBlockCatalogue$Input=null
 de.planmarshall.workflow.unit.UnitPlacement$Request=null

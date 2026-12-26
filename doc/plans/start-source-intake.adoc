@@ -10,16 +10,10 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 == Tasks
 
-The specification sections named are the single statement of what each task builds. Each task builds on the start gate and the sources of the package link:start-from-clients.adoc[`start-from-clients`].
+The specification sections named are the single statement of what each task builds.
 
-. *Rate limits of a fetched source*: link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#issues[State Catalogue § Issues by Number or URL].
-. *Screened once stored*, and nothing screened that is on this machine: link:../specification/model-work/07-untrusted-text-screening.adoc#screen-stored[Model Work § Screened Once Stored]; link:../specification/model-work/07-untrusted-text-screening.adoc#local-trusted[§ What Is on This Machine Is Trusted]; link:../specification/model-work/07-untrusted-text-screening.adoc#two-level-guard[§ Two-Level Guard].
-. *Fail closed*, the wait `source-<kind>.unscreened`: § Screened Once Stored.
-. *A pull request that changes an instruction file* flagged at its screening: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-instruction-files[Model Work § A Pull Request That Changes an Instruction File].
-. *A pull request that changes a protected path* flagged at its screening, with the paths' diff, before a worker runs on it or a plan adopts it: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-protected-paths[Model Work § A Pull Request That Changes a Protected Path].
-. *A claimed lesson ends with the landing*: link:../specification/store-schemas/10-job-and-lesson-records.adoc#lesson-claim[Store Schemas § A Claimed Lesson Ends with the Landing].
-. *A move of documents* that deletes an original only when the plan or the epic is created and the entry holds its copy: link:../specification/filesystem-layout/03-project-store.adoc#source-directory[Filesystem Layout § The Source Directory].
-. *The plan's `references.json`* written in the transaction that creates the plan: link:../specification/store-schemas/06-task-and-references.adoc[Store Schemas § Task Record and References].
+. *The files an instruction file imports* (`@path`, resolved in the base and in the head) flagged like the instruction file itself: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-instruction-files[Model Work § A Pull Request That Changes an Instruction File].
+. *The persistent verdict cache* `screen-verdicts.jsonl`, which `ScreeningVerdicts` keeps in memory only: link:../specification/store-schemas/15-screening-and-grants.adoc#screen-verdict-cache[Store Schemas § Screening Verdict Cache].
 
 Left out: the source units, the start gate and the other sources (link:start-from-clients.adoc[`start-from-clients`]); the units, the routes, the screener's content and the call of the claim's end at a landing (link:owed-outside.adoc[`owed-outside`]).
 
@@ -33,5 +27,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-58[PM-WATCH-STORE-58], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-75[PM-WATCH-DISP-75], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-89[PM-WATCH-DISP-89].
-* Tests: a rate-limited issue and pull request with the instant the limit ends; a stored source screened into its manifest entry; a failed screening, a failing screener and a screener without a qualified configuration; a pull request that changes an instruction file and one that changes a protected path flagged, with an unflagged control; a claimed lesson on a merge, a push and every other end; an abandoned start leaving the originals of moved documents in place; a stop between the creation and its reconcilers leaving a plan with its `references.json`.
+* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-75[PM-WATCH-DISP-75], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-35[PM-WATCH-DISP-35].
+* Tests: a foreign pull request that changes a file its base imports into an instruction file, and one that adds the import in its head, both flagged, with an unflagged control; a returned verdict reused after a restart, and a failed screening that left no line.

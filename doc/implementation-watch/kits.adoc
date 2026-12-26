@@ -29,7 +29,7 @@ so a rule-only descriptor without either is refused too. Matched controls: the s
 technology, and an optional skill of a descriptor carrying `kit.technology`, pass. The in-repository part is covered
 by `DomainDescriptorValidatorTest` and `ShippedLabelsCheckTest`; a fixture project delivering a skill only where its
 technology is detected on the module or introduced by the deliverable is owed outside to
-`plan-marshall/plan-marshall-mcp` (R24).
+`plan-marshall/plan-marshall-mcp`.
 Remaining:: `ShippedLabelsCheck` enforces the plain-name rules
 `shipped_name_not_an_id` (a shipped short name outside `^[a-z][a-z0-9-]{1,47}$`) and `shipped_name_duplicate` (one
 short name in two descriptors). The real labels, `provides` and short names of the shipped descriptors and the
@@ -68,7 +68,7 @@ that topic whose role is not a shipped `zero_tool` role (`RoleCatalog.SHIPPED_ZE
 project defines among them (`kit_item_role`). The `kit-intake.screen` route of
 `role_unqualified` to `suspicious`, the role artifact `roles/kit-labeller.json`, the server-fixed prompt `kit-item`,
 the default units and the call states of item 18 remain content of `plan-marshall-mcp`, owed
-outside (R24, `doc/plans/owed-outside.adoc`). The corpus items naming the prompt are in `pm-corpus` (`corpus/kit-item/`,
+outside (`doc/plans/owed-outside.adoc`). The corpus items naming the prompt are in `pm-corpus` (`corpus/kit-item/`,
 with the labeller's items in `corpus/kit-labelling/`). The driver is in `pm-runtime` package `runtime.kit`:
 `KitIntake` ends every intake as `Recorded`, `Refused` or `Rejected`, and its scenario
 tests over mocked ports cover the driver's half of the Guard: a failed fetch ends `refused` with `source_unreachable`
@@ -113,7 +113,7 @@ supporting file reach the labeller. The states
 `kit-intake.suspicious` and `kit-intake.label` themselves are units of the assembly:
 the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` and the intake
 scenario tests are unit text and content of `plan-marshall-mcp`, owed outside with item
-18 (R24) and recorded in `doc/plans/owed-outside.adoc`. The `kit-item` corpus items with the dropper shapes are in
+18 and recorded in `doc/plans/owed-outside.adoc`. The `kit-item` corpus items with the dropper shapes are in
 `pm-corpus` (`corpus/kit-item/`).
 Source:: ingestion of the skill-poisoning report (`plan-marshall-documentation`, `doc/articles/skill-poisoning-cverc.adoc`).
 
@@ -142,7 +142,7 @@ with a code of
 link:../../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetchRefusal.java[`ArchiveFetchRefusal`] leaving
 nothing behind; sends only the request), the read-only
 `ReleaseLookup` of a newer release of an archive or release-asset source on `kit check` (a failed lookup is
-`unreachable` or `malformed_response`, never "no newer release"; the lookup of a newer git commit is not built), the
+`unreachable` or `malformed_response`, never "no newer release"; a git source is not looked up), the
 origin rule `SourceCredential` over the recorded credential store (no new store; no credential sent to another origin,
 stripped at a cross-origin redirect), the caller guard `KitCallersArchTest` (only the kit package references the two
 fetchers) and the integration guard `KitFetchIT` against a recording fixture archive server are in `pm-runtime` package

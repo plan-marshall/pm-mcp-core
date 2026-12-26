@@ -329,6 +329,14 @@ public final class ScopeTransaction {
     }
 
     /**
+     * @return whether the transaction has a target: one without any has nothing to commit, and its {@link #commit()}
+     *         is refused
+     */
+    boolean hasTarget() {
+        return !targets.isEmpty();
+    }
+
+    /**
      * Registers an action to run after the transaction committed its data: the targets are applied, their digests are
      * written, the owed audit records are handed over and, where none stayed owed, the journal is closed. A refused
      * owed audit record keeps the journal for the recovery, and the actions still run because the data is already

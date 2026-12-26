@@ -39,7 +39,7 @@ A part of the answer types `one` or `several` without a recommendation, or whose
 |`0`.
 |===
 
-*Question set and its score*: The questions of one creation form a *question set*: one `ask` or `ask:TASK-NNN` (one question), one `submit` with its `decision`, or one server primitive. Every record of a set names the set by the `question_id` of its first question (`question_set`, link:../store-schemas/14-plan-instance-waivers-questions.adoc#question-record[Store Schemas Specification, Question Record]). The set's *score* is the lowest recommendation confidence of its questions. The *asking role* of a set is the role of the task that created it; a set a server primitive raised has none.
+*Question set and its score*: The questions of one creation form a *question set*: one `ask` or `ask:TASK-NNN`, one `submit` with its `decision`, or one server primitive. Every record of a set names the set by the `question_id` of its first question (`question_set`, link:../store-schemas/14-plan-instance-waivers-questions.adoc#question-record[Store Schemas Specification, Question Record]). The set's *score* is the lowest recommendation confidence of its questions. The *asking role* of a set is the role of the task that created it; a set a server primitive raised has none.
 
 *Shown everywhere*: The recommendation, its confidence, and its rationale are persisted with the record and shown in both clients of the operator (xref:06-envelopes-questions-deadlines.adoc#question-delivery[Delivery to the Operator]), beside the support of each option where a quorum voted (xref:06-envelopes-questions-deadlines.adoc#decision-structure[The Decision Structure]); a self-reported confidence is never presented as the probability that an option is right.
 

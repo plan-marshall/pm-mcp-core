@@ -64,9 +64,6 @@ Entry], ADR `core-store/082`):
   `start.ready` or `start-epic.ready`, and the reason of the last refused re-check of the `start.create-scope`
   transaction. The options of a plan that are asked where the plan first needs them are not part of the entry
   (link:../state-catalogue/09-bootstrap-and-lessons.adoc#options-when-needed[State Catalogue, Asked When Needed]).
-  The record's `format_version` stays 1: its shape changed in place — the raw `source` member replaced by `recipe` and
-  `requested_id`, `hint` required, `from_epic` added — with no version bump and no reader of an earlier shape
-  (link:../../../pm-core/doc/adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR `core-store/085`]).
 * *External text*: a source unit adds a source, the operator removes one in `start.sources` or `start-epic.sources`, and
   a stored source is never changed. External text is kept only in its level-1-cleaned form with its screen verdict
   (xref:15-screening-and-grants.adoc#screen-verdict-cache[Screen Verdict Cache]); a `suspicious` item is used only after
@@ -79,13 +76,13 @@ Entry], ADR `core-store/082`):
   scope is created, the operator abandons it, or the release of its project deletes it
   (link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-release[Credentials & Enrolment
   Specification, Releasing Ends Work as the Operator Ends It]). The periodic sweep removes only the directory of an
-  entry whose four stores are absent from the workspace's digest sidecar and from the filesystem, re-judged under the
+  entry whose stores are all absent from the workspace's digest sidecar and from the filesystem, re-judged under the
   workspace lock — the evidence of a removal a stop cut off, or of a creation that never committed its first
   transaction — and never an entry because of its age (link:../runtime-lifecycle/01-startup-recovery-drain.adoc#periodic-sweep[Runtime
   Lifecycle Specification, Periodic Sweep]).
 * The `start.create-scope` transaction creates the scope from the entry in the fixed write order of
-  <<transaction-journal>>: the source directory, the transcript and the decision stores move into the new scope, the
-  entry's directory is deleted last, and a deleted `entry_id` creates at most one scope.
+  <<transaction-journal>>: the source directory is copied into the new scope, the transcript and the decision stores move
+  into it, the entry's directory is deleted last, and a deleted `entry_id` creates at most one scope.
 * A digest mismatch of an entry's store holds only that entry, shown as a hold of kind `integrity_hold`, released by the
   operator's `accept-edit entry <entry_id>` of the store or ended by abandoning the entry; no other entry and no
   workspace workflow is affected
@@ -94,9 +91,8 @@ Entry], ADR `core-store/082`):
   of the entry is a queue task of the workspace scope with the entity `<entry_id>`
   (link:../store-schemas/16-task-queue.adoc#queue-task-record[Queue Task Record]). A call naming a deleted `entry_id` is
   `scope_not_found`.
-* *A flat file is no entry*: the directory form is the entry, so a `pending/<entry_id>.json` of a binary before it is
-  never listed, never read, never migrated and never removed by a sweep, and no reader tolerates it (pre-1.0, no shim;
-  link:../../../pm-core/doc/adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR `core-store/085`]).
+* *A flat file is no entry*: the directory form is the entry, so a file `pending/<entry_id>.json` is
+  never listed, never read, and never removed by a sweep.
 * The entry of a project onboarding, opened before the project has an id, is specified with the onboarding
   (link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-onboarding[Credentials & Enrolment
   Specification, Onboarding a Project as One Process]); it has no record of this schema.

@@ -45,10 +45,15 @@ injected port or a caller-held transaction.
   rewriting a stored description; `removeSource` deletes the source's files and manifest entry; `storeIssue` and
   `storePullRequest` resolve their reference to the issue or pull request URL (a number becomes the project's own
   repository's URL), ask `GrantCheckPort` for another repository (`grant_missing`), read through `ProviderReadPort`
-  and store untrusted, unscreened sources, with a pull request's changed files trusted only when the operator authored
+  and store untrusted, unscreened sources whose texts passed the level-1 validator (`IngestionValidationPort`; its
+  reports are `Stored.cleaning`; an identifier such as a login, a branch or a path is stored as the forge names it),
+  answer a rate limit as the cause `rate_limited` with its reset instant, logged and never fetched again by itself,
+  and store the changed files that hold a foreign pull request in `flagged-changes.json`
+  (link:workflow-screening.adoc#_the_screening_of_a_stored_source[Screening Developer Guide]), with a pull request's changed files trusted only when the operator authored
   it (the credential identity's login or operator login) and its head refused `head_not_writable`; `storeLesson`
   carries the lesson's remedy in the manifest source (a `check` remedy as the reference) and stores an untrusted
-  lesson untrusted and unscreened; `checkPremise`, `premiseAnswer` (use anyway, retire, remove) and `checkLesson`
+  lesson untrusted and unscreened, its remedy and the evidence of a failed premise inside its screened file, because the
+  manifest's texts become part of `request.md`; `checkPremise`, `premiseAnswer` (use anyway, retire, remove) and `checkLesson`
   work over `LessonStore`; `storeLocalChanges` fails a clean checkout `no_local_changes` and stores the capture
   request otherwise; `writePullRequestBaseBranch` writes the pull request's base into the plan's `overrides.json`
   with the server channel; `dropRecipeBinding` clears a request-scoped recipe's binding.
@@ -147,7 +152,7 @@ carry no provider type.
   assembly wires it, `GrantCheckPort.none()` refuses every request and the source fails `grant_missing`.
 * A pull request's changed files are never trusted unless the operator authored it; a non-writable head or a
   non-open pull request fails the source.
-* A lesson's remedy travels in the manifest source; a lesson's claim/retire refusals map to the shipped
+* A trusted lesson's remedy travels in the manifest source, an untrusted one's in its screened file; a lesson's claim/retire refusals map to the shipped
   `LessonResolution` names and add no new refusal state.
 * `back` on a recipe binding, and `start.ready`'s `back` for a recipe without request sources, drops the recipe
   binding from the entry.
@@ -192,8 +197,8 @@ key, parameters, derived id and title.
 == Testing
 
 `StartGateTest` covers the open gate and every re-check cause, with EasyMock for `PlanLocationPort` and
-`EpicQueueRowPort` and fact values for the other causes; `StartSourcesTest` and `StartSourceNetworkTest` cover the
-offers, description store and removal, URL forms, provider and grant ports, pull-request authorship and head checks,
+`EpicQueueRowPort` and fact values for the other causes; `StartSourcesTest`, `StartSourceNetworkTest`
+and `StartSourceFetchTest` cover the rate limit and the cleaning of a fetched text, the offers, description store and removal, URL forms, provider and grant ports, pull-request authorship and head checks,
 base-branch write and recipe binding drop; `StartSourceLessonLocalTest` covers the lesson branches, remedy reference
 and local-changes branches; `InitOptionsNeedTest` covers the asked options; `ChatPrimitivesTest` covers the chat
 primitives, among them the `context` fact of `chat.open` read from the store with the chat record as its only write

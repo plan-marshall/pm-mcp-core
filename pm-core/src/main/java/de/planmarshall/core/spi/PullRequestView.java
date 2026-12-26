@@ -28,11 +28,14 @@ import lombok.Builder;
  * @param headSha    the head commit
  * @param headWritable whether the credential can push to the head branch
  * @param changedPaths the changed paths
+ * @param changedPathsComplete whether the list names every changed path; {@code false} where the forge or the read cut
+ *                     it, so that a rule over the paths never takes a cut list for the whole one
  * @since 0.1
  */
 @Builder
 public record PullRequestView(String url, State state, String title, String body, String author, String baseBranch,
-String headBranch, String headSha, boolean headWritable, List<String> changedPaths) {
+String headBranch, String headSha, boolean headWritable, List<String> changedPaths,
+boolean changedPathsComplete) {
 
     /**
      * @throws NullPointerException if a required component is {@code null}

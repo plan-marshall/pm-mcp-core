@@ -59,7 +59,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The served `catalogues[]` and the catalogue act routes
 |PLAN-CL-93 (deliverable 1)
-|Serving `catalogues[]` in `pm://project/config` and the Local API routes of the catalogue acts; the framework-free mechanism is `core.catalogue`.
+|Serving `catalogues[]` in the effective configuration of the local API and the Local API routes of the catalogue acts; the framework-free mechanism is `core.catalogue`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
@@ -768,20 +768,20 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`start-from-clients`
 
 |The source-intake units and the screener
-|staged `PLAN-CL-60` (source-intake-external-sources)
-|The units `source-issue.pmwf`, `source-pr.pmwf`, `source-lesson.pmwf` and their waits `.flagged` and `.unscreened`; the screener role's content; the supervision loop that drives a screener job; the routes; the call of the lesson-claim end at a plan's landing (K-1). The supervision loop is the same item as routing D10.
+|landed `PLAN-CL-60` (source-intake-external-sources)
+|The units `source-issue.pmwf`, `source-pr.pmwf`, `source-lesson.pmwf` and their waits `.flagged` and `.unscreened`; the screener role's content; the supervision loop that drives a screener job, one task per `SourceBatch.parts()`, and hands its end to `ScreenerAnswer`; the routes; the adapter of `IngestionValidationPort` over `IngestionValidator`, with the origins derived from the source's URL; the forge adapters of `ProviderReadPort.readPullRequestDiffs`, which answers no diff rather than a cut one, and of `PullRequestView.changedPathsComplete`; the project's effective `core.hooksPath` for `SourceRequest.hooksDirectory`; the call of `SourceScreening.recheck`, with the diffs of `PullRequestFlags.pathsToShow` read anew, before a worker is launched on a pull request's head and before a plan adopts it (`recheck` reads the acceptance from the pending entry, so it is called before the creation deletes the entry; for a later launch it owes a reading of the plan's copy of `flagged-changes.json`); the hint in the clients that a flag without a diff is covered by no acceptance, so that the source is removed; the call of `LessonClaimEnd.landed` in the land step and the registration of its reconciler (K-1); the workspace's `mcp/status.json`, whose counter numbers the batches; an owner of the persistent `screen-verdicts.jsonl`. The supervision loop is the same item as routing D10.
 |`plan-marshall-mcp`
 |`start-source-intake`
 
 |The document intake and its ports
 |staged `PLAN-CL-61` (source-intake-documents-and-ledger)
-|`source-documents.pmwf` and its states; the unit text of the `git-land-removal` short landing; the git adapter of the tracked-path port and the hand-over of the removal-request value to `ShortLanding`; the routes `/api/v1/projects/{project_id}/entries`, `/api/v1/entries/{entry_id}` and the file-listing route; the machine-settings link of `documents_mode`.
+|`source-documents.pmwf` and its states; the unit text of the `git-land-removal` short landing; the git adapter of the tracked-path port; the hand-over of the removal request to `ShortLanding`; the `Origin` of the request, built once per request from its listener, handed to `DocumentsCheck.check`, `DocumentsIntake.mode`, `.answer` and `.store` alike; the routes `/api/v1/projects/{project_id}/entries`, `/api/v1/entries/{entry_id}` and the file-listing route; the machine-settings link of `documents_mode`; the completion of an epic's move that a stop cut off: `MovedDocumentsReconciler` reads the live plans only, so the epic bootstrap calls `MovedDocumentsCompletion.complete` again at the next start for an epic whose `moved-documents.json` still names untracked originals, and until it does they stay where they are.
 |`plan-marshall-mcp`
 |`start-source-intake`
 
 |The wiring of the documents intake, the epic's sources and the create-scope sequence
 |landed `PLAN-CL-61` (source-intake-documents-and-ledger)
-|What the row above does not name, found when the logic was built: the `references.json` create adapter of `ReferencesCreatePort` (its port takes no transaction, so the adapter decides how the record becomes a create target of the new scope); the hand-over of the three reconcilers `CaptureRefReconciler`, `EpicRowStartedReconciler` and `LessonClaimReconciler` to `CrossScopeReconciliationStep` per project, and of `ReportSink` and the ports to `CreateScopeSequence.Stores`; the construction of `PendingEntryCreation` with the `EpicLedgerResolver` and the creation of `epic.json` with `EpicSources.headerSources` in the epic bootstrap; the `LoopbackOnly.Origin` of a request built from the listener it arrived on; the event stream of an entry at `PendingEntryIndex.Found.eventScope` and the answer of an ambiguous entry id; the feed of `SourceManifest.holdsThirdPartyContent` into the plan's added-line instruction scan. The capture-ref adapter, the recovery of the entry's deletion, the registration of `start.create-scope` and the unit's `mcp/status.json` are in the row of `PLAN-CL-82`.
+|What the row above does not name, found when the logic was built: the hand-over of the four reconcilers `CaptureRefReconciler`, `EpicRowStartedReconciler`, `LessonClaimReconciler` and `MovedDocumentsReconciler` to `CrossScopeReconciliationStep` per project, and of `ReportSink` and the ports to `CreateScopeSequence.Stores`; the construction of `PendingEntryCreation` with the `EpicLedgerResolver` and the creation of `epic.json` with `EpicSources.headerSources` in the epic bootstrap, whose last act is `MovedDocumentsCompletion.complete` over the epic's machine scope and the ledger's `sources/`; the `LoopbackOnly.Origin` of a request built from the listener it arrived on, handed to the check, the mode, the answer and the store; the event stream of an entry at `PendingEntryIndex.Found.eventScope` and the answer of an ambiguous entry id; the feed of `SourceManifest.holdsThirdPartyContent` into the plan's added-line instruction scan. The capture-ref adapter, the recovery of the entry's deletion, the registration of `start.create-scope` and the unit's `mcp/status.json` are in the row of `PLAN-CL-82`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`start-source-intake`
 
@@ -845,9 +845,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`start-from-clients`; `epic-ledger-records`
 
-|The removal request's caller and its persistence
-|PLAN-CL-66 deliverable 6
-|The caller that takes the `RemovalRequest` from the outcome `DocumentsIntake.Stored` of a move and starts the short landing `git.land-removal` with it. The request, each tracked path with the SHA-256 of its stored content, is a value nobody persists: a daemon that stops after the commit of the intake and before the landing started leaves the tracked originals in git, so that move ends as a copy. The caller either persists the request with the entry or accepts that outcome and says so to the operator; a document the landing kept (`kept` in its outcome) is shown to the operator as well.
+|The removal request's caller
+|PLAN-CL-66 deliverable 6; its persistence built by PLAN-CL-60
+|The caller that starts the short landing `git.land-removal` after the creation of a plan or an epic, with the `RemovalRequest` of `CreateScopeSequence.Created.documents`, or after a restart with the `Completed.removal` that `MovedDocumentsCompletion.complete` answers again, which verifies the record and that the entry is gone (`MovedDocuments.of(scope).removal()` verifies neither): the tracked originals stay in `moved-documents.json` of the scope until the landing ended, when the caller calls `MovedDocumentsCompletion.removalEnded`, also after a `give_up`. A document the landing kept (`kept` in its outcome) and an original the completion kept (`Completed.kept`) are shown to the operator.
 |`plan-marshall-mcp`
 |`start-source-intake`
 
@@ -1025,9 +1025,21 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`domain-extensions-and-architecture`
 
+|The setting points of an identity mark
+|ADR `core-store/126` (the identity mark)
+|The operator acts and routes that set a project's and an epic's identity mark, and the write of the mark at the onboarding's `project.enrol` and at the epic's creation; the proposals, the checks and the records are in `pm-core`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The finalize pipeline rules over the default roster
+|package `finalize-pipeline-and-merge`
+|The build-time run of `PipelineRule`'s checks over the default roster.
+|`plan-marshall-mcp`
+|`finalize-pipeline-and-merge`
+
 |The architecture queries
 |staged `PLAN-AR-08` (architecture-queries)
-|The `pm://architecture/*` resource routing; the enrolment check's real implementation; the working-tree listing behind the file-inventory seam, which is `PLAN-PV-01`'s contract operation; the writer of the enrichment status.
+|The `pm://architecture/*` resource routing with the parsing of the URIs and the TOON encoding; the enrolment check's real implementation; the working-tree listing behind the file-inventory seam, which is `PLAN-PV-01`'s contract operation; the writer of the enrichment status.
 |`plan-marshall-mcp`
 |`domain-extensions-and-architecture`
 
@@ -1693,7 +1705,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The kit's git fetch of a pin and its destination class
 |PLAN-KIT-03 (Standing Constraints; `PM-WATCH-TOOL-30`; ADR `runtime-guard/001`)
-|The implementation of `KitIntakePorts.GitFetch` over `GitOperations.initCache`, `fetchCommit` and `readFile` of `pm-provider-git`, which writes the tree of the commit into the intake directory; the lookup of a newer commit of a git source on `kit check`; the destination class of the git fetch in the outbound-call guard's closed list; and the recording fixture git host of the `PM-WATCH-TOOL-30` Guard. `pm-runtime` depends on no provider module, so the implementation belongs to the assembly.
+|The implementation of `KitIntakePorts.GitFetch` over `GitOperations.initCache`, `fetchCommit` and `readFile` of `pm-provider-git`, which writes the tree of the commit into the intake directory; the destination class of the git fetch in the outbound-call guard's closed list; and the recording fixture git host of the `PM-WATCH-TOOL-30` Guard. `pm-runtime` depends on no provider module, so the implementation belongs to the assembly.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 

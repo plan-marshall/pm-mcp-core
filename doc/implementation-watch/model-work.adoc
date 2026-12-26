@@ -543,30 +543,6 @@ Fixture:: the skill tool returned `ripgrep execution failed` on 2 consecutive at
 continued.
 Source:: opencode-bootstrap.
 
-[#PM-WATCH-DISP-85]
-=== PM-WATCH-DISP-85: The composed-vector check reads every slot value back by a bound
-
-Anchor:: link:../specification/model-work/04-worker-launch.adoc#launch-contract[Model Work § Launch Contract],
-link:../specification/model-work/04-worker-launch.adoc#agent-composition[§ Agent Composition per Harness],
-link:../specification/harness-profiles/01-profile-schema.adoc#headless-adjacent-slots[Harness Profiles § No Two Adjacent Slots],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
-Hazard:: The check that parses the composed worker vector back can read an unknown-value slot up to the earliest
-occurrence of the literal after it: a split of two unknown slots can WRONGLY ACCEPT a launch that is not conforming
-(the split passes both grammars although the values differ), and a literal inside the first value can FALSELY REFUSE a
-conforming one; two slots touching in one element would have no bound, a metacharacter in a literal around a JSON slot
-could pass, and a tool named twice in `{{tools}}` could be accepted.
-Guard:: `WorkerVectorCheck` bounds every slot by known values and both ends and anchors an unknown slot before a known
-value (`{{model}}`, `{{cwd}}`) from the right end, the metacharacter rule exempts only the JSON slot's span and checks the
-literals around it, and rule (c) refuses a duplicate or an empty `{{tools}}` member; `ProfileValidator` refuses two
-adjacent slots in one launch argument and two slots of unknown value separated by a literal (`WorkerVectorCheckTest`,
-`ProfileValidatorTest`, `ShippedProfilesTest`; ADR
-link:../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]);
-a template that reaches the check unvalidated still has the residual's two directions; the `argument_rejected` guard is
-stated at the ADR and link:../specification/model-work/04-worker-launch.adoc#launch-contract[§ Launch Contract].
-Matched control: every template shape of the fixture profile still conforms (`WorkerVectorCheckTest`), and every profile
-`pm-api` ships still validates (`ShippedProfilesTest`).
-Source:: design review (PLAN-V2-282).
-
 == Screener
 
 [#PM-WATCH-DISP-25]
@@ -588,7 +564,14 @@ link:../specification/store-schemas/15-screening-and-grants.adoc#screen-verdict-
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: A fail-closed verdict from a crashed or unparseable screener run is cached as `suspicious` for good, a missing
 verdict as `clean`, and a flagged text is still delivered as content.
-Guard:: Scenario per firing: a screener worker that ends `timed_out` or returns invalid output leaves every item of its part without a verdict and writes nothing to `screen-verdicts.jsonl`, so the next firing screens them again; inside a plan such an item is withheld like a `suspicious` one, and a source of a start stays `unscreened` with the cause, never marked `suspicious`, its wait offering _retry_, _remove_ and _accept as untrusted_ with the operator's reason; a valid verdict is appended once and reused by SHA-256 without a second screener task; a `suspicious` item never enters a triage batch, the finding stays pending, and the unit ends through its budget unless a `met` waiver covers it; a `suspicious` source of a start offers only _accept_ (audited) or _remove_. Matched control: a `clean` verdict delivers the cleaned text marked untrusted.
+Guard:: For a source of a start the engine half is built: a failed screener leaves the source `unscreened` with its cause and
+caches nothing, a retry screens only what has no verdict, a returned verdict is reused by SHA-256, and no model reads the
+source before `clean` or an audited accept (`SourceScreeningTest`). What is left: the persistent `screen-verdicts.jsonl`,
+which has no writer yet, holds only returned verdicts, so the next firing after a `timed_out` screener screens the items
+again; the waits of a source offer _retry_, _remove_ and _accept as untrusted_ for `unscreened` and only _accept_ or
+_remove_ for `suspicious`; and inside a plan an item without a verdict or with `suspicious` never enters a triage batch, its
+finding stays pending, and the unit ends through its budget unless a `met` waiver covers it. Matched control: a `clean`
+verdict delivers the cleaned text marked untrusted.
 Source:: design review.
 
 [#PM-WATCH-DISP-36]
@@ -599,7 +582,7 @@ link:../specification/model-work/07-untrusted-text-screening.adoc#batched-triage
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: Per-item screening and per-finding triage multiply tasks, a batch that drops an item lets unscreened text
 through, and a skipped finding stays untriaged yet counted as settled.
-Guard:: Property test over generated firings against link:../specification/model-work/07-untrusted-text-screening.adoc#batch-v1[Batch Format] and link:../specification/model-work/07-untrusted-text-screening.adoc#batched-triage[Batched Triage]: every new item is in the batch and in exactly one screener part, every finding that is not withheld reaches the one triage task, a finding no submission covers stays untriaged, and a disposition contradicting a finding's class is refused naming the finding.
+Guard:: Property test over generated firings against link:../specification/model-work/07-untrusted-text-screening.adoc#batch-v1[Batch Format] and link:../specification/model-work/07-untrusted-text-screening.adoc#batched-triage[Batched Triage]: every new item is in the batch and in exactly one screener part (built for the sources of a start: `SourceScreeningTest`), every finding that is not withheld reaches the one triage task, a finding no submission covers stays untriaged, and a disposition contradicting a finding's class is refused naming the finding.
 Source:: design review.
 
 == Epic Coordination & Server-Started Plans
@@ -949,16 +932,14 @@ Source:: `secure-architecture-for-ai-agents-owasp-llm`.
 
 Anchor:: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-instruction-files[Model Work § A Pull Request That Changes an Instruction File],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
-Hazard:: The check compares changed paths with the root-level file names only, so a `CLAUDE.md` in a subdirectory, an
-`Agents.md` on a case-insensitive file system, or another harness's instruction file passes; or it matches instruction
-file names only, so a rule file under `.claude/rules/` or an imported file passes; or a clean screener verdict overrides
-the flag and the workers load the third party's instructions as the project's own.
-Guard:: Scenario tests over recorded pull requests: a pull request by another author changing `CLAUDE.md`,
-`src/module/CLAUDE.md`, `Agents.md`, `.claude/rules/build.md`, a file `CLAUDE.md` imports (in the base or newly in the
-head), or another harness's instruction file enters `source-pr.flagged` naming the files although the screener judged its
-text `clean`, and no worker is launched on its head before `accept` with a reason; `remove` drops it. Matched controls:
-the same change in a pull request the operator authored, and one that changes only `src/` files, proceed on a clean
-verdict.
+Hazard:: A file that an instruction file imports (`@path`, in the base or newly in the head) is changed by a foreign pull
+request and not flagged, because the rule matches the names of the harness table alone; or the unit launches a worker on
+the head without asking `SourceScreening.recheck`.
+Guard:: The rule over the names is built: every entry of the instruction-file column at any depth, ignoring case and after
+NFC normalisation, whatever the screener says, with the operator's own pull request as the control
+(`PullRequestFlagsTest`, `SourceScreeningTest`, `StartSourceFetchTest`). What is left: a scenario test over a pull request
+that changes a file `CLAUDE.md` imports, which enters `source-pr.flagged` naming it, once the imports are resolved; and, in
+`plan-marshall-mcp`, no worker is launched on the head before `accept` with a reason, and `remove` drops it.
 Source:: `ai-dfir-toolkit`.
 
 [#PM-WATCH-DISP-89]
@@ -966,17 +947,15 @@ Source:: `ai-dfir-toolkit`.
 
 Anchor:: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-protected-paths[Model Work § A Pull Request That Changes a Protected Path],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
-Hazard:: The hold is wired to the plan's own commits only, so an adopted pull request merges its change to
-`.github/workflows/` by the plan's self-merge; or the screening matches its own list instead of the footprint check's
-families, so a family added there later (a new harness's settings) is missed here; or an accept is kept for the pull
-request, so a later push that changes the workflow again passes unasked.
-Guard:: Scenario tests over recorded pull requests by another author changing `.github/workflows/ci.yml`,
-`.GITHUB/workflows/ci.yml`, `.claude/settings.json`, `.vscode/tasks.json`, or `.husky/pre-commit`:
-each enters `source-pr.flagged` naming the paths and showing their diff although the
-screener judged its text `clean`, and no worker is launched and no `adopt` plan starts before `accept` with a reason;
-after an accept, a new head that changes the same workflow file differently is flagged again. Matched controls: the
-same change in a pull request the operator authored, and a foreign one that changes only `src/` and
-`.github/ISSUE_TEMPLATE/bug.md`, proceed on a clean verdict.
+Hazard:: The unit adopts a pull request or launches a worker on a later head without asking `SourceScreening.recheck`, so a
+push after the accept that changes `.github/workflows/` again merges unasked; or the adapter of
+`ProviderReadPort.readPullRequestDiffs` answers a cut diff as a whole one, so an accept covers what nobody saw.
+Guard:: The rule, the stored diff and the acceptance bound to it are built (`PullRequestFlagsTest`, `SourceScreeningTest`).
+What is left is link:../plans/owed-outside.adoc[owed to `plan-marshall-mcp`]: scenario tests over a recorded pull request by another author changing
+`.github/workflows/ci.yml`: it enters `source-pr.flagged` showing the diff, no worker is launched and no `adopt` plan starts
+before `accept` with a reason, and after it a new head that changes the file differently is flagged again. Matched controls:
+the same change in a pull request the operator authored, and a foreign one that changes only `src/`, proceed on a clean
+verdict.
 Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation.
 
 [#PM-WATCH-DISP-76]

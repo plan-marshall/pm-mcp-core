@@ -66,5 +66,5 @@ prunes.
   Schemas § Phases as Sub-Workflows], link:../../../../doc/specification/phase-workflows/09-sanity-check.adoc#sanity-check[Phase
   Workflows § Sanity Check], link:../../../../doc/specification/identifiers/01-general-rules-and-registry.adoc#id-phase[Identifier
   Registry § `phase`]
-* Work package: link:../../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 1 and 2
+* Work package: `phase-sub-workflows`, Tasks 1 and 2
 * Requirement: link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]

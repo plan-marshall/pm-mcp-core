@@ -156,6 +156,31 @@ public final class CoreLogMessages {
                 .identifier(104)
                 .template("Access grant to '%s' refused, nothing written: %s")
                 .build();
+
+        /**
+         * Logged when the original of a moved document is kept after the start created its plan or epic; names the file
+         * and why. The stored copy stands, so the move ended as a copy of that file and the operator removes the
+         * original.
+         * <p>
+         * The component is {@code MovedDocumentsCompletion}.
+         */
+        public static final LogRecord MOVED_DOCUMENT_NOT_DELETED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(105)
+                .template("The moved document '%s' is stored but was not deleted where it was: %s")
+                .build();
+
+        /**
+         * Logged when the moves of a start are not completed now; names the plan or the epic and why. No original is
+         * deleted, and the next start of the runtime tries again.
+         * <p>
+         * The component is {@code MovedDocumentsCompletion}.
+         */
+        public static final LogRecord MOVED_DOCUMENTS_HELD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(106)
+                .template("The documents moved into '%s' stay where they were: %s")
+                .build();
     }
 
     /** ERROR level messages. */

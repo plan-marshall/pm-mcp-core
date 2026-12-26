@@ -74,6 +74,7 @@ import de.planmarshall.workflow.primitive.StartSources.PremiseTargets;
 import de.planmarshall.workflow.primitive.StartSources.Repository;
 import de.planmarshall.workflow.primitive.StartSources.SourceRequest;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
+import de.planmarshall.workflow.screening.IngestionDoubles;
 import de.planmarshall.workflow.task.TestLocks;
 
 /**
@@ -346,9 +347,10 @@ class StartSourcesTest {
                 .publicIssue(true).build())).anyTimes();
         replay(provider);
 
-        assertThrows(JournalScope.SymbolicLinkRefusal.class,
-                () -> withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId,
-                        request("15", null, GrantCheckPort.none(), provider), NOW)),
+        var request = request("15", null, GrantCheckPort.none(), provider);
+        Function<ScopeTransaction, StoreOutcome> work = tx -> StartSources.storeIssue(tx, entries, entryId, request, NOW);
+
+        assertThrows(JournalScope.SymbolicLinkRefusal.class, () -> withoutCommit(work),
                 "A symbolic link in the source path should be refused");
         try (var outsideEntries = Files.list(outside)) {
             assertTrue(outsideEntries.findAny().isEmpty(),
@@ -416,20 +418,20 @@ class StartSourcesTest {
                 "slow", "2026-12-18T00:00:00Z"));
         replay(failedProvider);
         var failed = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
-                tx, entries, entryId, new SourceRequest("9", OWN, null, GrantCheckPort.none(), failedProvider), NOW)),
+                tx, entries, entryId, new SourceRequest("9", OWN, null, GrantCheckPort.none(), failedProvider, IngestionDoubles.validator(), null), NOW)),
                 "A failed pull request read should fail the source");
         assertEquals("2026-12-18T00:00:00Z", failed.resetsAt(), "The pull request reset should travel");
 
         var closed = pullRequest(url, true, "other");
         var closedView = new PullRequestView(closed.url(), PullRequestView.State.CLOSED, closed.title(),
                 closed.body(), closed.author(), closed.baseBranch(), closed.headBranch(), closed.headSha(),
-                closed.headWritable(), closed.changedPaths());
+                closed.headWritable(), closed.changedPaths(), true);
         ProviderReadPort closedProvider = createMock(ProviderReadPort.class);
         expect(closedProvider.readPullRequest(url)).andReturn(ProviderReadResult.ok(closedView));
         replay(closedProvider);
         var closedOutcome = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources
                 .storePullRequest(tx, entries, entryId,
-                        new SourceRequest("9", OWN, null, GrantCheckPort.none(), closedProvider), NOW)),
+                        new SourceRequest("9", OWN, null, GrantCheckPort.none(), closedProvider, IngestionDoubles.validator(), null), NOW)),
                 "A closed pull request should fail the source");
         assertEquals(StartSources.PR_NOT_OPEN, closedOutcome.cause(), "The closed cause should be pr_not_open");
 
@@ -437,7 +439,7 @@ class StartSourcesTest {
         replay(unread);
         var foreign = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
                 tx, entries, entryId,
-                new SourceRequest("https://github.com/other/repo/pull/9", OWN, null, GrantCheckPort.none(), unread),
+                new SourceRequest("https://github.com/other/repo/pull/9", OWN, null, GrantCheckPort.none(), unread, IngestionDoubles.validator(), null),
                 NOW)), "A foreign pull request should fail the source");
         assertEquals("not_readable", foreign.cause(), "A foreign pull request should be not_readable");
 
@@ -447,22 +449,22 @@ class StartSourcesTest {
         expect(provider.credentialIdentity("github")).andReturn(Optional.empty()).anyTimes();
         replay(provider);
         inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId,
-                new SourceRequest("9", OWN, null, GrantCheckPort.none(), provider), NOW));
+                new SourceRequest("9", OWN, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW));
         var duplicate = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
-                tx, entries, entryId, new SourceRequest("9", OWN, null, GrantCheckPort.none(), provider), NOW)),
+                tx, entries, entryId, new SourceRequest("9", OWN, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW)),
                 "A duplicate pull request should fail the source");
         assertEquals("duplicate_source", duplicate.cause(), "The duplicate cause should be duplicate_source");
     }
 
     private static SourceRequest request(String reference, @Nullable String planId, GrantCheckPort grants,
             ProviderReadPort provider) {
-        return new SourceRequest(reference, OWN, planId, grants, provider);
+        return new SourceRequest(reference, OWN, planId, grants, provider, IngestionDoubles.validator(), null);
     }
 
     private PremiseTargets targets(LessonStore store, ScopeTransaction lessonTx, LessonId lessonId,
             ScopeTransaction entryTx) {
         return PremiseTargets.builder().lessonStore(store).lessonTx(lessonTx).lessonId(lessonId)
-                .entryTx(entryTx).entries(entries).entryId(entryId).build();
+                .entryTx(entryTx).entries(entries).entryId(entryId).validation(IngestionDoubles.validator()).build();
     }
 
     private String storedJson(StoreOutcome.Stored stored) throws Exception {
@@ -474,7 +476,7 @@ class StartSourcesTest {
     private static PullRequestView pullRequest(String url, boolean writable, String author) {
         return PullRequestView.builder().url(url).state(PullRequestView.State.OPEN).title("PR title")
                 .body("PR body").author(author).baseBranch("main").headBranch("feature").headSha("abc123")
-                .headWritable(writable).changedPaths(List.of("src/A.java")).build();
+                .headWritable(writable).changedPaths(List.of("src/A.java")).changedPathsComplete(true).build();
     }
 
     @Test
@@ -578,13 +580,13 @@ class StartSourcesTest {
         var derived = new Lesson(lesson.frontMatter().toBuilder()
                 .lessonId(new LessonId("2026-12-17-10-002")).derivedFromUntrusted(true).build(), lesson.body());
         var untrusted = inWorkspace(tx -> (StoreOutcome.Stored) StartSources.storeLesson(tx, entries, entryId,
-                derived, null, NOW));
+                derived, null, IngestionDoubles.validator(), NOW));
         assertEquals(Trust.UNTRUSTED, untrusted.source().trust(),
                 "A lesson derived from untrusted text should be untrusted");
         assertEquals(Verdict.UNSCREENED, untrusted.source().verdict(),
                 "An untrusted lesson should be routed to screening");
         var duplicateLesson = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx ->
-                StartSources.storeLesson(tx, entries, entryId, derived, null, NOW)),
+                StartSources.storeLesson(tx, entries, entryId, derived, null, IngestionDoubles.validator(), NOW)),
                 "A second lesson store should fail");
         assertEquals("duplicate_source", duplicateLesson.cause(), "The duplicate lesson should be refused");
 

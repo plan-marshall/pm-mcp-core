@@ -248,6 +248,7 @@ public final class PendingEntryCreation {
         var decisions = copyDecision(workspaceTransaction, target, entryId);
         var questions = QuestionLog.moveEntryQuestions(workspaceTransaction, entryId, target);
         var grants = GrantLog.moveEntryGrants(workspaceTransaction, entryId, target);
+        moveMovedDocuments(workspaceTransaction, entryId, manifest, target);
         if (type == JournalScopeType.PLAN) {
             put(target, REQUEST, composeRequest(sourceDirectory, manifest).getBytes(StandardCharsets.UTF_8));
         }
@@ -261,6 +262,18 @@ public final class PendingEntryCreation {
                     .ledgerDirectory(target.scope().scopeId())).copy(sourceDirectory, manifest);
         }
         return new Moved(manifest.sources().size(), files, chat, questions, decisions, grants, headerSources);
+    }
+
+    /** The record of the moved documents goes with the sources; {@link MovedDocumentsCompletion} acts on it there. */
+    private void moveMovedDocuments(ScopeTransaction workspaceTransaction, EntryId entryId, SourceManifest manifest,
+            ScopeTransaction target) {
+        entries.readMovedDocuments(entryId).ifPresent(moved -> {
+            workspaceTransaction.delete(PendingEntryStore.entryPath(entryId, PendingEntryStore.MOVED_DOCUMENTS));
+            var held = moved.heldBy(manifest);
+            if (!held.documents().isEmpty()) {
+                put(target, MovedDocuments.FILE_NAME, held.write());
+            }
+        });
     }
 
     /**

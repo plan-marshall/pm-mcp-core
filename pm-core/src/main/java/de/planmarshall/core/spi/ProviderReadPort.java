@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.spi;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -36,6 +38,17 @@ public interface ProviderReadPort {
      * @return the pull request view, or the closed cause of a failed read
      */
     ProviderReadResult<PullRequestView> readPullRequest(String url);
+
+    /**
+     * Reads the diff of single paths of a pull request, for the operator who decides on a change that needs a look.
+     *
+     * @param url     the pull request URL
+     * @param headSha the head commit the diffs belong to
+     * @param paths   the changed paths whose diff is wanted
+     * @return the unified diff of each path against the base, by path and uncut; a path the forge answers no diff for
+     *         (a binary file, a file it finds too large) is left out
+     */
+    ProviderReadResult<Map<String, String>> readPullRequestDiffs(String url, String headSha, List<String> paths);
 
     /**
      * @param forge the forge whose credential identity is asked

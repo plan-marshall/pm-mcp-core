@@ -40,7 +40,7 @@ beside the score, and renders it in `facts`; matched control: the same submissio
 (channel `web` or `cli`) derives `operator_answered`, and a round answered by a quorum derives `self_assessment`.
 Fixture:: all six dimensions at 100, confidence 49.0% → 100.0% in one operator round, justified by self-assessment.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-151 D1 (carrying PLAN-TRUTH-119 D2).
-Covered and owed:: The derivation (`IntentAcceptance.evidenceClass` and `RefineSubmission.route`) is built and tested in `pm-core`; rendering `evidence_class` in the `facts` of the `submit:refine` handler remains owed to the assembly (`plan-marshall-mcp`).
+Remaining:: The derivation (`IntentAcceptance.evidenceClass` and `RefineSubmission.route`) is built and tested in `pm-core`; rendering `evidence_class` in the `facts` of the `submit:refine` handler remains owed to the assembly (`plan-marshall-mcp`).
 
 [#PM-WATCH-PHASE-69]
 === PM-WATCH-PHASE-69: An intent-changing answer reaches every later rendering
@@ -167,7 +167,7 @@ Hazard:: The approach prose said "D1 is the gate" while D2 declared `depends=non
 Guard:: The outline vocabulary skill states that order exists only as `depends:`; the derivation check is tested
 with this fixture.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-151 D1 (carrying PLAN-TRUTH-119 D3).
-Reason:: Kept: the outline vocabulary skill's rule that order exists only as `depends:` is not built or tested here;
+Remaining:: The outline vocabulary skill's rule that order exists only as `depends:` is not built or tested here;
 the derivation's own inter-deliverable edges and the graph check are tested (`TaskDerivationTest`,
 `TaskGraphValidatorTest`).
 
@@ -182,7 +182,7 @@ keeps it.
 Fixture:: ledger-decomposition D1/D2 (`documentation_only`) declared `plugin-doctor quality-gate --paths …`; TASK-1/2
 got criteria only; "falling back to architecture resolve".
 Source:: plan-marshall lesson 2026-09-24-09-006.
-Reason:: Kept: `OutlineRecord.Profile` has no documentation-only profile and no named test covers such a deliverable
+Remaining:: `OutlineRecord.Profile` has no documentation-only profile and no named test covers such a deliverable
 keeping its path-scoped command; the derivation forwards a declared command verbatim (`TaskDerivationTest`), while
 the documentation-only case belongs to the build-map adapter and the assembly.
 
@@ -234,7 +234,7 @@ Guard:: The bootstrap source unit `source-pr` naming a fork head without push ac
 `head_not_writable` before any plan directory, worktree, or branch exists, and the pending entry stays; the
 head is re-observed in the bootstrap's `start.create-scope` transaction; matched control: a writable head starts the
 plan in the `adopt` lane. `finalize.adopt-pr` never leaves a partially adopted worktree: fixture `pr_not_open` (a
-pull request closed, merged, or gone by the time it runs) hands the plan back at once without a retry and without
+pull request closed, merged, or gone by the time it runs) ends the plan `returned` at once without a retry and without
 entering `finalize.adopt-blocked`; fixtures `head_not_writable` and
 `checkout_failed` re-run the adoption (which re-observes the pull request first) within the condition budget, each
 retry waiting in a `composite_job` for its backoff (`TIME`), never an
@@ -456,7 +456,8 @@ new coordinate is an item, a transitive item carries the direct dependency that 
 version is a removed and an added coordinate of the same module and scope, and a failed listing or a missing port is
 `indeterminate`, never read as an empty difference. An item is filtered out through the `ItemDecisions` port when decided, and
 `DependenciesStep.accepted(listing)` turns the listing into the baseline the server writes on the operator's
-`accept_kind` act. Remaining (owed to `plan-marshall-mcp`): the offline listing job per build system
+`accept_kind` act.
+Remaining:: Owed to `plan-marshall-mcp`: the offline listing job per build system
 (`mvn -o dependency:list` and `dependency:resolve-plugins`, `gradle --offline dependencies` and `buildEnvironment`,
 `npm ls`, `pip list`), the server's write of the team file on the operator's act, and the unit's question text.
 Source:: plan-marshall defect instrumentation-substrate PLAN-07 § Claim Labels (hypothesis dependency needs user approval).
@@ -500,7 +501,7 @@ Guard:: Task verification derivation checks that a criterion naming a profile or
 verification command (profile present, test selected); CI asserts that the named test classes are collected by
 the verification command (surefire/failsafe includes).
 Fixture:: criterion naming the `jfr` lane and `ImageMetadataJfrIT`, verified by `verify -Ppre-commit`.
-Reason:: Kept: no check of a criterion against the command's profile or test selection is built here; the
+Remaining:: No check of a criterion against the command's profile or test selection is built here; the
 derivation forwards the port's commands and the declared command verbatim (`TaskDerivationTest`), while reaching what
 a criterion names belongs to the build-map adapter owned by `plan-marshall-mcp`.
 Source:: plan-marshall defects truthful-signals PLAN-TRUTH-151 item -002, PLAN-TRUTH-153 (C-016 and C-018).
@@ -642,7 +643,7 @@ Fixture:: refusals at 05:58Z and 06:13Z, "local base 'main' sits behind 'origin/
 correct refusal fired on a pipeline-created state (base currency not fetched and fast-forwarded before the surfacer
 ran): API-Sheriff PLAN-28, PR #341.
 Source:: plan-marshall lesson 2026-09-24-12-006; plan-marshall defect truthful-signals PLAN-TRUTH-173.
-Reason:: Kept: the capture records the port's `mergeBase` result as `base_ref` and the port's `base_commits_behind`
+Remaining:: The capture records the port's `mergeBase` result as `base_ref` and the port's `base_commits_behind`
 (`FootprintCaptureTest` mocks both), but no real merge-base self-review surfacer scenario lives here; the adapter and
 the `sync-baseline` fast-forward belong to the assembly and runtime.
 
@@ -660,7 +661,7 @@ Fixture:: PR #1477: 10 undeclared files vs scope-creep threshold 5, all from fin
 undeclared half silently discharged another plan's staged deliverable; PR #1530: 26 realized vs 8 declared files, 18
 from ruff churn (quality-gate auto-fix churn is attributed separately from the feature footprint).
 Source:: plan-marshall defects truthful-signals PLAN-TRUTH-145, (quality-aspect) PLAN-220 D2.
-Reason:: Kept: `FootprintReconciliation` and `FootprintResolver` are built and tested
+Remaining:: `FootprintReconciliation` and `FootprintResolver` are built and tested
 (`FootprintReconciliationTest`, `FootprintResolverTest`), but no engine hook exists at Phase 6 entry or at
 `finalize.settle-commit` to re-capture before the footprint-scoped steps; the trigger is owed to
 `plan-marshall-mcp`.
@@ -1343,6 +1344,9 @@ per-check required flag, a GitLab job's `allow_failure`, the Forgejo branch prot
 failing non-required check is recorded but does not block; a required check missing from an `incomplete` read is
 never green and the verdict is not `passed`; a `checks_failed` merge refusal whose red check carries only a
 non-blocking finding makes that finding blocking and routes it to `remediation.ci-failure`.
+Remaining:: `GitHubCiOperationsTest` and `GitLabCiOperationsTest` cover the mapping of every documented provider
+conclusion, and `MergeRefusalRoutingTest` covers the `checks_failed` refusal that makes a non-blocking finding blocking.
+The table over the failure classes and kinds with their effect on the verdict is open.
 Source:: design review.
 
 [#PM-WATCH-PHASE-73]
@@ -1475,6 +1479,8 @@ Guard:: Fixture: base an ancestor of `HEAD`, local `HEAD` one commit ahead of th
 `finalize.merge-sync` ends `pushed` after a push with the explicit lease (expected remote SHA the last recorded
 push), enters `finalize.merge-evidence-wait`, and `finalize.merge-dispatch` runs only after `all_green` on the pushed
 `HEAD`; matched control: local `HEAD` equal to the last recorded push ends `not_required` without a push.
+Remaining:: `MergeSyncTest` covers the decision to push, the lease and the control `not_required`. The scenario through
+`finalize.merge-sync`, `finalize.merge-evidence-wait` and `finalize.merge-dispatch` is open.
 Source:: design review.
 
 [#PM-WATCH-PHASE-90]
@@ -1506,6 +1512,8 @@ or re-enters it without bound.
 Guard:: Fault injection on the fetch and on a push other than the lease-bound one: `sync_failed` releases the merge
 lease and re-enters `finalize.merge-gate`; after the server-rule retry budget the plan enters `finalize.hand-back`
 with gap `budget: server_rule_retry`; a lease rejection still routes to `remediation.merge-conflict`.
+Remaining:: `PlanCountersTest` covers only that the retry counter of `sync_failed` shows its value and its cap. The fault
+injection, the release of the lease and the routes are open.
 Source:: design review.
 
 [#PM-WATCH-PHASE-94]
@@ -1517,7 +1525,7 @@ pull request exists, so the branch is pushed before the push barrier and its qua
 Guard:: The compiled `phase-6-finalize.pmwf` binds `actions=[loop_back]` and `retry_budget=0` at the Settle-band call sites
 `finalize.remediate-security-audit` and `finalize.remediate-self-review`, so their `decide` state offers no
 in-branch `fix`; scenario: findings of each step route `fix_requested` ->
-`finalize.allocate-remediation` -> Phase 5, the fix commit is the exit-barrier commit (`settle_trigger` order `0`),
+`finalize.allocate-remediation` -> Phase 5, the fix is committed by `execute.remediation-commit` (`push_mode=never`),
 and no push of the branch is observed before `finalize.push-barrier`; control: the wait-region call sites still bind
 the in-branch `fix`.
 Source:: design review.
@@ -1609,23 +1617,6 @@ kept as `landing-envelope.json`; matched controls: a valid read-back records `ve
 `not_orchestrated` or `detached` plan records `landing_delivery: null` and keeps nothing. The test runs through the
 unit text and the `emit-landing` step of `plan-marshall-mcp`.
 Source:: design review.
-
-[#PM-WATCH-PHASE-102]
-=== PM-WATCH-PHASE-102: Open: whether a plan can merge without its security audit
-
-Anchor:: link:../specification/phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase Workflows § Normative Step Catalogue] (`finalize-step-security-audit`)
-Hazard:: Undecided: the catalogue row states that a plan never merges without its security audit, but the step is
-`adversarial` (tier `full`): a project may omit adversarial steps from its copy of `phase-6-finalize.pmwf`, the posture resolution
-prunes it, and a `workflow.json` `lane` override can switch it off; `plan-marshall` runs the audit only at posture
-`full`. The stated guarantee contradicts configuration the specification allows, so an implementation either enforces
-a rule the configuration cannot express or breaks the guarantee silently. Options: (1) a floor-immune security audit
-(core-like, never pruned or switched off); (2) scope the sentence to the postures and units that keep the step and
-accept that posture, override or unit can drop it. Recommendation: 2, it keeps `plan-marshall` behaviour and leaves
-the decision in configuration.
-Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records
-the result in the specification and the requirement it touches, and deletes this item.
-Source:: `phase-workflows/04-finalize-step-bands.adoc:186`, `phase-workflows/02-planning-lanes-phases-3-4.adoc:223`
-(Posture Resolution), `plan-marshall` `extension-api/standards/ext-point-lane-element.md:203-208`.
 
 [#PM-WATCH-PHASE-109]
 === PM-WATCH-PHASE-109: The builder check sees the record, not the conversation
@@ -1759,7 +1750,8 @@ into `EpicSpec`, `DecompositionDraftStore` and `ReviewDraftStore` and refuses an
 table runs over the NFKC copy of the added lines through the `InstructionRules` port only in a plan that read untrusted
 text, and a hit is one `model_instruction` item naming the rule. `AddedLinesStepTest` covers each class, the matched
 negative controls and the key stability across a line shift; `LedgerTextCheckTest` covers the ledger refusal and its
-controls. Remaining (owed to `plan-marshall-mcp`): the phase unit and its re-run after Phase 6 entry, the git read
+controls.
+Remaining:: Owed to `plan-marshall-mcp`: the phase unit and its re-run after Phase 6 entry, the git read
 adapter, the rule table's port implementation and the question text.
 Source:: Article analysis `context-collapse` of plan-marshall-documentation (an instruction hidden in a Word document
 copied by the model into each document it drafts, which then carries it on).
@@ -1780,8 +1772,8 @@ and a later one removes is still found, and detects a token of the compiled `PRO
 classic and fine-grained tokens, GitLab, Anthropic, AWS, npm, Google, Slack prefixes, each with its length and
 alphabet), a PEM private-key header and the exact values of the redaction registry. A hit is a `credential_shaped`
 item naming the pattern and the file and line or the commit and never the value; a prefix without a value of its
-format, a documented example of the table and a PEM public key are no item (`AddedLinesStepTest`). Remaining (owed to
-`plan-marshall-mcp` and `pm-mcp-clients`): the credential barrier of `git.commit_and_push` and the push stage's
+format, a documented example of the table and a PEM public key are no item (`AddedLinesStepTest`).
+Remaining:: Owed to `plan-marshall-mcp` and `pm-mcp-clients`: the credential barrier of `git.commit_and_push` and the push stage's
 refusal, the `security` audit record of an item, the operator's `accept` act letting the push proceed, the
 `credential_shaped_text` refusal of an outbound provider write, and the hand-back's local form.
 Source:: Article analysis `digitalocean-agent-credentials` of plan-marshall-documentation (credentials kept outside the
@@ -1803,8 +1795,8 @@ one — and yields a `fix_red_missing` item keyed by the criterion where none ex
 `failed_unparsed` run, a red run after the last green, a red run of another test, a red run of another criterion's
 deliverable and a test changed between the runs prove nothing, and an unreadable ledger or a missing intent or outline
 record is `indeterminate` (`FixProofStepTest`); `BuildRowMembers` resolves a simple surefire class name to the row's
-test path. Remaining (owed to
-`plan-marshall-mcp`): the `fix_test_changed` item for a test file whose plan diff digest changes after its red run, the
+test path.
+Remaining:: Owed to `plan-marshall-mcp`: the `fix_test_changed` item for a test file whose plan diff digest changes after its red run, the
 remediation task's revert, red run and tree restoration, the `sanity.fix` task creation
 with its task-ordering and commits-nothing clauses, and the `expect: red` rule.
 Source:: Article analysis `ai-native-sdlc-playbook-anthropic` of plan-marshall-documentation (the failing test committed
@@ -1871,6 +1863,9 @@ merges by itself: a plan whose declared footprint is `src/feature/**` and whose 
 ends in the ready hand-back with the gap cause `operator_path` and the section `## Operator Paths` naming that file;
 the same with the file renamed out of `src/store/`. Matched controls: a plan touching only `src/feature/**` merges by
 itself; on `landing.main` the matching plan is not pushed; an unmeasured footprint hands back with `footprint_unmeasured`.
+Remaining:: `BarrierEvaluatorTest` and `OperatorPathDirectoryTest` cover the hand-back with the gap cause
+`operator_path`, a path outside the operator paths and the unmeasured footprint. The renamed file, `landing.main` and
+the section `## Operator Paths` are open.
 Source:: Article analysis `review-playbook` of plan-marshall-documentation.
 
 [#PM-WATCH-PHASE-130]

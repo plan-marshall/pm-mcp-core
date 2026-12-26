@@ -121,7 +121,6 @@
 |PM_RUNTIME-167 |The plan.hold_released report of scope '%s' could not be handed over: %s
 |PM_RUNTIME-168 |The decision.closed_elsewhere report of question '%s' could not be handed over: %s
 |PM_RUNTIME-169 |Settlement of job '%s' skipped step '%s' after an earlier step failed
-|PM_RUNTIME-170 |The moved document '%s' is stored but could not be deleted where it was: %s
 |PM_RUNTIME-171 |The credential store failed for the kit source origin '%s': %s
 |PM_RUNTIME-172 |No grant of %s access to '%s' for '%s', the access is held: %s
 |PM_RUNTIME-173 |Grant stores of '%s' cannot be decided on and grant nothing: %s

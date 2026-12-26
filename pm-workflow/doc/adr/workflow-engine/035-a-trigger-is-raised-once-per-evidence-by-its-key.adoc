@@ -75,7 +75,7 @@ judged when a record with the trigger is appended, by the task's accepted submit
 
 == Source
 
-* PLAN-CL-43 deliverable 2; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* PLAN-CL-43 deliverable 2; work package `re-planning`.
 * link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-triggers[Phase Workflows § Triggers & Detection].
 * link:../../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Model Work § Decision Points].
 * link:../../developer/workflow-engine.adoc#_re_planning_triggers[Workflow Engine Developer Guide § The Triggers and Their Evidence Keys].

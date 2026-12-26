@@ -1,0 +1,55 @@
+= ADR 161: One Function Ends a Lesson's Claim, by What the Plan Did
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-25
+
+== Context
+
+A lesson a plan was started from is claimed by it. The claim ends by whether the plan landed its changes, never by the
+name of its outcome alone: a plan whose `finalize.land-files` wrote its changes and that then ends `handed_back` has
+applied the lesson. `LessonStore` had both transitions, `endClaimApplied` and `release`, and nobody called the first at
+a plan's end; `PlanEndActs` called the second.
+
+== Decision
+
+`LessonClaimEnd` of `core.store` is the only caller of the two transitions at a plan's end:
+
+* `landed(planId, ...)` retires with the verdict `applied`. The land step calls it at the merge, the push and the write
+  of the files.
+* `ended(planId, outcome, ...)` follows the plan's terminal transaction. The outcome `merged` retires, every other one
+  of the closed list releases. After a landing by files there is no claim left, so the later `handed_back` changes
+  nothing.
+* Each is one transaction of the lesson store after the plan's own, never nested in it. A call that finds nothing to
+  change commits nothing and answers the state of each lesson. A lesson another plan claimed since is left.
+* `reconcile` is the recovery: it ends the claim of every plan that is terminal, archived or no longer there. A plan
+  whose status or tombstone cannot be read keeps its claim: unknown is not ended.
+* The tombstone of a deleted plan keeps the outcome and not a merge that came before a cancel, so the cleanup deletes no
+  plan a lesson is still claimed by (`PlanDeletion`, `no_longer_due`); a later job does, once the claim ended. A lesson that
+  cannot be read states no claim, so it holds the one plan it could be wrong for: one cancelled after its merge
+  (`store_refusal`).
+
+`ScopeTransaction.hasTarget()` answers whether anything was staged, because a commit without a target is refused.
+
+== Alternatives Considered
+
+* *Deciding from the outcome at each caller.* Rejected: the exception of `landing.files` would be known in several
+  places.
+* *Retiring in the plan's terminal transaction.* Rejected: the lesson store is another scope with its own lock.
+
+== Consequences
+
+* The settlement of a handed-back pull request that is observed merged stays with the epic's reconciliation
+  (ADR `workflow-epic/017`); it is no end of a plan.
+* The call at the landing and the registration of the reconciler are owed to `plan-marshall-mcp`
+  (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+PLAN-CL-60 deliverable 4;
+link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-claim[Store Schemas § A Claimed Lesson Ends with the Landing].
