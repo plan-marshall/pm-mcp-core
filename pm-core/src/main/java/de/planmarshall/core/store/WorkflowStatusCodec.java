@@ -188,6 +188,7 @@ public class WorkflowStatusCodec {
     private static final String ROUND = "round";
     private static final String FINDINGS = "findings";
     private static final String FIX_COMMIT = "fix_commit";
+    private static final String REPRODUCED_TESTS = "reproduced_tests";
     private static final String REPLAN_ID = "replan_id";
     private static final String FINGERPRINTS = "fingerprints";
     private static final String REQUEST_ID = "request_id";
@@ -764,6 +765,11 @@ public class WorkflowStatusCodec {
                 generator.writeString(finding);
             }
             generator.writeEndArray();
+            generator.writeObjectFieldStart(REPRODUCED_TESTS);
+            for (var reproduced : round.reproducedTests().entrySet()) {
+                generator.writeStringField(reproduced.getKey(), reproduced.getValue());
+            }
+            generator.writeEndObject();
             writeNullableString(generator, FIX_COMMIT, round.fixCommit());
             generator.writeEndObject();
         }
@@ -1593,6 +1599,7 @@ public class WorkflowStatusCodec {
             requireObject(parser, "round of policy counter '%s'".formatted(name));
             long round = 0;
             @Nullable List<String> findings = null;
+            @Nullable Map<String, String> reproducedTests = null;
             @Nullable String fixCommit = null;
             var seen = new HashSet<String>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -1600,12 +1607,14 @@ public class WorkflowStatusCodec {
                 switch (field) {
                     case ROUND -> round = integer(parser, field);
                     case FINDINGS -> findings = StrictJson.stringList(parser, field);
+                    case REPRODUCED_TESTS -> reproducedTests = StrictJson.map(parser, field, StrictJson::string);
                     case FIX_COMMIT -> fixCommit = nullableString(parser, field).orElse(null);
                     default -> throw undeclared(field);
                 }
             }
-            requireFields(seen, "round of policy counter '%s'".formatted(name), ROUND, FINDINGS, FIX_COMMIT);
-            rounds.add(new RoundRecord(round, findings, fixCommit));
+            requireFields(seen, "round of policy counter '%s'".formatted(name), ROUND, FINDINGS, REPRODUCED_TESTS,
+                    FIX_COMMIT);
+            rounds.add(new RoundRecord(round, findings, reproducedTests, fixCommit));
         }
         return rounds;
     }

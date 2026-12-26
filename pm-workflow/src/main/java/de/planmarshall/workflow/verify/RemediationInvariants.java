@@ -268,6 +268,13 @@ final class RemediationInvariants {
                             + " actions are " + Context.sorted(BINDABLE_ACTIONS));
             return;
         }
+        var unitId = context.unit().id();
+        var admitted = RemediationAction.admittedBy(unitId).map(values -> values.stream()
+                .map(RemediationAction::wireName).filter(BINDABLE_ACTIONS::contains).collect(Collectors.toSet()));
+        if (admitted.isPresent() && !admitted.get().containsAll(actions.get())) {
+            context.report(id, unitId, location, "the unit '%s' declares the actions %s, but its class admits only %s"
+                    .formatted(unitId, Context.sorted(actions.get()), Context.sorted(admitted.get())));
+        }
         var referenceActions = actionsOf(context.reference());
         if (referenceActions.isPresent() && !referenceActions.get().equals(actions.get())) {
             context.report(id, context.unit().id(), location, "the actions %s differ from the default unit's %s"

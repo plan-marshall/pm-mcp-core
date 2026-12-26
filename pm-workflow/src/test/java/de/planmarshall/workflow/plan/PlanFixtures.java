@@ -90,7 +90,7 @@ final class PlanFixtures {
     /** The instant of every composition. */
     static final Instant COMPOSED_AT = Instant.parse("2026-10-14T08:00:00Z");
 
-    /** The state of the template that calls the Q-Gate remediation unit. */
+    /** The state of the template that calls the CI-failure remediation unit. */
     static final String REMEDIATION_SITE = "finalize.remediate";
 
     /** The Phase 5 verification steps of the plan. */
@@ -148,7 +148,7 @@ final class PlanFixtures {
      * @return the sub-units the template calls, with their references
      */
     static List<CompositionRequest.SubUnit> subUnits() {
-        return Stream.concat(Stream.of(InvariantFixtures.GIT_FILE, InvariantFixtures.REMEDIATION_FILE),
+        return Stream.concat(Stream.of(InvariantFixtures.GIT_FILE, InvariantFixtures.CI_REMEDIATION_FILE),
                 VARIANT_TEXTS.keySet().stream()).map(file -> subUnit(file, subUnitText(file))).toList();
     }
 
@@ -549,7 +549,7 @@ final class PlanFixtures {
                     done -> questions-only.remediate
 
             state questions-only.remediate
-                call remediation.qgate-findings(retry_budget = 3, fix_budget = 3, actions = [retry, fix])
+                call remediation.ci-failure(retry_budget = 3, fix_budget = 3, actions = [retry, fix])
                     resolved -> questions-only.done
                     waived -> questions-only.done
                     exhausted -> questions-only.returned

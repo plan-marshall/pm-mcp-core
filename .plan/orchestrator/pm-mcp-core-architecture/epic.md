@@ -17,7 +17,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-32, all 32; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-33 (emitted, waits for the operator's start) and PLAN-AR-34.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-32, all 32; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-33 (emitted, waits for the operator's start) and PLAN-AR-34 (waits for the landing of PLAN-KIT-12, with which it shares `ModuleDiscovery`, its test and guide).
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -138,6 +138,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - A domain's file rule is looked up when `ArchitectureQueries` evaluates it, with the code and the limits of the crawl; the stored record and the drift report do not change (82). No shipped domain has such a rule today.
   - Where the listing of the ignored paths is not complete and a rule asks for a file, the answer is `indeterminate` (74).
   - Tests that only pin existing behaviour cannot fail at the base; the run breaks each rule once in the working tree and quotes the failure instead (85).
+  - PLAN-AR-34 waits for PLAN-KIT-12 (running since 2026-12-26, weight 5.5): both change the file lookup of `ModuleDiscovery`, though neither builds what the other does (85). PLAN-AR-33 does not wait; with PLAN-KIT-12 it shares three documents only.
 
 ## Open Defects
 

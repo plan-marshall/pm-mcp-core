@@ -1200,7 +1200,7 @@ class CompiledInvariantsTest {
         void spendCallRoutesExhaustedToReplan() {
             var found = checkMutatedPlanUnit(EXECUTE_FILE,
                     "call remediation.qgate-findings(retry_budget = 3, fix_budget = 3,"
-                            + " actions = [retry, fix, loop_back])",
+                            + " actions = [fix])",
                     "call remediation.spend(waiver_wait_seconds = 3600)");
 
             assertEquals(List.of(), found.stream().filter(violation -> violation.id() == InvariantId.INV_REM_5)

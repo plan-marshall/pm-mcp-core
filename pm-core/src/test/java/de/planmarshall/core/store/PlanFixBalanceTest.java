@@ -93,7 +93,7 @@ class PlanFixBalanceTest {
                 FindingCodec.write(finding.findingId("F-2").resolution(Resolution.PENDING).introducedBy(
                         new Finding.IntroducedBy(ROUND.remediationClass(), ROUND.round(), FIX)).build()));
         writeLines("change-ledger.jsonl", fixRow(FIX));
-        writeStatus(new RoundRecord(1, List.of("F-1"), FIX));
+        writeStatus(new RoundRecord(1, List.of("F-1"), Map.of(), FIX));
         writeReferences(RealizedState.builder().state(ReferencesRecord.State.MEASURED).baseRef(BASE)
                 .baseCommitsBehind(0).capturedAt(Instant.EPOCH).head(HEAD).filesTotal(1).insertionsTotal(1)
                 .deletionsTotal(1).build());
@@ -211,7 +211,7 @@ class PlanFixBalanceTest {
     @Test
     @DisplayName("leaves out a round record whose number no fix can have")
     void roundBeyondTheRangeIsLeftOut() throws Exception {
-        writeStatus(new RoundRecord(1L + Integer.MAX_VALUE, List.of("F-1"), FIX));
+        writeStatus(new RoundRecord(1L + Integer.MAX_VALUE, List.of("F-1"), Map.of(), FIX));
 
         assertNull(balances.read(plan).rounds().getFirst().findingsCleared(), "the fix has no round record");
     }
@@ -236,7 +236,7 @@ class PlanFixBalanceTest {
     void unreadableStoresAreUnknown() throws Exception {
         Files.writeString(plan.resolve("mcp/status.json"), "{");
         var withoutStatus = balances.read(plan).rounds().getFirst();
-        writeStatus(new RoundRecord(1, List.of("F-1"), FIX));
+        writeStatus(new RoundRecord(1, List.of("F-1"), Map.of(), FIX));
         Files.writeString(plan.resolve("findings.jsonl"), "{}\n", StandardOpenOption.APPEND);
         var withoutFindings = balances.read(plan).rounds().getFirst();
         writeReferences(RealizedState.notCaptured());

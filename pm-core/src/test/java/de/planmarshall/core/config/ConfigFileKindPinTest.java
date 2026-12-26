@@ -75,6 +75,10 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code size_before_fix}, {@code size_at_landing} and {@code binary_files} in place per standing rule R13 — decided by
  * ADR {@code pm-core/doc/adr/core-store/163-the-fix-balance-of-the-landing-envelope-has-a-closed-shape.adoc} and
  * PLAN-CL-85 deliverable 4. The envelope is a type plus codec without a format version of its own.</li>
+ * <li>{@code de/planmarshall/core/store/policy-counter.schema.json}: adds the required {@code reproduced_tests} to a
+ * round record in place per standing rule R13 — decided by ADR
+ * {@code pm-workflow/doc/adr/workflow-verify/054-a-round-names-the-test-of-each-finding-and-takes-its-commit-once.adoc}
+ * and PLAN-CL-85 deliverable 7. The counter is a type plus codec without a format version of its own.</li>
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required
  * {@code gate_facts.diagnostic_paths_outside_root} in place under {@code format_version: 1} per standing rule R13 —
  * decided by ADR {@code pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc}
@@ -343,7 +347,7 @@ class ConfigFileKindPinTest {
                 p("342e77c131693097ab881f57ce2c92e054caa220fd119bcbdaf7865928751e27"));
         pins.put("de/planmarshall/core/store/policy-counter.schema.json",
                 n("a policy counter is a type plus codec, not a versioned file kind",
-                        "ca4a27b91d73fb2e5af808f09046505010a3bc518a5b02dddba24db228b0d933"));
+                        "579dadfc50d082efea6bcc8698ac4d3567d0eae44804acf24c3de56dab6778de"));
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
                 p("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",

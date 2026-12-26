@@ -314,9 +314,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |nothing
 |Milestone 8
 
-|link:remediation-units.adoc[`remediation-units`]
-|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam; the gather jobs, the unit text and the seam's adapters are owed outside to `plan-marshall-mcp`. Open: the choice checked against the offered set
-|`open`
+|`remediation-units`
+|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam; the gather jobs, the unit text and the seam's adapters are owed outside to `plan-marshall-mcp`
+|`done`
 |`decision-engine`
 |Milestones 8, 9 and 10
 
