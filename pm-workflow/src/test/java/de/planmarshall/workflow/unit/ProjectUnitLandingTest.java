@@ -47,6 +47,7 @@ import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitExpectation;
 import de.planmarshall.core.spi.ShortLandingKind;
+import de.planmarshall.core.store.LifecycleGate.Decision;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.workflow.land.ShortLanding;
 import de.planmarshall.workflow.unit.ProjectUnitLanding.NotStarted;
@@ -130,7 +131,8 @@ class ProjectUnitLandingTest {
         var prepared = expectOnePrepare(outcome);
 
         var started = assertInstanceOf(Started.class, ProjectUnitLanding.land(
-                        request(placing(unitPath), UnitResolver.Level.PROJECT, landing), git, epicLanding),
+                        request(placing(unitPath), UnitResolver.Level.PROJECT, landing), git, epicLanding,
+                        () -> Decision.ADMITTED),
                 "the accepted placing starts a landing");
         verify(git, epicLanding);
 
@@ -165,7 +167,8 @@ class ProjectUnitLandingTest {
         replay(git, epicLanding);
 
         var started = assertInstanceOf(Started.class, ProjectUnitLanding.land(
-                        request(placing(unitPath), UnitResolver.Level.PROJECT, "landing.pull-request"), git, epicLanding),
+                        request(placing(unitPath), UnitResolver.Level.PROJECT, "landing.pull-request"), git, epicLanding,
+                        () -> Decision.ADMITTED),
                 "the accepted placing starts a landing");
         verify(git, epicLanding);
 
@@ -189,7 +192,7 @@ class ProjectUnitLandingTest {
         var decision = new Accepted(new Change(file, Operation.REMOVE, null));
 
         var outcome = ProjectUnitLanding.land(request(decision, UnitResolver.Level.PROJECT, "landing.main"), git,
-                epicLanding);
+                epicLanding, () -> Decision.ADMITTED);
         verify(git, epicLanding);
 
         assertAll("the removal's landing",
@@ -207,10 +210,29 @@ class ProjectUnitLandingTest {
         var prepared = expectOnePrepare(ShortLandingGitPort.Outcome.LEFT);
 
         ProjectUnitLanding.land(request(placing(recipe), UnitResolver.Level.PROJECT, "landing.files"), git,
-                epicLanding);
+                epicLanding, () -> Decision.ADMITTED);
         verify(git, epicLanding);
 
         assertEquals(List.of(recipe), prepared.getValue().paths(), "the recipe's file is the change set");
+    }
+
+    @Test
+    @DisplayName("a closed lifecycle refuses the landing lifecycle_closed and writes nothing")
+    void closedLifecycleRefuses() throws Exception {
+        var before = snapshot();
+        replay(git, epicLanding);
+        var recipe = ".marshall/recipes/" + Generators.letterStrings(4, 12).next() + ".pmwf";
+
+        var started = assertInstanceOf(Started.class, ProjectUnitLanding.land(
+                request(placing(recipe), UnitResolver.Level.PROJECT, "landing.main"), git, epicLanding,
+                () -> Decision.LIFECYCLE_CLOSED), "the accepted decision reaches the landing");
+        verify(git, epicLanding);
+
+        assertAll("the refused landing",
+                () -> assertEquals("lifecycle_closed",
+                        assertInstanceOf(ShortLanding.Refused.class, started.outcome(), "the landing is refused")
+                                .cause(), "the cause is lifecycle_closed"),
+                () -> assertEquals(before, snapshot(), "nothing is written to the project"));
     }
 
     @Test
@@ -221,7 +243,7 @@ class ProjectUnitLandingTest {
         var refused = new UnitPlacement.Refused(UnitPlacement.UNIT_INVALID, "the unit fails validation", List.of());
 
         var outcome = ProjectUnitLanding.land(request(refused, UnitResolver.Level.PROJECT, "landing.main"), git,
-                epicLanding);
+                epicLanding, () -> Decision.ADMITTED);
         verify(git, epicLanding);
 
         assertAll("the refused decision",
@@ -238,7 +260,7 @@ class ProjectUnitLandingTest {
         replay(git, epicLanding);
 
         var outcome = ProjectUnitLanding.land(request(placing(outside), UnitResolver.Level.PROJECT,
-                "landing.main"), git, epicLanding);
+                "landing.main"), git, epicLanding, () -> Decision.ADMITTED);
         verify(git, epicLanding);
 
         assertEquals(ProjectUnitLanding.PATH_OUTSIDE_SET,
@@ -257,7 +279,7 @@ class ProjectUnitLandingTest {
         var outcome = ProjectUnitLanding.land(Request.builder().decision(confinedBelowTheRealRoot)
                 .level(UnitResolver.Level.PROJECT).projectRoot(alias).landing("landing.main").baseBranch("main")
                 .message("chore(config): " + Generators.letterStrings(4, 20).next()).expectation(expectation)
-                .build(), git, epicLanding);
+                .build(), git, epicLanding, () -> Decision.ADMITTED);
         verify(git, epicLanding);
 
         assertAll("the landing from a linked root",
@@ -272,7 +294,7 @@ class ProjectUnitLandingTest {
         replay(git, epicLanding);
 
         var outcome = ProjectUnitLanding.land(request(placing(unitPath), UnitResolver.Level.MACHINE,
-                "landing.main"), git, epicLanding);
+                "landing.main"), git, epicLanding, () -> Decision.ADMITTED);
         verify(git, epicLanding);
 
         assertEquals(new NotStarted(ProjectUnitLanding.NOT_PROJECT_LEVEL, null), outcome,

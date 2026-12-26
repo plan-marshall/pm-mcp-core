@@ -24,6 +24,7 @@ import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LifecycleGate;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.setup.SetupGate;
@@ -41,9 +42,9 @@ import de.planmarshall.workflow.setup.SetupGate;
  * landing causes. The row launchability fact is read by the caller for an epic-row start and is refused as
  * {@value #ROW_NOT_LAUNCHABLE}; the assembly's {@code start.launch} unit maps that refusal to the row being marked
  * {@code held}. The machine's onboarding is always decided through the shipped {@link SetupGate}; this class adds no
- * second onboarding rule. The lifecycle gate ({@code lifecycle_closed}) is passed in as a fact, so the assignment that
- * owns the lifecycle wiring ({@code PLAN-CL-13}) connects {@code LifecycleGate} to this gate without a second call
- * site.
+ * second onboarding rule. The decision of the {@link LifecycleGate} ({@code lifecycle_closed}) is passed in as a fact,
+ * for the opening and for the re-check alike, and {@link #lifecycleOf(LifecycleGate.Decision)} is the one place that
+ * maps it: a project that is released, or whose release runs, opens no start and creates no scope.
  *
  * @since 0.1
  */
@@ -123,6 +124,19 @@ public class StartGate {
         ADMITTED,
         /** No plan and no epic may be created. */
         LIFECYCLE_CLOSED
+    }
+
+    /**
+     * Maps the decision of the lifecycle gate to the fact the opening and the re-check read.
+     *
+     * @param decision what {@link LifecycleGate#decide} answered for the project
+     * @return the lifecycle state of the project
+     */
+    public static LifecycleState lifecycleOf(LifecycleGate.Decision decision) {
+        return switch (Objects.requireNonNull(decision, "decision")) {
+            case ADMITTED -> LifecycleState.ADMITTED;
+            case LIFECYCLE_CLOSED -> LifecycleState.LIFECYCLE_CLOSED;
+        };
     }
 
     /**
@@ -267,24 +281,31 @@ public class StartGate {
 
     /**
      * Decides {@code start.open} or {@code start-epic.open}: the machine's onboarding through the shipped
-     * {@link SetupGate}, the project's readiness, and the team configuration's state.
+     * {@link SetupGate}, the lifecycle of the enrolled project, the project's readiness, and the team configuration's
+     * state. The lifecycle comes before the readiness, because no setup and no commit opens a released project again.
      *
      * @param act        the start the operator opened
      * @param onboarding the machine's onboarding
      * @param project    the project's readiness facts
      * @param config     the team configuration's state
+     * @param lifecycle  the lifecycle of the project; not read for a project that is not enrolled
      * @return ready or refused with its reason
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static Decision open(Act act, MachineOnboarding onboarding, ProjectFacts project, ConfigFacts config) {
+    public static Decision open(Act act, MachineOnboarding onboarding, ProjectFacts project, ConfigFacts config,
+            LifecycleState lifecycle) {
         Objects.requireNonNull(act, "act");
         Objects.requireNonNull(onboarding, "onboarding");
         Objects.requireNonNull(project, "project");
         Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(lifecycle, "lifecycle");
         var machine = SetupGate.decide(act == Act.START_PLAN ? SetupGate.Act.START_PLAN : SetupGate.Act.START_EPIC,
                 onboarding);
         if (machine instanceof SetupGate.Refused refused) {
             return Refused.builder().reason(refused.reason()).detail(refused.missingStep()).build();
+        }
+        if (project.enrolled() && lifecycle == LifecycleState.LIFECYCLE_CLOSED) {
+            return Refused.builder().reason(LIFECYCLE_CLOSED).build();
         }
         return projectAndConfig(project, config, false);
     }
@@ -299,13 +320,14 @@ public class StartGate {
      * @param onboarding the machine's onboarding
      * @param project    the project's readiness facts
      * @param config     the team configuration's state
+     * @param lifecycle  the lifecycle of the project
      * @return {@code follow_up} for the entry, or refused with its reason
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Decision openFollowUp(EntryId followUp, MachineOnboarding onboarding, ProjectFacts project,
-            ConfigFacts config) {
+            ConfigFacts config, LifecycleState lifecycle) {
         Objects.requireNonNull(followUp, "followUp");
-        return open(Act.START_PLAN, onboarding, project, config) instanceof Refused refused ? refused
+        return open(Act.START_PLAN, onboarding, project, config, lifecycle) instanceof Refused refused ? refused
                 : new FollowUp(followUp);
     }
 

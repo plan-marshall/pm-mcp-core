@@ -67,6 +67,7 @@ import de.planmarshall.workflow.chat.EndedWorkChat;
 import de.planmarshall.workflow.primitive.ChatApplyPrimitive.ApplyResult;
 import de.planmarshall.workflow.primitive.StartGate.Act;
 import de.planmarshall.workflow.primitive.StartGate.ConfigFacts;
+import de.planmarshall.workflow.primitive.StartGate.LifecycleState;
 import de.planmarshall.workflow.primitive.StartGate.Integration;
 import de.planmarshall.workflow.primitive.StartGate.ProjectFacts;
 import de.planmarshall.workflow.setup.MachineOnboarding;
@@ -207,8 +208,10 @@ class EndedWorkFollowUpTest {
         var project = ProjectFacts.builder().enrolled(true).setupComplete(true)
                 .integrations(List.of(new Integration("git", true))).build();
 
-        var decision = StartGate.openFollowUp(entryId, onboarded, project, ConfigFacts.clean());
-        var refused = StartGate.openFollowUp(entryId, notOnboarded, project, ConfigFacts.clean());
+        var decision = StartGate.openFollowUp(entryId, onboarded, project, ConfigFacts.clean(),
+                LifecycleState.ADMITTED);
+        var refused = StartGate.openFollowUp(entryId, notOnboarded, project, ConfigFacts.clean(),
+                LifecycleState.ADMITTED);
 
         var opened = assertInstanceOf(StartGate.FollowUp.class, decision, "the gate should answer the follow-up");
         assertAll(
@@ -219,7 +222,7 @@ class EndedWorkFollowUpTest {
                 () -> assertEquals(StartGate.FollowUp.NEXT_STATE, entries.read(entryId).orElseThrow().bootstrap()
                         .state(), "the entry should rest where the outcome leads"),
                 () -> assertInstanceOf(StartGate.Ready.class, StartGate.open(Act.START_PLAN, onboarded, project,
-                        ConfigFacts.clean()), "an ordinary start should still answer ready"),
+                        ConfigFacts.clean(), LifecycleState.ADMITTED), "an ordinary start should still answer ready"),
                 () -> assertEquals(StartGate.MACHINE_NOT_ONBOARDED,
                         assertInstanceOf(StartGate.Refused.class, refused, "a closed gate should refuse").reason(),
                         "the refusal should be the gate's"));
