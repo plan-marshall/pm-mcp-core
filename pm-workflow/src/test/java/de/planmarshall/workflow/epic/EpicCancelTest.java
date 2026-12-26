@@ -382,6 +382,8 @@ class EpicCancelTest {
             ScopeEnd planEnds = idlePlanEnds();
             expect(workers.end(anyObject(EndRequest.class))).andReturn(new EndResult.Ended(0));
             replay(workers);
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(),
+                    eq(Map.of("terminal_reason", "cancelled")), anyObject())).andReturn(null).once();
             replay(reports);
             var result = assertInstanceOf(EpicCancel.Cancelled.class,
                     cancel(planEnds, null).cancel(request(PlanDisposition.DETACH_PLANS, List.of())),
@@ -390,7 +392,7 @@ class EpicCancelTest {
                     Clock.fixed(at, ZoneOffset.UTC));
 
             var settled = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, result.header(),
-                    at.plusSeconds(3));
+                    at.plusSeconds(3), reports);
 
             var status = readStatus();
             assertAll("the landed terminal status",
@@ -399,7 +401,7 @@ class EpicCancelTest {
                     () -> assertEquals("cancelled", status.terminalReason(),
                             "the terminal reason is cancelled"),
                     () -> assertEquals("aborted", status.phase(), "the phase is aborted"));
-            verify(planEnds, workers);
+            verify(planEnds, workers, reports);
         }
 
         @Test

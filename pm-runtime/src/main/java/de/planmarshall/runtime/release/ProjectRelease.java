@@ -1,0 +1,286 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.release;
+
+import de.cuioss.tools.logging.CuiLogger;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
+import lombok.Builder;
+
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.InFlightLandingStatePort;
+import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
+import de.planmarshall.core.store.LifecycleGate;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReleaseRecord;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.runtime.enrolment.EnrolmentCheck;
+import de.planmarshall.runtime.enrolment.Enrolments;
+import de.planmarshall.runtime.enrolment.Enrolments.ReleaseAct;
+import de.planmarshall.runtime.job.TerminationProtocol.Pause;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+
+/**
+ * The release of a project (PM-MIG-5; Credentials &amp; Enrolment § Releasing Ends Work as the Operator Ends It): the
+ * operator's switch-off, which ends the project's work and closes its lifecycle until the project is enrolled again.
+ * <p>
+ * The act closes the lifecycle first ({@link LifecycleGate#startReleasing}), so no start and no short landing is
+ * admitted any more, and lets a running short landing finish within {@link #LANDING_WAIT}. It observes the landing
+ * and never performs one. A landing that outlasts the bound refuses the release {@link #LANDING_PENDING}; nothing was
+ * ended or recorded then, and the project admits starts again. Otherwise the release is recorded
+ * ({@link Enrolments#release}), the plans and epics end ({@link ReleaseEnds}), then the entries and runs
+ * ({@link ReleaseEntries}), and the report {@code project.released} is handed over once.
+ * <p>
+ * <b>Resume.</b> The releasing state lives in memory alone: a stop before the record leaves an ordinary project, and
+ * the operator asks again. After the record, the open release in the project store
+ * ({@link ProjectStore#openRelease()}) says that ends are owed; it is removed last, after the report. Every end is
+ * idempotent, so {@link #resume()} at a start, or a second {@link #release}, runs them all again and reaches the same
+ * state. The same holds for an item that could not be ended: the release stays open and unreported until it is gone.
+ * <p>
+ * One instance serves one project for the life of the runtime; its acts exclude each other.
+ *
+ * @since 0.1
+ */
+public final class ProjectRelease {
+
+    /** The compiled bound of the wait for a running short landing (Timeouts § Release Landing Wait). */
+    public static final Duration LANDING_WAIT = Duration.ofSeconds(600);
+
+    /** The refusal of a release whose project has a short landing that did not finish within the bound. */
+    public static final String LANDING_PENDING = "release_landing_pending";
+
+    /** How often the wait looks at the landings. */
+    static final Duration LANDING_POLL = Duration.ofSeconds(1);
+
+    private static final CuiLogger LOGGER = new CuiLogger(ProjectRelease.class);
+
+    private final Object acts = new Object();
+    private final ProjectStore projectStore;
+    private final Parts parts;
+
+    /**
+     * @param projectStore the store of the project the instance releases
+     * @param parts        what the release works with
+     */
+    public ProjectRelease(ProjectStore projectStore, Parts parts) {
+        this.projectStore = Objects.requireNonNull(projectStore, "projectStore");
+        this.parts = Objects.requireNonNull(parts, "parts");
+    }
+
+    /**
+     * Releases the project. A project that is released already keeps its instant and its record; only ends that are
+     * still owed are made, with the reason the release was recorded with.
+     *
+     * @param act the operator's reason and channel
+     * @return what was released, or the refusal that names the landing
+     * @throws StoreRefusal as {@link Enrolments#release}: the enrolment does not verify or does not exist
+     */
+    public Outcome release(ReleaseAct act) {
+        Objects.requireNonNull(act, "act");
+        synchronized (acts) {
+            var earlier = releasedAt();
+            if (earlier.isPresent()) {
+                return goOn(earlier.get());
+            }
+            try (var _ = parts.gate().startReleasing(projectId())) {
+                var pending = awaitLandings();
+                if (pending.isPresent()) {
+                    return new LandingPending(pending.get());
+                }
+                var release = parts.enrolments().release(parts.check(), projectId(), act);
+                return release.recorded() ? end(act.at(release.releasedAt()), true) : goOn(release.releasedAt());
+            }
+        }
+    }
+
+    /**
+     * Goes on with a release a stop of the runtime cut off, before the runtime drives a plan of the project. A record
+     * that belongs to no release in force is discarded.
+     *
+     * @return the release that went on; empty when none was open
+     * @throws StoreRefusal as {@link Enrolments#releasedAt}, or if the record of the release cannot be read
+     */
+    public Optional<Released> resume() {
+        synchronized (acts) {
+            var open = projectStore.openRelease();
+            if (open.isEmpty()) {
+                return Optional.empty();
+            }
+            var releasedAt = releasedAt();
+            if (releasedAt.isEmpty() || !releasedAt.get().equals(open.get().releasedAt())) {
+                closeRelease();
+                return Optional.empty();
+            }
+            return Optional.of(end(open.get(), false));
+        }
+    }
+
+    private Released goOn(Instant releasedAt) {
+        return resume().orElseGet(() -> new Released(releasedAt, false, List.of()));
+    }
+
+    private Optional<Instant> releasedAt() {
+        return parts.enrolments().releasedAt(parts.check(), projectId());
+    }
+
+    private Released end(ReleaseRecord release, boolean recorded) {
+        var left = new ArrayList<>(parts.ends().end(projectId(), release));
+        left.addAll(parts.entries().end(projectId(), release));
+        if (left.isEmpty()) {
+            if (recorded || !reported(release.releasedAt())) {
+                parts.reports().report(ReportKind.PROJECT_RELEASED, ReportFrom.project(projectId()),
+                        Map.of("project_id", projectId()), Map.of("reason", release.reason()),
+                        ReportKind.PROJECT_RELEASED.detailPath(null));
+            }
+            closeRelease();
+        } else {
+            LOGGER.warn(WARN.RELEASE_INCOMPLETE, projectId(),
+                    left.stream().map(NotEnded::toString).collect(Collectors.joining(", ")));
+        }
+        return new Released(release.releasedAt(), recorded, left);
+    }
+
+    /** Whether the report of this release is in the journal, from a run that stopped before it closed the release. */
+    private boolean reported(Instant releasedAt) {
+        return parts.journal().fold().reports().stream()
+                .anyMatch(report -> report.kind() == ReportKind.PROJECT_RELEASED
+                        && projectId().equals(report.from().projectId())
+                        && !report.createdAt().isBefore(releasedAt));
+    }
+
+    private void closeRelease() {
+        try (var transaction = parts.locks().openTransaction()) {
+            transaction.acquire(projectStore.lockKey());
+            projectStore.closeRelease(transaction);
+        }
+    }
+
+    /**
+     * Waits until no short landing of the project is in flight. The lifecycle is closed before the first look, so no
+     * landing can start behind it. An interrupt ends the wait like the bound does.
+     *
+     * @return a landing that is still in flight at the end of the wait; empty when none is
+     */
+    private Optional<InFlightLanding> awaitLandings() {
+        var deadline = parts.nanoTime().getAsLong() + LANDING_WAIT.toNanos();
+        var landing = landing();
+        while (landing.isPresent() && parts.nanoTime().getAsLong() - deadline < 0) {
+            try {
+                parts.pause().sleep(LANDING_POLL);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                return landing;
+            }
+            landing = landing();
+        }
+        return landing;
+    }
+
+    private Optional<InFlightLanding> landing() {
+        return parts.landings().inFlight().stream()
+                .filter(landing -> projectId().equals(landing.projectId())).findFirst();
+    }
+
+    private String projectId() {
+        return projectStore.projectId();
+    }
+
+    /**
+     * What the release works with.
+     *
+     * @param enrolments the enrolment writes, the release record among them
+     * @param check      the check of the enrolment
+     * @param gate       the lifecycle gate the starts and the short landings ask
+     * @param landings   the short landings in flight, only read
+     * @param ends       the ends of the plans and epics
+     * @param entries    the ends of the entries and runs
+     * @param locks      the lock manager of the runtime
+     * @param reports    where {@code project.released} is handed over
+     * @param journal    the journal those reports are written to, read by a resume
+     * @param nanoTime   the monotonic clock of the wait, {@code System::nanoTime}
+     * @param pause      how the wait sleeps, {@code Thread::sleep}
+     * @since 0.1
+     */
+    @Builder
+    public record Parts(Enrolments enrolments, EnrolmentCheck check, LifecycleGate gate,
+    InFlightLandingStatePort landings, ReleaseEnds ends, ReleaseEntries entries, LockManager locks,
+    ReportSink reports, ReportJournal journal, LongSupplier nanoTime, Pause pause) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Parts {
+            Objects.requireNonNull(enrolments, "enrolments");
+            Objects.requireNonNull(check, "check");
+            Objects.requireNonNull(gate, "gate");
+            Objects.requireNonNull(landings, "landings");
+            Objects.requireNonNull(ends, "ends");
+            Objects.requireNonNull(entries, "entries");
+            Objects.requireNonNull(locks, "locks");
+            Objects.requireNonNull(reports, "reports");
+            Objects.requireNonNull(journal, "journal");
+            Objects.requireNonNull(nanoTime, "nanoTime");
+            Objects.requireNonNull(pause, "pause");
+        }
+    }
+
+    /**
+     * What a release did.
+     *
+     * @since 0.1
+     */
+    public sealed interface Outcome permits Released, LandingPending {
+    }
+
+    /**
+     * The project is released.
+     *
+     * @param releasedAt the instant in the enrolment
+     * @param recorded   whether this call recorded it; {@code false} for a project that was released already
+     * @param left       what did not end; the release stays open for it and is not reported yet
+     * @since 0.1
+     */
+    public record Released(Instant releasedAt, boolean recorded, List<NotEnded> left) implements Outcome {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Released {
+            Objects.requireNonNull(releasedAt, "releasedAt");
+            left = List.copyOf(Objects.requireNonNull(left, "left"));
+        }
+    }
+
+    /**
+     * The release is refused {@link #LANDING_PENDING}: nothing was ended or recorded.
+     *
+     * @param landing the short landing that did not finish
+     * @since 0.1
+     */
+    public record LandingPending(InFlightLanding landing) implements Outcome {
+
+        /** @throws NullPointerException if the landing is {@code null} */
+        public LandingPending {
+            Objects.requireNonNull(landing, "landing");
+        }
+
+        /** @return the code of the refusal, {@link #LANDING_PENDING} */
+        public String refusal() {
+            return LANDING_PENDING;
+        }
+    }
+}

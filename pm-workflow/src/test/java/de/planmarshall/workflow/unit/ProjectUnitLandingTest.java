@@ -166,9 +166,9 @@ class ProjectUnitLandingTest {
                 .andReturn(new EpicLandingPort.OpenPullRequest(number, head, "pm-mcp/land-unit")).once();
         replay(git, epicLanding);
 
-        var started = assertInstanceOf(Started.class, ProjectUnitLanding.land(
-                        request(placing(unitPath), UnitResolver.Level.PROJECT, "landing.pull-request"), git, epicLanding,
-                        () -> Decision.ADMITTED),
+        var request = request(placing(unitPath), UnitResolver.Level.PROJECT, "landing.pull-request");
+        var started = assertInstanceOf(Started.class,
+                ProjectUnitLanding.land(request, git, epicLanding, () -> Decision.ADMITTED),
                 "the accepted placing starts a landing");
         verify(git, epicLanding);
 

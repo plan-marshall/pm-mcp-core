@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +31,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LiveWork;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.JournalRecovery;
@@ -37,6 +39,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PairRecovery;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReleaseRecord;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionId;
@@ -251,6 +254,75 @@ public final class Enrolments {
         } catch (StoreRefusal | UncheckedIOException notRecovered) {
             LOGGER.warn(notRecovered, WARN.ENROL_JOURNAL_NOT_RECOVERED, projectId, notRecovered.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Records the release of a project (PM-MIG-5): writes {@code released_at} into the enrolment file and appends the
+     * {@code operator} audit record with the operator's reason. A project that is released already is left as it is.
+     * <p>
+     * The enrolment is verified first and in the same transaction, so a release never signs a file that was edited
+     * outside the runtime: such a project is refused as at every other use, and is released after the operator accepted
+     * or repaired the file. The locks are those of {@link #enrol}, in the same order. The record of the open release
+     * ({@link ProjectStore#openRelease(LockTransaction, ReleaseRecord)}) is written before the enrolment, so a stop
+     * between the two leaves a record no enrolment names, which is discarded, and never a released project without the
+     * reason of its ends.
+     * <p>
+     * The grants given for the project end with the release and before it is written
+     * ({@link ProjectStore#startEnrolment}), as they do at a new enrolment: an open journal of the workspace is rolled
+     * forward first, and one that cannot be leaves the store without an instant, so no grant of the project counts.
+     *
+     * @param check     the check of the enrolment the release reads
+     * @param projectId the project
+     * @param act       the operator's reason and channel
+     * @return the release: the instant in the enrolment and whether this call recorded it
+     * @throws StoreRefusal         as {@link EnrolmentCheck#verify}, or as {@code unreadable} if the store's identity
+     *                              record exists but cannot be read; the project is not released then
+     * @throws SecretStoreException if the integrity key cannot be read; nothing was written then
+     * @throws UncheckedIOException if a file cannot be written; an enrolment that cannot be written leaves the
+     *                              {@code project_released} record owed unconfirmed
+     */
+    public Release release(EnrolmentCheck check, String projectId, ReleaseAct act) {
+        Objects.requireNonNull(check, "check");
+        Objects.requireNonNull(act, "act");
+        var projectStore = new ProjectStore(store.base(), projectId);
+        final Instant releasedAt;
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(projectStore.lockKey());
+            transaction.acquire(EnrolmentKey.creationLock(store.base()));
+            transaction.acquire(store.lockKey(projectId));
+            var enrolment = check.verify(transaction, projectId);
+            if (enrolment.releasedAt() != null) {
+                return new Release(enrolment.releasedAt(), false);
+            }
+            releasedAt = clock.instant();
+            var released = enrolment.toBuilder().releasedAt(releasedAt).build();
+            var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(released));
+            var event = AuditEvent.projectReleased(projectId, act.reason(), act.channel().wireName(), act.deviceId(),
+                    newTransactionId());
+            writeOwing(transaction, projectId, event, () -> {
+                projectStore.openRelease(transaction, act.at(releasedAt));
+                projectStore.startEnrolment(transaction,
+                        recoverWorkspace(transaction, projectId) ? releasedAt : null);
+                store.write(transaction, released, sidecar);
+            });
+        }
+        LOGGER.info(INFO.PROJECT_RELEASED, projectId, releasedAt);
+        return new Release(releasedAt, true);
+    }
+
+    /**
+     * Reads whether a project is released, under its enrolment lock and after the check of the enrolment.
+     *
+     * @param check     the check of the enrolment
+     * @param projectId the project
+     * @return the release instant; empty while the project is not released
+     * @throws StoreRefusal as {@link EnrolmentCheck#verify}
+     */
+    public Optional<Instant> releasedAt(EnrolmentCheck check, String projectId) {
+        Objects.requireNonNull(check, "check");
+        try (var transaction = lockManager.openTransaction()) {
+            return Optional.ofNullable(check.verify(transaction, projectId).releasedAt());
         }
     }
 
@@ -627,16 +699,50 @@ public final class Enrolments {
     }
 
     private static ProjectEnrolment asEnrolled(ProjectEnrolment enrolment, boolean pilot) {
-        return ProjectEnrolment.builder().projectId(enrolment.projectId()).projectRoot(enrolment.projectRoot())
-                .enrolledAt(enrolment.enrolledAt()).pilot(pilot).containerEngine(enrolment.containerEngine())
-                .releasedAt(null).wrappers(enrolment.wrappers()).hostTools(enrolment.hostTools())
-                .build(enrolment.build()).providers(enrolment.providers())
-                .projectScripts(enrolment.projectScripts()).languageServers(enrolment.languageServers())
-                .commandBudgets(enrolment.commandBudgets()).writePaths(enrolment.writePaths())
-                .egressHosts(enrolment.egressHosts()).buildNetwork(enrolment.buildNetwork())
-                .buildCredentialFiles(enrolment.buildCredentialFiles())
-                .buildEnvironment(enrolment.buildEnvironment()).sshAgentSocket(enrolment.sshAgentSocket())
-                .mark(enrolment.mark()).build();
+        return enrolment.toBuilder().pilot(pilot).releasedAt(null).build();
+    }
+
+    /**
+     * What the operator gives the release of a project.
+     *
+     * @param reason   why the project is released; required, never blank
+     * @param channel  the client of the act
+     * @param deviceId the paired device of a {@code web} act; {@code null} where there is none
+     * @since 0.1
+     */
+    public record ReleaseAct(String reason, ScopeEnd.Channel channel, @Nullable String deviceId) {
+
+        /**
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if the reason is blank, or the device id does not fit the channel
+         */
+        public ReleaseAct {
+            // The rule of the record the act is kept in: what it refuses must not be found after the wait
+            Objects.requireNonNull(new ReleaseRecord(Instant.EPOCH, reason, channel, deviceId));
+        }
+
+        /**
+         * @param releasedAt the release instant
+         * @return the act as the record of the open release keeps it
+         */
+        public ReleaseRecord at(Instant releasedAt) {
+            return new ReleaseRecord(releasedAt, reason, channel, deviceId);
+        }
+    }
+
+    /**
+     * The release of a project as its enrolment states it.
+     *
+     * @param releasedAt the instant in the enrolment file
+     * @param recorded   whether this call recorded it; {@code false} for a project that was released already
+     * @since 0.1
+     */
+    public record Release(Instant releasedAt, boolean recorded) {
+
+        /** @throws NullPointerException if the instant is {@code null} */
+        public Release {
+            Objects.requireNonNull(releasedAt, "releasedAt");
+        }
     }
 
     /**

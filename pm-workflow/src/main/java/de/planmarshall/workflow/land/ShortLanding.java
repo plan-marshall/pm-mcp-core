@@ -54,8 +54,8 @@ import de.planmarshall.core.store.LifecycleGate;
  * refused here or seen and awaited by the release.
  * <p>
  * A refusal names its cause: {@code nothing_to_land}, {@code path_outside_set}, {@code lifecycle_closed},
- * {@code base_unreachable}, {@code worktree_failed}, {@code commit_failed}, {@code refused_push} or {@code pull_request_head_mismatch}. A
- * refused push is the one refusal that becomes the hold {@code landing_failed}
+ * {@code base_unreachable}, {@code worktree_failed}, {@code commit_failed}, {@code refused_push} or
+ * {@code pull_request_head_mismatch}. A refused push is the one refusal that becomes the hold {@code landing_failed}
  * ({@link ShortLandingWait#holdOf(ShortLandingKind, Refused)}).
  *
  * @since 0.1

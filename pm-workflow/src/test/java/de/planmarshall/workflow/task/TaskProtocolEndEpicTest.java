@@ -22,6 +22,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.spi.EntryTaskEndPort;
+import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.LostReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
@@ -77,5 +79,34 @@ class TaskProtocolEndEpicTest {
         var protocol = TaskProtocol.builder(queue, locks).build();
 
         assertEquals(0, protocol.endEpic(epicId, TaskFixtures.AT), "an epic with no task closes none");
+    }
+
+    @Test
+    @DisplayName("endEntry withdraws the entry's open tasks and leaves another entry's and a scope's of its name")
+    void endEntryWithdrawsOnlyItsTasks(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, projectId, locks);
+        var entryId = EntryId.random();
+        var workspace = new Scope(ScopeType.WORKSPACE, null);
+        queue.create(TaskFixtures.queued("qt-0000000000000001", TaskFixtures.ROLE).scope(workspace)
+                .entity(entryId.value()).build());
+        queue.create(TaskFixtures.queued("qt-0000000000000002", TaskFixtures.ROLE).scope(workspace)
+                .entity(EntryId.random().value()).build());
+        queue.create(TaskFixtures.queued("qt-0000000000000003", TaskFixtures.ROLE)
+                .scope(new Scope(ScopeType.EPIC, epicId)).entity(entryId.value()).build());
+        EntryTaskEndPort tasks = TaskProtocol.builder(queue, locks).build();
+
+        var closed = tasks.endEntry(entryId, TaskFixtures.AT.plusSeconds(2));
+        var again = tasks.endEntry(entryId, TaskFixtures.AT.plusSeconds(3));
+
+        var ended = queue.read("qt-0000000000000001").orElseThrow();
+        assertAll("the withdrawal of an entry's tasks",
+                () -> assertEquals(1, closed, "the entry has one task to end"),
+                () -> assertEquals(0, again, "a second end finds nothing open"),
+                () -> assertEquals(LostReason.WITHDRAWN, ended.reason(), "the entry's task is withdrawn"),
+                () -> assertEquals(Status.QUEUED, queue.read("qt-0000000000000002").orElseThrow().status(),
+                        "another entry's task stays queued"),
+                () -> assertEquals(Status.QUEUED, queue.read("qt-0000000000000003").orElseThrow().status(),
+                        "a task of an epic stays queued"));
     }
 }

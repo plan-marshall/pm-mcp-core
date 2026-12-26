@@ -12,6 +12,8 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Comparator;
@@ -46,6 +48,7 @@ public final class ProjectStore {
     private final String projectId;
     private final Path root;
     private final AtomicStoreFile identityFile;
+    private final AtomicStoreFile releaseFile;
 
     /**
      * A directory of the store that its creation creates.
@@ -157,6 +160,7 @@ public final class ProjectStore {
         this.root = LockKey.projectStore(this.base, projectId);
         this.projectId = projectId;
         this.identityFile = new AtomicStoreFile(root.resolve(IDENTITY_FILE), LockKey.workspace(this.base, projectId));
+        this.releaseFile = new AtomicStoreFile(root.resolve(ReleaseRecord.FILE_NAME), identityFile.lockKey());
     }
 
     /** @return the project of the store */
@@ -357,6 +361,66 @@ public final class ProjectStore {
         return identity.isPresent() && identity.get().unenrolledAt() == null && identity.get().enrolledAt() != null
                 ? identity
                 : startEnrolment(transaction, at);
+    }
+
+    /**
+     * Opens the release of the project: writes its record, which stays until {@link #closeRelease}. A project whose
+     * store was never created has nothing to end and gets no record.
+     *
+     * @param transaction the caller's transaction; it must hold the project's workspace lock
+     * @param release     what the operator gave the act
+     * @return whether the record was written; {@code false} when the store does not exist
+     * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was written then
+     * @throws UncheckedIOException   if the record cannot be written
+     */
+    public boolean openRelease(LockTransaction transaction, ReleaseRecord release) {
+        Objects.requireNonNull(release, "release");
+        StoreLockGuard.requireHeld(transaction, releaseFile.store(), lockKey());
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        releaseFile.write(transaction, release.write());
+        return true;
+    }
+
+    /**
+     * Reads the release of the project whose ends are not complete, without a lock, as it is at the moment of the read.
+     *
+     * @return the record; empty when no release is open
+     * @throws StoreRefusal         if the record is unreadable or of another format version
+     * @throws UncheckedIOException if it cannot be read
+     */
+    public Optional<ReleaseRecord> openRelease() {
+        var file = releaseFile.store();
+        try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(ReleaseRecord.read(file, in.readAllBytes()));
+        } catch (NoSuchFileException _) {
+            return Optional.empty();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The release record cannot be read: " + file, e);
+        }
+    }
+
+    /**
+     * Closes the release of the project: removes its record durably.
+     *
+     * @param transaction the caller's transaction; it must hold the project's workspace lock
+     * @return whether a record existed
+     * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was removed then
+     * @throws UncheckedIOException   if the record cannot be removed
+     */
+    public boolean closeRelease(LockTransaction transaction) {
+        var file = releaseFile.store();
+        StoreLockGuard.requireHeld(transaction, file, lockKey());
+        try {
+            var removed = Files.deleteIfExists(file);
+            if (removed) {
+                SyncedFiles.forceDirectory(root);
+            }
+            return removed;
+        } catch (IOException e) {
+            throw new UncheckedIOException("The release record cannot be removed: " + file, e);
+        }
     }
 
     /** The latest of the act, the unenrolment and the last grant given for the project. */

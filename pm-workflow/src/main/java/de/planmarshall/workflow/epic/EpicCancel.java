@@ -34,8 +34,6 @@ import de.planmarshall.core.spi.WorkerEndPort.EndResult;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.store.JournalScope;
-import de.planmarshall.core.store.ReportFrom;
-import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -227,19 +225,8 @@ public final class EpicCancel {
             if (current.terminalReason() != null) {
                 return new Refused(ALREADY_ENDED);
             }
-            updated = current.toBuilder()
-                    .phase("aborted")
-                    .state("epic.aborted")
-                    .callStack(List.of())
-                    .terminalReason(TERMINAL_REASON)
-                    .activeJob(null)
-                    .activeJobs(Map.of())
-                    .activeTasks(Map.of())
-                    .pendingCondition(null)
-                    .pause(null)
-                    .phaseEnteredAt(at)
-                    .updatedAt(at)
-                    .build();
+            updated = EpicTerminal.status(current, EpicTerminal.ABORTED_PHASE, EpicTerminal.ABORTED_STATE,
+                    TERMINAL_REASON, at);
             event = auditEvent("integrity_abort", reason, ScopeEnd.Channel.CLI, null, null, at, List.of());
 
             var transaction = ScopeTransaction.open(lock, scope, audit, clock);
@@ -249,9 +236,7 @@ public final class EpicCancel {
         }
         var withdrawn = protocol.endEpic(epicId, at);
         var workersEnded = WorkersEnded.of(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at)));
-        reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
-                Map.of("epic_id", epicId), Map.of("terminal_reason", TERMINAL_REASON),
-                ReportKind.EPIC_ENDED.detailPath("/api/v1/epics/" + epicId));
+        EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
         return new IntegrityEnded(updated, event, withdrawn, workersEnded);
     }
 

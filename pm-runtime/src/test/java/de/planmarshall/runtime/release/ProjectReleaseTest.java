@@ -1,0 +1,470 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.release;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.LiveWork;
+import de.planmarshall.core.service.LiveWork.Item;
+import de.planmarshall.core.service.LiveWork.Kind;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.EntryChatEndPort;
+import de.planmarshall.core.spi.EntryTaskEndPort;
+import de.planmarshall.core.spi.EpicReleasePort;
+import de.planmarshall.core.spi.InFlightLandingStatePort;
+import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
+import de.planmarshall.core.spi.ScopeEnd;
+import de.planmarshall.core.spi.ScopeEnd.Channel;
+import de.planmarshall.core.spi.ScopeEnd.Outcome;
+import de.planmarshall.core.spi.ScopeEnd.PlanEnd;
+import de.planmarshall.core.spi.SetupRunEndPort;
+import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.JournalReportSink;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LifecycleGate;
+import de.planmarshall.core.store.LifecycleGate.Decision;
+import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ProjectEnrolment.Build;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ProjectStoreIdentity;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.credentials.FileSecretStore;
+import de.planmarshall.runtime.enrolment.EnrolmentCheck;
+import de.planmarshall.runtime.enrolment.EnrolmentFileCheck;
+import de.planmarshall.runtime.enrolment.EnrolmentKey;
+import de.planmarshall.runtime.enrolment.Enrolments;
+import de.planmarshall.runtime.enrolment.Enrolments.ReleaseAct;
+import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.release.ProjectRelease.LandingPending;
+import de.planmarshall.runtime.release.ProjectRelease.Released;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+
+/**
+ * The release of a project (PM-MIG-5): the wait for a running short landing, the record, the ends, the report and the
+ * resume after a stop. The enrolment, the project store and the report journal are the real ones in a temporary base;
+ * what belongs to the engine is a mock of its port. The clock of the wait moves with each pause, so no test sleeps.
+ */
+@EnableGeneratorController
+@EnableTestLogger
+@DisplayName("Project release")
+class ProjectReleaseTest {
+
+    @TempDir
+    Path base;
+
+    private final List<AuditEvent> events = new ArrayList<>();
+    private final LifecycleGate gate = LifecycleGate.RELEASE;
+    private final AtomicLong nanos = new AtomicLong();
+    private final List<InFlightLanding> landings = new ArrayList<>();
+    private final List<Item> live = new ArrayList<>();
+    private Instant at;
+    private String projectId;
+    private String planId;
+    private ReleaseAct act;
+    private Runnable onPause;
+    private boolean interrupted;
+    private Enrolments enrolments;
+    private EnrolmentCheck check;
+    private EnrolmentStore enrolmentStore;
+    private FileLockManager locks;
+    private ProjectStore projectStore;
+    private ReportJournal journal;
+    private ScopeEnd plans;
+    private SetupRunEndPort runs;
+
+    @BeforeEach
+    void enrolAProject() throws Exception {
+        at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+        nanos.set(Generators.longs(Long.MIN_VALUE, Long.MAX_VALUE).next());
+        projectId = RuntimeGenerators.projectIds().next();
+        planId = RuntimeGenerators.planIds().next();
+        act = new ReleaseAct(CoreGenerators.punctuatedTexts(3, 40).next(), Channel.CLI, null);
+        onPause = () -> {
+        };
+        var clock = Clock.fixed(at, ZoneOffset.UTC);
+        Files.createDirectories(base.resolve(EnrolmentStore.DIRECTORY_NAME));
+        var state = Files.createDirectories(base.resolve("state"));
+        locks = new FileLockManager(events::add);
+        enrolmentStore = new EnrolmentStore(base);
+        var user = System.getProperty("user.name");
+        var key = new EnrolmentKey(new FileSecretStore(base.resolve("credentials")), state, user, new SecureRandom());
+        check = new EnrolmentCheck(enrolmentStore, key, new EnrolmentFileCheck(user), events::add, _ -> {
+        });
+        enrolments = new Enrolments(enrolmentStore, key, new EnrolmentFileCheck(user), locks, _ -> List.of(),
+                events::add, clock);
+        enrolments.enrol(enrolment(), true);
+        projectStore = new ProjectStore(base, projectId);
+        try (var transaction = locks.openTransaction()) {
+            projectStore.create(transaction, ProjectStoreIdentity.builder().projectId(projectId)
+                    .projectRoot("/home/dev/git/" + projectId).displayName(projectId).createdAt(at).build());
+        }
+        Files.createDirectories(JournalScope.workspace(base, projectId).journalFile().getParent());
+        journal = new ReportJournal(base, clock);
+        plans = createMock(ScopeEnd.class);
+        runs = createMock(SetupRunEndPort.class);
+        events.clear();
+    }
+
+    private ProjectEnrolment enrolment() {
+        return ProjectEnrolment.builder().projectId(projectId).projectRoot("/home/dev/git/" + projectId)
+                .enrolledAt(at).pilot(true).wrappers(List.of()).hostTools(List.of()).build(Build.defaults())
+                .providers(Map.of()).projectScripts(new TreeMap<>()).languageServers(new TreeMap<>())
+                .commandBudgets(new TreeMap<>()).writePaths(List.of()).egressHosts(List.of())
+                .buildCredentialFiles(List.of()).buildEnvironment(new TreeMap<>()).build();
+    }
+
+    private ProjectEnrolment stored() {
+        try (var transaction = locks.openTransaction()) {
+            return check.verify(transaction, projectId);
+        }
+    }
+
+    private ReportSink journalSink() {
+        return new JournalReportSink(journal, locks, events::add);
+    }
+
+    /** A release as a start of the runtime builds it: nothing of an earlier instance is known to it. */
+    private ProjectRelease release(ReportSink reports) {
+        EpicReleasePort epics = createMock(EpicReleasePort.class);
+        EntryChatEndPort chats = createMock(EntryChatEndPort.class);
+        EntryTaskEndPort tasks = createMock(EntryTaskEndPort.class);
+        replay(epics, chats, tasks);
+        LiveWork liveWork = createMock(LiveWork.class);
+        expect(liveWork.of(projectId)).andAnswer(() -> List.copyOf(live)).anyTimes();
+        InFlightLandingStatePort inFlight = createMock(InFlightLandingStatePort.class);
+        expect(inFlight.inFlight()).andAnswer(() -> List.copyOf(landings)).anyTimes();
+        replay(inFlight, liveWork);
+        return new ProjectRelease(projectStore, ProjectRelease.Parts.builder().enrolments(enrolments).check(check)
+                .gate(gate).landings(inFlight).ends(new ReleaseEnds(liveWork, plans, epics))
+                .entries(new ReleaseEntries(JournalScope.workspace(base, projectId), locks, events::add,
+                        Clock.fixed(at, ZoneOffset.UTC), chats, tasks, runs))
+                .locks(locks).reports(reports).journal(journal).nanoTime(nanos::get)
+                .pause(duration -> {
+                    if (interrupted) {
+                        throw new InterruptedException();
+                    }
+                    nanos.addAndGet(duration.toNanos());
+                    onPause.run();
+                }).build());
+    }
+
+    private void runs(SetupRunEndPort.EndResult result) {
+        expect(runs.end(projectId, act.reason())).andReturn(result).anyTimes();
+        replay(runs);
+    }
+
+    private void endsThePlan() {
+        live.add(new Item(Kind.PLAN, planId));
+        expect(plans.endPlan(new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
+                .andAnswer(() -> {
+                    live.clear();
+                    return ScopeEnd.Result.ended();
+                }).once();
+        replay(plans);
+    }
+
+    private InFlightLanding landing(String ofProject) {
+        return InFlightLanding.builder().landingId("landing-" + CoreGenerators.lowerCaseWords(3, 12).next())
+                .projectId(ofProject).kind("git.land-unit").state("git.land-unit.checks").pullRequest(null)
+                .startedAt(at).build();
+    }
+
+    private List<ReportJournal.Report> releasedReports() {
+        return journal.fold().reports().stream()
+                .filter(report -> report.kind() == ReportKind.PROJECT_RELEASED).toList();
+    }
+
+    @Test
+    @DisplayName("records the release, ends the work and reports it once; the lifecycle stays closed until enrolled")
+    void releasesAProject() {
+        endsThePlan();
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        var admittedBefore = gate.decide(stored());
+
+        var outcome = release(journalSink()).release(act);
+
+        var released = stored();
+        var report = releasedReports().getFirst();
+        assertAll("the released project",
+                () -> assertEquals(Decision.ADMITTED, admittedBefore, "control: a start was admitted"),
+                () -> assertEquals(new Released(at, true, List.of()), outcome, "everything of it ended"),
+                () -> assertEquals(at, released.releasedAt(), "the enrolment holds the instant"),
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED, gate.decide(released), "no start is admitted"),
+                () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PROJECT_RELEASED.equals(event.event())
+                        && act.reason().equals(event.details().get("reason"))), "the act is audited with its reason"),
+                () -> assertEquals(1, releasedReports().size(), "the release is reported once"),
+                () -> assertEquals(ReportFrom.project(projectId), report.from(), "the report names the project"),
+                () -> assertEquals(Map.of("reason", act.reason()), report.body().args(), "it has the reason of the act"),
+                () -> assertEquals(Optional.empty(), projectStore.openRelease(), "nothing is owed any more"));
+        verify(plans);
+    }
+
+    @Test
+    @DisplayName("waits for a running short landing; starts and landings are refused meanwhile, another project's not")
+    void waitsForARunningLanding() {
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        landings.add(landing(projectId));
+        landings.add(landing(projectId + "-2"));
+        var other = enrolment().toBuilder().projectId(projectId + "-2").build();
+        var during = new ArrayList<Decision>();
+        onPause = () -> {
+            during.add(gate.decide(stored()));
+            during.add(gate.decideLanding(stored()));
+            during.add(gate.decide(other));
+            assertNull(stored().releasedAt(), "nothing should be recorded while it waits");
+            landings.removeFirst();
+        };
+
+        var outcome = release(journalSink()).release(act);
+
+        assertAll("the release after the landing",
+                () -> assertEquals(new Released(at, true, List.of()), outcome, "the release goes through"),
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED, during.get(0), "a start is refused meanwhile"),
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED, during.get(1), "a landing is refused"),
+                () -> assertEquals(Decision.ADMITTED, during.get(2),
+                        "control: another project goes on"),
+                () -> assertEquals(3, during.size(), "it looked again after one pause"));
+    }
+
+    @Test
+    @DisplayName("refuses release_landing_pending after 600 s, ends nothing and admits starts again")
+    void refusesWhenTheLandingOutlastsTheBound() {
+        replay(plans, runs);
+        live.add(new Item(Kind.PLAN, planId));
+        var running = landing(projectId);
+        landings.add(running);
+        ReportSink reports = createMock(ReportSink.class);
+        replay(reports);
+        var start = nanos.get();
+
+        var outcome = release(reports).release(act);
+
+        var pending = assertInstanceOf(LandingPending.class, outcome, "the release is refused");
+        assertAll("the refused release",
+                () -> assertEquals("release_landing_pending", pending.refusal(), "the refusal has its code"),
+                () -> assertEquals(running, pending.landing(), "the refusal names the landing"),
+                () -> assertEquals(Duration.ofSeconds(600), Duration.ofNanos(nanos.get() - start),
+                        "it waited the compiled bound"),
+                () -> assertNull(stored().releasedAt(), "no release is recorded"),
+                () -> assertTrue(events.isEmpty(), "no audit record is written"),
+                () -> assertEquals(Decision.ADMITTED, gate.decide(stored()),
+                        "the project admits starts again"),
+                () -> assertEquals(Decision.ADMITTED, gate.decideLanding(stored()),
+                        "it admits short landings again"));
+        verify(plans, runs, reports);
+    }
+
+    @Test
+    @DisplayName("an interrupt ends the wait as a refusal and stays set for the caller")
+    void interruptedWait() {
+        replay(plans, runs);
+        landings.add(landing(projectId));
+        ReportSink reports = createMock(ReportSink.class);
+        replay(reports);
+        interrupted = true;
+
+        var outcome = release(reports).release(act);
+
+        var kept = Thread.interrupted();
+        assertAll(
+                () -> assertInstanceOf(LandingPending.class, outcome, "the release is refused"),
+                () -> assertTrue(kept, "the interrupt is kept for the caller"),
+                () -> assertNull(stored().releasedAt(), "no release is recorded"));
+    }
+
+    @Test
+    @DisplayName("a stop during the wait leaves an ordinary project: nothing recorded, ended or resumed")
+    void stopDuringTheWait() {
+        replay(plans, runs);
+        landings.add(landing(projectId));
+        onPause = () -> {
+            throw new IllegalStateException("the process stops in the wait");
+        };
+        var stopped = release(journalSink());
+        assertThrows(IllegalStateException.class, () -> stopped.release(act), "the release stops in the wait");
+
+        var resumed = release(journalSink()).resume();
+
+        assertAll("the project after the stop",
+                () -> assertEquals(Optional.empty(), resumed, "there is nothing to resume"),
+                () -> assertNull(stored().releasedAt(), "the project is not released"),
+                () -> assertEquals(Decision.ADMITTED, gate.decide(stored()), "the project admits starts"));
+        verify(plans, runs);
+    }
+
+    @Test
+    @DisplayName("a stop after the record resumes to the same end state, with the reason of the act")
+    void stopAfterTheRecord() {
+        live.add(new Item(Kind.PLAN, planId));
+        var end = new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null);
+        expect(plans.endPlan(end)).andThrow(new IllegalStateException("the process stops at the first end"));
+        expect(plans.endPlan(end)).andAnswer(() -> {
+            live.clear();
+            return ScopeEnd.Result.ended();
+        });
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        var stopped = release(journalSink());
+        assertThrows(IllegalStateException.class, () -> stopped.release(act), "the release stops after the record");
+        var reportedBefore = releasedReports().size();
+
+        var resumed = release(journalSink()).resume();
+        var again = release(journalSink()).resume();
+
+        assertAll("the resumed release",
+                () -> assertEquals(0, reportedBefore, "a release with an open end is not reported"),
+                () -> assertEquals(Optional.of(new Released(at, false, List.of())), resumed, "the rest of the ends is made up"),
+                () -> assertEquals(at, stored().releasedAt(), "the instant is the one of the act"),
+                () -> assertEquals(1, releasedReports().size(), "the release is reported once"),
+                () -> assertEquals(Optional.empty(), again, "a finished release is not resumed"));
+        verify(plans);
+    }
+
+    @Test
+    @DisplayName("a stop between the report and the close of the release does not report it twice")
+    void stopAfterTheReport() {
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        var sink = journalSink();
+        var stopped = release((kind, from, subject, body, detail) -> {
+            sink.report(kind, from, subject, body, detail);
+            throw new IllegalStateException("the process stops behind the report");
+        });
+        assertThrows(IllegalStateException.class, () -> stopped.release(act), "the release stops behind its report");
+        var open = projectStore.openRelease();
+
+        var resumed = release(journalSink()).resume();
+
+        assertAll("the release resumed behind its report",
+                () -> assertTrue(open.isPresent(), "control: the release was still open"),
+                () -> assertTrue(resumed.isPresent(), "the open release is resumed"),
+                () -> assertEquals(1, releasedReports().size(), "the report is not repeated"),
+                () -> assertEquals(Optional.empty(), projectStore.openRelease(), "the release is closed"));
+    }
+
+    @Test
+    @DisplayName("a second release of a released project changes nothing and reports nothing")
+    void secondReleaseChangesNothing() {
+        endsThePlan();
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        var release = release(journalSink());
+        release.release(act);
+        var enrolment = stored();
+        events.clear();
+        // a landing in flight shows that the second release does not even wait
+        landings.add(landing(projectId));
+
+        var second = release.release(new ReleaseAct("another reason", Channel.CLI, null));
+
+        assertAll("the second release",
+                () -> assertEquals(new Released(at, false, List.of()), second, "it answers the first release"),
+                () -> assertEquals(enrolment, stored(), "the enrolment stays as it is"),
+                () -> assertTrue(events.isEmpty(), "no audit record is written"),
+                () -> assertEquals(1, releasedReports().size(), "nothing is reported again"));
+        verify(plans);
+    }
+
+    @Test
+    @DisplayName("names what did not end, stays open and unreported, and is finished by the next call")
+    void staysOpenForWhatIsLeft() {
+        replay(plans);
+        expect(runs.end(projectId, act.reason())).andReturn(new SetupRunEndPort.EndResult.Refused("busy"));
+        expect(runs.end(projectId, act.reason())).andReturn(new SetupRunEndPort.EndResult.Ended(1));
+        replay(runs);
+        var release = release(journalSink());
+
+        var first = release.release(act);
+        var reportedFirst = releasedReports().size();
+        var open = projectStore.openRelease();
+        var second = release.release(new ReleaseAct("another reason", Channel.CLI, null));
+
+        assertAll("the release with something left",
+                () -> assertEquals(new Released(at, true, List.of(new NotEnded("setup_run", projectId, "busy"))),
+                        first, "the run that goes on is named"),
+                () -> assertEquals(0, reportedFirst, "an incomplete release is not reported"),
+                () -> assertEquals(Optional.of(act.at(at)), open, "the release stays open"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.RELEASE_INCOMPLETE.resolveIdentifierString()),
+                () -> assertEquals(new Released(at, false, List.of()), second, "the next call finishes it"),
+                () -> assertEquals(Map.of("reason", act.reason()), releasedReports().getFirst().body().args(),
+                        "with the reason the release was recorded with"));
+        verify(runs);
+    }
+
+    @Test
+    @DisplayName("discards the record of a release that was never recorded in the enrolment")
+    void discardsAStaleRecord() {
+        replay(plans, runs);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(projectStore.lockKey());
+            projectStore.openRelease(transaction, act.at(at));
+        }
+
+        var resumed = release(journalSink()).resume();
+
+        assertAll("the stale record",
+                () -> assertEquals(Optional.empty(), resumed, "there is no release to resume"),
+                () -> assertEquals(Optional.empty(), projectStore.openRelease(), "the record is discarded"),
+                () -> assertNull(stored().releasedAt(), "the project stays enrolled"));
+        verify(plans, runs);
+    }
+
+    @Test
+    @DisplayName("the release makes no other call: the ports of an empty project stay silent but for the run")
+    void emptyProject() {
+        replay(plans);
+        expect(runs.end(anyObject(), anyObject())).andReturn(new SetupRunEndPort.EndResult.Ended(0)).once();
+        replay(runs);
+
+        var outcome = release(journalSink()).release(act);
+
+        assertEquals(new Released(at, true, List.of()), outcome, "an empty project is released");
+        verify(plans, runs);
+    }
+}

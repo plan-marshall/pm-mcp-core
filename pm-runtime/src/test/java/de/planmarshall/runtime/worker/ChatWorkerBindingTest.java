@@ -51,6 +51,7 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.spi.ChatCorePort;
+import de.planmarshall.core.spi.WorkerEndPort.EndRequest;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.WorkerState.ContextTokens;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -976,6 +977,12 @@ class ChatWorkerBindingTest {
                             "one job is cancelled, the plan worker's"));
         }
 
+        private PlanWorkerEnding.WorkerEnds endPort() {
+            return PlanWorkerEnding.ending(supervisor, ending,
+                    QueueStore.ofProject(base, fixture.project, new FileLockManager(_ -> {
+                    })));
+        }
+
         @Test
         @DisplayName("the end port's pause at once spares the chat's generation as well")
         void endPortPauseSparesTheChatsGeneration() {
@@ -983,7 +990,8 @@ class ChatWorkerBindingTest {
             var served = warm(turn(planChat, warmRole()).build());
             var planWorker = planWorker();
 
-            PlanWorkerEnding.ending(supervisor, ending).end(fixture.plan, EndCause.PAUSE_AT_ONCE);
+            endPort().end(new PlanWorkerEnding.EndedScope(EndRequest.Scope.PLAN, fixture.plan),
+                    EndCause.PAUSE_AT_ONCE);
 
             assertAll("the end port's pause",
                     () -> assertFalse(ending.endRequested(served.generationId()),
@@ -998,7 +1006,8 @@ class ChatWorkerBindingTest {
             renders(planChat, 1);
             var served = warm(turn(planChat, warmRole()).build());
 
-            PlanWorkerEnding.ending(supervisor, ending).end(fixture.plan, EndCause.PLAN_ENDED);
+            endPort().end(new PlanWorkerEnding.EndedScope(EndRequest.Scope.PLAN, fixture.plan),
+                    EndCause.PLAN_ENDED);
 
             assertEquals(Optional.of(EndCause.PLAN_ENDED), ending.requestedCause(served.generationId()),
                     "the plan's end ends its chat worker");

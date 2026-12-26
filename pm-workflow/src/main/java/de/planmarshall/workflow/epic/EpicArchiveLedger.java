@@ -25,6 +25,7 @@ import java.util.function.BooleanSupplier;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.EpicArchiveLandingPort;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
 import de.planmarshall.core.store.EpicHeader;
@@ -282,46 +283,47 @@ public final class EpicArchiveLedger {
 
     /**
      * Writes the epic-scope machine status terminal only for the landed archive outcome of its terminal reason, and
-     * nothing for any other outcome.
+     * nothing for any other outcome. The report {@code epic.ended} follows the write once it committed: a settle that
+     * fails reports nothing and leaves the epic non-terminal, so the next run of the epic settles it again.
+     * <p>
+     * An epic whose status is terminal already is left as it is and not reported again, whatever ended it: a repeated
+     * settle returns the status it finds.
      *
      * @param outcome the outcome next work selected
      * @param header  the archived epic's header
      * @param at      when the terminal transition happened
-     * @return the written status, or empty when the outcome is no terminal transition
+     * @param reports where {@code epic.ended} is handed over
+     * @return the epic's terminal status, or empty when the outcome is no terminal transition
      */
-    public Optional<WorkflowStatus> settleTerminal(EpicNextWork.Outcome outcome, EpicHeader header, Instant at) {
+    public Optional<WorkflowStatus> settleTerminal(EpicNextWork.Outcome outcome, EpicHeader header, Instant at,
+            ReportSink reports) {
         Objects.requireNonNull(outcome, "outcome");
         Objects.requireNonNull(header, HEADER_ARGUMENT);
         Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(reports, "reports");
         var targetState = EpicNextWork.terminalState(header, outcome).orElse(null);
-        if (targetState == null) {
+        var terminalReason = header.terminalReason();
+        if (targetState == null || terminalReason == null) {
             return Optional.empty();
         }
         var scope = JournalScope.epic(base, projectId, epicId);
         var store = new WorkflowStatusStore(scope);
+        final WorkflowStatus settled;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             var current = store.read().orElseThrow(() -> new IllegalStateException(
                     "The epic %s has no status document".formatted(epicId)));
+            if (current.terminalReason() != null) {
+                return Optional.of(current);
+            }
             var phase = "epic.archived".equals(targetState) ? "completed" : "aborted";
-            var updated = current.toBuilder()
-                    .phase(phase)
-                    .state(targetState)
-                    .callStack(List.of())
-                    .activeJob(null)
-                    .activeJobs(Map.of())
-                    .activeTasks(Map.of())
-                    .pendingCondition(null)
-                    .pause(null)
-                    .terminalReason(header.terminalReason() == null ? null : header.terminalReason().wireName())
-                    .phaseEnteredAt(at)
-                    .updatedAt(at)
-                    .build();
+            settled = EpicTerminal.status(current, phase, targetState, terminalReason.wireName(), at);
             var transaction = ScopeTransaction.open(lock, scope, audit, clock);
-            store.write(transaction, updated);
+            store.write(transaction, settled);
             transaction.commit();
-            return Optional.of(updated);
         }
+        EpicTerminal.report(reports, projectId, epicId, terminalReason.wireName());
+        return Optional.of(settled);
     }
 
     /**

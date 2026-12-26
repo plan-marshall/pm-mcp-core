@@ -57,6 +57,9 @@ import de.planmarshall.core.store.ReportKind;
  * ended epic by {@link EpicActGuard}, and at a full scope starts the next row once on confirmation, leaving the scope
  * unchanged and naming the over-scope start in the audit record.
  * <p>
+ * An archive outcome is a decision and ends nothing: {@code epic.ended} is reported by
+ * {@link EpicArchiveLedger#settleTerminal}, which writes the epic's terminal status, after that write committed.
+ * <p>
  * <b>Lifetime of the guarantees.</b> The rows this instance started, the rows it reported as launchable or as waiting
  * for an overlap, the pending operator requests and a pending {@code settings_changed} live in the memory of the
  * instance and in no store (operator decision 2026-12-19). "Once per row" and "no row starts twice" therefore hold
@@ -102,7 +105,6 @@ public final class EpicNextWork {
     private final Set<String> plannedStarts = new HashSet<>();
     private boolean settingsChanged;
     private boolean reconciledOwed;
-    private boolean endedReported;
 
     /**
      * @param projectId  the project of the epic
@@ -338,9 +340,8 @@ public final class EpicNextWork {
     public Decision run(RunRequest request) {
         Objects.requireNonNull(request, "request");
         if (request.header().archivedAt() != null) {
-            var archiveOutcome = selectArchiveOutcome(request.header());
-            reportEndedOnce(request.header(), archiveOutcome);
-            return new Decision(archiveOutcome, true, List.of(), List.of(), List.of(), List.of());
+            return new Decision(selectArchiveOutcome(request.header()), true, List.of(), List.of(), List.of(),
+                    List.of());
         }
         if (request.reconciliation() != null && request.reconciliation().reconciled()) {
             reconciledOwed = true;
@@ -423,18 +424,6 @@ public final class EpicNextWork {
             return header.terminalReason() == EpicHeader.TerminalReason.CANCELLED;
         }
         return true;
-    }
-
-    private void reportEndedOnce(EpicHeader header, Outcome outcome) {
-        if (terminalState(header, outcome).isEmpty() || endedReported) {
-            return;
-        }
-        var reason = header.terminalReason();
-        var body = reason == null ? Map.<String, String>of() : Map.of("terminal_reason", reason.wireName());
-        reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
-                Map.of(EPIC_ID_ARGUMENT, epicId), body,
-                ReportKind.EPIC_ENDED.detailPath(EPIC_DETAIL_PREFIX + epicId));
-        endedReported = true;
     }
 
     /**

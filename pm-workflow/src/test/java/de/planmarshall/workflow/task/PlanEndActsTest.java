@@ -672,13 +672,13 @@ class PlanEndActsTest {
     }
 
     @Test
-    @DisplayName("on the release path the worker end runs once and the protocol withdraws the plan's tasks")
+    @DisplayName("on the release path the worker end has the kind of the release and the plan's tasks are withdrawn")
     void releasePathEndsWorkersAndWithdrawsTasks() {
         writeStatus(status(RUNNING_PHASE, pause(AT), null, null));
         queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
         WorkerEndPort workers = createMock(WorkerEndPort.class);
         EasyMock.expect(workers.end(EasyMock.eq(new WorkerEndPort.EndRequest(PLAN,
-                WorkerEndPort.PLAN_ENDED, AT)))).andReturn(new WorkerEndPort.EndResult.Ended(0)).once();
+                WorkerEndPort.RELEASED, AT)))).andReturn(new WorkerEndPort.EndResult.Ended(0)).once();
         expectReportOnce("released", "project released");
         replay(workers, reports);
         var strictActs = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
