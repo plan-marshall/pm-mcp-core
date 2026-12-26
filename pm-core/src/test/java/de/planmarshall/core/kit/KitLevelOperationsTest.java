@@ -240,8 +240,32 @@ class KitLevelOperationsTest {
 
             assertAll(
                     () -> assertTrue(refusal.detail().contains(python.id()), "the refusal should name the waiting item"),
+                    () -> assertTrue(refusal.detail().contains("waits for its ecosystem"),
+                            "the refusal should say why it is not seen"),
                     () -> assertEquals(List.of(team), KitLevel.of(replaced, later).items(),
                             "one item should do the job once it returns"));
+        }
+
+        @Test
+        @DisplayName("an item in effect while its replacement waits or is not offered keeps that replacement when allowed")
+        void itemOfAWaitingReplacement() {
+            var held = new KitItem("s" + word(), GENERAL, job, null);
+            var python = new KitItem("python-" + word(), itemLabels("python", Set.of(), Set.of(), Set.of()), job, null);
+            var on = new ProjectKit(Set.of(held.id(), python.id()), Map.of(), Set.of(), Map.of(held.id(), python.id()));
+            var waiting = KitOffer.builder().items(List.of(held, python)).tools(Map.of(held.id(), Set.of(read)))
+                    .shipped(Set.of()).own(Set.of()).ecosystems(Set.of()).build();
+            var gone = KitOffer.builder().items(List.of(held)).tools(waiting.tools()).shipped(Set.of()).own(Set.of())
+                    .ecosystems(Set.of()).build();
+            var widened = new ProjectKit(on.items(), Map.of(held.id(), Set.of(read)), Set.of(), on.replacements());
+
+            assertAll(
+                    () -> assertEquals(widened, changed(KitLevelOperations.allow(on, tools(held, read), waiting)),
+                            "the tools should be wider while it waits"),
+                    () -> assertEquals(widened, changed(KitLevelOperations.allow(on, tools(held, read), gone)),
+                            "the replacement should not be lost silently"),
+                    () -> assertEquals(Map.of(python.id(), held.id()),
+                            changed(KitLevelOperations.allow(on, replacing(held, python), waiting)).replacements(),
+                            "the replacement can be turned round"));
         }
 
         @Test
@@ -638,6 +662,32 @@ class KitLevelOperationsTest {
                 };
                 kit = change instanceof KitChange.Changed(var next) ? changed(new KitChange.Changed(next)) : kit;
                 assertEquals(Optional.empty(), KitLevelOperations.check(kit, offer), "the level should keep its rules");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("any sequence of operations keeps the rules for the day the machine has every ecosystem")
+    void anySequenceWhileAnEcosystemComesAndGoes() {
+        var python = new KitItem("python-" + word(), itemLabels("python", Set.of(), Set.of(), Set.of()), job, null);
+        var items = List.of(shipped, team, python, own);
+        var complete = KitOffer.builder().items(items).tools(Map.of()).shipped(offer.shipped()).own(offer.own())
+                .ecosystems(Set.of("java", "python")).build();
+        var offers = List.of(complete, offerOf(shipped, team, python, own));
+        var picks = Generators.integers(0, items.size() - 1);
+        var kinds = Generators.integers(0, 2);
+        for (var sequence = 0; sequence < 200; sequence++) {
+            var kit = EMPTY;
+            for (var step = 0; step < 12; step++) {
+                var item = items.get(picks.next());
+                var today = offers.get(step % 2);
+                var change = switch (kinds.next()) {
+                    case 0 -> KitLevelOperations.allow(kit, KitAllowance.of(item.id()), today);
+                    case 1 -> KitLevelOperations.allow(kit, replacing(item, items.get(picks.next())), today);
+                    default -> KitLevelOperations.deny(kit, item.id(), today);
+                };
+                kit = change instanceof KitChange.Changed(var next) ? changed(new KitChange.Changed(next)) : kit;
+                assertEquals(Optional.empty(), KitLevelOperations.check(kit, complete), "no two should ever meet");
             }
         }
     }

@@ -94,7 +94,7 @@ public final class ProjectKitStore {
      * @throws IllegalArgumentException if the kit breaks a rule {@link ProjectKit#from} refuses; nothing is written
      * @throws StoreRefusal             as {@link StoreRefusal.Outcome#CONFLICT conflict} if the document holds another
      *                                  revision than {@code revision}; if the document is unreadable, of another format
-     *                                  version, or absent
+     *                                  version, absent, or would become too large for its reader
      * @throws UncheckedIOException     if the document cannot be read or written
      * @throws InternalFaultException   if the lock of the document must not be acquired by the transaction
      */

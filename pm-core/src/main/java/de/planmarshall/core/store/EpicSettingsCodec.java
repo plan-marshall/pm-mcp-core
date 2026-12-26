@@ -124,7 +124,8 @@ public class EpicSettingsCodec {
      * @param document the document, UTF-8 encoded
      * @param settings the settings to write
      * @return the document with the new settings and the next revision, UTF-8 encoded
-     * @throws StoreRefusal if the document declares another format version or is unreadable
+     * @throws StoreRefusal if the document declares another format version, is unreadable or would become too large for its
+     *                      reader
      */
     public static byte[] write(Path file, byte[] document, EpicSettingsStore.Settings settings) {
         Objects.requireNonNull(file, "file");

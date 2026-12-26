@@ -26,6 +26,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -119,12 +120,14 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
 
     /**
      * A skill is known by the name of its entry in a skill directory, which a link can differ from the directory it leads
-     * to. Of several names the directory's own one is taken, else the first.
+     * to. Of several names the directory's own one is taken, else the first; the lock may know the skill by any of them.
      */
     private static CheckoutSkill skill(String path, Found found, Lock lock) {
         var own = path.substring(path.lastIndexOf('/') + 1);
         var name = found.names().contains(own) ? own : found.names().first();
-        return new CheckoutSkill(name, path, found.harnesses(), lock.entries().get(name));
+        var locked = Stream.concat(Stream.of(name), found.names().stream()).filter(lock.entries()::containsKey).findFirst()
+                .map(lock.entries()::get).orElse(null);
+        return new CheckoutSkill(name, path, found.harnesses(), locked);
     }
 
     private static List<Entry> skillsBelow(Path root, Path directory) throws IOException {

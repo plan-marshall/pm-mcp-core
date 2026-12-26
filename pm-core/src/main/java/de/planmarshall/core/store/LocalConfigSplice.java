@@ -33,6 +33,9 @@ import de.planmarshall.core.profile.JsonDocument;
 @UtilityClass
 class LocalConfigSplice {
 
+    /** The format version of the document, which every store of one of its members reads and writes. */
+    private static final int FORMAT_VERSION = 1;
+
     private static final String FIELD_REVISION = "revision";
 
     /** The span of a value in the text; {@code start} is negative where the document has no such member. */
@@ -59,7 +62,7 @@ class LocalConfigSplice {
     static byte[] replace(Path file, byte[] document, long revision, String member, String value) {
         var written = replace(new String(document, UTF_8), revision, member, value).getBytes(UTF_8);
         if (written.length > JsonDocument.MAX_BYTES) {
-            throw StoreRefusal.unreadable(file, ProjectKitStore.FORMAT_VERSION,
+            throw StoreRefusal.unreadable(file, FORMAT_VERSION,
                     "the document would be larger than %d bytes".formatted(JsonDocument.MAX_BYTES), null);
         }
         return written;

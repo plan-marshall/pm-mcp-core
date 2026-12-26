@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.kit;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.config.ProjectKit;
@@ -64,10 +66,13 @@ public class KitLevelOperations {
         }
         var switchedOff = new LinkedHashSet<>(kit.switchedOff());
         switchedOff.remove(id);
-        // What the item replaces stays replaced; only what took its own place does so no longer.
-        var replacements = kit.replacements().containsKey(id) ? without(kit.replacements(), id)
-                : new LinkedHashMap<>(kit.replacements());
         var replaced = allowance.replaces();
+        var inEffect = KitLevel.of(new ProjectKit(items, Map.of(), Set.of(), kit.replacements()), offer).items().stream()
+                .anyMatch(item -> item.id().equals(id));
+        // An item takes its place back from the one in effect or the one it replaces now. A replacement that waits or is
+        // not offered keeps its place, and what the item itself replaces stays replaced.
+        var replacements = inEffect && (replaced == null || !leadsTo(kit.replacements(), id, replaced))
+                ? new LinkedHashMap<>(kit.replacements()) : without(kit.replacements(), id);
         if (replaced != null) {
             switchedOff.remove(replaced);
             replace(replacements, replaced, id, items);
@@ -80,15 +85,23 @@ public class KitLevelOperations {
      * brings back the replaced item alone.
      */
     private static void replace(Map<String, String> replacements, String replaced, String by, Set<String> items) {
-        for (var next = replacements.get(replaced); next != null; next = replacements.get(next)) {
-            if (next.equals(by)) {
-                return;
-            }
+        if (leadsTo(replacements, replaced, by)) {
+            return;
         }
         if (items.contains(replaced)) {
             replacements.replaceAll((_, target) -> target.equals(by) ? replaced : target);
         }
         replacements.put(replaced, by);
+    }
+
+    /** Whether the one item is replaced by the other, directly or through others. */
+    private static boolean leadsTo(Map<String, String> replacements, String replaced, String by) {
+        var seen = new HashSet<String>();
+        var next = replacements.get(replaced);
+        while (next != null && !next.equals(by) && seen.add(next)) {
+            next = replacements.get(next);
+        }
+        return by.equals(next);
     }
 
     /**
@@ -149,20 +162,31 @@ public class KitLevelOperations {
 
     /**
      * The rules a level breaks, of what is in effect now and of what is in effect once the machine has the ecosystem of
-     * every item: an item that waits for its ecosystem is switched on and comes back without another operation.
+     * every item: an item that waits for its ecosystem is switched on and comes back without another operation. A machine
+     * that has some of the missing ecosystems is not looked at; {@link #check(ProjectKit, KitOffer)} is asked then.
      */
     private static Set<KitChange.Refused> rulesBroken(ProjectKit kit, KitOffer offer) {
         var broken = new LinkedHashSet<KitChange.Refused>();
-        var complete = offer.withEveryEcosystem();
-        for (var view : List.of(offer, complete)) {
-            ProvidesCheck.check(KitLevel.of(kit, view).items(), Map.of()).forEach(conflict -> broken.add(
-                    new KitChange.Refused(Reason.PROVIDES_CONFLICT, conflict.message())));
-        }
-        for (var view : List.of(offer, complete)) {
-            RefinesCheck.check(KitLevel.of(kit, view).items()).forEach(conflict -> broken.add(
-                    new KitChange.Refused(Reason.REFINES_INVALID, conflict.message())));
-        }
+        var now = KitLevel.of(kit, offer).items();
+        var complete = KitLevel.of(kit, offer.withEveryEcosystem()).items();
+        broken.addAll(refusals(Reason.PROVIDES_CONFLICT, providesConflicts(now), providesConflicts(complete)));
+        broken.addAll(refusals(Reason.REFINES_INVALID, refinesConflicts(now), refinesConflicts(complete)));
         return broken;
+    }
+
+    private static List<String> providesConflicts(List<KitItem> items) {
+        return ProvidesCheck.check(items, Map.of()).stream().map(ProvidesConflict::message).toList();
+    }
+
+    private static List<String> refinesConflicts(List<KitItem> items) {
+        return RefinesCheck.check(items).stream().map(RefinesConflict::message).toList();
+    }
+
+    /** The operator does not see an item that waits among those in effect, so the refusal says that one waits. */
+    private static List<KitChange.Refused> refusals(Reason reason, List<String> now, List<String> complete) {
+        return Stream.concat(now.stream(), complete.stream().filter(conflict -> !now.contains(conflict))
+                .map(conflict -> conflict + "; one of the two waits for its ecosystem"))
+                .map(detail -> new KitChange.Refused(reason, detail)).toList();
     }
 
     private static KitChange.Refused replacementInvalid(String by, String replaced) {
@@ -238,7 +262,8 @@ public class KitLevelOperations {
 
     /**
      * Holds a level that is stated at once against the one above. Only what it adds to the recorded value is checked: an
-     * item the level above took back meanwhile stays recorded and out of effect, and stops no other change.
+     * item the level above took back meanwhile stays recorded and out of effect, and stops no other change. A replacement of
+     * an item that is not offered is no refusal: it has no effect until the item is offered.
      *
      * @param recorded the level's recorded value
      * @param kit      the stated value

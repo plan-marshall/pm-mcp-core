@@ -29,7 +29,7 @@ public sealed interface KitChange {
         /** The server offers no such tool. */
         TOOL_NOT_OFFERED("tool_not_offered"),
 
-        /** Another item in effect does the same job. */
+        /** Another item in effect, or one that waits for its ecosystem, does the same job. */
         PROVIDES_CONFLICT(ProvidesCheck.PROVIDES_CONFLICT),
 
         /** The machine does not have the item's ecosystem. */

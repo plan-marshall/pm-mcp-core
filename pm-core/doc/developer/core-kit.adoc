@@ -249,8 +249,9 @@ for an item the level does not have or the level above no longer offers; it is r
 `refines_invalid` where the item that returns would break the rule. The value of every operation is one `ProjectKit.from`
 accepts.
 
-`check(kit, offer)` holds a whole choice against the rules. Ask it for every level after a change of the machine: a shipped
-item that is switched on again can do the job of one a project switched on meanwhile. `check(recorded, kit, offer)` refuses
+`check(kit, offer)` holds a whole choice against the rules. Ask it for every level after a change of the machine, and
+for the epics of a project after a change of its choice: an item that comes back can do the job of one the level below
+switched on meanwhile. `check(recorded, kit, offer)` refuses
 only what a stated choice adds to the recorded one, as the epic's store does before it writes (ADR core-kit/019).
 
 == Labels of a Deliverable

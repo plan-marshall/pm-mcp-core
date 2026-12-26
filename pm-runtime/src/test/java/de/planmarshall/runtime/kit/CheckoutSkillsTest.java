@@ -213,7 +213,31 @@ class CheckoutSkillsTest {
                     () -> assertEquals(name, skill.name(), "the entry's name is the one the harness knows"),
                     () -> assertEquals(checkout.toRealPath().relativize(target.toRealPath()).toString(), skill.path(),
                             "the path should be the real one"),
-                    () -> assertTrue(skill.installedFromValue().isPresent(), "the lock's entry should be found"));
+                    () -> assertTrue(skill.installedFromValue().isPresent(), "the lock's entry should be found"),
+                    () -> assertEquals(name, listed().adoption(skill, id("project-")).itemId(),
+                            "the adopted item should have that name"));
+        }
+
+        @Test
+        @DisplayName("a skill of several names has its directory's own one, else the first, and the lock may name any")
+        void severalNames() throws IOException {
+            var target = write("tools/x-" + name);
+            var first = "a-" + name;
+            var last = "z-" + name;
+            for (var link : List.of(".claude/skills/" + last, ".agents/skills/" + first)) {
+                Files.createDirectories(checkout.resolve(link).getParent());
+                Files.createSymbolicLink(checkout.resolve(link), target);
+            }
+            lock("{\"version\": 2, \"skills\": {\"%s\": {\"sourceType\": \"github\"}}}".formatted(last));
+            var linkedOnly = only();
+            Files.createDirectories(checkout.resolve(".opencode/skills"));
+            Files.createSymbolicLink(checkout.resolve(".opencode/skills/x-" + name), target);
+
+            assertAll(
+                    () -> assertEquals(first, linkedOnly.name(), "the first name should be taken"),
+                    () -> assertTrue(linkedOnly.installedFromValue().isPresent(), "the lock names the other one"),
+                    () -> assertEquals("x-" + name, only().name(), "the directory's own name comes before"),
+                    () -> assertTrue(only().installedFromValue().isPresent(), "the lock's entry should still be found"));
         }
 
         @Test

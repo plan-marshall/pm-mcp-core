@@ -33,11 +33,12 @@ Nothing checked that a `refines` names an item of a layer above. `KitOrder.order
   same rules, or against a recorded one only what it adds: an item the level above took back stays recorded and stops no
   other change.
 * The two last rules are asked of what is in effect now and of what is in effect once the machine has every ecosystem. An
-  item that waits for its ecosystem is switched on and comes back without another operation.
+  item that waits for its ecosystem is switched on and comes back without another operation, and the refusal says that it
+  waits. A machine with some of the missing ecosystems is left to `check` after the change.
 * Tools are a choice of their own: a server switched on without tools has none, stated tools take the place of the recorded
   ones, and an `allow` without tools keeps them.
 * A replaced item stays in `items`. It is out of effect while its replacement is in effect, and returns when the
-  replacement is denied. An item that takes its own place back or is denied is taken out of its chain of replacements:
+  replacement is denied. An item that takes its place back from the one in effect, or is denied, is taken out of its chain of replacements:
   what it replaced is replaced by its successor. An item that newly replaces another one stands behind it in the chain, and
   what it replaced before stands before both. So no circle can arise, and a removal brings back one of the chosen items.
 * A removal is refused only where it brings back an item that breaks a rule: with `provides_conflict` two items of one job,
@@ -68,8 +69,9 @@ Nothing checked that a `refines` names an item of a layer above. `KitOrder.order
 * A caller reads what a level delivers from `KitLevel`, never from the stored `kit`.
 * A stored choice can come to hold two items of one job without an operation on it: the machine switches a shipped item off,
   the project switches on another one of its job, and the machine switches the first on again. The offer does not say what
-  an item it lacks provides, so `allow` cannot see it. `KitLevel` does not repair it. The act that changes the machine asks
-  `check` for every project and epic (`doc/plans/owed-outside.adoc`); the `BoundSet` of a plan refuses what is left.
+  an item it lacks provides, so `allow` cannot see it. The same happens to an epic: its project denies an item, the epic
+  adopts one of its job, and the project allows the first again. `KitLevel` does not repair it. The act that changes the
+  machine asks `check` for every project and epic, and an act on a project for its epics (`doc/plans/owed-outside.adoc`); the `BoundSet` of a plan refuses what is left.
 
 == Source
 

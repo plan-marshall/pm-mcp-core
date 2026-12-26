@@ -648,7 +648,7 @@ public final class ModuleDiscovery {
         if (descriptor == null || !readable.contents().containsKey(path)) {
             return false;
         }
-        for (var testRoot : readable.testRoots(moduleRoot, path)) {
+        for (var testRoot : readable.declaredTestRoots(moduleRoot, path)) {
             var candidate = resolveTestRoot(moduleRoot, testRoot);
             if (candidate.isPresent() && candidate.get().startsWith(root)
                     && !candidate.get().equals(moduleRoot) && directory.startsWith(candidate.get())) {
@@ -1269,12 +1269,15 @@ public final class ModuleDiscovery {
         }
     }
 
-    /** The descriptors a confined read accepted, and those refused as third-party content by their target. */
+    /**
+     * The descriptors a confined read accepted, those refused as third-party content by their target, and the test roots
+     * read from them so far, by the path of the pyproject file.
+     */
     private record Readable(Map<String, byte[]> contents, Set<String> thirdParty,
     Map<String, List<String>> testRoots) {
 
         /** The test roots a pyproject file declares; the file is parsed once, because every directory below it asks. */
-        private List<String> testRoots(Path moduleRoot, String path) {
+        private List<String> declaredTestRoots(Path moduleRoot, String path) {
             return testRoots.computeIfAbsent(path, _ -> pyprojectTestRoots(contents.get(path), moduleRoot, path));
         }
     }

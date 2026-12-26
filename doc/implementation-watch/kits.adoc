@@ -193,8 +193,8 @@ property test over random vocabularies and items covers the ecosystem part. `Tas
 fixture projects over a synthetic catalogue; a `verification` task is the exception to the matched control, its kit is
 empty. `KitLevelOperations` refuses an overlapping item at the project and at the epic with `provides_conflict`, a replacement
 holds for its own level alone, and `KitLevelOperationsTest` asserts over random sequences of operations that no level holds
-two items of one `provides`. A machine change can bring two together without an operation; `KitLevelOperations.check` finds
-them, and asking it after such a change is owed outside. Open are the delivery record of a worker generation, which this repository owes, and the fixture-project test over
+two items of one `provides`. A change of the level above can bring two together without an operation at the level;
+`KitLevelOperations.check` finds them, and asking it after such a change is owed outside. Open are the delivery record of a worker generation, which this repository owes, and the fixture-project test over
 the shipped catalogue, which is the assembly's build test
 (`plan-marshall-mcp`).
 Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#rival-skills[Evaluation Reference, Rival Skills].

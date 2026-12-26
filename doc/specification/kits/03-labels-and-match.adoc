@@ -14,7 +14,7 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 
 Two separate keys: the labels say _when_ an item applies, `provides` says _which job_ it does. A label answers one question, and the axes are cut so that no value answers two: `java` names a toolchain family, `svelte` a library of another one, and `ui` a part of a system that a Java project and a JavaScript project both have.
 
-image::../../../../plan-marshall-documentation/doc/resources/kits-axes.svg[The four axes of a task: ecosystem and technology from the module's facts and the affected files, concern implied by the technologies and added by the outline role, activity from the task's profile or the review state; every technology belongs to one ecosystem and may imply concerns; the machine's ecosystems bound everything, align=center]
+image::../../../../plan-marshall-documentation/doc/resources/kits-axes.svg[The four axes of a task: ecosystem and technology from the module's facts and the changed files, concern implied by the technologies and added by the outline role, activity from the task's profile or the review state; every technology belongs to one ecosystem and may imply concerns; the machine's ecosystems bound everything, align=center]
 
 [cols="2,3,5,3,3,5",options="header"]
 |===

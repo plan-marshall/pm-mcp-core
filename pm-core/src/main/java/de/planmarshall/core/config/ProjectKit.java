@@ -28,7 +28,7 @@ import de.planmarshall.core.profile.JsonNode;
 /**
  * The project's whitelist of the kit, {@code kit} of {@code local-config.json} (Store Schemas § Operator Local
  * Configuration; Kits Specification § The Levels): the ids of the registry items the project switched on, per server
- * the tools it allows, the shipped items it switched off and the replacement of each shipped item it replaced.
+ * the tools it allows, the shipped items it switched off and the replacement of each item it replaced.
  * <p>
  * {@link #from(JsonNode)} reads a closed {@code kit} object: an undeclared member, an item id or tool name outside
  * its grammar, a duplicate id, a replacement that names no switched-on item, a replacement of an item by itself or in a

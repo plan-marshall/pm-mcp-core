@@ -126,7 +126,8 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
                         .collect(Collectors.toCollection(LinkedHashSet::new)));
             }
         }
-        return KitOffer.builder().items(Stream.concat(shippedFor(project), registered.stream().map(KitItemRecord::item)).toList())
+        var items = Stream.concat(shippedFor(project), registered.stream().map(KitItemRecord::item)).toList();
+        return KitOffer.builder().items(items)
                 .tools(tools).shipped(shippedById().keySet())
                 .own(registered.stream().filter(item -> project.equals(item.origin())).map(KitItemRecord::id)
                         .collect(Collectors.toSet()))
