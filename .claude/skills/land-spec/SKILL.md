@@ -338,7 +338,9 @@ although every step succeeded, and the command after it is then not run: read th
      `review_complete_after_handling` and its review is on record. When you merge on such a review, name in the landing
      the commits no reviewer saw. A spec that asks for the reviews of the final head is stricter and wins: then, unless
      its review of that head is on record, trigger the review again after the last push and wait for it, whatever
-     `resolve` says.
+     `resolve` says. Do the same without being asked when the fixes since the last full review change what is deleted,
+     what a model may read or what an operator's word covers: the review of such a head, which no gate asked for, took
+     25 minutes and found a way for a source to be marked `clean` without a screening.
    - `ci pr wait-for-comments` (never `sleep`) returns as soon as a reviewer changes anything, its status comment
      included: whether a review arrived is read from the times of the reviewer's own entries in `ci pr reviews`. Your
      replies in a thread are listed there too, as reviews of the account that posted them.
@@ -373,6 +375,11 @@ although every step succeeded, and the command after it is then not run: read th
      findings on the whole change, not only on the push, and findings it was answered on before. Read it before you
      start a long build for that push: a fix it calls for then shares the run with the one you pushed. Answer a repeated
      finding by naming the earlier answer.
+   - The fixes of a review are new code that nobody has read as a whole. When they change behaviour in more than a few
+     lines, have one fresh agent review the commits since the last full review, as in gate 2, once the tests of their
+     modules are green and before the build of gate 1. Eight hundred lines of fixes, reviewed only after that build had
+     started, held three major findings, one of them a file of the operator deleted against their later choice: it cost
+     another round of all gates.
    - Collect every fix of a review, wording included, into one push. With a limit of one review per hour (CodeRabbit)
      and a spec that asks for the review of the final head, each further push can cost up to an hour.
 5. At the final head, with all checks green:

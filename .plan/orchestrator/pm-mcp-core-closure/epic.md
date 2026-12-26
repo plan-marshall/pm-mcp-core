@@ -27,11 +27,18 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 - **Runner and land.** Every emit is `/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the operator sets the effort. The queue row keeps `lane: runbook` (the vocabulary has no `land-spec`), so `next` must not print the runbook form. The ledger is landed before an emit, because the skill reads the spec from the main checkout; `parallelization_scope` is 4. (history.md:2072-2072)
 - **Edge policy:** a plan that only calls a later plan's seam declares a port and tests it with EasyMock; `Depends on:` names only plans whose real behaviour is needed. (history.md:2073-2073)
-- **Wait policy:** a wait on a sibling epic's plan holds an emit only where the plan's own code must call the operation or compile against it. No such wait holds an emit now; PLAN-CL-60 and -85 name one that does not. (history.md:2074-2074)
+- **Wait policy:** a wait on a sibling epic's plan holds an emit only where the plan's own code must call the operation or compile against it. No such wait holds an emit now; PLAN-CL-85 names one that does not. (history.md:2074-2074)
 - No plan is parked; the unit text of `git.land-unit` stays owed to plan-marshall-mcp. The predecessor's plans are all closed. (history.md:2075-2075)
 
 ## Decisions
 
+- 2026-12-26 — **PLAN-CL-60 analyzed, both parts** (operator: "60 did land. analyze"; `landings/PLAN-CL-60.md`). No blocker; four of eight deliverables are met and four partly; eight majors, each re-read by the orchestrator.
+  - **New plan PLAN-CL-112** (WS-10, five deliverables, no dependency) takes all eight. Decided there: an acceptance carries the digest of what was shown (~85 %); a rename counts with both paths (~90 %); a later diff can be accepted on the plan's record (~76 %); a claim nobody can decide is kept (~80 %); the pattern of `role_override` changes and finds the same texts (~88 %).
+- 2026-12-26 — **The operator's corpus review (#1267) is compared with the plans and the code.** The packages `phase-sub-workflows` and `re-planning` are rightly closed.
+  - **New plan PLAN-CL-113** (WS-03, three deliverables, after PLAN-CL-85) builds what the review leaves to this repository: `review.propose`, the one source `review`, the lane signals `S4` and `S5`. It is the shared leftover plan from now on.
+  - The state `refused` of a registered skill goes to `pm-mcp-core-kit` by message.
+  - **A harness without resource tools gives `role_unqualified`** (PLAN-CL-108 D1): the operator's text replaces the fifth reason `no_resource_tools` decided here on 2026-12-25.
+  - PLAN-CL-110 D3 closes no package any more. PLAN-CL-13 D8 builds no restore act; the operator got the text for the running session.
 - 2026-12-26 — **PLAN-CL-107 analyzed** (operator: "analyze, cleanup, condense, land and emit"; `landings/PLAN-CL-107.md`). Four of five deliverables are met and D4 partly; no blocker, two majors, both re-read by the orchestrator. PLAN-CL-110 takes them and is full with eight deliverables; it now follows PLAN-CL-80, because both change the worker's supervisor.
   - **A worktree of a bare repository is listed like every other checkout** (PLAN-CL-110 D7, ~90 %). Today it makes the listing of secret files fail, which holds every role of the project.
   - **A refused `zero_tool` start ends its own task as `role_unavailable`** (PLAN-CL-110 D8, ~82 %) and counts nothing. Since PLAN-CL-107 nobody ends such a task.
@@ -199,8 +206,6 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
 
 - **Carried by PLAN-CL-13:** the mark uniqueness, the restore act and the eleven duplicate ADR numbers (D8), the leftovers of PLAN-CL-59 (D6), the end of an entry's chat at a release (D3), the end of the project's grants at a release (D1, from PLAN-CL-106). (history.md:2244-2245)
   [keep: open_item — closes when PLAN-CL-13 lands]
-- **Carried by PLAN-CL-60:** the validator's cleaning (D6, landed with #1254), the documents move (D7) and the create-scope record (D8). The documents intake must not be wired in plan-marshall-mcp before it has landed. (history.md:2246-2247)
-  [keep: open_item — closes when PLAN-CL-60 lands]
 - **Carried by PLAN-CL-80:** the token budget, the idle end and the lost turn of a chat's worker (D8), the stored reply's secrets (D5, D6), the reason, the held task and the epic's record (D7). The chat's worker must not be wired in plan-marshall-mcp before it has landed. (history.md:2252-2253)
   [keep: open_item — closes when PLAN-CL-80 lands]
 - **Carried by PLAN-CL-85:** what is left of the ten majors of PLAN-CL-41 (D7, D8), the evidence binding of PLAN-CL-58, the closed envelope's sizes of PLAN-CL-81 (D3, D4), the round of a commit a step-out recovers (D1, from PLAN-CL-88). (history.md:2254-2255)
