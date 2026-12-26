@@ -1600,6 +1600,31 @@ public final class RuntimeLogMessages {
                 .identifier(176)
                 .template("The decoy instruction file '%s' was changed during the verification and stays in place")
                 .build();
+
+        /**
+         * Logged when the queued tasks of a role whose start-failure guard holds could not be closed; the next start of
+         * the role on that harness tries again; names the role, the harness and the cause.
+         * <p>
+         * The component is {@code StartFailureGuard}.
+         */
+        public static final LogRecord WORKER_TASKS_NOT_CLOSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(177)
+                .template("Tasks of role '%s' on harness '%s' are not closed yet, the next start tries again: %s")
+                .build();
+
+        /**
+         * Logged when a worker took its next task while neither its log nor the length of it could be read, so the
+         * lines written around that hand-over are given to neither task, and when the attempt of a task was never begun,
+         * so its lines have no attempt to lie under; names their number and the two tasks, never a line.
+         * <p>
+         * The component is {@code WorkerActivityPump}.
+         */
+        public static final LogRecord WORKER_LINES_NOT_ATTRIBUTABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(178)
+                .template("%s lines of a worker belong to no task, written between task '%s' and task '%s'")
+                .build();
     }
 
     /** ERROR level messages. */

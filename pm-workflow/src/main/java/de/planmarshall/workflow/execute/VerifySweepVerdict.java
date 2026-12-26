@@ -23,19 +23,26 @@ import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.RemediationCause;
+import de.planmarshall.workflow.plan.VerificationScope;
 
 /**
  * The verdict of the verify sweep of {@code execute.verify-sweep}: the exit of the state from the fates of the
  * sweep's constituents (its verification steps).
  * <ul>
  * <li>{@link Exit#CANCELLED}: the sweep itself was cancelled by the server or the operator.</li>
- * <li>{@link Exit#ALL_GREEN}: no constituent is charged to the plan, at least one ran, and the tree is the one the
- * sweep ran against.</li>
+ * <li>{@link Exit#ALL_GREEN}: no constituent is charged to the plan, the tree is the one the sweep ran against, and
+ * at least one constituent ran or the handed-in scope decision says that the realized change builds nothing.</li>
  * <li>{@link Exit#RED_INTERACTION}: every constituent charged to the plan failed with a verdict although it passed
  * in every per-deliverable build, the plan has at least two commits after the merge base, and the relocation
  * override was not applied. Each constituent is green alone and the sweep is red.</li>
- * <li>{@link Exit#RED}: every other case, a sweep without a constituent and a sweep of a stale tree included.</li>
+ * <li>{@link Exit#RED}: every other case, a sweep of a stale tree included, and a sweep without a constituent for
+ * which no scope decision says that nothing is to be built.</li>
  * </ul>
+ * An empty list of constituents alone proves nothing: it is what a plan without a change a module builds has, and also
+ * what a sweep nobody ran has. Only the scope decision tells them apart
+ * ({@link VerificationScope.Decision#buildsNothing()}: known, no module, no path left unclaimed). Without one, and with
+ * any other decision, the empty sweep is red.
+ * <p>
  * A constituent that ended without a verdict ({@code failed_unparsed}, {@code refused}, {@code cancelled},
  * {@code timed_out}, {@code killed}, {@code indeterminate}) is red and charged to the plan; it is never green and
  * never an interaction. A constituent that failed with a verdict is not charged to the plan when its failures are
@@ -111,13 +118,18 @@ public class VerifySweepVerdict {
      * @param relocationOverride    whether the relocation override widened the sweep to the whole tree
      * @param worktreeSha           the working-tree hash the sweep ran against
      * @param ledger                the rows of the change ledger, read by the caller
+     * @param scope                 the scope decision over the realized footprint the sweep was built from
+     *                              ({@link VerificationScope#ofRealized}), which says why a sweep has no constituent;
+     *                              {@code null} when the caller has none. It is read for a sweep without a constituent
+     *                              alone
      * @since 0.1
      */
     @Builder(toBuilder = true)
     public record Input(List<Constituent> constituents, boolean cancelled, boolean staleTree,
-    int commitsAfterMergeBase, boolean relocationOverride, String worktreeSha, List<ChangeLedgerRecord> ledger) {
+    int commitsAfterMergeBase, boolean relocationOverride, String worktreeSha, List<ChangeLedgerRecord> ledger,
+    VerificationScope.@Nullable Decision scope) {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /** @throws NullPointerException if a component other than the scope is {@code null} */
         public Input {
             constituents = List.copyOf(Objects.requireNonNull(constituents, "constituents"));
             Objects.requireNonNull(worktreeSha, "worktreeSha");
@@ -179,12 +191,17 @@ public class VerifySweepVerdict {
             return Exit.CANCELLED;
         }
         if (charged.isEmpty()) {
-            return input.staleTree() || input.constituents().isEmpty() ? Exit.RED : Exit.ALL_GREEN;
+            var nothingRan = input.constituents().isEmpty() && !nothingToBuild(input.scope());
+            return input.staleTree() || nothingRan ? Exit.RED : Exit.ALL_GREEN;
         }
         var interaction = !input.staleTree() && !input.relocationOverride()
                 && input.commitsAfterMergeBase() >= INTERACTION_COMMITS && charged.stream().allMatch(
                 constituent -> constituent.outcome() == Outcome.FAILED && constituent.passedPerDeliverable());
         return interaction ? Exit.RED_INTERACTION : Exit.RED;
+    }
+
+    private static boolean nothingToBuild(VerificationScope.@Nullable Decision scope) {
+        return scope != null && scope.buildsNothing();
     }
 
     private static boolean baselineOnly(Constituent constituent, Input input, @Nullable BaselineRedSource baseline) {

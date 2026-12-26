@@ -33,8 +33,10 @@ import de.planmarshall.core.store.ChangeLedgerRecord;
  * deliverable whose paths are all build-neutral, builds nothing: the state ends {@value #SUCCEEDED} with the empty
  * scope recorded. A changed path that no route claims never ends so: the modules of the claimed paths are still built,
  * the path is named in the decision, and the state ends {@value #INDETERMINATE} whatever the build answers, because a
- * change nobody can build is not built. Deleted and renamed paths the caller cannot read end the same way, and a build
- * map that is absent or invalid ends {@value #REFUSED} with the map's reason.
+ * change nobody can build is not built. The change entries are the history of the deliverable, so a path a remediation
+ * commit took back is still among them: an unclaimed path that no longer differs from the plan's base at {@code HEAD}
+ * is dropped from the unclaimed ones, where the caller can read that. Deleted and renamed paths the caller cannot read
+ * end the same way, and a build map that is absent or invalid ends {@value #REFUSED} with the map's reason.
  *
  * @since 0.1
  */
@@ -100,12 +102,17 @@ public class DeliverableBuildScope {
      * @param relocatedPaths the paths the commits of this deliverable deleted or renamed, both sides of a rename; a
      *                       side its change rows do not name counts too. {@code null} when the caller cannot read
      *                       them: they are then unknown, not none. Not read for a deliverable without a change entry
+     * @param differingPaths the paths whose state at {@code HEAD} differs from the plan's base, a rename without
+     *                       detection as its two sides ({@code git diff --name-only --no-renames <base> HEAD}). An
+     *                       unclaimed path that is not among them was taken back and holds the deliverable no more;
+     *                       {@code null} when the caller cannot read them, and then every unclaimed path counts
      * @param routing        the routes of the build map
      * @return the scope, with the end {@value #SUCCEEDED} when it is empty
      * @throws NullPointerException if the deliverable, the ledger, the routing or an element is {@code null}
      */
     public static Scope of(String deliverableId, List<ChangeLedgerRecord> ledger,
-            @Nullable Collection<String> relocatedPaths, BuildMapRouting routing) {
+            @Nullable Collection<String> relocatedPaths, @Nullable Collection<String> differingPaths,
+            BuildMapRouting routing) {
         Objects.requireNonNull(deliverableId, "deliverableId");
         Objects.requireNonNull(ledger, "ledger");
         var changed = new TreeSet<String>();
@@ -115,7 +122,7 @@ public class DeliverableBuildScope {
                 changed.addAll(row.changedPaths());
             }
         }
-        var decision = decide(changed, relocatedPaths, routing);
+        var decision = decide(changed, relocatedPaths, differingPaths, routing);
         return Scope.builder()
                 .deliverableId(deliverableId)
                 .changedPaths(new ArrayList<>(changed))
@@ -125,7 +132,8 @@ public class DeliverableBuildScope {
     }
 
     private static VerificationScope.Decision decide(TreeSet<String> changed,
-            @Nullable Collection<String> relocatedPaths, BuildMapRouting routing) {
+            @Nullable Collection<String> relocatedPaths, @Nullable Collection<String> differingPaths,
+            BuildMapRouting routing) {
         if (changed.isEmpty()) {
             return VerificationScope.of(changed, List.of(), routing);
         }
@@ -134,7 +142,7 @@ public class DeliverableBuildScope {
                     .noModule(List.of()).unclaimed(List.of()).widenedBy(List.of())
                     .reason("the deleted and renamed paths of the deliverable's commits are not known").build();
         }
-        return VerificationScope.of(changed, relocatedPaths, routing);
+        return VerificationScope.of(changed, relocatedPaths, differingPaths, routing);
     }
 
     private static @Nullable String endOf(VerificationScope.Decision decision) {

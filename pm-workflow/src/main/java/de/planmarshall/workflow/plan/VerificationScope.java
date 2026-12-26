@@ -172,6 +172,28 @@ public class VerificationScope {
      */
     public static Decision of(Collection<String> changedPaths, Collection<String> relocatedPaths,
             BuildMapRouting routing) {
+        return of(changedPaths, relocatedPaths, null, routing);
+    }
+
+    /**
+     * Scopes a build over the paths of recorded changes, some of which a later change may have taken back.
+     * <p>
+     * An unclaimed path is judged by the state of the tree, because only the tree can be repaired: one that does not
+     * differ from the base at {@code HEAD} is dropped from the unclaimed paths and named in the reason. Every other
+     * path is routed as before; a claimed path that was deleted or renamed widens the scope also when it is gone.
+     *
+     * @param changedPaths   the changed paths
+     * @param relocatedPaths the deleted and renamed paths among the change; a relocated path is a changed path, also
+     *                       when {@code changedPaths} does not repeat it
+     * @param differingPaths the paths whose state at {@code HEAD} differs from the plan's base, both sides of a rename
+     *                       among them; {@code null} when the caller cannot read them, and then every unclaimed path
+     *                       counts
+     * @param routing        the routes of the build map
+     * @return the scope decision, as {@link #of(Collection, Collection, BuildMapRouting)} answers it
+     * @throws NullPointerException if a required argument, a path or an answer of the routing is {@code null}
+     */
+    public static Decision of(Collection<String> changedPaths, Collection<String> relocatedPaths,
+            @Nullable Collection<String> differingPaths, BuildMapRouting routing) {
         Objects.requireNonNull(changedPaths, "changedPaths");
         Objects.requireNonNull(relocatedPaths, "relocatedPaths");
         Objects.requireNonNull(routing, "routing");
@@ -182,6 +204,7 @@ public class VerificationScope {
         var modules = new TreeSet<String>();
         var noModule = new ArrayList<String>();
         var unclaimed = new ArrayList<String>();
+        var takenBack = new ArrayList<String>();
         var widenedBy = new ArrayList<String>();
         for (var path : paths) {
             switch (Objects.requireNonNull(routing.route(path), "route")) {
@@ -193,7 +216,8 @@ public class VerificationScope {
                 }
                 case BuildMapRouting.NoModule() -> noModule.add(path);
                 case BuildMapRouting.Unowned() -> widenedBy.add(path);
-                case BuildMapRouting.Unclaimed() -> unclaimed.add(path);
+                case BuildMapRouting.Unclaimed() ->
+                    (differingPaths == null || differingPaths.contains(path) ? unclaimed : takenBack).add(path);
                 case BuildMapRouting.Refused(var refusal) -> {
                     return Decision.builder().kind(Kind.REFUSED).modules(List.of()).noModule(List.of())
                             .unclaimed(List.of()).widenedBy(List.of()).reason(refusal).build();
@@ -211,8 +235,12 @@ public class VerificationScope {
                 .noModule(noModule)
                 .unclaimed(unclaimed)
                 .widenedBy(widenedBy)
-                .reason(unclaimed.isEmpty() ? scoped
-                        : scoped + "; no route of the build map claims " + String.join(", ", unclaimed))
+                .reason(scoped + named("; no route of the build map claims ", unclaimed)
+                        + named("; unclaimed and no longer different from the base: ", takenBack))
                 .build();
+    }
+
+    private static String named(String text, List<String> paths) {
+        return paths.isEmpty() ? "" : text + String.join(", ", paths);
     }
 }

@@ -10,13 +10,19 @@
 package de.planmarshall.runtime.worker;
 
 import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.createStrictMock;
+import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -24,24 +30,34 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkerState.ContextTokens;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
@@ -138,7 +154,7 @@ class StartFailureGuardTest {
         var closing = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         WorkerProtocol slow = createNiceMock(WorkerProtocol.class);
-        slow.closeUnavailable(role, harness);
+        slow.closeUnavailable(eq(role), eq(harness), anyObject());
         expectLastCall().andAnswer(() -> {
             closing.countDown();
             assertTrue(release.await(10, TimeUnit.SECONDS), "the test releases the close");
@@ -178,6 +194,160 @@ class StartFailureGuardTest {
         guard.closeHeld(role, harness);
 
         assertEquals(List.of(), closed, "the role is open again and keeps its tasks");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("closeFailures")
+    @DisplayName("a close that fails is logged and made good by the next caller")
+    void aFailedCloseIsMadeGood(RuntimeException cause) {
+        WorkerProtocol failing = createStrictMock(WorkerProtocol.class);
+        failing.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().andThrow(cause);
+        failing.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().once();
+        replay(failing);
+        var guard = new StartFailureGuard(project, List::of, failing, audits::add, clock());
+        reachTheHold(guard);
+
+        assertDoesNotThrow(() -> guard.closeHeld(role, harness), "a failed close replaces no result of a start");
+        guard.closeHeld(role, harness);
+        guard.closeHeld(role, harness);
+
+        verify(failing);
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.WORKER_TASKS_NOT_CLOSED.resolveIdentifierString());
+    }
+
+    static Stream<RuntimeException> closeFailures() {
+        var message = Generators.letterStrings(3, 20).next();
+        return Stream.of(new UncheckedIOException(new IOException(message)), new IllegalStateException(message),
+                StoreRefusal.absent(Path.of(message), 1),
+                new InternalFaultException(InternalFaultException.Reason.LOCK_ORDER_VIOLATION, message, Map.of()));
+    }
+
+    @Test
+    @DisplayName("a close that fails with another fault passes it on and keeps the tasks to close")
+    void anUnexpectedFaultKeepsTheMark() {
+        WorkerProtocol failing = createStrictMock(WorkerProtocol.class);
+        failing.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().andThrow(new UnsupportedOperationException(failure));
+        failing.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().once();
+        replay(failing);
+        var guard = new StartFailureGuard(project, List::of, failing, audits::add, clock());
+        reachTheHold(guard);
+
+        assertThrows(UnsupportedOperationException.class, () -> guard.closeHeld(role, harness),
+                "a fault outside the contract is passed on");
+        guard.closeHeld(role, harness);
+
+        verify(failing);
+    }
+
+    @ParameterizedTest(name = "cleared by a first call: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("a hold that is cleared while its close waits for the queue closes no task")
+    void aHoldClearedDuringTheWaitClosesNothing(boolean firstCall) throws Exception {
+        var waiting = new CountDownLatch(1);
+        var cleared = new CountDownLatch(1);
+        var answers = new CopyOnWriteArrayList<Boolean>();
+        WorkerProtocol slow = createMock(WorkerProtocol.class);
+        slow.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().andAnswer(() -> {
+            var stillHeld = (BooleanSupplier) getCurrentArguments()[2];
+            answers.add(stillHeld.getAsBoolean());
+            waiting.countDown();
+            assertTrue(cleared.await(10, TimeUnit.SECONDS), "the clear does not wait for the close");
+            answers.add(stillHeld.getAsBoolean());
+            return null;
+        }).once();
+        replay(slow);
+        var guard = new StartFailureGuard(project, List::of, slow, audits::add, clock());
+        reachTheHold(guard);
+
+        var close = CompletableFuture.runAsync(() -> guard.closeHeld(role, harness), Thread::startVirtualThread);
+        assertTrue(waiting.await(10, TimeUnit.SECONDS), "the close waits in its transaction");
+        if (firstCall) {
+            guard.firstCall(role, harness);
+        } else {
+            guard.clear(role, harness);
+        }
+        cleared.countDown();
+        close.get(10, TimeUnit.SECONDS);
+        guard.closeHeld(role, harness);
+
+        assertEquals(List.of(true, false), answers, "the close learns that the role is open again");
+        verify(slow);
+    }
+
+    @Test
+    @DisplayName("the question whether the hold is in force waits for no monitor of the guard")
+    void theQuestionTakesNoMonitor() throws Exception {
+        var asked = new CompletableFuture<BooleanSupplier>();
+        WorkerProtocol capturing = createMock(WorkerProtocol.class);
+        capturing.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().andAnswer(() -> {
+            asked.complete((BooleanSupplier) getCurrentArguments()[2]);
+            throw new UncheckedIOException(new IOException(failure));
+        });
+        replay(capturing);
+        var guard = new StartFailureGuard(project, List::of, capturing, audits::add, clock());
+        reachTheHold(guard);
+        guard.closeHeld(role, harness);
+
+        boolean held;
+        synchronized (guard) {
+            // an offer asks under the queue lock while a count holds the guard
+            held = CompletableFuture.supplyAsync(() -> asked.join().getAsBoolean(), Thread::startVirtualThread)
+                    .get(10, TimeUnit.SECONDS);
+        }
+
+        assertTrue(held, "a failed close leaves the hold's tasks to close");
+    }
+
+    @Test
+    @DisplayName("a probe that fails while a close runs has its own tasks closed after it")
+    void aFailureDuringTheCloseIsClosedToo() {
+        var self = new AtomicReference<StartFailureGuard>();
+        WorkerProtocol counting = createStrictMock(WorkerProtocol.class);
+        counting.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().andAnswer(() -> {
+            self.get().startFailed(role, harness, failure);
+            return null;
+        });
+        counting.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().once();
+        replay(counting);
+        var guard = new StartFailureGuard(project, List::of, counting, audits::add, clock());
+        self.set(guard);
+        reachTheHold(guard);
+
+        guard.closeHeld(role, harness);
+        guard.closeHeld(role, harness);
+        guard.closeHeld(role, harness);
+
+        verify(counting);
+    }
+
+    @Test
+    @DisplayName("a retirement that fails leaves the hold in force and the clear is repeated")
+    void aFailedRetirementKeepsTheHold() {
+        var fails = new AtomicReference<>(true);
+        var guard = new StartFailureGuard(project, List::of, protocol, audits::add, clock(), (_, _) -> {
+            if (fails.get()) {
+                throw new IllegalStateException(failure);
+            }
+        });
+        hold(guard);
+
+        assertThrows(IllegalStateException.class, () -> guard.clear(role, harness), "the failure is passed on");
+        var heldAfterTheFailure = guard.holds(role, harness);
+        fails.set(false);
+        guard.clear(role, harness);
+
+        assertAll(
+                () -> assertTrue(heldAfterTheFailure, "a half-done clear leaves the hold in force"),
+                () -> assertFalse(guard.holds(role, harness), "the repeated clear opens the guard"));
     }
 
     @Test
@@ -294,11 +464,15 @@ class StartFailureGuardTest {
                         generation(RuntimeGenerators.jobIds(JobId.Kind.LLM).next(), WorkerLifecycle.START_FAILED)),
                 protocol, audits::add, clock());
 
+        var closedBefore = closed.size();
+        atThreshold.closeHeld(role, harness);
+
         assertAll(
                 () -> assertFalse(heldBeforeTheThird, "two resumed failures do not hold yet"),
                 () -> assertTrue(heldOnTheThird, "the third consecutive failure holds"),
                 () -> assertTrue(atThreshold.holds(role, harness), "three recorded failures hold on the rebuild"),
-                () -> assertEquals(1, closed.size(), "only the hold closes the role's tasks"),
+                () -> assertEquals(1, closedBefore, "only the hold closes the role's tasks"),
+                () -> assertEquals(2, closed.size(), "a rebuilt hold closes the role's tasks too"),
                 () -> assertEquals(1, audits.size(), "the resumed failures are not reported again"));
     }
 
@@ -400,10 +574,15 @@ class StartFailureGuardTest {
     }
 
     private void hold(StartFailureGuard guard) {
-        guard.startFailed(role, harness, failure);
-        guard.startFailed(role, harness, failure);
-        guard.startFailed(role, harness, failure);
+        reachTheHold(guard);
         guard.closeHeld(role, harness);
+    }
+
+    /** Counts failures until the guard holds and leaves the tasks of the hold to be closed. */
+    private void reachTheHold(StartFailureGuard guard) {
+        for (var count = 0; count < StartFailureGuard.HOLD_THRESHOLD; count++) {
+            guard.startFailed(role, harness, failure);
+        }
     }
 
     /**
@@ -414,7 +593,7 @@ class StartFailureGuardTest {
      */
     private WorkerProtocol protocol() {
         WorkerProtocol mock = createNiceMock(WorkerProtocol.class);
-        mock.closeUnavailable(anyObject(String.class), anyObject(String.class));
+        mock.closeUnavailable(anyObject(String.class), anyObject(String.class), anyObject());
         expectLastCall().andAnswer(() -> {
             closed.add(getCurrentArguments()[0] + "/" + getCurrentArguments()[1]);
             return null;
