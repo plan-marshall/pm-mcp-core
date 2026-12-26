@@ -2210,6 +2210,8 @@ same tree, the latest succeeded build row whose changed paths since its recorded
 scope and appends through `ScopeTransaction.append`, which repairs a torn tail and draws the digest entry of the scope,
 so a line is journaled with the other stores of the same decision and never rewritten; a digest of `unavailable`
 carries how the git invocation failed and never satisfies a freshness gate (ADR 044).
+The `commit` row of a remediation fix has the origin `remediation_fix` and names its class and round in `remediation`;
+no other row carries that member (ADR 162).
 The four build-only members — `head`, `dirty_paths`, `test_files` and `failed_tests` — are refused on every kind but
 `build`, and a build row refuses a malformed `head` (anything but a 40-hex commit id), a malformed
 `test_files.diff_digest` (anything but a 64-hex SHA-256), a blank or duplicate path in any of the three path lists and
@@ -2221,6 +2223,10 @@ beside the schema. A `build` or `baseline_red` row also records `modules`, the m
 whole-tree run and every other kind); the freshness gate accepts a module-scoped row only for a required footprint it
 covers, while a whole-tree row covers every footprint. A `baseline_red` row's `gate_kind` must equal its
 `baseline.gate_kind`, and the record refuses a mismatch; the freshness gate compares both before accepting the row.
+`FixCommits`, `PlanFixBalance`:: The two readers of a plan's remediation fixes. `FixCommits` lists the fix commits of the
+change ledger as `RemediationFixes`, the latest row per class and round. `PlanFixBalance` reads a plan's directory, live
+or archived, and answers its `FixBalance` (link:core-findings.adoc#_the_fixes_of_a_plan[`core.findings` § The Fixes of a
+Plan]). A store it cannot read makes the figures of that store unknown and no others.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
 `settings.qualification` of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
 — with the compiled defaults. The store reads the settings with the document's `revision`; a write names the revision
@@ -2912,13 +2918,18 @@ link:{spec}/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_
 Workflows § Landing Envelope] is `LandingEnvelope`, read and written by `LandingEnvelopeCodec`.
 
 The envelope is not a typed tree. Its closed top level carries the members the specification's bullets name, in a closed
-set of fourteen, each as the raw JSON text it was read with, so an envelope that is read and written again is unchanged.
-The four members whose shape the specification only names — `steps`, `waivers_and_gaps`, `review` and `fix_balance` —
-stay untyped below their coarse kind (`steps` and `fix_balance` arrays of open objects; `waivers_and_gaps` and `review`
-open objects), bounded only by the closed top level; a later writer fills a shape by changing the codec, the schema file
-and the parity test together. A writer may name a member of an open object without that change: `LandingGaps` of
-`pm-workflow` writes the unplanned changes as `waivers_and_gaps.unplanned_changes`. `fix_balance` is the one of them
-this plan leaves open for `PLAN-CL-85`.
+set of seventeen, each as the raw JSON text it was read with, so an envelope that is read and written again is unchanged.
+The three members whose shape the specification only names — `steps`, `waivers_and_gaps` and `review` — stay untyped below
+their coarse kind (`steps` an array of open objects, the other two open objects), bounded only by the closed top level; a
+later writer fills a shape by changing the codec, the schema file and the parity test together. A writer may name a
+member of an open object without that change: `LandingGaps` of `pm-workflow` writes the unplanned changes as
+`waivers_and_gaps.unplanned_changes`.
+
+The fix balance has a closed shape: `fix_balance` with one row per round, and beside it `size_before_fix`,
+`size_at_landing` and `binary_files`. `LandingFixBalance.withFixBalance` writes the four members from a `FixBalance`, and
+the codec applies the strict reading of the same class. A figure that could not be read is `unknown`. The codec alone
+refuses a `net_worse` that contradicts the row's counts, because a schema cannot compare two members
+(link:../adr/core-store/163-the-fix-balance-of-the-landing-envelope-has-a-closed-shape.adoc[ADR 163]).
 
 The codec enforces four rules the companion schema file states as well:
 
@@ -4251,6 +4262,8 @@ read and the aggregate carries its coverage.
   `git.commit-fix` are a typed member of the workflow state, with the value and its transitions in `pm-core`.
 * link:../adr/core-store/088-a-commit-is-a-kind-of-the-change-ledger.adoc[ADR 088]: a `commit` row records the commit
   and the paths it carried, at the format version `1` in place.
+* link:../adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc[ADR 162]: the `commit` row of a
+  remediation fix has the origin `remediation_fix` and names its class and round.
 * link:../adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR 089]: superseded
   by ADR 093; the `freshness_reconcile` stamp and its typed carrier are removed.
 * link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091]: the protected-path matcher takes no

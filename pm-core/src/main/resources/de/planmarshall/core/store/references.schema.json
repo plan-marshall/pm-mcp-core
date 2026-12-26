@@ -31,11 +31,23 @@
         "type": "object",
         "required": ["path", "provenance", "phase", "recorded_at"],
         "additionalProperties": false,
+        "if": { "properties": { "provenance": { "const": "loop_back" } }, "required": ["provenance"] },
+        "else": { "properties": { "remediation": { "type": "null" } } },
         "properties": {
           "path": { "type": "string" },
           "provenance": { "type": "string", "enum": ["task", "loop_back", "finalize"] },
           "task_id": { "type": ["string", "null"], "pattern": "^TASK-[0-9]{3,}$", "description": "provenance task: the task whose verified submit changed the path." },
           "loop_back_iteration": { "type": ["integer", "null"], "minimum": 1 },
+          "remediation": {
+            "type": ["object", "null"],
+            "description": "provenance loop_back: the remediation class and round of the fix whose commit changed the path, read from the member remediation of the commit row in change-ledger.jsonl; null for every other provenance and for a loop-back no remediation round names.",
+            "required": ["remediation_class", "round"],
+            "additionalProperties": false,
+            "properties": {
+              "remediation_class": { "type": "string", "enum": ["qgate-findings", "build-failure", "ci-failure", "analysis", "review-findings", "merge-conflict", "self-review", "loop-back"] },
+              "round": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+            }
+          },
           "phase": { "type": "string", "enum": ["phase-5-execute", "phase-sanity-check", "phase-6-finalize"], "description": "The phase value of the phase sub-workflow on the call stack of the recording transition (store-schemas/03, Phases as Sub-Workflows)." },
           "recorded_at": { "type": "string", "format": "date-time" }
         }

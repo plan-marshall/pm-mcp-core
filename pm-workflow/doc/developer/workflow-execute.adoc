@@ -148,8 +148,10 @@ The `Decision` carries the result `{commit?, pushed, clean, landed}`, the exit a
   value and never an exception; the caller routes it to the phase's exit `hand_back`.
 
 `ChainTailCommit.writeRows(ledger, transaction, decision)` appends the rows in one call of `ChangeLedger.appendAll`,
-because a transaction takes the ledger as a target once. The `{class, round}` of a remediation fix travels
-through the decision as `fix`; no row carries it yet.
+because a transaction takes the ledger as a target once. The `{class, round}` of a remediation fix, handed in as `fix`,
+stands on the `commit` row with the origin `remediation_fix`, also on the row owed for the commit of an earlier attempt
+(link:../../../pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc[ADR core-store/162]).
+The `change` row keeps the origin `plan_change`.
 
 Tests: `ChainTailCommitTest`.
 
@@ -385,8 +387,9 @@ input `files`, whose absence means the whole staging set. A tree of leftovers al
 committed. `RemediationCommit.settle` refuses an entry without a cause of its row. It takes the
 decision of `ChainTailCommit` and stages its rows in the transition's transaction. Only a commit of the cause
 `deliverable` names its deliverable: a row that named one for a fix of the sweep, of finalize or for a dirty tree would
-add foreign paths to that deliverable's build. The changes of a dirty tree carry no fix round. The cause stays set for
-`RouteCommitCause`.
+add foreign paths to that deliverable's build. The changes of a dirty tree carry no fix round. A path of the fix that the
+plan did not declare is recorded as an unplanned change with the class and round of the fix, in the same transaction; a
+references record that cannot be read is logged and does not hold the rows up. The cause stays set for `RouteCommitCause`.
 
 Tests: `RemediationEntryTest` (with the exits of the call), `RouteBuildCauseTest`, `RouteCommitCauseTest`,
 `AllocateRemediationTest`, `RemediationCommitTest`.

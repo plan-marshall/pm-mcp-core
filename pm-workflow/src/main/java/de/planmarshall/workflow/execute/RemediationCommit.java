@@ -23,9 +23,12 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.ReferencesRecord.Phase;
+import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.envelope.UnplannedChanges;
 import de.planmarshall.workflow.execute.ChainTailCommit.CommitCall;
 import de.planmarshall.workflow.execute.ChainTailCommit.Decision;
 import de.planmarshall.workflow.execute.ChainTailCommit.EarlierCommit;
@@ -42,7 +45,8 @@ import de.planmarshall.workflow.execute.ChainTailCommit.MessageMode;
  * The entry is read from the persisted {@code remediation_cause}, which {@link ExitBarrier#settle} set to
  * {@code exit_barrier} for a dirty tree. Only a commit of the cause {@code deliverable} names its deliverable: a fix of
  * the sweep, one of finalize and the changes of a dirty tree belong to none, and a row that named one would add foreign
- * paths to that deliverable's build. The cause stays set; {@link RouteCommitCause} reads and clears it.
+ * paths to that deliverable's build. The paths of a fix that the plan did not declare are recorded as unplanned changes
+ * with the class and round of the fix. The cause stays set; {@link RouteCommitCause} reads and clears it.
  *
  * @since 0.1
  */
@@ -146,7 +150,8 @@ public class RemediationCommit {
     }
 
     /**
-     * Decides how the state ends and stages the rows of the commit in the transaction of its transition.
+     * Decides how the state ends and stages the rows of the commit, with the unplanned changes of a fix, in the
+     * transaction of its transition.
      *
      * @param scope       the plan scope
      * @param transaction the scope transaction of the transition
@@ -182,6 +187,8 @@ public class RemediationCommit {
                 .ledger(GateRows.readable(ledger)).worktreeSha(input.worktreeSha())
                 .worktreeShaFailure(input.worktreeShaFailure()).at(input.at()).build());
         ChainTailCommit.writeRows(ledger, transaction, decision);
+        UnplannedChanges.stageFixes(transaction, new ReferencesStore(scope), decision.rows(), Phase.PHASE_5_EXECUTE,
+                input.at());
         return new Settled(decision,
                 decision.exit() == Exit.DONE ? RouteCommitCause.STATE_ID : RemediateBuildExit.HAND_BACK);
     }

@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.networknt.schema.Error;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.OutlineRecord.AffectedFile;
 import de.planmarshall.core.store.OutlineRecord.ChangeType;
 import de.planmarshall.core.store.OutlineRecord.Deliverable;
@@ -107,12 +110,13 @@ class ReferencesCodecTest {
                 .build();
     }
 
+    private static List<Error> violations(String document) {
+        return SchemaValidation.validate(SchemaValidation.compile(SchemaResource.text(SCHEMA)), document);
+    }
+
     private static void assertPassesSchema(ReferencesRecord references) {
-        var document = ReferencesCodec.write(references);
-        var violations = SchemaValidation.validate(
-                SchemaValidation.compile(SchemaResource.text(SCHEMA)),
-                new String(document, StandardCharsets.UTF_8));
-        assertEquals(List.of(), violations, "The written record passes the schema");
+        assertEquals(List.of(), violations(new String(ReferencesCodec.write(references), StandardCharsets.UTF_8)),
+                "The written record passes the schema");
     }
 
     @Test
@@ -156,6 +160,33 @@ class ReferencesCodecTest {
                 () -> assertEquals(references, ReferencesCodec.read(FILE, document),
                         "The null task id and loop-back iteration round-trip"),
                 () -> assertPassesSchema(references));
+    }
+
+    @Test
+    @DisplayName("round-trips the remediation round of a loop-back change and refuses it beside another provenance")
+    void unplannedChangeOfARemediationRoundRoundTrip() {
+        var remediation = new RemediationRound(Generators.enumValues(RemediationClass.class).next(),
+                Generators.integers(1, 9).next());
+        var change = UnplannedChange.builder().path(path()).provenance(Provenance.LOOP_BACK).remediation(remediation)
+                .phase(Phase.PHASE_5_EXECUTE).recordedAt(AT);
+        var references = ReferencesRecord.builder()
+                .declaredFiles(List.of()).derivedFiles(Derived.empty()).unplannedChanges(List.of(change.build()))
+                .realizedFiles(List.of()).realizedRenames(List.of())
+                .realizedState(RealizedState.notCaptured()).capturedChanges(null).build();
+
+        var read = ReferencesCodec.read(FILE, ReferencesCodec.write(references));
+        var ofATask = change.provenance(Provenance.TASK).taskId("TASK-001");
+        var documentOfATask = new String(ReferencesCodec.write(references), StandardCharsets.UTF_8)
+                .replace("\"provenance\":\"loop_back\"", "\"provenance\":\"task\"");
+
+        assertAll("The remediation round of a change",
+                () -> assertEquals(remediation, read.unplannedChanges().getFirst().remediation(),
+                        "The class and round round-trip"),
+                () -> assertPassesSchema(references),
+                () -> assertThrows(IllegalArgumentException.class, ofATask::build,
+                        "A task's change names no remediation round"),
+                () -> assertFalse(violations(documentOfATask).isEmpty(),
+                        "The schema refuses a round of a task's change"));
     }
 
     @Test

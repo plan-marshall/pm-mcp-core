@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/landing-envelope.json",
   "title": "LandingEnvelope",
-  "description": "The landing envelope of one plan (Phase Workflows Specification, Landing Envelope). The closed top level holds the members the specification's bullets name. The members whose shape the specification states are typed here and enforced by LandingEnvelopeCodec; the members it only names (steps, waivers_and_gaps, review, fix_balance) stay open objects bounded only by this closed top level. The file is pinned to the codec by LandingRecordSchemaParityTest and is never consulted at run time.",
+  "description": "The landing envelope of one plan (Phase Workflows Specification, Landing Envelope). The closed top level holds the members the specification's bullets name. The members whose shape the specification states are typed here and enforced by LandingEnvelopeCodec; the members it only names (steps, waivers_and_gaps, review) stay open objects bounded only by this closed top level. The file is pinned to the codec by LandingRecordSchemaParityTest and is never consulted at run time.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,6 +12,9 @@
     "waivers_and_gaps",
     "review",
     "fix_balance",
+    "size_before_fix",
+    "size_at_landing",
+    "binary_files",
     "late_findings",
     "quality_report",
     "findings",
@@ -27,7 +30,10 @@
     "steps": { "type": "array", "items": { "type": "object" } },
     "waivers_and_gaps": { "type": "object" },
     "review": { "type": "object" },
-    "fix_balance": { "type": "array", "items": { "type": "object" } },
+    "fix_balance": { "type": "array", "items": { "$ref": "#/$defs/fixRound" } },
+    "size_before_fix": { "$ref": "#/$defs/changeSize" },
+    "size_at_landing": { "$ref": "#/$defs/changeSize" },
+    "binary_files": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "late_findings": { "type": "array", "items": { "$ref": "#/$defs/lateFinding" } },
     "quality_report": {
       "oneOf": [
@@ -132,6 +138,52 @@
         "measured_until": { "type": "string", "minLength": 1 },
         "excluded_steps": { "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
+    },
+    "count": {
+      "description": "A counted figure, or \"unknown\" when it could not be read, never 0 in its place (Store Schemas Specification, Fix Size).",
+      "oneOf": [
+        { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        { "type": "string", "const": "unknown" }
+      ]
+    },
+    "fixRound": {
+      "description": "One remediation round with a landed fix commit (Phase Workflows Specification, Landing Envelope, Fix Balance). net_worse is true exactly when findings_introduced exceeds findings_cleared, and \"unknown\" when one of the two is; the codec enforces the comparison, which a schema cannot state.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["remediation_class", "round", "commit_sha", "findings_cleared", "findings_introduced", "net_worse", "lines_added", "lines_removed"],
+      "properties": {
+        "remediation_class": {
+          "type": "string",
+          "enum": ["qgate-findings", "build-failure", "ci-failure", "analysis", "review-findings", "merge-conflict", "self-review", "loop-back"]
+        },
+        "round": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "findings_cleared": { "$ref": "#/$defs/count" },
+        "findings_introduced": { "$ref": "#/$defs/count" },
+        "net_worse": {
+          "oneOf": [
+            { "type": "boolean" },
+            { "type": "string", "const": "unknown" }
+          ]
+        },
+        "lines_added": { "$ref": "#/$defs/count" },
+        "lines_removed": { "$ref": "#/$defs/count" }
+      }
+    },
+    "changeSize": {
+      "description": "The lines the plan's change adds and removes from its merge base, or \"unknown\" when they could not be read (Store Schemas Specification, Fix Size).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lines_added", "lines_removed"],
+          "properties": {
+            "lines_added": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+            "lines_removed": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+          }
+        },
+        { "type": "string", "const": "unknown" }
+      ]
     },
     "lateFinding": {
       "description": "One blocking finding carried out after the merge (Phase Workflows Specification, Landing Envelope).",

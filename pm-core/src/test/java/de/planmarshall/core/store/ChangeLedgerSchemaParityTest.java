@@ -24,6 +24,8 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Expect;
@@ -134,6 +136,27 @@ class ChangeLedgerSchemaParityTest {
         assertEquals(new TreeSet<>(SchemaParity.properties(items)),
                 new TreeSet<>(SchemaParity.members(writtenTestFile)),
                 "the nested test file members should equal the schema's");
+    }
+
+    @Test
+    @DisplayName("the remediation of a fix commit row has exactly the file's members and classes")
+    void remediationMembersMatchTheSchema() {
+        var remediation = SchemaParity.member(SchemaParity.load(RESOURCE), "remediation");
+        var written = SchemaParity.document(ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.COMMIT)
+                .worktreeSha(digest()).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).commitSha(commit())
+                .changedPaths(List.of(path())).changeOrigin(ChangeOrigin.REMEDIATION_FIX)
+                .remediation(new RemediationRound(RemediationClass.BUILD_FAILURE, 1)).recordedAt(recordedAt())
+                .build()));
+
+        assertAll("the remediation member",
+                () -> assertEquals(SchemaParity.properties(remediation),
+                        SchemaParity.members(SchemaParity.object(written.get("remediation"))),
+                        "the nested members equal the schema's"),
+                () -> assertEquals(ChangeLedgerCodec.REMEDIATION_REQUIRED, SchemaParity.required(remediation),
+                        "the codec's required members are the schema's"),
+                () -> assertEquals(SchemaParity.enumOf(remediation, "remediation_class"),
+                        SchemaParity.wireNames(RemediationClass.values(), RemediationClass::wireName),
+                        "the remediation classes equal the schema's enum"));
     }
 
     private static Map<?, ?> kindBranch(Map<?, ?> schema, String kind) {

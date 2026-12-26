@@ -40,6 +40,7 @@ import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
 import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
 import de.planmarshall.core.store.ReferencesRecord.Cause;
@@ -85,6 +86,7 @@ public class ReferencesCodec {
     private static final String FIELD_PROVENANCE = "provenance";
     private static final String FIELD_TASK_ID = "task_id";
     private static final String FIELD_LOOP_BACK_ITERATION = "loop_back_iteration";
+    private static final String FIELD_REMEDIATION = "remediation";
     private static final String FIELD_PHASE = "phase";
     private static final String FIELD_RECORDED_AT = "recorded_at";
 
@@ -182,6 +184,7 @@ public class ReferencesCodec {
             } else {
                 generator.writeNumberField(FIELD_LOOP_BACK_ITERATION, change.loopBackIteration());
             }
+            ChangeLedgerCodec.writeRemediation(generator, change.remediation());
             generator.writeStringField(FIELD_PHASE, change.phase().wireName());
             writeInstant(generator, FIELD_RECORDED_AT, change.recordedAt());
             generator.writeEndObject();
@@ -333,6 +336,7 @@ public class ReferencesCodec {
         @Nullable Provenance provenance = null;
         @Nullable String taskId = null;
         @Nullable Integer loopBackIteration = null;
+        @Nullable RemediationRound remediation = null;
         @Nullable Phase phase = null;
         @Nullable Instant recordedAt = null;
         var seen = new HashSet<String>();
@@ -343,6 +347,8 @@ public class ReferencesCodec {
                 case FIELD_PROVENANCE -> provenance = enumValue(string(parser, field), Provenance::fromWireName, field);
                 case FIELD_TASK_ID -> taskId = nullableString(parser, field).orElse(null);
                 case FIELD_LOOP_BACK_ITERATION -> loopBackIteration = nullableInt(parser, field).orElse(null);
+                case FIELD_REMEDIATION -> remediation = ChangeLedgerCodec.nullableRemediation(parser, field)
+                        .orElse(null);
                 case FIELD_PHASE -> phase = enumValue(string(parser, field), Phase::fromWireName, field);
                 case FIELD_RECORDED_AT -> recordedAt = StrictJson.instant(parser, field);
                 default -> throw undeclared(field);
@@ -350,7 +356,7 @@ public class ReferencesCodec {
         }
         requireFields(seen, name, FIELD_PATH, FIELD_PROVENANCE, FIELD_PHASE, FIELD_RECORDED_AT);
         try {
-            return new UnplannedChange(path, provenance, taskId, loopBackIteration, phase, recordedAt);
+            return new UnplannedChange(path, provenance, taskId, loopBackIteration, remediation, phase, recordedAt);
         } catch (IllegalArgumentException | NullPointerException e) {
             throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
         }

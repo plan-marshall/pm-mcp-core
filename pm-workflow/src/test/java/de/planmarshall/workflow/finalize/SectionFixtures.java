@@ -16,6 +16,7 @@ import java.util.List;
 import lombok.experimental.UtilityClass;
 
 import de.cuioss.test.generator.Generators;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.OwnCall;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Profile;
@@ -66,6 +67,11 @@ class SectionFixtures {
 
     static UnplannedChange byLoopBack(String path, int round) {
         return UnplannedChange.builder().path(path).provenance(Provenance.LOOP_BACK).loopBackIteration(round)
+                .phase(Phase.PHASE_5_EXECUTE).recordedAt(at()).build();
+    }
+
+    static UnplannedChange byRemediation(String path, RemediationRound remediation) {
+        return UnplannedChange.builder().path(path).provenance(Provenance.LOOP_BACK).remediation(remediation)
                 .phase(Phase.PHASE_5_EXECUTE).recordedAt(at()).build();
     }
 

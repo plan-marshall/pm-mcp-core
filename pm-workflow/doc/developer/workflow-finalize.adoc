@@ -607,8 +607,8 @@ is the same content as data.
 is longer than every run of backticks in the rendering. An empty map has no section. The renderer turns a hidden
 character into a space, so the check runs over the values of the map, never over the rendering.
 `UnplannedChangesSection`:: `## Unplanned Changes`. The `unplanned_changes[]` of the persisted references record, each
-path with its provenance: the task and its deliverable (`deliverables(tasks)`), the loop-back round, or a finalize
-commit. The realized footprint comes from `FootprintResolver`; where it is not `measured`, the section says that the
+path with its provenance: the task and its deliverable (`deliverables(tasks)`), the loop-back round, the class and round of a
+remediation fix, or a finalize commit. The realized footprint comes from `FootprintResolver`; where it is not `measured`, the section says that the
 list may not be all, also where no change is recorded: only a measured footprint without a change has no section.
 `LandingGaps`:: The same changes as the member `unplanned_changes` of `waivers_and_gaps` in the landing envelope.
 `withUnplannedChanges(envelope, changes, deliverables)` keeps the other members of the object as they stand and

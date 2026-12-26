@@ -40,7 +40,8 @@ on 2026-11-23 (question 2 of the runbook-lane outline) that the version stays `1
 * `commit_sha` — the commit that was made, required for this kind alone (`ChangeLedgerRecord` refuses a `commit` row
   without it);
 * `changed_paths` — the paths the commit carried;
-* `change_origin` — `plan_change` or `quality_gate_autofix`, as for a `change` row;
+* `change_origin` — `plan_change` or `quality_gate_autofix`, as for a `change` row, or `remediation_fix`
+  (xref:162-the-fix-commit-is-an-origin-of-the-commit-row.adoc[ADR 162]);
 * `recorded_at` — the instant of the append.
 
 The codec needs no change: it reads the kind by its wire name and writes the members it already writes. The parity test

@@ -143,12 +143,14 @@ public class RemediationOffer {
      * @param reason     the task's reason on the conservative fallback or the retry reason, or {@code null}
      * @param confidence the decision confidence of a choice, 0 to 100, or {@code null} where none applies
      * @param facts      the facts snapshot of a choice, empty when none
+     * @param fixBalance what the choice was told about the unit's previous fix, or {@code null} when no fix of the
+     *                   class landed before and at every other decision point
      * @since 0.1
      */
     @Builder
     public record DecisionRecord(String point, String unitId, String callSite,
     Map<String, Counter> counters, @Nullable String chosen, @Nullable String reason,
-    @Nullable Integer confidence, Map<String, String> facts) {
+    @Nullable Integer confidence, Map<String, String> facts, @Nullable FixBalanceFacts fixBalance) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public DecisionRecord {
@@ -323,22 +325,38 @@ public class RemediationOffer {
     }
 
     /**
+     * What an accepted model choice rested on.
+     *
+     * @param confidence the decision confidence, 0 to 100
+     * @param facts      the facts snapshot of the decision task
+     * @param fixBalance what the task was told about the unit's previous fix ({@link FixBalanceFacts#of}), or
+     *                   {@code null} when no fix of the class landed before
+     * @since 0.1
+     */
+    public record ChoiceBasis(int confidence, Map<String, String> facts, @Nullable FixBalanceFacts fixBalance) {
+
+        /** @throws NullPointerException if the facts are {@code null} */
+        public ChoiceBasis {
+            facts = Map.copyOf(Objects.requireNonNull(facts, "facts"));
+        }
+    }
+
+    /**
      * Appends the {@code remediation.choose} record of an accepted model choice.
      *
-     * @param unitId     the remediation unit
-     * @param callSite   the calling state
-     * @param action     the accepted action
-     * @param detail     the accepted detail (reason, summary or rationale), or {@code null}
-     * @param confidence the decision confidence, 0 to 100
-     * @param facts      the facts snapshot the choice rested on
-     * @param log        the decision-log port
-     * @throws NullPointerException     if an argument is {@code null}
+     * @param unitId   the remediation unit
+     * @param callSite the calling state
+     * @param action   the accepted action
+     * @param detail   the accepted detail (reason, summary or rationale), or {@code null}
+     * @param basis    the confidence and the facts the choice rested on
+     * @param log      the decision-log port
+     * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if the confidence lies outside 0 to 100
      */
     public static void appendChoose(String unitId, String callSite, RemediationAction action,
-            @Nullable String detail, int confidence, Map<String, String> facts, DecisionLog log) {
+            @Nullable String detail, ChoiceBasis basis, DecisionLog log) {
         Objects.requireNonNull(action, "action");
-        Objects.requireNonNull(facts, "facts");
+        Objects.requireNonNull(basis, "basis");
         Objects.requireNonNull(log, "log");
         log.append(DecisionRecord.builder()
                 .point("remediation.choose")
@@ -347,8 +365,9 @@ public class RemediationOffer {
                 .counters(Map.of())
                 .chosen(action.wireName())
                 .reason(detail)
-                .confidence(confidence)
-                .facts(facts)
+                .confidence(basis.confidence())
+                .facts(basis.facts())
+                .fixBalance(basis.fixBalance())
                 .build());
     }
 
