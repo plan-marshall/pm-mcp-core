@@ -132,14 +132,15 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - A run that an option stopped at a failure gives no evidence (78); a collection that stopped at its error keeps it, as a compile error does (72).
   - npm's lines about a failed workspace script are no second tool where the log holds a failing Jest run for each of them (75).
   - A Jest `todo` test counts as skipped (80); the shipped ruff command asks for the `concise` format (80).
-  - Put to the operator, not decided: whether gates without tests (ESLint, TypeScript, ruff, mypy) get another check of what they examined. The orchestrator leans towards the scope of the command (60, below the threshold).
+  - Gates without tests (ESLint, TypeScript, ruff, mypy): the scope of the command says what they examined (operator, 2026-12-26, "1: yes"). A module-less command covers every module of the footprint; test gates, Maven, Gradle and mixed footprints keep the log (orchestrator, 80).
+  - Minors in code a staged plan changes anyway go into that plan (operator, 2026-12-26, "why not adding to the follow-up plan"); the others are put to the operator.
 
 ## Open Defects
 
-- **PLAN-AR-32 landing, L3-1 to L3-6 and two false claims, placed under R22 (2026-12-26)** (`landings/PLAN-AR-32.md`): a run that broke off can pass a failure of the plan as the base's, and the shipped npm and Python commands never give the proof. Placed in PLAN-AR-33 deliverables 1 to 4. Close when that plan lands.
+- **PLAN-AR-32 landing, L3-1 to L3-6 and two false claims, placed under R22 (2026-12-26)** (`landings/PLAN-AR-32.md`): a run that broke off can pass a failure of the plan as the base's, and the shipped npm and Python commands never give the proof. Placed in PLAN-AR-33 deliverables 1 to 4. Close when that plan lands. On 2026-12-26 the plan grew by additions to seven deliverables (R22 point 3a): 6 is a major found while 5 was grounded, a clean ruff or mypy run is never a success because the parser reads pytest's summary alone; 7 takes five open minors in the same code.
   [keep: open_item — PLAN-AR-33 is staged and has not landed]
-- **What a gate without tests examined (question to the operator, 2026-12-26):** the logs of ESLint and TypeScript name no module, and the findings of ruff and mypy name the source folder while the label of a Python module comes from its test path. So a red of these gates is almost always blamed on the plan, and a clean run is never stamped fresh (`ChangeLedgerRowStep.populationProblem`, ADR `core-build/019`).
-  [keep: open_item — waits for the operator's word]
+- **What a gate without tests examined (answered by the operator, 2026-12-26: the scope of the command):** the logs of ESLint and TypeScript name no module, and the findings of ruff and mypy name the source folder while the label of a Python module comes from its test path, so their red is almost always blamed on the plan. Placed in PLAN-AR-33 deliverable 5. A clean `tsc` or ESLint run stays `indeterminate` before the step is asked (operator, 2026-11-09, ADR `runtime-job/016`), so for npm the answer helps a red run only. Close when that plan lands.
+  [keep: open_item — PLAN-AR-33 is staged and has not landed]
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
   - From PLAN-AR-07 L1-1: the phase caller keeps over-provisioned additions out of the recorded domains, because a recorded domain is immune to the narrowing (row of `PLAN-AR-07`, added by PLAN-AR-28 deliverable 5). (`history.md:744-749`)
   - From PLAN-AR-09: the changed-line set and the wiring of the excerpt validator (row of `PLAN-AR-09`). (`history.md:752-757`)
@@ -152,8 +153,8 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 
 ## Watches
 
-- **PLAN-AR-05's feed and its neighbours** (armed for the closure epic, whose PLAN-CL-55 has landed as #1154 without the correction): the Javadoc of `SeededWaitBudget` (line 89) still gives `ci:checks` as an example of a wait key, which is an operation key. `TimingObservationStep.ignored()` clears the one-shot escalation for a killed or cancelled retry too, and a throwing residue or cold-start probe fails the step instead of reading as `poisoned`. (`history.md:863-866`)
-  [keep: open_item — still so at `7bc7ed3ac`; to be reported to the closure epic on the operator's word, or accepted in `closing-register.md`]
+- **PLAN-AR-05's feed and its neighbours** (armed for the closure epic, whose PLAN-CL-55 has landed as #1154 without the correction): the Javadoc of `SeededWaitBudget` (line 89) still gives `ci:checks` as an example of a wait key, which is an operation key. `TimingObservationStep.ignored()` clears the one-shot escalation for a killed or cancelled retry too, and a throwing residue or cold-start probe fails the step instead of reading as `poisoned`. The example is corrected by PLAN-AR-33 deliverable 7. (`history.md:863-866`)
+  [keep: open_item — PLAN-AR-33 has not landed; the other two points wait in `closing-register.md`]
 - **What the assembly must follow, from PLAN-AR-13, PLAN-AR-02 and PLAN-AR-14:** the start and wiring of the Maven and Gradle discovery jobs with one Gradle run per project (row "The Maven and Gradle discovery jobs" of `doc/plans/owed-outside.adoc`); until then both resolvers answer `NOT_RUN`. Two points have no row of their own: a real Gradle run of a root project with a description (the fixture is a composite), and that a producer of failure envelopes in `plan-marshall-mcp` follows the fingerprint kind table of `FailureFingerprint`. (`history.md:875-878`, `history.md:879-882`, `history.md:867-870`)
   [keep: owed_outside — `plan-marshall-mcp` starts the jobs and holds the producer]
 - **Closed and digested:** every other watch, each with its own range (`history.md:1040-1043`).
