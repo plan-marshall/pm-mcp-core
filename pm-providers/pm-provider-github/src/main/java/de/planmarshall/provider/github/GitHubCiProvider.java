@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.provider.ci.ChangedFile;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.CodeSearch;
@@ -287,7 +288,7 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
             return read.asFailure();
         }
         GitHubClient.PullRequestPayload payload = Objects.requireNonNull(read.value());
-        Result<List<String>> files = client.pullRequestFiles(owner, name, pullRequest.number());
+        Result<List<ChangedFile>> files = client.pullRequestFiles(owner, name, pullRequest.number());
         if (!files.isOk()) {
             // the pull request exists, so a 404 of its files is no NOT_FOUND: it names a missing pull request
             return files.outcome() == Result.Outcome.NOT_FOUND
@@ -311,12 +312,12 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         if (!writable.isOk()) {
             return writable.asFailure();
         }
-        List<String> paths = Objects.requireNonNull(files.value());
+        List<ChangedFile> changed = Objects.requireNonNull(files.value());
         return Result.ok(PullRequest.builder().state(payload.state()).title(payload.title()).body(payload.body())
                 .author(payload.author())
                 .baseBranch(payload.baseBranch()).headBranch(payload.headBranch()).headSha(payload.headSha())
                 .headRepositoryRef(head.orElse(null)).headWritable(Objects.requireNonNull(writable.value()))
-                .changedPaths(paths).pathCompleteness(completeness(files.complete(), paths.size(),
+                .changedPaths(ChangedFile.paths(changed)).pathCompleteness(completeness(files.complete(), changed,
                 payload.changedFiles()))
                 .build());
     }
@@ -1058,11 +1059,13 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         return push.outcome() == Result.Outcome.NOT_FOUND ? Result.ok(false) : push;
     }
 
-    private static PullRequest.PathCompleteness completeness(boolean allPagesRead, int listed, int changedFiles) {
+    private static PullRequest.PathCompleteness completeness(boolean allPagesRead, List<ChangedFile> listed,
+            int changedFiles) {
         if (!allPagesRead) {
             return PullRequest.PathCompleteness.PAGE_CAP;
         }
-        return listed < changedFiles ? PullRequest.PathCompleteness.PROVIDER_RESULT_CAP
+        return listed.size() < changedFiles || !ChangedFile.nameEveryPath(listed)
+                ? PullRequest.PathCompleteness.PROVIDER_RESULT_CAP
                 : PullRequest.PathCompleteness.COMPLETE;
     }
 

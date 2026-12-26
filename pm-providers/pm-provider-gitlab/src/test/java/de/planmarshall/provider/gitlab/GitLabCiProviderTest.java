@@ -1390,6 +1390,39 @@ class GitLabCiProviderTest {
         assertEquals(Result.Outcome.FAILED, result.outcome(), "a diffs page without an array fails");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {".gitlab-ci.yml", "sub/CLAUDE.md"})
+    @DisplayName("prView names a renamed file with its new and its old path, and any other file once")
+    void readsBothPathsOfARename(String oldPath, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeSameProject(fixture, DEVELOPER);
+        // old_path, new_path and renamed_file are the members GitLab answers a diff with
+        prime(DIFFS_PATH, json(200, List.of(
+                Map.of("old_path", oldPath, "new_path", "docs/moved.txt", "renamed_file", true),
+                Map.of("old_path", "src/Main.java", "new_path", "src/Main.java", "renamed_file", false))));
+
+        PullRequest read = provider(server).prView(MERGE_REQUEST).value();
+
+        assertAll("the renamed file",
+                () -> assertEquals(List.of("docs/moved.txt", oldPath, "src/Main.java"), read.changedPaths(),
+                        "both paths of the rename are named"),
+                () -> assertEquals(PullRequest.PathCompleteness.COMPLETE, read.pathCompleteness(),
+                        "the list is the whole one"));
+    }
+
+    @Test
+    @DisplayName("prView never takes a list with a rename that names no old path for the whole one")
+    void renameWithoutOldPath(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeSameProject(fixture, DEVELOPER);
+        prime(DIFFS_PATH, json(200, List.of(Map.of("new_path", "docs/moved.txt", "renamed_file", true))));
+
+        PullRequest read = provider(server).prView(MERGE_REQUEST).value();
+
+        assertEquals(PullRequest.PathCompleteness.PROVIDER_RESULT_CAP, read.pathCompleteness(),
+                "the old path is missing from the list");
+    }
+
     @Test
     @DisplayName("prView answers a diff without a new path with FAILED, never a shortened COMPLETE list")
     void refusesDiffWithoutNewPath(MockWebServer server) {

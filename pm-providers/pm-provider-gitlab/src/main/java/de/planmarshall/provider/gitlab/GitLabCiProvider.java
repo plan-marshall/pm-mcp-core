@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import de.planmarshall.provider.ci.ChangedFile;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.CodeSearch;
@@ -234,7 +235,7 @@ public final class GitLabCiProvider implements CiProvider {
             return read.asFailure();
         }
         GitLabClient.MergeRequestPayload payload = Objects.requireNonNull(read.value());
-        Result<List<String>> diffs = client.mergeRequestDiffs(pullRequest.number());
+        Result<List<ChangedFile>> diffs = client.mergeRequestDiffs(pullRequest.number());
         if (!diffs.isOk()) {
             return afterMergeRequestRead(diffs, DIFFS_UNAVAILABLE);
         }
@@ -243,12 +244,14 @@ public final class GitLabCiProvider implements CiProvider {
             return afterMergeRequestRead(head, PROJECT_UNAVAILABLE);
         }
         Head resolved = Objects.requireNonNull(head.value());
+        List<ChangedFile> changed = Objects.requireNonNull(diffs.value());
         return Result.ok(PullRequest.builder().state(payload.state()).title(payload.title()).body(payload.body())
                 .author(payload.author())
                 .baseBranch(payload.baseBranch()).headBranch(payload.headBranch()).headSha(payload.headSha())
                 .headRepositoryRef(resolved.repositoryRef()).headWritable(resolved.writable())
-                .changedPaths(Objects.requireNonNull(diffs.value()))
-                .pathCompleteness(completeness(diffs.complete(), payload.providerResultCap()))
+                .changedPaths(ChangedFile.paths(changed))
+                .pathCompleteness(completeness(diffs.complete(),
+                        payload.providerResultCap() || !ChangedFile.nameEveryPath(changed)))
                 .build());
     }
 

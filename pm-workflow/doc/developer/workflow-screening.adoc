@@ -91,9 +91,15 @@ accepts the edit or abandons the entry.
 
 `PullRequestFlags.flags(change, diffs, accepted)` is the server's own rule over a pull request the operator did not
 author. `InstructionFiles` matches the instruction-file column of `core`'s `HarnessIntegrationTable`, the union over the
-harnesses, at any depth, ignoring case and after NFC normalisation; `ProtectedPaths` gives the protected families, the
+harnesses, at any depth, ignoring case and after NFC normalisation. It also matches a path that is a directory of such a
+pattern itself (`sub/.claude`, `sub/.claude/rules`): a forge lists a file, so what stands there is a link or a submodule,
+and the harness finds its files behind it. `ProtectedPaths` flags the path of a protected directory for the same reason; it gives the protected families, the
 project's hooks directory among them, wherever it lies: of `.marshall/**`, which is an open question, only a path inside
 it is flagged, or each one where the setting leaves the repository. A list of changed files that the forge cut is a flag of its own.
+
+A renamed file stands in the changed paths with its new and its old path, so a workflow or an instruction file that is
+renamed away is flagged under its old one. The diff the forge adapter answers for either path names both, which is what
+the operator is shown and what the acceptance covers.
 
 `StartSources.storePullRequest` reads the diffs of `pathsToShow` where the rule hits and stores the flags in
 `flagged-changes.json` (`FlaggedChanges`) beside the pull request. The file is never part of a batch and never delivered
@@ -129,7 +135,7 @@ a failed read of the diffs is logged (`PM_WORKFLOW-112`).
 
 `SourceScreeningTest` (the flow, each cause, the retry over the cache, the report after the commit, the guarded
 reading, the acceptance of the source that was shown and its audit, the flags whatever the screener says, `recheck`), `PullRequestFlagsTest` (the
-instruction files of every harness, the protected families, the cut list, the accepted diff), `ScreenerAnswerTest` (the
+instruction files of every harness, the directories of the patterns, the protected families, a renamed file, the cut list, the accepted diff), `ScreenerAnswerTest` (the
 strict reader) and `StartSourceFetchTest` of `workflow.primitive` (cleaning, rate limit, the diffs). The doubles are in
 `IngestionDoubles`.
 

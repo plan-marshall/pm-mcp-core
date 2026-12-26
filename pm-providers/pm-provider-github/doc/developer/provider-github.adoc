@@ -155,7 +155,7 @@ makes up to three REST reads, the same for every state of the pull request:
   `404` by GitHub and is `NOT_FOUND`. The head is a fork when its repository is another than the base's
   (`base.repo.full_name`).
 . `GET /repos/{owner}/{repo}/pulls/{n}/files?per_page=100` (`GitHubClient.pullRequestFiles`): the `filename` of each
-  changed file, through the `Link` pagination of the shared base. A page that is not a JSON array, or an entry without
+  changed file, and the `previous_filename` of a renamed one, through the `Link` pagination of the shared base. A page that is not a JSON array, or an entry without
   a usable `filename`, is `FAILED`: a dropped entry would shorten the list and be reported as `PROVIDER_RESULT_CAP`, a
   cap the forge never applied.
 . `GET /repos/{owner}/{repo}` (`GitHubClient.canPush`): the `permissions.push` member of the repository the head is
@@ -163,7 +163,8 @@ makes up to three REST reads, the same for every state of the pull request:
 
 *The two caps of the changed paths.* The read stops after `MAX_FILE_PAGES` (30) pages of 100 files; a list the page cap
 (or a next link outside the origin) cut is `PAGE_CAP`. GitHub itself lists at most 3000 files for one pull request, which
-the 30 pages reach; a list read to its last page that is still shorter than `changed_files` is `PROVIDER_RESULT_CAP`.
+the 30 pages reach; a list read to its last page that is still shorter than `changed_files`, counted in files and
+not in paths, or that names a renamed file without its old path, is `PROVIDER_RESULT_CAP`.
 Every other list is `COMPLETE`.
 
 *`headWritable` per head kind.*

@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.provider.ci.ChangedFile;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.MergeMethod;
@@ -1116,17 +1117,17 @@ public final class GitHubClient {
      * @param owner  the repository owner
      * @param name   the repository name
      * @param number the pull-request number
-     * @return the changed paths in GitHub's order; {@code complete} is {@code false} when the page cap (or a next
+     * @return the changed files in GitHub's order, a renamed one with its {@code previous_filename}; {@code complete} is {@code false} when the page cap (or a next
      *         link outside the origin) cut the list; {@code FAILED} when a page is not a JSON array or an entry
      *         carries no usable {@code filename}
      */
-    public Result<List<String>> pullRequestFiles(String owner, String name, int number) {
+    public Result<List<ChangedFile>> pullRequestFiles(String owner, String name, int number) {
         PagedResult pages = http.getAll(REPOS + owner + "/" + name + PULLS + number + "/files?per_page=100",
                 MAX_FILE_PAGES);
         if (!pages.last().isOk()) {
             return Result.failed(pages.last());
         }
-        var paths = new ArrayList<String>();
+        var changed = new ArrayList<ChangedFile>();
         for (String page : pages.pages()) {
             if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> files)) {
                 return Result.of(Result.Outcome.FAILED, "a changed-files page is not a JSON array");
@@ -1136,10 +1137,11 @@ public final class GitHubClient {
                 if (filename.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a changed-files entry carries no usable filename");
                 }
-                paths.add(filename.get());
+                changed.add(new ChangedFile(filename.get(), text(file, "previous_filename").orElse(null),
+                        text(file, "status").filter("renamed"::equals).isPresent()));
             }
         }
-        return Result.ok(List.copyOf(paths), pages.complete());
+        return Result.ok(List.copyOf(changed), pages.complete());
     }
 
     /**

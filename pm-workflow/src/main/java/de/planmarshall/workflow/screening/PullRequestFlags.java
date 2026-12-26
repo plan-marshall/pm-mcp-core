@@ -52,7 +52,7 @@ public class PullRequestFlags {
      * @since 0.1
      */
     public enum Reason {
-        /** A harness loads the file as the project's own instructions. */
+        /** A harness loads the file, or what a link in its place leads to, as the project's own instructions. */
         INSTRUCTION_FILE("instruction_file"),
         /** The file is CI, harness, editor or hook configuration. */
         PROTECTED_PATH("protected_path"),

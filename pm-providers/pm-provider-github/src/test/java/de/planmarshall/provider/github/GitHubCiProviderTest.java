@@ -1134,6 +1134,48 @@ class GitHubCiProviderTest {
                 () -> assertEquals(fixture.paths(), read.changedPaths(), "the listed paths are kept"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {".github/workflows/build.yml", "sub/CLAUDE.md"})
+    @DisplayName("prView names a renamed file with its new and its old path, and counts it as one file")
+    @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
+            stringContent = "{\"permissions\":{\"push\":true}}")
+    void readsBothPathsOfARename(String oldPath, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        // filename, previous_filename and status are the members GitHub answers a renamed file with
+        var files = json(200, List.of(
+                Map.of("filename", "docs/moved.txt", "previous_filename", oldPath, "status", "renamed"),
+                Map.of("filename", "src/Main.java", "status", "modified")));
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, 2));
+        filesResponse.set(files);
+        PullRequest whole = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST).value();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, 3));
+        filesResponse.set(files);
+        PullRequest cut = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST).value();
+
+        assertAll("the renamed file",
+                () -> assertEquals(List.of("docs/moved.txt", oldPath, "src/Main.java"), whole.changedPaths(),
+                        "both paths of the rename are named"),
+                () -> assertEquals(PullRequest.PathCompleteness.COMPLETE, whole.pathCompleteness(),
+                        "two of two files are the whole list"),
+                () -> assertEquals(PullRequest.PathCompleteness.PROVIDER_RESULT_CAP, cut.pathCompleteness(),
+                        "a second path stands for no missing file"));
+    }
+
+    @Test
+    @DisplayName("prView never takes a list with a rename that names no old path for the whole one")
+    @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
+            stringContent = "{\"permissions\":{\"push\":true}}")
+    void renameWithoutOldPath(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, 1));
+        filesResponse.set(json(200, List.of(Map.of("filename", "docs/moved.txt", "status", "renamed"))));
+
+        PullRequest read = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST).value();
+
+        assertEquals(PullRequest.PathCompleteness.PROVIDER_RESULT_CAP, read.pathCompleteness(),
+                "the old path is missing from the list");
+    }
+
     @ParameterizedTest(name = "HTTP {0} is {1}")
     @DisplayName("prView maps a refused pull-request read by its status")
     @CsvSource({"404, NOT_FOUND", "403, PERMISSION_DENIED", "500, FAILED"})
