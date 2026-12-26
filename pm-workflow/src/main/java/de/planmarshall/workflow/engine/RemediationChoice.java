@@ -54,6 +54,8 @@ public class RemediationChoice {
     /** The maximum length of a loop-back summary or waiver rationale. */
     public static final int TEXT_MAX = 2000;
 
+    private static final String ACTION_FIELD = "action";
+
     /**
      * The outcome of validating a model's choice.
      *
@@ -150,10 +152,10 @@ public class RemediationChoice {
             AttemptContext context) {
         Objects.requireNonNull(context, "context");
         if (action == null) {
-            return new Refused("action", "choice_required", "the choice names no action");
+            return new Refused(ACTION_FIELD, "choice_required", "the choice names no action");
         }
         if (!context.offered().contains(action)) {
-            return new Refused("action", ACTION_NOT_OFFERED,
+            return new Refused(ACTION_FIELD, ACTION_NOT_OFFERED,
                     "the decision did not offer '%s'".formatted(action.wireName()));
         }
         return switch (action) {
