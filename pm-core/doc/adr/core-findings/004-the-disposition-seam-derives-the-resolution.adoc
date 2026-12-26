@@ -66,6 +66,6 @@ Rationale not recorded beyond the specification's table and conditions.
 
 == Source
 
-* Work package link:../../../../doc/plans/remediation-units.adoc[`remediation-units`], Task 6
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/57cfe75f0/doc/plans/remediation-units.adoc[`remediation-units`], Task 6
 * link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
 * link:../../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[Phase Workflows § Finalize Step Ordering Bands]
