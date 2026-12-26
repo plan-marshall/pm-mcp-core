@@ -524,7 +524,7 @@ class MovedDocumentsCompletionTest {
 
             assertFalse(Files.exists(original), "The original should be deleted");
             assertEquals(1, audited.getValues().stream()
-                    .filter(event -> "cross_scope_reconciled".equals(event.event())).count(),
+                            .filter(event -> "cross_scope_reconciled".equals(event.event())).count(),
                     "The recovery should hand the record over once");
         }
 

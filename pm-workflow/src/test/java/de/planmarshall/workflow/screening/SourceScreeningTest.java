@@ -684,7 +684,7 @@ class SourceScreeningTest {
                     Map.of(WORKFLOW, diff));
 
             assertEquals(List.of(new PullRequestFlags.Flag(Reason.CHANGED_FILES_INCOMPLETE, null, null),
-                    new PullRequestFlags.Flag(Reason.INSTRUCTION_FILE, "CLAUDE.md", null)), waiting,
+                            new PullRequestFlags.Flag(Reason.INSTRUCTION_FILE, "CLAUDE.md", null)), waiting,
                     "what was not shown should wait for the operator");
         }
 
