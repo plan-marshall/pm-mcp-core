@@ -488,6 +488,25 @@ class SecretRedactorTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"password=\"ab\"*hunter2secret\" next", "pass=\"abc token=\"`hunter2secret\" x",
+            "secret: \"\"*hunter2secret", "password: _\"hunter2\nhunter2secret line\"_ ok",
+            "--token \"\"hunter2secret\"\" next", "\"mvn --token \"\"hunter2secret\"\"\",x",
+            "API key: --token hunter2secret", "dbAccessToken = --password 'hunter2secret x'"})
+    @DisplayName("what follows a quote, a mark or a flag uncovers no credential (specified forms)")
+    void nothingBehindTheValueIsUncovered(String text) {
+        assertFalse(redactValue(text).contains("hunter2secret"), "the credential is not readable");
+    }
+
+    @Test
+    @DisplayName("a quoted value in emphasis ends at its quote (the matched control, specified marks)")
+    void quotedValueInEmphasis() {
+        for (var mark : new String[] {"*", "**", "_", "__", "`"}) {
+            assertEquals("password: " + mark + "\"" + SecretRedactor.REDACTED + "\"" + mark + " ok next",
+                    redactValue("password: " + mark + "\"x y\"" + mark + " ok next"), "the text behind the mark is kept");
+        }
+    }
+
     @Test
     @DisplayName("a doubled quote is no close of a flag's value on one line either (specified quotes)")
     void doubledQuotesOfAFlag() {

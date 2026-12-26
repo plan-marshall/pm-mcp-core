@@ -277,8 +277,11 @@ public class SecretRedactor {
     private static final String QUOTED_LINE =
             QUOTED_PLAIN_RUN + "(?:(?:\\\\[^\\r\\n]|\\3\\3)" + QUOTED_PLAIN_RUN + ")*+";
 
+    /** Refuses an empty value a word is glued to: {@code --token ""x""} hands on the word and no empty value. */
+    private static final String NO_EMPTY_VALUE = "(?!\\3\\w)";
+
     private static final Pattern QUOTED_CREDENTIAL_FLAG = Pattern.compile(
-            CREDENTIAL_FLAG_HEAD + "([\"'])(" + QUOTED_LINE + ")\\3",
+            CREDENTIAL_FLAG_HEAD + "([\"'])" + NO_EMPTY_VALUE + "(" + QUOTED_LINE + ")\\3",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
     /**
@@ -288,7 +291,7 @@ public class SecretRedactor {
      * a later line was masked by {@link #redactValuesOverLines(String)} before.
      */
     private static final Pattern UNCLOSED_CREDENTIAL_FLAG = Pattern.compile(
-            CREDENTIAL_FLAG_HEAD + "([\"'])(?!" + QUOTED_LINE + "\\3)([^\\r\\n]*)",
+            CREDENTIAL_FLAG_HEAD + "([\"'])(?!" + NO_EMPTY_VALUE + QUOTED_LINE + "\\3)([^\\r\\n]*)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
     private static final Pattern CREDENTIAL_FLAG = Pattern.compile(
@@ -296,11 +299,11 @@ public class SecretRedactor {
 
     /**
      * The value of a quoted assignment: the plain runs and escape pairs of {@link #QUOTED_LINE} up to the same closing
-     * quote (group 3). The lookahead accepts a closing quote only when whitespace, a delimiter ({@code , ; ) ] }},
-     * {@code *} or a backtick) or the end of the text follows it, so a value cannot swallow the next label and its value ({@code pass="abc token="x"}
+     * quote (group 3). The lookahead accepts a closing quote only when whitespace, a delimiter ({@code , ; ) ] }})
+     * or the end of the text follows it, so a value cannot swallow the next label and its value ({@code pass="abc token="x"}
      * and {@code pass="abc token="!x"} both mask the rest of the line instead).
      */
-    private static final String QUOTED_ASSIGNMENT_VALUE = QUOTED_LINE + "\\3" + "(?=[\\s,;)\\]}*`]|$)";
+    private static final String QUOTED_ASSIGNMENT_VALUE = QUOTED_LINE + "\\3" + "(?=" + MARK + "(?:[\\s,;)\\]}]|$))";
 
     /**
      * The quoted form of a credential-shaped assignment with no acceptable closing quote on its line: it runs after the
@@ -589,18 +592,19 @@ public class SecretRedactor {
             masked = pattern.matcher(masked)
                     .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED));
         }
-        for (var pattern : ASSIGNMENTS) {
-            masked = pattern.matcher(masked).replaceAll("$1$2" + Matcher.quoteReplacement(REDACTED));
-        }
-        for (var pattern : REPLACEMENTS) {
-            masked = pattern.matcher(masked).replaceAll(Matcher.quoteReplacement(REDACTED));
-        }
+        // the flags before the unquoted form, which would take the flag's name as its value and leave the flag's own
         masked = QUOTED_CREDENTIAL_FLAG.matcher(masked)
                 .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED) + "$3");
         masked = UNCLOSED_CREDENTIAL_FLAG.matcher(masked)
                 .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED));
         masked = CREDENTIAL_FLAG.matcher(masked)
                 .replaceAll("$1$2" + Matcher.quoteReplacement(REDACTED));
+        for (var pattern : ASSIGNMENTS) {
+            masked = pattern.matcher(masked).replaceAll("$1$2" + Matcher.quoteReplacement(REDACTED));
+        }
+        for (var pattern : REPLACEMENTS) {
+            masked = pattern.matcher(masked).replaceAll(Matcher.quoteReplacement(REDACTED));
+        }
         return Optional.of(masked);
     }
 
@@ -781,9 +785,16 @@ public class SecretRedactor {
         return QUOTED_VALUE_OPENER_AT_END.matcher(text.substring(Math.max(0, quote - OPENER_WINDOW), quote + 1)).find();
     }
 
-    /** Whether a word goes on at the index: the quote before it opens a word of prose or the key of a JSON object. */
+    /**
+     * Whether a word goes on at the index: the quote before it opens a word of prose or the key of a JSON object. The
+     * underscores of an emphasis are no word where none follows them.
+     */
     private static boolean isWordAt(String text, int index) {
-        return index < text.length() && (Character.isLetterOrDigit(text.charAt(index)) || text.charAt(index) == '_');
+        var word = index;
+        while (word < text.length() && text.charAt(word) == '_') {
+            word++;
+        }
+        return word < text.length() && Character.isLetterOrDigit(text.charAt(word));
     }
 
     /**

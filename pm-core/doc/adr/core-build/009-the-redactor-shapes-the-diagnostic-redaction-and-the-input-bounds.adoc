@@ -124,7 +124,7 @@ numbered `Decision` sections below.
 An assignment whose value is quoted (`token="ab cd ef"`, `password="my pass phrase"`) masks the whole quoted value: the
 value runs to its own closing quote on its line, and the escape handling of the flag form keeps an escaped quote from
 closing it. A closing quote is accepted only when whitespace, a delimiter (`, ; ) ] }`) or the end of the text follows
-it; anything else is refused, because it would swallow the next label and leave that label's value readable, and such a
+it, up to three marks of Markdown between them; anything else is refused, because it would swallow the next label and leave that label's value readable, and such a
 text is masked by the unclosed form instead, to the end of its line. The closed form runs before the unclosed one, so an
 enclosing quoted value is masked whole before an inner label is looked at, and a credentialed URL is masked before the
 assignment forms, so an inner match cannot remove the `@` the URL shape needs. The four-character
@@ -160,12 +160,13 @@ more than the first.
 A chat's reply is Markdown, so up to three marks of emphasis or code (`+*+`, `+_+`, `` ` ``) can stand on either side of
 the separator, before the value and behind the scheme of an authorization header: `+**Password:** x+`,
 `+__Password:__ x+`, `+password: **"x y"**+`, `+Authorization: **Basic** x+`. The separator is also an arrow where the
-label or the value is quoted (`'password' \=> x`, `password \=> "x"`), and not elsewhere, because `token` is a common
-name of a function's parameter and `token \=> token.trim()` is code the build diagnostics are full of. The label
+label or the value is quoted (`'password' \=> x`, `password \=> "x"`). Between a bare label and a bare value it is none
+when a space follows it, because `token` is a common name of a function's parameter and `token \=> token.trim()` is code
+the build diagnostics are full of; without the space (`token\=>x`) the `=` separates, as before. The label
 `authorization` takes the quotes of a JSON key, `API key` is read as two words, and the camel-case label may stand behind
 up to four words (`githubAccessToken`, `RefreshToken`). The cost is the one of every label: the first word of a prose
 value behind such a label is masked (`+`token`: Optional string+` loses "Optional"), and so is a string a function answers
-(`token \=> "x"`).
+(`token \=> "x"`). An underscore at the end of a label is a mark too, so `token_ = next` in code loses "next".
 
 The labels gain the joined lower-case forms `accesstoken`, `authtoken` and `clientsecret` and the one-time password
 `otp`, which no word boundary separates from the label they end in. The cost: a line such as `OTP: 27.1` loses its value.
@@ -362,7 +363,8 @@ line cut was corrected to name the input size as its bound.
 == Consequences
 
 * The listed shapes are masked on every path of the redactor; the shapes of "What stays readable" stay readable by
-  decision, and the guide of `core.queue` names each with its reason. Redaction stays idempotent.
+  decision, and the guide of `core.queue` names each with its reason. A second redaction uncovers
+  nothing.
 * An `E404` or `ERESOLVE` message without a secret is byte-identical to before; one whose specifier or peer carries user
   information is masked before its cut.
 * A parser result changes only for a line over the per-line bound; the fixtures inside the bounds are unchanged.
