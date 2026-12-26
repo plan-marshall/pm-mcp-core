@@ -51,6 +51,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -433,6 +434,187 @@ class SupervisionPassTest {
                 () -> assertEquals(1, openedByHandOver, "the hand-over opened the generation's pump"),
                 () -> assertEquals(1, baselineByHandOver, "the hand-over took the baseline"),
                 () -> assertEquals(1, baselines.get(), "the pass does not retake the baseline"));
+    }
+
+    @Test
+    @DisplayName("the lines a warm worker writes while it holds no task are given to no task")
+    void linesBetweenTwoTasksBelongToNone() throws Exception {
+        writeRunning(generation);
+        var journal = journal("between");
+        var pass = pass(journal);
+        lease();
+        append(text("first"));
+        calls.taskClosed(generation.generationId(), task);
+        pass.run();
+        append(text("idle"));
+        var next = offerAnother(true);
+        append(text("reply"));
+
+        pass.run();
+
+        assertAll("each task holds the lines written while the worker held it",
+                () -> assertEquals(List.of("first"), texts(journal, task), "the closed task gains no line"),
+                () -> assertEquals(List.of("reply"), texts(journal, next), "the next task gets its own line only"));
+    }
+
+    @Test
+    @DisplayName("the length at the hand-over is kept when the facts of the new task cannot be read yet")
+    void lateFactsMoveNoLine() throws Exception {
+        writeRunning(generation);
+        var journal = journal("late-facts");
+        var pass = pass(journal);
+        lease();
+        append(text("first"));
+        calls.taskClosed(generation.generationId(), task);
+        var next = offerAnother(false);
+        append(text("reply"));
+        openTasks.put(next, 1);
+
+        pass.run();
+
+        assertAll("the later begin uses the length of the hand-over",
+                () -> assertEquals(List.of("first"), texts(journal, task), "the old task gets no line of the new one"),
+                () -> assertEquals(List.of("reply"), texts(journal, next), "the new task gets its first line"));
+    }
+
+    @Test
+    @DisplayName("a new task whose facts are read passes later still starts at its hand-over")
+    void factsReadPassesLaterMoveNoLine() throws Exception {
+        writeRunning(generation);
+        var journal = journal("later-facts");
+        var pass = pass(journal);
+        lease();
+        append(text("first"));
+        calls.taskClosed(generation.generationId(), task);
+        var next = offerAnother(false);
+        append(text("reply"));
+        pass.run();
+        openTasks.put(next, 1);
+
+        pass.run();
+
+        assertAll("the passes without the facts lose no line",
+                () -> assertEquals(List.of("first"), texts(journal, task), "the old task gets no line of the new one"),
+                () -> assertEquals(List.of("reply"), texts(journal, next), "the new task gets its first line"));
+    }
+
+    @Test
+    @DisplayName("a worker that ends with a task never begun still ends the attempt of the task before")
+    void anEndWithoutTheFactsEndsTheTaskBefore() throws Exception {
+        writeRunning(generation);
+        var journal = journal("end-without-facts");
+        var pass = pass(journal);
+        lease();
+        append(text("first"));
+        calls.taskClosed(generation.generationId(), task);
+        var next = offerAnother(false);
+        append(text("lost"));
+        settle(generation);
+
+        pass.run();
+
+        assertAll("the closed task keeps its tail and its end",
+                () -> assertEquals(List.of("first"), texts(journal, task), "the old task keeps its own line only"),
+                () -> assertEquals(1, attemptEnds(journal, task), "the old attempt ends once"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        RuntimeLogMessages.WARN.WORKER_LINES_NOT_ATTRIBUTABLE.format(1, next, "none")));
+    }
+
+    @Test
+    @DisplayName("a pass that read the worker before its next hand-over does not close the new task")
+    void aStalePassClosesNoNewTask() throws Exception {
+        writeRunning(generation);
+        var journal = journal("stale-close");
+        var pass = pass(journal);
+        lease();
+        append(text("first"));
+        calls.taskClosed(generation.generationId(), task);
+        var next = new AtomicReference<String>();
+
+        runBeside(pass, () -> {
+        }, () -> next.set(offerAnother(true)));
+        append(text("reply"));
+        pass.run();
+
+        assertAll("the new attempt goes on over the late pass",
+                () -> assertEquals(1, attemptEnds(journal, task), "the old attempt ends once"),
+                () -> assertEquals(0, attemptEnds(journal, next.get()), "the new attempt is still open"),
+                () -> assertEquals(List.of("reply"), texts(journal, next.get()), "the new task gets its line"));
+    }
+
+    @Test
+    @DisplayName("a pass that meets a lease before its hand-over is told gives the new task no idle line")
+    void aPassWithinTheHandOverTakesNoIdleLine() throws Exception {
+        writeRunning(generation);
+        var journal = journal("within-hand-over");
+        var pass = pass(journal);
+        lease();
+        append(text("first"));
+        calls.taskClosed(generation.generationId(), task);
+        pass.run();
+        append(text("idle"));
+        var next = anotherTask();
+        openTasks.put(next, 1);
+
+        // The two steps of the hand-over, which the calls take under their monitor.
+        var leased = supervisor.generation(generation.generationId()).orElseThrow().withLeasedTask(next);
+        runBeside(pass, () -> supervisor.replaced(leased), () -> supervisor.taskOffered(leased));
+        append(text("reply"));
+        pass.run();
+
+        assertEquals(List.of("reply"), texts(journal, next), "the new task gets its own line only");
+    }
+
+    /** Runs a pass on another thread, between two steps a call takes under the monitor of the calls. */
+    private void runBeside(SupervisionPass pass, Runnable before, Runnable step) throws InterruptedException {
+        Thread runner;
+        synchronized (calls) {
+            before.run();
+            runner = blockedOnTheCalls(pass);
+            step.run();
+        }
+        runner.join(TimeUnit.SECONDS.toMillis(5));
+        assertFalse(runner.isAlive(), "the pass ended after the monitor was free");
+    }
+
+    /** Starts a pass and answers its thread once it waits for the monitor of the calls, which the caller holds. */
+    private static Thread blockedOnTheCalls(SupervisionPass pass) {
+        var runner = new Thread(pass::run);
+        runner.start();
+        var bound = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (runner.getState() != Thread.State.BLOCKED && runner.isAlive() && System.nanoTime() < bound) {
+            Thread.onSpinWait();
+        }
+        assertEquals(Thread.State.BLOCKED, runner.getState(), "the pass waits for the monitor of the calls");
+        return runner;
+    }
+
+    private static long attemptEnds(ActivityJournal journal, String queueTask) {
+        return journal.entries(queueTask).stream().filter(entry -> entry.kind() == ActivityEntry.Kind.ATTEMPT_END)
+                .count();
+    }
+
+    /** Hands another task to the worker, whose facts can be read when {@code open} is set. */
+    private String offerAnother(boolean open) {
+        var next = anotherTask();
+        if (open) {
+            openTasks.put(next, 1);
+        }
+        calls.waitOpened(generation.generationId(), next, generation.configurationDigest());
+        return next;
+    }
+
+    private String anotherTask() {
+        var next = RuntimeGenerators.queueTaskIds().next();
+        while (next.equals(task)) {
+            next = RuntimeGenerators.queueTaskIds().next();
+        }
+        return next;
+    }
+
+    private static List<String> texts(ActivityJournal journal, String queueTask) {
+        return journal.entries(queueTask).stream().filter(entry -> entry.kind() == ActivityEntry.Kind.TEXT)
+                .map(ActivityEntry::text).toList();
     }
 
     @Test
@@ -1523,7 +1705,7 @@ class SupervisionPassTest {
         expectLastCall().andAnswer(() -> null).anyTimes();
         mock.agentStarted(anyString(), anyString(), anyInt(), anyString(), anyObject(Instant.class));
         expectLastCall().andAnswer(() -> null).anyTimes();
-        mock.closeUnavailable(anyString(), anyString());
+        mock.closeUnavailable(anyString(), anyString(), anyObject());
         expectLastCall().andAnswer(() -> null).anyTimes();
         replay(mock);
         return mock;

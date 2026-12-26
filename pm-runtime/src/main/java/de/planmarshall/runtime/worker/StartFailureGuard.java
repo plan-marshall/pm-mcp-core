@@ -10,19 +10,21 @@
 package de.planmarshall.runtime.worker;
 
 import de.cuioss.tools.logging.CuiLogger;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
@@ -37,10 +39,11 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * A launch the runtime refuses before its spawn is counted by {@code WorkerSupervisor} through {@link #startFailed}:
  * the four enrolment-store refusals the Store Schemas part names — {@code harness_store_unreadable},
  * {@code harness_tampered}, {@code harness_version_unsupported} and {@code harness_not_enrolled} — a launch the
- * composer cannot compose, and a start the runner refuses. A refusal of {@code harness_update_unverified} is a
- * decision about that one start and counts nothing (ADR {@code runtime-worker/025}). A spawned worker that ended
- * before its first call is counted when a guard is rebuilt from the supervisor's registry: the one end path records
- * {@link EndCause#START_FAILURE} for it whatever the job's fate was, a kill or a cancellation included.
+ * composer cannot compose, a start the runner refuses, and one whose ignored secret files cannot be listed. A refusal
+ * of {@code harness_update_unverified} is a decision about that one start and counts nothing (ADR {@code
+ * runtime-worker/025}). A spawned worker that ended before its first call is counted when a guard is rebuilt from the
+ * supervisor's registry: the one end path records {@link EndCause#START_FAILURE} for it whatever the job's fate was, a
+ * kill or a cancellation included.
  * <p>
  * The guard owns four transitions of the specification:
  * <ul>
@@ -48,7 +51,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  *       redacted, through the audit log and as its returned value;</li>
  *   <li><em>Hold</em>: at {@value #HOLD_THRESHOLD} consecutive failures the guard holds, and {@link #closeHeld}, which
  *       the supervisor calls once its start holds no monitor, closes the role's queued and new tasks {@code lost} with
- *       the reason {@code role_unavailable} through {@link WorkerProtocol#closeUnavailable}, once per hold;</li>
+ *       the reason {@code role_unavailable} through {@link WorkerProtocol#closeUnavailable}, once per hold; a close
+ *       that fails is made good by the next call;</li>
  *   <li><em>Probe</em>: after the backoff the next start of the role on that harness is one probe instead of a hold,
  *       and a probe that fails or is declined before it starts restarts the backoff;</li>
  *   <li><em>Clear</em>: {@link #firstCall} resets the count on the first call of any worker of the role on the
@@ -61,6 +65,10 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * retires those failed generations from the registry, so a later guard over the same registry does not recreate a hold
  * the clear removed. The guard reads the instant of the probe backoff from the injected clock and logs its counted
  * failures and its holds through {@code WORKER_START_FAILED} and {@code WORKER_START_GUARD_HELD}.
+ * <p>
+ * The guard's monitor is the inner one of the start path: a start counts and asks under the supervisor's monitor. No
+ * method of the guard therefore calls into the supervisor or the task protocol while it holds its own
+ * (ADR {@code runtime-worker/024}, ADR {@code runtime-worker/042}).
  *
  * @since 0.1
  */
@@ -86,8 +94,12 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
 
     private final Map<StartFailureState.Key, StartFailureState> states = new HashMap<>();
 
-    /** The holds whose tasks are not closed yet: entered by the failure that made the guard hold. */
-    private final Set<StartFailureState.Key> unclosed = new HashSet<>();
+    /**
+     * The holds whose tasks are not closed yet, each with the mark of the failure that entered it last. A close removes
+     * the mark it began with, so a failure counted meanwhile leaves its own. Concurrent, because the close asks inside
+     * a queue transaction, where no monitor of the guard may be waited for.
+     */
+    private final Map<StartFailureState.Key, Object> unclosed = new ConcurrentHashMap<>();
 
     /** Held while a hold's tasks are closed, so a second caller returns after the close; taken by {@link #closeHeld} alone. */
     private final Object closing = new Object();
@@ -180,13 +192,18 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * next start of the role on that harness is then admitted as if no start had failed. The failed generations are
      * retired from the registry the count is rebuilt from, so a guard constructed later over that registry does not
      * recreate the hold the clear removed.
+     * <p>
+     * The retirement takes the supervisor's monitor and runs before this guard's is taken, because a start counts its
+     * failure under the supervisor's. A failure counted between the two steps belongs to the time before the clear and
+     * is forgotten with it. A retirement that throws forgets nothing: the hold stays in force and the clear is
+     * repeated.
      */
     @Override
-    public synchronized void clear(String role, String harness) {
+    public void clear(String role, String harness) {
         Objects.requireNonNull(role, "role");
         Objects.requireNonNull(harness, "harness");
-        forget(new StartFailureState.Key(role, harness));
         retireFailures.accept(role, harness);
+        forget(new StartFailureState.Key(role, harness));
     }
 
     /**
@@ -199,12 +216,12 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * @throws NullPointerException if a value is {@code null}
      */
     @Override
-    public synchronized void firstCall(String role, String harness) {
+    public void firstCall(String role, String harness) {
         forget(new StartFailureState.Key(role, harness));
     }
 
     /** Opens the guard again: a hold that is gone closes no task any more. */
-    private void forget(StartFailureState.Key key) {
+    private synchronized void forget(StartFailureState.Key key) {
         states.remove(key);
         unclosed.remove(key);
     }
@@ -241,7 +258,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                     .lastFailure(report.detail())
                     .build());
             LOGGER.warn(WARN.WORKER_START_GUARD_HELD, role, harness, counted);
-            unclosed.add(key);
+            unclosed.put(key, new Object());
         } else {
             states.put(key, StartFailureState.builder()
                     .consecutiveFailures(counted)
@@ -257,21 +274,27 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
     /**
      * {@inheritDoc}
      * <p>
-     * The hold is taken under this guard's monitor and its tasks are closed outside it, so two callers close them once
-     * and no count or read of the guard waits for the queue lock. A caller that finds the close begun by another returns
-     * once it is done. A hold that was cleared before it was taken closes nothing.
+     * The tasks are closed outside this guard's monitor, so no count or read of the guard waits for the queue lock. A
+     * caller that finds the close begun by another returns once it is done, and closes nothing again. A hold that is
+     * cleared before the close, or while it waits for the queue lock, closes nothing. A close the store or its lock
+     * refuses is logged and stays owed, so the next caller makes it good and the start that asked keeps its result; a
+     * fault the contract of {@link WorkerProtocol#closeUnavailable} does not name is passed on and leaves it owed too.
      */
     @Override
     public void closeHeld(String role, String harness) {
+        var key = new StartFailureState.Key(role, harness);
         synchronized (closing) {
-            if (takeUnclosed(new StartFailureState.Key(role, harness))) {
-                protocol.closeUnavailable(role, harness);
+            var mark = unclosed.get(key);
+            if (mark == null) {
+                return;
+            }
+            try {
+                protocol.closeUnavailable(role, harness, () -> unclosed.containsKey(key));
+                unclosed.remove(key, mark);
+            } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException failure) {
+                LOGGER.warn(failure, WARN.WORKER_TASKS_NOT_CLOSED, role, harness, failure.getMessage());
             }
         }
-    }
-
-    private synchronized boolean takeUnclosed(StartFailureState.Key key) {
-        return unclosed.remove(key);
     }
 
     /**
@@ -280,7 +303,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * the one end path enters for {@link EndCause#START_FAILURE} — counts one failure, any generation that reached
      * another lifecycle state resets the count, and one that is still starting neither counts nor resets. A rebuilt
      * count at or past the hold holds, with its probe due one backoff from now and no failure text, because the
-     * registry keeps none.
+     * registry keeps none; whether its tasks were closed is not known, so the next {@link #closeHeld} closes them.
      */
     private void rebuild() {
         var now = clock.instant();
@@ -295,7 +318,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                 continue;
             }
             if (counted == 0) {
-                states.remove(key);
+                forget(key);
             } else if (counted >= HOLD_THRESHOLD) {
                 states.put(key, StartFailureState.builder()
                         .consecutiveFailures(counted)
@@ -304,6 +327,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                         .probeInFlight(false)
                         .lastFailure(null)
                         .build());
+                unclosed.put(key, new Object());
             } else {
                 states.put(key, StartFailureState.builder()
                         .consecutiveFailures(counted)

@@ -383,12 +383,13 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3], link:{req}/1
 
 link:{src}/StartFailureGuard.java[`StartFailureGuard`] counts the consecutive starts of one role on one harness that
 failed before the worker's first call, or that the runtime refused before the spawn. A `zero_tool` worker makes no call,
-so it is never counted; the supervisor consults the guard for a role that has a connection only.
+so it is never counted, and a refusal of its launch is reported with its cause alone; the supervisor consults the guard
+for a role that has a connection only.
 
 * *Count* — `startFailed(role, harness, logTail)` counts one failure per role and harness. A launch the runtime refuses
   before its spawn counts: the four enrolment-store refusals (`harness_store_unreadable`, `harness_tampered`,
-  `harness_version_unsupported`, `harness_not_enrolled`), a launch the composer cannot compose and a start the runner
-  refuses. A refusal of `harness_update_unverified` counts nothing, and neither does a start the supervisor declines
+  `harness_version_unsupported`, `harness_not_enrolled`), a launch the composer cannot compose, a start the runner
+  refuses, and one whose ignored secret files cannot be listed (`WithheldFilesUnlistedException`, reported with its cause). A refusal of `harness_update_unverified` counts nothing, and neither does a start the supervisor declines
   itself (ADR `runtime-worker/025`). The
   link:{src}/StartFailureReport.java[`StartFailureReport`] bounds the worker's own error text to the job record's
   `MAX_HARNESS_ERROR` tail and redacts a minted job token, a minted worker secret, the user information of a URI and an
@@ -401,7 +402,9 @@ so it is never counted; the supervisor consults the guard for a role that has a 
   `WORKER_START_GUARD_HELD`. The supervisor calls `closeHeld` once its start holds no lock, and the guard closes the
   role's queued and new tasks through `WorkerProtocol.closeUnavailable`, once per hold, as `lost` with the reason
   `role_unavailable`, with their conservative fallback (PM-WORK-6;
-  link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]).
+  link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]). A close the task store
+  refuses is logged as `WORKER_TASKS_NOT_CLOSED` and made good by the next start; the start keeps its result. The
+  implementation asks `stillHeld` inside its queue transaction, so a hold cleared meanwhile closes nothing.
 * *Probe* — after `PROBE_BACKOFF` (1,800 seconds) the next start of the role on that harness is admitted as one probe
   instead of a hold. A probe that failed restarts the backoff; a probe that never produced a started worker — the caller
   declined it, the gate's decline included, or the start threw before the worker started — restarts it too
@@ -409,7 +412,8 @@ so it is never counted; the supervisor consults the guard for a role that has a 
 * *Clear* — `firstCall(role, harness)` clears the count on the first call of any worker of the role on the harness.
   `clear` does the same when the role's configuration changes or the harness is enrolled again, and retires the role's
   failed generations from the registry the count is rebuilt from, so a guard constructed later over that registry does
-  not recreate the hold.
+  not recreate the hold. The retirement comes first and outside the guard's monitor, because a start counts under the
+  supervisor's: the order is supervisor before guard.
 
 The count lives in a link:{src}/StartFailureState.java[`StartFailureState`] per role and harness. It is rebuilt from the
 supervisor's generation registry when the guard is constructed, so a guard built beside a supervisor that already
@@ -919,23 +923,16 @@ Gaps of the package itself:
   pass's completion. The registry's only removal is `forgetStartFailures`, which takes terminal `START_FAILED`
   generations — a state only the pass's end path produces, and that path has already cleaned its entries. No map entry
   can therefore outlive a retirement at the head; a removal path added later must clean them itself.
-* The monitor order is a cycle: `SupervisorCalls.harnessEnrolled` holds the calls monitor, `StartFailureGuard.clear` is
-  `synchronized` and calls `retireFailures` (the supervisor monitor) from inside it, while the start path takes the
-  supervisor monitor and calls `StartFailureGuard.holds` and `startFailed` (the guard monitor) under it. The cycle
-  would close only by releasing the guard's monitor before its callback, which changes the clear-versus-failure
-  race — `clear` would no longer remove the state and retire the failed generations as one critical section. This
-  residue plan records the analysis rather than taking that concurrency decision; the guard's own design owns it, and
-  ADR `runtime-worker/024` records the cycle from the start path's side.
 
 The four follow-ups the end path's lane named, each with its outcome; none is built:
 
-. *The offer-time task boundary in the activity pump* — dropped: the operator's answer at refine of PLAN-V2-165 was to
-  build none of the four follow-ups, and no part of the specification names an offer-time boundary. The pump closes the
+. *The offer-time task boundary in the activity pump* — built by PLAN-CL-107
+  (link:../adr/runtime-worker/044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]), after the
+  operator's answer at refine of PLAN-V2-165 had been to build none of the four follow-ups. The pump closes the
   attempt it tracks, its tail and its end, before it reads another task or attempt (`WorkerActivityPump.pump`), and a
   tail the worker wrote after its task closed goes to that task through the pass's close (`SupervisionPass.closeAttempt`,
-  also when the job settles first). The window that stays: an offer the transport makes is not visible to the pass, so a
-  line the worker writes for the next task before the pass closes the previous attempt is read as that attempt's tail.
-  It is reported to the orchestrator in the landing message, which places it in a staged plan.
+  also when the job settles first). An offer notes the length of the log before the worker has its task, so a line of the
+  next task is never read as the tail of the one before.
 . *Per-line source offsets from `JobLog` for an idempotent tail replay* — owned by PLAN-V2-162 Deliverable 3. Carried
   item 42(c)'s swallow is closed: the recorder's closed-task refusal is the named `TaskNotOpenException` and the pass
   catches only that one, so any other failure reaches the caller. The per-line offsets stay open with the mid-batch
@@ -1164,13 +1161,21 @@ link:{src}/WorkerActivityPump.java[`WorkerActivityPump`] drives the reading whil
 offset of the worker's `JobLog`, maps the complete lines the log gained, appends each through the recorder, and appends
 the `attempt_end` entry with the count of unmatched lines when the attempt ends
 (link:../adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011]). The offset belongs to the
-attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task, and a tail
-the log cannot serve for a reason that may heal keeps the attempt open, so no line is ever attributed to a task that did
-not write it. The served-model watch restarts at the start of the next `pump`, never inside `finish` or `close`: the
-attempt's `served()` stays readable after `finish` and after a `close`, until the next `pump`, and the assembly reads it
-there with the end (link:../adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR 023]). A `pump` that
-finds another task closes the tracked attempt and restarts the watch in that same call; the assembly reads the closing
-attempt's models before it calls that `pump`.
+attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task. The
+hand-over of the next task is noted with the length of the log, and the attempt before is closed up to it: a tail the
+log cannot serve for a reason that may heal keeps that attempt open, and once it can be read the lines before the
+hand-over go to the old task and those after it to the new one. What a worker writes after its submission still goes to
+the closed task, until the pump closes that attempt or the next task is handed over; what it writes after that, while it
+holds no task, belongs to none, and the lines of its start are read with its first task. The lines in doubt, where the
+length could not be had, and those of a task whose attempt was never begun are given to no task and are named by their
+number (`PM_RUNTIME-178`;
+link:../adr/runtime-worker/044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]). So no line is
+ever attributed to a task that did not write it. The served-model watch restarts at the start of the next `pump`, never
+inside `finish` or `close`: the attempt's `served()` stays readable after `finish` and after a `close`, until the next
+`pump`, and the assembly reads it there with the end
+(link:../adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR 023]). A `pump` that finds another task
+closes the tracked attempt and restarts the watch in that same call; the assembly reads the closing attempt's models
+before it calls that `pump`.
 
 link:{src}/ActivityRecorder.java[`ActivityRecorder`] is the harness-side write path into the journal of the task's
 scope: the journal hands it the attempt's entries inside its own transaction, it evaluates the off-track signals there,

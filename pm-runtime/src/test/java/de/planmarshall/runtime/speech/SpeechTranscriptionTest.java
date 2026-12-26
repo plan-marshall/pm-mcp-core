@@ -274,6 +274,37 @@ class SpeechTranscriptionTest {
                 "exit zero with no text heard nothing");
     }
 
+    /**
+     * The two texts are the contract with {@code whisper-cli}, read on 2026-12-25 in {@code cli.cpp} of
+     * {@code https://github.com/ggml-org/whisper.cpp}: the first is written by v1.7.5 to v1.9.6, the second by v1.7.2
+     * to v1.7.4. Up to v1.9.4 the program then ends with 0, from v1.9.5 on with 11.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"error: failed to read audio file", "error: failed to read WAV file"})
+    @DisplayName("exit zero without a text is transcription_failed when the program could not read the recording")
+    void unreadRecordingIsAFailure(String message) throws Exception {
+        install(("#!/bin/sh\necho \"" + message + " 'private.wav'\" >&2\nexit 0\n").getBytes(UTF_8));
+
+        var result = transcription().transcribe(model(), generatedRecording(), null, CONSENT);
+
+        var refused = assertInstanceOf(SpeechTranscription.Refused.class, result, "an unread recording is a failure");
+        assertAll("the failure names its reason and nothing the program wrote",
+                () -> assertEquals("transcription_failed", refused.reasonCode(), "the reason code is the closed one"),
+                () -> assertFalse(refused.detail().contains("private.wav"), "the detail quotes no program output"));
+    }
+
+    @Test
+    @DisplayName("a run whose error output cannot be read is transcription_failed")
+    void unreadableErrorOutputIsAFailure() throws Exception {
+        install("#!/bin/sh\nrm -f \"$(readlink /proc/self/fd/2)\"\nexit 0\n".getBytes(UTF_8));
+
+        var refused = assertInstanceOf(SpeechTranscription.Refused.class,
+                transcription().transcribe(model(), generatedRecording(), null, CONSENT),
+                "without its error output a run is a failure");
+
+        assertEquals("transcription_failed", refused.reasonCode(), "the reason code is the closed one");
+    }
+
     @Test
     @DisplayName("the transcript leaves the log even when the log is not UTF-8 and holds no newline")
     void scrubHandlesBytesAndNoNewline() throws Exception {

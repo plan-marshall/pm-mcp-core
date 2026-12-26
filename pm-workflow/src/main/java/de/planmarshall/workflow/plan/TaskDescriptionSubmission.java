@@ -60,9 +60,9 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * compiled fallback, with the long-context threshold of the role's model beside them. Every value is handed in: this
  * module reads no {@code local-config.json}, no role artifact and no harness profile.
  * <p>
- * The composition of the instance version of the event {@code plan} is <em>not built</em> here: the existing
- * {@link PlanInstanceComposer} takes a {@link CompositionRequest} without the task list, so the call is named as not
- * built until the composer takes the tasks.
+ * The submission composes no instance version of the event {@code plan}. {@link PlanInstanceComposer} composes it from
+ * a {@link CompositionRequest} whose facts carry the task ids ({@link PlanFacts#tasks()}); the caller hands it the ids
+ * of the tasks {@link Described} returns and persists the version.
  *
  * @since 0.1
  */

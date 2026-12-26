@@ -23,7 +23,9 @@ import java.util.List;
 import java.util.Map;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
@@ -66,7 +68,7 @@ class DeliverableBuildScopeTest {
         var other = file("pm-core");
         var ledger = List.of(row(Kind.CHANGE, "D1", List.of(committed)), row(Kind.CHANGE, "D2", List.of(other)));
 
-        var scope = DeliverableBuildScope.of("D1", ledger, List.of(),
+        var scope = DeliverableBuildScope.of("D1", ledger, List.of(), null,
                 routing(Map.of(committed, new BuildMapRouting.Module("pm-workflow"))));
 
         assertAll("The scope of the change entries",
@@ -86,7 +88,7 @@ class DeliverableBuildScopeTest {
         var ledger = List.of(row(Kind.CHANGE, "D1", List.of(first)), row(Kind.CHANGE, "D1", List.of(remediation)),
                 row(Kind.COMMIT, "D1", List.of(file("pm-runtime"))));
 
-        var scope = DeliverableBuildScope.of("D1", ledger, List.of(), routing(Map.of(
+        var scope = DeliverableBuildScope.of("D1", ledger, List.of(), null, routing(Map.of(
                 first, new BuildMapRouting.Module("pm-core"),
                 remediation, new BuildMapRouting.Module("pm-workflow"))));
 
@@ -98,7 +100,7 @@ class DeliverableBuildScopeTest {
     @DisplayName("builds nothing and ends succeeded for a deliverable without a change entry")
     void readOnlyDeliverableBuildsNothing() {
         var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D2", List.of(file("pm-core")))),
-                List.of(), routing(Map.of()));
+                List.of(), null, routing(Map.of()));
 
         assertAll("The read-only deliverable",
                 () -> assertTrue(scope.buildsNothing(), "No change entry builds nothing"),
@@ -111,7 +113,7 @@ class DeliverableBuildScopeTest {
     void unclaimedChangeBuildsNothing() {
         var neutral = ".github/" + Generators.letterStrings(4, 12).next() + ".yml";
 
-        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(neutral))), List.of(),
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(neutral))), List.of(), null,
                 routing(Map.of(neutral, new BuildMapRouting.NoModule())));
 
         assertAll("The build-neutral deliverable",
@@ -126,7 +128,7 @@ class DeliverableBuildScopeTest {
     void unclaimedPathNeverEndsSucceeded() {
         var stray = Generators.letterStrings(4, 12).next() + "/" + Generators.letterStrings(4, 12).next() + ".bin";
 
-        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(stray))), List.of(),
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(stray))), List.of(), null,
                 routing(Map.of(stray, new BuildMapRouting.Unclaimed())));
 
         assertAll("The change nobody can build",
@@ -143,7 +145,7 @@ class DeliverableBuildScopeTest {
         var stray = Generators.letterStrings(4, 12).next() + "/" + Generators.letterStrings(4, 12).next() + ".bin";
 
         var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(claimed, stray))),
-                List.of(), routing(Map.of(claimed, new BuildMapRouting.Module("pm-core"),
+                List.of(), null, routing(Map.of(claimed, new BuildMapRouting.Module("pm-core"),
                 stray, new BuildMapRouting.Unclaimed())));
 
         assertAll("The mixed change",
@@ -157,7 +159,7 @@ class DeliverableBuildScopeTest {
     void claimedPathWithoutModuleWidens() {
         var unowned = Generators.letterStrings(4, 12).next() + "/pom.xml";
 
-        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(unowned))), List.of(),
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(unowned))), List.of(), null,
                 routing(Map.of(unowned, new BuildMapRouting.Unowned())));
 
         assertAll("The claimed path without a module",
@@ -173,7 +175,7 @@ class DeliverableBuildScopeTest {
     void unseededBuildMapIsARefusal() {
         var changed = file("pm-core");
 
-        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(changed))), List.of(),
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(changed))), List.of(), null,
                 routing(Map.of(changed, new BuildMapRouting.Refused("build_map_unseeded"))));
 
         assertAll("The unseeded build map",
@@ -190,7 +192,7 @@ class DeliverableBuildScopeTest {
     void unknownRelocationsAreIndeterminate() {
         var changed = file("pm-core");
 
-        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(changed))), null,
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(changed))), null, null,
                 routing(Map.of(changed, new BuildMapRouting.Module("pm-core"))));
 
         assertAll("The unknown relocations",
@@ -204,7 +206,7 @@ class DeliverableBuildScopeTest {
     @Test
     @DisplayName("ends succeeded without a change entry, also when the relocations are unknown")
     void noChangeEntryNeedsNoRelocations() {
-        var scope = DeliverableBuildScope.of("D1", List.of(), null, routing(Map.of()));
+        var scope = DeliverableBuildScope.of("D1", List.of(), null, null, routing(Map.of()));
 
         assertEquals(DeliverableBuildScope.SUCCEEDED, scope.endState(), "No changed path ends succeeded");
     }
@@ -216,7 +218,7 @@ class DeliverableBuildScopeTest {
         var renamedFrom = file("pm-runtime");
 
         var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(renamedTo))),
-                List.of(renamedFrom), routing(Map.of(renamedTo, new BuildMapRouting.Module("pm-core"),
+                List.of(renamedFrom), null, routing(Map.of(renamedTo, new BuildMapRouting.Module("pm-core"),
                 renamedFrom, new BuildMapRouting.Module("pm-runtime"))));
 
         assertAll("The relocation",
@@ -231,8 +233,86 @@ class DeliverableBuildScopeTest {
     @Test
     @DisplayName("reads no relocated path for a deliverable without a change entry")
     void relocationWithoutChangeEntryIsNotRead() {
-        var scope = DeliverableBuildScope.of("D1", List.of(), List.of(file("pm-core")), routing(Map.of()));
+        var scope = DeliverableBuildScope.of("D1", List.of(), List.of(file("pm-core")), null, routing(Map.of()));
 
         assertTrue(scope.buildsNothing(), "No change entry builds nothing at all");
+    }
+
+    private static String stray() {
+        return Generators.letterStrings(4, 12).next() + "/" + Generators.letterStrings(4, 12).next() + ".bin";
+    }
+
+    @Nested
+    @DisplayName("an unclaimed path is judged by the tree at HEAD")
+    class UnclaimedPathAtHead {
+
+        private final String claimed = file("pm-core");
+
+        private final String stray = stray();
+
+        /** The chain-tail commit brought the stray file, the remediation commit deleted it. */
+        private DeliverableBuildScope.Scope scope(@Nullable List<String> differing) {
+            var ledger = List.of(row(Kind.CHANGE, "D1", List.of(claimed, stray)),
+                    row(Kind.CHANGE, "D1", List.of(stray)));
+            return DeliverableBuildScope.of("D1", ledger, List.of(stray), differing, routing(Map.of(
+                    claimed, new BuildMapRouting.Module("pm-core"), stray, new BuildMapRouting.Unclaimed())));
+        }
+
+        @Test
+        @DisplayName("a path the remediation deleted again leaves the build of the modules and its end")
+        void deletedStrayPathHoldsNothing() {
+            var scope = scope(List.of(claimed));
+
+            assertAll("The stray path that is gone",
+                    () -> assertEquals(List.of("pm-core"), scope.decision().modules(), "The claimed module is built"),
+                    () -> assertEquals(VerificationScope.Kind.MODULES, scope.decision().kind(),
+                            "A deleted unclaimed path widens nothing"),
+                    () -> assertTrue(scope.decision().unclaimed().isEmpty(), "No unclaimed path is left"),
+                    () -> assertNull(scope.endState(), "The state ends with the build's fate"),
+                    () -> assertEquals(List.of(claimed, stray).stream().sorted().toList(), scope.changedPaths(),
+                            "The change entries stay recorded"),
+                    () -> assertTrue(scope.decision().reason().contains(stray), "The reason names the dropped path"));
+        }
+
+        @Test
+        @DisplayName("a path that still differs from the base ends indeterminate (control)")
+        void remainingStrayPathEndsIndeterminate() {
+            var scope = scope(List.of(claimed, stray));
+
+            assertAll("The stray path that is still there",
+                    () -> assertEquals(List.of(stray), scope.decision().unclaimed(), "The unclaimed path is named"),
+                    () -> assertEquals("indeterminate", scope.endState(), "The state cannot end succeeded"));
+        }
+
+        @Test
+        @DisplayName("a tree the caller cannot read counts every path (control)")
+        void unreadableTreeCountsEveryPath() {
+            var scope = scope(null);
+
+            assertAll("The tree that cannot be read",
+                    () -> assertEquals(List.of(stray), scope.decision().unclaimed(), "The unclaimed path counts"),
+                    () -> assertEquals("indeterminate", scope.endState(), "The state cannot end succeeded"));
+        }
+
+        @Test
+        @DisplayName("a deliverable whose only path is gone again builds nothing and ends succeeded")
+        void nothingLeftBuildsNothing() {
+            var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(stray))),
+                    List.of(stray), List.of(), routing(Map.of(stray, new BuildMapRouting.Unclaimed())));
+
+            assertAll("The change that was taken back",
+                    () -> assertTrue(scope.buildsNothing(), "Nothing is left to build"),
+                    () -> assertEquals("succeeded", scope.endState(), "The state ends succeeded"));
+        }
+
+        @Test
+        @DisplayName("a claimed path that is gone again still widens to the whole tree (control)")
+        void deletedClaimedPathStillWidens() {
+            var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(claimed))),
+                    List.of(claimed), List.of(), routing(Map.of(claimed, new BuildMapRouting.Module("pm-core"))));
+
+            assertEquals(VerificationScope.Kind.WHOLE_TREE, scope.decision().kind(),
+                    "The deletion of a claimed path widens");
+        }
     }
 }

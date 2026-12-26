@@ -94,7 +94,8 @@ assembly's (link:../../../doc/plans/owed-outside.adoc[owed-outside register]).
 The record is written in the caller's scope transaction, which the caller commits under the plan lock. That gives the
 two crash windows their answers. A stop between the git operation and the commit leaves a worktree without a record;
 the next run adopts it. A stop behind the commit leaves both, and the next run keeps them, as the re-entry after a
-`loop_back_outline` does. A worktree that was deleted with `.marshall/local/` is created again from the plan's branch,
+`loop_back_outline` does. A worktree that was deleted with `.marshall/local/` is created again from the plan's branch
+(git lists such a worktree as prunable until it is pruned; `find` answers it as empty and `restore` clears the entry),
 and `WorkflowLogMessages.WARN.WORKTREE_RECREATED` names the path that was recorded. `create` is called only when
 neither a worktree nor the branch exists, so no run creates a second branch; a recorded worktree whose branch is gone
 as well is a failure and never a new branch, because the plan's commits were on the old one. A failure of the port is
@@ -206,16 +207,26 @@ each) and gives the exit:
 |the sweep itself was cancelled by the server or the operator
 
 |`all_green`
-|no constituent is charged to the plan, at least one ran, and the tree is the one the sweep ran against
+|no constituent is charged to the plan, the tree is the one the sweep ran against, and at least one constituent ran or
+the scope decision handed in as `Input.scope` builds nothing
 
 |`red_interaction`
 |every constituent charged to the plan failed with a verdict although it passed in every per-deliverable build, the
 plan has at least two commits after the merge base, the relocation override was not applied and the tree is not stale
 
 |`red`
-|every other case: a constituent without a verdict, a red step no deliverable build ran, a sweep without a
-constituent, a sweep of a stale tree
+|every other case: a constituent without a verdict, a red step no deliverable build ran, a sweep of a stale tree, a
+sweep without a constituent for which no scope decision says that nothing is to be built
 |===
+
+A plan that changed nothing a module builds (no path, or build-neutral paths alone) runs no gate, so its sweep has no
+constituent and there is no failure anybody could repair. An empty list alone does not prove that, because a sweep
+nobody ran, a wiring fault, has one too. The caller therefore hands in the decision of `VerificationScope.ofRealized`
+the sweep was built from: the empty sweep is `all_green` when `Decision.buildsNothing()` holds, which is a known
+change without a module and without an unclaimed path. Without a decision, and with one of any other kind, it stays
+`red`; a stale tree and a cancel keep their exits. The barrier behind such a sweep passes, because `FreshnessGate`
+answers `exempt` for a footprint that requires no build
+(link:../adr/workflow-plan/042-the-scope-of-a-verification-follows-the-realized-footprint.adoc[ADR 042]).
 
 A constituent that ended without a verdict is red and charged to the plan; it is never green and never an
 interaction. A constituent that failed with a verdict is charged to nobody when its failures are the baseline's. The

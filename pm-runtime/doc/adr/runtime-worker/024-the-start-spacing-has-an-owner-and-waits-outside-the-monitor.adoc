@@ -6,7 +6,8 @@
 Accepted. Amended 2026-12-08 (PLAN-V2-282): a registration failure after the spawn keeps the turn with the live worker
 (link:../runtime-start/026-the-spacing-turn-of-a-spawned-worker-stays-after-a-registration-failure.adoc[ADR
 `runtime-start/026`]). The place of the queue lock in the lock order below is stated by
-link:042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042].
+link:042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]. Amended 2026-12-25 (PLAN-CL-107): the cycle of
+the supervisor's monitor and the guard's is gone.
 
 == Date
 
@@ -68,14 +69,11 @@ ending monitor sits on the calls-timer path, and the spacing's monitor is innerm
 spacing's monitor is held, and its wait releases it — so the order calls → supervisor → guard of item 42(a) is kept on
 every path this change touches, and the spacing never closes the cycle.
 
-Two edges this decision records but does not own are pre-existing: `StartFailureGuard.clear` retires the role's failed
-generations through `WorkerSupervisor.forgetStartFailures` while it holds the guard's monitor, so the reverse edge
-guard → supervisor exists; a task close whose role digest changed reaches it from `WorkerRecycling.afterTaskClosed` on
-the relay thread. The start path keeps its existing order, supervisor → guard, so the supervisor's monitor and the
-guard's form an ABBA cycle that a start refusing on the one side and a task close on the other can meet. The cycle is
-item 42(a)'s (the calls-monitor and guard-monitor lock order), reachable only with the retirement callback the assembly
-wires; it is named here so the item is decided from the record rather than rediscovered, and this change neither
-creates nor widens it.
+The reverse edge guard -> supervisor existed until PLAN-CL-107: `StartFailureGuard.clear` retired the role's failed
+generations through `WorkerSupervisor.forgetStartFailures` while it held the guard's monitor, so a refused start and an
+enrolment, or a task close whose role digest changed, could wait for each other for ever. The clear now retires them
+first and holds no monitor of the guard meanwhile
+(link:042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]), so supervisor before guard is the one order.
 
 == Alternatives Considered
 

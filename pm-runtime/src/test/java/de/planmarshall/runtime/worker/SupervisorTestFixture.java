@@ -39,6 +39,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
@@ -126,21 +127,27 @@ final class SupervisorTestFixture {
     final List<JobRunner.CancelCause> cancels = new CopyOnWriteArrayList<>();
 
     /** The failure the starter raises instead of answering; a test drives a start path that throws. */
+    @Nullable
     RuntimeException startFailure;
 
     /** The failure the starter's refusal write raises; a test drives a refusal the runner cannot record. */
+    @Nullable
     RuntimeException refusalFailure;
 
     /** The failure the harness verifier raises while it reads the executable; a test drives a verification that throws. */
+    @Nullable
     RuntimeException verifyFailure;
 
     /** Called when the starter answers a started job, before the supervisor registers it; a test drains mid-batch. */
+    @Nullable
     Consumer<WorkerStart> startHook;
 
     /** The failure the clock raises on its next read; a test drives a registration that throws. */
+    @Nullable
     RuntimeException clockFailure;
 
     /** The failure the starter's cancel raises; a test drives an end path that throws. */
+    @Nullable
     RuntimeException cancelFailure;
 
     /** The model-slot leases the admission granted, in order. */
@@ -159,6 +166,7 @@ final class SupervisorTestFixture {
     boolean grant = true;
 
     /** The role of the head of the FIFO; {@code null} while no worker waits for a slot. */
+    @Nullable
     String waitingRole;
 
     /** The generations the protocol fenced, in order. */
@@ -235,6 +243,10 @@ final class SupervisorTestFixture {
 
     /** Whether the starter refuses the start; a test that drives a refused spawn turns it on. */
     boolean refuseStart;
+
+    /** Runs inside the start and makes the starter refuse it; a test that meets another thread there sets it. */
+    @Nullable
+    Consumer<WorkerStart> refuseHook;
 
     /** The reason a refusing starter answers with; a lower-case snake-case word, as the runner's refusal requires. */
     String refusalReason = "draining";
@@ -421,6 +433,10 @@ final class SupervisorTestFixture {
             if (startFailure != null) {
                 throw startFailure;
             }
+            if (refuseHook != null) {
+                refuseHook.accept(request);
+                return new JobRunner.StartResult.Refused(refusalReason);
+            }
             if (refuseStart) {
                 return new JobRunner.StartResult.Refused(refusalReason);
             }
@@ -516,7 +532,7 @@ final class SupervisorTestFixture {
             order.add("off_track");
             return null;
         }).anyTimes();
-        mock.closeUnavailable(anyObject(String.class), anyObject(String.class));
+        mock.closeUnavailable(anyObject(String.class), anyObject(String.class), anyObject());
         expectLastCall().andAnswer(() -> {
             closedUnavailable.add(getCurrentArguments()[0] + "/" + getCurrentArguments()[1]);
             return null;
