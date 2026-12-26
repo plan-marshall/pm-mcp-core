@@ -9,7 +9,13 @@
  */
 package de.planmarshall.workflow.report;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.eq;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -33,6 +39,7 @@ import java.util.Map;
 import java.util.Optional;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,6 +50,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.ArchiveTombstone;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.ProjectStore;
@@ -61,10 +69,11 @@ import de.planmarshall.workflow.testing.LockDoubles;
  * of which calls the journal's one marking act once with the ids, the channel and the device it was given.
  * <p>
  * The wiring is proved over the real journal: the fixtures append their reports and read the events the service wrote
- * through {@link ReportEventCodec}, so a second marking act would show as a second {@code read} event. The act's own
- * properties — once per machine, only the reports still unread, never one that arrived since — are the journal's tests
- * and are not proved again here. The dates and the wire names are contract literals; the ids and the texts are
- * generated.
+ * through {@link ReportEventCodec}. The journal appends nothing for a report that is read already, so the events cannot
+ * show a second call of the act; the tests of the marking therefore count the calls themselves, through a double of the
+ * act that hands the one expected call on to the journal and refuses a second. The act's own properties — once per
+ * machine, only the reports still unread, never one that arrived since — are the journal's tests and are not proved
+ * again here. The dates and the wire names are contract literals; the ids and the texts are generated.
  */
 @EnableGeneratorController
 @DisplayName("Report service")
@@ -88,6 +97,20 @@ class ReportServiceTest {
         store = new ProjectStore(base, identifier("project"));
         journal = new ReportJournal(base, Clock.fixed(FIRST, ZoneOffset.UTC));
         service = new ReportService(journal, locks(), createNiceMock(AuditSink.class), projects());
+    }
+
+    /** @return the service over the journal with the given marking act */
+    private ReportService service(ReportMarking marking) {
+        return new ReportService(journal, marking, locks(), createNiceMock(AuditSink.class), projects());
+    }
+
+    /** @return a double of the marking act that admits one call, with these arguments, and hands it to the journal */
+    private ReportMarking markingOnce(List<ReportId> ids, ReportChannel channel, @Nullable String device) {
+        ReportMarking marking = createMock(ReportMarking.class);
+        expect(marking.markRead(anyObject(LockTransaction.class), anyObject(AuditSink.class), eq(ids), eq(channel),
+                eq(device))).andDelegateTo((ReportMarking) journal::markRead).once();
+        replay(marking);
+        return marking;
     }
 
     @Nested
@@ -207,10 +230,13 @@ class ReportServiceTest {
             var report = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(project), null);
             var device = "dev-0123456789ab";
 
-            var announcement = service.mark(report.reportId(), ReportChannel.WEB, device);
+            var marking = markingOnce(List.of(report.reportId()), ReportChannel.WEB, device);
+
+            var announcement = service(marking).mark(report.reportId(), ReportChannel.WEB, device);
 
             var events = readEvents();
             assertAll("one marking",
+                    () -> verify(marking),
                     () -> assertEquals(List.of(report.reportId()),
                             announcement.orElseThrow().ids(), "the payload names the marked report"),
                     () -> assertEquals(ReportService.Announcement.READ_EVENT,
@@ -233,10 +259,13 @@ class ReportServiceTest {
             var named = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(project), null);
             var untouched = appendLately(ReportKind.PROJECT_RELEASED, ReportFrom.project(project), null);
 
-            service.mark(List.of(named.reportId()), ReportChannel.CLI, null);
+            var marking = markingOnce(List.of(named.reportId()), ReportChannel.CLI, null);
+
+            service(marking).mark(List.of(named.reportId()), ReportChannel.CLI, null);
 
             var fold = journal.fold();
             assertAll("the named ids",
+                    () -> verify(marking),
                     () -> assertNotNull(fold.report(named.reportId()).orElseThrow().readAt(),
                             "the named report is read"),
                     () -> assertTrue(fold.report(untouched.reportId()).orElseThrow().unread(),
@@ -258,10 +287,13 @@ class ReportServiceTest {
             service.mark(readAlready.reportId(), ReportChannel.CLI, null);
 
             var device = "dev-0123456789ab";
-            var announcement = service.markAllShown(ReportChannel.WEB, device);
+            var marking = markingOnce(List.of(first.reportId(), second.reportId()), ReportChannel.WEB, device);
+
+            var announcement = service(marking).markAllShown(ReportChannel.WEB, device);
 
             var events = readEvents();
             assertAll("all shown",
+                    () -> verify(marking),
                     () -> assertEquals(List.of(first.reportId(), second.reportId()),
                             announcement.orElseThrow().ids(), "the payload names the reports the list showed"),
                     () -> assertEquals(2, events.size(), "the first marking and this one are two events"),
@@ -300,10 +332,13 @@ class ReportServiceTest {
             var report = append(ReportKind.PLAN_STARTED, ReportFrom.plan(project, plan), "/api/v1/plans/" + plan);
 
             var device = "dev-0123456789ab";
-            var opened = service.open(report.reportId(), ReportChannel.WEB, device);
+            var marking = markingOnce(List.of(report.reportId()), ReportChannel.WEB, device);
+
+            var opened = service(marking).open(report.reportId(), ReportChannel.WEB, device);
 
             var events = readEvents();
             assertAll("the opened detail",
+                    () -> verify(marking),
                     () -> assertEquals(report.reportId(), opened.orElseThrow().reportId(),
                             "the detail answers the report it opened"),
                     () -> assertEquals(1, events.size(), "the opening appended exactly one read event"),

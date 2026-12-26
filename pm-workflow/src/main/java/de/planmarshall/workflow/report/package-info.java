@@ -21,7 +21,8 @@
  * project, epic and plan as {@link de.planmarshall.workflow.engine.EntityAddress} values and its detail link;</li>
  * <li>the completion report of an ended plan, {@link de.planmarshall.workflow.report.PlanCompletionReport}, built
  * read-only from the plan's archive entry and its records, its port-read sections
- * ({@link de.planmarshall.workflow.report.CompletionSections}) and its tokens section
+ * ({@link de.planmarshall.workflow.report.CompletionSections}), the text of its fix balance
+ * ({@link de.planmarshall.workflow.report.FixBalanceSection}) and its tokens section
  * ({@link de.planmarshall.workflow.report.CompletionTokens}).</li>
  * </ul>
  * The routes, the event stream and the {@code pm-api} representation types are the assembly's; this package is the

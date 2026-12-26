@@ -655,8 +655,8 @@ public class TaskSubmitVerification {
      * @param taskDiffRow       the appended Task Diff Record; {@code null} when the changed paths could not be
      *                          measured or recorded
      * @param unplannedChanges  the unplanned changes recorded for the row; {@code null} when nothing could be measured
-     *                          or they could not be recorded, because the plan has no references record or its store
-     *                          refused the write
+     *                          or they could not be recorded, because the plan has no readable references record or its
+     *                          store refused the write
      * @param unattributedPaths the paths that changed between the end of the task before and this task's start, which
      *                          are no task's; {@code null} when they could not be measured
      * @since 0.1

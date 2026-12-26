@@ -52,6 +52,7 @@ public final class ReportService {
             .reversed();
 
     private final ReportJournal journal;
+    private final ReportMarking marking;
     private final LockManager locks;
     private final AuditSink auditSink;
     private final ReportLinks.Projects projects;
@@ -64,7 +65,20 @@ public final class ReportService {
      */
     public ReportService(ReportJournal journal, LockManager locks, AuditSink auditSink,
             ReportLinks.Projects projects) {
+        this(journal, Objects.requireNonNull(journal, "journal")::markRead, locks, auditSink, projects);
+    }
+
+    /**
+     * @param journal   the report journal of the machine
+     * @param marking   the marking act of that journal
+     * @param locks     the lock seam the marking's transaction is opened in
+     * @param auditSink where the journal hands the record of a tail repair over
+     * @param projects  where the projects of the machine are
+     */
+    ReportService(ReportJournal journal, ReportMarking marking, LockManager locks, AuditSink auditSink,
+            ReportLinks.Projects projects) {
         this.journal = Objects.requireNonNull(journal, "journal");
+        this.marking = Objects.requireNonNull(marking, "marking");
         this.locks = Objects.requireNonNull(locks, "locks");
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
         this.projects = Objects.requireNonNull(projects, "projects");
@@ -125,7 +139,7 @@ public final class ReportService {
         }
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(journal.lockKey());
-            return journal.markRead(transaction, auditSink, reportIds, channel, deviceId)
+            return marking.markRead(transaction, auditSink, reportIds, channel, deviceId)
                     .map(Announcement::read);
         }
     }

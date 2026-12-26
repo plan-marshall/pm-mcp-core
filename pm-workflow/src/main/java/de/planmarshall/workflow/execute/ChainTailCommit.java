@@ -24,13 +24,14 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.cuioss.tools.logging.CuiLogger;
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
 import de.planmarshall.core.store.ScopeTransaction;
-import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 
 /**
@@ -43,7 +44,10 @@ import de.planmarshall.workflow.log.WorkflowLogMessages;
  * ledger the commit owes. A commit owes two rows, one {@code kind=change} with the changed paths and one
  * {@code kind=commit}, both with the commit and, when the commit is made for one, the deliverable. A chain tail always
  * names its deliverable; an interactive commit names one only when it fixes that deliverable, because a row that names
- * a deliverable adds its paths to that deliverable's build scope. A chain that changed nothing owes no row and leaves
+ * a deliverable adds its paths to that deliverable's build scope. The {@code commit} row of a remediation fix names the
+ * class and round it was handed in with and carries the origin {@code remediation_fix}, also when it is the row of an
+ * earlier attempt's commit; the {@code change} row stays a plan change, because it records a footprint and no fix. A
+ * chain that changed nothing owes no row and leaves
  * the tree as it found it ({@code clean}). A push that was refused and a head that moved arrive as the server step-out
  * of the call: its cause and reason are returned with the exit {@code stepped_out}, never thrown.
  * <p>
@@ -161,7 +165,8 @@ public class ChainTailCommit {
     }
 
     /**
-     * The fix round a remediation commit belongs to, as the policy counter of the class records it.
+     * The fix round a remediation commit belongs to. The caller counts it: a policy class in its policy counter, a
+     * self-review round and a loop-back iteration in the counter of its own.
      *
      * @param remediationClass the remediation class, for example {@code build-failure}
      * @param round            the round of the fix, from 1
@@ -175,12 +180,17 @@ public class ChainTailCommit {
          */
         public FixRound {
             Objects.requireNonNull(remediationClass, "remediationClass");
-            if (!WorkflowStatus.POLICY_CLASSES.contains(remediationClass)) {
+            if (RemediationClass.fromWireName(remediationClass).isEmpty()) {
                 throw new IllegalArgumentException("No remediation class: " + remediationClass);
             }
             if (round < 1) {
                 throw new IllegalArgumentException("A fix round counts from 1: " + round);
             }
+        }
+
+        /** @return the class and round as the {@code commit} row of the fix carries them */
+        RemediationRound remediation() {
+            return new RemediationRound(RemediationClass.fromWireName(remediationClass).orElseThrow(), round);
         }
     }
 
@@ -247,7 +257,8 @@ public class ChainTailCommit {
      * @param cause  the cause of a step-out; {@code null} for {@link Exit#DONE}
      * @param reason the reason of a step-out; {@code null} for {@link Exit#DONE}
      * @param recovered the commit of an earlier attempt whose rows are among the owed ones; {@code null} for none
-     * @param fix    the handed-in fix round of the commit; {@code null} for a commit that is no fix
+     * @param fix    the handed-in fix round of the commit, for a step-out the one of the recovered commit;
+     *               {@code null} for a commit that is no fix and for a step-out without one
      * @param rows   the rows of the change ledger the commit owes, in the order they are written; empty without a
      *               commit, also an earlier one, and when the ledger holds them already
      * @since 0.1
@@ -297,6 +308,7 @@ public class ChainTailCommit {
                 var unrecorded = unrecordedEarlier(input, null);
                 yield Decision.builder().exit(Exit.STEPPED_OUT).cause(cause).reason(reason)
                         .recovered(unrecorded.map(EarlierCommit::commit).orElse(null))
+                        .fix(unrecorded.isPresent() ? input.fix() : null)
                         .rows(unrecorded.map(earlier -> rows(input, earlier)).orElse(List.of())).build();
             }
             case CommitCall.Done done -> done(input, done);
@@ -359,7 +371,9 @@ public class ChainTailCommit {
                 .deliverableId(input.deliverableId()).recordedAt(input.at());
         var change = row.kind(Kind.CHANGE).changedPaths(commit.changedPaths()).changeOrigin(ChangeOrigin.PLAN_CHANGE)
                 .build();
-        var committed = row.kind(Kind.COMMIT).build();
+        var fix = input.fix();
+        var committed = row.kind(Kind.COMMIT).changeOrigin(fix == null ? ChangeOrigin.PLAN_CHANGE
+                : ChangeOrigin.REMEDIATION_FIX).remediation(fix == null ? null : fix.remediation()).build();
         return List.of(change, committed);
     }
 

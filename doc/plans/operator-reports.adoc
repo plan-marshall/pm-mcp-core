@@ -5,7 +5,7 @@ link:README.adoc[Work packages of `pm-mcp-core`] » `operator-reports`
 
 [horizontal]
 Roadmap item:: _Implement the terminal client as the operator's entry and console_ (its reports to the operator) (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap]); a plan's completion report (UC-PLN-6)
-Where:: pm-core package `core.findings` (the attribution and the balance); pm-workflow package `workflow.report` (the sections of the completion report)
+Where:: pm-workflow package `workflow.report` (the sections of the completion report)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
@@ -14,7 +14,6 @@ The specification sections named are the single statement of what each task buil
 
 . *The sources of two kinds*, each written once after its server transition committed: `project.released` with the release of a project (link:epic-resource-and-release.adoc[`epic-resource-and-release`]) and `source.flagged` with the screening of a source (link:start-source-intake.adoc[`start-source-intake`]): link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#reports[Runtime Model § Reports to the Operator].
 . *The own calls and the change map in the completion report of a plan*, beside its unplanned changes: link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#completion-report[Runtime Model § Completion Report].
-. *The fix balance*: which fix introduced a finding, what each round cleared and introduced, the size of the fixes, and their place in the completion report and the landing envelope: link:../specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution], link:../specification/store-schemas/03-findings-and-review-records.adoc#fix-size[§ Fix Size].
 
 Left out: the report `project.onboarded`, the routes, the event stream, the message texts and the readers the assembly wires behind the completion report's ports (link:owed-outside.adoc[`owed-outside`]); the navigation figures (link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]).
 
@@ -28,5 +27,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-116[PM-WATCH-PHASE-116], link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-126[PM-WATCH-PHASE-126].
-* Tests: a release and a flagged source writing exactly one report each, also after a restart; the completion report of a plan with own calls, a change map and unplanned changes, and of one with none, also archived; a finding in the lines of a fix attributed to it, with the control of a finding outside them; the balance per round, and `unknown` for a round whose record cannot be read, never zero.
+* Tests: a release and a flagged source writing exactly one report each, also after a restart; the completion report of a plan with own calls, a change map and unplanned changes, and of one with none, also archived.

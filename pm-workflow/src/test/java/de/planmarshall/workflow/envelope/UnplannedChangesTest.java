@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.Derived;
@@ -105,13 +107,61 @@ class UnplannedChangesTest {
                         "Another task's change of the path is recorded"));
     }
 
+    private ChangeLedgerRecord fixRow(RemediationRound remediation, List<String> paths) {
+        return ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.COMMIT).worktreeSha(WORKTREE_SHA)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).commitSha("c".repeat(40))
+                .changedPaths(paths).changeOrigin(ChangeLedgerRecord.ChangeOrigin.REMEDIATION_FIX)
+                .remediation(remediation).recordedAt(at).build();
+    }
+
+    @Test
+    @DisplayName("of a remediation fix name its class and round, once per round, beside the task that changed the path")
+    void changesOfAFixNameTheirRound() {
+        var first = new RemediationRound(Generators.enumValues(RemediationClass.class).next(),
+                Generators.integers(1, 5).next());
+        var second = new RemediationRound(first.remediationClass(), first.round() + 1);
+        var byTask = UnplannedChanges.of(references(List.of()), row("TASK-001", List.of(beyond)), at);
+
+        var ofFix = UnplannedChanges.ofFix(references(byTask), fixRow(first, List.of(readOnly, declared, beyond)),
+                Phase.PHASE_5_EXECUTE, at);
+        var repeated = UnplannedChanges.ofFix(references(ofFix), fixRow(first, List.of(beyond)),
+                Phase.PHASE_5_EXECUTE, at);
+        var nextRound = UnplannedChanges.ofFix(references(ofFix), fixRow(second, List.of(beyond)),
+                Phase.PHASE_6_FINALIZE, at);
+
+        assertAll("The unplanned changes of a fix",
+                () -> assertEquals(List.of(beyond, readOnly), ofFix.stream().map(UnplannedChange::path).toList(),
+                        "The undeclared paths of the commit are named"),
+                () -> assertTrue(ofFix.stream().allMatch(change -> first.equals(change.remediation())
+                                && change.provenance() == Provenance.LOOP_BACK && change.taskId() == null),
+                        "Each names the class and round of the fix"),
+                () -> assertNull(byTask.getFirst().remediation(), "A task's change names the task as before"),
+                () -> assertTrue(repeated.isEmpty(), "A path is recorded once per round"),
+                () -> assertEquals(second, nextRound.getFirst().remediation(), "The next round is recorded again"),
+                () -> assertEquals(Phase.PHASE_6_FINALIZE, nextRound.getFirst().phase(),
+                        "The change carries the phase it was given"));
+    }
+
+    @Test
+    @DisplayName("of a fix are refused for a row that names no remediation round")
+    void aRowWithoutARoundIsNoFix() {
+        var ofATask = row("TASK-001", List.of(beyond));
+        var references = references(List.of());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> UnplannedChanges.ofFix(references, ofATask, Phase.PHASE_5_EXECUTE, at),
+                "A row without a round is no fix commit");
+    }
+
     @Test
     @DisplayName("come from a task_diff row only")
     void onlyATaskDiffRow() {
         var change = ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.JOB).worktreeSha(WORKTREE_SHA)
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).recordedAt(at).build();
 
-        assertThrows(IllegalArgumentException.class, () -> UnplannedChanges.of(references(List.of()), change, at),
+        var references = references(List.of());
+
+        assertThrows(IllegalArgumentException.class, () -> UnplannedChanges.of(references, change, at),
                 "Another row kind attributes no task change");
     }
 

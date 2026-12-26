@@ -39,7 +39,7 @@ class ChangeLedgerRecordBuilderContractTest {
         var failedTest = Generators.letterStrings(3, 12).next();
         var canonical = new ChangeLedgerRecord(ChangeLedgerRecord.Kind.BUILD, "a".repeat(64),
                 ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile", ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L,
-                "b-0123456789abcdef", null, List.of("pom.xml"), null, null, null, "e".repeat(40), List.of("pom.xml"),
+                "b-0123456789abcdef", null, List.of("pom.xml"), null, null, null, null, "e".repeat(40), List.of("pom.xml"),
                 List.of(new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64))), List.of(failedTest), List.of(),
                 null, null, null, RECORDED_AT);
         var built = ChangeLedgerRecord.builder().kind(canonical.kind()).worktreeSha(canonical.worktreeSha())
@@ -47,7 +47,8 @@ class ChangeLedgerRecordBuilderContractTest {
                 .worktreeShaFailure(canonical.worktreeShaFailure()).gateKind(canonical.gateKind())
                 .outcome(canonical.outcome()).durationMs(canonical.durationMs()).jobId(canonical.jobId())
                 .commitSha(canonical.commitSha()).changedPaths(canonical.changedPaths())
-                .changeOrigin(canonical.changeOrigin()).expect(canonical.expect())
+                .changeOrigin(canonical.changeOrigin()).remediation(canonical.remediation())
+                .expect(canonical.expect())
                 .expectResult(canonical.expectResult()).head(canonical.head())
                 .dirtyPaths(canonical.dirtyPaths()).testFiles(canonical.testFiles())
                 .failedTests(canonical.failedTests()).baseline(canonical.baseline())
@@ -64,7 +65,7 @@ class ChangeLedgerRecordBuilderContractTest {
                             () -> new ChangeLedgerRecord(null, worktreeSha,
                                     ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile",
                                     ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L, null, null, changedPaths, null,
-                                    null, null, null, List.of(),
+                                    null, null, null, null, List.of(),
                                     List.of(testFile), List.of(failedTest), List.of(),
                                     null, null, null, RECORDED_AT),
                             "the constructor refuses a null kind");

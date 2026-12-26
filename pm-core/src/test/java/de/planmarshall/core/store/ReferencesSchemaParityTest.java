@@ -28,6 +28,7 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.findings.RemediationClass;
 import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
 import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
 import de.planmarshall.core.store.ReferencesRecord.Cause;
@@ -156,6 +157,11 @@ class ReferencesSchemaParityTest {
                                 SchemaParity.object(unplannedProperties).get("phase"), "enum")),
                         SchemaParity.wireNames(Phase.values(), Phase::wireName),
                         "The phases are the schema's enum"),
+                () -> assertEquals(Set.copyOf(enumStrings(SchemaParity.object(SchemaParity.object(
+                                SchemaParity.object(unplannedProperties).get("remediation")).get("properties"))
+                                .get("remediation_class"), "enum")),
+                        SchemaParity.wireNames(RemediationClass.values(), RemediationClass::wireName),
+                        "The remediation classes are the schema's enum"),
                 () -> assertTrue(realized.containsKey("state"), "The realized state writes its state"));
     }
 

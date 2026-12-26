@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -42,15 +43,28 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.FixBalance;
+import de.planmarshall.core.findings.FixBalance.Size;
+import de.planmarshall.core.findings.FixDiffReader;
+import de.planmarshall.core.findings.FixDiffReader.ChangeKind;
+import de.planmarshall.core.findings.FixDiffReader.ChangedFile;
+import de.planmarshall.core.findings.FixDiffReader.Read;
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
+import de.planmarshall.core.store.ChangeLedgerCodec;
+import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.OwnCall;
+import de.planmarshall.core.store.PlanFixBalance;
 import de.planmarshall.core.store.PlanHistoryCodec;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReferencesCodec;
+import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.SleepSpan;
 import de.planmarshall.core.store.WaitReason;
@@ -64,7 +78,6 @@ import de.planmarshall.workflow.finalize.ChangeSize;
 import de.planmarshall.workflow.finalize.OwnCallsSection.Listed;
 import de.planmarshall.workflow.report.CompletionSections.Decision;
 import de.planmarshall.workflow.report.CompletionSections.Deliverables;
-import de.planmarshall.workflow.report.CompletionSections.FixBalanceRound;
 import de.planmarshall.workflow.report.CompletionSections.PullRequest;
 import de.planmarshall.workflow.report.CompletionSections.Replanning;
 import de.planmarshall.workflow.report.PlanCompletionReport.CompletionSection;
@@ -94,6 +107,11 @@ class PlanCompletionReportTest {
     private static final String TOMBSTONE = "{\"format_version\":1,\"plan_id\":\"%s\",\"title\":\"t\","
             + "\"outcome\":\"merged\",\"ended_at\":\"%s\",\"deleted_at\":\"%s\","
             + "\"job_id\":\"l-0123456789abcdef\"}";
+
+    private static final String BASE = "0".repeat(40);
+    private static final String FIX = "1".repeat(40);
+    private static final String HEAD = "f".repeat(40);
+    private static final RemediationRound FIX_ROUND = new RemediationRound(RemediationClass.CI_FAILURE, 1);
 
     @TempDir
     Path base;
@@ -209,19 +227,25 @@ class PlanCompletionReportTest {
         }
 
         @Test
-        @DisplayName("shows the fix balance of the remediation rounds, or as not built without a seam")
-        void fixBalanceSeam() {
+        @DisplayName("shows the fix balance its reader derives from the plan's stores, or as not built without one")
+        void fixBalanceFromTheStores() {
             var planId = identifier("plan");
             writePlan(planId, "completed", "merged", "merged", List.of());
-            var rounds = List.of(CompletionSections.FixBalanceRound.builder().round(1).cleared(3).introduced(1)
-                    .netWorse(false).build());
+            writeFix(planId);
+            var withoutFix = identifier("plan");
+            writePlan(withoutFix, "completed", "merged", "merged", List.of());
 
-            var wired = built(read(planId, wiredSections(null, null, null, null, rounds)));
+            var wired = built(read(planId, fixBalanceSections()));
+            var noFix = built(read(withoutFix, fixBalanceSections()));
             var unwired = built(read(planId));
 
             assertAll("the fix balance",
-                    () -> assertEquals(new CompletionSection.Built<>(rounds), wired.fixBalance(),
-                            "the rounds come from the seam"),
+                    () -> assertEquals(List.of(FixBalance.Round.builder().remediation(FIX_ROUND).commitSha(FIX)
+                                    .findingsIntroduced(0).size(new Size(12, 3)).build()), balance(wired).rounds(),
+                            "the round of the fix is a row, its count unknown"),
+                    () -> assertEquals(new Size(40, 5), balance(wired).sizeAtLanding(),
+                            "the size at the landing is the capture's"),
+                    () -> assertEquals(List.of(), balance(noFix).rounds(), "a plan without a fix has no row"),
                     () -> assertEquals(notBuilt(), unwired.fixBalance(),
                             "a seam with nothing behind it is not built"));
         }
@@ -277,6 +301,25 @@ class PlanCompletionReportTest {
             Files.move(store.directory(ProjectStore.Directory.PLANS).resolve(planId), archive.resolve(planId));
 
             assertEquals(live, read(planId), "the archived plan yields the same report as when it ended");
+        }
+
+        @Test
+        @DisplayName("an archived plan yields the same fix balance as when it ended")
+        void archivedPlanYieldsTheSameFixBalance() throws Exception {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of());
+            writeFix(planId);
+            var live = built(read(planId, fixBalanceSections()));
+
+            var archive = store.directory(ProjectStore.Directory.ARCHIVE);
+            Files.createDirectories(archive);
+            Files.move(store.directory(ProjectStore.Directory.PLANS).resolve(planId), archive.resolve(planId));
+
+            var archived = built(read(planId, fixBalanceSections()));
+            assertAll("the archived balance",
+                    () -> assertEquals(1, balance(archived).rounds().size(), "the archived plan has the row of its fix"),
+                    () -> assertEquals(live.fixBalance(), archived.fixBalance(),
+                            "the archived plan shows the same section"));
         }
 
         @Test
@@ -389,32 +432,16 @@ class PlanCompletionReportTest {
     }
 
     /**
-     * @param deliverables the value of the deliverables port
-     * @param pullRequest  the value of the pull request port
-     * @param replanning   the value of the re-planning port
-     * @param decisions    the value of the decisions port
-     * @return the ports, each an EasyMock double that answers its value
-     */
-    private static CompletionSections wiredSections(@Nullable Deliverables deliverables,
-            @Nullable PullRequest pullRequest,
-            @Nullable List<Replanning> replanning,
-            @Nullable List<Decision> decisions) {
-        return wiredSections(deliverables, pullRequest, replanning, decisions, null);
-    }
-
-    /**
      * @param deliverables the value of the deliverables port, or {@code null} for an unwired port
      * @param pullRequest  the value of the pull request port, or {@code null} for an unwired port
      * @param replanning   the value of the re-planning port, or {@code null} for an unwired port
      * @param decisions    the value of the decisions port, or {@code null} for an unwired port
-     * @param fixBalance   the value of the fix-balance seam, or {@code null} for an unwired seam
      * @return the ports, each wired one an EasyMock double that answers its value
      */
     private static CompletionSections wiredSections(@Nullable Deliverables deliverables,
             @Nullable PullRequest pullRequest,
             @Nullable List<Replanning> replanning,
-            @Nullable List<Decision> decisions,
-            @Nullable List<FixBalanceRound> fixBalance) {
+            @Nullable List<Decision> decisions) {
         var builder = CompletionSections.builder();
         if (deliverables != null) {
             CompletionSections.DeliverablesReader reader = createMock(CompletionSections.DeliverablesReader.class);
@@ -439,12 +466,6 @@ class PlanCompletionReportTest {
             expect(reader.read(anyObject(Path.class))).andReturn(decisions);
             replay(reader);
             builder.decisions(reader);
-        }
-        if (fixBalance != null) {
-            CompletionSections.FixBalanceReader reader = createMock(CompletionSections.FixBalanceReader.class);
-            expect(reader.read(anyObject(Path.class))).andReturn(fixBalance);
-            replay(reader);
-            builder.fixBalance(reader);
         }
         return builder.build();
     }
@@ -514,6 +535,46 @@ class PlanCompletionReportTest {
         var directory = store.directory(ProjectStore.Directory.PLANS).resolve(planId);
         write(directory.resolve("metrics.json"),
                 MetricsCodec.write(new MetricsCodec.Document(List.of(), List.of(), waits, List.of())));
+    }
+
+    /** @return the ports with the shipped reader of the fix balance over the plan's stores and a git double */
+    private CompletionSections fixBalanceSections() {
+        FixDiffReader git = createMock(FixDiffReader.class);
+        expect(git.mergeBase(FIX, FIX)).andReturn(new Read<>(FIX)).anyTimes();
+        expect(git.mergeBase(FIX, HEAD)).andReturn(new Read<>(FIX)).anyTimes();
+        expect(git.mergeBase(BASE, HEAD)).andReturn(new Read<>(BASE)).anyTimes();
+        expect(git.diff(FIX + "^", FIX, List.of())).andReturn(changed(12, 3)).anyTimes();
+        expect(git.diff(BASE, FIX + "^", List.of())).andReturn(changed(30, 2)).anyTimes();
+        expect(git.diff(BASE, HEAD, List.of())).andReturn(changed(40, 5)).anyTimes();
+        replay(git);
+        return CompletionSections.builder().fixBalance(new PlanFixBalance(store, git)::read).build();
+    }
+
+    private static FixDiffReader.Answer<List<ChangedFile>> changed(int added, int removed) {
+        return new Read<>(List.of(ChangedFile.builder().path("a.txt").changeKind(ChangeKind.MODIFIED).linesAdded(added)
+                .linesRemoved(removed).build()));
+    }
+
+    private static FixBalance balance(PlanCompletionReport.Built report) {
+        return assertInstanceOf(CompletionSection.Built.class, report.fixBalance(), "the fix balance is built")
+                .content() instanceof FixBalance balance ? balance : fail("the section holds a fix balance");
+    }
+
+    /** Writes the change ledger with one fix commit and the capture of the landing. */
+    private void writeFix(String planId) {
+        var directory = store.directory(ProjectStore.Directory.PLANS).resolve(planId);
+        write(directory.resolve("change-ledger.jsonl"), withNewline(ChangeLedgerCodec.write(ChangeLedgerRecord.builder()
+                .kind(ChangeLedgerRecord.Kind.COMMIT).worktreeSha("a".repeat(64))
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).commitSha(FIX)
+                .changedPaths(List.of("a.txt")).changeOrigin(ChangeLedgerRecord.ChangeOrigin.REMEDIATION_FIX)
+                .remediation(FIX_ROUND).recordedAt(CREATED).build())));
+        write(directory.resolve("references.json"), ReferencesCodec.write(ReferencesRecord.builder()
+                .declaredFiles(List.of()).derivedFiles(ReferencesRecord.Derived.empty()).unplannedChanges(List.of())
+                .realizedFiles(List.of()).realizedRenames(List.of())
+                .realizedState(ReferencesRecord.RealizedState.builder().state(ReferencesRecord.State.MEASURED)
+                        .baseRef(BASE).baseCommitsBehind(0).capturedAt(ENDED).head(HEAD).filesTotal(1)
+                        .insertionsTotal(40).deletionsTotal(5).build())
+                .build()));
     }
 
     /** @return a paused wait row of the given duration, started at the plan's creation */
