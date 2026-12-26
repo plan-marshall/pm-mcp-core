@@ -603,7 +603,7 @@ class QuestionLogStoreTest {
                             .filter(line -> line.event() == QuestionEvent.CANCELLED).map(QuestionRecord::questionId)
                             .toList(), "the two open questions are cancelled"),
                     () -> assertTrue(lines.stream().filter(line -> line.event() == QuestionEvent.CANCELLED)
-                            .allMatch(line -> "scope_ended".equals(line.reason()) && end.equals(line.at())),
+                                    .allMatch(line -> "scope_ended".equals(line.reason()) && end.equals(line.at())),
                             "each line has the reason and the instant"),
                     () -> assertEquals(QuestionEvent.ANSWERED, log.read().current("Q-001").orElseThrow().event(),
                             "the answered question keeps its answer"));
@@ -637,7 +637,7 @@ class QuestionLogStoreTest {
             end();
 
             assertEquals(List.of("Q-002", "Q-003"), log.read().records().stream()
-                    .filter(line -> line.event() == QuestionEvent.CANCELLED).map(QuestionRecord::questionId).toList(),
+                            .filter(line -> line.event() == QuestionEvent.CANCELLED).map(QuestionRecord::questionId).toList(),
                     "the two open questions are cancelled");
         }
 

@@ -18,7 +18,6 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -83,8 +82,8 @@ import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Build;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
-import de.planmarshall.core.store.ReleaseRecord.Ending;
 import de.planmarshall.core.store.ReleaseRecord;
+import de.planmarshall.core.store.ReleaseRecord.Ending;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
@@ -530,7 +529,7 @@ class ProjectReleaseTest {
 
         assertAll("the overtaken release",
                 () -> assertEquals(new Released(at, true, List.of(
-                        new NotEnded("project", projectId, "enrolled_again"))), outcome,
+                                new NotEnded("project", projectId, "enrolled_again"))), outcome,
                         "the new enrolment is named as the reason"),
                 () -> assertEquals(Decision.ADMITTED, gate.decide(stored()), "the lifecycle is open again"),
                 () -> assertEquals(Optional.empty(), resumed, "the release does not go on"),
@@ -590,7 +589,7 @@ class ProjectReleaseTest {
 
         assertAll("the release beside the failing listing",
                 () -> assertEquals(new Released(at, true, List.of(
-                        new NotEnded("live_work", projectId, "status.json cannot be read"))), outcome,
+                                new NotEnded("live_work", projectId, "status.json cannot be read"))), outcome,
                         "the listing is named once"),
                 () -> assertTrue(new PendingEntryStore(JournalScope.workspace(base, projectId)).entryIds().isEmpty(),
                         "the entry is deleted all the same"),
@@ -599,7 +598,7 @@ class ProjectReleaseTest {
 
     @Test
     @DisplayName("a directory of entries that cannot be listed is named, and the plans are ended all the same")
-    void aFailingEntryListingKeepsNoPlan() throws IOException {
+    void aFailingEntryListingKeepsNoPlan() throws Exception {
         var entries = JournalScope.workspace(base, projectId).resolve(PendingEntryStore.DIRECTORY);
         Files.deleteIfExists(entries);
         Files.writeString(entries, "no directory");

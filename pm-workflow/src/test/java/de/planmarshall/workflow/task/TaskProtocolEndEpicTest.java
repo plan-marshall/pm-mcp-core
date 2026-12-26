@@ -22,14 +22,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.spi.EntryTaskEndPort;
-import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.LostReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Scope;
 import de.planmarshall.core.queue.QueueTaskRecord.ScopeType;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
+import de.planmarshall.core.spi.EntryTaskEndPort;
+import de.planmarshall.core.store.EntryId;
 
 /**
  * The task protocol withdraws the open tasks of an epic scope at the epic's cancel (Model Work § An Epic's Actions).

@@ -15,15 +15,11 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +32,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,6 +41,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.service.AuditEvent;
@@ -163,10 +163,10 @@ class EpicReleaseTest {
                 .once();
         expect(reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId), Map.of("epic_id", epicId),
                 Map.of("terminal_reason", "released"), "/api/v1/epics/" + epicId)).andAnswer(() -> {
-                    assertEquals("released", statusStore().read().orElseThrow().terminalReason(),
-                            "the report should find the epic ended");
-                    return null;
-                }).once();
+            assertEquals("released", statusStore().read().orElseThrow().terminalReason(),
+                    "the report should find the epic ended");
+            return null;
+        }).once();
         replay(workers, reports);
     }
 
