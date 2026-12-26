@@ -1260,6 +1260,9 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The detail that holds the verdict a source had when the operator accepted it. */
     public static final String DETAIL_VERDICT = "verdict";
 
+    /** The detail that names the head commit whose changes were accepted. */
+    public static final String DETAIL_HEAD_SHA = "head_sha";
+
     /**
      * What the operator accepts of a start: one source with exactly the files and the verdict it had.
      *
@@ -1299,6 +1302,54 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         details.put(DETAIL_SOURCE_ID, accepted.sourceId());
         details.put(DETAIL_SHA256, accepted.sha256());
         details.put(DETAIL_VERDICT, accepted.verdict());
+        details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
+        details.put(DETAIL_CHANNEL, acceptedBy.channel());
+        putIfPresent(details, DETAIL_DEVICE_ID, acceptedBy.deviceId());
+        details.put(DETAIL_OS_PRINCIPAL, acceptedBy.osPrincipal());
+        details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+        return new AuditEvent(SCREEN_ACCEPTED, CATEGORY_SECURITY, OUTCOME_SUCCEEDED, details);
+    }
+
+    /**
+     * What the operator accepts of a plan: the flagged files of one later head of its pull request source.
+     *
+     * @param planId   the plan the source belongs to
+     * @param sourceId the source
+     * @param headSha  the head whose flagged files were shown
+     * @param sha256   the SHA-256 over the shown files and their diffs, so the record names exactly what was accepted
+     * @since 0.1
+     */
+    @Builder
+    public record AcceptedHead(String planId, String sourceId, String headSha, String sha256) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public AcceptedHead {
+            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(sourceId, "sourceId");
+            Objects.requireNonNull(headSha, "headSha");
+            Objects.requireNonNull(sha256, DETAIL_SHA256);
+        }
+    }
+
+    /**
+     * The operator accepted a later diff of a pull request whose plan exists, which the server's rule flagged again.
+     *
+     * @param accepted      what was accepted
+     * @param reason        the operator's reason
+     * @param acceptedBy    who accepted it
+     * @param transactionId the record id of the transaction that wrote the acceptance
+     * @return the event, of the same name as the acceptance of a start's source
+     */
+    public static AuditEvent screenAccepted(AcceptedHead accepted, String reason, ActingOperator acceptedBy,
+            String transactionId) {
+        Objects.requireNonNull(accepted, "accepted");
+        Objects.requireNonNull(acceptedBy, "acceptedBy");
+        var details = new HashMap<String, Object>();
+        details.put(DETAIL_PLAN_ID, accepted.planId());
+        details.put(DETAIL_SOURCE_ID, accepted.sourceId());
+        details.put(DETAIL_HEAD_SHA, accepted.headSha());
+        details.put(DETAIL_SHA256, accepted.sha256());
+        details.put(DETAIL_VERDICT, "suspicious");
         details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
         details.put(DETAIL_CHANNEL, acceptedBy.channel());
         putIfPresent(details, DETAIL_DEVICE_ID, acceptedBy.deviceId());

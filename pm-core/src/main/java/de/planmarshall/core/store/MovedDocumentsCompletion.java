@@ -37,8 +37,9 @@ import de.planmarshall.core.spi.RemovalRequest;
  * It is the only deletion of the operator's files the runtime makes:
  * <ul>
  * <li>Nothing is deleted while the pending entry of the move exists, nor by a record edited outside a transaction.</li>
- * <li>An original git does not track is deleted only while it is a regular file with the recorded digest and the new
- * scope holds its copy, whose directories are forced to disk before the first deletion.</li>
+ * <li>An original git does not track is deleted only while it is a regular file with the recorded digest at its
+ * recorded real path, so that no directory above it became a link, and the new scope holds its copy, whose directories
+ * are forced to disk before the first deletion.</li>
  * <li>An original git tracked when it was stored is never deleted here. It stays in the record and is answered as the
  * request of the short landing {@code git.land-removal}, until {@link #removalEnded} takes it out.</li>
  * </ul>
@@ -59,6 +60,7 @@ public final class MovedDocumentsCompletion {
 
     private static final String CHANGED = "it is not the file that was stored any more";
     private static final String NO_COPY = "the new scope holds no copy of it";
+    private static final String ELSEWHERE = "a directory above it became a link";
 
     private final PendingEntryStore entries;
     private final AuditSink auditSink;
@@ -108,7 +110,7 @@ public final class MovedDocumentsCompletion {
 
         /** Why a move is not completed now. */
         public enum Cause {
-            /** The pending entry of the move still exists. */
+            /** The pending entry of the move still exists; it is logged. */
             ENTRY_EXISTS,
             /** The record differs from the digest its transaction wrote; it is logged. */
             RECORD_EDITED,
@@ -197,12 +199,17 @@ public final class MovedDocumentsCompletion {
         if (!Files.exists(scope.resolve(MovedDocuments.FILE_NAME), LinkOption.NOFOLLOW_LINKS)) {
             return new NothingMoved();
         }
-        var barred = barred(transaction, scope);
-        if (barred.isPresent()) {
-            return new Held(barred.get());
+        var recorded = recorded(transaction, scope);
+        if (recorded.isEmpty()) {
+            return new Held(Held.Cause.RECORD_EDITED);
         }
-        var moved = MovedDocuments.of(scope).orElseThrow();
+        if (journalPending(scope)) {
+            return new Held(Held.Cause.FAILED);
+        }
+        var moved = recorded.get();
         if (Files.exists(entries.store(moved.entryId()), LinkOption.NOFOLLOW_LINKS)) {
+            LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
+                    "the pending entry of their start still exists");
             return new Held(Held.Cause.ENTRY_EXISTS);
         }
         var untracked = moved.untracked();
@@ -244,17 +251,19 @@ public final class MovedDocumentsCompletion {
     }
 
     /**
-     * Whether the record of a scope may not be acted on: it was edited outside a transaction, or an earlier write of the
-     * scope still waits for its audit record, and no further one is possible until the recovery closed it. Logged.
+     * The record of a scope, from the bytes its digest was verified for; the digest first, because an edited record may
+     * not even parse. Empty and logged if it was edited outside a transaction. It may be acted on only while no earlier
+     * write of the scope waits for its audit record, because no further one is possible until the recovery closed it.
      */
-    private Optional<Held.Cause> barred(LockTransaction transaction, JournalScope scope) {
-        if (!(ScopeIntegrity.verify(transaction, scope, MovedDocuments.FILE_NAME,
-                auditSink) instanceof ScopeIntegrity.Verified)) {
+    private Optional<MovedDocuments> recorded(LockTransaction transaction, JournalScope scope) {
+        var content = ScopeIntegrity.verify(transaction, scope, MovedDocuments.FILE_NAME,
+                auditSink) instanceof ScopeIntegrity.Verified verified ? verified.content(scope)
+                : Optional.<byte[]>empty();
+        if (content.isEmpty()) {
             LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
                     "their record was edited outside the runtime");
-            return Optional.of(Held.Cause.RECORD_EDITED);
         }
-        return journalPending(scope) ? Optional.of(Held.Cause.FAILED) : Optional.empty();
+        return content.map(document -> MovedDocuments.read(scope.resolve(MovedDocuments.FILE_NAME), document));
     }
 
     private static boolean journalPending(JournalScope scope) {
@@ -278,14 +287,12 @@ public final class MovedDocumentsCompletion {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(scope, "scope");
         try {
-            // The digest first: an edited record may not even parse
-            if (!Files.exists(scope.resolve(MovedDocuments.FILE_NAME), LinkOption.NOFOLLOW_LINKS)
-                    || barred(transaction, scope).isPresent()) {
+            if (!Files.exists(scope.resolve(MovedDocuments.FILE_NAME), LinkOption.NOFOLLOW_LINKS)) {
                 return;
             }
-            var moved = MovedDocuments.of(scope).orElseThrow();
-            if (!moved.tracked().isEmpty()) {
-                rewrite(transaction, scope, new MovedDocuments(moved.entryId(), moved.untracked()), null);
+            var moved = recorded(transaction, scope);
+            if (moved.isPresent() && !moved.get().tracked().isEmpty() && !journalPending(scope)) {
+                rewrite(transaction, scope, new MovedDocuments(moved.get().entryId(), moved.get().untracked()), null);
             }
         } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
             warnUnusable(scope, e);
@@ -358,8 +365,13 @@ public final class MovedDocumentsCompletion {
             return Optional.of(new Kept(document.original(), NO_COPY, null));
         }
         try {
-            return holds(Path.of(document.original()), stored.get()) ? Optional.empty()
-                    : Optional.of(new Kept(document.original(), CHANGED, null));
+            var original = Path.of(document.original());
+            if (!holds(original, stored.get())) {
+                return Optional.of(new Kept(document.original(), CHANGED, null));
+            }
+            // The intake recorded the real path: a file that resolves elsewhere now is not the one the operator picked
+            return original.toRealPath().equals(original) ? Optional.empty()
+                    : Optional.of(new Kept(document.original(), ELSEWHERE, null));
         } catch (NoSuchFileException _) {
             // Gone already: nothing is left where it was
             return Optional.empty();

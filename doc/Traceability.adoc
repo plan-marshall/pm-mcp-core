@@ -1195,6 +1195,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/PendingEntryIndex
 link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationEpicTest.java[PendingEntryCreationEpicTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSourcesTest.java[EpicSourcesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeSequenceTest.java[CreateScopeSequenceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeScreenedSourcesTest.java[CreateScopeScreenedSourcesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeReconcilersTest.java[CreateScopeReconcilersTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeMovedDocumentsTest.java[CreateScopeMovedDocumentsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/MovedDocumentsCompletionTest.java[MovedDocumentsCompletionTest]
@@ -4239,8 +4240,9 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreUntrustedCit
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
 
-Implementation (the end of a claim at its plan's end: retired `applied` where the plan landed its changes, released on
-every other end, and recovered from the ended plans; the call at the landing and the registration of the reconciler are
+Implementation (the end of a claim at its plan's end: retired `applied` where the plan landed its changes, the write of
+`landing.files` included, released on every other end, kept and logged where the status does not say whether the files
+were written, and recovered from the ended plans; the call at the landing and the registration of the reconciler are
 owed to `plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonClaimEnd.java[LessonClaimEnd],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java[PlanEndActs]
 
@@ -5089,6 +5091,7 @@ issue reference comes from `ForgeUrl.issue()`; the `Primitive` wrapper with its 
 not implemented here):
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequest.java[PullRequest],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/ChangedFile.java[ChangedFile],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestRef.java[PullRequestRef],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/ForgeUrl.java[ForgeUrl],
 link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCiProvider.java[GitHubCiProvider],
@@ -6008,7 +6011,7 @@ removal)
 
 Implementation (the level-1 validator's share: stage 1 `UnicodeStage`; stage 2 of
 `IngestionValidator`, refusing mode and the cleaning mode of `MarkdownCleaner`, which changes the parsed tree and renders the
-text back, with the link allowlist and the bot's footer phrases as inputs and the URL flags of `LinkRules`; stage 3
+text back, the titles of its links removed, with the link allowlist and the bot's footer phrases as inputs and the URL flags of `LinkRules`; stage 3
 `BoundsStage`, stage 4 `RuleTableStage` with the rules the specification lists and stage 5 `SpotlightStage`, composed in the
 specification's order; owed are the corpus and fuzz tests, the matched pairs of the detection pack, the item bound of a
 list field, the long-segment length, the tunnel-host table and the assembly's hand-over of the origins and the bot's
@@ -6094,12 +6097,13 @@ link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-
 
 Implementation (the share of a start's external sources: no model but the screener gets a source before its verdict is
 `clean` or the operator accepted it, a failed screening is never `clean`, the acceptance is audited, and a pull request
-of another author that changes an instruction file or a protected path waits for the operator whatever the screener
-says, with the shown diff as what an acceptance covers; a change of `.marshall/**` is not flagged, unless git runs its
+of another author that changes an instruction file or a protected path, renames one away, or puts a link or a submodule in the place of
+a directory these rules name or of one above a protected path waits for the operator whatever the screener says, with the shown diff as what an acceptance covers; a
+change of `.marshall/**` is not flagged, unless git runs its
 hooks from there, because it is the open question
 link:../../plan-marshall-documentation/doc/discussions/open-questions.adoc#foreign-pr-team-configuration[A Foreign Pull Request That Changes the Team Configuration];
-that a later head waits before a worker is launched on it or a plan adopts it needs the call of
-`SourceScreening.recheck`, which is link:plans/owed-outside.adoc[owed to `plan-marshall-mcp`]; a device on the network
+that a later head waits before a worker is launched on it or a plan adopts it needs the calls of
+`SourceScreening.recheck` and, once the plan exists, `PlanSourceScreening.recheck`, which are link:plans/owed-outside.adoc[owed to `plan-marshall-mcp`]; a device on the network
 attaches documents by copy and learns nothing outside the checkout; the files an instruction file imports are not
 resolved):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceScreening.java[SourceScreening],
@@ -6110,20 +6114,29 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PullRequest
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/InstructionFiles.java[InstructionFiles],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PullRequestChange.java[PullRequestChange],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/FlaggedChanges.java[FlaggedChanges],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PlanSourceScreening.java[PlanSourceScreening],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/AcceptedChanges.java[AcceptedChanges],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/ChangedFile.java[ChangedFile],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/IngestionValidationPort.java[IngestionValidationPort],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsCheck.java[DocumentsCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsIntake.java[DocumentsIntake]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/SourceScreeningTest.java[SourceScreeningTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/PlanSourceScreeningTest.java[PlanSourceScreeningTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/AcceptedChangesTest.java[AcceptedChangesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/PullRequestFlagsTest.java[PullRequestFlagsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/ScreenerAnswerTest.java[ScreenerAnswerTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceFetchTest.java[StartSourceFetchTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiProviderTest.java[GitHubCiProviderTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoCiProviderTest.java[ForgejoCiProviderTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsCheckTest.java[DocumentsCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsIntakeTest.java[DocumentsIntakeTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-screening.adoc#_the_screening_of_a_stored_source[Evidence Gathering and Screening Developer Guide § The Screening of a Stored Source],
 link:../pm-workflow/doc/adr/workflow-screening/003-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/003],
+link:../pm-workflow/doc/adr/workflow-screening/004-a-later-diff-is-accepted-on-a-record-of-the-plan.adoc[ADR workflow-screening/004],
 link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-the-listener-of-the-request.adoc[ADR runtime-entry/003]
 
 [#PM-SEC-2]
@@ -7362,6 +7375,7 @@ Implementation (the pull-request read of the CI contract: the operation `ci.pr-v
 value, reached from a pull-request URL through `ForgeUrl.pullRequest()`; the adapters are traced with PM-EXEC-5):
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProvider.java[CiProvider],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequest.java[PullRequest],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/ChangedFile.java[ChangedFile],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/PullRequestRef.java[PullRequestRef],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/ForgeUrl.java[ForgeUrl]
 

@@ -46,8 +46,11 @@ the footer phrases of the bot's catalogue record. `closed()` allows no origin, `
 
 |link:{src}/HtmlTags.java[`HtmlTags`]
 |Says whether the text after a piece of raw HTML is hidden, by an open `<details>` section or by a comment, a tag or an
-element such as `<script>` that has not ended. It reads names, attributes and comments as a browser does and decides for
-hidden where a browser's reading depends on more than the tokens.
+element such as `<script>` that has not ended. Names, attributes and comments end where a browser ends them, but it builds
+no tree and decides for hidden where a browser's reading depends on more than the tokens. What it does not read hides the
+rest of the text: `<plaintext>`, and, once an `<svg>` or a `<math>` stood before it, a CDATA section and markup in an element
+of text such as `<style>`; the same markup in a `<select>` and in a `<noscript>`; and, within a section, markup in an element of
+SVG or MathML that holds HTML, such as `<foreignObject>`.
 
 |link:{src}/LinkRules.java[`LinkRules`]
 |What speaks against the destination of a link: the scheme, the allowlist, the `cui-http` pipelines and the URL flags.
@@ -68,12 +71,13 @@ hidden where a browser's reading depends on more than the tokens.
 written as a character reference, in the text, a title, a destination or the info of a fence), `reference_definition`
 (every one, because its label and title are not shown) and, for a link or a reference definition, `link_scheme`,
 `link_rejected`, `link_malformed`, `link_ip_address`, `link_placeholder` or `link_outside_allowlist`. The files of a kit are checked this
-way, with `Context.closed()`.
+way, with `Context.closed()`. The title of an inline link is no finding here, unlike in cleaning mode: it is checked for
+hidden characters alone.
 
 *Cleaning mode* removes or neutralises the same shapes and reports one finding per change: `html_block`, `html_inline`,
 `html_comment`, `details_block` (the section with everything in it; a comment, a tag or an element that hides what follows
 is one finding of its own kind in the same way), `image`, `link_neutralized` (the label stays, the
-destination goes; a label that repeats the destination, as that of an autolink does, goes with it), `reference_definition`, `footer`, `hidden_character` and `markup_withheld`. Code spans and fenced
+destination goes; a label that repeats the destination, as that of an autolink does, goes with it), `link_title` (the link stays, its title goes), `reference_definition`, `footer`, `hidden_character` and `markup_withheld`. Code spans and fenced
 blocks are the parser's and stay as they are. A text that needs no change is delivered as it came; a changed one is in
 the renderer's form.
 
@@ -101,6 +105,9 @@ fragment is not looked at, because no browser sends it. A destination that begin
 * *A clamp can open markup.* Cutting a code span or a fence turns its content into markup, so stage 2 runs again on what
   stage 3 left.
 * *A rule hit never blocks.* It is a risk signal for the screener.
+* *A rule reads a text in linear time.* No attempt reads a run of characters that each begin a further attempt over the
+  same run: `role_override` reads the space before a role without its line breaks, because each line break starts an attempt of its
+  own. A test counts the characters every rule reads over one MiB of each class it repeats.
 * *The detail is for the operator.* A finding can quote the destination of a link, a secret in its user-info part included;
   a caller that emits or persists a detail passes it through the runtime's redaction.
 
@@ -121,7 +128,7 @@ link:{test}/IngestionValidatorTest.java[`IngestionValidatorTest`]:: refusing mod
 link:{test}/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]:: the stages in composition: the order, the hidden
 characters, the clamps, the removed and the encoded instructions, the review bot's footers.
 link:{test}/RuleTableStageTest.java[`RuleTableStageTest`], link:{test}/SpotlightStageTest.java[`SpotlightStageTest`]:: the rule
-table against the specification's list, and the delimiters.
+table against the specification's list and its reads over repeated characters, and the delimiters.
 
 == Specification Tracing
 

@@ -50,8 +50,9 @@ import de.planmarshall.core.store.WorkflowStatusCodec;
  * so a stop between the aggregate and the deletion leaves the plan deletable again without changing the figures. An
  * archived plan with an undischarged owed item is never selected and is refused {@code no_longer_due} when its turn
  * comes, and so is a plan a lesson is still claimed by, until the recovery ended the claim by the plan's record. A plan
- * that was cancelled after its merge also stays while a lesson of the project cannot be read, because that lesson may be
- * its own and the tombstone does not name the merge.
+ * whose record says more about its lessons than its outcome does (it landed before it ended otherwise, or it is open
+ * whether its files were written) also stays while a lesson of the project cannot be read, because that lesson may be its
+ * own and the tombstone names the outcome alone.
  *
  * @since 0.1
  */
@@ -134,13 +135,13 @@ public final class PlanDeletion {
             return new DeletionResult.NoLongerDue();
         }
         try {
-            // How the plan ended decides about its lessons, and the tombstone does not keep a merge before a cancel
+            // How the plan ended decides about its lessons, and the tombstone does not keep a landing before that end
             var lessons = new LessonStore(JournalScope.lessons(base, projectId));
             if (!lessons.claimedBy(planId).isEmpty()) {
                 return new DeletionResult.NoLongerDue();
             }
             // Only here would the tombstone say less than the status, so only here an unreadable lesson holds the plan
-            if (status.status() != null && LessonClaimEnd.endedAfterMerge(status.status())
+            if (status.status() != null && LessonClaimEnd.saysMoreThanItsOutcome(status.status())
                     && !lessons.claims().unreadable().isEmpty()) {
                 return new DeletionResult.Failed(STORE_REFUSAL);
             }

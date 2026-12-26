@@ -51,11 +51,16 @@ record of a reconciliation whose store is no journaled store.
 . *The re-checks* (`StartGate.recheck`), before any write. A refusal is the outcome `Refused`: nothing is written and
   nothing is reported. A plan of an epic whose queue holds no row of it is refused here too, with an
   `IllegalStateException`: no reconciler could complete such a plan. They carry the lifecycle admission, so the sequence calls no gate of its own.
-. *The new scope*, the authoritative write, one transaction of the plan scope under the workspace and the plan lock:
+. *The new scope*, the authoritative write, one transaction of the plan scope under the workspace and the plan lock.
+  Before its first file the sources of the entry, read under that lock, pass the gate's rule once more
+  (`StartGate.sourceRefusal`): a source stored since the re-checks, or removed and added again, that is `unscreened` or
+  `suspicious` is the outcome `Refused` with the gate's reason, no file of the plan exists and the entry stays. Then
   the caller's own stores (`Request.scopeWrites`, the plan's record `mcp/status.json` among them), the entry's source
   directory, transcript, question log and decision store moved in by `PendingEntryCreation.move` as it is, the base
   branch of a start from a pull request in `overrides.json`, and the initial `references.json`, with the captured
-  changes of a start from local changes, through `ReferencesStore.create`. There is no step and no crash window between them.
+  changes of a start from local changes, through `ReferencesStore.create`. Before the
+  commit the entry is verified once more: a store of it edited outside the runtime since the first verification ends the
+  creation with an `IllegalStateException`, and no plan exists. There is no step and no crash window between them.
 . *The capture ref* of a plan from local changes, `refs/pm-mcp/captures/<plan_id>` at the recorded
   `captured_changes.snapshot_sha`, through `CaptureRefPort` and only while the plan still runs. The sequence takes the SHA as a value and makes no
   snapshot commit.
@@ -190,6 +195,7 @@ reconciler with the predicate of the specification; an order's crash tests pass 
 
 `CreateScopeSequenceTest` (the uninterrupted run, the base branch and the references record, one report after the
 commit and none after a refusal, a lesson claimed elsewhere, the window before the entry's deletion) and
+`CreateScopeScreenedSourcesTest` (a source stored or replaced after the re-checks refuses the creation),
 `CreateScopeChatEndTest` (the port asked with `CREATION` before the first write, an open chat with a running turn
 ended so that the transcript moves complete and the entry goes, a refused end that writes nothing),
 `CreateScopeMovedDocumentsTest` (the originals deleted last, a stop before them and the next start, a kept entry),

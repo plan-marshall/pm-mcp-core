@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.start;
 
 import java.io.IOException;
+import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -65,7 +67,10 @@ import de.planmarshall.workflow.primitive.StartSources;
  * each later write as a transaction of its own store under that store's lock.
  * <ol>
  * <li>The re-checks of the start ({@link StartGate#recheck}) run before any write; a refusal writes nothing and
- * reports nothing. They carry the lifecycle admission, so the sequence calls no gate of its own.</li>
+ * reports nothing. They carry the lifecycle admission, so the sequence calls no gate of its own. The rule over the
+ * sources ({@link StartGate#sourceRefusal}) runs once more in the write of the new scope, over the manifest that is
+ * read under the workspace lock, before the first file of the plan: a source stored since the re-checks is refused as
+ * they refuse it.</li>
  * <li>The end of a chat about the entry that is still open, through {@link EntryChatEndPort} with the event
  * {@code CREATION}, before the entry's state is read and before any write: a running turn's task is withdrawn, an
  * unaccepted proposal dropped and the transcript written complete, so the transcript that moves is whole and the last
@@ -227,7 +232,8 @@ public final class CreateScopeSequence {
     }
 
     /**
-     * A re-check refused the creation; nothing was written and nothing is reported.
+     * A re-check refused the creation; nothing was written and nothing is reported. Where the sources that were read
+     * under the lock refused it, an open chat about the entry has ended by then; the entry stays.
      *
      * @param refusal the refusal of the re-check
      * @since 0.1
@@ -237,6 +243,20 @@ public final class CreateScopeSequence {
         /** @throws NullPointerException if the refusal is {@code null} */
         public Refused {
             Objects.requireNonNull(refusal, "refusal");
+        }
+    }
+
+    /** Ends the order before its first write: the sources read under the lock do not pass the rule of the gate. */
+    private static final class SourcesRefused extends RuntimeException {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final transient StartGate.Refused refusal;
+
+        SourcesRefused(StartGate.Refused refusal) {
+            super(refusal.reason());
+            this.refusal = refusal;
         }
     }
 
@@ -295,7 +315,11 @@ public final class CreateScopeSequence {
             documents.set(new MovedDocumentsCompletion(workspace, stores.auditSink(), stores.clock())
                     .complete(transaction, plan, plan.resolve(PendingEntryStore.SOURCES)));
         }));
-        new OrderedWrite(steps, hook).run(stores.lockManager());
+        try {
+            new OrderedWrite(steps, hook).run(stores.lockManager());
+        } catch (SourcesRefused refused) {
+            return new Refused(refused.refusal);
+        }
         if (!entryKept.get()) {
             new PendingEntryCreation(workspace).finish(request.entryId());
         }
@@ -362,19 +386,22 @@ public final class CreateScopeSequence {
 
     /**
      * The authoritative write. The step holds the workspace lock, under which the entry is verified and read, and
-     * acquires the plan lock after it, the order of the lock levels; the workspace transaction the move stages its
-     * deletions in is not committed, because the entry is deleted last.
+     * acquires the plan lock after it, the order of the lock levels. The sources that enter the plan are the ones read
+     * here, so they are judged here, before the plan's directory exists. The entry is verified once more when all of it
+     * was taken: a store edited outside the runtime in between reaches no plan. The workspace transaction the move stages
+     * its deletions in is not committed, because the entry is deleted last.
      */
     private PendingEntryCreation.Moved createScope(LockTransaction transaction, JournalScope workspace,
             JournalScope plan, Request request, AtomicReference<List<String>> taken) {
         transaction.acquire(plan.lockKey());
-        var integrity = new PendingEntryStore(workspace).verify(transaction, request.entryId(), stores.auditSink());
-        if (integrity instanceof PendingEntryStore.Integrity.Absent) {
-            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(request.entryId()));
-        }
-        if (!(integrity instanceof PendingEntryStore.Integrity.Verified)) {
-            throw new IllegalStateException("The pending entry %s does not verify".formatted(request.entryId()));
-        }
+        var entries = new PendingEntryStore(workspace);
+        requireVerified(entries, transaction, request.entryId());
+        var judged = entries.readSources(request.entryId())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "The pending entry %s has no source manifest".formatted(request.entryId())));
+        StartGate.sourceRefusal(judged, Set.of()).ifPresent(refusal -> {
+            throw new SourcesRefused(refusal);
+        });
         taken.set(entryState(workspace, request.entryId()));
         try {
             Files.createDirectories(plan.journalFile().getParent());
@@ -394,8 +421,19 @@ public final class CreateScopeSequence {
         }
         new ReferencesStore(plan).create(target,
                 ReferencesRecord.initial(request.capturedChanges(), request.commitsAheadPaths()));
+        requireVerified(entries, transaction, request.entryId());
         target.commit();
         return moved;
+    }
+
+    private void requireVerified(PendingEntryStore entries, LockTransaction transaction, EntryId entryId) {
+        var integrity = entries.verify(transaction, entryId, stores.auditSink());
+        if (integrity instanceof PendingEntryStore.Integrity.Absent) {
+            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
+        }
+        if (!(integrity instanceof PendingEntryStore.Integrity.Verified)) {
+            throw new IllegalStateException("The pending entry %s does not verify".formatted(entryId));
+        }
     }
 
     private void writeCaptureRef(String planId, String snapshotSha) {

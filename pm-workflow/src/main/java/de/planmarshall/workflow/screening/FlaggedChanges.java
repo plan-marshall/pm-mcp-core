@@ -26,7 +26,12 @@ import com.fasterxml.jackson.core.JsonToken;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ProtectedDiffAcceptance;
+import de.planmarshall.core.store.SourceManifest.Source;
+import de.planmarshall.core.store.SourceManifest.SourceFile;
+import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.store.StoreIntegrity;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.StrictJson;
 import de.planmarshall.workflow.screening.PullRequestFlags.Flag;
 import de.planmarshall.workflow.screening.PullRequestFlags.Reason;
@@ -68,6 +73,47 @@ public record FlaggedChanges(String headSha, List<Flag> flags) {
     /** @return what the operator accepts with the source: each file with exactly the diff that is shown here */
     public List<ProtectedDiffAcceptance> acceptances() {
         return flags.stream().flatMap(flag -> flag.acceptance().stream()).distinct().toList();
+    }
+
+    /**
+     * @return the SHA-256 of the file these flags are written as, which names exactly what the operator is shown: the
+     *         head, the paths, the reasons and the diffs
+     */
+    public String digest() {
+        return StoreDigest.of(write()).sha256();
+    }
+
+    /**
+     * @param file a stored file of a source
+     * @return whether it is the file of the flagged changes
+     */
+    static boolean isFile(SourceFile file) {
+        return file.path().endsWith("/" + FILE_NAME);
+    }
+
+    /**
+     * @param source a stored source
+     * @return whether it was stored with flagged changes, so that no screener releases it
+     */
+    static boolean heldBack(Source source) {
+        return source.files().stream().anyMatch(FlaggedChanges::isFile);
+    }
+
+    /**
+     * @param sources the directory of the sources, of an entry or of a plan
+     * @param source  a source of its manifest
+     * @return the flagged changes the source was stored with; empty where it has none, and where the file is gone or is
+     *         not the one the manifest records
+     * @throws StoreRefusal if the recorded file cannot be read
+     */
+    static Optional<FlaggedChanges> stored(Path sources, Source source) {
+        return source.files().stream().filter(FlaggedChanges::isFile).findFirst().flatMap(file -> {
+            var path = sources.resolve(file.path());
+            var stored = StoreSnapshot.read(path, file.size(), file.sha256());
+            return stored.integrity() == StoreIntegrity.VERIFIED
+                    ? stored.content().map(content -> read(path, content))
+                    : Optional.empty();
+        });
     }
 
     /** @return the bytes of the file */

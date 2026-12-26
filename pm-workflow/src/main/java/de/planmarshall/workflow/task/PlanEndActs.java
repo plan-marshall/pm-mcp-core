@@ -58,7 +58,7 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * position, then moves the plan into the archive by {@link PlanArchive} under the same plan lock, so a crash between the
  * status write and the rename is finished by {@link de.planmarshall.core.store.PlanArchiveRecovery PlanArchiveRecovery}.
  * After the commit it withdraws the plan's open queue tasks, ends its workers and cancels its jobs through
- * {@link WorkerEndPort}, releases every lesson the plan claimed, and hands the report {@code plan.ended} to
+ * {@link WorkerEndPort}, ends every claim of the plan on a lesson by what the plan did, and hands the report {@code plan.ended} to
  * {@link ReportSink}. Telling the epic through {@link PlanFollow} is the last step, below the plan lock and after the
  * report, so a follow that fails leaves the end carried out; it is made also when an earlier step behind the commit
  * failed. A claimed lesson that differs from its digest is released by nobody and is named in the result.
@@ -548,8 +548,9 @@ public final class PlanEndActs implements ScopeEnd {
     public sealed interface Ended permits Ended.Done, Ended.Refused {
 
         /**
-         * The plan ended: the outcome is written, the directory is archived, the lessons are released, and the report is
-         * handed over.
+         * The plan ended: the outcome is written, the directory is archived, the claims on lessons are ended, and the
+         * report is handed over. A claim that stays, because the status leaves open whether the plan's files were
+         * written, is in neither count and is logged by {@code LessonClaimEnd}.
          *
          * @param confirmation     what the end stopped
          * @param archiveDirectory the archived plan directory {@code archive/<plan_id>/}

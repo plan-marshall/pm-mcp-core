@@ -181,6 +181,19 @@ public final class CoreLogMessages {
                 .identifier(106)
                 .template("The documents moved into '%s' stay where they were: %s")
                 .build();
+
+        /**
+         * Logged when the claims of a plan stay because its record does not say whether it landed its files; names the
+         * plan. Neither the retirement nor the release of its lessons is certain, so the operator ends the claims. It
+         * is logged once for a plan while the runtime runs.
+         * <p>
+         * The component is {@code LessonClaimEnd}.
+         */
+        public static final LogRecord LESSON_CLAIMS_UNDECIDED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(107)
+                .template("The lessons of the plan '%s' stay claimed: its record does not say whether its files were written")
+                .build();
     }
 
     /** ERROR level messages. */

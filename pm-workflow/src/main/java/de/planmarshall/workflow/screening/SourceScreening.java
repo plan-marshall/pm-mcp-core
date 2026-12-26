@@ -82,6 +82,7 @@ public final class SourceScreening {
 
     private static final String PARAM_ENTRY_ID = "entryId";
     private static final String PARAM_SOURCE_ID = "sourceId";
+    private static final String PARAM_DIGEST = "digest";
     private static final String LESSON_STORE = "lesson-store";
 
     private final Ports ports;
@@ -156,16 +157,19 @@ public final class SourceScreening {
     /**
      * The source is {@code suspicious} and waits for the operator.
      *
-     * @param spans the flagged spans by file, for the operator and never for a model
-     * @param flags the changed files of a pull request that hold it
+     * @param spans  the flagged spans by file, for the operator and never for a model; none for a file whose verdict is
+     *               not in the cache any more, as after a restart
+     * @param flags  the changed files of a pull request that hold it
+     * @param digest the digest of the source as it is shown, which {@link #accept} takes back
      * @since 0.1
      */
-    public record Flagged(Map<String, List<Span>> spans, List<Flag> flags) implements Settled {
+    public record Flagged(Map<String, List<Span>> spans, List<Flag> flags, String digest) implements Settled {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Flagged {
             spans = Map.copyOf(Objects.requireNonNull(spans, "spans"));
             flags = List.copyOf(Objects.requireNonNull(flags, "flags"));
+            Objects.requireNonNull(digest, PARAM_DIGEST);
         }
     }
 
@@ -175,21 +179,25 @@ public final class SourceScreening {
      * @param cause  why it has no verdict
      * @param detail what to show the operator, or {@code null}
      * @param flags  the changed files of a pull request that an acceptance covers too
+     * @param digest the digest of the source as it is shown, which {@link #accept} takes back
      * @since 0.1
      */
-    public record Unscreened(String cause, @Nullable String detail, List<Flag> flags) implements Settled {
+    @Builder
+    public record Unscreened(String cause, @Nullable String detail, List<Flag> flags, String digest)
+            implements Settled {
 
-        /** @throws NullPointerException if the cause or the flags are {@code null} */
+        /** @throws NullPointerException if the cause, the flags or the digest is {@code null} */
         public Unscreened {
             Objects.requireNonNull(cause, "cause");
             flags = List.copyOf(Objects.requireNonNull(flags, "flags"));
+            Objects.requireNonNull(digest, PARAM_DIGEST);
         }
     }
 
     /**
-     * Nothing was changed: the source needs no screening, has its verdict already, or was removed.
+     * Nothing was changed: the source needs no screening, is released already, or was removed.
      *
-     * @param verdict the verdict it has; {@code null} for a source that is never screened or is not there
+     * @param verdict {@code clean} or {@code accepted}; {@code null} for a source that is never screened or is not there
      * @since 0.1
      */
     public record Undisturbed(@Nullable Verdict verdict) implements Settled {
@@ -254,7 +262,8 @@ public final class SourceScreening {
     /**
      * Opens the screening of an {@code unscreened} source, and opens it again for a retry or after a restart: the files
      * that have a verdict in the cache are left out, and nothing is fetched. A source all of whose files have one is
-     * settled at once.
+     * settled at once, and a {@code suspicious} one is answered {@link Flagged} again, so that the operator can still
+     * be shown what an acceptance covers.
      *
      * @param entryId  the entry
      * @param sourceId the source
@@ -263,7 +272,7 @@ public final class SourceScreening {
     public Opened open(EntryId entryId, String sourceId) {
         var source = unscreened(entryId, sourceId);
         if (source.isEmpty()) {
-            return undisturbed(entryId, sourceId);
+            return standing(entryId, sourceId);
         }
         var texts = texts(entryId, source.get());
         if (texts.isEmpty()) {
@@ -312,7 +321,7 @@ public final class SourceScreening {
             return stayUnscreened(entryId, sourceId, lost);
         }
         return disordered ? unscreened(entryId, sourceId).map(source -> flag(entryId, source))
-                .orElseGet(() -> undisturbed(entryId, sourceId)) : conclude(entryId, sourceId);
+                .orElseGet(() -> standing(entryId, sourceId)) : conclude(entryId, sourceId);
     }
 
     /**
@@ -320,27 +329,33 @@ public final class SourceScreening {
      * stays marked untrusted, and the acceptance is audited with its reason. Of a pull request it covers the diffs that
      * were shown: a changed file flagged without a diff and a cut list of changed files are covered by none, so
      * {@link #recheck} keeps answering them and the removal of the source is the operator's one way out.
+     * <p>
+     * The word is about the source the operator was shown. Where one with other files stands under the id by now, because
+     * it was removed and added again, nothing is accepted and nothing is audited: the caller shows the source again.
      *
      * @param entryId  the entry
      * @param sourceId the source
+     * @param digest   the digest the operator was shown, {@link Flagged#digest()} or {@link Unscreened#digest()}
      * @param reason   the operator's reason, 1 to {@link SourceManifest#MAX_VERDICT_REASON} characters
      * @param operator who accepts it: the channel, the paired device of the web app, and the principal
-     * @return the verdict the source had; empty if it offers no acceptance, and then nothing was changed
+     * @return the verdict the source had; empty if it offers no acceptance or is not the one that was shown, and then
+     *         nothing was changed
      * @throws IllegalArgumentException if the reason is blank or too long, or the device does not fit the channel
      */
-    public Optional<Verdict> accept(EntryId entryId, String sourceId, String reason,
+    public Optional<Verdict> accept(EntryId entryId, String sourceId, String digest, String reason,
             AuditEvent.ActingOperator operator) {
+        Objects.requireNonNull(digest, PARAM_DIGEST);
         Objects.requireNonNull(reason, "reason");
         PlanPauseRecord.requireSource(Objects.requireNonNull(operator, "operator").channel(), operator.deviceId());
         return write(entryId, sourceId, (transaction, manifest, source) -> {
             var before = source.verdict();
-            if (before != Verdict.SUSPICIOUS && before != Verdict.UNSCREENED) {
+            if (before != Verdict.SUSPICIOUS && before != Verdict.UNSCREENED || !digest.equals(digest(source))) {
                 return Optional.empty();
             }
             ports.entries().replaceSources(transaction, entryId,
                     manifest.withVerdict(sourceId, Verdict.ACCEPTED, reason));
             var accepted = AuditEvent.AcceptedSource.builder().entryId(entryId.value()).sourceId(sourceId)
-                    .sha256(digest(source)).verdict(before.wireName()).build();
+                    .sha256(digest).verdict(before.wireName()).build();
             transaction.owe(AuditEvent.screenAccepted(accepted, reason, operator,
                     transaction.recordId().value()));
             return Optional.of(before);
@@ -360,10 +375,11 @@ public final class SourceScreening {
         final Optional<Source> found;
         try (var lock = ports.locks().openTransaction()) {
             lock.acquire(workspace.lockKey());
+            found = ports.entries().verifiedSources(lock, entryId, ports.audit())
+                    .flatMap(manifest -> manifest.source(sourceId));
             if (edited(lock, entryId)) {
                 return new Withheld(ENTRY_CHANGED);
             }
-            found = ports.entries().readSources(entryId).flatMap(manifest -> manifest.source(sourceId));
         }
         if (found.isEmpty()) {
             return new Withheld("unknown_source");
@@ -390,6 +406,10 @@ public final class SourceScreening {
      * runs on the head and before a plan adopts it. The accepted head itself is compared like any later one, because an
      * acceptance covers the diffs that were shown and not the commit: a file whose diff the forge did not answer and a
      * cut list of changed files stay with the operator.
+     * <p>
+     * This form reads the pending entry, so it is the one for the time before the creation, which deletes the entry. From
+     * then on {@link PlanSourceScreening#recheck} answers over what the plan holds, and only there a diff flagged again
+     * can be accepted: here the source is removed and added again.
      *
      * @param entryId  the entry
      * @param sourceId the pull request source
@@ -426,20 +446,20 @@ public final class SourceScreening {
     private Settled conclude(EntryId entryId, String sourceId) {
         var source = unscreened(entryId, sourceId);
         if (source.isEmpty()) {
-            return undisturbed(entryId, sourceId);
+            return standing(entryId, sourceId);
         }
         var suspicious = false;
         for (var file : readable(source.get())) {
             var decision = ports.verdicts().decision(file.sha256());
             if (decision.isEmpty()) {
-                return new Unscreened(VERDICT_MISSING, file.path(), flags(entryId, source.get()));
+                return stays(entryId, source.get(), VERDICT_MISSING, file.path());
             }
             suspicious |= decision.get().verdict() == ScreeningVerdicts.Verdict.SUSPICIOUS;
         }
-        if (heldBack(source.get()) && flaggedChanges(entryId, source.get()).isEmpty()) {
+        if (FlaggedChanges.heldBack(source.get()) && flaggedChanges(entryId, source.get()).isEmpty()) {
             return changed(entryId, source.get());
         }
-        if (suspicious || heldBack(source.get())) {
+        if (suspicious || FlaggedChanges.heldBack(source.get())) {
             return flag(entryId, source.get());
         }
         if (texts(entryId, source.get()).isEmpty()) {
@@ -457,9 +477,7 @@ public final class SourceScreening {
         // After the commit and at most once: a stop in between leaves the wait, which the entry's verdict shows
         ports.reports().report(ReportKind.SOURCE_FLAGGED, ReportFrom.project(ports.projectId()),
                 Map.of("source_id", sourceId), Map.of("entry_id", entryId.value(), "source_id", sourceId), null);
-        var source = source(entryId, sourceId);
-        return new Flagged(source.map(this::spans).orElse(Map.of()),
-                source.map(found -> flags(entryId, found)).orElse(List.of()));
+        return shown(entryId, judged);
     }
 
     /**
@@ -480,21 +498,32 @@ public final class SourceScreening {
     /** Where a source stands whose verdict was not written: one that replaced the judged one waits for its own. */
     private Settled undecided(EntryId entryId, String sourceId) {
         return unscreened(entryId, sourceId).<Settled>map(source -> changed(entryId, source))
-                .orElseGet(() -> undisturbed(entryId, sourceId));
+                .orElseGet(() -> standing(entryId, sourceId));
     }
 
     private Settled stayUnscreened(EntryId entryId, String sourceId, Lost lost) {
         return unscreened(entryId, sourceId)
-                .<Settled>map(source -> new Unscreened(lost.cause(), lost.detail(), flags(entryId, source)))
-                .orElseGet(() -> undisturbed(entryId, sourceId));
+                .<Settled>map(source -> stays(entryId, source, lost.cause(), lost.detail()))
+                .orElseGet(() -> standing(entryId, sourceId));
     }
 
     private Unscreened changed(EntryId entryId, Source source) {
-        return new Unscreened(STORED_FILE_CHANGED, null, flags(entryId, source));
+        return stays(entryId, source, STORED_FILE_CHANGED, null);
     }
 
-    private Undisturbed undisturbed(EntryId entryId, String sourceId) {
-        return new Undisturbed(source(entryId, sourceId).map(Source::verdict).orElse(null));
+    private Unscreened stays(EntryId entryId, Source source, String cause, @Nullable String detail) {
+        return new Unscreened(cause, detail, flags(entryId, source), digest(source));
+    }
+
+    /** Where a source stands that waits for no verdict: a flagged one is shown again, as often as it is asked for. */
+    private Settled standing(EntryId entryId, String sourceId) {
+        var source = source(entryId, sourceId);
+        return source.filter(found -> found.verdict() == Verdict.SUSPICIOUS).<Settled>map(found -> shown(entryId, found))
+                .orElseGet(() -> new Undisturbed(source.map(Source::verdict).orElse(null)));
+    }
+
+    private Flagged shown(EntryId entryId, Source source) {
+        return new Flagged(spans(source), flags(entryId, source), digest(source));
     }
 
     private Map<String, List<Span>> spans(Source source) {
@@ -522,10 +551,12 @@ public final class SourceScreening {
     }
 
     private Optional<SourceManifest> manifest(LockTransaction lock, EntryId entryId) {
+        // The entry is verified after the read, so that a manifest edited before it is not answered as an absent one
+        var manifest = ports.entries().verifiedSources(lock, entryId, ports.audit());
         if (edited(lock, entryId)) {
             throw new IllegalStateException("The pending entry %s does not verify".formatted(entryId));
         }
-        return ports.entries().readSources(entryId);
+        return manifest;
     }
 
     private Optional<Source> unscreened(EntryId entryId, String sourceId) {
@@ -534,15 +565,7 @@ public final class SourceScreening {
 
     /** The files a model may read once the source is released: all but the diffs of a held pull request. */
     private static List<SourceFile> readable(Source source) {
-        return source.files().stream().filter(file -> !isFlaggedChanges(file)).toList();
-    }
-
-    private static boolean isFlaggedChanges(SourceFile file) {
-        return file.path().endsWith("/" + FlaggedChanges.FILE_NAME);
-    }
-
-    private static boolean heldBack(Source source) {
-        return source.files().stream().anyMatch(SourceScreening::isFlaggedChanges);
+        return source.files().stream().filter(file -> !FlaggedChanges.isFile(file)).toList();
     }
 
     /** The readable files with their content; empty if one is gone or is not what the manifest records. */
@@ -565,9 +588,7 @@ public final class SourceScreening {
     }
 
     private Optional<FlaggedChanges> flaggedChanges(EntryId entryId, Source source) {
-        return source.files().stream().filter(SourceScreening::isFlaggedChanges).findFirst()
-                .flatMap(file -> content(entryId, file).map(content -> FlaggedChanges.read(
-                        ports.entries().sourcesDirectory(entryId).resolve(file.path()), content)));
+        return FlaggedChanges.stored(ports.entries().sourcesDirectory(entryId), source);
     }
 
     private List<Flag> flags(EntryId entryId, Source source) {

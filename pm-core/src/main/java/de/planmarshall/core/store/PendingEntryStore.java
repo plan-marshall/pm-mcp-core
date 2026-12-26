@@ -562,6 +562,29 @@ public final class PendingEntryStore {
     }
 
     /**
+     * Reads the manifest of an entry's source directory from the bytes its recorded digest was verified for, for a caller
+     * that decides by it: an edit made outside the runtime after {@link #verify} is not read.
+     *
+     * @param transaction a transaction that holds the key of the workspace scope
+     * @param entryId     the entry
+     * @param auditSink   where the record of a roll-forward of the recovery is handed over
+     * @return the manifest; empty if it does not exist or is not the one the last transaction wrote
+     * @throws JournalScope.SymbolicLinkRefusal if its path passes through a symbolic link below the path base
+     * @throws StoreRefusal                     if the manifest, the journal or the sidecar is unreadable or of another
+     *                                          format version
+     * @throws UncheckedIOException             if the manifest exists and cannot be read
+     */
+    public Optional<SourceManifest> verifiedSources(LockTransaction transaction, EntryId entryId, AuditSink auditSink) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(auditSink, "auditSink");
+        var file = sourcesStore(entryId);
+        return ScopeIntegrity.verify(transaction, scope, entryPath(entryId, SOURCE_MANIFEST),
+                auditSink) instanceof ScopeIntegrity.Verified verified
+                ? verified.content(scope).map(document -> SourceManifestCodec.read(file, document))
+                : Optional.empty();
+    }
+
+    /**
      * Lists the entries without a lock: every directory of {@code pending/} whose name parses as an entry id. Every
      * other name, a staged file of a transaction included, is not an entry.
      *

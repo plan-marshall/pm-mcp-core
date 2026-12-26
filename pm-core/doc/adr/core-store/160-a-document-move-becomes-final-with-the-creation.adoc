@@ -25,7 +25,8 @@ landing began turned the move of a tracked file into a copy without a word.
 * *The completion acts last.* `MovedDocumentsCompletion.complete` runs after the entry is deleted. While the entry
   exists, or when the record was edited outside a transaction, it deletes nothing. It forces the directories of the
   stored copies and those above them to disk before the first deletion, and deletes an untracked original only while
-  it is a regular file with the recorded digest and the stored copy is there.
+  it is a regular file with the recorded digest at its recorded real path and the stored copy is there. The intake
+  records the real path, so a file reached through a directory that became a link since is another one, and it is kept.
   A directory that cannot be forced holds the move, up to the first one this process may not write to: it created nothing there, and the
   directory of a mount point may not support the force.
   So does a store that cannot be read or written, and a scope with a write to recover; the
@@ -37,7 +38,7 @@ landing began turned the move of a tracked file into a copy without a word.
 * *A kept original is final.* One that must be kept at the first look leaves the record before the first deletion. One
   found changed at its own turn, or that cannot be deleted, leaves it with the last write. Each is logged (`PM_CORE-105`)
   after it left, so that no later start deletes a file that was named as kept. A file picked again by copy leaves the
-  record as well: the later pick decides. A move that is held as a whole keeps its record (`PM_CORE-106`).
+  record as well: the later pick decides. A move that is held as a whole, also because its entry still exists, keeps its record (`PM_CORE-106`).
 * `createSourceParent` forces the whole new directory chain below `pending/` before the caller commits, because a
   store's commit forces only the directory of the store itself.
 
