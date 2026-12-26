@@ -12,7 +12,7 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The keys of the sanity items*: the key of an `added-lines` item carries no line number and digests the redacted line, so that a later commit that shifts a line does not ask an answered item again: link:../specification/phase-workflows/09-sanity-check.adoc#sanity-step-added-lines[Phase Workflows § Sanity Check, `added-lines`], link:../specification/phase-workflows/09-sanity-check.adoc#sanity-check-storage[§ Storage].
+. *The missing tests of the keys of the `added-lines` items*: the key of a model instruction when a commit above shifts the line, and the key of a hidden character and of a model instruction when the redacted line changes: link:../specification/phase-workflows/09-sanity-check.adoc#sanity-step-added-lines[Phase Workflows § Sanity Check, `added-lines`], link:../specification/phase-workflows/09-sanity-check.adoc#sanity-check-storage[§ Storage].
 
 Left out, each a row of link:owed-outside.adoc[`owed-outside`]: the unit text, the routes and the adapters of the pipeline; the self-review step with its detectors and the retrospective's report engine; `emit-landing` with the rendering of a late `ACCEPT`.
 
@@ -27,4 +27,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: the items of link:../implementation-watch/phase-workflows.adoc[Phase Workflows] anchored to the sections the task names.
-* Tests: the key of a hidden character, a model instruction and a credential-shaped value unchanged when a commit above shifts the line, changed when the redacted line changes, and free of the credential's text.
+* Tests: the key of a model instruction unchanged when a commit above shifts the line; the key of a hidden character and of a model instruction changed when the redacted line changes.

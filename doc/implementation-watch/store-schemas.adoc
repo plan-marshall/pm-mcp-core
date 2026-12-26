@@ -63,12 +63,11 @@ link:../../../plan-marshall-documentation/doc/specification/mcp-tools/01-core-wo
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-8[PM-ARCH-8]
 Hazard:: `plan-marshall` init wrote files one by one; a failure between writes left a plan directory with `request.md` but no
 status or references, reported as a created plan.
-Guard:: The `start.create-scope` transaction of the plan bootstrap builds the complete plan directory (`request.md`,
+Guard:: The `start.create-scope` transaction of the plan bootstrap writes the plan's stores (`request.md`,
 `references.json`, `mcp/status.json`, `mcp/digests.json`, and the copies of the entry's source directory,
-transcript, question log, decision log, and grants) in a sibling temporary
-directory and publishes it with one atomic directory rename; startup recovery deletes orphaned temporary init directories; a plan directory without `mcp/status.json`
-is never listed. Test: inject a fault after each file write → no plan visible, the pending entry not
-consumed.
+transcript, question log, decision log, and grants) as the create targets of one journaled transaction; a plan
+directory without `mcp/status.json` is never listed. Test: inject a fault after each file write → no plan visible, the
+pending entry not consumed.
 Fixture:: `plans/<id>/` containing only `request.md`.
 Source:: plan-marshall process-compliance inbox opencode-bootstrap-executor-fix-001 § Violations item 3 (adjacent PLAN-10 D5).
 
@@ -279,7 +278,7 @@ Source:: plan-marshall process-compliance PLAN-10 § Claim Labels (second same-s
 === PM-WATCH-STORE-30: A plan of an archived or aborted epic keeps its epic
 
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger],
-link:../specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree] (Epic Ledger Resolution Seam)
+link:../specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]
 Hazard:: The epic store moved without a redirect; plans whose request had captured the old path lost their
 epic attribution.
 Guard:: A test archives, and one aborts, an epic through its acts (its ledger moves to
@@ -480,7 +479,7 @@ Guard:: Readers of the team configuration files, of `local-config.json`, and of 
 file at an older `format_version` (a key retired by a format change) with `format_outdated{file, found, current}`,
 and report a key the current schema does not declare as `unknown_config_key`, never as empty; `setup.reconcile-config`
 enters `setup.needs-repair` on `format_refused`.
-Reason:: The reader half is built for the three `ConfigFileReader.Kind` files
+Remaining:: The reader half is built for the three `ConfigFileReader.Kind` files
 (`project.json`, `workflow.json`, `local-config.json`) and covered by `ConfigFileReaderTest` (`format_outdated`,
 `unknown_config_key`); the setup half (`setup.reconcile-config` entering `setup.needs-repair` on `format_refused`), the
 server-owned stores' format refusal and the remaining team readers' diagnostic mapping (`build-map.json` and the other
@@ -497,7 +496,7 @@ Hazard:: A sweep routed content back to the epic that had already promoted it (b
 had dispositioned a lesson.
 Guard:: Sweep test (a routing sweep and the `lesson-cleanup` harvester) over lessons whose `promotions[]` holds a
 matching destination yields `already_promoted` for each and zero new routes.
-Reason:: Kept: the campaign `LessonMaintenance.runRouting` records dispositions only; the promotion destination
+Remaining:: the campaign `LessonMaintenance.runRouting` records dispositions only; the promotion destination
 matching is `UpstreamRelease`'s `already_promoted` (covered by `UpstreamReleaseTest.alreadyPromoted` and
 `alreadyPromotedKeepsPromotions`), and the recipe harvester that routes new lessons is owed outside.
 Fixture:: the 2026-09-22 sweep routed 7 of truthful-signals' own 2026-09-21 promotions back
@@ -585,7 +584,7 @@ Upstream commits entering the footprint after a rebase onto `origin/{base}` read
 `argparse_surface.py`.
 Source:: plan-marshall lesson 2026-09-22-15-001; plan-marshall defects code-intelligence-substrate PLAN-CIS-050 § Folded-in
 signals (F-TS-059-1) and D7; truthful-signals PLAN-TRUTH-167 D3.
-Reason:: Kept: the capture records `base_ref` from the port's merge base and `base_commits_behind`
+Remaining:: the capture records `base_ref` from the port's merge base and `base_commits_behind`
 (`FootprintCaptureTest` mocks both), but no named test covers a branch cut from a newer `main` or a stale local
 base, and the real merge-base/self-review adapters belong to `plan-marshall-mcp`.
 
@@ -610,7 +609,7 @@ plugin-doctor run gated 3 directories, the final one 6, verifier `may_close=no` 
 check read green (a read-only or excluded path in the realized changes is its own outcome).
 Source:: design review; plan-marshall defects truthful-signals PLAN-TRUTH-145 item B-004, PLAN-TRUTH-151; post-run-quality
 PLAN-PRQ-01 D7 (carrying PLAN-TRUTH-130, inbox drain) and D8; plan-marshall lesson 2026-09-24-12-005.
-Reason:: Kept: symmetric difference in both directions and `modify_shortfall` are tested
+Remaining:: symmetric difference in both directions and `modify_shortfall` are tested
 (`FootprintReconciliationTest`) and the unplanned changes of a task are recorded with their task
 (`UnplannedChangesTest`), while the provenance of a loop-back round and the real-corpus fixtures are not built.
 
@@ -628,7 +627,7 @@ below is part of the test corpus.
 Fixture:: #1611 (28 files): recall 36%, 8 `include_unrealised`, 29 declared-not-realized; the D8 pilot landed as
 #1605 (`39c945f81`, 5 files); 25 of 45 declared `foreign: true`; renames `pr_agent -> cuioss_review_bot`.
 Source:: plan-marshall lesson 2026-09-24-12-003.
-Reason:: Kept: the rename-aware capture and the reconciliation are tested (`FootprintCaptureTest`,
+Remaining:: the rename-aware capture and the reconciliation are tested (`FootprintCaptureTest`,
 `FootprintReconciliationTest`), but no hook exists at the `sync-baseline` or `branch-cleanup` rebase to re-capture
 the footprint; the trigger is owed to `plan-marshall-mcp`.
 
@@ -646,7 +645,7 @@ foreign repository never enters it, and every footprint check compares against `
 changed in a foreign repository (absent from the home realized set).
 Fixture:: lesson `2026-09-03-23-004`.
 Source:: plan-marshall lessons 2026-09-24-12-002 and 2026-09-24-12-003; plan-marshall defect post-run-quality PLAN-PRQ-09 D4.
-Reason:: Kept: the resolver's own-worktree tiers and the indeterminate comparison over any non-measured state are
+Remaining:: the resolver's own-worktree tiers and the indeterminate comparison over any non-measured state are
 tested (`FootprintResolverTest`, `FootprintReconciliationTest`), but a foreign-repository write and its confinement
 guard belong to `plan-marshall-mcp`; the delete-intent path is not a separate case here.
 
@@ -665,7 +664,7 @@ PLAN-PR-046. Capture lost at worktree removal: recall and exact-match both incon
 recovered by hand, the artifact-coverage floor disabled.
 Source:: plan-marshall defects post-run-quality PLAN-PRQ-01 (carrying PLAN-TRUTH-152 item 1); code-intelligence-substrate
 PLAN-CIS-050 D3.ii.
-Reason:: Kept: a non-measured state reads as indeterminate (`FootprintReconciliationTest`), but the
+Remaining:: a non-measured state reads as indeterminate (`FootprintReconciliationTest`), but the
 persisting capture before `branch-cleanup` removes the worktree and a post-merge consumer scenario have no engine
 hook here; the trigger is owed to `plan-marshall-mcp`.
 
@@ -683,7 +682,7 @@ enrolled repository reached through operator-approved cross-project access is de
 silently because it is absent from the home write set.
 Fixture:: review-apparatus epic 028 D6 (foreign write declared only in `survey_scope`; fixtures carry `intent`).
 Source:: plan-marshall defects review-apparatus PLAN-PR-028 D6; truthful-signals PLAN-TRUTH-145 item B-001.
-Reason:: Kept: the read-only-reference half is covered by `FootprintReconciliationTest.readOnlyPathChangedIsUnplanned`,
+Remaining:: the read-only-reference half is covered by `FootprintReconciliationTest.readOnlyPathChangedIsUnplanned`,
 while the write in another enrolled repository and its confinement guard belong to the runtime and assembly and are
 not built here.
 
@@ -774,7 +773,7 @@ Guard:: The engine half is built: the mark is kept by a revision and a merge (`L
 `LessonMaintenanceTest`), and a marked lesson chosen at a start is cleaned, stored untrusted and read by no model before
 its verdict, an unmarked one stored without screening (`StartSourceLessonLocalTest`, `SourceScreeningTest`). What is left
 to watch is the caller, link:../plans/owed-outside.adoc[owed to `plan-marshall-mcp`]: `lessons-capture` hands `LessonSubmission` the facts of what the
-writing task was really given, so a plan whose findings hold one `github_pr` comment screened `clean` writes a lesson with
+writing task was really given, so a plan whose findings hold one `review` finding screened `clean` writes a lesson with
 `derived_from_untrusted: true`, and `source-lesson` enters `source-lesson.flagged` on `suspicious`. Matched control: a
 lesson of a plan whose facts held no untrusted text is `false`.
 Source:: Article analysis `context-collapse` of plan-marshall-documentation (Copilot memory written from a summarized

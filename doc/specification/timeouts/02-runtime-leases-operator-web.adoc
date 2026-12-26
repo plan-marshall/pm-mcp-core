@@ -216,9 +216,9 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |link:../phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows, Cross-Plan Merge Mutex]; link:../state-catalogue/07-plan-finalize-merge-post-run.adoc#state-finalize.merge-lease[State Catalogue, `finalize.merge-lease`]
 
 |[[build-slot-lease]]Build slot lease
-|`lease_expires_at = acquired_at + t + 5` (the job's allocated budget plus the termination grace period).
-|derived
-|—
+|`lease_expires_at = acquired_at + t + 5` (the job's allocated budget plus the termination grace period). The machine cap is `max_build_slots` (compiled default `2`).
+|cap: `max_build_slots` in `machine-config.json`
+|cap `1`..`16`
 |`state/build-slots.json`
 |The slot is released once its job has settled; a slot whose job was recorded `killed` at a runtime restart is released at once.
 |link:../store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas, Machine Lease Stores]
@@ -260,7 +260,7 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |—
 |—
 |every lease marked `orphaned_at`
-|A build or model slot whose holder is not alive and whose job record is settled (an end fate) is released and audited, with the `slot_released` record durable before the slot goes (link:../store-schemas/12-machine-stores.adoc#audit-log[Store Schemas, Security & Transition Audit Log]); every other orphan is marked `orphaned_at` and kept for its scope to adopt. Task leases are never orphaned (<<task-lease>>).
+|A build or model slot whose holder is not alive and whose job record is settled (an end fate) is released and audited, with the `slot_released` record durable before the slot goes (link:../store-schemas/12-machine-stores.adoc#audit-log[Store Schemas, Security & Transition Audit Log]); every other lease is marked `orphaned_at`, kept for its scope to adopt, and released and audited once its owning scope is terminal, archived, or gone, or its expiry passed without adoption. Task leases are never orphaned (<<task-lease>>).
 |link:../runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle, Per-Project Recovery]
 
 |===

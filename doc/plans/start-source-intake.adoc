@@ -10,7 +10,7 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 == Tasks
 
-The specification sections named are the single statement of what each task builds. Each task builds on the start gate and the sources of the package link:start-from-clients.adoc[`start-from-clients`].
+The specification sections named are the single statement of what each task builds.
 
 . *The files an instruction file imports* (`@path`, resolved in the base and in the head) flagged like the instruction file itself: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-instruction-files[Model Work § A Pull Request That Changes an Instruction File].
 . *The persistent verdict cache* `screen-verdicts.jsonl`, which `ScreeningVerdicts` keeps in memory only: link:../specification/store-schemas/15-screening-and-grants.adoc#screen-verdict-cache[Store Schemas § Screening Verdict Cache].
