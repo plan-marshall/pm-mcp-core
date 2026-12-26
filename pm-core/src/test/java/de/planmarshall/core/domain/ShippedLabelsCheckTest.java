@@ -256,7 +256,7 @@ class ShippedLabelsCheckTest {
         assertAll("The two skills with one short name",
                 () -> assertEquals(1, duplicates.size(), "the shared short name is one violation"),
                 () -> assertTrue(duplicates.getFirst().detail().contains("skill://pm/domain/clean/opt")
-                                && duplicates.getFirst().detail().contains("skill://pm/domain/other/opt"),
+                        && duplicates.getFirst().detail().contains("skill://pm/domain/other/opt"),
                         "the violation names both skills"));
     }
 

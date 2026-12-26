@@ -231,7 +231,7 @@ class ServerTemplateCatalogueTest {
                 () -> assertEquals("2.0.0", record.orElseThrow().members().get("version").text().orElseThrow(),
                         "the machine version replaces the release"),
                 () -> assertEquals(List.of("serve"), record.orElseThrow().members().get("argv").elements()
-                        .stream().map(node -> node.text().orElseThrow()).toList(),
+                                .stream().map(node -> node.text().orElseThrow()).toList(),
                         "the machine argv replaces the array whole"),
                 () -> assertEquals("package",
                         record.orElseThrow().members().get("package").member("kind").flatMap(JsonNode::text)
