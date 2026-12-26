@@ -501,7 +501,7 @@ class SecretRedactorTest {
     @Test
     @DisplayName("a quoted value in emphasis ends at its quote (the matched control, specified marks)")
     void quotedValueInEmphasis() {
-        for (var mark : new String[] {"*", "**", "_", "__", "`"}) {
+        for (var mark : new String[]{"*", "**", "_", "__", "`"}) {
             assertEquals("password: " + mark + "\"" + SecretRedactor.REDACTED + "\"" + mark + " ok next",
                     redactValue("password: " + mark + "\"x y\"" + mark + " ok next"), "the text behind the mark is kept");
         }
