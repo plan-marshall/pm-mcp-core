@@ -44,6 +44,7 @@ Out of scope:
 | PLAN-CL-30 cleanup-journal-and-decisions | staged | Three deliverables: journal, decisions, and (D3, operator M6) the recurring-waiver count, a `pm-core` reader over the `waiver_waived` audit records of 90 days, tested across a deletion (package `cleanup` task 9); no dependency. |
 | PLAN-CL-31 cleanup-deletion-and-due-check | staged | Due check and deletion (package `cleanup` tasks 3 and 6), the usage row store behind `UsageRows` (D2), its call of `NeedsOperatorSource` for `cleanup_due`; its "every task built" close of `cleanup` can fire now that task 9 is PLAN-CL-30's (M6); depends on PLAN-CL-30, PLAN-CL-20, PLAN-CL-15, PLAN-CL-29 and PLAN-CL-26. |
 | PLAN-CL-85 fix-balance | staged | Fix commit in the change ledger, `introduced_by` at filing, per-round balance and `net_worse`, fix size, completion-report section; depends on PLAN-CL-21, PLAN-CL-41, PLAN-CL-83, PLAN-CL-81 and PLAN-CL-88 (it writes the `{remediation_class, round}` value PLAN-CL-88 D4 hands to the commit decision, G-7); git read through a port mirroring PLAN-PV-09's per-file diff answer plus the merge base, tested with EasyMock (G4, H1: no emit hold). |
+| PLAN-CL-111 the-time-of-a-plan | staged | Added 2026-12-26 from the clients' request and PM-WF-14: the wait reason `asleep`, one function for where a plan's time went, the completion report, the instants of what waits, and an epic's figure; depends on PLAN-CL-85; 5 deliverables |
 
 ## Sequencing and Surface Notes
 
