@@ -27,7 +27,8 @@ import org.jspecify.annotations.Nullable;
 public interface EpicReleasePort {
 
     /**
-     * Ends the epic with the terminal reason {@code released}.
+     * Ends the epic with the terminal reason {@code released}. Asked again for an epic that ended so, it makes up what a
+     * stop behind that end cut off and answers {@link ScopeEnd.Ended}.
      *
      * @param request the epic and the operator's act
      * @return {@link ScopeEnd.Ended}, or the refusal {@link ScopeEnd.Cause#UNKNOWN_SCOPE} or

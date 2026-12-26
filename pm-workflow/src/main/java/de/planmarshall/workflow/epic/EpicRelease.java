@@ -26,6 +26,10 @@ import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.spi.WorkerEndPort.EndRequest;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.QuestionLog;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionJournal;
@@ -86,6 +90,12 @@ public final class EpicRelease implements EpicReleasePort {
     }
 
     /**
+     * {@inheritDoc}
+     * <p>
+     * An epic that ended {@code released} already keeps its status; what follows the commit is made again, because a
+     * stop can have cut it off: its tasks are withdrawn, its workers ended, and the end is reported unless the journal
+     * has the report.
+     *
      * @throws StoreRefusal if the epic's journal cannot be rolled forward or its status cannot be read; nothing was
      *                      written then
      */
@@ -96,6 +106,7 @@ public final class EpicRelease implements EpicReleasePort {
         var at = clock.instant();
         var scope = JournalScope.epic(base, projectId, epicId);
         var store = new WorkflowStatusStore(scope);
+        final boolean repeated;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             if (JournalRecovery.recover(lock, scope, audit) instanceof JournalRecovery.InvariantViolation violation) {
@@ -108,19 +119,32 @@ public final class EpicRelease implements EpicReleasePort {
             if (current == null) {
                 return ScopeEnd.Result.refused(ScopeEnd.Cause.UNKNOWN_SCOPE);
             }
-            if (current.terminalReason() != null) {
+            repeated = TERMINAL_REASON.equals(current.terminalReason());
+            if (current.terminalReason() != null && !repeated) {
                 return ScopeEnd.Result.refused(ScopeEnd.Cause.ALREADY_ENDED);
             }
-            var transaction = ScopeTransaction.open(lock, scope, audit, clock);
-            store.write(transaction, EpicTerminal.status(current, EpicTerminal.ABORTED_PHASE,
-                    EpicTerminal.ABORTED_STATE, TERMINAL_REASON, at));
-            transaction.owe(auditEvent(request, at));
-            transaction.commit();
+            if (!repeated) {
+                var transaction = ScopeTransaction.open(lock, scope, audit, clock);
+                store.write(transaction, EpicTerminal.status(current, EpicTerminal.ABORTED_PHASE,
+                        EpicTerminal.ABORTED_STATE, TERMINAL_REASON, at));
+                new QuestionLog(scope).cancelOpen(transaction, at);
+                transaction.owe(auditEvent(request, at));
+                transaction.commit();
+            }
         }
         protocol.endEpic(epicId, at);
         workers.end(EndRequest.epic(epicId, WorkerEndPort.RELEASED, at));
-        EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
+        if (!repeated || !reported(epicId)) {
+            EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
+        }
         return ScopeEnd.Result.ended();
+    }
+
+    /** Whether the report of the epic's end is in the journal; a stop behind the commit can have cut it off. */
+    private boolean reported(String epicId) {
+        var from = ReportFrom.epic(projectId, epicId);
+        return new ReportJournal(base, clock).fold().reports().stream()
+                .anyMatch(report -> report.kind() == ReportKind.EPIC_ENDED && from.equals(report.from()));
     }
 
     private static AuditEvent auditEvent(ReleaseRequest request, Instant at) {

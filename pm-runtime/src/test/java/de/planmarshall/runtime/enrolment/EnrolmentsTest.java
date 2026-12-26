@@ -62,6 +62,7 @@ import de.planmarshall.core.service.LiveWork.Kind;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.LifecycleGate;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.GrantAct;
 import de.planmarshall.core.store.GrantLog;
@@ -1023,6 +1024,42 @@ class EnrolmentsTest {
                             transactionIdOf(events.getFirst())), events.getFirst(), "it has the operator's act"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                             INFO.PROJECT_RELEASED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a release stopped behind the staging of its enrolment is found, and not recorded a second time")
+        void releaseStoppedBehindItsStaging() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            createProjectStore();
+            var released = EnrolmentCodec.write(enrolment(false, UNENROLLED_AT.minusSeconds(60)));
+            stageByHand(released, signed(released));
+            var before = verify().releasedAt();
+
+            var found = enrolments.releasedAt(check, PROJECT);
+            var again = enrolments.release(check, PROJECT, new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null));
+
+            assertAll("the stopped release",
+                    () -> assertNull(before, "control: the file on disk tells of no release"),
+                    () -> assertEquals(Optional.of(UNENROLLED_AT.minusSeconds(60)), found, "the staged one is found"),
+                    () -> assertEquals(new Release(UNENROLLED_AT.minusSeconds(60), false), again,
+                            "the first instant is kept"),
+                    () -> assertEquals(List.of(), stagedNames(), "nothing stays staged"));
+        }
+
+        @Test
+        @DisplayName("a released project that is enrolled again is offered the lifecycle again")
+        void enrolledAgainAfterARelease() {
+            enrolments.enrol(enrolment(true, null), true);
+            enrolments.release(check, PROJECT, new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null));
+            var closed = LifecycleGate.RELEASE.decide(verify());
+
+            enrolments.enrol(enrolment(true, UNENROLLED_AT), true);
+
+            assertAll("the project enrolled again",
+                    () -> assertEquals(LifecycleGate.Decision.LIFECYCLE_CLOSED, closed, "control: it was closed"),
+                    () -> assertEquals(Optional.empty(), enrolments.releasedAt(check, PROJECT), "no release is left"),
+                    () -> assertEquals(LifecycleGate.Decision.ADMITTED, LifecycleGate.RELEASE.decide(verify()),
+                            "a start is admitted again"));
         }
 
         @Test

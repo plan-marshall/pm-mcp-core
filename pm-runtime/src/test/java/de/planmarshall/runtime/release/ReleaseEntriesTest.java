@@ -24,7 +24,9 @@ import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.easymock.IMocksControl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,14 +39,12 @@ import de.planmarshall.core.spi.EntryChatEndPort.EndRequest;
 import de.planmarshall.core.spi.EntryChatEndPort.EndResult;
 import de.planmarshall.core.spi.EntryChatEndPort.Event;
 import de.planmarshall.core.spi.EntryTaskEndPort;
-import de.planmarshall.core.spi.ScopeEnd.Channel;
 import de.planmarshall.core.spi.SetupRunEndPort;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
-import de.planmarshall.core.store.ReleaseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -64,7 +64,7 @@ class ReleaseEntriesTest {
 
     private Clock clock;
     private String projectId;
-    private ReleaseRecord release;
+    private String reason;
     private JournalScope workspace;
     private PendingEntryStore entries;
     private FileLockManager locks;
@@ -80,7 +80,7 @@ class ReleaseEntriesTest {
         clock = Clock.fixed(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
                 ZoneOffset.UTC);
         projectId = RuntimeGenerators.projectIds().next();
-        release = new ReleaseRecord(clock.instant(), CoreGenerators.punctuatedTexts(3, 40).next(), Channel.CLI, null);
+        reason = CoreGenerators.punctuatedTexts(3, 40).next();
         workspace = JournalScope.workspace(base, projectId);
         Files.createDirectories(workspace.journalFile().getParent());
         Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
@@ -128,8 +128,18 @@ class ReleaseEntriesTest {
         expect(tasks.endEntry(entryId, clock.instant())).andReturn(0);
     }
 
+    /** What the release does with this class: each listed entry, then the run. */
+    private List<NotEnded> endAll() {
+        var left = new ArrayList<NotEnded>();
+        for (var item : ends.pending()) {
+            ends.endEntry(item.id()).ifPresent(left::add);
+        }
+        ends.endRun(projectId, reason).ifPresent(left::add);
+        return left;
+    }
+
     private void expectNoRun() {
-        expect(runs.end(projectId, release.reason())).andReturn(new SetupRunEndPort.EndResult.Ended(0));
+        expect(runs.end(projectId, reason)).andReturn(new SetupRunEndPort.EndResult.Ended(0));
     }
 
     @Test
@@ -139,10 +149,10 @@ class ReleaseEntriesTest {
         var second = entry(2);
         expectDeletion(first);
         expectDeletion(second);
-        expect(runs.end(projectId, release.reason())).andReturn(new SetupRunEndPort.EndResult.Ended(1));
+        expect(runs.end(projectId, reason)).andReturn(new SetupRunEndPort.EndResult.Ended(1));
         ports.replay();
 
-        var left = ends.end(projectId, release);
+        var left = endAll();
 
         assertAll("the released entries",
                 () -> assertEquals(List.of(), left, "nothing should be left to end"),
@@ -157,16 +167,16 @@ class ReleaseEntriesTest {
     void keepsAnEntryWithAnOpenChat() throws Exception {
         var kept = entry(1);
         var other = entry(2);
-        var reason = CoreGenerators.punctuatedTexts(3, 40).next();
-        expect(chats.end(new EndRequest(kept, Event.RELEASE))).andReturn(new EndResult.Refused(reason));
+        var why = CoreGenerators.punctuatedTexts(3, 40).next();
+        expect(chats.end(new EndRequest(kept, Event.RELEASE))).andReturn(new EndResult.Refused(why));
         expectDeletion(other);
         expectNoRun();
         ports.replay();
 
-        var left = ends.end(projectId, release);
+        var left = endAll();
 
         assertAll("the entry with the open chat",
-                () -> assertEquals(List.of(new NotEnded("entry", kept.value(), reason)), left,
+                () -> assertEquals(List.of(new NotEnded("entry", kept.value(), why)), left,
                         "the kept entry is named with the reason"),
                 () -> assertTrue(entries.read(kept).isPresent(), "the record of the entry stays"),
                 () -> assertTrue(Files.exists(entries.sourcesDirectory(kept).resolve("notes.md")),
@@ -179,17 +189,17 @@ class ReleaseEntriesTest {
     @DisplayName("keeps an entry when a chat opened after the first end cannot be ended under the lock")
     void keepsAnEntryWithAChatOpenedSince() throws Exception {
         var kept = entry(1);
-        var reason = CoreGenerators.punctuatedTexts(3, 40).next();
+        var why = CoreGenerators.punctuatedTexts(3, 40).next();
         expect(chats.end(new EndRequest(kept, Event.RELEASE))).andReturn(new EndResult.Ended(1));
         expect(tasks.endEntry(kept, clock.instant())).andReturn(1);
-        expect(chats.end(new EndRequest(kept, Event.RELEASE))).andReturn(new EndResult.Refused(reason));
+        expect(chats.end(new EndRequest(kept, Event.RELEASE))).andReturn(new EndResult.Refused(why));
         expectNoRun();
         ports.replay();
 
-        var left = ends.end(projectId, release);
+        var left = endAll();
 
         assertAll("the entry with the reopened chat",
-                () -> assertEquals(List.of(new NotEnded("entry", kept.value(), reason)), left, "the kept entry is named"),
+                () -> assertEquals(List.of(new NotEnded("entry", kept.value(), why)), left, "the kept entry is named"),
                 () -> assertTrue(entries.read(kept).isPresent(), "the record of the entry stays"));
         ports.verify();
     }
@@ -204,7 +214,7 @@ class ReleaseEntriesTest {
         expectNoRun();
         ports.replay();
 
-        var left = ends.end(projectId, release);
+        var left = endAll();
 
         assertAll("the edited entry",
                 () -> assertEquals(List.of(new NotEnded("entry", edited.value(), ReleaseEntries.NOT_VERIFIED)), left,
@@ -230,7 +240,7 @@ class ReleaseEntriesTest {
         expectNoRun();
         ports.replay();
 
-        var left = ends.end(projectId, release);
+        var left = endAll();
 
         assertAll("the rest of a stopped deletion",
                 () -> assertEquals(List.of(), left, "nothing should be left to end"),
@@ -239,13 +249,38 @@ class ReleaseEntriesTest {
     }
 
     @Test
-    @DisplayName("names a run that goes on, by the project")
-    void namesARunThatGoesOn() {
-        var reason = CoreGenerators.punctuatedTexts(3, 40).next();
-        expect(runs.end(projectId, release.reason())).andReturn(new SetupRunEndPort.EndResult.Refused(reason));
+    @DisplayName("withdraws a task that outlived an entry deleted before")
+    void withdrawsBehindADeletion() {
+        var gone = new EntryId("ent-%016x".formatted(7));
+        expect(chats.end(new EndRequest(gone, Event.RELEASE))).andReturn(new EndResult.Ended(0)).times(1);
+        expect(tasks.endEntry(gone, clock.instant())).andReturn(1);
+        expect(chats.end(new EndRequest(gone, Event.RELEASE))).andReturn(new EndResult.Ended(0));
+        expect(tasks.endEntry(gone, clock.instant())).andReturn(0);
         ports.replay();
 
-        assertEquals(List.of(new NotEnded("setup_run", projectId, reason)), ends.end(projectId, release),
+        assertEquals(Optional.empty(), ends.endEntry(gone.value()), "an entry that is gone is not left");
+        ports.verify();
+    }
+
+    @Test
+    @DisplayName("names a run that fails with the failure")
+    void namesARunThatFails() {
+        var why = CoreGenerators.punctuatedTexts(3, 40).next();
+        expect(runs.end(projectId, reason)).andThrow(new IllegalStateException(why));
+        ports.replay();
+
+        assertEquals(List.of(new NotEnded("setup_run", projectId, why)), endAll(), "the run is named as left");
+        ports.verify();
+    }
+
+    @Test
+    @DisplayName("names a run that goes on, by the project")
+    void namesARunThatGoesOn() {
+        var why = CoreGenerators.punctuatedTexts(3, 40).next();
+        expect(runs.end(projectId, reason)).andReturn(new SetupRunEndPort.EndResult.Refused(why));
+        ports.replay();
+
+        assertEquals(List.of(new NotEnded("setup_run", projectId, why)), endAll(),
                 "the run is named with the reason");
         ports.verify();
     }

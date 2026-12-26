@@ -18,7 +18,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -27,9 +29,12 @@ import de.planmarshall.core.spi.ScopeEnd;
 
 /**
  * The record {@value #FILE_NAME} of a project's release whose ends are not complete (PM-MIG-5): what the operator gave
- * the act, which the enrolment file has no member for and every end of a plan and an epic carries. It lies in the
+ * the act, which the enrolment file has no member for and every end of a plan and an epic carries, and what the release
+ * has begun to end. It lies in the
  * project store from the write of {@code released_at} until the last plan, epic, entry and run of the project ended,
- * so a release that stopped in between goes on with the same reason.
+ * so a release that stopped in between goes on with the same reason. An item is named in {@link #ending()} before its end
+ * begins, because one that has ended is no live work any more, and a stop behind that end can have cut off what follows
+ * it: the withdrawal of its tasks, its lessons, its report.
  * <p>
  * It is no state of the lifecycle: whether a project is released is told by {@code released_at} of its enrolment alone.
  * A record whose instant is not the one of the enrolment belongs to a release that stopped before it was recorded, or
@@ -39,10 +44,12 @@ import de.planmarshall.core.spi.ScopeEnd;
  * @param reason     the operator's reason
  * @param channel    the client of the act
  * @param deviceId   the paired device of a {@code web} act; {@code null} where there is none
+ * @param ending     what the release has begun to end, in that order; a resume asks for each again
  * @since 0.1
  */
-@Builder
-public record ReleaseRecord(Instant releasedAt, String reason, ScopeEnd.Channel channel, @Nullable String deviceId) {
+@Builder(toBuilder = true)
+public record ReleaseRecord(Instant releasedAt, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
+List<Ending> ending) {
 
     /** The name of the record in the project's store directory. */
     public static final String FILE_NAME = "release.json";
@@ -55,6 +62,50 @@ public record ReleaseRecord(Instant releasedAt, String reason, ScopeEnd.Channel 
     private static final String FIELD_REASON = "reason";
     private static final String FIELD_CHANNEL = "channel";
     private static final String FIELD_DEVICE_ID = "device_id";
+    private static final String FIELD_ENDING = "ending";
+    private static final String FIELD_KIND = "kind";
+    private static final String FIELD_ID = "id";
+
+    /**
+     * Something of the project the release ends.
+     *
+     * @param kind what it is
+     * @param id   its id
+     * @since 0.1
+     */
+    public record Ending(Kind kind, String id) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Ending {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(id, "id");
+        }
+    }
+
+    /**
+     * What a release ends, in the order it ends them.
+     *
+     * @since 0.1
+     */
+    public enum Kind {
+        /** A plan that has not ended. */
+        PLAN("plan"),
+        /** An epic that has not ended. */
+        EPIC("epic"),
+        /** A pending entry. */
+        ENTRY("entry");
+
+        private final String wireName;
+
+        Kind(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the kind in the record */
+        public String wireName() {
+            return wireName;
+        }
+    }
 
     /**
      * @throws NullPointerException     if a required component is {@code null}
@@ -69,6 +120,7 @@ public record ReleaseRecord(Instant releasedAt, String reason, ScopeEnd.Channel 
             throw new IllegalArgumentException("The release of a project needs a reason");
         }
         PlanPauseRecord.requireSource(channel.wireName(), deviceId);
+        ending = List.copyOf(Objects.requireNonNull(ending, FIELD_ENDING));
     }
 
     byte[] write() {
@@ -80,6 +132,14 @@ public record ReleaseRecord(Instant releasedAt, String reason, ScopeEnd.Channel 
             generator.writeStringField(FIELD_REASON, reason);
             generator.writeStringField(FIELD_CHANNEL, channel.wireName());
             generator.writeStringField(FIELD_DEVICE_ID, deviceId);
+            generator.writeArrayFieldStart(FIELD_ENDING);
+            for (var item : ending) {
+                generator.writeStartObject();
+                generator.writeStringField(FIELD_KIND, item.kind().wireName());
+                generator.writeStringField(FIELD_ID, item.id());
+                generator.writeEndObject();
+            }
+            generator.writeEndArray();
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("The release record cannot be written to memory", e);
@@ -109,11 +169,35 @@ public record ReleaseRecord(Instant releasedAt, String reason, ScopeEnd.Channel 
                 case FIELD_REASON -> release.reason(StrictJson.string(parser, field));
                 case FIELD_CHANNEL -> release.channel(channel(StrictJson.string(parser, field)));
                 case FIELD_DEVICE_ID -> release.deviceId(StrictJson.nullableString(parser, field).orElse(null));
+                case FIELD_ENDING -> release.ending(
+                        StrictJson.array(parser, field, (item, _) -> ending(item)));
                 default -> throw StrictJson.undeclared(field);
             }
         }
-        StrictJson.requireFields(seen, RECORD, FIELD_RELEASED_AT, FIELD_REASON, FIELD_CHANNEL, FIELD_DEVICE_ID);
+        StrictJson.requireFields(seen, RECORD, FIELD_RELEASED_AT, FIELD_REASON, FIELD_CHANNEL, FIELD_DEVICE_ID,
+                FIELD_ENDING);
         return release.build();
+    }
+
+    private static Ending ending(JsonParser parser) throws IOException {
+        StrictJson.requireObject(parser, FIELD_ENDING);
+        var seen = new HashSet<String>();
+        var values = new HashMap<String, String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = StrictJson.nextField(parser, seen);
+            if (!FIELD_KIND.equals(field) && !FIELD_ID.equals(field)) {
+                throw StrictJson.undeclared(field);
+            }
+            values.put(field, StrictJson.string(parser, field));
+        }
+        StrictJson.requireFields(seen, FIELD_ENDING, FIELD_KIND, FIELD_ID);
+        return new Ending(kind(Objects.requireNonNull(values.get(FIELD_KIND), FIELD_KIND)),
+                Objects.requireNonNull(values.get(FIELD_ID), FIELD_ID));
+    }
+
+    private static Kind kind(String wireName) {
+        return Arrays.stream(Kind.values()).filter(value -> value.wireName().equals(wireName)).findFirst()
+                .orElseThrow(() -> StrictJson.unreadable("'%s' is no kind: %s".formatted(FIELD_KIND, wireName), null));
     }
 
     private static ScopeEnd.Channel channel(String wireName) {

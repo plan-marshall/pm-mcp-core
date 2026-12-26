@@ -63,6 +63,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.StoreRefusal;
@@ -72,6 +73,7 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.testing.LockDoubles;
+import de.planmarshall.workflow.testing.ScopeQuestions;
 
 /**
  * The end of an epic by the release of its project (PM-MIG-5): {@code epic.aborted} with the terminal reason
@@ -187,6 +189,8 @@ class EpicReleaseTest {
     @DisplayName("ends the epic released from every state, its tasks and workers with it, and reports it once")
     void endsTheEpic(String state) throws Exception {
         writeStatus(status(state));
+        var scope = JournalScope.epic(base, projectId, epicId);
+        ScopeQuestions.write(scope, at);
         expectTheEnds();
 
         var result = release.release(request());
@@ -200,6 +204,8 @@ class EpicReleaseTest {
                 () -> assertEquals("released", ended.terminalReason(), "the terminal reason is released"),
                 () -> assertNull(ended.outcome(), "an epic carries no plan outcome"),
                 () -> assertTrue(ended.activeTasks().isEmpty(), "no task is active any more"),
+                () -> assertEquals(ScopeQuestions.CLOSED_BY_THE_END, ScopeQuestions.closings(scope.pathBase()),
+                        "each open decision is cancelled with the epic"),
                 () -> assertEquals(QueueTaskRecord.LostReason.WITHDRAWN,
                         queue.read("qt-0000000000000001").orElseThrow().reason(), "the open task is withdrawn"),
                 () -> assertEquals(EpicRelease.AUDIT_EVENT, event.event(), "the end is audited as a release"),
@@ -250,6 +256,37 @@ class EpicReleaseTest {
                 () -> assertEquals(QueueTaskRecord.Status.QUEUED,
                         queue.read("qt-0000000000000001").orElseThrow().status(), "no task of the epic is withdrawn"),
                 () -> assertTrue(events.isEmpty(), "no end of an epic is audited"));
+        verify(workers, reports);
+    }
+
+    @Test
+    @DisplayName("makes up what a stop behind the end cut off, and reports the end once")
+    void madeUpBehindItsCommit() throws Exception {
+        var released = status("epic.aborted").toBuilder().phase("aborted").terminalReason("released")
+                .activeTasks(Map.of()).build();
+        writeStatus(released);
+        expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.RELEASED, at))).andReturn(new EndResult.Ended(0))
+                .times(2);
+        expect(reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId), Map.of("epic_id", epicId),
+                Map.of("terminal_reason", "released"), "/api/v1/epics/" + epicId)).andReturn(null).once();
+        replay(workers, reports);
+
+        var resumed = release.release(request());
+        var journal = new ReportJournal(base, Clock.fixed(at, ZoneOffset.UTC));
+        try (var transaction = locks.openTransaction()) {
+            journal.append(transaction, events::add, ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
+                    Map.of("epic_id", epicId), Map.of("terminal_reason", "released"), "/api/v1/epics/" + epicId);
+        }
+        var again = release.release(request());
+
+        assertAll("the release made up",
+                () -> assertEquals(ScopeEnd.Result.ended(), resumed, "the epic counts as ended"),
+                () -> assertEquals(ScopeEnd.Result.ended(), again, "a further call answers the same"),
+                () -> assertEquals(released, statusStore().read().orElseThrow(), "the status stays as it is"),
+                () -> assertEquals(QueueTaskRecord.LostReason.WITHDRAWN,
+                        queue.read("qt-0000000000000001").orElseThrow().reason(), "the open task is withdrawn"),
+                () -> assertTrue(events.stream().noneMatch(event -> EpicRelease.AUDIT_EVENT.equals(event.event())),
+                        "the end is not audited a second time"));
         verify(workers, reports);
     }
 

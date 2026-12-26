@@ -9,9 +9,7 @@
  */
 package de.planmarshall.runtime.release;
 
-import java.io.UncheckedIOException;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,9 +22,9 @@ import de.planmarshall.core.spi.SetupRunEndPort;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
-import de.planmarshall.core.store.ReleaseRecord;
+import de.planmarshall.core.store.ReleaseRecord.Ending;
+import de.planmarshall.core.store.ReleaseRecord.Kind;
 import de.planmarshall.core.store.ScopeTransaction;
-import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * The ends of a released project's pending entries and of its running onboarding or setup (PM-MIG-5; Credentials
@@ -47,7 +45,6 @@ public final class ReleaseEntries {
     /** The reason of an entry kept because a store of it was edited outside a transaction. */
     public static final String NOT_VERIFIED = "the pending entry does not verify";
 
-    private static final String ENTRY = "entry";
     private static final String SETUP_RUN = "setup_run";
 
     private final JournalScope workspace;
@@ -78,38 +75,42 @@ public final class ReleaseEntries {
         this.runs = Objects.requireNonNull(runs, "runs");
     }
 
-    /**
-     * Deletes the pending entries of the project and ends its running onboarding or setup. An entry that is kept does
-     * not keep the others.
-     *
-     * @param projectId the released project
-     * @param release   the operator's act
-     * @return the entries and runs that did not end; empty when all did
-     */
-    public List<NotEnded> end(String projectId, ReleaseRecord release) {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(release, "release");
-        var left = new ArrayList<NotEnded>();
-        var entries = new PendingEntryStore(workspace);
-        for (var entryId : entries.entryIds()) {
-            delete(entries, entryId).ifPresent(left::add);
-        }
-        if (runs.end(projectId, release.reason()) instanceof SetupRunEndPort.EndResult.Refused(String reason)) {
-            left.add(new NotEnded(SETUP_RUN, projectId, reason));
-        }
-        return List.copyOf(left);
+    /** @return the pending entries of the project, an entry whose deletion stopped halfway among them */
+    List<Ending> pending() {
+        return new PendingEntryStore(workspace).entryIds().stream()
+                .map(entryId -> new Ending(Kind.ENTRY, entryId.value())).toList();
     }
 
-    private Optional<NotEnded> delete(PendingEntryStore entries, EntryId entryId) {
-        try {
-            var kept = endAndDelete(entries, entryId);
+    /**
+     * Ends an entry and deletes it. One that is gone already has no store left to delete, but a task offered before its
+     * deletion can still be open and is withdrawn.
+     *
+     * @param id an entry of the project
+     * @return the entry and why it is kept; empty when it is gone
+     */
+    Optional<NotEnded> endEntry(String id) {
+        return NotEnded.after(Kind.ENTRY.wireName(), id, () -> {
+            var entryId = new EntryId(id);
+            var kept = endAndDelete(new PendingEntryStore(workspace), entryId);
             if (kept.isEmpty()) {
                 tasks.endEntry(entryId, clock.instant());
             }
-            return kept.map(reason -> new NotEnded(ENTRY, entryId.value(), reason));
-        } catch (StoreRefusal | JournalScope.SymbolicLinkRefusal | UncheckedIOException e) {
-            return Optional.of(NotEnded.of(ENTRY, entryId.value(), e));
-        }
+            return kept;
+        });
+    }
+
+    /**
+     * Ends the running onboarding or setup of the project.
+     *
+     * @param projectId the released project
+     * @param reason    the operator's reason
+     * @return the run and why it goes on; empty when none runs any more
+     */
+    Optional<NotEnded> endRun(String projectId, String reason) {
+        return NotEnded.after(SETUP_RUN, projectId, () -> switch (runs.end(projectId, reason)) {
+            case SetupRunEndPort.EndResult.Ended _ -> Optional.empty();
+            case SetupRunEndPort.EndResult.Refused(String why) -> Optional.of(why);
+        });
     }
 
     /** @return why the entry is kept; empty when it is gone */

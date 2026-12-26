@@ -9,27 +9,24 @@
  */
 package de.planmarshall.runtime.release;
 
-import java.io.UncheckedIOException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import de.planmarshall.core.service.LiveWork;
 import de.planmarshall.core.spi.EpicReleasePort;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.store.ReleaseRecord;
-import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.ReleaseRecord.Ending;
+import de.planmarshall.core.store.ReleaseRecord.Kind;
 
 /**
  * The ends of a released project's plans and epics (PM-MIG-5; Credentials &amp; Enrolment § Releasing Ends Work as the
- * Operator Ends It, steps 3 and 4): every plan that has not ended, whatever its state, ends with the outcome
- * {@code released} and the operator's reason through the plan end of the engine, and then every epic that has not ended
- * through {@link EpicReleasePort}.
+ * Operator Ends It, steps 3 and 4): a plan that has not ended, whatever its state, ends with the outcome
+ * {@code released} and the operator's reason through the plan end of the engine, an epic through
+ * {@link EpicReleasePort}. {@link ProjectRelease} decides which are asked for, and in which order.
  * <p>
  * The class holds these two ports and the listing of the live work, and nothing that reaches a repository, a ledger or
  * a queue row. What the ends write is the engine's, inside the machine store.
@@ -37,8 +34,6 @@ import de.planmarshall.core.store.StoreRefusal;
  * @since 0.1
  */
 public final class ReleaseEnds {
-
-    private static final Comparator<LiveWork.Item> PLANS_FIRST = Comparator.comparing(LiveWork.Item::kind);
 
     private final LiveWork liveWork;
     private final ScopeEnd plans;
@@ -56,57 +51,45 @@ public final class ReleaseEnds {
     }
 
     /**
-     * Ends every plan and epic of the project that has not ended. The live work is listed again after each pass, so a
-     * plan whose creation was under way when the release was recorded is ended as well; each item is asked to end once.
-     * One that cannot be ended does not keep the others.
-     *
      * @param projectId the released project
-     * @param release   the operator's act
-     * @return the plans and epics that did not end; empty when all did
+     * @return its plans and epics that have not ended
      */
-    public List<NotEnded> end(String projectId, ReleaseRecord release) {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(release, "release");
-        var asked = new HashSet<LiveWork.Item>();
-        var left = new ArrayList<NotEnded>();
-        for (var pass = notAsked(projectId, asked); !pass.isEmpty(); pass = notAsked(projectId, asked)) {
-            for (var item : pass) {
-                asked.add(item);
-                end(item, release).ifPresent(left::add);
-            }
-        }
-        return List.copyOf(left);
+    List<Ending> live(String projectId) {
+        return liveWork.of(projectId).stream().flatMap(item -> switch (item.kind()) {
+            case PLAN -> Stream.of(new Ending(Kind.PLAN, item.id()));
+            case EPIC -> Stream.of(new Ending(Kind.EPIC, item.id()));
+            case JOB -> Stream.empty();
+        }).toList();
     }
 
-    private List<LiveWork.Item> notAsked(String projectId, Set<LiveWork.Item> asked) {
-        return liveWork.of(projectId).stream()
-                .filter(item -> item.kind() != LiveWork.Kind.JOB && !asked.contains(item))
-                .sorted(PLANS_FIRST).toList();
+    /**
+     * @param planId  a plan of the project
+     * @param release the operator's act
+     * @return the plan and why it did not end; empty when it ended
+     */
+    Optional<NotEnded> endPlan(String planId, ReleaseRecord release) {
+        return ended(Kind.PLAN, planId, () -> plans.endPlan(ScopeEnd.PlanEnd.builder().planId(planId)
+                .outcome(ScopeEnd.Outcome.RELEASED).reason(release.reason()).channel(release.channel())
+                .deviceId(release.deviceId()).build()));
     }
 
-    private Optional<NotEnded> end(LiveWork.Item item, ReleaseRecord release) {
-        return switch (item.kind()) {
-            case PLAN -> ended(item, () -> plans.endPlan(ScopeEnd.PlanEnd.builder().planId(item.id())
-                    .outcome(ScopeEnd.Outcome.RELEASED).reason(release.reason()).channel(release.channel())
-                    .deviceId(release.deviceId()).build()));
-            case EPIC -> ended(item, () -> epics.release(EpicReleasePort.ReleaseRequest.builder().epicId(item.id())
-                    .reason(release.reason()).channel(release.channel()).deviceId(release.deviceId()).build()));
-            case JOB -> Optional.empty();
-        };
+    /**
+     * @param epicId  an epic of the project
+     * @param release the operator's act
+     * @return the epic and why it did not end; empty when it ended
+     */
+    Optional<NotEnded> endEpic(String epicId, ReleaseRecord release) {
+        return ended(Kind.EPIC, epicId, () -> epics.release(EpicReleasePort.ReleaseRequest.builder().epicId(epicId)
+                .reason(release.reason()).channel(release.channel()).deviceId(release.deviceId()).build()));
     }
 
     /** An item that ended meanwhile, or whose directory is gone, needs no end; every other refusal leaves it. */
-    private static Optional<NotEnded> ended(LiveWork.Item item, Supplier<ScopeEnd.Result> end) {
-        try {
-            return switch (end.get()) {
-                case ScopeEnd.Ended _ -> Optional.empty();
-                case ScopeEnd.Refused(var cause) when cause == ScopeEnd.Cause.ALREADY_ENDED
-                        || cause == ScopeEnd.Cause.UNKNOWN_SCOPE -> Optional.empty();
-                case ScopeEnd.Refused(var cause) -> Optional.of(
-                        new NotEnded(item.kind().code(), item.id(), cause.wireName()));
-            };
-        } catch (StoreRefusal | UncheckedIOException e) {
-            return Optional.of(NotEnded.of(item.kind().code(), item.id(), e));
-        }
+    private static Optional<NotEnded> ended(Kind kind, String id, Supplier<ScopeEnd.Result> end) {
+        return NotEnded.after(kind.wireName(), id, () -> switch (end.get()) {
+            case ScopeEnd.Ended _ -> Optional.empty();
+            case ScopeEnd.Refused(var cause) when cause == ScopeEnd.Cause.ALREADY_ENDED
+                    || cause == ScopeEnd.Cause.UNKNOWN_SCOPE -> Optional.empty();
+            case ScopeEnd.Refused(var cause) -> Optional.of(cause.wireName());
+        });
     }
 }

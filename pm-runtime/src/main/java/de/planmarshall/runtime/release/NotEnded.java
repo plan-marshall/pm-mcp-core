@@ -9,14 +9,21 @@
  */
 package de.planmarshall.runtime.release;
 
+import java.io.UncheckedIOException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * Something of a released project that its release could not end; the release stays open for it and is taken up again
  * by its next call.
  *
- * @param subject what is left: {@code plan}, {@code epic}, {@code entry} or {@code setup_run}
- * @param id      the id of the plan, epic or entry; the project's id for a run
+ * @param subject what is left: {@code plan}, {@code epic}, {@code entry}, {@code setup_run}, or {@code project} for a
+ *                release a new enrolment overtook
+ * @param id      the id of the plan, epic or entry; else the project's id
  * @param reason  why it did not end
  * @since 0.1
  */
@@ -30,14 +37,21 @@ public record NotEnded(String subject, String id, String reason) {
     }
 
     /**
-     * @param subject what is left
+     * Makes one end. A store that refuses or cannot be read, and an end the engine could not carry through, keep the
+     * item and none of the others.
+     *
+     * @param subject what is ended
      * @param id      its id
-     * @param failure the failure that kept it
-     * @return the item with the failure's message as its reason
+     * @param end     the end; answers why the item is kept, empty when it ended
+     * @return the item with the reason that kept it; empty when it ended
      */
-    static NotEnded of(String subject, String id, RuntimeException failure) {
-        var message = failure.getMessage();
-        return new NotEnded(subject, id, message == null ? failure.getClass().getSimpleName() : message);
+    static Optional<NotEnded> after(String subject, String id, Supplier<Optional<String>> end) {
+        try {
+            return end.get().map(reason -> new NotEnded(subject, id, reason));
+        } catch (StoreRefusal | JournalScope.SymbolicLinkRefusal | UncheckedIOException | IllegalStateException e) {
+            var message = e.getMessage();
+            return Optional.of(new NotEnded(subject, id, message == null ? e.getClass().getSimpleName() : message));
+        }
     }
 
     /** @return the item as the log names it, for example {@code plan add-login (not_offered)} */

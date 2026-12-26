@@ -34,6 +34,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.Set;
 
 
@@ -44,7 +45,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
@@ -73,9 +76,12 @@ import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WaiverRequest;
+import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -87,6 +93,7 @@ import de.planmarshall.workflow.task.PlanEndActs.Ended;
 import de.planmarshall.workflow.task.PlanEndActs.Prepared;
 import de.planmarshall.workflow.task.PlanEndActs.PullRequestDisposition;
 import de.planmarshall.workflow.task.PlanEndActs.Refused;
+import de.planmarshall.workflow.testing.ScopeQuestions;
 
 /**
  * The operator's end of a plan and the end transaction behind it (PM-WF-23; State Catalogue § Cancelling and Abandoning
@@ -623,10 +630,29 @@ class PlanEndActsTest {
         verify(reports);
     }
 
-    @Test
-    @DisplayName("the release of a project ends a paused plan released, never abandoned")
-    void releaseEndsPausedPlanReleased() {
-        writeStatus(status(RUNNING_PHASE, pause(AT), null, null));
+    /** A plan in each state it can wait or work in; the names are those of the specification. */
+    private static Stream<Arguments> liveStates() {
+        return Stream.of(
+                Arguments.of("running", null, null),
+                Arguments.of("pausing", pause(null), null),
+                Arguments.of("paused", pause(AT), null),
+                Arguments.of("waiting", null, WorkflowStatus.PendingCondition.builder()
+                        .kind("precondition_unmet").remedyAttempts(0).integrities(List.of()).facts("{}").raisedAt(AT)
+                        .build()),
+                Arguments.of("held", null, integrityHold()));
+    }
+
+    @ParameterizedTest(name = "a plan that is {0}")
+    @MethodSource("liveStates")
+    @DisplayName("the release of a project ends a plan released from every state, never cancelled or abandoned")
+    void releaseEndsEveryPlanReleased(String state, @Nullable PlanPauseRecord pause,
+            WorkflowStatus.@Nullable PendingCondition condition) throws Exception {
+        var request = WaiverRequest.builder().requestId("WR-1").gate("build-gate").rationale(REASON).requestedAt(AT)
+                .build();
+        writeStatus(status(RUNNING_PHASE, pause, condition, null).toBuilder().waiverRequests(List.of(request))
+                .build());
+        ScopeQuestions.write(scope(), AT);
+        createLesson(PLAN);
         expectReportOnce("released", "project released");
         replay(reports);
 
@@ -636,9 +662,101 @@ class PlanEndActsTest {
         var archivedFile = new ProjectStore(base, PROJECT).directory(ProjectStore.Directory.ARCHIVE)
                 .resolve(PLAN).resolve("mcp/status.json");
         var archived = WorkflowStatusCodec.read(archivedFile, readBytes(archivedFile));
-        assertAll("the release",
+        assertAll("the release of a plan that is " + state,
                 () -> assertEquals(ScopeEnd.Result.ended(), result, "the port answers ended"),
-                () -> assertEquals(PlanOutcome.RELEASED, archived.outcome(), "the outcome is released"));
+                () -> assertEquals(PlanOutcome.RELEASED, archived.outcome(), "the outcome is released"),
+                () -> assertNull(archived.terminalReason(), "a plan carries no terminal reason"),
+                () -> assertEquals(List.of(WaiverRequestOutcome.CANCELLED), archived.waiverRequests().stream()
+                        .map(WaiverRequest::outcome).toList(), "the waiver request is cancelled"),
+                () -> assertEquals(ScopeQuestions.CLOSED_BY_THE_END,
+                        ScopeQuestions.closings(archivedFile.getParent().getParent()),
+                        "each open decision is cancelled with the plan"),
+                () -> assertTrue(lessons().claimedBy(PLAN).isEmpty(), "the plan claims no lesson any more"));
+        verify(reports);
+    }
+
+    private ScopeEnd.Result releasePlan(PlanEndActs plans) {
+        return plans.endPlan(new ScopeEnd.PlanEnd(PLAN, ScopeEnd.Outcome.RELEASED, REASON, ScopeEnd.Channel.CLI,
+                null));
+    }
+
+    private void appendReport() {
+        var journal = new ReportJournal(base, CLOCK);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            journal.append(transaction, events::add, ReportKind.PLAN_ENDED, ReportFrom.plan(PROJECT, PLAN),
+                    Map.of("plan_id", PLAN), Map.of("outcome", "released", "reason", REASON),
+                    ReportKind.PLAN_ENDED.detailPath(PLAN));
+        }
+    }
+
+    @Test
+    @DisplayName("a release stopped behind the commit is made up when it is asked again, and reported once")
+    void releaseIsMadeUpBehindItsCommit() {
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().phase(ENDED_PHASE).state("plan.aborted")
+                .outcome(PlanOutcome.RELEASED).build());
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        createLesson(PLAN);
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(EasyMock.eq(new WorkerEndPort.EndRequest(PLAN, WorkerEndPort.RELEASED, AT))))
+                .andReturn(new WorkerEndPort.EndResult.Ended(0)).times(2);
+        expectReportOnce("released", REASON);
+        replay(workers, reports);
+        var plans = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
+
+        var resumed = releasePlan(plans);
+        appendReport();
+        var again = releasePlan(plans);
+
+        assertAll("the release made up",
+                () -> assertEquals(ScopeEnd.Result.ended(), resumed, "the plan counts as ended"),
+                () -> assertEquals(ScopeEnd.Result.ended(), again, "a further call answers the same"),
+                () -> assertFalse(Files.exists(scope().pathBase()), "the plan went into the archive"),
+                () -> assertEquals(Status.CLOSED, queue.read(QUEUE_TASK).orElseThrow().status(),
+                        "the open task is withdrawn"),
+                () -> assertTrue(lessons().claimedBy(PLAN).isEmpty(), "the plan claims no lesson any more"),
+                () -> assertTrue(events.stream().noneMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())),
+                        "the end is not audited a second time"));
+        verify(workers, reports);
+    }
+
+    @Test
+    @DisplayName("a release whose archive target exists fails, and is made up once the target is gone")
+    void releaseIsMadeUpBehindARefusedArchive() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        var target = Files.createDirectories(new ProjectStore(base, PROJECT)
+                .directory(ProjectStore.Directory.ARCHIVE).resolve(PLAN));
+        expectReportOnce("released", REASON);
+        replay(reports);
+        assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan cannot be archived");
+        Files.delete(target);
+
+        var resumed = releasePlan(acts);
+
+        assertAll("the release made up",
+                () -> assertEquals(ScopeEnd.Result.ended(), resumed, "the plan counts as ended"),
+                () -> assertTrue(Files.isDirectory(target), "the plan is in the archive"),
+                () -> assertEquals(Status.CLOSED, queue.read(QUEUE_TASK).orElseThrow().status(),
+                        "the open task is withdrawn"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a release asked for a plan that ended otherwise touches nothing of it")
+    void releaseLeavesAnotherEnd() {
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().phase(ENDED_PHASE).state("plan.aborted")
+                .outcome(PlanOutcome.CANCELLED).build());
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        replay(reports);
+
+        var result = releasePlan(acts);
+
+        assertAll("the plan with another end",
+                () -> assertEquals(ScopeEnd.Result.refused(ScopeEnd.Cause.ALREADY_ENDED), result, "it is refused"),
+                () -> assertEquals(PlanOutcome.CANCELLED, readStatus().outcome(), "its outcome stays cancelled"),
+                () -> assertEquals(Status.QUEUED, queue.read(QUEUE_TASK).orElseThrow().status(),
+                        "its open task is left alone"));
         verify(reports);
     }
 

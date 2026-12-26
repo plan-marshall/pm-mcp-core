@@ -13,10 +13,13 @@ import de.cuioss.tools.logging.CuiLogger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import lombok.Builder;
@@ -28,6 +31,7 @@ import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
 import de.planmarshall.core.store.LifecycleGate;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReleaseRecord;
+import de.planmarshall.core.store.ReleaseRecord.Ending;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
@@ -51,11 +55,14 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * <p>
  * <b>Resume.</b> The releasing state lives in memory alone: a stop before the record leaves an ordinary project, and
  * the operator asks again. After the record, the open release in the project store
- * ({@link ProjectStore#openRelease()}) says that ends are owed; it is removed last, after the report. Every end is
- * idempotent, so {@link #resume()} at a start, or a second {@link #release}, runs them all again and reaches the same
- * state. The same holds for an item that could not be ended: the release stays open and unreported until it is gone.
+ * ({@link ProjectStore#openRelease()}) says that ends are owed; it is removed last, after the report. It names each
+ * item before the end of that item begins, so {@link #resume()} at a start, or a second {@link #release}, asks again for
+ * what lives and for what had ended when the process stopped: the engine then repeats what follows such an end. The
+ * same holds for an item that could not be ended: the release stays open and unreported until it is gone.
  * <p>
- * One instance serves one project for the life of the runtime; its acts exclude each other.
+ * One instance serves one project for the life of the runtime; its acts exclude each other, so a second call waits for
+ * the first, the wait for a landing included. An enrolment does not wait: written while the ends run, it ends the
+ * release, which stops before its next item ({@link #ENROLLED_AGAIN}).
  *
  * @since 0.1
  */
@@ -67,10 +74,15 @@ public final class ProjectRelease {
     /** The refusal of a release whose project has a short landing that did not finish within the bound. */
     public static final String LANDING_PENDING = "release_landing_pending";
 
+    /** Why a release stops ending: the project was enrolled again meanwhile, which ends the release. */
+    public static final String ENROLLED_AGAIN = "enrolled_again";
+
     /** How often the wait looks at the landings. */
     static final Duration LANDING_POLL = Duration.ofSeconds(1);
 
     private static final CuiLogger LOGGER = new CuiLogger(ProjectRelease.class);
+
+    private static final String PROJECT = "project";
 
     private final Object acts = new Object();
     private final ProjectStore projectStore;
@@ -112,8 +124,9 @@ public final class ProjectRelease {
     }
 
     /**
-     * Goes on with a release a stop of the runtime cut off, before the runtime drives a plan of the project. A record
-     * that belongs to no release in force is discarded.
+     * Goes on with a release a stop of the runtime cut off, before the runtime drives a plan of the project and after
+     * the recovery of the project has rolled its journals forward. A record that belongs to no release in force is
+     * discarded.
      *
      * @return the release that went on; empty when none was open
      * @throws StoreRefusal as {@link Enrolments#releasedAt}, or if the record of the release cannot be read
@@ -142,8 +155,7 @@ public final class ProjectRelease {
     }
 
     private Released end(ReleaseRecord release, boolean recorded) {
-        var left = new ArrayList<>(parts.ends().end(projectId(), release));
-        left.addAll(parts.entries().end(projectId(), release));
+        var left = endAll(release);
         if (left.isEmpty()) {
             if (recorded || !reported(release.releasedAt())) {
                 parts.reports().report(ReportKind.PROJECT_RELEASED, ReportFrom.project(projectId()),
@@ -156,6 +168,80 @@ public final class ProjectRelease {
                     left.stream().map(NotEnded::toString).collect(Collectors.joining(", ")));
         }
         return new Released(release.releasedAt(), recorded, left);
+    }
+
+    /**
+     * Ends everything of the project. The onboarding or setup that runs is ended behind the entries, and what it left
+     * behind is looked for once more.
+     *
+     * @return what did not end
+     */
+    private List<NotEnded> endAll(ReleaseRecord release) {
+        var asked = new LinkedHashSet<Ending>();
+        var left = new ArrayList<NotEnded>();
+        if (endPasses(release, asked, left)) {
+            parts.entries().endRun(projectId(), release.reason()).ifPresent(left::add);
+            if (endPasses(release, asked, left)) {
+                return left;
+            }
+        }
+        left.add(new NotEnded(PROJECT, projectId(), ENROLLED_AGAIN));
+        return left;
+    }
+
+    /**
+     * Ends the plans, epics and entries of the project, pass after pass, until a listing names nothing that was not
+     * asked for. A creation that was admitted before the lifecycle closed is met this way: while its entry is listed
+     * another pass follows, a creation that finds its entry deleted is refused, and one that came first has left a plan
+     * or an epic that the next pass lists.
+     *
+     * @return whether the release is still in force; {@code false} ends nothing further
+     */
+    private boolean endPasses(ReleaseRecord release, Set<Ending> asked, List<NotEnded> left) {
+        for (var pass = pass(release, asked); !pass.isEmpty(); pass = pass(release, asked)) {
+            asked.addAll(pass);
+            begin(release.toBuilder().ending(List.copyOf(asked)).build());
+            for (var item : pass) {
+                if (!inForce(release)) {
+                    return false;
+                }
+                end(item, release).ifPresent(left::add);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * What is to be ended now: what an earlier run of this release began to end, and what lives. The entries are read
+     * before the plans and epics, because a creation commits its plan before its entry goes.
+     */
+    private List<Ending> pass(ReleaseRecord release, Set<Ending> asked) {
+        var found = new LinkedHashSet<>(release.ending());
+        found.addAll(parts.entries().pending());
+        found.addAll(parts.ends().live(projectId()));
+        found.removeAll(asked);
+        return found.stream().sorted(Comparator.comparing(Ending::kind)).toList();
+    }
+
+    private Optional<NotEnded> end(Ending item, ReleaseRecord release) {
+        return switch (item.kind()) {
+            case PLAN -> parts.ends().endPlan(item.id(), release);
+            case EPIC -> parts.ends().endEpic(item.id(), release);
+            case ENTRY -> parts.entries().endEntry(item.id());
+        };
+    }
+
+    /** Writes what the release begins to end, before it does; the record goes on from there after a stop. */
+    private void begin(ReleaseRecord release) {
+        try (var transaction = parts.locks().openTransaction()) {
+            transaction.acquire(projectStore.lockKey());
+            projectStore.openRelease(transaction, release);
+        }
+    }
+
+    /** Whether no enrolment since has ended this release: what was started under a new one is not ended. */
+    private boolean inForce(ReleaseRecord release) {
+        return releasedAt().filter(release.releasedAt()::equals).isPresent();
     }
 
     /** Whether the report of this release is in the journal, from a run that stopped before it closed the release. */

@@ -72,6 +72,7 @@ import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.epic.EpicArchiveLedger.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
+import de.planmarshall.workflow.testing.ScopeQuestions;
 
 /**
  * {@link EpicArchiveLedger} is {@code epic.archive-ledger}: it takes both directories from the resolver port, writes the
@@ -444,8 +445,10 @@ class EpicArchiveLedgerTest {
 
         @Test
         @DisplayName("cancel_landed writes epic.aborted with the cancelled terminal reason and nothing else does")
-        void cancelLandedWritesAborted() {
+        void cancelLandedWritesAborted() throws Exception {
             writeStatus(status());
+            var scope = JournalScope.epic(base, projectId, epicId);
+            ScopeQuestions.write(scope, AT);
             var reports = reportsOneEnd("cancelled");
             var resolver = resolver(0, 0, 0);
             var cancelled = header(Lifecycle.TERMINAL, TerminalReason.CANCELLED);
@@ -454,6 +457,7 @@ class EpicArchiveLedgerTest {
             var notLanded = ledger.settleTerminal(EpicNextWork.Outcome.LEDGER_UNLANDED, cancelled, AT, reports);
             var wrongReason = ledger.settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, cancelled, AT, reports);
             var afterUnlanded = readStatus();
+            var closedBefore = ScopeQuestions.closings(scope.pathBase());
             var landed = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, cancelled, AT, reports);
 
             var read = readStatus();
@@ -467,7 +471,11 @@ class EpicArchiveLedgerTest {
                     () -> assertTrue(landed.isPresent(), "the landed cancel writes the epic status"),
                     () -> assertEquals("epic.aborted", read.state(), "the state is epic.aborted"),
                     () -> assertEquals("cancelled", read.terminalReason(), "the terminal reason is cancelled"),
-                    () -> assertEquals("aborted", read.phase(), "the phase is aborted"));
+                    () -> assertEquals("aborted", read.phase(), "the phase is aborted"),
+                    () -> assertEquals(List.of("Q-001 answered null"), closedBefore,
+                            "a decision stays open until the epic ends"),
+                    () -> assertEquals(ScopeQuestions.CLOSED_BY_THE_END, ScopeQuestions.closings(scope.pathBase()),
+                            "each open decision is cancelled with the epic"));
             verify(resolver, reports);
         }
 

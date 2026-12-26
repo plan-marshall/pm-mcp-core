@@ -14,9 +14,11 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +28,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.tools.logging.CuiLogger;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.store.JsonlStoreFile.Accepted;
 import de.planmarshall.core.store.JsonlStoreFile.Entry;
 import de.planmarshall.core.store.JsonlStoreFile.Refused;
@@ -78,6 +82,11 @@ public final class QuestionLog {
 
     /** The file name of the question log of a scope. */
     public static final String FILE_NAME = "questions.jsonl";
+
+    /** The reason of the line that cancels a question at the end of its scope. */
+    public static final String SCOPE_ENDED = "scope_ended";
+
+    private static final CuiLogger LOGGER = new CuiLogger(QuestionLog.class);
 
     private static final String WORKSPACE_DIRECTORY = "workspace";
 
@@ -345,6 +354,40 @@ public final class QuestionLog {
     public Optional<QuestionRefusal> cancel(ScopeTransaction transaction, List<QuestionRecord> lines) {
         requireEvent(lines, QuestionEvent.CANCELLED);
         return append(transaction, lines);
+    }
+
+    /**
+     * Cancels every open question of a scope that ends, in the transaction that ends it, with the reason
+     * {@value #SCOPE_ENDED}. A log without an open question, or no log at all, adds nothing to the transaction.
+     * <p>
+     * While the log holds a line that was refused when read, nothing can be cancelled: the open questions stay open,
+     * which is logged, and the scope ends all the same.
+     *
+     * @param transaction an open transaction of this log's scope, the one that ends the scope
+     * @param at          when the scope ends
+     * @throws IllegalArgumentException if the transaction belongs to another scope
+     * @throws UncheckedIOException     if the log exists and cannot be read
+     */
+    public void cancelOpen(ScopeTransaction transaction, Instant at) {
+        Objects.requireNonNull(at, "at");
+        var log = read();
+        var refused = log.refused();
+        if (!refused.isEmpty()) {
+            LOGGER.warn(CoreLogMessages.WARN.OPEN_QUESTIONS_KEPT, store(), refused.getFirst().line());
+            return;
+        }
+        var open = new LinkedHashSet<String>();
+        for (var line : log.records()) {
+            if (line.closes()) {
+                open.remove(line.questionId());
+            } else {
+                open.add(line.questionId());
+            }
+        }
+        if (!open.isEmpty()) {
+            cancel(transaction, open.stream().map(questionId -> QuestionRecord.builder()
+                    .event(QuestionEvent.CANCELLED).questionId(questionId).reason(SCOPE_ENDED).at(at).build()).toList());
+        }
     }
 
     /**

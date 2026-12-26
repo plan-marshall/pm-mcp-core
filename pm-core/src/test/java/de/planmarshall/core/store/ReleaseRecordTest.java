@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,12 @@ class ReleaseRecordTest {
     // the contract: a device id of the web channel follows the grammar of the paired devices
     private static final String DEVICE = "dev-0123456789ab";
 
+    // the contract: the ids are kept as they are, whatever their kind
+    private static final List<ReleaseRecord.Ending> ENDING = List.of(
+            new ReleaseRecord.Ending(ReleaseRecord.Kind.PLAN, "plan-a"),
+            new ReleaseRecord.Ending(ReleaseRecord.Kind.EPIC, "epic-a"),
+            new ReleaseRecord.Ending(ReleaseRecord.Kind.ENTRY, "ent-0000000000000001"));
+
     @TempDir
     Path base;
 
@@ -60,7 +67,7 @@ class ReleaseRecordTest {
         store = new ProjectStore(base, "project-" + CoreGenerators.lowerCaseWords(3, 12).next());
         Files.createDirectories(store.root());
         release = new ReleaseRecord(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
-                CoreGenerators.punctuatedTexts(3, 60).next(), Channel.CLI, null);
+                CoreGenerators.punctuatedTexts(3, 60).next(), Channel.CLI, null, List.of());
     }
 
     private <T> T locked(Function<LockTransaction, T> work) {
@@ -73,7 +80,7 @@ class ReleaseRecordTest {
     @Test
     @DisplayName("is read back as it was opened, on both channels, and is gone once the release is closed")
     void roundTrip() {
-        var fromTheWeb = new ReleaseRecord(release.releasedAt(), release.reason(), Channel.WEB, DEVICE);
+        var fromTheWeb = new ReleaseRecord(release.releasedAt(), release.reason(), Channel.WEB, DEVICE, ENDING);
         var before = store.openRelease();
 
         var opened = locked(transaction -> store.openRelease(transaction, release));
@@ -87,7 +94,7 @@ class ReleaseRecordTest {
                 () -> assertEquals(Optional.empty(), before, "no release is open at the start"),
                 () -> assertTrue(opened, "the record is written into the store"),
                 () -> assertEquals(Optional.of(release), read, "the act is read back whole"),
-                () -> assertEquals(Optional.of(fromTheWeb), readFromTheWeb, "the device is read back as well"),
+                () -> assertEquals(Optional.of(fromTheWeb), readFromTheWeb, "the device and the items are read back"),
                 () -> assertTrue(closed, "closing removes the record"),
                 () -> assertFalse(closedAgain, "a closed release has nothing to remove"),
                 () -> assertEquals(Optional.empty(), store.openRelease(), "no release is open at the end"));
@@ -127,11 +134,19 @@ class ReleaseRecordTest {
             "{\"format_version\":2}",
             "{\"format_version\":1,\"released_at\":\"2026-12-26T10:00:00Z\",\"reason\":\"over\",\"channel\":\"cli\"}",
             "{\"format_version\":1,\"released_at\":\"2026-12-26T10:00:00Z\",\"reason\":\"over\",\"channel\":\"fax\","
-                    + "\"device_id\":null}",
+                    + "\"device_id\":null,\"ending\":[]}",
             "{\"format_version\":1,\"released_at\":\"2026-12-26T10:00:00Z\",\"reason\":\" \",\"channel\":\"cli\","
+                    + "\"device_id\":null,\"ending\":[]}",
+            "{\"format_version\":1,\"released_at\":\"2026-12-26T10:00:00Z\",\"reason\":\"over\",\"channel\":\"cli\","
+                    + "\"device_id\":null,\"ending\":[],\"more\":1}",
+            "{\"format_version\":1,\"released_at\":\"2026-12-26T10:00:00Z\",\"reason\":\"over\",\"channel\":\"cli\","
                     + "\"device_id\":null}",
             "{\"format_version\":1,\"released_at\":\"2026-12-26T10:00:00Z\",\"reason\":\"over\",\"channel\":\"cli\","
-                    + "\"device_id\":null,\"more\":1}"})
+                    + "\"device_id\":null,\"ending\":[{\"kind\":\"job\",\"id\":\"b-1\"}]}",
+            "{\"format_version\":1,\"released_at\":\"2026-12-26T10:00:00Z\",\"reason\":\"over\",\"channel\":\"cli\","
+                    + "\"device_id\":null,\"ending\":[{\"kind\":\"plan\",\"id\":\"a\",\"more\":\"b\"}]}",
+            "{\"format_version\":1,\"released_at\":\"2026-12-26T10:00:00Z\",\"reason\":\"over\",\"channel\":\"cli\","
+                    + "\"device_id\":null,\"ending\":[{\"kind\":\"plan\"}]}"})
     @DisplayName("is refused when it is no whole record of this version")
     void refusesAnotherDocument(String document) throws Exception {
         Files.write(store.root().resolve(ReleaseRecord.FILE_NAME), document.getBytes(StandardCharsets.UTF_8));
@@ -146,10 +161,11 @@ class ReleaseRecordTest {
         var reason = release.reason();
 
         assertAll(
-                () -> assertThrows(IllegalArgumentException.class, () -> new ReleaseRecord(at, " ", Channel.CLI, null),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new ReleaseRecord(at, " ", Channel.CLI, null, ENDING),
                         "a blank reason is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ReleaseRecord(at, reason, Channel.CLI, DEVICE),
+                        () -> new ReleaseRecord(at, reason, Channel.CLI, DEVICE, ENDING),
                         "a device on the terminal client is refused"));
     }
 }

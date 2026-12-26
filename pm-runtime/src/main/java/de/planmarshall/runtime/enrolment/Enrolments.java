@@ -291,7 +291,7 @@ public final class Enrolments {
             transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
-            var enrolment = check.verify(transaction, projectId);
+            var enrolment = settled(transaction, check, projectId);
             if (enrolment.releasedAt() != null) {
                 return new Release(enrolment.releasedAt(), false);
             }
@@ -322,8 +322,18 @@ public final class Enrolments {
     public Optional<Instant> releasedAt(EnrolmentCheck check, String projectId) {
         Objects.requireNonNull(check, "check");
         try (var transaction = lockManager.openTransaction()) {
-            return Optional.ofNullable(check.verify(transaction, projectId).releasedAt());
+            transaction.acquire(store.lockKey(projectId));
+            return Optional.ofNullable(settled(transaction, check, projectId).releasedAt());
         }
+    }
+
+    /**
+     * The verified enrolment, once a write that was stopped behind its staging is completed: a release stopped there
+     * has recorded its reason already, and the enrolment on disk would still tell that the project is not released.
+     */
+    private ProjectEnrolment settled(LockTransaction transaction, EnrolmentCheck check, String projectId) {
+        store.recoverPair(transaction, projectId);
+        return check.verify(transaction, projectId);
     }
 
     /** @return the enrolment on disk; empty where there is none or it cannot be read */
@@ -718,7 +728,7 @@ public final class Enrolments {
          */
         public ReleaseAct {
             // The rule of the record the act is kept in: what it refuses must not be found after the wait
-            Objects.requireNonNull(new ReleaseRecord(Instant.EPOCH, reason, channel, deviceId));
+            Objects.requireNonNull(new ReleaseRecord(Instant.EPOCH, reason, channel, deviceId, List.of()));
         }
 
         /**
@@ -726,7 +736,7 @@ public final class Enrolments {
          * @return the act as the record of the open release keeps it
          */
         public ReleaseRecord at(Instant releasedAt) {
-            return new ReleaseRecord(releasedAt, reason, channel, deviceId);
+            return new ReleaseRecord(releasedAt, reason, channel, deviceId, List.of());
         }
     }
 

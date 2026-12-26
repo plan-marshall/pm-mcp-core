@@ -11,6 +11,7 @@ package de.planmarshall.runtime.release;
 
 import static org.easymock.EasyMock.createStrictControl;
 import static org.easymock.EasyMock.expect;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import de.cuioss.test.generator.Generators;
@@ -19,12 +20,15 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 import org.easymock.IMocksControl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.service.LiveWork;
 import de.planmarshall.core.service.LiveWork.Item;
@@ -37,6 +41,7 @@ import de.planmarshall.core.spi.ScopeEnd.Channel;
 import de.planmarshall.core.spi.ScopeEnd.Outcome;
 import de.planmarshall.core.spi.ScopeEnd.PlanEnd;
 import de.planmarshall.core.store.ReleaseRecord;
+import de.planmarshall.core.store.ReleaseRecord.Ending;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -48,6 +53,8 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 @EnableGeneratorController
 @DisplayName("The ends of a released project")
 class ReleaseEndsTest {
+
+    private static final String FAILURE = "the status cannot be read";
 
     private String projectId;
     private Item plan;
@@ -65,7 +72,7 @@ class ReleaseEndsTest {
         plan = new Item(Kind.PLAN, RuntimeGenerators.planIds().next());
         epic = new Item(Kind.EPIC, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
         release = new ReleaseRecord(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
-                CoreGenerators.punctuatedTexts(3, 40).next(), Channel.WEB, "dev-0123456789ab");
+                CoreGenerators.punctuatedTexts(3, 40).next(), Channel.WEB, "dev-0123456789ab", List.of());
         ports = createStrictControl();
         liveWork = ports.createMock(LiveWork.class);
         plans = ports.createMock(ScopeEnd.class);
@@ -82,45 +89,26 @@ class ReleaseEndsTest {
     }
 
     @Test
-    @DisplayName("ends every plan released with the operator's reason, then every epic, and touches nothing else")
-    void endsPlansThenEpics() {
-        var secondPlan = new Item(Kind.PLAN, plan.id() + "-2");
-        var job = new Item(Kind.JOB, "b-0123456789abcdef");
-        expect(liveWork.of(projectId)).andReturn(List.of(epic, job, plan, secondPlan));
+    @DisplayName("lists the plans and epics that live, and no job")
+    void listsPlansAndEpics() {
+        expect(liveWork.of(projectId)).andReturn(List.of(epic, new Item(Kind.JOB, "b-0123456789abcdef"), plan));
+        ports.replay();
+
+        assertEquals(List.of(new Ending(ReleaseRecord.Kind.EPIC, epic.id()),
+                new Ending(ReleaseRecord.Kind.PLAN, plan.id())), ends.live(projectId), "a job is no scope to end");
+        ports.verify();
+    }
+
+    @Test
+    @DisplayName("ends a plan and an epic released with the operator's act, and touches nothing else")
+    void endsAPlanAndAnEpic() {
         expect(plans.endPlan(endOf(plan))).andReturn(ScopeEnd.Result.ended());
-        expect(plans.endPlan(endOf(secondPlan))).andReturn(ScopeEnd.Result.ended());
         expect(epics.release(releaseOf(epic))).andReturn(ScopeEnd.Result.ended());
-        expect(liveWork.of(projectId)).andReturn(List.of(job));
         ports.replay();
 
-        var left = ends.end(projectId, release);
-
-        assertEquals(List.of(), left, "every plan and epic ended");
-        ports.verify();
-    }
-
-    @Test
-    @DisplayName("ends a plan that a creation under way finished only after the first pass")
-    void endsAStraggler() {
-        var straggler = new Item(Kind.PLAN, plan.id() + "-late");
-        expect(liveWork.of(projectId)).andReturn(List.of(plan));
-        expect(plans.endPlan(endOf(plan))).andReturn(ScopeEnd.Result.ended());
-        expect(liveWork.of(projectId)).andReturn(List.of(straggler));
-        expect(plans.endPlan(endOf(straggler))).andReturn(ScopeEnd.Result.ended());
-        expect(liveWork.of(projectId)).andReturn(List.of());
-        ports.replay();
-
-        assertEquals(List.of(), ends.end(projectId, release), "the late plan ended as well");
-        ports.verify();
-    }
-
-    @Test
-    @DisplayName("asks nothing of a project without live work")
-    void nothingToEnd() {
-        expect(liveWork.of(projectId)).andReturn(List.of());
-        ports.replay();
-
-        assertEquals(List.of(), ends.end(projectId, release), "nothing should be left to end");
+        assertAll("the ends",
+                () -> assertEquals(Optional.empty(), ends.endPlan(plan.id(), release), "the plan ended"),
+                () -> assertEquals(Optional.empty(), ends.endEpic(epic.id(), release), "the epic ended"));
         ports.verify();
     }
 
@@ -128,32 +116,34 @@ class ReleaseEndsTest {
     @EnumSource(value = Cause.class, names = {"ALREADY_ENDED", "UNKNOWN_SCOPE"})
     @DisplayName("a plan and an epic that ended meanwhile need no end")
     void endedMeanwhile(Cause cause) {
-        expect(liveWork.of(projectId)).andReturn(List.of(plan, epic));
         expect(plans.endPlan(endOf(plan))).andReturn(ScopeEnd.Result.refused(cause));
         expect(epics.release(releaseOf(epic))).andReturn(ScopeEnd.Result.refused(cause));
-        expect(liveWork.of(projectId)).andReturn(List.of());
         ports.replay();
 
-        assertEquals(List.of(), ends.end(projectId, release), "an ended scope is not left");
+        assertAll("the ends",
+                () -> assertEquals(Optional.empty(), ends.endPlan(plan.id(), release), "the plan is not left"),
+                () -> assertEquals(Optional.empty(), ends.endEpic(epic.id(), release), "the epic is not left"));
         ports.verify();
     }
 
-    @Test
-    @DisplayName("names a plan that did not end, asks for it once and ends the others all the same")
-    void namesWhatIsLeft() {
-        var unreadable = new Item(Kind.PLAN, plan.id() + "-2");
-        var failure = new UncheckedIOException("the status cannot be read", new IOException("damaged"));
-        expect(liveWork.of(projectId)).andReturn(List.of(plan, unreadable, epic));
+    private static Stream<RuntimeException> failures() {
+        return Stream.of(new UncheckedIOException(FAILURE, new IOException("damaged")),
+                new IllegalStateException(FAILURE));
+    }
+
+    @ParameterizedTest
+    @MethodSource("failures")
+    @DisplayName("names a plan or an epic that did not end, with the refusal or the failure")
+    void namesWhatIsLeft(RuntimeException failure) {
         expect(plans.endPlan(endOf(plan))).andReturn(ScopeEnd.Result.refused(Cause.NOT_OFFERED));
-        expect(plans.endPlan(endOf(unreadable))).andThrow(failure);
-        expect(epics.release(releaseOf(epic))).andReturn(ScopeEnd.Result.ended());
-        expect(liveWork.of(projectId)).andReturn(List.of(plan, unreadable));
+        expect(epics.release(releaseOf(epic))).andThrow(failure);
         ports.replay();
 
-        var left = ends.end(projectId, release);
-
-        assertEquals(List.of(new NotEnded("plan", plan.id(), "not_offered"),
-                new NotEnded("plan", unreadable.id(), "the status cannot be read")), left, "both plans are named");
+        assertAll("what is left",
+                () -> assertEquals(Optional.of(new NotEnded("plan", plan.id(), "not_offered")),
+                        ends.endPlan(plan.id(), release), "the plan is named with the refusal"),
+                () -> assertEquals(Optional.of(new NotEnded("epic", epic.id(), FAILURE)),
+                        ends.endEpic(epic.id(), release), "the epic is named with the failure"));
         ports.verify();
     }
 }

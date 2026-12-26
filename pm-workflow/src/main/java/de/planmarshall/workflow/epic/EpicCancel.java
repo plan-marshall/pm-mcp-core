@@ -34,6 +34,7 @@ import de.planmarshall.core.spi.WorkerEndPort.EndResult;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -231,6 +232,7 @@ public final class EpicCancel {
 
             var transaction = ScopeTransaction.open(lock, scope, audit, clock);
             store.write(transaction, updated);
+            new QuestionLog(scope).cancelOpen(transaction, at);
             transaction.owe(event);
             transaction.commit();
         }

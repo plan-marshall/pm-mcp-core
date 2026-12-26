@@ -81,6 +81,7 @@ import de.planmarshall.workflow.epic.EpicCancel.Refused;
 import de.planmarshall.workflow.epic.EpicCancel.Request;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.testing.LockDoubles;
+import de.planmarshall.workflow.testing.ScopeQuestions;
 
 /**
  * {@link EpicCancel} is the operator's cancel of an epic (Model Work § An Epic's Actions; PM-WF-23): its guard, the
@@ -452,6 +453,8 @@ class EpicCancelTest {
             ScopeEnd planEnds = idlePlanEnds();
             var cancel = new EpicCancel(base, projectId, epicId, locks, untouched, events::add,
                     Clock.fixed(at, ZoneOffset.UTC), protocol, workers, planEnds, reports, null);
+            var scope = JournalScope.epic(base, projectId, epicId);
+            ScopeQuestions.write(scope, at);
 
             var integrityReason = "integrity " + Generators.letterStrings(6, 12).next();
             var result = cancel.integrityAbort(integrityReason);
@@ -465,6 +468,8 @@ class EpicCancelTest {
                             "the terminal reason is cancelled"),
                     () -> assertEquals("aborted", status.phase(), "the phase is aborted"),
                     () -> assertEquals(1, ended.withdrawnTasks(), "the epic's open task is withdrawn"),
+                    () -> assertEquals(ScopeQuestions.CLOSED_BY_THE_END, ScopeQuestions.closings(scope.pathBase()),
+                            "each open decision is cancelled with the epic"),
                     () -> assertFalse(Files.exists(archived), "no archive directory is created"),
                     () -> assertTrue(Files.exists(active.resolve("epic.json")),
                             "the active ledger stays untouched"),

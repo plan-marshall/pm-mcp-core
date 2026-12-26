@@ -181,6 +181,18 @@ public final class CoreLogMessages {
                 .identifier(106)
                 .template("The documents moved into '%s' stay where they were: %s")
                 .build();
+
+        /**
+         * Logged when a scope ends while its question log holds a line that was refused when read: no question can be
+         * cancelled then, so its open questions stay open in the ended scope. Names the log and the refused line.
+         * <p>
+         * The component is {@code QuestionLog}.
+         */
+        public static final LogRecord OPEN_QUESTIONS_KEPT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(107)
+                .template("The open questions of the ended scope in '%s' stay open: line %s cannot be read")
+                .build();
     }
 
     /** ERROR level messages. */

@@ -12,6 +12,7 @@ package de.planmarshall.runtime.release;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -28,6 +29,8 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,11 +40,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,14 +71,19 @@ import de.planmarshall.core.spi.ScopeEnd.Outcome;
 import de.planmarshall.core.spi.ScopeEnd.PlanEnd;
 import de.planmarshall.core.spi.SetupRunEndPort;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalReportSink;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LifecycleGate;
 import de.planmarshall.core.store.LifecycleGate.Decision;
+import de.planmarshall.core.store.PendingEntryRecord;
+import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Build;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
+import de.planmarshall.core.store.ReleaseRecord.Ending;
+import de.planmarshall.core.store.ReleaseRecord;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
@@ -113,6 +124,9 @@ class ProjectReleaseTest {
     private String planId;
     private ReleaseAct act;
     private Runnable onPause;
+    private Consumer<String> onEntryChatEnd = _ -> {
+    };
+    private final Set<String> deletedEntries = new HashSet<>();
     private boolean interrupted;
     private Enrolments enrolments;
     private EnrolmentCheck check;
@@ -178,7 +192,12 @@ class ProjectReleaseTest {
     private ProjectRelease release(ReportSink reports) {
         EpicReleasePort epics = createMock(EpicReleasePort.class);
         EntryChatEndPort chats = createMock(EntryChatEndPort.class);
+        expect(chats.end(anyObject())).andAnswer(() -> {
+            onEntryChatEnd.accept(((EntryChatEndPort.EndRequest) getCurrentArguments()[0]).entryId().value());
+            return new EntryChatEndPort.EndResult.Ended(0);
+        }).anyTimes();
         EntryTaskEndPort tasks = createMock(EntryTaskEndPort.class);
+        expect(tasks.endEntry(anyObject(), anyObject())).andReturn(0).anyTimes();
         replay(epics, chats, tasks);
         LiveWork liveWork = createMock(LiveWork.class);
         expect(liveWork.of(projectId)).andAnswer(() -> List.copyOf(live)).anyTimes();
@@ -197,6 +216,24 @@ class ProjectReleaseTest {
                     nanos.addAndGet(duration.toNanos());
                     onPause.run();
                 }).build());
+    }
+
+    /** A pending entry; its state and the empty JSON objects are contract literals. */
+    private void createEntry(String id) {
+        var workspace = JournalScope.workspace(base, projectId);
+        try (var lock = locks.openTransaction()) {
+            Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
+            lock.acquire(workspace.lockKey());
+            var transaction = ScopeTransaction.open(lock, workspace, events::add, Clock.fixed(at, ZoneOffset.UTC));
+            new PendingEntryStore(workspace).create(transaction, PendingEntryRecord.builder().entryId(new EntryId(id))
+                    .kind(PendingEntryRecord.Kind.PLAN).createdAt(at).updatedAt(at)
+                    .bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.choose").callStack(List.of())
+                            .facts("{}").options("{}").build())
+                    .build());
+            transaction.commit();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private void runs(SetupRunEndPort.EndResult result) {
@@ -349,10 +386,10 @@ class ProjectReleaseTest {
         replay(plans, runs);
         landings.add(landing(projectId));
         onPause = () -> {
-            throw new IllegalStateException("the process stops in the wait");
+            throw new InternalError("the process stops in the wait");
         };
         var stopped = release(journalSink());
-        assertThrows(IllegalStateException.class, () -> stopped.release(act), "the release stops in the wait");
+        assertThrows(InternalError.class, () -> stopped.release(act), "the release stops in the wait");
 
         var resumed = release(journalSink()).resume();
 
@@ -368,7 +405,7 @@ class ProjectReleaseTest {
     void stopAfterTheRecord() {
         live.add(new Item(Kind.PLAN, planId));
         var end = new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null);
-        expect(plans.endPlan(end)).andThrow(new IllegalStateException("the process stops at the first end"));
+        expect(plans.endPlan(end)).andThrow(new InternalError("the process stops at the first end"));
         expect(plans.endPlan(end)).andAnswer(() -> {
             live.clear();
             return ScopeEnd.Result.ended();
@@ -376,7 +413,7 @@ class ProjectReleaseTest {
         replay(plans);
         runs(new SetupRunEndPort.EndResult.Ended(0));
         var stopped = release(journalSink());
-        assertThrows(IllegalStateException.class, () -> stopped.release(act), "the release stops after the record");
+        assertThrows(InternalError.class, () -> stopped.release(act), "the release stops after the record");
         var reportedBefore = releasedReports().size();
 
         var resumed = release(journalSink()).resume();
@@ -392,6 +429,107 @@ class ProjectReleaseTest {
     }
 
     @Test
+    @DisplayName("a stop behind the end of a plan asks for that plan again, although it lives no more")
+    void stopBehindAnEnd() {
+        live.add(new Item(Kind.PLAN, planId));
+        var end = new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null);
+        expect(plans.endPlan(end)).andAnswer(() -> {
+            live.clear();
+            throw new InternalError("the process stops behind the commit of the end");
+        });
+        expect(plans.endPlan(end)).andReturn(ScopeEnd.Result.ended());
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        var stopped = release(journalSink());
+        assertThrows(InternalError.class, () -> stopped.release(act), "the release stops behind an end");
+        var open = projectStore.openRelease().orElseThrow();
+
+        var resumed = release(journalSink()).resume();
+
+        assertAll("the release resumed behind an end",
+                () -> assertEquals(List.of(new Ending(ReleaseRecord.Kind.PLAN, planId)), open.ending(),
+                        "the record names the plan"),
+                () -> assertEquals(Optional.of(new Released(at, false, List.of())), resumed, "nothing is left"),
+                () -> assertEquals(1, releasedReports().size(), "the release is reported once"));
+        verify(plans);
+    }
+
+    @Test
+    @DisplayName("ends a plan that a creation commits while the entries are deleted, and an entry written meanwhile")
+    void endsWhatAppearsBehindThePlans() {
+        var straggler = planId + "-late";
+        expect(plans.endPlan(new PlanEnd(straggler, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
+                .andAnswer(() -> {
+                    live.clear();
+                    createEntry("ent-0000000000000002");
+                    return ScopeEnd.Result.ended();
+                }).once();
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        createEntry("ent-0000000000000001");
+        onEntryChatEnd = entryId -> {
+            if ("ent-0000000000000001".equals(entryId) && deletedEntries.add(entryId)) {
+                live.add(new Item(Kind.PLAN, straggler));
+            }
+        };
+
+        var outcome = release(journalSink()).release(act);
+
+        assertAll("the late work",
+                () -> assertEquals(new Released(at, true, List.of()), outcome, "nothing is left"),
+                () -> assertTrue(new PendingEntryStore(JournalScope.workspace(base, projectId)).entryIds().isEmpty(),
+                        "no entry of the project is left"));
+        verify(plans);
+    }
+
+    @Test
+    @DisplayName("a plan whose end fails does not keep the others, and leaves the release open")
+    void aFailingEndKeepsNoOther() {
+        var other = planId + "-2";
+        live.add(new Item(Kind.PLAN, planId));
+        live.add(new Item(Kind.PLAN, other));
+        expect(plans.endPlan(new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
+                .andThrow(new IllegalStateException("target_exists"));
+        expect(plans.endPlan(new PlanEnd(other, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
+                .andReturn(ScopeEnd.Result.ended());
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+
+        var outcome = release(journalSink()).release(act);
+
+        assertAll("the release beside a failing end",
+                () -> assertEquals(new Released(at, true, List.of(new NotEnded("plan", planId, "target_exists"))),
+                        outcome, "the plan that failed is named"),
+                () -> assertTrue(projectStore.openRelease().isPresent(), "the release stays open"),
+                () -> assertTrue(releasedReports().isEmpty(), "the release is not reported"));
+        verify(plans);
+    }
+
+    @Test
+    @DisplayName("an enrolment written while the ends run ends the release: nothing further is ended or reported")
+    void stopsBehindANewEnrolment() {
+        live.add(new Item(Kind.PLAN, planId));
+        live.add(new Item(Kind.PLAN, planId + "-2"));
+        expect(plans.endPlan(new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
+                .andAnswer(() -> {
+                    enrolments.enrol(enrolment(), true);
+                    return ScopeEnd.Result.ended();
+                }).once();
+        replay(plans, runs);
+
+        var outcome = release(journalSink()).release(act);
+        var resumed = release(journalSink()).resume();
+
+        assertAll("the overtaken release",
+                () -> assertEquals(new Released(at, true, List.of(
+                        new NotEnded("project", projectId, "enrolled_again"))), outcome, "the reason is named"),
+                () -> assertEquals(Decision.ADMITTED, gate.decide(stored()), "the lifecycle is open again"),
+                () -> assertEquals(Optional.empty(), resumed, "the release does not go on"),
+                () -> assertTrue(releasedReports().isEmpty(), "no release is reported"));
+        verify(plans, runs);
+    }
+
+    @Test
     @DisplayName("a stop between the report and the close of the release does not report it twice")
     void stopAfterTheReport() {
         replay(plans);
@@ -399,9 +537,9 @@ class ProjectReleaseTest {
         var sink = journalSink();
         var stopped = release((kind, from, subject, body, detail) -> {
             sink.report(kind, from, subject, body, detail);
-            throw new IllegalStateException("the process stops behind the report");
+            throw new InternalError("the process stops behind the report");
         });
-        assertThrows(IllegalStateException.class, () -> stopped.release(act), "the release stops behind its report");
+        assertThrows(InternalError.class, () -> stopped.release(act), "the release stops behind its report");
         var open = projectStore.openRelease();
 
         var resumed = release(journalSink()).resume();

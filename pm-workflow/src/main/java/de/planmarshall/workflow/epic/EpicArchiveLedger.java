@@ -33,6 +33,7 @@ import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -320,6 +321,7 @@ public final class EpicArchiveLedger {
             settled = EpicTerminal.status(current, phase, targetState, terminalReason.wireName(), at);
             var transaction = ScopeTransaction.open(lock, scope, audit, clock);
             store.write(transaction, settled);
+            new QuestionLog(scope).cancelOpen(transaction, at);
             transaction.commit();
         }
         EpicTerminal.report(reports, projectId, epicId, terminalReason.wireName());
