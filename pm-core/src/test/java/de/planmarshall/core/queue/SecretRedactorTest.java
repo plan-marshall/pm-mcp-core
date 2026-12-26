@@ -21,6 +21,8 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -447,17 +449,38 @@ class SecretRedactorTest {
     @ValueSource(strings = {"-----BEGIN a b c d e f g h i j k l m n o p q r s t u v w x y z a b c "
             + "d e f g h i PRIVATE KEY----- x\ny -----END PRIVATE KEY----- tail end ", "-----BEGIN of a list - and more words ",
             "--password \"abc\ntoken   = \"!hunter2secret\" done now ", "Authorization: Bearer abcdefghij and more ",
-            "token = \"a b\" secret: 'it''s\nlong' end "})
+            "token = \"a b\" secret: 'it''s\nlong' end ",
+            "password=\"a https://u:p\"w@h \nb c\" d ", "password=\"a authorization: https://u:p\"w@h \nb c\" d ",
+            "password=\"-----BEGIN PRIVATE KEY-----\nab\"c\n-----END PRIVATE KEY----- \nb c\" d "})
     @DisplayName("what a growing text answered stays the start of every later answer (specified shapes)")
     void growingTextIsStable(String text) {
+        assertGrowsStably(text);
+    }
+
+    @Test
+    @DisplayName("a text put together from parts of credentials in any order grows stably (the parts: specified shapes)")
+    void growingTextOfAnyPartsIsStable() {
+        var parts = Generators.fixedValues("\"", "\"", "'", "\\\"", "a", "a", " ", " ", "\n", "\r\n", "https://u:p",
+                "@h ", ",", "**", "token=", "--password ", "-----BEGIN ", "PRIVATE KEY-----", "-----END PRIVATE KEY-----",
+                "Authorization: ", "Bearer ", "abcdefgh");
+
+        for (var run = 0; run < 20_000; run++) {
+            assertGrowsStably(IntStream.range(0, 12).mapToObj(_ -> parts.next())
+                    .collect(Collectors.joining("", "password=\"", " ")));
+        }
+    }
+
+    private static void assertGrowsStably(String text) {
         var answered = "";
         for (var end = 1; end <= text.length(); end++) {
             var next = SecretRedactor.redactGrowing(text.substring(0, end));
-            assertTrue(next.startsWith(answered), "a later answer goes on from the one before");
+            var before = answered;
+            assertAll("the text " + text.substring(0, end),
+                    () -> assertTrue(next.startsWith(before), "a later answer goes on from the one before"));
             answered = next;
         }
 
-        assertEquals(redactValue(text), answered, "the last answer is the masked text");
+        assertTrue(redactValue(text).startsWith(answered), "the whole text goes on from the answers");
     }
 
     @ParameterizedTest(name = "{0}")

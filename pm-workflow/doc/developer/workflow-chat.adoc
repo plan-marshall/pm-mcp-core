@@ -672,7 +672,8 @@ lines since the chat opened as one notice (`tell`)
 
 `tell` writes nothing while a reply of the chat is written, and nothing the transcript tells already: the caller calls
 it with every change of the subject, at the end of a reply and before it offers a turn. The transcript window of the
-core shows a notice as `[<turn id>] notice: …` with keys, identifiers and closed values.
+core shows a notice as `[<turn id>] notice: …` with keys, identifiers and closed values, and the finding of a refused
+proposal.
 
 [#_since_the_last_turn]
 === Since the Last Turn
@@ -682,7 +683,8 @@ core shows a notice as `[<turn id>] notice: …` with keys, identifiers and clos
 outcomes of the notices after the reply turn the chat's generation served last. The caller knows the generation and
 passes that turn. On a generation's first turn there is none and the fact is absent, since the generation is primed with
 the core; where nothing happened both lists are empty. `rendered()` gives an outcome with the key and the masked detail of
-its finding, so the role reads why a proposal was refused; the further lines of a detail are indented.
+its finding, so the role reads why a proposal was refused. A detail can hold what a worker submitted, so it stands as one quoted value:
+its quotes are escaped and its further lines are indented, like those of a turn's text.
 
 [#_the_chat_on_a_plan]
 == The Chat on a Plan

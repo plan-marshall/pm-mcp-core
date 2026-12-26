@@ -48,7 +48,8 @@ announces the whole text.
 The held rest is never stored. A `stop`, a failure and the overflow of the reply bound keep the turn's text as it was
 streamed and leave the rest out, because it may be the start of a secret that is too short to be recognised as one
 (`Bearer abcdefg`, `password=abc`, `sk-`). The cost is the last word of a reply that was cut, or more where a credential
-quote was open.
+quote or the start of a `BEGIN` line was open: that one waits for its next dash, also on a later line, because the
+redactor reads the name of a key over line ends too.
 
 Each derived step (`tool_call`, `tool_result`, `file_changed`) is a message-key constant of the turn (`chat.step.*`),
 never the tool's or the model's words, and is announced as progress; a reference the role names is recorded on the turn

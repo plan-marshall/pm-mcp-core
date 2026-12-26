@@ -212,6 +212,13 @@ class ProposalStatesTest {
         }
 
         @Test
+        @DisplayName("a revision applied while a reply held both notices is told as applied")
+        void appliedWithNothingTold() {
+            assertEquals(List.of(outcome(1, ProposalOutcome.State.APPLIED, null)), reconciled(applied(1)),
+                    "the re-planning record tells the apply");
+        }
+
+        @Test
         @DisplayName("a revision taken from the queue within the window, and not applied, is told as refused")
         void refusedWhileStopped() {
             queuedAndStopped();

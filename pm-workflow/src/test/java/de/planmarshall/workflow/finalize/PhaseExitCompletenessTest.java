@@ -87,8 +87,14 @@ class PhaseExitCompletenessTest {
                         "the firing of the landing is closed"),
                 () -> assertEquals(causes, landed.firings().stream().map(Firing::cause).toList(),
                         "one firing holds the landing"),
+                () -> assertEquals(done(current) ? 0 : 1, landed.currentFiring().orElseThrow().loopBackIteration(),
+                        "the firing belongs to the round that landed"),
                 () -> assertEquals(landed, PhaseExitCompleteness.landed(landed, instant(), 2),
                         "a repeated landing changes nothing"));
+    }
+
+    private static boolean done(@Nullable StepRecord stepRecord) {
+        return stepRecord != null && stepRecord.outcome() == StepRecord.Outcome.DONE;
     }
 
     private static String path() {

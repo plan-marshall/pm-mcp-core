@@ -14,6 +14,7 @@ import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -401,9 +402,10 @@ public class SecretRedactor {
      *
      * @param value           the text to redact
      * @param schemeSeparator {@code ://} or the percent-encoded {@code %3A%2F%2F}
+     * @param mask            what stands in the place of a secret
      * @return the text with every user-information shape of that separator masked
      */
-    private static String redactUrlUserInformation(String value, String schemeSeparator) {
+    private static String redactUrlUserInformation(String value, String schemeSeparator, UnaryOperator<String> mask) {
         var out = new StringBuilder(value.length());
         var token = new UrlToken();
         var copied = 0;
@@ -412,7 +414,9 @@ public class SecretRedactor {
             var match = urlUserInformationMatch(value, separator, schemeSeparator.length(), token);
             var next = match.map(shape -> shape.lastAt() + 1).orElse(separator + 1);
             if (match.isPresent()) {
-                out.append(value, copied, match.get().secretStart()).append(REDACTED).append('@');
+                var shape = match.get();
+                out.append(value, copied, shape.secretStart())
+                        .append(mask.apply(value.substring(shape.secretStart(), shape.lastAt()))).append('@');
                 copied = next;
             }
             separator = indexOfSeparator(value, schemeSeparator, next);
@@ -574,7 +578,7 @@ public class SecretRedactor {
         // a credentialed URL is masked before the assignment passes: an inner match must never remove the `@` that
         // makes the URL shape recognisable
         for (var separator : URL_SCHEME_SEPARATORS) {
-            masked = redactUrlUserInformation(masked, separator);
+            masked = redactUrlUserInformation(masked, separator, _ -> REDACTED);
         }
         masked = redactValuesOverLines(masked);
         // the closed form first: an outer quoted value is masked whole before an inner label can be looked at
@@ -652,15 +656,11 @@ public class SecretRedactor {
     /** The credentials a cut can open, the last one first, each kind read in one pass over the text. */
     private static List<Span> openSpans(String text) {
         var spans = new ArrayList<Span>();
-        var openingQuotes = openingQuotes(text);
-        var quoted = QUOTED_VALUE_OPENER.matcher(text);
-        var position = 0;
-        while (quoted.find(position)) {
-            var value = quotedValue(text, quoted, openingQuotes);
-            spans.add(new Span(value.open(), value.close() < 0 ? Integer.MAX_VALUE : value.close() + value.width()));
-            position = value.next();
-        }
         addKeyBlocks(text, spans);
+        // the forms before the quoted values can take a quote or a label away: what either text leaves open is open
+        var filled = withoutMaskedBefore(text, spans);
+        addQuotedValues(text, spans);
+        addQuotedValues(filled, spans);
         var begin = OPEN_PEM_BEGIN.matcher(text);
         while (begin.find()) {
             spans.add(new Span(begin.start(), begin.end() + 1));
@@ -671,6 +671,46 @@ public class SecretRedactor {
         }
         spans.sort(Comparator.comparingInt(Span::start).reversed());
         return spans;
+    }
+
+    private static void addQuotedValues(String text, List<Span> spans) {
+        var openingQuotes = openingQuotes(text);
+        var quoted = QUOTED_VALUE_OPENER.matcher(text);
+        var position = 0;
+        while (quoted.find(position)) {
+            var value = quotedValue(text, quoted, openingQuotes);
+            spans.add(new Span(value.open(), value.close() < 0 ? Integer.MAX_VALUE : value.close() + value.width()));
+            position = value.next();
+        }
+    }
+
+    /**
+     * The text of the same length in which every secret {@link #redactText} masks before the quoted values is filled up:
+     * a quote within one of them closes no value there, so it closes none here.
+     */
+    private static String withoutMaskedBefore(String text, List<Span> keyBlocks) {
+        var filled = new StringBuilder(text);
+        for (var block : keyBlocks) {
+            var end = Math.min(block.end(), text.length());
+            filled.replace(block.start(), end, filler(end - block.start()));
+        }
+        var masked = filledUp(AUTH_HEADER, 4, filled.toString());
+        masked = filledUp(BEARER, 2, masked);
+        for (var separator : URL_SCHEME_SEPARATORS) {
+            masked = redactUrlUserInformation(masked, separator, secret -> filler(secret.length()));
+        }
+        return masked;
+    }
+
+    private static String filledUp(Pattern pattern, int secret, String text) {
+        return pattern.matcher(text).replaceAll(match -> Matcher.quoteReplacement(
+                match.group().substring(0, match.start(secret) - match.start())
+                        + filler(match.end(secret) - match.start(secret))));
+    }
+
+    /** As many of the last character of {@link #REDACTED}, so that a text behind it reads the same. */
+    private static String filler(int length) {
+        return REDACTED.substring(REDACTED.length() - 1).repeat(length);
     }
 
     private static void addKeyBlocks(String text, List<Span> spans) {

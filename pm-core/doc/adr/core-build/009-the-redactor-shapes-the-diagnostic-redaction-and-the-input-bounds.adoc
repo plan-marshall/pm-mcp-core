@@ -153,9 +153,11 @@ A value between tripled quotes (`"""`, `'''`, as Python, TOML and Kotlin write i
 masked as a value between single ones. A doubled quote inside a value (`'it''s'`) stands for the quote and closes
 nothing, in the forms that read one line as well. `redactGrowing` finds the quoted values, the key blocks and the
 authorization headers in one pass each and then goes through them once from the last to the first, so a text of many open
-credentials costs no pass per credential. It ends before the whole word an open credential stands in, because a secret
-can be glued to it. A second pass over masked text uncovers nothing; where a quote has no close on its line it can mask
-more than the first.
+credentials costs no pass per credential. What the forms before the quoted values mask (key blocks, authorization
+headers, credentialed URLs) can take a quote away, so the quoted values are read twice, in the text as it is and with
+those secrets filled up, and what either leaves open is open. It ends before the whole word an open credential stands in,
+because a secret can be glued to it. A second pass over masked text uncovers nothing; where a quote has no close on its
+line it can mask more than the first.
 
 === The forms of a Markdown text
 

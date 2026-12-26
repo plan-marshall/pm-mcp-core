@@ -105,7 +105,9 @@ public final class PhaseExitCompleteness {
     /**
      * The record of a step that lands the plan's work, completed {@code done} by the transition that landed it: the
      * open firing is closed, or one is opened and closed where none is open. A landing step is not head-dependent, so
-     * its completion needs no head. A record that says {@code done} already stays as it is.
+     * its completion needs no head. The firing belongs to the round that landed, also where an earlier one opened it, or
+     * the check behind the landing would count the step as missing. A record that says {@code done} already stays as it
+     * is.
      *
      * @param current           the current step record; {@code null} before the first firing
      * @param at                the instant of the transition
@@ -116,8 +118,11 @@ public final class PhaseExitCompleteness {
         if (current != null && current.outcome() == StepRecord.Outcome.DONE && !current.openFiring()) {
             return current;
         }
-        return completeFiring(openFiring(current, at, landingCause(current), loopBackIteration, null, List.of()),
+        var landed = completeFiring(openFiring(current, at, landingCause(current), loopBackIteration, null, List.of()),
                 Firing.Outcome.DONE, null);
+        var firings = new ArrayList<>(landed.firings());
+        firings.add(firings.removeLast().withLoopBackIteration(loopBackIteration));
+        return landed.withFirings(firings);
     }
 
     /** Why a landing opens a firing of its own where none is open. */

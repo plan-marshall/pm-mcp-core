@@ -53,9 +53,10 @@ composed. A revision whose changes need no composition keeps the version althoug
 * The states are in memory. The queued revision is durable, and `settled` tells it by its turn, also after a restart.
 * A daemon that stops between the write of the status and the notice owes the chat an outcome. `reconciled` finds it from
   the transcript and the status, so no store of its own is needed: a queued revision not told yet is `accepted`; one
-  told `accepted` and queued no more is `applied` where a re-planning record names its chat and turn, `lapsed` outside
-  the window, and else `refused`, whose finding says that the result was lost.
-* An outcome of an open proposal that was held when the daemon stopped is lost with that proposal.
+  a re-planning record names by its chat and turn is `applied`; one told `accepted`, queued no more and not applied is
+  `lapsed` outside the window, and else `refused`, whose finding says that the result was lost.
+* An outcome that was held when the daemon stopped, and that neither the transcript nor the status tells, is lost: that
+  of an open proposal, and a lapse or a refusal whose `accepted` was held as well.
 
 == Source
 

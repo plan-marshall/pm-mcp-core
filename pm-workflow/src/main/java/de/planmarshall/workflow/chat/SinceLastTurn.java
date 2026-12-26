@@ -78,7 +78,10 @@ public record SinceLastTurn(List<NarrativeLine> lines, List<ProposalOutcome> out
         return new SinceLastTurn(lines, outcomes);
     }
 
-    /** One outcome with its finding, whose detail is data: its further lines are indented like those of a turn. */
+    /**
+     * One outcome with its finding. The detail is data and can hold what a worker submitted: it stands as one quoted
+     * value with its quotes escaped and its further lines indented, so no part of it reads as an outcome or a turn.
+     */
     private static String rendered(ProposalOutcome outcome) {
         var told = "proposal %s %s".formatted(outcome.turnId().value(), outcome.state().wireName());
         var finding = outcome.finding();
@@ -87,7 +90,8 @@ public record SinceLastTurn(List<NarrativeLine> lines, List<ProposalOutcome> out
         }
         var detail = finding.detail();
         return "%s (%s%s)".formatted(told, finding.key().wireName(),
-                detail == null ? "" : ": " + detail.replace("\n", "\n    "));
+                detail == null ? "" : ": \"%s\"".formatted(
+                        ChatCore.indented(detail.replace("\\", "\\\\").replace("\"", "\\\""))));
     }
 
     /**
