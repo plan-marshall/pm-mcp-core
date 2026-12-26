@@ -54,6 +54,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The shared HTTP client against the mock web server.
@@ -517,9 +519,6 @@ class HttpClientTest {
 
         @Test
         @DisplayName("reports an exhausted primary limit with its reset instant")
-        // the HTTP-date form of Retry-After is a static wire shape the client does not parse
-        @MockResponseConfig(path = "/rate-limit-date", method = HttpMethodMapper.GET, status = 429,
-                stringContent = "{}", headers = {"Retry-After=Wed, 21 Oct 2026 07:28:00 GMT"})
         void primaryLimit() {
             String primary = segment("p");
             String secondary = segment("s");
@@ -534,9 +533,40 @@ class HttpClientTest {
                     () -> assertEquals(Instant.ofEpochSecond(primaryReset),
                             client.get("/" + primary).resetAt(), "the primary limit names its reset"),
                     () -> assertEquals(Instant.ofEpochSecond(secondaryReset),
-                            client.get("/" + secondary).resetAt(), "RateLimit-Reset names the reset"),
-                    () -> assertEquals(now.plus(HttpClient.DEFAULT_RATE_LIMIT_WAIT),
-                            client.get("/rate-limit-date").resetAt(), "an HTTP date falls back to the default"));
+                            client.get("/" + secondary).resetAt(), "RateLimit-Reset names the reset"));
+        }
+
+        @Test
+        @DisplayName("reports a rate limit that names no reset instant without one")
+        void rateLimitWithoutAReset() {
+            String path = segment("n");
+            on("GET", "/" + path, Routing.response(429, body(), Map.of()));
+
+            Response response = client.get("/" + path);
+
+            assertAll("the rate limit without a reset",
+                    () -> assertEquals(Outcome.RATE_LIMITED, response.outcome(), "a bare 429 is rate limited"),
+                    () -> assertNull(response.resetAt(), "no instant stands in for the missing one"));
+        }
+
+        @ParameterizedTest(name = "{0}: {1}")
+        // the values are wire shapes of the headers: an HTTP date, no number, and numbers no instant can hold
+        @CsvSource(delimiter = '|', value = {
+                "Retry-After|Wed, 21 Oct 2026 07:28:00 GMT",
+                "Retry-After|-5",
+                "Retry-After|9223372036854775807",
+                "x-ratelimit-reset|soon",
+                "ratelimit-reset|9223372036854775807"})
+        @DisplayName("reports a rate limit whose reset cannot be read without an instant")
+        void rateLimitWithAnUnreadableReset(String header, String value) {
+            String path = segment("u");
+            on("GET", "/" + path, Routing.response(429, body(), Map.of(header, value)));
+
+            Response response = client.get("/" + path);
+
+            assertAll("the unreadable reset",
+                    () -> assertEquals(Outcome.RATE_LIMITED, response.outcome(), "the answer stays a rate limit"),
+                    () -> assertNull(response.resetAt(), "an unreadable reset gives no instant"));
         }
 
         @Test

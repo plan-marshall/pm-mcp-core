@@ -24,7 +24,8 @@ import org.jspecify.annotations.Nullable;
  * @param outcome  the outcome
  * @param value    the value for {@link Outcome#OK}; {@code null} otherwise
  * @param complete whether the read is complete; mirrors the value's completeness when the value carries one
- * @param resetAt  for {@link Outcome#RATE_LIMITED}: when the operation may be re-issued; {@code null} otherwise
+ * @param resetAt  for {@link Outcome#RATE_LIMITED}: when the operation may be re-issued, {@code null} when the
+ *                 provider named no instant; {@code null} otherwise
  * @param detail   the detail of a non-OK outcome: the provider's own message where it gave one, otherwise the
  *                 failing step; the client adds no token, no credential and no request body. A provider message
  *                 is remote text, to be passed through the secret redactor where it is emitted ({@code PM-CRED-5})
@@ -56,7 +57,7 @@ String detail) {
          * {@code unsupported} value rather than a refusal of this call or a failure of it ({@code ci.} operations).
          */
         UNSUPPORTED,
-        /** The provider's rate limit applies until {@code resetAt}; neither a failure nor a timeout. */
+        /** The provider's rate limit applies, until {@code resetAt} where known; neither a failure nor a timeout. */
         RATE_LIMITED,
         /**
          * No usable answer: transport failure, a request refused before sending, a server error, an unexpected

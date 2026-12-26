@@ -59,9 +59,10 @@ import de.planmarshall.core.store.StrictJson;
  * The document belongs to the operator and holds far more than the machine's provider defaults, so this codec never
  * rewrites the whole file from its own model: it reads {@code providers}, {@code sources.documents_mode},
  * {@code cleanup}, {@code plan_defaults}, {@code transcribe} and {@code ecosystems} in place, and a write replaces
- * that one member, keeps every other member — {@code credentials}, the concurrency limits, the languages — copied
- * through untouched, and writes the revision the caller names. {@code ecosystems} is written normalised to hold
- * {@code general}. The members the file requires and this codec does not own ({@code max_build_slots},
+ * that one member, keeps every other member the schema names — {@code credentials}, the concurrency limits, the
+ * languages — copied through untouched, and writes the revision the caller names. A member the schema does not name is
+ * refused by its name, on a read and on a write, as the schema's closed set refuses it. {@code ecosystems} is written
+ * normalised to hold {@code general}. The members the file requires and this codec does not own ({@code max_build_slots},
  * {@code lsp_idle_timeout_seconds}) are written at their schema defaults when the document is created.
  *
  * @since 0.1
@@ -114,6 +115,15 @@ public class MachineConfigurationCodec {
     private static final String FIELD_BASE_URL = "base_url";
     private static final String FIELD_MODEL_ID = "model_id";
     private static final String NEVER = "never";
+
+    /**
+     * The members the schema names and this codec copies through unread: together with the members {@link Pass#run}
+     * reads they are the closed set of the document ({@code additionalProperties: false}).
+     */
+    private static final Set<String> COPIED_MEMBERS = Set.of("model_slots", "lsp_start_timeout_seconds",
+            "lsp_request_timeout_seconds", "max_lsp_instances", "drain_timeout_seconds", "escalation_cap_seconds",
+            "progress_wait_max_seconds", "audit_rotation", "harness_profiles", "proxy", "web", "language", "diagrams",
+            "harnesses", "credentials", "console", "project_defaults");
 
     /** The lowest and highest {@code max_build_slots} the schema admits. */
     static final int MIN_BUILD_SLOTS = 1;
@@ -1313,7 +1323,11 @@ public class MachineConfigurationCodec {
             writeEcosystems(generator, replacementEcosystems != null ? replacementEcosystems : ecosystems);
         }
 
+        /** Copies a member of {@link #COPIED_MEMBERS} through, and refuses one the schema does not name. */
         private static void copyMember(JsonParser parser, JsonGenerator generator, String field) throws IOException {
+            if (!COPIED_MEMBERS.contains(field)) {
+                throw undeclared(field);
+            }
             generator.writeFieldName(field);
             generator.copyCurrentStructure(parser);
         }

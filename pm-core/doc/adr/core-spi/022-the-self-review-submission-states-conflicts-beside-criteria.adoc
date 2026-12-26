@@ -29,10 +29,10 @@ constraint as a whole.
 
 * `criteria` — one item per criterion `AC-<n>` of the intent record, with `id` and `result`: `met` with its
   `evidence`, `unmet`, or `not_verified` with a `reason` (the reason `two_readings` names both readings and the one the
-  change implements). A criterion omitted, judged twice or unknown is refused; a `met` item without evidence and a
-  `not_verified` item without a reason are refused.
-* `unclaimed` — required, may be empty; each item carries its `file`, its effect and a `severity` of the findings'
-  enumeration. An absent list is refused; an empty list states that the review found none.
+  change implements). A criterion omitted, judged twice or unknown is refused; a `met` item without evidence, a
+  `not_verified` item without a reason, and a `met` or `unmet` item with the reason `two_readings` are refused.
+* `unclaimed` — required, may be empty; each item carries its `file`, its effect, the `kind` of that effect and a
+  `severity` of the findings' enumeration. An absent list is refused; an empty list states that the review found none.
 * `conflicts` — optional; each item names a record the plan holds (a constraint `CN-<n>`, a non-goal `NG-<n>`, a
   choice `DC-<n>`, or an own call by its decision-log record id `D-<n>`), its `against` with the file and line, and a
   `severity` of the findings' enumeration. An item the records do not hold is refused.
@@ -41,14 +41,23 @@ Every refusal is the submission's `invalid_link_args`, `detail` naming the item.
 own-call record ids as an input value; until the plan records own calls that set is empty, so a conflict naming an own
 call is refused as one the records do not hold.
 
-The round outcome is derived from the new shape: `findings` where an `unmet` criterion, an unclaimed item or a
-conflict is submitted; else `clean_unverified` where a criterion is `not_verified`; else `clean`. The self-review
+The round outcome is derived from the new shape: `findings` where an `unmet` criterion, an unclaimed item of a
+blocking kind or a conflict is submitted; else `clean_unverified` where a criterion is `not_verified`; else `clean`. The self-review
 round is clean only when both halves (`review-requirement` and `review-code`) are, so `RoundOutcome.combine` takes the
 weaker of the two outcomes and a `clean_unverified` half never yields `clean`.
 
 The per-kind result lists, the per-kind verdict enumeration and the old `Round` with its per-kind `status()` are
 removed with the code that read them. Filing the submitted items as findings goes through the findings write seam
 (`PLAN-CL-51`) and is not built here.
+
+Amended 2026-12-25 (`PLAN-CL-109` deliverable 5). Every unclaimed item made the round `findings`, also one that
+nobody has to act on, so a review that listed honestly blocked the plan. The specification blocks on three effects only.
+The item therefore names the kind of its effect in a closed set: `rewrites_data`, `changes_default` and
+`changes_callers` are findings at the item's severity, and `other` is none. A round whose only items are of kind `other`
+is `clean`; the items are listed in the pull-request body (`UnaskedChangesSection` of `pm-workflow`), so none disappears.
+The kind is stated by the review and not derived from the effect's text; that a role states it wrongly is not detected
+here. A second reading a review keeps to itself is not detected either; only the contradiction of a judged criterion
+with the reason `two_readings` is.
 
 == Alternatives Considered
 
@@ -59,6 +68,9 @@ removed with the code that read them. Filing the submitted items as findings goe
    states that the review found none.
 3. **Derive the round outcome from the old per-kind statuses**: *Rejected*: no per-kind results remain; the outcome
    is derived from the three parameters, and the two halves combine by the weaker outcome.
+
+4. **Derive the blocking kinds from the severity**: *Rejected*: the severity says how bad an effect is, not whether
+   somebody has to act on it; an `info` change of a default is still one nobody asked for.
 
 == Consequences
 

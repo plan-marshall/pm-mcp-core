@@ -667,17 +667,24 @@ before the settled record is read answers `CANCELLED`; otherwise the `launch` ro
 repository: the assembly composes the launch and wires it, so a worker task on the probe adapter starts nothing and its
 stages fail on the missing measure. The decoy placement of the `isolation` and `classes` stages is
 `DecoyPlacement` (link:../adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
-runtime-worker/034]): it writes only new canary-named files below the harness's user-level locations, refuses to
-overwrite an existing file and removes everything it created when it closes. It records its files and the directories it
-created in a manifest outside the home, so a run killed before it closes leaves a manifest the next placement — or an
-explicit `sweep` — resolves by removing only the canary files it names that are unchanged — or that are empty, the mark
+runtime-worker/034]): it writes only new files at the harness's user-level locations (`HarnessLayout`: the user skill,
+the memory note of each directory a job works in, and the user instruction file), refuses to overwrite an existing file
+and removes everything it created when it closes. The user instruction file has a name the operator may use: where one
+exists it is left alone, the stage runs without that decoy, and its result `user_instruction` is `not_tested`. The
+placement records its files and the directories it
+created in a manifest, so a run killed before it closes leaves a manifest the next placement — or an
+explicit `sweep` — resolves by removing only the files it names that are unchanged — or that are empty, the mark
 of a creation killed before the canary was written — and the directories it names once they are empty; a file it does not
 name and a changed file are left untouched, and a second `close()` retries a directory the harness filled. The manifest
-path is derived from the home alone (`DecoyPlacement.manifestFor`), so the next run of any canary finds what a dead run
+name is derived from the home alone (`DecoyPlacement.manifestFor`), so the next run of any canary finds what a dead run
 left, and a placement sweeps the recovered manifest before it writes its own entries; a second run over the same home is
 refused while the first is live, so two concurrent verifications of one home fail closed instead of interleaving. The
-manifest lies below the JVM's temporary directory, which is world-writable and age-cleaned: a cleaned manifest loses an
-older decoy's recovery, and a temporary directory inside the home is refused, so both stages are `not_run` for that home.
+manifest lies in the directory the caller hands in with the stage's setup, `DecoyPlacement.MANIFEST_DIRECTORY` below
+`<PM_MCP_BASE>`, which no job may write and no age-based cleaning reaches (`RecoveryManifest`): created with mode `0700`,
+refused and never repaired when it has another mode or owner, when it or the manifest is a link, or when it lies in the
+home under another name or in a directory of the harness. An instruction file somebody edited stays and is logged
+(`PM_RUNTIME-176`); one that cannot be read stays and fails the close. The harness's directory of a probe workspace is
+removed by `ProbeDirectoryRemoval`, which follows no link a worker makes meanwhile.
 A live placement over the same home — of either stage, because every stage shares the home's manifest — is refused with an
 `IllegalStateException`, which the runner records as the stage `not_run`; a lock path that cannot be opened raises an
 `IOException` the preparation does not convert, so the run aborts. A placement
@@ -707,7 +714,7 @@ from the session id the first job's structured result carries (`StageFacts.measu
 `resume.argv` is run with that id and a fresh run is never credited as a resume. `StageObservation` carries the runtime's
 own clock (`startedAt`, `endedAt`), and a stage that measures a window reads it rather than the configured limit. The
 seven stages are `IsolationStage`
-(decoy user skill below the home through `DecoyPlacement`, the decoy MCP server, endpoint, environment block and hook in
+(the decoy user skill, memory notes and user instruction file below the home through `DecoyPlacement`, the decoy MCP server, endpoint, environment block and hook in
 the probe workspace's own settings, the project instruction file — and, for a harness whose table declares it, the three
 instruction-file launches in their own directories — and the `[[pm-isolation]]` report of what the worker knew; the
 resource it returns removes the settings, the instruction file and the canary directory again, so the stages
@@ -743,8 +750,7 @@ one-shot job path asks a question, delivers an answer and sees the same generati
 `not_measured` for every draft and a hold-only draft fails; the live hold measurement is owed on an operator host). Each has no production caller in this repository: the
 assembly composes them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a
 `StageRunRequest`, as ADR runtime-worker/033 already records for the worker adapter. Every proof is against the scripted
-fixture harness; the live runs stay owed on an operator host, the model-token cost stays owed, and the decoy user
-instruction file and the decoy memory note of PM-WATCH-CLIENT-16 stay owed. A stage whose group sets
+fixture harness; the live runs stay owed on an operator host, and the model-token cost stays owed. A stage whose group sets
 `privateJobDirectories` gives every job its own `work` directory below the workspace, which is how `isolation` runs its
 three instruction-file launches in three directory states.
 
@@ -757,7 +763,7 @@ the runtime's own start and end instants of every job. A worker's statement
 stays a statement: the tool set a role reports (the `classes` stage's "explicit evidence" of an absent outside tool beside
 a called inside tool is that line), the decoys it says it knew, the instruction it says it followed, and — until an
 adapter measures the matrix — that a fault was detected. The `isolation` placement covers the `claude` user-level layout
-alone; a harness that reads another layout is not covered by it. A stage that measures none of its observables is
+alone (`DecoyPlacement.Layouts`); a harness that reads another layout is not covered by it. A stage that measures none of its observables is
 `not_measured` and settles nothing (PM-WATCH-CLIENT-22); because the eligibility gate requires `faults` to pass, no profile
 becomes `worker.eligible` until an adapter measures a fault.
 

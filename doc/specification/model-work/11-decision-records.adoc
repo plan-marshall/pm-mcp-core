@@ -89,7 +89,7 @@ The decision points are closed; a state that takes a decision of the table write
 |`light`, `deep`
 
 |`refine.confidence` (the return evaluation of `refine.analyze`)
-|`server_rule` `ConfidenceAggregator`
+|`server_rule` `RefineSubmission`
 |`interpretation`
 |The aggregated confidence against `confidence_threshold` `95` (`compiled`)
 |`sufficient`, `insufficient`

@@ -140,15 +140,15 @@ the instances a previous fill recorded unavailable before it sets them.
 * *A wait row always carries a phase*: it is written to a plan's metrics store, never to an epic's or the workspace's.
 * *A wait is deliberate exactly when its reason is*: `WaitReason.deliberate()` is the schema's rule, and `WaitRow` refuses
   a row whose `deliberate` disagrees with its reason.
-* *The held and paused states of a scope are refused*: `recordScopes` refuses `held` and `paused`, because the hold is
-  PLAN-CL-17's figure and the pause PLAN-CL-14's, and this plan never sets either.
+* *Held and paused are states like the others*: `recordScopes` records `held` and `paused` as it records an activity and
+  the wait for the operator; the caller that holds, releases, pauses or starts a scope hands in both counts.
 * *One instant per derivation and fill*: `derive` and `fill` read the clock once, so a fill that crosses a midnight cannot
   mix the two days' windows.
 * *A restore is idempotent and an empty store is zero*: `restore()` adds only the difference between the stores' rows
   and the registry's measured count and sets every reason to a measured zero when the stores are empty.
 * *A gauge without a source stays unavailable*: `restoreGauges()` reads only the plans' stored task rows and the
-  machine's usage aggregate; the held and paused states of a scope stay `unavailable` until their owners implement a
-  durable source; `runtime.disk.machine_store` is measured on every periodic sweep pass and by `sweep --apply` through
+  machine's usage aggregate; the held and paused states of a scope stay `unavailable` after a start until a
+  transition records them; `runtime.disk.machine_store` is measured on every periodic sweep pass and by `sweep --apply` through
   `MachineStoreSize` (PLAN-CL-31).
 * *No production owner records yet*: every figure reads `unavailable` until the runtime's start sequence, its owners and
   the assembly call the recording API; the landing message lists the figures without a recording call as not built.

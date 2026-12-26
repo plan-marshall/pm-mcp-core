@@ -15,7 +15,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -107,6 +106,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
 
     /** The sub-path of the project root a {@code writer} worker writes beside its plan worktree. */
     public static final String PROJECT_TEMP = ".marshall/local/temp";
+
+    /** How many links the resolution of a path that does not exist follows, as many as Linux follows. */
+    private static final int MAX_LINKS = 40;
 
     /** The per-user runtime directory. */
     private static final String RUN_USER = "/run/user";
@@ -575,8 +577,10 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /**
      * The project paths a worker writes, which follow its role class: a {@code writer} writes its plan worktree and the
      * project's {@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every {@code write_paths} entry
-     * that does not contain the project root — an entry inside the project root only where it lies inside that worktree
-     * or {@value #PROJECT_TEMP}, so an entry elsewhere in the checkout never widens a writer; a {@code read_only} or
+     * that does not contain the project root — an entry inside the project root only where it lies, also after its
+     * links are followed, inside that worktree or {@value #PROJECT_TEMP}, so neither an entry elsewhere in the checkout nor a link
+     * inside the worktree that leads out of it widens a writer; the sandbox opens a write path following its links. An
+     * entry left out for that reason is named in the refusal record (PM_RUNTIME-158). A {@code read_only} or
      * {@code zero_tool} worker writes no path of the project and keeps only the
      * {@code write_paths} entries that neither lie inside the project root nor contain it: an entry that contains the
      * root would make the whole project writable. Both directions are decided by the normalized paths and by the real
@@ -615,9 +619,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             write.add(temp);
             allowedInside.add(temp);
             writePaths.stream()
-                    .filter(path -> !contains(path, projectRoot))
-                    .filter(path -> !contains(projectRoot, path)
-                            || allowedInside.stream().anyMatch(root -> contains(root, path)))
+                    .filter(path -> keepBesideRoot(path, projectRoot, jobId))
+                    .filter(path -> !contains(projectRoot, path) || keepInsideWrite(path, allowedInside, jobId))
                     .forEach(write::add);
         } else {
             writePaths.stream()
@@ -625,6 +628,34 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                     .forEach(write::add);
         }
         return write.stream().filter(path -> keepWorkerWrite(path, home, jobId)).toList();
+    }
+
+    /**
+     * Whether a writer keeps an entry as far as the project root goes: not when it equals or contains the root, also
+     * through a link, because the whole project would be writable. An entry left out is named in the refusal record
+     * (PM_RUNTIME-158).
+     */
+    private static boolean keepBesideRoot(Path path, Path projectRoot, JobId jobId) {
+        if (!contains(path, projectRoot)) {
+            return true;
+        }
+        LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+        return false;
+    }
+
+    /**
+     * Whether a writer keeps an entry inside the project root: only when it lies inside one of the directories the writer
+     * writes both by its own path and by the place its links resolve to, because a link inside the worktree is opened
+     * at its target. An entry left out is named in the refusal record (PM_RUNTIME-158).
+     */
+    private static boolean keepInsideWrite(Path path, List<Path> allowedInside, JobId jobId) {
+        var place = resolvedThroughExistingAncestor(path);
+        if (allowedInside.stream().anyMatch(root -> path.toAbsolutePath().normalize().startsWith(root)
+                && place.startsWith(resolvedThroughExistingAncestor(root)))) {
+            return true;
+        }
+        LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+        return false;
     }
 
     /**
@@ -657,30 +688,62 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     }
 
     /**
-     * The path with the link of its longest existing ancestor resolved and the names below it appended, so a directory
-     * that does not exist yet is compared by the place it will occupy. A path whose links cannot be read falls back to
-     * its normalized form.
+     * The path with the links of its longest existing ancestor resolved and the names below it appended, so a directory
+     * that does not exist yet is compared by the place it will occupy. A link whose target does not exist yet is
+     * followed by its own text, because the link leads there as soon as the target is made.
      *
      * @param path a normalized absolute path
      * @return the resolved path
      */
     private static Path resolvedThroughExistingAncestor(Path path) {
-        var missing = new ArrayDeque<Path>();
-        for (var candidate = path; candidate != null; candidate = candidate.getParent()) {
-            try {
-                var resolved = candidate.toRealPath();
-                for (var name : missing) {
-                    resolved = resolved.resolve(name);
-                }
-                return resolved;
-            } catch (IOException _) {
-                var name = candidate.getFileName();
-                if (name != null) {
-                    missing.addFirst(name);
-                }
+        try {
+            return path.toRealPath();
+        } catch (IOException _) {
+            return followed(path, path, new LinkBudget());
+        }
+    }
+
+    /** How many links the resolution of a path that does not exist still follows, over all branches of it. */
+    private static final class LinkBudget {
+
+        private int left = MAX_LINKS;
+
+        /** @return whether one more link is followed; a link beyond them counts as a plain name */
+        private boolean take() {
+            left--;
+            return left >= 0;
+        }
+    }
+
+    /**
+     * Applies a path or the text of a link name by name, as the kernel does: a {@code ..} leaves the directory the names
+     * before it lead to, not the link they are spelled through. Every name is resolved once, against a place that is
+     * resolved already, so the work is bounded by the links followed and the names of their texts.
+     *
+     * @param place the resolved directory a relative text starts from
+     * @param text  the path, or the text of a link
+     * @param links the links that are still followed
+     */
+    private static Path followed(Path place, Path text, LinkBudget links) {
+        var current = text.isAbsolute() ? text.getRoot() : place;
+        for (var name : text) {
+            if ("..".equals(name.toString())) {
+                current = Objects.requireNonNullElse(current.getParent(), current);
+            } else if (!".".equals(name.toString())) {
+                var next = current.resolve(name);
+                current = Files.isSymbolicLink(next) && links.take() ? followed(current, linkText(next), links) : next;
             }
         }
-        return path;
+        return current;
+    }
+
+    /** @return the target text of the link, or its own name when the text cannot be read */
+    private static Path linkText(Path link) {
+        try {
+            return Files.readSymbolicLink(link);
+        } catch (IOException _) {
+            return link.getFileName();
+        }
     }
 
     /**
@@ -764,29 +827,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private static void requireOutside(Path path, Path root, String name) {
         var normalizedPath = path.toAbsolutePath().normalize();
         var normalizedRoot = root.toAbsolutePath().normalize();
-        if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)
-                || danglingTargetOverlaps(normalizedPath, normalizedRoot)) {
+        if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)) {
             throw new IllegalArgumentException(
                     "A " + name + " entry overlaps the protected runtime tree '" + root + "': " + path);
-        }
-    }
-
-    /**
-     * Whether an entry that is a symbolic link whose target does not exist names a target that overlaps the protected
-     * tree. {@code toRealPath} cannot resolve a dangling link, so the link's own target text is resolved against its
-     * directory and compared; a chain of dangling links is not followed, which the entry cannot exploit because a job
-     * that could create the first target would already have to reach the tree.
-     */
-    private static boolean danglingTargetOverlaps(Path path, Path root) {
-        if (!Files.isSymbolicLink(path) || Files.exists(path)) {
-            return false;
-        }
-        try {
-            var target = Files.readSymbolicLink(path);
-            var resolved = (path.getParent() == null ? target : path.getParent().resolve(target)).normalize();
-            return contains(root, resolved) || contains(resolved, root);
-        } catch (IOException _) {
-            return false;
         }
     }
 
