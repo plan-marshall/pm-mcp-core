@@ -4125,6 +4125,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BodySection.
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/OwnCallsSection.java[OwnCallsSection],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapSection.java[ChangeMapSection],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/UnplannedChangesSection.java[UnplannedChangesSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/UnaskedChangesSection.java[UnaskedChangesSection] (the self-review's `unclaimed` items that are no finding),
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMap.java[ChangeMap],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapDelta.java[ChangeMapDelta],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleCrawl.java[ModuleCrawl],
@@ -4134,6 +4135,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/SanityTeamFiles.java[Sa
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/OwnCallsSectionTest.java[OwnCallsSectionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapSectionTest.java[ChangeMapSectionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/UnplannedChangesSectionTest.java[UnplannedChangesSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/UnaskedChangesSectionTest.java[UnaskedChangesSectionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapDeltaTest.java[ChangeMapDeltaTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest],
@@ -4348,8 +4350,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSch
 Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machines_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
 link:../pm-core/doc/developer/core-config.adoc#_the_projects_kit[`core.config` Developer Guide § The Project's Kit],
 link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012],
-link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016],
-link:../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-68[PM-WATCH-STORE-68]
+link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016]
 
 Implementation (the plain-name shipped-label rules in `ShippedLabelsCheck` and the pure
 selection engine of `core.kit` — the closed label vocabulary compiled from `KitDeclaration`s plus operator
@@ -6954,8 +6955,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolment
 Implementation (the stage runner with a list of jobs per stage, each in its own directory where a stage needs three
 directory states, and a preparation it closes on every exit, and the seven
 stages `isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability` — proven against the scripted
-fixture harness; the live runs and the production caller in the assembly are owed on an operator host, and the decoy user
-instruction file and the decoy memory note of PM-WATCH-CLIENT-16 are owed in this repository):
+fixture harness; the live runs and the production caller in the assembly are owed on an operator host; the decoys below
+the home are a user skill, a memory note and, where the operator has none, the user instruction file):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageRunner.java[StageRunner],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StandardStages.java[StandardStages],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageJobGroup.java[StageJobGroup],
@@ -6977,12 +6978,15 @@ at once and is credited, while a stale job that continues the session (succeeds 
 or not it names the canary) leaves it `not_measured` (`stale_not_measured`)
 and not required, so the stage passes on a measured resume and a refused missing session; the hold is never credited and
 is reported `not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
-the decoy manifest is derived from the home alone and swept before
+the decoy manifest lies in the runtime's own directory under a name derived from the home alone and is swept before
 every placement, and the `isolation` cleanup is anchored at its workspace root, so it follows no link at any component and
 enters no component the worker replaced):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluation.java[FaultsEvaluation],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ResumabilityEvaluation.java[ResumabilityEvaluation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/DecoyPlacement.java[DecoyPlacement],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/HarnessLayout.java[HarnessLayout],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/ProbeDirectoryRemoval.java[ProbeDirectoryRemoval],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/RecoveryManifest.java[RecoveryManifest],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageObservation.java[StageObservation]
 
 Verified by (the stage runner and the seven stages):
@@ -6997,6 +7001,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ClassesStageTest
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/LimitsStageTest.java[LimitsStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/FaultsAndResumabilityStageTest.java[FaultsAndResumabilityStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/DecoyPlacementTest.java[DecoyPlacementTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/HarnessDecoyPlacementTest.java[HarnessDecoyPlacementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[StageEvaluationsTest]
 
 Documentation (the stage runner and the seven stages):

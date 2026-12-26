@@ -178,6 +178,8 @@ class VerificationStagesTest {
                         "egress records its enforcement"),
                 () -> assertTrue(VerificationStages.isResult("egress", "enforcement", "unenforced"),
                         "egress admits the unenforced recording"),
+                () -> assertEquals(Map.of("user_instruction", Set.of("tested", "not_tested")),
+                        VerificationStages.resultsOf("isolation"), "isolation says whether the file was tested"),
                 () -> assertTrue(VerificationStages.resultsOf("identity").isEmpty(),
                         "identity records no result"));
     }

@@ -593,7 +593,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The composers of the server-owned sections and the checks at the send
 |`PLAN-CL-50` D1
-|The composer of the pull-request body that calls `OwnCallsSection`, `ChangeMapSection` and `UnplannedChangesSection` (`workflow.finalize`) with the plan's task records, its change map and the `unplanned_changes[]` of its references record, and handles a `BodySection.Refused`; the three checks of an outbound text immediately before it is sent (hidden characters, the Markdown stage, the credential check), of which the renderers apply the first to their own values only. No body carries the three sections until then. The renderers are built here and called by their tests alone.
+|The composer of the pull-request body that calls `OwnCallsSection`, `ChangeMapSection`, `UnplannedChangesSection` and `UnaskedChangesSection` (`workflow.finalize`) with the plan's task records, its change map, the `unplanned_changes[]` of its references record and the accepted submission of `review-requirement`, and handles a `BodySection.Refused`; the three checks of an outbound text immediately before it is sent (hidden characters, the Markdown stage, the credential check), of which the renderers apply the first to their own values only. No body carries the four sections until then. The renderers are built here and called by their tests alone.
 |`plan-marshall-mcp` (`pm-mcp-server`, the `create-pr` step)
 |none
 
@@ -979,7 +979,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The `review-requirement` skill and its corpus
 |landed `PLAN-CL-39` (self-review-submission-shape)
-|The role skill's text of `review-requirement`, the corpus fixtures of `PM-WATCH-PHASE-112`, and the route that receives the submission; the filing of the submission's items as findings through `PLAN-CL-51`'s seam. The submission is consumed by the finalize pipeline's pre-submission self-review step.
+|The role skill's text of `review-requirement` (since `PLAN-CL-109` it also says that each `unclaimed` item names the `kind` of its effect, one of `rewrites_data`, `changes_default`, `changes_callers` and `other`, and that a criterion with two readings is `not_verified` with the reason `two_readings`, never `met` or `unmet`), the corpus fixtures of `PM-WATCH-PHASE-112`, and the route that receives the submission; the filing of the submission's items as findings through `PLAN-CL-51`'s seam. The submission is consumed by the finalize pipeline's pre-submission self-review step.
 |`plan-marshall-mcp`
 |`finalize-pipeline-and-merge`
 
@@ -2024,10 +2024,16 @@ Items whose recipient repository has no package for them. The operator names the
 |`unowned`, the operator names the package
 |none
 
-|The decoys of PM-WATCH-CLIENT-16
-|package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
-|The isolation stage places the decoy user skill only: the decoy user instruction file and the decoy memory note of `PM-WATCH-CLIENT-16` are **owed in this repository** (`pm-runtime`, `runtime.verify`) and no plan carries them. Placing the instruction file at its fixed name conflicts with ADR `runtime-worker/034`, which allows only new canary-named files and never overwrites an existing one, so the owner first records how that conflict is resolved (the operator's decision).
-|this repository (`pm-runtime`, `runtime.verify`), `unowned` until a plan carries it; the conflict is the operator's to decide
+|The directory of the decoy manifests
+|PLAN-CL-109 deliverable 1 (ADR `runtime-worker/034`)
+|Resolve `DecoyPlacement.MANIFEST_DIRECTORY` (`state/decoys`) below `<PM_MCP_BASE>` and hand it to `IsolationStage` and `PathsStage` as `manifestDirectory` of their setup, with the layout `DecoyPlacement.Layouts` names for the harness. The two stages have no caller here, so nothing in this repository checks the value. The assembly also copies `IsolationEvaluation.userInstruction()` into the `results` of the record's stage `isolation` as `user_instruction`; without it a stage whose instruction file was not tested reads as a plain pass.
+|`plan-marshall-mcp` (the assembly that composes the stages of a profile verification)
+|none
+
+|A link of a worker's write set that changes before the launch
+|PLAN-CL-109 deliverable 4 (ADR `runtime-job/020`)
+|`JobConfinementComposer` judges a `write_paths` entry by the place its links lead to when the confinement is composed. `pm-exec` opens every path of the write set again and follows links (`Kernel.openPath`), so a link made or changed between the two still opens its new target. The launcher refuses an entry whose last component is a link, or the composer hands it the resolved place, whichever the launcher's plan chooses.
+|`pm-mcp-clients` (the launcher `pm-exec`)
 |none
 
 |The task-lease half of `PM-WATCH-GEN-64`

@@ -237,7 +237,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |the roadmap's _Open Items Outside the Milestones_; the client work of `pm-mcp-clients`
 
 |link:runtime-metrics.adoc[`runtime-metrics`]
-|What the runtime is doing: the metrics registry maintained where things happen, the closed catalogue, the snapshot and the change feed; the Micrometer adapter, the endpoints and the stream are owed outside to `plan-marshall-mcp`. Open: the held and paused states of `work.scopes`
+|What the runtime is doing: the metrics registry maintained where things happen, the closed catalogue, the snapshot and the change feed; the Micrometer adapter, the endpoints and the stream are owed outside to `plan-marshall-mcp`. Open: the counts of `work.scopes` after a start
 |`open`
 |nothing
 |Milestone 2; the client work of `pm-mcp-clients`

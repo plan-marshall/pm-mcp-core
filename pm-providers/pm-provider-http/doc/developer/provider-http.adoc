@@ -37,7 +37,7 @@ loopback) and compares scheme, host and effective port.
 |link:{src}/HttpClient.java[`HttpClient`]
 |The one client: sends a request to the endpoint origin with `Authorization: Bearer <token>`, follows
 `Link: <…>; rel="next"` pagination with a completeness flag, sends conditional requests, and turns a
-rate limit into an outcome with its reset instant.
+rate limit into an outcome with the reset instant the answer names, if it names one.
 
 |link:{src}/Response.java[`Response`]
 |The outcome of one request (`OK`, `NOT_MODIFIED`, `RATE_LIMITED`, `HTTP_ERROR`, `REFUSED`,
@@ -83,7 +83,8 @@ A new provider adapter depends on this module and `pm-core` alone among the modu
   downgrade. The token is resolved per request and never cached by the client.
 * *A rate limit is an outcome, not a failure*: `429`, and `403` with an exhausted `x-ratelimit-remaining`
   or a `Retry-After`, are `RATE_LIMITED` with the instant from `Retry-After`, `x-ratelimit-reset` or
-  `ratelimit-reset`; a limit that names no instant uses `HttpClient.DEFAULT_RATE_LIMIT_WAIT`.
+  `ratelimit-reset`; a limit that names no instant, or one that cannot be read, has none (`resetAt` is
+  `null`), and the wait goes on at its own cadence.
 * *An incomplete read is never the full set*: `PagedResult.complete()` is `true` only when the last
   page carried no `rel="next"`; a page cap, a failed page or a next link outside the origin leaves it
   `false`.
@@ -115,7 +116,7 @@ link:{test}/HttpClientTest.java[`HttpClientTest`]:: Sends the bearer token and t
 the origin, posts a JSON body from memory, sends no `Authorization` without a token, refuses a target
 outside the origin without sending anything, reports an error status and a transport failure, drops the
 token on a cross-origin redirect, refuses a redirect to a host that is not allowlisted, follows
-pagination with completeness, sends `If-None-Match`, reports rate limits with their reset instant, and
+pagination with completeness, sends `If-None-Match`, reports a rate limit with its reset instant or without one, and
 pins the rule that every HTTP call goes through `cui-http` (`sendsThroughCuiHttp`, a redirect loop
 refused with the reason `cui-http` names).
 link:{test}/EndpointTest.java[`EndpointTest`]:: Normalizes the base path, compares scheme, host and

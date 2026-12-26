@@ -126,6 +126,7 @@
 |PM_RUNTIME-173 |Grant stores of '%s' cannot be decided on and grant nothing: %s
 |PM_RUNTIME-174 |No listing of ignored secret files is wired, worker job '%s' has none listed
 |PM_RUNTIME-175 |Enrolment of '%s' written beside a workspace journal that was not rolled forward: %s
+|PM_RUNTIME-176 |The decoy instruction file '%s' was changed during the verification and stays in place
 |===
 
 === ERROR Level (200-299)

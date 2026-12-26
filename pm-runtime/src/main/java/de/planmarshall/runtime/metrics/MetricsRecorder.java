@@ -37,9 +37,6 @@ import de.planmarshall.core.store.WaitReason;
  */
 public final class MetricsRecorder {
 
-    private static final String HELD = "held";
-    private static final String PAUSED = "paused";
-
     private final MetricsRegistry registry;
     private final List<MetricsStore> stores;
     private final UsageRows usageRows;
@@ -149,7 +146,8 @@ public final class MetricsRecorder {
     }
 
     /**
-     * Sets the scopes of one kind and state of a project, once per transition.
+     * Sets the scopes of one kind and state of a project, once per transition. A held and a paused scope are recorded
+     * like every other state, from the transitions that hold, release, pause and start it.
      *
      * @param project the project
      * @param kind    the scope's kind
@@ -157,10 +155,6 @@ public final class MetricsRecorder {
      * @param count   the scopes of that state
      */
     public void recordScopes(String project, String kind, String state, long count) {
-        if (HELD.equals(state) || PAUSED.equals(state)) {
-            throw new IllegalArgumentException(
-                    "The held and paused states of a scope are PLAN-CL-17's and PLAN-CL-14's to record");
-        }
         registry.setGauge(MetricCatalogue.WORK_SCOPES, List.of(new MetricTag("project", project),
                         new MetricTag(MetricCatalogue.KIND, kind), new MetricTag(MetricCatalogue.STATE, state)),
                 (double) count);

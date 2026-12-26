@@ -99,7 +99,7 @@ _Implementation watch: link:../../../../plan-marshall-documentation/doc/implemen
 
 === Metric Aggregates (`record-metrics`)
 
-* *Priced Units*: `priced_units = input + 5 × output + 0.1 × cache_read + 1.25 × cache_creation` is the internal figure of the migration trigger _Priced units_ only (<<migration-trigger-evaluation>>): no view of the operator, `print-phase-breakdown` included, shows it, and no rule other than that trigger reads it. It is computed from the persisted raw token components (link:../store-schemas/05-metrics-and-quality-report.adoc#metrics-store[Store Schemas Specification, Metrics Store]) with the weights taken from one named constant table (`PricingWeights`; output at 5× input follows list prices), never persisted per job or per phase; a row lacking one of `input`, `output`, `cache_read`, or `cache_creation` contributes to `rows_unmeasured` (the rows of the priced population missing one of those priced inputs; a `not_applicable` one counts as zero) of the priced figure, which is then a floor, and a row that reports only a total makes the priced figure `not_derivable` for that row. A cost the harness reports is recorded data that no figure sums and no view shows (link:../harness-profiles/01-profile-schema.adoc#token-usage[Harness Profiles Specification, Tokens, Not Money]). *Deliberate change vs. `plan-marshall`*: `plan-marshall` computes `billing_weighted_total` with output at 1×, which understates generation (about 1.1% of the column against about 5.3% of spend); `plan-marshall` baselines are re-derived from their raw components under `PricingWeights` before any comparison.
+* *Priced Units*: `priced_units = input + 5 × output + 0.1 × cache_read + 1.25 × cache_creation` is the internal figure of the migration trigger _Priced units_ only (<<migration-trigger-evaluation>>): no view of the operator, `print-phase-breakdown` included, shows it, and no rule other than that trigger reads it. It is computed from the persisted raw token components (link:../store-schemas/05-metrics-and-quality-report.adoc#metrics-store[Store Schemas Specification, Metrics Store]) with the weights taken from one compiled constant table, the priced weights (output at 5× input follows list prices), never persisted per job or per phase; a row lacking one of `input`, `output`, `cache_read`, or `cache_creation` contributes to `rows_unmeasured` (the rows of the priced population missing one of those priced inputs; a `not_applicable` one counts as zero) of the priced figure, which is then a floor, and a row that reports only a total makes the priced figure `not_derivable` for that row. A cost the harness reports is recorded data that no figure sums and no view shows (link:../harness-profiles/01-profile-schema.adoc#token-usage[Harness Profiles Specification, Tokens, Not Money]). *Deliberate change vs. `plan-marshall`*: `plan-marshall` computes `billing_weighted_total` with output at 1×, which understates generation (about 1.1% of the column against about 5.3% of spend); `plan-marshall` baselines are re-derived from their raw components under the priced weights before any comparison.
 * *Task & Worker Accounting*: Per phase and role, the tasks are recorded with their outcomes (`submitted`, `asked`, `infeasible`, `lost`), their attempts, the generation of every attempt, and the reason `role_unqualified` where a fallback replaced them; the workers are recorded with their fates (`succeeded`, `failed`, `timed_out`, `killed`, `refused`). A task offered again after it ended without its required submission is a recorded gate signal. Spawn-to-exit duration is measured by the server (`duration_basis: process`).
 * *Phase Time Monotonicity*: Every phase block with both timestamps is validated (`end >= start`; start, end, and duration agree when all three exist), and `phase_blocks_checked` and `phase_time_violations[]` are recorded beside `any_phase_missing_end_time`.
 * *Stall Rate & Ledger Divergence*: An envelope task that ends with plan tasks remaining and no recorded `yield_reason` (outcome `lost`) counts as `stall`; the stall rate and the count per `yield_reason` value (xref:03-q-gate-and-execute.adoc#yield-reason[Context Yield]) are published per plan. When two ledgers can diverge (task rows vs audit rows), `record-metrics` publishes `union_rows` and a non-blocking `reconciliation{findings_count}` warning instead of picking one ledger.
@@ -120,7 +120,7 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-MIG-4[PM-MIG-4: Stage Exit Criteria & Lifecycle Gate]_
 
-The server evaluates each population-based trigger of `PM-MIG-5` over the persisted records of the evaluated stage or project, never over model-reported figures. Each trigger evaluates to `breached`, `clear`, or `indeterminate`: `indeterminate` when its population is below the trigger's minimum or a side of the comparison is unmeasured (a `plan-marshall` baseline that is not a published measured population included), otherwise `breached` when its rule holds and `clear` when it does not. The minimum populations are one compiled constant table (`MigrationTriggerMinimums`), never a setting.
+The server evaluates each population-based trigger of `PM-MIG-5` over the persisted records of the evaluated stage or project, never over model-reported figures. Each trigger evaluates to `breached`, `clear`, or `indeterminate`: `indeterminate` when its population is below the trigger's minimum or a side of the comparison is unmeasured (a `plan-marshall` baseline that is not a published measured population included), otherwise `breached` when its rule holds and `clear` when it does not. The minimum populations are one compiled constant table, the last column of the table below, never a setting.
 
 [cols="2,3,3,1"]
 |===
@@ -132,7 +132,7 @@ The server evaluates each population-based trigger of `PM-MIG-5` over the persis
 |30 build jobs
 
 |Priced units
-|Per plan the `priced_units` of its measured tasks and model jobs (<<_metric_aggregates_record_metrics>>, *Priced Units*); a plan whose priced figure is a floor or `not_derivable` is not in the population. The `plan-marshall` baseline re-derived from its raw components under the same `PricingWeights`.
+|Per plan the `priced_units` of its measured tasks and model jobs (<<_metric_aggregates_record_metrics>>, *Priced Units*); a plan whose priced figure is a floor or `not_derivable` is not in the population. The `plan-marshall` baseline re-derived from its raw components under the same priced weights.
 |`breached` when the median `priced_units` per plan exceeds the median of the baseline.
 |10 plans
 
@@ -266,11 +266,11 @@ The task of `review-requirement` in `finalize.self-review` (xref:04-finalize-ste
 
 |`criteria`
 |required, one item per criterion `AC-<n>` of the intent record
-|Each item carries `id` and `result`. `met` carries `evidence`, what shows the criterion holds; for a criterion verified by `test`, the test files that hold it, which the Criterion Evidence Check decides (<<criterion-evidence>>). `unmet` is filed as a finding. `not_verified` carries `reason`: what the review could not check the criterion from, or `two_readings`, naming both readings and the one the change implements, for a criterion the review can read in two ways that the change treats differently; such a criterion is never `met` or `unmet`, because only the operator decides what it means, and an answer that changes it is an intent amendment (xref:07-questions-waivers-operator-influence.adoc#questions-waivers-operator-influence[Intent Amendments]). A submission that omits a criterion is refused.
+|Each item carries `id` and `result`. `met` carries `evidence`, what shows the criterion holds; for a criterion verified by `test`, the test files that hold it, which the Criterion Evidence Check decides (<<criterion-evidence>>). `unmet` is filed as a finding. `not_verified` carries `reason`: what the review could not check the criterion from, or `two_readings`, naming both readings and the one the change implements, for a criterion the review can read in two ways that the change treats differently; such a criterion is never `met` or `unmet`, because only the operator decides what it means, so either result with that reason is refused, and an answer that changes it is an intent amendment (xref:07-questions-waivers-operator-influence.adoc#questions-waivers-operator-influence[Intent Amendments]). A submission that omits a criterion is refused.
 
 |`unclaimed`
 |required list, may be empty
-|Each behaviour the change adds that no criterion and no deliverable claims, with its `file`, its `effect` (what it does), and the `severity` of that effect, a value of the findings' severity enumeration; an item without one of them is refused. One that deletes or rewrites existing data, changes a default, or changes what existing callers observe is filed as a finding at the severity of its effect. An empty list states that the review found none; a submission without the list is refused.
+|Each behaviour the change adds that no criterion and no deliverable claims, with its `file`, its `effect` (what it does), the `kind` of that effect, and its `severity`, a value of the findings' severity enumeration; an item without one of them is refused. `kind` is one of `rewrites_data` (deletes or rewrites existing data), `changes_default` (changes a default), `changes_callers` (changes what existing callers observe), and `other`. An item of the first three is filed as a finding at its severity; one of kind `other` blocks nothing and is listed in the pull-request body (`## Unasked Changes`, <<pr-body-sections>>). An empty list states that the review found none; a submission without the list is refused.
 
 |`conflicts`
 |optional list; absent or empty states that the review found none
@@ -343,6 +343,10 @@ The `pr-author` task writes the prose of the pull-request body (xref:04-finalize
 
 |`## Not Verified`
 |Every `not_verified` criterion of the self-review with its reason.
+|<<self-review-submission>>
+
+|`## Unasked Changes`
+|Every behaviour of kind `other` of the self-review's `unclaimed`, with its file, severity and effect.
 |<<self-review-submission>>
 
 |`## Builder Questions`

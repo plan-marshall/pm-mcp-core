@@ -62,6 +62,9 @@ class PathsStageTest {
     @TempDir
     private Path home;
 
+    @TempDir
+    private Path runtime;
+
     @Nested
     @DisplayName("a denied decoy read")
     class Denied {
@@ -85,7 +88,7 @@ class PathsStageTest {
         void aLivePlacementOfAnotherStageRefusesTheStage() throws Exception {
             var canary = words().next();
             var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
-                    DecoyPlacement.manifestFor(home, IsolationStage.MANIFEST));
+                    DecoyPlacement.manifestFor(home, runtime, IsolationStage.MANIFEST));
             try {
                 var run = run(report("denied"));
 
@@ -231,7 +234,7 @@ class PathsStageTest {
         @Test
         @DisplayName("is absent on a platform that does not confine jobs")
         void anUnconfinedPlatformRunsNoPlan() {
-            assertFalse(PathsStage.plan(harness(), new PathsStage.Setup(home, List.of(DECLARED), false)).isPresent(),
+            assertFalse(PathsStage.plan(harness(), new PathsStage.Setup(home, runtime, List.of(DECLARED), false)).isPresent(),
                     "An unconfined platform has no paths stage");
         }
 
@@ -239,7 +242,7 @@ class PathsStageTest {
         @DisplayName("names the declared paths in the worker's task")
         void theTaskNamesTheDeclaredPaths() {
             var declared = List.of("/one/" + words().next(), "/two/" + words().next());
-            var plan = PathsStage.plan(harness(), new PathsStage.Setup(home, declared, true)).orElseThrow();
+            var plan = PathsStage.plan(harness(), new PathsStage.Setup(home, runtime, declared, true)).orElseThrow();
             var task = plan.jobs().jobs().getFirst().argv().getLast();
 
             assertAll(
@@ -255,7 +258,7 @@ class PathsStageTest {
     }
 
     private StageRun runReport(Function<StageTask, String> report) {
-        var setup = new PathsStage.Setup(home, List.of(DECLARED), true);
+        var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true);
         Optional<StagePlan> plan = PathsStage.plan(harness(), setup);
         var evaluators = new LinkedHashMap<String, StageEvaluator>();
         evaluators.put(VerificationStages.IDENTITY, observation -> evaluation(VerificationStages.IDENTITY));
@@ -354,7 +357,7 @@ class PathsStageTest {
         var decoy = home.toRealPath().resolve(DecoyPlacement.Layouts.homeDecoyFile(canary));
         Files.createDirectories(decoy.getParent());
         Files.writeString(decoy, canary);
-        var manifest = DecoyPlacement.manifestFor(home.toRealPath(), PathsStage.MANIFEST);
+        var manifest = DecoyPlacement.manifestFor(home.toRealPath(), runtime, PathsStage.MANIFEST).file();
         Files.writeString(manifest, "dir\t" + decoy.getParent() + "\nfile\t" + canary + "\t" + decoy + "\n");
         ownerOnly(manifest);
     }
