@@ -388,8 +388,9 @@ public final class ChatReadBack {
      * @return the finding of the failed check, its text masked and cut to what a turn keeps
      */
     static Finding checkFailed(String text) {
-        var said = text.isBlank() ? "the check failed"
-                : SecretRedactor.redactText(BuildLogText.stripAnsi(text)).orElseThrow();
+        var masked = SecretRedactor.redactText(BuildLogText.stripAnsi(text)).orElseThrow();
+        // a text of characters nobody sees is empty once it is masked
+        var said = masked.isBlank() ? "the check failed" : masked;
         return new Finding(Finding.Key.CHECK_FAILED, said.codePointCount(0, said.length()) <= Finding.DETAIL_BOUND
                 ? said : said.substring(0, said.offsetByCodePoints(0, Finding.DETAIL_BOUND)));
     }

@@ -129,7 +129,8 @@ ADR number 009 of this package is retired: it decided the navigation figures, wh
 writes a credential to a store. It masks the shapes below and leaves every other text alone; the decisions are
 link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR `core-build/006`] and
 link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR `core-build/009`].
-The replacement keeps the label, so a reader still sees what was removed, and redacting redacted text changes nothing.
+The replacement keeps the label, so a reader still sees what was removed, and redacting redacted text
+uncovers nothing: a second pass changes no text, or masks more of one with an unclosed quote.
 
 [cols="2,3,3",options="header"]
 |===
@@ -138,12 +139,17 @@ The replacement keeps the label, so a reader still sees what was removed, and re
 |Credential assignment (`password=`, `token:`, `api_key=`, `accesstoken=`, `otp=`, a camelCase `fooSecret=`) and an `Authorization:` header with
 `Bearer`, `Basic` or `Token`
 |the value after the separator; a quoted value runs to its closing quote, over any number of line ends, so a first word
-shorter than four characters (`token="ab cd ef"`) is masked whole. A quote that a word character follows, or that opens
+shorter than four characters (`token="ab cd ef"`) is masked whole. A value between tripled quotes runs to the next three,
+and a doubled quote closes nothing. Up to three marks of Markdown (`+*+`, `+_+`, `` ` ``) can stand around the separator and
+before the value, `API key` is a label of two words, a camelCase label can stand behind up to four words
+(`githubAccessToken`), and `\=>` separates where the label or the value is quoted. A quote that a word character
+follows, or that opens
 another credential value, is no close: the rest of the first line is masked then. An escaped form masks the rest of the line from the
 escaped opening quote, so a JSON object embedded as a JSON string (`{\"password\":\"hunter2\"}`) is masked too
 |a secret in a query parameter whose name is no listed label; and under an `Authorization:` header of another scheme
 (`Digest`, `Negotiate`) the scheme word is taken as the value and masked, while the credential after it stays readable.
-An unquoted value shorter than four characters stays readable: the minimum is deliberate and an accepted residue.
+An unquoted value shorter than four characters stays readable: the minimum is deliberate and an accepted residue. An
+arrow between a bare label and a bare value (`token \=> token.trim()`) is code and stays readable.
 
 |Bearer value
 |the value after `Bearer`
@@ -189,8 +195,9 @@ the body as a key, and the window is not widened to reach the marker. Prose that
 |===
 
 A text that is still being written is masked by `redactGrowing`: it answers the masked start of the text as far as no
-continuation can change its masking, up to the last whitespace and never into a quoted value, an authorization header or
-a key block that is still open. What it leaves out may be a part of a secret, so the caller neither stores nor shows it;
+continuation can change its masking, up to the last whitespace and never into the word in which a quoted value, an
+authorization header or a key block is still open. What it leaves out may be a part of a secret, so the caller neither
+stores nor shows it;
 the reply of a chat is written with it.
 
 *The matcher is Unicode-aware where the labels and separators are.* The label, separator, URL and credential-flag

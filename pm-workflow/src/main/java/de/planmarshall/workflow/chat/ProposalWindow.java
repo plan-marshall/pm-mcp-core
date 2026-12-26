@@ -113,7 +113,8 @@ public final class ProposalWindow {
      *                 with the origin of that act; {@code null} where the operator chose no pause
      * @return the open proposal
      * @throws NullPointerException  if an argument other than {@code holding} is {@code null}
-     * @throws IllegalStateException if the plan has ended
+     * @throws IllegalStateException if the plan has ended; an exception of the pause port reaches the caller too, and the
+     *                               proposal then stays open in a window that holds no pause
      */
     public synchronized Proposal propose(ChatId chatId, ChatReadBack readBack, TurnId turnId, String change,
             ProposalBase base, ReplanRecord.@Nullable Chat holding) {

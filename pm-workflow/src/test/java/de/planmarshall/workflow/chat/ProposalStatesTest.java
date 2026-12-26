@@ -54,6 +54,7 @@ import de.planmarshall.workflow.chat.ChatReadBack.Answer;
 import de.planmarshall.workflow.chat.ChatReadBack.Proposal;
 import de.planmarshall.workflow.chat.ChatReadBack.State;
 import de.planmarshall.workflow.chat.ProposalWindow.PausePort;
+import de.planmarshall.workflow.engine.ReplanApply;
 import de.planmarshall.workflow.primitive.ChatApplyPrimitive.ApplyPort;
 import de.planmarshall.workflow.primitive.ChatApplyPrimitive.ApplyResult;
 
@@ -133,7 +134,11 @@ class ProposalStatesTest {
     }
 
     private static PlanChatApply.Refused refusal(Finding finding) {
-        return PlanChatApply.Refused.builder().code("code").check("check").detail("a detail").finding(finding).build();
+        return refusal("check", finding);
+    }
+
+    private static PlanChatApply.Refused refusal(String check, Finding finding) {
+        return PlanChatApply.Refused.builder().code("code").check(check).detail("a detail").finding(finding).build();
     }
 
     private State state(Proposal proposal) {
@@ -274,6 +279,22 @@ class ProposalStatesTest {
         }
 
         @Test
+        @DisplayName("a boundary that finds no queued revision tells nothing and refuses no proposal")
+        void nothingQueuedAtTheBoundary() {
+            var proposal = accepted(1);
+            window.queuedAfterAccept(chatId, chat, proposal.proposalId());
+            var before = told(chatId);
+            var nothing = refusal(ReplanApply.REVISION_NOT_QUEUED, checkFailed(change()));
+
+            chat.settled(revision(1), nothing);
+            readBack(chatId).settled(revision(3), nothing);
+
+            assertAll(
+                    () -> assertEquals(State.ACCEPTED, state(proposal), "the proposal stays accepted"),
+                    () -> assertEquals(before, told(chatId), "no notice tells a refusal"));
+        }
+
+        @Test
         @DisplayName("a revision that lapsed is not refused afterwards: lapsed stays")
         void lapsedStays() {
             var proposal = accepted(1);
@@ -351,7 +372,9 @@ class ProposalStatesTest {
                             .checkFailed("the task token=hunter2hunter2 is used twice").detail(),
                             "a credential in the detail is masked"),
                     () -> assertFalse(Objects.requireNonNull(ChatReadBack.checkFailed(" ").detail()).isBlank(),
-                            "a blank detail is replaced"));
+                            "a blank detail is replaced"),
+                    () -> assertFalse(Objects.requireNonNull(ChatReadBack.checkFailed("\u200B\u001b[0m").detail())
+                            .isBlank(), "a detail of unseen characters is replaced"));
         }
     }
 

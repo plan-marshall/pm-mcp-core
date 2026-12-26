@@ -38,6 +38,8 @@ no proposal of its own.
 * `PausePort.start` releases the pause the port set and no other. The window knows only that it asked; whether the
   operator started the plan or paused it anew since is the port's to compare, at the release. A release the port
   fails with an exception stays owed and is tried again at the next closing event or by `retryRelease`.
+* A pause the port fails to set reaches the caller as its exception. The proposal is open then in a window that holds no
+  pause, so it lapses and is rejected like any other, and a repeated `propose` replaces it and asks for the pause again.
 * The callbacks after an accept name the proposal, so one that arrives after the chat proposed again leaves the later
   window and its hold alone.
 * The window never asks for a pause on its own.

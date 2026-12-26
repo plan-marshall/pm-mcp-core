@@ -698,7 +698,8 @@ workflow-chat/004]). It consumes each chat's `ChatReadBack` and keeps no proposa
 
 |`propose(chatId, readBack, turnId, change, base, holding)`
 |opens the chat's window; `base` is what the revision was made against (`ProposalBase.of`); `holding` is the chat's origin when the operator chose to pause the plan with the proposal,
-else `null`. The pause is asked for once per window
+else `null`. The pause is asked for once per window; where the port fails, its exception reaches the caller and the
+proposal stays open in a window that holds no pause
 
 |`accept(chatId, readBack, proposalId)`
 |answers `Refused(conflict, "a revision is already queued")` while `QueuedPort` reports a queued revision of the plan,

@@ -149,16 +149,23 @@ without its close is open, and nothing behind it is answered.
 
 A value between tripled quotes (`"""`, `'''`, as Python, TOML and Kotlin write it) runs to the next three, and is
 masked as a value between single ones. A doubled quote inside a value (`'it''s'`) stands for the quote and closes
-nothing. `redactGrowing` reads the values once forward and once back, so a text of many unclosed credential quotes costs
-no pass per quote.
+nothing, in the forms that read one line as well. `redactGrowing` finds the quoted values, the key blocks and the
+authorization headers in one pass each and then goes through them once from the last to the first, so a text of many open
+credentials costs no pass per credential. It ends before the whole word an open credential stands in, because a secret
+can be glued to it. A second pass over masked text uncovers nothing; where a quote has no close on its line it can mask
+more than the first.
 
 === The forms of a Markdown text
 
-A chat's reply is Markdown, so up to three marks of emphasis or code (`*`, `` ` ``) can stand on either side of the
-separator: `+**Password:** x+`, `` +`token` = x+ ``. The separator is also an arrow (`password => x`), the label
+A chat's reply is Markdown, so up to three marks of emphasis or code (`+*+`, `+_+`, `` ` ``) can stand on either side of
+the separator, before the value and behind the scheme of an authorization header: `+**Password:** x+`,
+`+__Password:__ x+`, `+password: **"x y"**+`, `+Authorization: **Basic** x+`. The separator is also an arrow where the
+label or the value is quoted (`'password' \=> x`, `password \=> "x"`), and not elsewhere, because `token` is a common
+name of a function's parameter and `token \=> token.trim()` is code the build diagnostics are full of. The label
 `authorization` takes the quotes of a JSON key, `API key` is read as two words, and the camel-case label may stand behind
 up to four words (`githubAccessToken`, `RefreshToken`). The cost is the one of every label: the first word of a prose
-value behind such a label is masked.
+value behind such a label is masked (`+`token`: Optional string+` loses "Optional"), and so is a string a function answers
+(`token \=> "x"`).
 
 The labels gain the joined lower-case forms `accesstoken`, `authtoken` and `clientsecret` and the one-time password
 `otp`, which no word boundary separates from the label they end in. The cost: a line such as `OTP: 27.1` loses its value.

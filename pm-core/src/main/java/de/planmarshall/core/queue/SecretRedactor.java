@@ -9,8 +9,9 @@
  */
 package de.planmarshall.core.queue;
 
-import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -69,7 +70,8 @@ import de.planmarshall.core.build.BuildLogText;
  * inside the block, is not masked by {@link #redactText(String)}, because nothing in the text marks the key body as one.
  * The window is not widened to reach the marker. A windowed read that carries the block's {@code END} line can mask its
  * interior prefix through that {@code END} ({@link #redactKeyBlockTail(String)}); a window that carries neither marker
- * cannot be recognised and stays readable. The redactor is idempotent: redacting redacted text changes nothing.
+ * cannot be recognised and stays readable. Redacting redacted text uncovers nothing: a second pass changes no text, or
+ * masks more of one with an unclosed quote.
  * <p>
  * On the journal path ({@link #redact(ActivityEntry)}) the terminal escape sequences are stripped before the shapes are
  * matched, so a colour code between a label and its value does not hide the value; {@link #redactText(String)} leaves
@@ -94,20 +96,27 @@ public class SecretRedactor {
     private static final Pattern INVISIBLE = Pattern.compile("[\\u00AD\\u200B\\u2060\\uFEFF]");
 
     /** The Markdown emphasis or code mark that can stand between a label, its separator and its value. */
-    private static final String MARK = "[*`]{0,3}";
+    private static final String MARK = "[*_`]{0,3}";
+
+    /** The end of a label: no letter or digit goes on behind it, nor behind the underscores of an emphasis. */
+    private static final String LABEL_END = "(?!_*[\\p{L}\\p{N}])";
+
+    /** The marks and the white space between a separator and its value. */
+    private static final String BEFORE_VALUE = MARK + "\\s*" + MARK;
 
     /**
      * The separator head every assignment form shares: an optional quoted or backslash-quoted opening and the operator,
-     * an arrow among them, each with the marks of a Markdown text ({@code **Password:** x}).
+     * each with the marks of a Markdown text ({@code **Password:** x}). An arrow is an operator only where the label or
+     * the value is quoted, since {@code token => token.trim()} is a function and holds no credential.
      */
-    private static final String SEPARATOR_HEAD =
-            "(?:\\\\*[\"'])?" + MARK + "\\s*[:=]>?" + MARK + "\\s*";
+    private static final String SEPARATOR_HEAD = "(?:\\\\*[\"']" + MARK + "\\s*[:=]>?|" + MARK + "\\s*[:=](?:>(?="
+            + BEFORE_VALUE + "[\"']))?)" + BEFORE_VALUE;
 
     /** The shared separator head with its own capturing group and an optional closing quote. */
-    private static final String SEPARATOR = "(" + SEPARATOR_HEAD + "(?:\\\\?[\"'`])?)";
+    private static final String SEPARATOR = "(" + SEPARATOR_HEAD + "(?:\\\\?[\"'])?)";
 
     /** The head of every quoted assignment form: its label group closes, then the separator group opens. */
-    private static final String QUOTED_ASSIGNMENT_HEAD = ")\\b(" + SEPARATOR_HEAD + ")";
+    private static final String QUOTED_ASSIGNMENT_HEAD = ")" + LABEL_END + "(" + SEPARATOR_HEAD + ")";
 
     /** The opening quote of a quoted value, its own capturing group. */
     private static final String OPENING_QUOTE = "([\"'])";
@@ -117,13 +126,14 @@ public class SecretRedactor {
 
     private static final String VALUE = "([^\\s\"',;]{4,})";
 
-    private static final Pattern AUTH_HEADER = Pattern.compile(
-            "(?iU)\\b(authorization)\\b" + SEPARATOR + "((?i:bearer|basic|token)\\s+)?" + VALUE);
-
     /**
      * The anchors every assignment form shares: the case-insensitive Unicode mode and the boundary before the label.
      */
     private static final String ASSIGNMENT_PREFIX = "(?iU)(?<![a-z0-9])(";
+
+    private static final Pattern AUTH_HEADER = Pattern.compile(
+            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "((?:bearer|basic|token)" + MARK + "\\s+)?"
+                    + VALUE);
 
     /** The label of a password-shaped assignment, in the three forms the assignment lists apply. */
     private static final String LABEL_PASSWORD = "pass(?:[_-]?(?:word|wd|phrase|code|key))?";
@@ -165,7 +175,7 @@ public class SecretRedactor {
     private static final List<Pattern> ASSIGNMENTS =
             ASSIGNMENT_LABELS.stream().map(SecretRedactor::assignment).toList();
 
-    private static final Pattern BEARER = Pattern.compile("(?iU)\\b(bearer\\s+)([\\w.~+/=-]{8,})");
+    private static final Pattern BEARER = Pattern.compile("(?iU)\\b(bearer" + MARK + "\\s+)([\\w.~+/=-]{8,})");
 
     /** The prefixes of the provider-token shapes, shared by the token pattern and the cut-tail rule. */
     private static final String TOKEN_PREFIXES = "sk|ghp|gho|ghu|ghs|ghr|github_pat|xox[abprs]";
@@ -260,11 +270,12 @@ public class SecretRedactor {
 
     /**
      * One line of a quoted flag value as an unrolled loop: a plain run, then any number of escape pairs (a backslash and
-     * the character after it, the quote included) each followed by a plain run. No repetition holds an alternation and
-     * every repetition is possessive, so the match neither backtracks nor recurses per character.
+     * the character after it, the quote included) or doubled quotes, each followed by a plain run. A doubled quote stands
+     * for the quote itself and closes nothing. Every repetition is possessive, so the match neither backtracks nor
+     * recurses per character.
      */
     private static final String QUOTED_LINE =
-            QUOTED_PLAIN_RUN + "(?:\\\\[^\\r\\n]" + QUOTED_PLAIN_RUN + ")*+";
+            QUOTED_PLAIN_RUN + "(?:(?:\\\\[^\\r\\n]|\\3\\3)" + QUOTED_PLAIN_RUN + ")*+";
 
     private static final Pattern QUOTED_CREDENTIAL_FLAG = Pattern.compile(
             CREDENTIAL_FLAG_HEAD + "([\"'])(" + QUOTED_LINE + ")\\3",
@@ -285,11 +296,11 @@ public class SecretRedactor {
 
     /**
      * The value of a quoted assignment: the plain runs and escape pairs of {@link #QUOTED_LINE} up to the same closing
-     * quote (group 3). The lookahead accepts a closing quote only when whitespace, a delimiter ({@code , ; ) ] }}) or the
-     * end of the text follows it, so a value cannot swallow the next label and its value ({@code pass="abc token="x"}
+     * quote (group 3). The lookahead accepts a closing quote only when whitespace, a delimiter ({@code , ; ) ] }},
+     * {@code *} or a backtick) or the end of the text follows it, so a value cannot swallow the next label and its value ({@code pass="abc token="x"}
      * and {@code pass="abc token="!x"} both mask the rest of the line instead).
      */
-    private static final String QUOTED_ASSIGNMENT_VALUE = QUOTED_LINE + "\\3" + "(?=[\\s,;)\\]}]|$)";
+    private static final String QUOTED_ASSIGNMENT_VALUE = QUOTED_LINE + "\\3" + "(?=[\\s,;)\\]}*`]|$)";
 
     /**
      * The quoted form of a credential-shaped assignment with no acceptable closing quote on its line: it runs after the
@@ -323,8 +334,8 @@ public class SecretRedactor {
      * including the opening quote. The labels and flags are those of the forms above, so no label can be masked by one
      * form and missed by another.
      */
-    private static final String QUOTED_OPENER = "(?iU)(?:(?<![a-z0-9])(?:" + String.join("|", ASSIGNMENT_LABELS) + ")\\b"
-            + SEPARATOR_HEAD + "|(?<flag>(?<![\\w-])--(?:" + CREDENTIAL_FLAG_NAMES + ")\\h+))[\"']";
+    private static final String QUOTED_OPENER = "(?iU)(?:(?<![a-z0-9])(?:" + String.join("|", ASSIGNMENT_LABELS) + ")"
+            + LABEL_END + SEPARATOR_HEAD + "|(?<flag>(?<![\\w-])--(?:" + CREDENTIAL_FLAG_NAMES + ")\\h+))[\"']";
 
     private static final Pattern QUOTED_VALUE_OPENER = Pattern.compile(QUOTED_OPENER);
 
@@ -336,10 +347,11 @@ public class SecretRedactor {
 
     /** An authorization header whose credential is still to come: the scheme word would be taken for the value. */
     private static final Pattern OPEN_AUTH_HEADER = Pattern.compile(
-            "(?iU)\\bauthorization\\b" + SEPARATOR + "(?<scheme>(?:bearer|basic|token)\\s+)$");
+            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(?<scheme>(?:bearer|basic|token)" + MARK
+                    + "\\s+)");
 
-    /** The start of a {@code BEGIN} line at the end of a text that can still name a private key. */
-    private static final Pattern OPEN_PEM_BEGIN = Pattern.compile("-----BEGIN[^-]{0,64}$");
+    /** The start of a {@code BEGIN} line, as long as the text behind it can still name a private key. */
+    private static final Pattern OPEN_PEM_BEGIN = Pattern.compile("-----BEGIN[^-]{0,64}");
 
     /**
      * The head of a PEM private-key block or a PGP private-key block ({@code -----BEGIN PGP PRIVATE KEY BLOCK-----}).
@@ -354,7 +366,7 @@ public class SecretRedactor {
     private static final List<Pattern> REPLACEMENTS = List.of(TOKEN_SHAPE, NPM_ACCESS_TOKEN);
 
     private static Pattern assignment(String label) {
-        return Pattern.compile(ASSIGNMENT_PREFIX + label + ")\\b" + SEPARATOR + VALUE);
+        return Pattern.compile(ASSIGNMENT_PREFIX + label + ")" + LABEL_END + SEPARATOR + VALUE);
     }
 
     /**
@@ -608,55 +620,68 @@ public class SecretRedactor {
             end--;
         }
         var certain = normalized.substring(0, end);
-        // a cut can put another open credential at the end, so the cut is repeated until it holds
-        for (var open = openCredential(certain); open < certain.length(); open = openCredential(certain)) {
-            certain = certain.substring(0, open);
+        // the last credential first: a cut before one can leave an earlier one open, and never a later one
+        for (var span : openSpans(certain)) {
+            if (span.start() < end && end < span.end()) {
+                end = wordStart(certain, span.start());
+            }
         }
-        return redactText(certain).orElseThrow();
+        return redactText(certain.substring(0, end)).orElseThrow();
     }
 
-    /** The index from which the text holds a credential that is still open; the length of the text where none is. */
-    private static int openCredential(String text) {
-        var open = Math.min(openQuotedValue(text), openKeyBlock(text));
+    /** The start of the word the index lies in: a secret can be glued to what follows it. */
+    private static int wordStart(String text, int index) {
+        var start = index;
+        while (start > 0 && !isWhiteSpace(text.charAt(start - 1))) {
+            start--;
+        }
+        return start;
+    }
+
+    /**
+     * A credential in a text: whatever is cut behind {@code start} and before {@code end} is a part of it.
+     *
+     * @param start where the credential starts
+     * @param end   the first index a cut leaves it whole at
+     */
+    private record Span(int start, int end) {
+    }
+
+    /** The credentials a cut can open, the last one first, each kind read in one pass over the text. */
+    private static List<Span> openSpans(String text) {
+        var spans = new ArrayList<Span>();
+        var quoted = QUOTED_VALUE_OPENER.matcher(text);
+        var position = 0;
+        while (quoted.find(position)) {
+            var value = quotedValue(text, quoted);
+            spans.add(new Span(value.open(), value.close() < 0 ? Integer.MAX_VALUE : value.close() + value.width()));
+            position = value.next();
+        }
+        addKeyBlocks(text, spans);
+        var begin = OPEN_PEM_BEGIN.matcher(text);
+        while (begin.find()) {
+            spans.add(new Span(begin.start(), begin.end() + 1));
+        }
         var header = OPEN_AUTH_HEADER.matcher(text);
-        return header.find() ? Math.min(open, header.start("scheme")) : open;
+        while (header.find()) {
+            spans.add(new Span(header.start("scheme"), header.end() + 1));
+        }
+        spans.sort(Comparator.comparingInt(Span::start).reversed());
+        return spans;
     }
 
-    private static int openKeyBlock(String text) {
+    private static void addKeyBlocks(String text, List<Span> spans) {
         var begin = PEM_BEGIN.matcher(text);
         var end = PEM_END.matcher(text);
         var position = 0;
         while (begin.find(position)) {
             if (!end.find(begin.end())) {
-                return begin.start();
+                spans.add(new Span(begin.start(), Integer.MAX_VALUE));
+                return;
             }
+            spans.add(new Span(begin.start(), end.end()));
             position = end.end();
         }
-        var undecided = OPEN_PEM_BEGIN.matcher(text);
-        return undecided.find(position) ? undecided.start() : text.length();
-    }
-
-    /**
-     * The index of the first quoted value that is open once every later open one is cut off: a value whose next quote
-     * opens another credential has no close left when that credential is cut. The values are read once forward and once
-     * back, so a text of many openers costs no pass per opener.
-     */
-    private static int openQuotedValue(String text) {
-        var opener = QUOTED_VALUE_OPENER.matcher(text);
-        var values = new ArrayDeque<QuotedValue>();
-        var position = 0;
-        while (opener.find(position)) {
-            var value = quotedValue(text, opener);
-            values.push(value);
-            position = value.next();
-        }
-        var open = text.length();
-        for (var value : values) {
-            if (value.close() < 0 || value.close() >= open) {
-                open = value.open();
-            }
-        }
-        return open;
     }
 
     /**

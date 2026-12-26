@@ -109,6 +109,7 @@ class ChatReplyMaskingTest {
             "pass\u200Bword=\"one\ntwo\nthree\" then more ",
             "password = \"\"\"\nhunter2 x\nsecond \"line\n\"\"\" then more\nand more ",
             "password='it''s\nhunter2 hunter2' then more ",
+            "--token 'it''s hunter2' then more ",
             "**Password:** hunter2secret then more ",
             "{\"Authorization\": \"Basic abcdefghijkl\"} then more ",
             "\u001b]0;title one\u0007 password: hunter2 then more "})
@@ -134,7 +135,8 @@ class ChatReplyMaskingTest {
         reply.text(line + "\" done ");
 
         assertAll("a quoted credential over three line ends",
-                () -> assertEquals(label, whileOpen, "nothing behind the open quote is announced"),
+                () -> assertEquals(SecretRedactor.isWhiteSpace(label.charAt(label.length() - 1)) ? label : "",
+                        whileOpen, "nothing behind the open quote is announced"),
                 () -> assertEquals(label + "\"" + SecretRedactor.REDACTED + "\" done ", streamed(),
                         "every line of the value is masked"),
                 () -> assertEquals(streamed(), stored().text(), "the stored turn holds what was announced"));

@@ -464,20 +464,52 @@ class SecretRedactorTest {
                         "the text behind an empty value is kept"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"token=\" ", "-----BEGIN", "-----BEGIN ", "-----BEGIN authorization: bearer ",
+            "authorization: bearer token=\" "})
+    @DisplayName("a growing text of many open credentials is read in one pass (bound of the reply: contract)")
+    void growingTextOfOpeners(String opener) {
+        var openers = opener.repeat(64 * 1024 / opener.length()) + " ";
+
+        var certain = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> SecretRedactor.redactGrowing("said " + openers), "the cost of the openers stays bounded");
+
+        assertTrue("said authorization: ".startsWith(certain), "the text ends before the first open credential");
+        assertTrue(certain.startsWith("said "), "the text before the credentials is kept");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"sk-apiKey-----BEGIN\" ab ", "https://u:\"\"\"token='''apiKey@h "})
+    @DisplayName("a growing text ends before the word an open credential is glued to (specified shapes)")
+    void growingTextEndsBeforeTheWord(String glued) {
+        for (var end = 1; end <= glued.length(); end++) {
+            assertFalse(SecretRedactor.redactGrowing(glued.substring(0, end)).contains("apiKey"),
+                    "no part of the glued secret is answered");
+        }
+    }
+
     @Test
-    @DisplayName("a growing text of many unclosed credential quotes is read in one pass (bound of the reply: contract)")
-    void growingTextOfOpeners() {
-        var openers = "token=\" ".repeat(64 * 1024 / 8);
+    @DisplayName("a doubled quote is no close of a flag's value on one line either (specified quotes)")
+    void doubledQuotesOfAFlag() {
+        var masked = "\"" + SecretRedactor.REDACTED;
 
-        var certain = assertTimeoutPreemptively(REDACTION_BOUND, () -> SecretRedactor.redactGrowing("said " + openers),
-                "the cost of the openers stays bounded");
-
-        assertEquals("said token=", certain, "the text ends before the first open credential");
+        assertAll("the value of a flag with quotes inside",
+                () -> assertEquals("--token '" + SecretRedactor.REDACTED + "' next",
+                        redactValue("--token 'it''s hunter2' next"), "a doubled quote closes nothing"),
+                () -> assertEquals("--password " + masked, redactValue("--password \"\"\"hunter2 xyz"),
+                        "open tripled quotes mask the rest of the line"),
+                () -> assertEquals("--password " + masked + "\nxyz abc",
+                        redactValue("--password \"\"\"hunter2\nxyz abc"),
+                        "open tripled quotes mask the first line"),
+                () -> assertEquals("--password " + masked + "\" next", redactValue("--password \"\" next"),
+                        "an empty value ends at once"));
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"**Password:** %s", "**API key**: %s", "`password`: %s", "**`token`** = %s",
-            "password => %s", "\"Authorization\": \"Basic %s\"", "**Authorization:** Basic %s",
+            "'password' => %s x", "password => \"%s x\"", "password: `\"%s xyz\"`", "**Password:** `\"%s xyz\"`",
+            "password: **\"%s\"**", "Password: *'%s'*", "__Password:__ %s", "_Password_: %s",
+            "__Authorization:__ Basic %s", "Authorization: **Basic** %s", "\"Authorization\": \"Basic %s\"", "**Authorization:** Basic %s",
             "githubAccessToken: %s", "RefreshToken=%s", "dbClientSecret=\"%s x\""})
     @DisplayName("a credential in Markdown emphasis, behind an arrow or under a longer camel-case label is masked (forms)")
     void formsOfAReply(String form) {
@@ -492,7 +524,9 @@ class SecretRedactorTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"**Note:** the token is rotated", "a **password** protects it", "maxTokens=4096",
-            "tokenizer => wordpiece", "the `token` parameter, see below"})
+            "tokenizer => wordpiece", "map(token => token.trim())",
+            "case token => println(token)", "incompatible types: token => String", "password_file=notes.txt",
+            "the `token` parameter, see below"})
     @DisplayName("emphasis without a credential stays readable (the matched control, prose forms)")
     void emphasisWithoutACredential(String text) {
         assertEquals(text, redactValue(text), "the prose is kept as it is written");
