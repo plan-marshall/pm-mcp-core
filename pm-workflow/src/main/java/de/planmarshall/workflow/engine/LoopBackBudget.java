@@ -215,7 +215,7 @@ public final class LoopBackBudget {
      * @param policyClass the remediation policy class
      * @param fixBudget   the fix budget the plan instance binds for the class
      * @param findings    the ids of the findings the round's fix task carried; may be empty
-     * @param tests       the failing test that reproduced each of them, by the finding's id; may be empty
+     * @param tests       the failing test per reproduced finding, by its id; no entry where no test did
      * @return the granted loop-back, or the exhaustion
      * @throws NullPointerException     if the findings, the tests or an element is {@code null}
      * @throws IllegalArgumentException if the status is not that of a plan, the class is not a remediation policy
@@ -328,7 +328,7 @@ public final class LoopBackBudget {
      * @param fixBudget   the fix budget the plan instance binds for the class
      * @param attempt     the fix attempt's outcome
      * @param findings    the ids of the findings the round's fix task carried; may be empty
-     * @param tests       the failing test that reproduced each of them, by the finding's id; may be empty
+     * @param tests       the failing test per reproduced finding, by its id; no entry where no test did
      * @return the granted charge (the unchanged status for a refused unchanged artifact), or the exhaustion
      * @throws NullPointerException     if the attempt, the findings, the tests or an element is {@code null}
      * @throws IllegalArgumentException if the status is not that of a plan, the class is not a remediation policy

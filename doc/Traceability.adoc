@@ -882,9 +882,9 @@ link:../pm-workflow/doc/adr/workflow-execute/002-a-router-reads-the-persisted-ca
 
 Implementation (the per-round record of the findings a remediation round carried — the
 class's `PolicyCounter` gains `rounds`, one `RoundRecord` per charged fix with its round, the finding ids its fix task
-carried, the failing test of each and the fix commit; written in the charging transaction, given its commit once when the
-commit exists, and kept across a renewal; the schema, codec, specification and parity test change together in place at
-format version 1):
+carried, for each finding a test reproduced that failing test, and the fix commit; written in the charging transaction,
+given its commit once when the commit exists, and kept across a renewal; the schema, codec, specification and parity test
+change together in place at format version 1):
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
 link:../pm-core/src/main/resources/de/planmarshall/core/store/policy-counter.schema.json[policy-counter.schema.json],
