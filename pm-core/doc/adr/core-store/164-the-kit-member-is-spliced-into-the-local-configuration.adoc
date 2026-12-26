@@ -1,0 +1,40 @@
+= ADR core-store/164: The `kit` Member Is Spliced Into the Local Configuration
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+`local-config.json` is the operator's file. `EpicSettingsStore` replaces its member `epic` in place and keeps every other
+byte. `kit` had a reader and no writer.
+
+== Decision
+
+`ProjectKitStore` reads and writes the member `kit` under the lock of the local configuration, with the revision the caller
+saw. The replacement of one root member and of `revision` is `LocalConfigSplice`, taken out of `EpicSettingsCodec`, which
+uses it now. The written document is read back before it replaces the file, so a value `ProjectKit.from` refuses is never
+written. The member is written with `items`, `tools`, `switched_off` and `replacements`, also where they are empty: a
+choice of no item stays a choice.
+
+The store never creates the file. A project without one is refused `absent`, as `EpicSettingsStore` does it.
+
+== Alternatives Considered
+
+* Writing the whole document from its parsed members: the layout of the operator's file would change with every `allow`.
+* A copy of the splice beside the first one: a fix of one would miss the other.
+
+== Consequences
+
+* `kit` and `epic` share one revision: a write of one makes a pending write of the other a conflict.
+
+== Source
+
+PLAN-KIT-12 deliverable 2; link:../../../../doc/specification/store-schemas/08-project-configuration-local.adoc#local-config[Store Schemas § Operator Local
+Configuration].

@@ -42,8 +42,8 @@ by effective key; no typed value carried the whitelist.
   only when the file records no `kit` (the default of the onboarding's proposal applies), a present `ProjectKit` with an
   empty `items` set when the operator chose nothing. The reader's `admits` for `local-config.kit` delegates to the typed
   reader, so a fixture that breaks a cross-member rule makes the configuration file invalid and contributes no value.
-* The write of `kit` (`pm-operator kit allow|deny` and the onboarding form) is not built here; the schema and the
-  reader are.
+* The operator's acts that write `kit` (`pm-operator kit allow|deny` and the onboarding form) are not built here; the schema
+  and the reader are.
 
 == Alternatives Considered
 
@@ -61,8 +61,9 @@ by effective key; no typed value carried the whitelist.
   document against the schema, and a refusing fixture for each schema and cross-member rule under
   `pm-core/src/test/resources/de/planmarshall/core/config/kit/`.
 * `ConfigFileKindPinTest` pins the new digest of `local-config.schema.json` and names this ADR.
-* `pm-core/doc/developer/core-config.adoc` documents the member and the typed reader; the default whitelist function
-  of PLAN-KIT-05 deliverable 3 stays out of this node because its detection input has no typed source at the head.
+* `pm-core/doc/developer/core-config.adoc` documents the member and the typed reader; the default whitelist of
+  an absent `kit` is `DefaultWhitelist` of `core.kit` (ADR core-kit/018), and the write of `kit` is `ProjectKitStore` of
+  `core.store` (ADR core-store/164).
 
 == Source
 

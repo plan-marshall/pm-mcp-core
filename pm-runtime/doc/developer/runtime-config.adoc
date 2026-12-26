@@ -209,6 +209,13 @@ as `StoreRefusal.Outcome.UNREADABLE` naming the rule, and another member's write
 `writeEcosystems` replaces the member unread, so it repairs a document with an invalid one. An invalid set passed to
 `writeEcosystems` or `createEcosystems` is the caller's error, an `IllegalArgumentException`; a `StoreRefusal` always is
 about the file (link:../adr/runtime-config/013-the-ecosystems-write-repairs-its-own-member.adoc[ADR runtime-config/013]).
+
+`MachineConfigurationStore.readEcosystems()` answers a `MachineEcosystems`: the set, the revision, and where this member is
+the document's only fault, `general` alone with the defect. `writeEcosystems(ecosystems, revision)` takes that revision and
+replaces the member, so the operator can repair it. `read()` and every other write refuse such a document, and any other
+invalid member refuses this read and this write too
+(link:../adr/runtime-config/014-a-defect-of-the-ecosystems-is-answered-with-the-revision.adoc[ADR runtime-config/014]).
+
 The onboarding's write of `ecosystems` stays owed to `plan-marshall-mcp`; see
 link:../adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012].
 

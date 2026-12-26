@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/kit-epic-selection.json",
+  "title": "Kit Selection of an Epic",
+  "description": "epics/<epic_id>/kit.json of the project's machine store: what the operator chose for the epic from the project's whitelist and the project's own skills, in the shape of 'kit' of local-config.json. An epic without the file works with the project's whitelist; a file with an empty 'items' is the choice of no item.",
+  "type": "object",
+  "required": ["format_version", "revision", "items", "tools", "switched_off", "replacements"],
+  "additionalProperties": false,
+  "$defs": {
+    "itemId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" }
+  },
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "revision": { "type": "integer", "minimum": 0 },
+    "items": {
+      "description": "The ids of the items the epic switched on.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/itemId" }
+    },
+    "tools": {
+      "description": "Per server item id the tools the epic allows, among those its project allows.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+      "additionalProperties": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" }
+      }
+    },
+    "switched_off": {
+      "description": "The shipped item ids the epic switched off.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/itemId" }
+    },
+    "replacements": {
+      "description": "Per replaced item id the id of the item that takes its place in the epic.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+      "additionalProperties": { "$ref": "#/$defs/itemId" }
+    }
+  }
+}

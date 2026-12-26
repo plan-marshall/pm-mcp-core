@@ -93,6 +93,10 @@ spans of level 2.
 operator confirms with the revisions the operator saw.
 
 |`KitVerdictCache` |The screener's verdicts by the digest of the cleaned text, in memory.
+
+|`CheckoutSkills`, `CheckoutSkill` |The skills of a project's checkout at a commit, and the intake request of an adoption.
+
+|`EpicSelectionStore` |The store of an epic's `kit.json`.
 |===
 
 == The Registry
@@ -121,7 +125,8 @@ registered item of the shipped id is hidden.
 projects and epics that have it switched on.
 |===
 
-The store does not check that one item alone holds a `provides`; the levels of the selection do (PLAN-KIT-12).
+The store does not check that one item alone holds a `provides`; the levels of the selection do
+(link:../../../pm-core/doc/developer/core-kit.adoc#_the_levels[Core Kit Developer Guide § The Levels]).
 
 An `update` or `changeStatus` that would leave a replacement without a fitting item is refused `replacement_invalid` too.
 
@@ -345,10 +350,13 @@ writes: an accepted technology, which stays if the item is refused after it; the
 server's credential under `mcp-<server_id>`.
 
 A failure with the registry write or after it takes back what this confirmation wrote and nothing else. The entry is
-removed, or given its recorded state again, only while the registry is at the revision this confirmation wrote last; the shipped item it
-replaced gets the state it had before (active, switched off or replaced by another item); the credential store gets the
-value it held before, or none; and exactly the files that were moved are put back. A registry another writer wrote after
-the commit is left as it is, and a take-back that fails itself leaves the item recorded: both are `take_back_failed`. A registry write that fails
+removed, or given the state the registry held at the commit, only while the registry is at the revision this confirmation
+wrote last; before it, the shipped item it replaced gets the state it had (active, switched off or replaced by another
+item); exactly the files that were moved are put back; and the credential store gets the value it held before, or none.
+Every step runs whether another one failed. Files and credential stay with the entry they belong to where that entry
+stands. A registry another writer wrote after the commit is left as it is. What was not taken back is named by the refusal
+`take_back_failed`, and nothing else is
+(link:../adr/runtime-kit/017-a-take-back-restores-what-it-found-and-names-what-it-could-not.adoc[ADR runtime-kit/017]). A registry write that fails
 is never undone: with the registry still at the revision the operator saw, nothing was written and it is
 `registry_unwritable`; at any other revision the outcome is not known, nothing is undone and it is `take_back_failed`
 (link:../adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[ADR runtime-kit/016]).
@@ -357,12 +365,60 @@ A server that is added again is recorded with the tools it offers now and keeps 
 tools and the projects and epics `KitItemUsers` answers for it. A credential belongs to the destination it was stated
 for: where the request states none, the tools of a recorded server at the same destination are fetched with the stored
 credential and the server stays authenticated, and a server at another destination is recorded as not authenticated and
-the stored credential is deleted with the confirmation. An update keeps the kind of the recorded source (`source_invalid`
-otherwise). `pin_unchanged` is the answer only where nothing differs: the pin, the digests, and for a skill the files in
-`skills/<id>/`. A template server at its recorded pin that offers other tools reaches the confirmation, and so does a
+the stored credential is deleted right before the registry is written. An update keeps the kind of the recorded source and
+its origin (`source_invalid` otherwise). `pin_unchanged` is the answer only where nothing differs and the request states
+nothing new: the digests, every member of the source, the licence, no credential, and for a skill the files in
+`skills/<id>/`. A stated credential always reaches the confirmation, because it is not compared with the stored one. A template server at its recorded pin that offers other tools reaches the confirmation, and so does a
 skill whose installed files are not the recorded ones, which an update at the recorded pin installs again; that is the
 way out of a confirmation that was interrupted between the registry and the files. In both, the case carries the
 recorded item (`recorded`) and no `KitUpdate`.
+
+== The Offer to a Project
+
+`KitRegistry.offerTo(projectId, ecosystems)` is what the machine offers a project, as the `KitOffer` the levels of
+`core.kit` read: the active shipped items, the usable registered items of the origins `machine` and `project:<projectId>`,
+and per server its recorded tools. An item of another project is left out, so switching it on there is
+`item_not_registered`; a shipped item that such an item replaces stays offered. `activeShipped()` is the input of the
+default whitelist.
+
+== The Skills of a Checkout
+
+_Requirements:_ link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+
+`CheckoutSkills.list(checkout, commit)` lists the skills of an enrolled checkout. State the commit the checkout is at; no
+git runs here.
+
+[cols="1,1",options="header"]
+|===
+|Directory |Harnesses
+
+|`.claude/skills/` |`claude`
+|`.opencode/skills/` |`opencode`
+|`.agents/skills/` |`antigravity`, `codex`
+|`.marshall/skills/` |none: skills for `PM-MCP`
+|===
+
+A skill is a directory with a regular `SKILL.md`; links are followed inside the checkout only, and a skill several
+directories reach is listed once with all their harnesses. `installedFrom` is the entry of `skills-lock.json` for its name,
+a request or a refusal. A lock that cannot be read is `lockDefect`, and the skills are listed all the same.
+
+`adoption(skill, projectId)` is the request for `KitIntake.add`: the item belongs to the project, and its source is the
+checkout at the commit. `statusOf(item)` compares an adopted skill with the listed checkout and answers the status to
+record: `update_available` where its files changed at a later commit, `active` where they are the recorded ones again, or
+nothing (link:../adr/runtime-kit/018-a-checkout-is-listed-at-a-commit-and-its-lock-stops-nothing.adoc[ADR runtime-kit/018]).
+
+== The Selection of an Epic
+
+_Requirements:_ link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+
+`EpicSelectionStore` keeps `epics/<epic_id>/kit.json` of the project's machine store, in the closed form of
+`kit-epic-selection.schema.json`. A write is a transaction of the epic's scope, so its journal and digest sidecar cover
+the file. `write(selection, project, offer, revision)` answers `Written`, or `Refused` where the selection picks what the
+project does not offer; another revision is a `SettingsConflict`, a broken document a `StoreRefusal`.
+
+An epic without the file has made no choice and works with its project's kit; a file without items is the choice of none.
+Read what the epic delivers with `Selection.level(project, offer)`, which narrows the recorded choice by the project as it
+is now (link:../adr/runtime-kit/019-an-epics-selection-is-a-kit-of-its-own-file.adoc[ADR runtime-kit/019]).
 
 == The Credential of the Source's Origin
 

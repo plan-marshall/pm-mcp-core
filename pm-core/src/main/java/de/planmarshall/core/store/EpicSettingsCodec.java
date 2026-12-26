@@ -22,7 +22,6 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -140,154 +139,10 @@ public class EpicSettingsCodec {
             throw StoreRefusal.unreadable(file, EpicSettingsStore.FORMAT_VERSION,
                     "'revision' cannot be incremented: " + current.revision(), e);
         }
-        var raw = new String(document, StandardCharsets.UTF_8);
-        var spliced = splice(raw, nextRevision, settings);
-        return spliced.getBytes(StandardCharsets.UTF_8);
-    }
-
-    /**
-     * Replaces the root-level {@code epic} block and the revision by raw text splicing, so every other member of the
-     * operator's document, {@code qualification} included, keeps its exact bytes.
-     */
-    private static String splice(String raw, long nextRevision, EpicSettingsStore.Settings settings) {
-        var rootStart = skipWhitespace(raw, raw.startsWith("\uFEFF") ? 1 : 0);
-        var root = scanRoot(raw, rootStart);
         var epicJson = "{\"parallelization_scope\":" + settings.parallelizationScope() + ",\"auto_start\":"
                 + settings.autoStart() + ",\"overlap_max_files\":" + settings.overlapMaxFiles() + "}";
-        var edits = new ArrayList<Edit>();
-        edits.add(new Edit(root.revisionStart(), root.revisionEnd(), Long.toString(nextRevision)));
-        if (root.epicStart() >= 0) {
-            edits.add(new Edit(root.epicStart(), root.epicEnd(), epicJson));
-        } else {
-            var separator = isEmptyObject(raw, rootStart, root.rootClose()) ? "" : ",";
-            edits.add(new Edit(root.rootClose(), root.rootClose(), separator + "\"epic\":" + epicJson));
-        }
-        edits.sort((first, second) -> Integer.compare(second.start(), first.start()));
-        var result = new StringBuilder(raw);
-        for (var edit : edits) {
-            result.replace(edit.start(), edit.end(), edit.replacement());
-        }
-        return result.toString();
-    }
-
-    @Builder
-    private record ObjectMarkers(int rootClose, int revisionStart, int revisionEnd, int epicStart,
-    int epicEnd) {
-    }
-
-    private static ObjectMarkers scanRoot(String raw, int rootStart) {
-        int revisionStart = -1;
-        int revisionEnd = -1;
-        int epicStart = -1;
-        int epicEnd = -1;
-        int rootClose = -1;
-        int p = rootStart + 1;
-        while (p < raw.length()) {
-            p = skipWhitespace(raw, p);
-            if (p < raw.length() && raw.charAt(p) == '}') {
-                rootClose = p;
-                break;
-            }
-            var keyEnd = stringEnd(raw, p);
-            var key = decodeKey(raw.substring(p + 1, keyEnd - 1));
-            p = skipWhitespace(raw, keyEnd) + 1;
-            var valueStart = skipWhitespace(raw, p);
-            var valueEnd = valueEnd(raw, valueStart);
-            if (FIELD_REVISION.equals(key)) {
-                revisionStart = valueStart;
-                revisionEnd = valueEnd;
-            } else if (FIELD_EPIC.equals(key)) {
-                epicStart = valueStart;
-                epicEnd = valueEnd;
-            }
-            p = afterValue(raw, valueEnd);
-        }
-        return new ObjectMarkers(rootClose, revisionStart, revisionEnd, epicStart, epicEnd);
-    }
-
-    private static int afterValue(String text, int valueEnd) {
-        var p = skipWhitespace(text, valueEnd);
-        return p < text.length() && text.charAt(p) == ',' ? p + 1 : p;
-    }
-
-    private static boolean isEmptyObject(String text, int open, int close) {
-        return skipWhitespace(text, open + 1) == close;
-    }
-
-    private record Edit(int start, int end, String replacement) {
-    }
-
-    private static int skipWhitespace(String text, int start) {
-        var p = start;
-        while (p < text.length() && Character.isWhitespace(text.charAt(p))) {
-            p++;
-        }
-        return p;
-    }
-
-    private static String decodeKey(String encoded) {
-        try (var parser = StrictJson.factory().createParser("\"" + encoded + "\"")) {
-            parser.nextToken();
-            return parser.getText();
-        } catch (IOException e) {
-            throw unreadable("a key in the local configuration is not a string", e);
-        }
-    }
-
-    private static int stringEnd(String text, int start) {
-        var p = start + 1;
-        while (p < text.length()) {
-            char character = text.charAt(p);
-            switch (character) {
-                case '\\' -> p += 2;
-                case '"' -> {
-                    return p + 1;
-                }
-                default -> p++;
-            }
-        }
-        throw unreadable("a string in the local configuration is not closed");
-    }
-
-    private static int valueEnd(String text, int start) {
-        if (start >= text.length()) {
-            throw unreadable("a member of the local configuration has no value");
-        }
-        return switch (text.charAt(start)) {
-            case '"' -> stringEnd(text, start);
-            case '{', '[' -> compositeEnd(text, start);
-            default -> scalarEnd(text, start);
-        };
-    }
-
-    private static int compositeEnd(String text, int start) {
-        var depth = 0;
-        var p = start;
-        while (p < text.length()) {
-            var character = text.charAt(p);
-            if (character == '"') {
-                p = stringEnd(text, p);
-                continue;
-            }
-            if (character == '{' || character == '[') {
-                depth++;
-            } else if (character == '}' || character == ']') {
-                depth--;
-                if (depth == 0) {
-                    return p + 1;
-                }
-            }
-            p++;
-        }
-        throw unreadable("an object in the local configuration is not closed");
-    }
-
-    private static int scalarEnd(String text, int start) {
-        var p = start;
-        while (p < text.length() && !Character.isWhitespace(text.charAt(p)) && ",}]".indexOf(text.charAt(p)) < 0) {
-            p++;
-        }
-        return p;
+        return LocalConfigSplice.replace(new String(document, StandardCharsets.UTF_8), nextRevision, FIELD_EPIC, epicJson)
+                .getBytes(StandardCharsets.UTF_8);
     }
 
     private static final class DocumentReader {

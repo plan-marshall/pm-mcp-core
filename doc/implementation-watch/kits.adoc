@@ -191,7 +191,9 @@ level, a whole-set re-check, and no conflict for items without `provides` and a 
 property test over random vocabularies and items covers the ecosystem part. `TaskKitResolver` selects a task's kit from a
 `BoundSet` that refuses two items of one `provides`, and `KitFixtureProjectsTest` holds the recorded kits of the four
 fixture projects over a synthetic catalogue; a `verification` task is the exception to the matched control, its kit is
-empty. Open are the delivery record of a worker generation, which this repository owes, and the fixture-project test over
+empty. `KitLevelOperations` refuses an overlapping item at the project and at the epic with `provides_conflict`, a replacement
+holds for its own level alone, and `KitLevelOperationsTest` asserts over random sequences of operations that no level holds
+two items of one `provides`. Open are the delivery record of a worker generation, which this repository owes, and the fixture-project test over
 the shipped catalogue, which is the assembly's build test
 (`plan-marshall-mcp`).
 Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#rival-skills[Evaluation Reference, Rival Skills].

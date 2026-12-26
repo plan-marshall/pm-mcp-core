@@ -1,0 +1,54 @@
+= ADR runtime-kit/018: A Checkout Is Listed at a Commit and Its Lock Stops Nothing
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+A project's checkout can hold skills for a harness and for `PM-MCP` (Kits § The Project's Own Skills). The onboarding lists
+them with their harness and the source a `skills-lock.json` names, and an adopted one runs the intake. The checkout is
+repository content and can hold links, broken files and a broken lock.
+
+== Decision
+
+`CheckoutSkills.list(checkout, commit)` reads the four directories of the enrolled checkout. The caller states the commit the
+checkout is at; the listing runs no git.
+
+* `.claude/skills/` belongs to `claude`, `.opencode/skills/` to `opencode`, `.agents/skills/` to `antigravity` and `codex`,
+  `.marshall/skills/` to no harness. That a harness also reads the directory of another one is not said.
+* A skill is a directory with a regular `SKILL.md`. A link is followed inside the checkout only. A directory that several
+  harness directories reach is one skill, at its real path, with the harnesses of all of them.
+* A lock that cannot be read, is too large or leads out of the checkout is answered as `lockDefect` beside the skills. An
+  entry of the lock without a usable source is answered with its refusal at the skill.
+* `adoption(skill, projectId)` is the intake request: the origin `project:<id>`, the source `checkout:<path>@<commit>`, the
+  skill's path as the subpath. The source is the checkout and not the one the lock names, because that is what the project
+  has.
+* `statusOf(item)` answers `update_available` with the source at the listed commit where the files of an adopted skill
+  differ from the recorded digests, and `active` where they are the recorded ones again. A structure the intake would refuse
+  is a difference. A skill the checkout no longer has, an unusable item and an item of another source keep their status.
+
+`KitRegistry.offerTo(projectId, ecosystems)` leaves out the items of every other project, so switching one on is
+`item_not_registered`. A shipped item that another project's item replaces stays offered.
+
+== Alternatives Considered
+
+* The confined reader of `core.discovery`: it is package-private, tied to a crawl, and this reading needs links and bounds
+  of its own.
+* Adopting from the locked source: a skill the project changed after its installation would be replaced by the original.
+* Comparing commits alone: every commit of the repository would mark every adopted skill.
+
+== Consequences
+
+* The caller lists the checkout at a commit of the default branch, with the files of that commit in it.
+* The status is a value; `KitRegistryStore.changeStatus` records it.
+
+== Source
+
+PLAN-KIT-12 deliverable 3; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-project-adoption[Kits § The Project's Own Skills].

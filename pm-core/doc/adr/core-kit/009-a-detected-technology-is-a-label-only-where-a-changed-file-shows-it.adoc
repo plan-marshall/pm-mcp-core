@@ -23,7 +23,7 @@ can belong to somebody else: a narrower glob of another technology, or a path cl
 `DeliverableLabeller` narrows a detected technology by its own globs or, where it has none, by those of its nearest
 parent technology that has some; a technology without globs up to its ecosystem is always a label. A changed file shows
 the technology when it matches those globs and its attribution names that technology, names the deliverable's own
-module, or is a tie the technology contends in. A file another technology or another module takes does not show it, and
+module, or is a tie the technology contends in; since ADR core-kit/017 also when a child of the technology takes it. A file another technology or another module takes does not show it, and
 neither does a tie of narrower claims that outbid its globs.
 
 Each changed file adds the technology it is attributed to, with its ecosystem. A file a path claim gives to another

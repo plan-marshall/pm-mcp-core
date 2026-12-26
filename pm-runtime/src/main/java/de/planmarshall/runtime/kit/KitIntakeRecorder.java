@@ -335,7 +335,7 @@ final class KitIntakeRecorder {
                 return new Standing(undo.previous, true);
             }
             left.add("the entry (it is not known whether it was written)");
-            return new Standing(standingEntry(undo, attempted(ports.registry()::read)), false);
+            return new Standing(standing(undo, attempted(ports.registry()::read).orElse(null)).entry(), false);
         }
         attempted(() -> restoreOverride(undo));
         attempted(() -> revertEntry(undo));
@@ -344,17 +344,20 @@ final class KitIntakeRecorder {
                 registry.document().shipped().get(undo.replaces))).orElse(false)) {
             left.add("the state of the shipped item '%s'".formatted(undo.replaces));
         }
-        var entry = standingEntry(undo, now);
-        var back = Objects.equals(entry, undo.previous);
-        if (!back) {
+        var standing = standing(undo, now.orElse(null));
+        if (!standing.back()) {
             left.add("the entry");
         }
-        return new Standing(entry, back);
+        return standing;
     }
 
-    /** The entry of the registry as it stands; the confirmed one while the registry cannot be read. */
-    private static @Nullable KitItemRecord standingEntry(Undo undo, Optional<KitRegistry> now) {
-        return now.isEmpty() ? undo.item : now.get().registered().get(undo.item.id());
+    /**
+     * @param now the registry as it stands, or {@code null} while it cannot be read: the confirmed entry then counts as
+     *            the one that stands
+     */
+    private static Standing standing(Undo undo, @Nullable KitRegistry now) {
+        var entry = now == null ? undo.item : now.registered().get(undo.item.id());
+        return new Standing(entry, Objects.equals(entry, undo.previous));
     }
 
     /**

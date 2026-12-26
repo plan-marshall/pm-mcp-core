@@ -1,0 +1,109 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.kit;
+
+import static de.planmarshall.runtime.kit.KitItemFixtures.id;
+import static de.planmarshall.runtime.kit.KitItemFixtures.skill;
+import static de.planmarshall.runtime.kit.KitItemFixtures.word;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.kit.KitItem;
+
+/**
+ * What {@link KitRegistry} offers a project's level and its default (Kits § The Levels). The job and the ecosystem are
+ * names of the compiled vocabulary, a contract; the ids are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Offer of the registry to a project")
+class KitRegistryOfferTest {
+
+
+    private static final String JOB = "standards:java-testing";
+
+    private final String project = id("project-");
+
+    private static List<String> ids(List<KitItem> items) {
+        return items.stream().map(KitItem::id).toList();
+    }
+
+    private static KitRegistry registry(List<KitItemRecord> items, List<ShippedOverride> overrides,
+            ShippedItem... shipped) {
+        return KitRegistry.of(KitRegistryCodec.Document.of(items, overrides, 1L), List.of(shipped));
+    }
+
+    @Test
+    @DisplayName("a project is offered the shipped items, the machine's and its own, with the servers' tools")
+    void offeredItems() {
+        var shipped = KitItemFixtures.shipped(id("a-"), JOB);
+        var machine = KitItemFixtures.server("m" + word(), KitSourceKind.REMOTE);
+        var own = skill(id("o-")).toBuilder().origin(KitOrigin.project(project)).build();
+        var foreign = skill(id("f-")).toBuilder().origin(KitOrigin.project(id("project-other-"))).build();
+
+        var offer = registry(List.of(machine, own, foreign), List.of(), shipped).offerTo(project, Set.of("java"));
+
+        assertAll(
+                () -> assertEquals(Set.of(shipped.id(), machine.id(), own.id()), Set.copyOf(ids(offer.items())),
+                        "another project's item should be left out"),
+                () -> assertEquals(Set.of(own.id()), offer.own(), "the project's own item should be marked"),
+                () -> assertEquals(Set.of(shipped.id()), offer.shipped(), "the shipped item should be marked"),
+                () -> assertEquals(Map.of(machine.id(), Set.of("navigate")), offer.tools(),
+                        "the fetched tools should be offered"),
+                () -> assertEquals(Set.of("general", "java"), offer.ecosystems(), "general should be there"));
+    }
+
+    @Test
+    @DisplayName("a shipped item another project's item replaces is offered, and to that project its replacement")
+    void replacedByAProjectItem() {
+        var shipped = KitItemFixtures.shipped(id("a-"), JOB);
+        var own = skill(id("o-")).toBuilder().provides(JOB).origin(KitOrigin.project(project)).build();
+        var registry = registry(List.of(own), List.of(ShippedOverride.replacedBy(shipped.id(), own.id())), shipped);
+
+        assertAll(
+                () -> assertEquals(List.of(shipped.id()),
+                        ids(registry.offerTo(id("project-other-"), Set.of("java")).items()),
+                        "the other project should keep the shipped one"),
+                () -> assertEquals(List.of(own.id()), ids(registry.offerTo(project, Set.of("java")).items()),
+                        "the project should have its own"));
+    }
+
+    @Test
+    @DisplayName("a shipped item the machine switched off is neither offered nor in the default, and stays shipped")
+    void switchedOffAtTheMachine() {
+        var off = KitItemFixtures.shipped(id("a-"), JOB);
+        var kept = KitItemFixtures.shipped(id("b-"), "standards:css");
+        var registry = registry(List.of(), List.of(ShippedOverride.switchedOff(off.id())), off, kept);
+
+        var offer = registry.offerTo(project, Set.of("java"));
+
+        assertAll(
+                () -> assertEquals(List.of(kept.id()), ids(registry.activeShipped()),
+                        "the default should not see the item"),
+                () -> assertEquals(List.of(kept.id()), ids(offer.items()), "the item should not be offered"),
+                () -> assertEquals(Set.of(off.id(), kept.id()), offer.shipped(), "both should count as shipped"));
+    }
+
+    @Test
+    @DisplayName("an item of the machine is never among the shipped ones of the default")
+    void onlyShippedItems() {
+        var shipped = KitItemFixtures.shipped(id("a-"), JOB);
+
+        assertEquals(List.of(shipped.id()),
+                ids(registry(List.of(skill(id("m-"))), List.of(), shipped).activeShipped()),
+                "only the item of the release should be there");
+    }
+}

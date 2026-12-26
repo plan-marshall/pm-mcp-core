@@ -1,0 +1,50 @@
+= ADR core-kit/018: The Default Whitelist Names Its Case
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+While `kit` of `local-config.json` is absent, a project's whitelist is the default of the onboarding's proposal (Kits § The
+Levels). ADR core-config/016 keeps an absent `kit` apart from an empty one, and a project that detects nothing still has a
+default, the shipped items of `general`. A caller that receives only a set of ids cannot tell these cases apart, and the
+onboarding has to say each of them to the operator.
+
+== Decision
+
+`DefaultWhitelist.of(recorded, detected, shipped, machineEcosystems, vocabulary)` answers a `ProjectWhitelist`, a sealed
+type with one record per case, each with its `ProjectKit`:
+
+* `NoneChosen` and `Chosen`: `kit` is recorded, without and with items. The recorded value stands as it is.
+* `DetectedDefault`: `kit` is absent and the project detected something.
+* `UndetectedDefault`: `kit` is absent and the detection is `DetectedKit.empty()`.
+
+The default holds the shipped items that pass the ecosystem and the technology axis against what the project detects. The
+axes `concern` and `activity` belong to a task and are not asked. An unlabelled item matches nothing.
+
+The detected ecosystems are taken within the machine's ecosystems of the call, `general` always, because the machine may
+have changed since the crawl. The shipped items are an argument: the caller passes those that are active in the machine's
+registry (`KitRegistry.activeShipped()`), so an item from outside the release has no way into the default, and one the
+machine switched off or replaced is missing.
+
+== Alternatives Considered
+
+* An `Optional<ProjectKit>` with a flag: the cases could be combined wrongly, and a switch over them would not be checked.
+* `TaskLabels.matches` over all axes: every item with an activity, such as the JUnit standards, would be missing.
+* Reading the registry here: `pm-core` does not know it.
+
+== Consequences
+
+* The caller passes the kit facts of a current crawl, never the stored module records (ADR core-discovery/013).
+* A module of an ecosystem the machine lacks brings nothing, and the project still counts as one that detected something.
+
+== Source
+
+PLAN-KIT-12 deliverable 1; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-levels[Kits § The Levels].

@@ -209,7 +209,7 @@ class KitIntakeTakeBackTest {
             assertAll("an entry that could not be taken back",
                     () -> assertEquals(KitIntakeRecorder.TAKE_BACK_FAILED, refusal(step).reason(),
                             "the entry stayed behind"),
-                    () -> assertTrue(refusal(step).detail().contains("entry"), "the entry is named"),
+                    () -> assertTrue(refusal(step).detail().contains("entry"), "the entry should be named"),
                     () -> assertEquals(elsewhere, entry().source().location(), "the entry names the new destination"),
                     () -> assertEquals(Map.of(), fixture.storedCredentials, "the old credential is not under it"));
         }
@@ -286,7 +286,7 @@ class KitIntakeTakeBackTest {
 
             assertAll("the refusal of a half take-back",
                     () -> assertEquals(KitIntakeRecorder.TAKE_BACK_FAILED, refusal.reason(), "a part stayed behind"),
-                    () -> assertTrue(refusal.detail().contains("files"), "the files are named"),
+                    () -> assertTrue(refusal.detail().contains("files"), "the files should be named"),
                     () -> assertFalse(refusal.detail().contains("entry"), "the entry was taken back"),
                     () -> assertEquals(recorded, fixture.registry.read().registered().get(itemId),
                             "the recorded entry is back in place"));

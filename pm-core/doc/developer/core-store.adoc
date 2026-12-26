@@ -5248,6 +5248,20 @@ revision is refused with `conflict`. A write of `epic` leaves `qualification` by
 preserves the epic values, while its JSON serializer may normalize whitespace inside the epic object
 (`EpicSettingsStoreTest`).
 
+[#_the_projects_kit_member]
+== The Project's `kit` Member
+
+`ProjectKitStore` reads and writes `kit` of a project's `local-config.json` under the lock of the local configuration.
+`read()` answers a `Snapshot` with the revision and the `ProjectKit`, none where the member is absent: the project then has
+the default whitelist (link:core-kit.adoc#_the_default_whitelist[Core Kit Developer Guide § The Default Whitelist]).
+`write(kit, revision)` replaces the member and the revision and keeps every other byte; a document that does not exist is
+refused `absent`, another revision `conflict`, a malformed document `unreadable`. A value `ProjectKit.from` refuses is an
+`IllegalArgumentException`, and nothing is written.
+
+`LocalConfigSplice` is the replacement of one root member and the revision that `EpicSettingsCodec` uses as well. Use it for
+a further member of the file; do not serialise the whole document
+(link:../adr/core-store/164-the-kit-member-is-spliced-into-the-local-configuration.adoc[ADR core-store/164]).
+
 [#_the_identity_marks]
 == The Identity Marks
 

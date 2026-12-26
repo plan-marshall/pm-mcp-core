@@ -1,0 +1,43 @@
+= ADR runtime-config/014: A Defect of the Ecosystems Is Answered With the Revision
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+ADR runtime-config/013 lets the codec replace an invalid `ecosystems` member unread. No store called it. Every write of
+`MachineConfigurationStore` reads the whole document first and is refused for that member, and a write names the revision
+the operator saw, which a refused read does not tell.
+
+== Decision
+
+`MachineConfigurationStore.readEcosystems()` answers a `MachineEcosystems`: the set, the defect and the revision. Where the
+member is the document's only fault, the set is `general` alone, the defect says what is wrong, and the revision is that of
+the document. `writeEcosystems(ecosystems, revision)` compares the same revision under the lock and replaces the member.
+
+That the member is the only fault is shown by a second pass of the codec that skips it. Another invalid member, another
+format version or an unreadable document is refused as before, and the file is not changed. `read()` and every other write
+still refuse a document with an invalid `ecosystems`.
+
+== Alternatives Considered
+
+* A write without a revision for the repair: it could replace a change another client made meanwhile.
+* The revision as a member of `StoreRefusal`: every store would carry a value only this one can fill.
+* Reading an invalid member as `general` everywhere: the operator's choice would be lost without a word.
+
+== Consequences
+
+* A caller shows `defectValue()` before it offers the write.
+* While the member is invalid, nothing but `general` is offered through this read.
+
+== Source
+
+PLAN-KIT-12 deliverable 8; link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine Configuration
+Store].

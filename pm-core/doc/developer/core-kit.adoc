@@ -26,16 +26,19 @@ link:../adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-and-never-cu
 link:../adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013],
 link:../adr/core-kit/014-a-seed-rule-names-what-shows-the-technology.adoc[ADR core-kit/014],
 link:../adr/core-kit/015-the-files-of-a-project-bring-their-ecosystems.adoc[ADR core-kit/015],
-link:../adr/core-kit/016-a-shipped-name-collides-between-skills.adoc[ADR core-kit/016]
+link:../adr/core-kit/016-a-shipped-name-collides-between-skills.adoc[ADR core-kit/016],
+link:../adr/core-kit/017-a-detected-technology-is-never-an-introduced-one.adoc[ADR core-kit/017],
+link:../adr/core-kit/018-the-default-whitelist-names-its-case.adoc[ADR core-kit/018],
+link:../adr/core-kit/019-a-level-is-computed-from-its-choice-and-the-offer-above.adoc[ADR core-kit/019]
 |===
 
 == Purpose
 
 `de.planmarshall.core.kit` holds the kit's selection engine as plain values: the closed label vocabulary, the task
 labels closure and match rule, the layer order and the `provides` check over an enabled set, the detection of the
-technologies on a module with its evidence, the attribution of a changed file, the detected kit facts of a project, the
-labels of a deliverable, and the kit of a task with its bound and its explanation. It is framework-free and performs no
-I/O; the registry and the level operations build on these values.
+technologies on a module with its evidence, the attribution of a changed file, the detected kit facts of a project, its
+default whitelist, the levels of the kit with their operations, the labels of a deliverable, and the kit of a task with
+its bound and its explanation. It is framework-free and performs no I/O; the registry builds on these values.
 
 == The Label Vocabulary
 
@@ -197,6 +200,55 @@ The module's own record is not changed by a file (ADR core-kit/015).
 
 A project without modules gives `DetectedKit.empty()`, which holds `general` alone (ADR core-kit/008).
 
+== The Default Whitelist
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`DefaultWhitelist.of(recorded, detected, shipped, machineEcosystems, vocabulary)` answers the whitelist of a project as a
+`ProjectWhitelist`, whose cases a caller switches over:
+
+[cols="1,3",options="header"]
+|===
+|Case |When
+
+|`NoneChosen` |`kit` is recorded without an item: the operator chose none
+|`Chosen` |`kit` is recorded with items
+|`DetectedDefault` |`kit` is absent: the shipped items whose ecosystem and technologies the project detects, and those of `general`
+|`UndetectedDefault` |`kit` is absent and the project detects nothing: the shipped items of `general`
+|===
+
+Pass the detection of a current crawl, and as `shipped` the active shipped items of the machine's registry
+(`KitRegistry.activeShipped()` of `pm-runtime`); an item of another origin has no way into the default. Concerns and
+activities are not asked, because they belong to a task (ADR core-kit/018).
+
+== The Levels
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+A level is a choice, a `ProjectKit`, read against what the level above offers, a `KitOffer`: the items, per server its
+tools, the shipped ids, the project's own items and the machine's ecosystems. `KitLevel.of(kit, offer)` is what is in
+effect. The registry makes the offer of a project (`KitRegistry.offerTo`), `KitOffer.forEpic(project)` the one of its
+epics, and `KitLevel.ofEpic(selection, project, offer)` reads an epic, whose missing selection is its project's level.
+Read what a level delivers from `KitLevel`, never from the stored choice: the level above can have narrowed since.
+
+`KitLevelOperations` changes a choice. It is pure and answers `KitChange.Changed` with the new value or `KitChange.Refused`:
+
+[cols="1,3",options="header"]
+|===
+|Reason |When
+
+|`item_not_registered` |the level above does not offer the item, also where it is another project's
+|`ecosystem_not_on_machine` |the machine does not have the item's ecosystem
+|`tool_not_offered` |a stated tool is not among those the level above offers, or the item is no server
+|`replacement_invalid` |`replaces` names no other offered item of the same `provides`
+|`provides_conflict` |another item in effect has the same `provides`; the detail names it
+|`refines_invalid` |the item and one it refines, or that refines it, do not lie in layers in that order (`RefinesCheck`)
+|===
+
+`allow` with `KitAllowance.tools` takes the place of the recorded tools and without it keeps them; a server without a
+recorded pick has no tool. A replaced item stays in the choice and returns when its replacement is denied; no operation
+builds a chain that branches or closes. `deny` never fails for an item the level does not have or the level above no longer
+offers. `check` holds a whole choice against the rules, as the epic's store does before it writes. The value of every
+operation is one `ProjectKit.from` accepts (ADR core-kit/019).
+
 == Labels of a Deliverable
 _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
 
@@ -218,14 +270,18 @@ file it only reads is none of them. `label(scope, additions)` returns `Deliverab
 
 A detected technology with globs is a label only where a changed file shows it: the file matches the globs, and neither
 another technology's narrower glob nor another module's path claim takes it. In a tie the technology's own glob is part
-of, and under a path claim of the deliverable's own module, the detection stands. A technology without globs is narrowed by those of its nearest parent
+of, under a path claim of the deliverable's own module, and where a child of the technology takes the file, the detection
+stands. A technology without globs is narrowed by those of its nearest parent
 that has some, so `sveltekit` goes with `*.svelte`; `quarkus` and `junit` have none up to their ecosystem and are always
 labels (ADR core-kit/009).
+
+A tie brings the ecosystems all its contenders have, and no technology.
 
 An ecosystem the machine lacks gives no label; `leftOutEcosystems` names it, so that the outline can show it.
 
 `LabelChoices` holds the values of the ``enum``s of the role's submission. An addition outside them is refused with an
-`IllegalArgumentException`. An introduced technology that is neither derived nor the parent of a derived one, and for which the deliverable changes neither a
+`IllegalArgumentException`. A technology the module record detects, or a parent of one, is never an introduced one, also where the changed files
+narrowed it out (ADR core-kit/017). Another one that is neither derived nor the parent of a derived one, and for which the deliverable changes neither a
 build file nor a file of the technology's own globs, is the finding `KitFinding.IntroductionWithoutFile`; the label
 stays (ADR core-kit/010).
 

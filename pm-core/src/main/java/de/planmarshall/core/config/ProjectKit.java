@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.config;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -39,8 +40,8 @@ import de.planmarshall.core.profile.JsonNode;
  * while a present {@code kit} with an empty {@code items} list is the operator's choice of no item.
  * <p>
  * The project's own source of truth for the item and tool grammars is Identifiers § The Identifier Registry,
- * {@code id-kit-item} and {@code id-tool-name}. The project's write of the value is the operator's act and no code of
- * this package writes it.
+ * {@code id-kit-item} and {@code id-tool-name}. The project's write of the value is the operator's act, through
+ * {@link de.planmarshall.core.store.ProjectKitStore}.
  *
  * @param items        the ids of the registry items the project switched on
  * @param tools        per server item id the tool names the project allows
@@ -82,6 +83,36 @@ Map<String, String> replacements) {
                 new LinkedHashSet<>(Objects.requireNonNull(switchedOff, "switchedOff")));
         replacements = Collections.unmodifiableMap(
                 new LinkedHashMap<>(Objects.requireNonNull(replacements, MEMBER_REPLACEMENTS)));
+    }
+
+    /**
+     * @param items the ids of the items that are switched on
+     * @return the kit with these items and no other decision
+     */
+    public static ProjectKit ofItems(Collection<String> items) {
+        return new ProjectKit(new LinkedHashSet<>(items), Map.of(), Set.of(), Map.of());
+    }
+
+    /**
+     * @param name a tool name of a server
+     * @return whether the name is within the grammar of a kit's tool names
+     */
+    public static boolean isToolName(String name) {
+        return TOOL_NAME.matcher(name).matches();
+    }
+
+    /** @return the {@code kit} member of {@code local-config.json}, which {@link #from(JsonNode)} reads back */
+    public JsonNode toNode() {
+        var toolMembers = new LinkedHashMap<String, JsonNode>();
+        tools.forEach((server, names) -> toolMembers.put(server, strings(names)));
+        var replacementMembers = new LinkedHashMap<String, JsonNode>();
+        replacements.forEach((replaced, by) -> replacementMembers.put(replaced, JsonNode.string(by)));
+        return JsonNode.object(Map.of(MEMBER_ITEMS, strings(items), MEMBER_TOOLS, JsonNode.object(toolMembers),
+                MEMBER_SWITCHED_OFF, strings(switchedOff), MEMBER_REPLACEMENTS, JsonNode.object(replacementMembers)));
+    }
+
+    private static JsonNode strings(Collection<String> values) {
+        return JsonNode.array(values.stream().map(JsonNode::string).toList());
     }
 
     /**

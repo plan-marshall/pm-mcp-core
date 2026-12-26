@@ -26,6 +26,7 @@ de.planmarshall.runtime.job.SpeechStart=null
 de.planmarshall.runtime.job.VerifiedJob=null
 de.planmarshall.runtime.job.WorkerStart$Refusal=null
 de.planmarshall.runtime.job.WorkerStart=null
+de.planmarshall.runtime.kit.CheckoutSkills=validated
 de.planmarshall.runtime.kit.KitIntakeCase=null
 de.planmarshall.runtime.kit.KitIntakePorts=null
 de.planmarshall.runtime.kit.KitIntakeRequest=null
