@@ -134,8 +134,9 @@ public class FixAttribution {
         return switch (git.mergeBase(commit, location.head())) {
             case Read<String>(var base) when base.equals(commit) -> compareLines(fix, location, git);
             case Read<String> _ -> new NotIntroduced();
-            // a commit the repository does not hold is no ancestor of the head
-            case Unresolved<String>(var revision) when revision.equals(commit) -> new NotIntroduced();
+            // a fix the repository does not hold is no ancestor of the head; a head it does not hold is unread
+            case Unresolved<String>(var revision)
+            when revision.equals(commit) && !revision.equals(location.head()) -> new NotIntroduced();
             case Unresolved<String>(var revision) -> unresolved(revision);
             case Failed<String>(var detail) -> new Unread(detail);
         };

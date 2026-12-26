@@ -24,10 +24,13 @@ the policy counters, and the sizes in git.
   plan's directory, live or archived. No store holds a second copy.
 * `findings_introduced` counts the findings whose `introduced_by` names the round, as the ledger states them.
 * `findings_cleared` counts the findings the round's record carried that are resolved `fixed`. A finding that several
-  rounds carried counts once, for the last of them, because the earlier fixes did not clear it.
+  rounds carried counts once, for the last of them, because the earlier fixes did not clear it. While a later fix has no
+  readable record, or a line of the change ledger is unreadable, the last of them is not known and the count is
+  `unknown`. A later self-review without a record leaves the count of findings from another source known, because a
+  self-review fixes only what it found itself.
 * A round has a row exactly when the change ledger holds its fix commit.
 * A figure that could not be read is absent in the value and written `unknown`, never `0`: the cleared count without a
-  readable round record, the introduced count without a readable findings ledger, and a size whose commit does not
+  readable round record or a known last round, the introduced count without a readable findings ledger, and a size whose commit does not
   resolve. A fix commit that is no longer in the history of the head has no size to state.
 * When the change ledger holds an unreadable line, a round may be missing. `FixBalance.complete` says so, and the
   completion report shows it.

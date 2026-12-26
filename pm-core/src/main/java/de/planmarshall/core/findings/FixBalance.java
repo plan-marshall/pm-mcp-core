@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.findings;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -181,10 +180,9 @@ List<String> binaryFiles, boolean complete) {
         Objects.requireNonNull(git, "git");
         var measure = new Measure(git, records.head(), new TreeSet<>());
         var fixes = records.fixes();
-        var carriers = lastCarriers(records);
         var rounds = fixes.commits().stream().map(fix -> Round.builder().remediation(fix.remediation())
                 .commitSha(fix.commitSha())
-                .findingsCleared(cleared(fix.remediation(), records, carriers).orElse(null))
+                .findingsCleared(cleared(fix.remediation(), records).orElse(null))
                 .findingsIntroduced(introduced(fix.remediation(), records.findings()).orElse(null))
                 .size(measure.ofFix(fix).orElse(null)).build()).toList();
         var mergeBase = measure.mergeBase(records.base(), records.uncommitted()).orElse(null);
@@ -217,10 +215,10 @@ List<String> binaryFiles, boolean complete) {
 
     /**
      * The findings the round's fix resolved: those its record names and the ledger holds as {@code fixed}. A finding
-     * that several rounds carried is the last one's, because the fixes before it did not resolve it.
+     * that several rounds carried is the last one's, because the fixes before it did not resolve it. Where a later fix
+     * has no readable record, or a line of the change ledger may name one, the last round is not known.
      */
-    private static Optional<Integer> cleared(RemediationRound round, Records records,
-            Map<String, RemediationRound> carriers) {
+    private static Optional<Integer> cleared(RemediationRound round, Records records) {
         var carried = records.carried().get(round);
         var findings = records.findings();
         if (carried == null || findings == null) {
@@ -232,18 +230,21 @@ List<String> binaryFiles, boolean complete) {
             // a carried finding the ledger does not hold cannot be judged
             return Optional.empty();
         }
-        return Optional.of(Math.toIntExact(held.stream().filter(finding -> finding.resolution() == Resolution.FIXED
-                && round.equals(carriers.get(finding.findingId()))).count()));
+        var rounds = records.fixes().commits().stream().map(FixCommit::remediation).toList();
+        var later = rounds.subList(rounds.indexOf(round) + 1, rounds.size());
+        var own = held.stream().filter(finding -> finding.resolution() == Resolution.FIXED).filter(finding -> later
+                .stream().noneMatch(next -> records.carried().getOrDefault(next, List.of())
+                        .contains(finding.findingId()))).toList();
+        var lastKnown = records.fixes().complete() && later.stream()
+                .filter(next -> !records.carried().containsKey(next))
+                .noneMatch(next -> own.stream().anyMatch(finding -> mayCarry(next, finding)));
+        return own.isEmpty() || lastKnown ? Optional.of(own.size()) : Optional.empty();
     }
 
-    /** @return for every finding the last round with a fix commit whose record names it */
-    private static Map<String, RemediationRound> lastCarriers(Records records) {
-        var carriers = new HashMap<String, RemediationRound>();
-        for (var fix : records.fixes().commits()) {
-            records.carried().getOrDefault(fix.remediation(), List.of())
-                    .forEach(finding -> carriers.put(finding, fix.remediation()));
-        }
-        return carriers;
+    /** Whether a round without a record may have carried the finding: a self-review fixes only its own findings. */
+    private static boolean mayCarry(RemediationRound round, Finding finding) {
+        return round.remediationClass() != RemediationClass.SELF_REVIEW
+                || finding.source() == FindingSourceKind.SELF_REVIEW;
     }
 
     /**

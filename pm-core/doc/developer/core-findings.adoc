@@ -178,7 +178,8 @@ with `introduced_by: null`, and the caller reports the detail
 
 *Balance.* `FixBalance.derive` gives one row per round with a fix commit, the size of the plan's change before its first
 fix and at its head, and the binary files, which count no lines. `net_worse` is a fix that introduced more findings than
-it cleared. The figures are derived at each read and stored nowhere
+it cleared. A finding counts as cleared for the last round that carried it; while a later fix without a readable record may
+have carried it, the count is `unknown`. The figures are derived at each read and stored nowhere
 (link:../adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR 013]). Four rules hold for every
 reader:
 

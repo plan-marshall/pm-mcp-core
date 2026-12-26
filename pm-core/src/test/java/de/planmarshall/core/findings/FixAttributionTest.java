@@ -229,6 +229,16 @@ class FixAttributionTest {
     }
 
     @Test
+    @DisplayName("a head the repository does not hold is unread, also when it is the fix commit itself")
+    void unresolvedHeadIsUnread() {
+        expect(git.mergeBase(FIRST, FIRST)).andReturn(new Unresolved<>(FIRST));
+        replay(git);
+
+        assertInstanceOf(Unread.class, FixAttribution.attribute(finding(path, 10, FIRST), firstFix(), git),
+                "the head of the finding could not be read");
+    }
+
+    @Test
     @DisplayName("a failed read of a later fix is unread, also when an earlier fix wrote the line")
     void failedReadIsNotAnAnswer() {
         var detail = Generators.letterStrings(5, 20).next();

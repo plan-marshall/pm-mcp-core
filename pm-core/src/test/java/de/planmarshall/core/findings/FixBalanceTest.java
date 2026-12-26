@@ -182,15 +182,14 @@ class FixBalanceTest {
     @DisplayName("states the cleared figure of a round without a readable record as unknown, never as 0")
     void unreadableRoundRecordIsUnknown() {
         historyOfTwoFixes();
-        var cleared = filed(Resolution.FIXED, null);
         var fixes = bothFixes();
 
-        var withoutRecord = derive(records(fixes, Map.of(firstRound, List.of(cleared))));
+        var withoutRecord = derive(records(fixes, Map.of(firstRound, List.of())));
         var withoutStatus = FixBalance.derive(records(fixes, Map.of()), git);
         var unknownFinding = FixBalance.derive(records(fixes, Map.of(firstRound, List.of("F-1"))), git);
 
         assertAll("an unreadable round record",
-                () -> assertEquals(1, withoutRecord.rounds().getFirst().findingsCleared(),
+                () -> assertEquals(0, withoutRecord.rounds().getFirst().findingsCleared(),
                         "the round with a record is counted"),
                 () -> assertNull(withoutRecord.rounds().getLast().findingsCleared(),
                         "the round without a record is unknown"),
@@ -202,6 +201,44 @@ class FixBalanceTest {
                         "an unreadable status leaves every round unknown"),
                 () -> assertNull(unknownFinding.rounds().getFirst().findingsCleared(),
                         "a finding the ledger lacks cannot be judged"));
+    }
+
+    @Test
+    @DisplayName("credits no round with a finding that a later fix without a readable record may have cleared")
+    void unknownLaterCarrierLeavesTheCountUnknown() {
+        historyOfTwoFixes();
+        var cleared = Map.of(firstRound, List.of(filed(Resolution.FIXED, null)));
+        var pending = Map.of(firstRound, List.of(filed(Resolution.PENDING, null)));
+        var first = fix(firstRound, FIRST);
+        var selfReview = new RemediationFixes(List.of(first,
+                fix(new RemediationRound(RemediationClass.SELF_REVIEW, 1), SECOND)), List.of());
+        var unreadLine = new RemediationFixes(List.of(first), List.of(3L));
+
+        var ofOneClass = derive(records(bothFixes(), cleared));
+        var beforeSelfReview = FixBalance.derive(records(selfReview, cleared), git);
+
+        assertAll("a later fix without a record",
+                () -> assertNull(ofOneClass.rounds().getFirst().findingsCleared(),
+                        "the second round may have cleared the finding"),
+                () -> assertNull(FixBalance.derive(records(unreadLine, cleared), git).rounds().getFirst()
+                        .findingsCleared(), "an unreadable ledger line may be a later fix"),
+                () -> assertEquals(0, FixBalance.derive(records(bothFixes(), pending), git).rounds().getFirst()
+                        .findingsCleared(), "an open finding was cleared by no round"),
+                () -> assertEquals(1, beforeSelfReview.rounds().getFirst().findingsCleared(),
+                        "a self-review fixes only what it found itself"));
+    }
+
+    @Test
+    @DisplayName("credits no round with a self-review finding while a later self-review fix has no record")
+    void laterSelfReviewMayClearItsOwnFinding() {
+        historyOfTwoFixes();
+        var id = filed(Resolution.FIXED, null);
+        ledger.set(0, ledger.getFirst().toBuilder().source(FindingSourceKind.SELF_REVIEW).phase(null).build());
+        var fixes = new RemediationFixes(List.of(fix(firstRound, FIRST),
+                fix(new RemediationRound(RemediationClass.SELF_REVIEW, 1), SECOND)), List.of());
+
+        assertNull(derive(records(fixes, Map.of(firstRound, List.of(id)))).rounds().getFirst().findingsCleared(),
+                "the self-review may have cleared its own finding");
     }
 
     @Test
