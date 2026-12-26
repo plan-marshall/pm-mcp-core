@@ -54,7 +54,8 @@ _Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
   `LANDING_WAIT` (600 s, compiled). It observes the landing and never drives one. A landing that outlasts the bound, or
   an interrupt of the wait, answers `LandingPending` with the code `release_landing_pending`: nothing was ended or
   recorded, and the project admits starts again. The bound counts from the call, so a release that waits for another
-  release of the project has spent that time of it.
+  release of the project has spent that time of it. When the bound passes while it still waits behind the ends of the
+  other one, a landing that runs then refuses it; without a landing it waits on, because the bound is that of a landing.
 . *The release is recorded.* `Enrolments.release` writes `release.json`, then `released_at` into the enrolment, with
   the audit record `project_released` (link:runtime-enrolment.adoc#_the_release_of_a_project[Enrolments § The Release
   of a Project]). The project's grants end with it. The handle of the gate is closed then: `released_at` keeps the
@@ -121,8 +122,8 @@ journal has no report of it. A scope that ended otherwise is left alone. An item
 the ends still owed, and changes nothing when none is.
 
 The report is written once also across a stop: the resume looks for a `project.released` of the project in the journal
-that is not older than the release and has its reason, and does not report again. `ReportJournal.recorded` writes a report a stopped writer left
-owed before it looks, so that one counts.
+that is not older than the release and has its reason, and does not report again. `ReportJournal.recorded` writes a
+report a stopped writer left owed before it looks, so that one counts.
 
 [#_ports_and_the_assembly]
 == Ports and the Assembly

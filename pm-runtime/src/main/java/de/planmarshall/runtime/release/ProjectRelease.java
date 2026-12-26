@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -63,8 +64,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * until it is gone.
  * <p>
  * One instance serves one project for the life of the runtime; its acts exclude each other, so a second call waits for
- * the first, and that time counts toward its own {@link #LANDING_WAIT}. An enrolment does not wait: written while the
- * ends run, it opens the lifecycle and ends the release, which stops before its next item ({@link #ENROLLED_AGAIN}).
+ * the first, and that time counts toward its own {@link #LANDING_WAIT}: the call is refused beside the first when a
+ * landing runs at that bound, and waits on when none does. An enrolment does not wait: written while the ends run, it
+ * opens the lifecycle and ends the release, which stops before its next item ({@link #ENROLLED_AGAIN}).
  *
  * @since 0.1
  */
@@ -86,7 +88,7 @@ public final class ProjectRelease {
 
     private static final String PROJECT = "project";
 
-    private final Object acts = new Object();
+    private final Semaphore turn = new Semaphore(1);
     private final ProjectStore projectStore;
     private final Parts parts;
 
@@ -110,7 +112,11 @@ public final class ProjectRelease {
     public Outcome release(ReleaseAct act) {
         Objects.requireNonNull(act, "act");
         var deadline = parts.nanoTime().getAsLong() + LANDING_WAIT.toNanos();
-        synchronized (acts) {
+        var outlasted = awaitTurn(deadline);
+        if (outlasted.isPresent()) {
+            return new LandingPending(outlasted.get());
+        }
+        try {
             var earlier = releasedAt();
             if (earlier.isPresent()) {
                 return goOn(earlier.get());
@@ -125,6 +131,8 @@ public final class ProjectRelease {
             }
             // From here on the recorded instant closes the lifecycle, so an enrolment opens it beside an end that waits
             return release.recorded() ? end(act.at(release.releasedAt()), true) : goOn(release.releasedAt());
+        } finally {
+            turn.release();
         }
     }
 
@@ -137,22 +145,29 @@ public final class ProjectRelease {
      * @throws StoreRefusal as {@link Enrolments#releasedAt}, or if the record of the release cannot be read
      */
     public Optional<Released> resume() {
-        synchronized (acts) {
-            var open = projectStore.openRelease();
-            if (open.isEmpty()) {
-                return Optional.empty();
-            }
-            var releasedAt = releasedAt();
-            if (releasedAt.isEmpty() || !releasedAt.get().equals(open.get().releasedAt())) {
-                closeRelease();
-                return Optional.empty();
-            }
-            return Optional.of(end(open.get(), false));
+        turn.acquireUninterruptibly();
+        try {
+            return resumeOpen();
+        } finally {
+            turn.release();
         }
     }
 
+    private Optional<Released> resumeOpen() {
+        var open = projectStore.openRelease();
+        if (open.isEmpty()) {
+            return Optional.empty();
+        }
+        var releasedAt = releasedAt();
+        if (releasedAt.isEmpty() || !releasedAt.get().equals(open.get().releasedAt())) {
+            closeRelease();
+            return Optional.empty();
+        }
+        return Optional.of(end(open.get(), false));
+    }
+
     private Released goOn(Instant releasedAt) {
-        return resume().orElseGet(() -> new Released(releasedAt, false, List.of()));
+        return resumeOpen().orElseGet(() -> new Released(releasedAt, false, List.of()));
     }
 
     private Optional<Instant> releasedAt() {
@@ -286,6 +301,36 @@ public final class ProjectRelease {
     }
 
     /**
+     * Waits for the turn behind another act on the project, whose ends may take longer than the bound. Behind the bound,
+     * or an interrupt, a landing that runs refuses the call without its turn; without one the wait goes on, because the
+     * bound is that of a landing.
+     *
+     * @param deadline when the wait for a landing ends
+     * @return the landing that refuses the call; empty when the caller has the turn and gives it back
+     */
+    private Optional<InFlightLanding> awaitTurn(long deadline) {
+        var interrupted = false;
+        try {
+            while (!turn.tryAcquire()) {
+                // Cleared for the next pause, which would not sleep, and set again for the caller
+                interrupted |= Thread.interrupted();
+                if (interrupted || !before(deadline)) {
+                    var landing = landing();
+                    if (landing.isPresent()) {
+                        return landing;
+                    }
+                }
+                paused();
+            }
+            return Optional.empty();
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /**
      * Waits until no short landing of the project is in flight. The lifecycle is closed before the first look, so no
      * landing can start behind it. An interrupt ends the wait like the bound does.
      *
@@ -294,16 +339,25 @@ public final class ProjectRelease {
      */
     private Optional<InFlightLanding> awaitLandings(long deadline) {
         var landing = landing();
-        while (landing.isPresent() && parts.nanoTime().getAsLong() - deadline < 0) {
-            try {
-                parts.pause().sleep(LANDING_POLL);
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
-                return landing;
-            }
+        while (landing.isPresent() && before(deadline) && paused()) {
             landing = landing();
         }
         return landing;
+    }
+
+    private boolean before(long deadline) {
+        return parts.nanoTime().getAsLong() - deadline < 0;
+    }
+
+    /** Sleeps until the next look; {@code false} after an interrupt, which stays set. */
+    private boolean paused() {
+        try {
+            parts.pause().sleep(LANDING_POLL);
+            return true;
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private Optional<InFlightLanding> landing() {

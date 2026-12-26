@@ -45,11 +45,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import org.easymock.IAnswer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -381,35 +385,75 @@ class ProjectReleaseTest {
         verify(plans, runs, reports);
     }
 
-    @Test
-    @Timeout(value = 30, unit = TimeUnit.SECONDS)
-    @DisplayName("the 600 s of a second release count from its own call, not from the end of the first")
-    void secondReleaseWaitsNoLongerThanItsBound() throws Exception {
-        replay(plans, runs);
-        landings.add(landing(projectId));
-        ReportSink reports = createMock(ReportSink.class);
-        replay(reports);
-        var release = release(reports);
-        var second = new FutureTask<>(() -> release.release(act));
-        var caller = new AtomicReference<Thread>();
-        onPause = () -> {
-            if (caller.get() == null) {
-                caller.set(Thread.ofPlatform().start(second));
-                while (caller.get().getState() != Thread.State.BLOCKED) {
-                    Thread.onSpinWait();
-                }
+    /** Lets the end of the plan run {@code during}, behind which the first release goes on. */
+    private void blocksInTheEndOfThePlan(IAnswer<ScopeEnd.Result> during) {
+        live.add(new Item(Kind.PLAN, planId));
+        expect(plans.endPlan(new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
+                .andAnswer(during).once();
+        replay(plans);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    @DisplayName("a second release behind an end that blocks is refused when a landing outlasts its own 600 s")
+    void secondReleaseWaitsNoLongerThanItsBound(boolean interrupt) {
+        interrupted = interrupt;
+        var release = release(journalSink());
+        var kept = new AtomicBoolean();
+        var second = new FutureTask<>(() -> {
+            var outcome = release.release(act);
+            kept.set(Thread.interrupted());
+            return outcome;
+        });
+        var refused = new AtomicReference<ProjectRelease.Outcome>();
+        blocksInTheEndOfThePlan(() -> {
+            enrolments.enrol(enrolment(), true);
+            landings.add(landing(projectId));
+            Thread.ofPlatform().start(second);
+            try {
+                refused.set(second.get(10, TimeUnit.SECONDS));
+            } catch (TimeoutException _) {
+                // the assertion below names the missing answer
             }
-        };
-        var start = nanos.get();
+            return ScopeEnd.Result.ended();
+        });
+        replay(runs);
 
         var first = release.release(act);
-        var refused = second.get();
 
-        assertAll("two releases beside one landing",
-                () -> assertInstanceOf(LandingPending.class, first, "the first release is refused"),
-                () -> assertInstanceOf(LandingPending.class, refused, "the second release is refused"),
-                () -> assertEquals(Duration.ofSeconds(601), Duration.ofNanos(nanos.get() - start),
-                        "the second came one second after the first"));
+        assertAll("two releases with an enrolment and a landing between them",
+                () -> assertEquals(new LandingPending(landings.getFirst()), refused.get(),
+                        "the second is refused beside the end"),
+                () -> assertEquals(interrupt, kept.get(), "an interrupt is kept for the caller"),
+                () -> assertEquals(new Released(at, true, List.of(
+                        new NotEnded("project", projectId, "enrolled_again"))), first, "the first names the enrolment"),
+                () -> assertNull(stored().releasedAt(), "the second recorded no release"));
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    @DisplayName("a second release waits on behind the ends of the first when no landing runs at its bound")
+    void secondReleaseWaitsForTheEnds() throws Exception {
+        var release = release(journalSink());
+        var second = new FutureTask<>(() -> release.release(act));
+        var pauses = new CountDownLatch(601);
+        onPause = pauses::countDown;
+        blocksInTheEndOfThePlan(() -> {
+            Thread.ofPlatform().start(second);
+            assertTrue(pauses.await(10, TimeUnit.SECONDS), "the second release outlasts its 600 s");
+            live.clear();
+            return ScopeEnd.Result.ended();
+        });
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+
+        var first = release.release(act);
+        var waited = second.get();
+
+        assertAll("two releases without a landing",
+                () -> assertEquals(new Released(at, true, List.of()), first, "the first ends the work"),
+                () -> assertEquals(new Released(at, false, List.of()), waited, "the second finds it released"),
+                () -> assertEquals(1, releasedReports().size(), "the release is reported once"));
     }
 
     @Test
