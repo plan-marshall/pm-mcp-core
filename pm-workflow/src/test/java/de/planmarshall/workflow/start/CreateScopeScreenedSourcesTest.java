@@ -187,12 +187,13 @@ class CreateScopeScreenedSourcesTest {
         // The caller's own writes are staged after the entry was verified and before its stores are taken
         request = fixture.request(entryId, fixture.status(planId, fixture.createdAt(),
                 CreateScopeFixture.RUNNING_PHASE, null), null).scopeWrites(target -> {
-                    writes.stage(target);
-                    overwrite(edited, content);
-                }).build();
+            writes.stage(target);
+            overwrite(edited, content);
+        }).build();
         replay(reports);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> runWhile(() -> { }),
+        var refusal = assertThrows(IllegalStateException.class, () -> runWhile(() -> {
+                }),
                 "the creation should be refused");
 
         assertAll("the refused creation",
