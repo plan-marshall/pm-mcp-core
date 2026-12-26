@@ -97,6 +97,10 @@ line, column and the code prefixed to the message.
 |link:{src}/JestOutputParser.java[`JestOutputParser`]
 |Jest's `FAIL` blocks with their `●` tests and stacks, and the `Tests:` summary blocks.
 
+|link:{src}/NpmTool.java[`NpmTool`]
+|The tools of the npm family with the marker each leaves in a log: the dispatch of a log to one parser, and the question
+whether a log carries the marker of a second tool.
+
 |link:{src}/TapOutputParser.java[`TapOutputParser`]
 |The `not ok` lines with their YAML `error`, `location` and `stack`, and the `# tests` summary block.
 
@@ -1047,18 +1051,77 @@ parser does not know can stand beside the old one the base explains. A builder t
 
 * *Maven* sets it, because the parser files every `[ERROR]` and `[WARNING]` line, with two exceptions: the log was cut, or
   an error line was dropped as the duplicate of another one that starts with the same 100 characters and goes on in other
-  words (`DiagnosticCollector.collectAll`). With `--fail-at-end` the goal lines of two failing modules can be such a pair.
-  The same line printed again, also with another run time, loses nothing. A finding a
-  plugin prints at `[INFO]` only is not filed, and the parser does not know of it: that is a limit of the proof.
+  words (`DiagnosticCollector.collectAll`). With `--fail-at-end` the goal lines of two failing modules are such a pair.
+  They lose nothing where they name one plugin goal, differ in the project alone and end with
+  `There are test failures.` or with an ending that begins with `Compilation failure`
+  (`BuildToolLines.isSameGoalOfAnotherProject`), because Maven prints each failing test and each compile error on an
+  `[ERROR]` line of its own and the parser files those. Where the log names more than one project with failing tests, it
+  has to hold a failing count line of a whole run for each of them, of the plugin that failed (`MavenFailureEvidence`):
+  `failsafe:verify` started alone reads the results of an earlier run and prints no test. The count line names neither
+  project nor plugin, so it belongs to the goal header before it (`--- surefire:3.7.0:test (default-test) @ <project>
+  ---`); the execution takes no part, because a build can bind `integration-test` and `verify` under two names. A log
+  without these headers, as a quiet one, has no evidence for two such projects, and neither has that of a build with
+  several threads (`-T`), whose lines interleave: such a red stays a failed `build` row. With any other ending (`Some
+  Enforcer rules have failed.`, a crashed test process, a missed coverage check) the dropped line was the only one of
+  its failure. The same line printed again, also with another run time, loses nothing. A finding a plugin prints at
+  `[INFO]` only is not filed, and the parser does not know of it: that is a limit of the proof.
 * *Gradle* sets it by count (`GradleFailureEvidence`), because the parser files only the lines its patterns know. The log
   must name at least one failed task, and no block `What went wrong:` may be without one. A failed test task needs its
   count line, `N tests completed, M failed`, and as many filed lines that name a failing test; a failed compile task needs
   its `N errors` or `1 error` line and as many filed located compile errors. Any other failed task states no number and
   has no evidence.
-* *The other parsers* do not know whether they filed every failure and leave the member `false`.
+* *TypeScript* sets it when every line that holds an `error TSnnnn` left a diagnostic, at least one did, and each count
+  line `Found N errors` states the errors printed since the count line before it. An error without a file, such as an
+  unknown compiler option, leaves it `false`.
+* *ESLint* sets it when the log has a summary `✖ N problems (E errors, W warnings)`, every summary can be read, and the
+  filed errors are as many as the stated ones, with at least one. `ESLint found too many warnings` and
+  `Oops! Something went wrong` are failures no summary counts, so a log with one of them leaves it `false`.
+* *Jest* sets it by count (`JestFailureEvidence`): the filed failing tests are as many as the `Tests:` lines state, and
+  the files with a filed failure as many as the failed suites of the `Test Suites:` lines, so a suite that failed to run
+  has to be filed too. A `●` block of a failure that left no diagnostic, and a message of Jest itself (`Jest: "global"
+  coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`, and so does a run
+  that found no test (`No tests found, exiting with code 1`). So does an obsolete
+  snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console` and a
+  `● Validation Warning:` block are filed, but they are no failures and count for neither number.
+* *pytest, mypy and ruff* share one log, and the pyproject parser sets the member by count (`PythonFailureEvidence`) when
+  at least one of them failed and each one agrees: pytest's `failed` and `error` counts with the filed entries of each
+  kind, `Found N errors in M files` with the filed errors of mypy, and `Found N errors.` with the filed findings of ruff.
+  Filed lines without a count line, a count line without filed lines, a pytest session with no count line after its
+  banner, a count line in the form of neither mypy nor ruff (`Found 3 errors (1 fixed, 2 remaining).`) and a failure no
+  count includes leave it `false`. A banner in the captured output of a test that runs pytest itself counts as a session
+  too, because the log does not say where captured output ends: such a red stays a failed `build` row.
+  Failures no count includes are `INTERNALERROR`, a pytest run ended early (`!!! KeyboardInterrupt !!!`,
+  `!!! _pytest.outcomes.Exit: … !!!`), a pytest or unittest run that found no test (`no tests ran in 0.03s`,
+  `2 deselected in 0.19s`, `NO TESTS RAN`; `1 skipped in 0.04s` counts as one, because a module that skips itself prints the
+  same), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,
+  `ruff failed`, a directory without a file for mypy, a file to reformat, and a finding of unittest, pylint or pyright.
+  The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
+  without filed lines.
+* *TAP and npm's own error blocks* leave it `false`. A TAP `not ok` can be a suite, so the count of the tests and the
+  number of the lines do not compare, and npm states no number of errors.
+
+Three rules hold for the parsers of TypeScript, ESLint, Jest and pyproject. Two failures that leave one diagnostic, because they agree in the
+file, the line and the first 100 characters of the message, are one filed failure too few, so the member is `false`. A log
+whose head the read cut is `false` (`parse(String, boolean cut)`, and `parse(Path)` through `BuildLogText.readLog`),
+because the lost head can hold another failure; `BuildLogParsers` of `pm-runtime` passes the fact on. And a log of the npm
+family that carries the marker of a second tool is `false`: it is handed to one parser and the findings of the other tool
+are not read. The parser decides that itself (`NpmTool.isMarkedByAnother`), by the patterns `BuildLogParsers` dispatches
+with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
+or with the summary of an install is `false` as well, and so is one with the lines of a Prettier check.
+
+Two limits remain. A failure of a tool the parsers do not know, in words none of the forms above has, is not seen: a red
+that such a tool causes beside an old failure of a known one is the base's. And a compile error Maven prints without a
+file, as `warnings found and -Werror specified`, reads alike in every module, so the same error of a second module leaves
+no line of its own; the new warnings behind it do.
+
+The member is one condition of the row and not the only one. The TypeScript and the ESLint log name no examined module
+(ADR `core-build/019`), so the examined-population check withholds the row of their red before the member is read: such a
+red stays a failed `build` row, also where every failure is filed. A gate of Jest, pytest, mypy or ruff gets its
+`baseline_red` row when its log names the modules of the footprint.
 
 The rule gives up some rows that would be true: a Kotlin compile error (the compiler prints no count line), a dependency
-that a Gradle task could not resolve, an enforcer rule of Maven, and every red of the other parsers. They are failed
+that a Gradle task could not resolve, an enforcer rule of Maven, a red of TAP or of npm itself, and a log whose tool
+prints no count. They are failed
 `build` rows, because in doubt a failure is the plan's. The test is what is compared, not its cause: a test that
 fails on the base and fails on the plan for another reason counts as the base's failure. The fingerprint of a line
 without a file holds no module, so a test of one name that fails in module `a` on the base and in module `b` on the plan
@@ -1074,8 +1137,8 @@ file that names no test in a form `isFailingTest` knows, such as a TAP `not ok` 
 proves none. A test
 that fails at two lines of its file, as a repeated test can, has two places and counts twice. No wrong row follows from
 it: the plan's lines are matched against the base's one by one before anything is counted, so a new failing test whose
-lines are filed is plan-caused whatever the count is, and one whose lines are not filed raises the failing count of the
-summary above the base's. A red
+lines are filed is plan-caused whatever the count is, and where the lines of one are not filed,
+`ParsedBuild.everyFailureFiled` is `false` and withholds the row. A red
 with more failing tests than that is a failed `build` row: the measured count, or, where the parser measured none, the failing tests the summaries of the run state, added up: such a log is cut or ambiguous, the scope of a summary is not in its line, and a class summary beside the summary of a whole run is then not taken for the same tests, so the step asks for more proof rather than for less; a summary the parser dropped as a duplicate of another, equal to it in the first 100 characters of its message, is not among them (`TestCountSummaries.statedFailing`). Beside the fact, the debt explains the red when
 the verdict holds no plan-caused diagnostic, no plan-caused coverage failure and no error-severity baseline diagnostic:
 a warning that is also on the base does not matter, because a warning is no failure of the gate, while an

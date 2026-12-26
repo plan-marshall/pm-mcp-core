@@ -34,6 +34,9 @@ import org.jspecify.annotations.Nullable;
  * are separated by a single space does not match the original's pattern either, but this port reaches the same verdict
  * without the pattern's backtracking, so a hostile line cannot make the parse polynomial.
  * <p>
+ * The parse says that it filed every failure ({@link ParsedBuild#everyFailureFiled()}) where the filed errors are as many
+ * as the summaries state, with at least one, in a whole log that carries no marker of another tool of the npm family.
+ * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
  *
@@ -54,6 +57,12 @@ public class EslintOutputParser {
     private static final Pattern PROBLEM_SUMMARY =
             Pattern.compile("[✖✗]\\s*(\\d+)\\s+problems?\\s*\\((\\d+)\\s+errors?,\\s*(\\d+)\\s+warnings?\\)");
 
+    private static final Pattern PROBLEM_SUMMARY_START = Pattern.compile("[✖✗]\\s*\\d+\\s+problems?");
+
+    /** What ESLint prints for a failure its problem summary does not count. */
+    private static final List<String> UNCOUNTED_FAILURES =
+            List.of("ESLint found too many warnings", "Oops! Something went wrong");
+
     /**
      * Parses an ESLint stylish-formatter log.
      *
@@ -62,8 +71,22 @@ public class EslintOutputParser {
      * @throws NullPointerException if the log text is null
      */
     public static EslintResult parse(String logText) {
+        return parse(logText, false);
+    }
+
+    /**
+     * Parses an ESLint stylish-formatter log whose text may be the tail of a log a read cut. The diagnostics are the same
+     * as those of {@link #parse(String)}; a cut text never says that every failure is filed
+     * ({@link ParsedBuild#everyFailureFiled()}), because the lost head can hold another one.
+     *
+     * @param logText the log text as the caller holds it; ANSI escape sequences are stripped here
+     * @param cut     whether the text is the tail alone of a log the read cut
+     * @return the parsed result
+     * @throws NullPointerException if the log text is null
+     */
+    public static EslintResult parse(String logText, boolean cut) {
         Objects.requireNonNull(logText, "logText");
-        return parseStripped(BuildLogText.stripAnsi(logText));
+        return parseStripped(BuildLogText.stripAnsi(logText), cut);
     }
 
     /**
@@ -73,18 +96,46 @@ public class EslintOutputParser {
      * @return the parsed result
      */
     public static EslintResult parse(Path logFile) {
-        return parseStripped(BuildLogText.read(logFile));
+        var read = BuildLogText.readLog(logFile);
+        return parseStripped(read.text(), read.cut());
     }
 
-    private static EslintResult parseStripped(String logText) {
+    private static EslintResult parseStripped(String logText, boolean cut) {
         List<String> lines = List.of(BuildLogText.boundLines(logText).split("\n", -1));
         List<Diagnostic> diagnostics = extractDiagnostics(lines);
         boolean failed = diagnostics.stream().anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR);
         BuildStatus status = failed ? BuildStatus.FAILURE : BuildStatus.SUCCESS;
         ParsedBuild build = ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(false)
                 .testCounts(null).noTestsRan(ParsedBuild.noTestsRanFrom(status, false, null, false))
-                .skippedTests(List.of()).examinedPopulation(ExaminedPopulation.unknown()).build();
+                .skippedTests(List.of()).examinedPopulation(ExaminedPopulation.unknown())
+                .everyFailureFiled(!cut && !NpmTool.ESLINT.isMarkedByAnother(logText)
+                        && isEveryErrorFiled(lines, diagnostics))
+                .build();
         return new EslintResult(build, problemCounts(lines).orElse(null));
+    }
+
+    /**
+     * Whether the filed errors are as many as the summaries of the log state, with at least one. An error row the parser
+     * could not read and two errors that leave one diagnostic are then missing in the number, a summary without its parts
+     * states none, and a failure ESLint counts nowhere (too many warnings, a crash) leaves the question open.
+     */
+    private static boolean isEveryErrorFiled(List<String> lines, List<Diagnostic> diagnostics) {
+        long filed = diagnostics.stream().filter(diagnostic -> diagnostic.severity() == Severity.ERROR).count();
+        if (filed == 0 || lines.stream().anyMatch(line -> UNCOUNTED_FAILURES.stream().anyMatch(line::contains))) {
+            return false;
+        }
+        var stated = new ArrayList<String>();
+        for (String line : lines) {
+            Matcher summary = PROBLEM_SUMMARY.matcher(line);
+            Matcher start = PROBLEM_SUMMARY_START.matcher(line);
+            while (start.find()) {
+                if (!summary.find(start.start()) || summary.start() != start.start()) {
+                    return false;
+                }
+                stated.add(summary.group(2));
+            }
+        }
+        return StatedCount.agrees(stated, filed);
     }
 
     private static List<Diagnostic> extractDiagnostics(List<String> lines) {

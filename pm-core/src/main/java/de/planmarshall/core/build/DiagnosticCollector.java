@@ -47,7 +47,8 @@ class DiagnosticCollector {
      * @param diagnostics the filed diagnostics, in log order
      * @param errorLost   whether an error line was dropped as a duplicate although it says something else than the filed
      *                    one: the two agree in the part the deduplication reads and differ after it, in more than their
-     *                    run time
+     *                    run time and in more than the project of a goal whose failures have lines of their own
+     *                    ({@link BuildToolLines#isSameGoalOfAnotherProject(String, String)})
      */
     record Collected(List<Diagnostic> diagnostics, boolean errorLost) {
     }
@@ -90,10 +91,15 @@ class DiagnosticCollector {
         return new Collected(List.copyOf(diagnostics), errorLost);
     }
 
-    /** Whether two diagnostics of one deduplication key state one failure at the same or a milder severity. */
+    /**
+     * Whether dropping the second of two diagnostics of one deduplication key loses no failure: they state one failure,
+     * the dropped one at the same or a milder severity, or they are the goal lines of two projects whose failures are
+     * filed line by line.
+     */
     private static boolean sameFailure(Diagnostic filed, Diagnostic dropped) {
         return filed.severity() == Severity.ERROR && (filed.message().equals(dropped.message())
-                || withoutRunTime(filed).equals(withoutRunTime(dropped)));
+                || withoutRunTime(filed).equals(withoutRunTime(dropped))
+                || BuildToolLines.isSameGoalOfAnotherProject(filed.message(), dropped.message()));
     }
 
     private static String withoutRunTime(Diagnostic diagnostic) {

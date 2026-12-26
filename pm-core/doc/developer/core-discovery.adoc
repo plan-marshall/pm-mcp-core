@@ -249,10 +249,14 @@ carry this package's share of that contract, and the start of the job is owed ou
   record a module's direct dependencies only, and classify a direct
   dependency whose coordinate names another module as a module dependency. A module whose dependencies they did not read
   completely (the tree or report is missing, has no readable root or is cut off by the end of the output, or a branch
-  line at any depth has no readable coordinate or stands after the empty line that ended its tree) is `reported: false` with the diagnostics that say why and no fact, so
+  line at any depth has no readable coordinate or stands after the empty line that ended its tree, or a line inside a
+  Maven tree has the form of neither a branch nor a line of the build) is `reported: false` with the diagnostics that say why and no fact, so
   `BuildSystemEdgeResolvers.deriveFromJobOutput` answers `NOT_RUN` and never `RAN` with missing edges. Between the banner
   of a Maven tree and its root the parser skips every line that is not the root coordinate of that module, such as
-  `Downloading from central: …` or a warning. A line that costs no dependency (one inside a tree that is no branch, a
+  `Downloading from central: …` or a warning. Inside the tree such a line of the build (`[WARNING]`, `[ERROR]`,
+  `Downloading from`, `Downloaded from`) costs no dependency. Any other line there can be a branch in other characters, as
+  a tree printed with `-Dtokens=extended` or `-Dtokens=whitespace` holds them, so the module is unread and the line is its
+  diagnostic. A line that costs no dependency (a line of the build inside a Maven tree, a
   Gradle file dependency printed as `unspecified`) is a diagnostic of a module that stays reported. The Gradle source sets come from the configurations' own
   descriptions (`for source set 'main'`), and its applied plugins from a `plugins: [<id>]` property: Gradle 9 renders
   `plugins: Plugin collection` and names no id, so a compiled-template run states no plugin for either build system.

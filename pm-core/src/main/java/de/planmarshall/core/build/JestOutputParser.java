@@ -11,8 +11,9 @@ package de.planmarshall.core.build;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -41,6 +42,9 @@ import org.jspecify.annotations.Nullable;
  * so a wrapped sum never reads as a measured population, and a failed count too large for a {@code long} is still a
  * printed failing count, so the status is red.
  * <p>
+ * The parse says that it filed every failure ({@link ParsedBuild#everyFailureFiled()}) by the count of failing tests and
+ * suites ({@link JestFailureEvidence}), in a whole log that carries no marker of another tool of the npm family.
+ * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
  * <p>
@@ -56,18 +60,16 @@ public class JestOutputParser {
 
     private static final String TEST_MARKER = "●";
 
-    private static final String TESTS_PREFIX = "Tests:";
+    static final String TESTS_PREFIX = "Tests:";
 
-    private static final String SUITES_PREFIX = "Test Suites:";
+    static final String SUITES_PREFIX = "Test Suites:";
 
     private static final String STACK_FRAME = "at ";
 
     /** Jest's verbose line for a test it skipped, {@code ○ skipped <name>}. */
     private static final String SKIPPED_MARKER = "○ skipped";
 
-    private static final String SUITE_FAILED_TO_RUN = "Test suite failed to run";
-
-    private static final String SUITE_FAILED_TO_RUN_LINE = TEST_MARKER + " " + SUITE_FAILED_TO_RUN;
+    private static final String SUITE_FAILED_TO_RUN_LINE = TEST_MARKER + " " + JestFailureEvidence.SUITE_FAILED_TO_RUN;
 
     private static final String EMPTY_SUITE_MARKER = "must contain at least one test";
 
@@ -96,8 +98,22 @@ public class JestOutputParser {
      * @throws NullPointerException if the log text is null
      */
     public static ParsedBuild parse(String logText) {
+        return parse(logText, false);
+    }
+
+    /**
+     * Parses a Jest test log whose text may be the tail of a log a read cut. The diagnostics are the same as those of
+     * {@link #parse(String)}; a cut text never says that every failure is filed
+     * ({@link ParsedBuild#everyFailureFiled()}), because the lost head can hold another one.
+     *
+     * @param logText the log text as the caller holds it; ANSI escape sequences are stripped here
+     * @param cut     whether the text is the tail alone of a log the read cut
+     * @return the parsed build
+     * @throws NullPointerException if the log text is null
+     */
+    public static ParsedBuild parse(String logText, boolean cut) {
         Objects.requireNonNull(logText, "logText");
-        return parseStripped(BuildLogText.stripAnsi(logText));
+        return parseStripped(BuildLogText.stripAnsi(logText), cut);
     }
 
     /**
@@ -107,12 +123,14 @@ public class JestOutputParser {
      * @return the parsed build
      */
     public static ParsedBuild parse(Path logFile) {
-        return parseStripped(BuildLogText.read(logFile));
+        var read = BuildLogText.readLog(logFile);
+        return parseStripped(read.text(), read.cut());
     }
 
-    private static ParsedBuild parseStripped(String logText) {
+    private static ParsedBuild parseStripped(String logText, boolean cut) {
         List<String> lines = withoutCarriageReturns(List.of(BuildLogText.boundLines(logText).split("\n", -1)));
-        List<Diagnostic> diagnostics = extractDiagnostics(lines);
+        Blocks blocks = extractBlocks(lines);
+        List<Diagnostic> diagnostics = List.copyOf(blocks.filed.values());
         TestCounts testCounts = extractTestCounts(lines).orElse(null);
         BuildStatus status = diagnostics.isEmpty() && !printsFailedSummary(lines)
                 ? BuildStatus.SUCCESS : BuildStatus.FAILURE;
@@ -121,7 +139,10 @@ public class JestOutputParser {
                 .testCounts(testCounts)
                 .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false))
                 .skippedTests(skippedTests(lines))
-                .examinedPopulation(ExaminedPopulation.of(examinedModules(lines))).build();
+                .examinedPopulation(ExaminedPopulation.of(examinedModules(lines)))
+                .everyFailureFiled(!cut && !blocks.lost && !NpmTool.JEST.isMarkedByAnother(logText)
+                        && JestFailureEvidence.isComplete(lines, diagnostics, testCounts))
+                .build();
     }
 
     /**
@@ -206,7 +227,7 @@ public class JestOutputParser {
         }
 
         private static boolean isSuiteLoadErrorLine(String stripped) {
-            return SUITE_FAILED_TO_RUN.equals(stripped) || stripped.contains(EMPTY_SUITE_MARKER);
+            return JestFailureEvidence.SUITE_FAILED_TO_RUN.equals(stripped) || stripped.contains(EMPTY_SUITE_MARKER);
         }
 
         private static boolean hasExecutedFailedTests(String line) {
@@ -269,9 +290,48 @@ public class JestOutputParser {
                 && measured.failed() == 0 && measured.passed() > 0;
     }
 
-    private static List<Diagnostic> extractDiagnostics(List<String> lines) {
-        var diagnostics = new ArrayList<Diagnostic>();
-        var seen = new HashSet<String>();
+    /** The failure blocks of a log: one diagnostic per block, by its deduplication key in log order. */
+    private static final class Blocks {
+
+        private final Map<String, Diagnostic> filed = new LinkedHashMap<>();
+
+        /** Whether a failure left no diagnostic: its block has no body, or was dropped beside one of another content. */
+        private boolean lost;
+
+        private void add(@Nullable String file, @Nullable String test, List<String> stack) {
+            if (test == null) {
+                return;
+            }
+            if (stack.isEmpty()) {
+                lost |= JestFailureEvidence.isFailure(test);
+                return;
+            }
+            String message = DiagnosticCollector.storedOrEmpty(test).orElse(NO_VISIBLE_NAME);
+            Integer line = file == null ? null : stackLocation(stack).orElse(null);
+            String stackTrace = String.join("\n", stack);
+            var diagnostic = Diagnostic.builder().file(file).line(line).message(message)
+                    .category(Category.TEST_FAILURE).severity(Severity.ERROR).stackTrace(stackTrace).build();
+            var first = filed.putIfAbsent(DiagnosticCollector.key(diagnostic), diagnostic);
+            lost |= first != null && !first.equals(diagnostic) && JestFailureEvidence.isFailure(message);
+        }
+
+        private static Optional<Integer> stackLocation(List<String> stack) {
+            for (String frame : stack) {
+                Matcher matcher = STACK_LOCATION.matcher(frame);
+                if (matcher.find()) {
+                    try {
+                        return Optional.of(Integer.valueOf(matcher.group(1)));
+                    } catch (NumberFormatException _) {
+                        return Optional.empty();
+                    }
+                }
+            }
+            return Optional.empty();
+        }
+    }
+
+    private static Blocks extractBlocks(List<String> lines) {
+        var blocks = new Blocks();
         var stack = new ArrayList<String>();
         String currentFile = null;
         String currentTest = null;
@@ -282,7 +342,7 @@ public class JestOutputParser {
                 String file = fail.group(1).strip();
                 currentFile = file.isBlank() ? null : file;
             } else if (line.strip().startsWith(TEST_MARKER)) {
-                add(diagnostics, seen, currentFile, currentTest, stack);
+                blocks.add(currentFile, currentTest, stack);
                 stack.clear();
                 currentTest = line.strip().substring(TEST_MARKER.length()).strip();
                 collecting = true;
@@ -292,48 +352,19 @@ public class JestOutputParser {
                     stack.add(line);
                 } else if (currentTest != null && !stack.isEmpty()
                         && stack.stream().anyMatch(frame -> frame.contains(STACK_FRAME))) {
-                    add(diagnostics, seen, currentFile, currentTest, stack);
+                    blocks.add(currentFile, currentTest, stack);
                     stack.clear();
                     collecting = false;
                     currentTest = null;
                 }
             }
         }
-        add(diagnostics, seen, currentFile, currentTest, stack);
-        return List.copyOf(diagnostics);
+        blocks.add(currentFile, currentTest, stack);
+        return blocks;
     }
 
     /** The name of a Jest failure whose test name is only whitespace or invisible characters: still a failure. */
     private static final String NO_VISIBLE_NAME = "test failure (no visible name)";
-
-    private static void add(List<Diagnostic> diagnostics, HashSet<String> seen, @Nullable String file,
-            @Nullable String test, List<String> stack) {
-        if (test == null || stack.isEmpty()) {
-            return;
-        }
-        String message = DiagnosticCollector.storedOrEmpty(test).orElse(NO_VISIBLE_NAME);
-        Integer line = file == null ? null : stackLocation(stack);
-        String stackTrace = String.join("\n", stack);
-        var diagnostic = Diagnostic.builder().file(file).line(line).message(message)
-                .category(Category.TEST_FAILURE).severity(Severity.ERROR).stackTrace(stackTrace).build();
-        if (seen.add(DiagnosticCollector.key(diagnostic))) {
-            diagnostics.add(diagnostic);
-        }
-    }
-
-    private static @Nullable Integer stackLocation(List<String> stack) {
-        for (String frame : stack) {
-            Matcher matcher = STACK_LOCATION.matcher(frame);
-            if (matcher.find()) {
-                try {
-                    return Integer.valueOf(matcher.group(1));
-                } catch (NumberFormatException _) {
-                    return null;
-                }
-            }
-        }
-        return null;
-    }
 
     /**
      * Sums the {@code Tests:} blocks of the log. Every addition is exact ({@link Math#addExact(long, long)}): a count
