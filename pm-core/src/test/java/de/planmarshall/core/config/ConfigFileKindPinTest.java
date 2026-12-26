@@ -351,7 +351,7 @@ class ConfigFileKindPinTest {
                         "4757f23b54f5a987048851e0b12faa02ade5f5af0357c9c154542417d75c7b39"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 a("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
-                        "8d3ae41d87af342c007c801af2d0306815e87b39bb7304876aab204f9a89f96a"));
+                        "5c2fe307caf8a12e7ab8ca4f13048e0bff79e06ebd5e97fc34b06fd3f62ade69"));
         pins.put("de/planmarshall/core/store/register-item.schema.json",
                 a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
                         "260ac013ca249c9c2c0400d8574893c8037c55dcdabea746272e465f0e2bcc87"));

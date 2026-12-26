@@ -85,7 +85,7 @@ public final class PlanFixBalance {
         var rows = lines(planDirectory, ledger, ChangeLedgerRecord.FORMAT_VERSION,
                 line -> ChangeLedgerCodec.read(ledger, line));
         var uncommitted = rows.stream().allMatch(row -> row instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(
-                var _, var accepted) && accepted.kind() != ChangeLedgerRecord.Kind.COMMIT);
+                _, var accepted) && accepted.kind() != ChangeLedgerRecord.Kind.COMMIT);
         return FixBalance.derive(FixBalance.Records.builder().fixes(FixCommits.of(rows, git))
                 .findings(findings(planDirectory).orElse(null)).carried(carried(planDirectory)).base(base)
                 .uncommitted(uncommitted).head(head).build(), git);
@@ -98,7 +98,7 @@ public final class PlanFixBalance {
         for (var entry : lines(planDirectory, ledger, Finding.FORMAT_VERSION,
                 line -> ArchivedFindingsStoreReader.decode(ledger, line))) {
             switch (entry) {
-                case JsonlStoreFile.Accepted<Finding>(var _, var finding) -> current.put(finding.findingId(), finding);
+                case JsonlStoreFile.Accepted<Finding>(_, var finding) -> current.put(finding.findingId(), finding);
                 case JsonlStoreFile.Refused<Finding> _ -> {
                     return Optional.empty();
                 }

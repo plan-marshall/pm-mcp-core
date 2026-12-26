@@ -37,7 +37,8 @@ import de.planmarshall.core.findings.RemediationFixes.FixCommit;
  * <p>
  * The attribution states a location, not a cause: a finding on a line a fix touched is attributed to that fix also when
  * the defect is older than the fix. Rename detection is off, so the lines of a file that was renamed after the fix belong
- * to the rename.
+ * to the rename. Only the two ends are compared: a rename that was undone before the head does not show, and the lines
+ * stay the fix's.
  *
  * @since 0.1
  */
@@ -76,8 +77,9 @@ public class FixAttribution {
     }
 
     /**
-     * No fix was found, but at least one could not be compared, so the finding may stand on its lines. The record is
-     * filed without an attribution, and the caller reports the detail.
+     * A fix that would win over every match found could not be compared, or a line of the change ledger that may name
+     * one could not be read. An earlier fix that wrote the line is not taken for the latest one then. The record is filed
+     * without an attribution, and the caller reports the detail.
      *
      * @param detail what could not be read
      * @since 0.1
@@ -110,20 +112,17 @@ public class FixAttribution {
         if (path == null || line == null || head == null) {
             return new NotIntroduced();
         }
-        Attribution without = fixes.complete() ? new NotIntroduced() : new Unread(
-                "the change ledger holds unreadable lines: " + fixes.unreadableLines());
+        if (!fixes.complete()) {
+            return new Unread("the change ledger holds unreadable lines: " + fixes.unreadableLines());
+        }
+        var location = new Location(path, line, head);
         for (var fix : fixes.commits().reversed()) {
-            switch (compare(fix, new Location(path, line, head), git)) {
-                case Introduced introduced -> {
-                    return introduced;
-                }
-                case Unread unread -> without = unread;
-                case NotIntroduced _ -> {
-                    // an earlier fix may still have written the line
-                }
+            var answer = compare(fix, location, git);
+            if (!(answer instanceof NotIntroduced)) {
+                return answer;
             }
         }
-        return without;
+        return new NotIntroduced();
     }
 
     /** Where a finding was raised. */

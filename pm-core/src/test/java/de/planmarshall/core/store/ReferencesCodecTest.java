@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import com.networknt.schema.Error;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -109,12 +110,13 @@ class ReferencesCodecTest {
                 .build();
     }
 
+    private static List<Error> violations(String document) {
+        return SchemaValidation.validate(SchemaValidation.compile(SchemaResource.text(SCHEMA)), document);
+    }
+
     private static void assertPassesSchema(ReferencesRecord references) {
-        var document = ReferencesCodec.write(references);
-        var violations = SchemaValidation.validate(
-                SchemaValidation.compile(SchemaResource.text(SCHEMA)),
-                new String(document, StandardCharsets.UTF_8));
-        assertEquals(List.of(), violations, "The written record passes the schema");
+        assertEquals(List.of(), violations(new String(ReferencesCodec.write(references), StandardCharsets.UTF_8)),
+                "The written record passes the schema");
     }
 
     @Test
@@ -174,13 +176,17 @@ class ReferencesCodecTest {
 
         var read = ReferencesCodec.read(FILE, ReferencesCodec.write(references));
         var ofATask = change.provenance(Provenance.TASK).taskId("TASK-001");
+        var documentOfATask = new String(ReferencesCodec.write(references), StandardCharsets.UTF_8)
+                .replace("\"provenance\":\"loop_back\"", "\"provenance\":\"task\"");
 
         assertAll("The remediation round of a change",
                 () -> assertEquals(remediation, read.unplannedChanges().getFirst().remediation(),
                         "The class and round round-trip"),
                 () -> assertPassesSchema(references),
                 () -> assertThrows(IllegalArgumentException.class, ofATask::build,
-                        "A task's change names no remediation round"));
+                        "A task's change names no remediation round"),
+                () -> assertFalse(violations(documentOfATask).isEmpty(),
+                        "The schema refuses a round of a task's change"));
     }
 
     @Test

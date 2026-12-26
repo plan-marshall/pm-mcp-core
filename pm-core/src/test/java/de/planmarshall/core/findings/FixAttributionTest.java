@@ -229,10 +229,10 @@ class FixAttributionTest {
     }
 
     @Test
-    @DisplayName("a failed read is unread and never an untouched line, unless another fix wrote the line")
+    @DisplayName("a failed read of a later fix is unread, also when an earlier fix wrote the line")
     void failedReadIsNotAnAnswer() {
         var detail = Generators.letterStrings(5, 20).next();
-        expect(git.mergeBase(SECOND, HEAD)).andReturn(new Failed<>(detail)).times(2);
+        expect(git.mergeBase(SECOND, HEAD)).andReturn(new Failed<>(detail)).anyTimes();
         ancestor(FIRST);
         diff(FIRST, HEAD);
         diff(FIRST + "^", FIRST, changed(FIX));
@@ -241,8 +241,8 @@ class FixAttributionTest {
         assertAll(
                 () -> assertEquals(new Unread(detail), FixAttribution.attribute(finding(path, 20, HEAD), bothFixes(),
                         git), "the unread fix may have written the line"),
-                () -> assertIntroducedBy(firstRound, FIRST,
-                        FixAttribution.attribute(finding(path, 10, HEAD), bothFixes(), git)));
+                () -> assertEquals(new Unread(detail), FixAttribution.attribute(finding(path, 10, HEAD), bothFixes(),
+                        git), "the earlier fix is not shown to be the latest one"));
     }
 
     @Test
@@ -276,8 +276,8 @@ class FixAttributionTest {
         diff(FIRST, HEAD);
         diff(FIRST + "^", FIRST, changed(FIX));
 
-        var unread = assertInstanceOf(Unread.class, attribute(20,
-                new RemediationFixes(firstFix().commits(), List.of(7L))), "a fix may be missing from the list");
+        var unread = assertInstanceOf(Unread.class, attribute(10,
+                new RemediationFixes(firstFix().commits(), List.of(7L))), "a later fix may be missing from the list");
 
         assertTrue(unread.detail().contains("7"), "the detail names the unreadable line");
     }

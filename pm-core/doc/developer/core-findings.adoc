@@ -171,8 +171,9 @@ are compared from the latest one back:
 . The finding belongs to the fix when the traced line lies on the new side of a hunk of the fix against its parent.
 
 The first match is the latest fix and becomes `introduced_by`. A finding without a path, a line or a head is not
-attributed. `Unread` says that no fix matched and one could not be compared: the finding is filed with
-`introduced_by: null`, and the caller reports the detail
+attributed. `Unread` says that, going back from the latest fix, one could not be compared before any matched, or that
+the change ledger holds an unreadable line. An earlier match is then not known to be the latest fix: the finding is filed
+with `introduced_by: null`, and the caller reports the detail
 (link:../adr/core-findings/012-the-fix-attribution-reads-git-through-a-port.adoc[ADR 012]).
 
 *Balance.* `FixBalance.derive` gives one row per round with a fix commit, the size of the plan's change before its first
@@ -275,7 +276,8 @@ final newline, a `security.ingress` on an absent path or beyond the last line, a
 finding without `file_path`, a source outside the model sources and the LF line-count rule.
 link:{test}/FixAttributionTest.java[`FixAttributionTest`]:: the attribution over the `FixDiffReader` port with EasyMock —
 a line a later commit moved keeps its fix, the later of two fixes wins, a fix after the head and a rewritten line do not
-count, an untouched line and an unlocated finding have no fix, and every failed read answers `Unread`.
+count, an untouched line and an unlocated finding have no fix, and every failed read of a
+later fix answers `Unread`, also when an earlier one wrote the line.
 link:{test}/FixBalanceTest.java[`FixBalanceTest`]:: the figures over the same port — two rounds with one `net_worse`, a
 round without a commit, a rebased plan, every unreadable source giving no figure, a binary file, and a plan without a
 fix. `PlanFixBalanceTest` of `core.store` reads them from the files of a plan.

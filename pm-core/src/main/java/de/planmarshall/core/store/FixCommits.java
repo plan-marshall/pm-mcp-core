@@ -53,7 +53,7 @@ public class FixCommits {
         var unreadable = new ArrayList<Long>();
         for (var entry : entries) {
             switch (entry) {
-                case JsonlStoreFile.Accepted<ChangeLedgerRecord>(var _, var row)
+                case JsonlStoreFile.Accepted<ChangeLedgerRecord>(_, var row)
                 when row.changeOrigin() == ChangeOrigin.REMEDIATION_FIX -> {
                     latest.remove(row.remediation());
                     latest.put(row.remediation(), row);
@@ -61,7 +61,7 @@ public class FixCommits {
                 case JsonlStoreFile.Accepted<ChangeLedgerRecord> _ -> {
                     // a row of another origin is no fix
                 }
-                case JsonlStoreFile.Refused<ChangeLedgerRecord>(var line, var _) -> unreadable.add(line);
+                case JsonlStoreFile.Refused<ChangeLedgerRecord>(var line, _) -> unreadable.add(line);
             }
         }
         var commits = latest.entrySet().stream().map(fix -> FixCommit.builder().remediation(fix.getKey())

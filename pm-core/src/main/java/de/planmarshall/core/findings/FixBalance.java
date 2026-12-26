@@ -54,7 +54,8 @@ List<String> binaryFiles, boolean complete) {
 
     /** The sentence every reader of the counts is given with them. */
     public static final String ATTRIBUTION_NOTE = "Attribution states a location, not a cause: a finding on a line a fix"
-            + " touched is attributed to that fix even when the defect predates it.";
+            + " touched is attributed to that fix even when the defect predates it. The counts hold the recorded attributions:"
+            + " a finding whose fix could not be read at filing has none.";
 
     /** @throws NullPointerException if a list or an element is {@code null} */
     public FixBalance {

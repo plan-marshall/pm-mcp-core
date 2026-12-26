@@ -172,6 +172,18 @@ public class LandingFixBalance {
         }
     }
 
+    private static void readRound(JsonParser parser, String field, String name) throws IOException {
+        if (count(parser, field) < 1) {
+            throw unreadable("'%s' of %s is at least 1".formatted(field, name));
+        }
+    }
+
+    private static void readCommit(JsonParser parser, String field, String name) throws IOException {
+        if (!COMMIT.matcher(string(parser, field)).matches()) {
+            throw unreadable("'%s' of %s is no full commit id".formatted(field, name));
+        }
+    }
+
     private static void readRow(JsonParser parser, String name) throws IOException {
         requireObject(parser, name);
         var seen = new HashSet<String>();
@@ -182,16 +194,8 @@ public class LandingFixBalance {
             var field = nextField(parser, seen);
             switch (field) {
                 case REMEDIATION_CLASS -> readClass(parser, field);
-                case ROUND -> {
-                    if (count(parser, field) < 1) {
-                        throw unreadable("'%s' of %s is at least 1".formatted(field, name));
-                    }
-                }
-                case COMMIT_SHA -> {
-                    if (!COMMIT.matcher(string(parser, field)).matches()) {
-                        throw unreadable("'%s' of %s is no full commit id".formatted(field, name));
-                    }
-                }
+                case ROUND -> readRound(parser, field, name);
+                case COMMIT_SHA -> readCommit(parser, field, name);
                 case FINDINGS_CLEARED -> cleared = countOrUnknown(parser, field);
                 case FINDINGS_INTRODUCED -> introduced = countOrUnknown(parser, field);
                 case NET_WORSE -> netWorse = readNetWorse(parser, field);

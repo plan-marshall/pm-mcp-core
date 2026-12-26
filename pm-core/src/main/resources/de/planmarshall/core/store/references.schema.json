@@ -31,6 +31,8 @@
         "type": "object",
         "required": ["path", "provenance", "phase", "recorded_at"],
         "additionalProperties": false,
+        "if": { "properties": { "provenance": { "const": "loop_back" } }, "required": ["provenance"] },
+        "else": { "properties": { "remediation": { "type": "null" } } },
         "properties": {
           "path": { "type": "string" },
           "provenance": { "type": "string", "enum": ["task", "loop_back", "finalize"] },

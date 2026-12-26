@@ -27,8 +27,9 @@ and on no provider module, and `core.findings` may depend on no class of `core.s
 * A fix is an ancestor of the head when it is the merge base of the two. A fix commit that no longer resolves is no
   ancestor, because a rebase replaced it and its replacement has a row of its own.
 * The answer has three values. `Introduced` names the fix, `NotIntroduced` says that there is none, and `Unread` says
-  that no fix was found while at least one could not be compared. `FindingGrounding.check` files an `Unread` finding
-  with `introduced_by: null` and hands the detail to its caller.
+  that a fix later than every match could not be compared, or that a line of the change ledger could not be read. The
+  attribution names the latest fix, so an earlier one that wrote the line is no answer while a later one is unread.
+  `FindingGrounding.check` files an `Unread` finding with `introduced_by: null` and hands the detail to its caller.
 * The fixes come in as `RemediationFixes`, a value of `core.findings` that `FixCommits` of `core.store` builds from the
   change ledger.
 
@@ -40,7 +41,10 @@ and on no provider module, and `core.findings` may depend on no class of `core.s
    _Rejected_: the finding is true whether git answers or not, and a refusal would lose it.
 3. *Follow renames.*
    _Rejected_: the read the port mirrors has rename detection off. A renamed file is one deletion and one addition, so
-   its lines belong to the commit that renamed it.
+   its lines belong to the commit that renamed it. Only the fix and the head are compared, so a rename that was undone
+   before the head does not show and the lines stay the fix's.
+4. *Name the earlier fix when a later one could not be compared.*
+   _Rejected_: the record would name a fix as the latest although nobody knows that, and no reader could tell.
 
 == Consequences
 
@@ -48,6 +52,7 @@ and on no provider module, and `core.findings` may depend on no class of `core.s
   which is owed to `plan-marshall-mcp`
   (link:../../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
 * The stored record cannot tell "no fix" from "not read"; the caller of the filing reports the difference.
+  `findings_introduced` therefore counts the recorded attributions, and the note beside the figures says so.
 
 == Source
 
