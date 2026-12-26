@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-107",
+  "slug": "leftovers-of-the-execute-and-speech-landings",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-107-leftovers-of-the-execute-and-speech-landings",
+  "pr": "#1243",
+  "landing": "landings/PLAN-CL-107.md",
+  "seq": 107
+}

@@ -35,6 +35,9 @@ cannot be ended answers `Kept(reason)` and nothing is deleted.
 |`LessonClaimReconciler`
 |Claims the unclaimed lesson of a non-terminal plan created from it.
 
+|`MovedDocumentsReconciler`
+|Completes the document moves of a created plan whose entry is gone.
+
 |`CreateScopeFacts`
 |Package-private: the live plans of a project with the facts the later writes derive from, the started row, the audit
 record of a reconciliation whose store is no journaled store.
@@ -51,10 +54,10 @@ record of a reconciliation whose store is no journaled store.
 . *The new scope*, the authoritative write, one transaction of the plan scope under the workspace and the plan lock:
   the caller's own stores (`Request.scopeWrites`, the plan's record `mcp/status.json` among them), the entry's source
   directory, transcript, question log and decision store moved in by `PendingEntryCreation.move` as it is, the base
-  branch of a start from a pull request in `overrides.json`, and the initial `references.json` through
-  `ReferencesCreatePort`. There is no step and no crash window between them.
+  branch of a start from a pull request in `overrides.json`, and the initial `references.json`, with the captured
+  changes of a start from local changes, through `ReferencesStore.create`. There is no step and no crash window between them.
 . *The capture ref* of a plan from local changes, `refs/pm-mcp/captures/<plan_id>` at the recorded
-  `captured_changes.snapshot_sha`, through `CaptureRefPort`. The sequence takes the SHA as a value and makes no
+  `captured_changes.snapshot_sha`, through `CaptureRefPort` and only while the plan still runs. The sequence takes the SHA as a value and makes no
   snapshot commit.
 . *The epic queue row* of a plan of an epic: `running`, `started_at`, under the plan lock and the epic lock, and
   only while the plan still runs: a plan that ended since its scope was committed keeps the row its end left.
@@ -62,16 +65,19 @@ record of a reconciliation whose store is no journaled store.
   still runs, through `LessonStore.claim` with its refusals as they are. A refusal is
   recorded in `Created.lessonRefusal` and logged (`PM_WORKFLOW-104`); it is never overridden.
 . *The deletion of the entry*: its stores in a transaction of the workspace, then its directory.
+. *The end of the document moves* (`MovedDocumentsCompletion`): the untracked originals are deleted, the tracked ones are
+  answered in `Created.documents` as the removal request of `git.land-removal`. An entry that is kept keeps every
+  original (link:../../../pm-core/doc/adr/core-store/160-a-document-move-becomes-final-with-the-creation.adoc[ADR core-store/160]).
 
 After the order ended, outside every transaction, `ReportSink` receives one `plan.started`, from the plan, naming the
 plan and, for a plan of an epic, the epic. Each optional write is a step only where the request names its value.
 
-The entry is deleted last. `move` stages the entry's deletions in a workspace transaction; the sequence leaves that
-transaction uncommitted and stages the same deletions again in the last step (`PendingEntryStore.remove`).
+The entry is deleted after every store of the plan is written. `move` stages the entry's deletions in a workspace transaction; the sequence leaves that
+transaction uncommitted and stages the same deletions again in that step (`PendingEntryStore.remove`).
 
-The workspace lock is not held between the first step and the last. The first step records the SHA-256 of the entry's
-four stores (record, manifest, question store, decision store) and of each transcript file below `chat/` under the
-lock; the last step reads them again and deletes the entry only while they are the same. An entry that was written in between, a source added to it for
+The workspace lock is not held between the first step and that one. The first step records the SHA-256 of the entry's
+stores (record, manifest, question store, decision store, moved documents) and of each transcript file below `chat/` under the
+lock; the deleting step reads them again and deletes the entry only while they are the same. An entry that was written in between, a source added to it for
 example, is kept whole: `PM_WORKFLOW-106` is logged, `Created.entryKept` is `true`, and the plan holds the entry as it
 was moved. The manifest names every source file with its digest, so a change of the sources changes the state. A
 transcript writer takes the transcript file's lock and not the workspace lock, so a turn appended between the last
@@ -80,13 +86,14 @@ assembly's admission.
 
 == The Recovery
 
-The three reconcilers are `CrossScopeReconciler`s; the runtime's startup runs them after the journal roll-forward
+The four reconcilers are `CrossScopeReconciler`s; the runtime's startup runs them after the journal roll-forward
 (`CrossScopeReconciliationStep` of `pm-runtime`, wired by the assembly). Each reads the live plans of the project, a
 plan being live when its `mcp/status.json` exists, each under its plan lock, and applies a write only where the derived
 store does not show it. A reconciler reads only the stores its own predicate needs (`references.json` for the capture
 ref, the source manifest for the lesson), so it is not stopped by a store it does not read. The recovery itself is
 fail-fast: a reconciler that meets a refused or unreadable store of its own fails, and the runner
-(`CrossScopeReconciliationStep`, as `OrderedWrite.reconcile`) runs none after it. Each write is made under the
+(`CrossScopeReconciliationStep`, as `OrderedWrite.reconcile`) runs none after it. The document moves are the
+exception: a record that is edited or unreadable is logged (`PM_CORE-106`) and holds up no other plan. Each write is made under the
 plan lock, taken before the lock of the store that is written (the order of the lock levels), and the plan's status is
 read again under it: a plan that became terminal since the live plans were listed is left.
 
@@ -105,9 +112,14 @@ read again under it: a plan that became terminal since the live plans were liste
 |`LessonClaimReconciler`
 |a non-terminal plan whose source manifest holds a lesson that is unclaimed
 |the claim with the plan's creation instant, in a transaction of the lesson store
+
+|`MovedDocumentsReconciler`
+|a plan with untracked originals in `moved-documents.json` whose entry is gone
+|the deletion of the originals, then the record without them, under the workspace lock and the plan lock
 |===
 
-* A terminal plan is never reconciled. A row with `started_at` set is left alone, whatever its status.
+* A terminal plan is never reconciled, except for its document moves, which the operator chose, and those only until the
+  plan is archived: the originals of an archived one stay where they are, beside the copies in the archive. A row with `started_at` set is left alone, whatever its status.
 * A lesson another plan claimed is left and logged (`PM_WORKFLOW-105`), never taken.
 * Each applied write is one `Reconciliation` with one `cross_scope_reconciled` audit record. The lesson claim owes it in
   its transaction; the capture ref and the row are no journaled stores, so their record is appended before the write.
@@ -134,6 +146,9 @@ makes the last step keep it.
 
 |the entry's stores, before its directory
 |The record is gone and the directory left, which the periodic sweep removes.
+
+|the entry, before the originals
+|Every original is where it was. The reconciler deletes the untracked ones.
 
 |the order, before the report
 |Everything is written; the report is lost here.
@@ -164,8 +179,8 @@ the port with `RELEASE` from `pm-runtime` (PLAN-CL-13).
 
 == Using and Extending
 
-The assembly builds `Stores` with its adapters (`CaptureRefPort`, `ReferencesCreatePort`, `ReportSink`,
-`EpicLedgerResolverPort`, `EntryChatEndPort`), stages the plan's record through `Request.scopeWrites`, and hands the three reconcilers to
+The assembly builds `Stores` with its adapters (`CaptureRefPort`, `ReportSink`,
+`EpicLedgerResolverPort`, `EntryChatEndPort`), stages the plan's record through `Request.scopeWrites`, and hands the four reconcilers to
 `CrossScopeReconciliationStep` per project. The epic, the lesson and the captured changes a request names must be the
 ones the staged record, the entry's lesson source and `references.json` carry: the reconcilers derive from those
 stores, and the sequence does not compare them. A further later write is a further step of the order and a further
@@ -177,6 +192,7 @@ reconciler with the predicate of the specification; an order's crash tests pass 
 commit and none after a refusal, a lesson claimed elsewhere, the window before the entry's deletion) and
 `CreateScopeChatEndTest` (the port asked with `CREATION` before the first write, an open chat with a running turn
 ended so that the transcript moves complete and the entry goes, a refused end that writes nothing),
+`CreateScopeMovedDocumentsTest` (the originals deleted last, a stop before them and the next start, a kept entry),
 `EntryAbandonmentTest` (the chat ended first, the entry deleted with its transcript, the entry kept whole) and
 `CreateScopeReconcilersTest` (a stop after each write and the reconciliation to the end state of an uninterrupted run,
 two reconciliations in a row, each reconciler's predicate and its controls).
@@ -184,6 +200,6 @@ two reconciliations in a row, each reconciler's predicate and its controls).
 == Owed Outside
 
 The call of `EntryAbandonment` from `start.abandoned`, the adapter of `EntryChatEnd.LiveChats` over the live replies
-and proposals, the capture-ref adapter, the `references.json` create adapter, the recovery of the entry's deletion, the registration of
+and proposals, the capture-ref adapter, the hand-over of the removal request, the recovery of the entry's deletion, the registration of
 `start.create-scope` and the unit's own record `mcp/status.json` are `plan-marshall-mcp`'s
 (link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).

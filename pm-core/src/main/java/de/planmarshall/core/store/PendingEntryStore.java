@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -84,18 +85,35 @@ public final class PendingEntryStore {
     /** The transcript directory of an entry, relative to the entry's directory. */
     public static final String CHAT = "chat";
 
+    /**
+     * The record of the documents the start took by move, relative to the entry's directory. It is written by the first
+     * move and not with the entry.
+     */
+    public static final String MOVED_DOCUMENTS = MovedDocuments.FILE_NAME;
+
     private static final byte[] EMPTY = new byte[0];
 
     /** The name of the entry argument, shared by the null checks. */
     private static final String ENTRY_ID_ARGUMENT = "entryId";
+    private static final String ENTRY_MISSING = "The pending entry %s does not exist";
 
     private final JournalScope scope;
+    private final DirectoryForce force;
 
     /**
      * @param workspace the workspace scope of the project
      * @throws IllegalArgumentException if the scope is no workspace scope
      */
     public PendingEntryStore(JournalScope workspace) {
+        this(workspace, SyncedFiles::forceDirectory);
+    }
+
+    /**
+     * @param workspace the workspace scope of the project
+     * @param force     forces a created directory; a test observes the forced directories here
+     */
+    PendingEntryStore(JournalScope workspace, DirectoryForce force) {
+        this.force = Objects.requireNonNull(force, "force");
         this.scope = Objects.requireNonNull(workspace, "workspace");
         if (workspace.type() != JournalScopeType.WORKSPACE) {
             throw new IllegalArgumentException("Pending entries belong to the workspace scope, not to "
@@ -161,12 +179,16 @@ public final class PendingEntryStore {
      * Creates the parent directories of one file of the entry's source directory, refusing a path that passes through
      * a symbolic link below the source directory. Every directory is created one component at a time without following
      * links, so an intermediate symbolic link cannot make the caller create a directory outside the workspace.
+     * <p>
+     * The whole chain, from the file's directory up to the path base of the workspace, is forced to disk before the
+     * method answers, whichever of its directories were there: the commit forces only the directory of each store, and
+     * an earlier start that was cut off may have left a directory that was never forced.
      *
      * @param entryId          the entry
      * @param relativeToSources the file's path relative to the source directory, normalized
      * @throws IllegalArgumentException if the path is not normalized, lies outside the source directory, or an
      *                                  existing component is a symbolic link or not a directory
-     * @throws UncheckedIOException     if a directory cannot be created
+     * @throws UncheckedIOException     if a directory cannot be created or forced to disk
      */
     public void createSourceParent(EntryId entryId, String relativeToSources) {
         Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
@@ -187,6 +209,10 @@ public final class PendingEntryStore {
             var baseReal = ensureSourceBase(base);
             for (var segment : base.relativize(target)) {
                 current = ensureSourceSegment(current.resolve(segment), baseReal, relativeToSources);
+            }
+            for (var created = target; created != null && created.startsWith(scope.pathBase());
+                 created = created.getParent()) {
+                force.force(created);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("The source directory cannot be created: " + target, e);
@@ -328,7 +354,7 @@ public final class PendingEntryStore {
         prepareDirectories(entry.entryId());
         var contents = List.of(PendingEntryCodec.write(entry), SourceManifestCodec.write(sources), EMPTY, EMPTY);
         var paths = storePaths(entry.entryId());
-        // The grant store, the last path, is written by the first grant and not with the entry
+        // The grant store and the record of the moved documents are written by their first use and not with the entry
         for (var index = 0; index < contents.size(); index++) {
             transaction.create(paths.get(index), contents.get(index));
         }
@@ -347,7 +373,7 @@ public final class PendingEntryStore {
         requireOwnScope(transaction);
         Objects.requireNonNull(entry, "entry");
         if (!exists(entry.entryId())) {
-            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entry.entryId()));
+            throw new IllegalArgumentException(ENTRY_MISSING.formatted(entry.entryId()));
         }
         transaction.replace(storePath(entry.entryId()), PendingEntryCodec.write(entry));
     }
@@ -370,9 +396,64 @@ public final class PendingEntryStore {
         Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
         Objects.requireNonNull(sources, SOURCES);
         if (!exists(entryId)) {
-            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
+            throw new IllegalArgumentException(ENTRY_MISSING.formatted(entryId));
         }
         transaction.replace(directoryPath(entryId) + "/" + SOURCE_MANIFEST, SourceManifestCodec.write(sources));
+        var moved = readMovedDocuments(entryId);
+        if (moved.isPresent()) {
+            var held = moved.get().heldBy(sources);
+            if (!held.equals(moved.get())) {
+                writeMovedDocuments(transaction, held);
+            }
+        }
+    }
+
+    /**
+     * Records documents the start takes by move, in the transaction that stores their copies. Nothing is deleted here:
+     * {@link MovedDocumentsCompletion} does, after the creation. The record is added to as it was committed, so it is
+     * called once in a transaction, with every document of the source.
+     * <p>
+     * An original that was moved before and stays this time leaves the record: the later pick decides about it, a pick
+     * by copy as well.
+     *
+     * @param transaction an open transaction of the workspace scope, which holds the workspace lock
+     * @param entryId     the entry
+     * @param documents   the moved documents
+     * @param kept        the originals of the same source that stay where they are
+     * @throws IllegalArgumentException if the transaction belongs to another scope or the entry does not exist
+     */
+    public void recordMovedDocuments(ScopeTransaction transaction, EntryId entryId,
+            List<MovedDocuments.Document> documents, Collection<Path> kept) {
+        requireOwnScope(transaction);
+        Objects.requireNonNull(kept, "kept");
+        Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
+        if (!exists(entryId)) {
+            throw new IllegalArgumentException(ENTRY_MISSING.formatted(entryId));
+        }
+        var recorded = readMovedDocuments(entryId).orElseGet(() -> new MovedDocuments(entryId, List.of()));
+        var updated = recorded.without(kept).with(documents);
+        if (!updated.equals(recorded)) {
+            writeMovedDocuments(transaction, updated);
+        }
+    }
+
+    private static void writeMovedDocuments(ScopeTransaction transaction, MovedDocuments moved) {
+        var path = entryPath(moved.entryId(), MOVED_DOCUMENTS);
+        if (moved.documents().isEmpty()) {
+            transaction.delete(path);
+        } else {
+            transaction.replace(path, moved.write());
+        }
+    }
+
+    /**
+     * @param entryId an entry
+     * @return the documents the start took by move; empty when it took none
+     * @throws StoreRefusal         if the record is unreadable or names another entry
+     * @throws UncheckedIOException if it cannot be read
+     */
+    public Optional<MovedDocuments> readMovedDocuments(EntryId entryId) {
+        return MovedDocuments.ofEntry(scope.resolve(entryPath(entryId, MOVED_DOCUMENTS)), entryId);
     }
 
     /**
@@ -556,9 +637,9 @@ public final class PendingEntryStore {
     }
 
     /**
-     * The five stores of an entry, in the order its removal deletes them: the record first, the grant store, which
-     * exists only once a grant was given for the start, last. {@link #remove} deletes all
-     * five in one transaction the journal completes, whereas {@link PendingEntryCreation#move} deletes the record last,
+     * The six stores of an entry, in the order its removal deletes them: the record first; the grant store and the
+     * record of the moved documents, which exist only once a grant was given and a document was moved for the start,
+     * last. {@link #remove} deletes all six in one transaction the journal completes, whereas {@link PendingEntryCreation#move} deletes the record last,
      * where it is the durable evidence that the creation passed and must survive until the workspace commits.
      *
      * @param entryId the entry
@@ -568,7 +649,7 @@ public final class PendingEntryStore {
     public static List<String> storePaths(EntryId entryId) {
         Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
         return List.of(storePath(entryId), entryPath(entryId, SOURCE_MANIFEST), entryPath(entryId, QUESTIONS),
-                entryPath(entryId, DECISION_LOG), entryPath(entryId, GRANTS));
+                entryPath(entryId, DECISION_LOG), entryPath(entryId, GRANTS), entryPath(entryId, MOVED_DOCUMENTS));
     }
 
     /** @return whether the entry's directory exists, however its record fares */

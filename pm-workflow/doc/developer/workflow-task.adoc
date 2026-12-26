@@ -295,14 +295,15 @@ activity and its pending condition (link:../adr/workflow-task/008-an-end-is-clas
 `plan.aborted` with the typed outcome and the aborted phase, closes the pending waiver requests `cancelled`, clears the
 bindings of the state it left, and archives the plan with `PlanArchive` under the same plan lock. After the commit it
 withdraws the plan's open tasks, ends its workers and cancels its jobs through `WorkerEndPort` with the kind
-`PLAN_ENDED`, releases the lessons the plan claimed with `LessonStore.release` (`LessonClaimEnd` is not built yet), and
+`PLAN_ENDED`, ends the lesson claims of the plan through `LessonClaimEnd` of `core.store`
+(link:../../../pm-core/doc/adr/core-store/161-one-function-ends-a-claim-by-what-the-plan-did.adoc[ADR core-store/161]), and
 hands the report `plan.ended` to `ReportSink`. A lesson found claimed by the plan that differs from its digest or cannot
-be read by the time it is released stays as it is and is named in `Ended.Done.lessonsLeft`. The claims are looked up with
+be read by the time its claim is ended stays as it is and is named in `Ended.Done.lessonsLeft`. The claims are looked up with
 `LessonStore.claimedBy`, which answers sound lessons only: the claim of one that was damaged before the end is not
 trusted, so it is not named. An empty `lessonsLeft` is therefore no proof that every lesson of the plan was released.
 `LessonStore.claims().unreadable()` lists the lessons nobody can read, and `LessonStore.list()` also those that differ
 from their digest, both without the plan they belong to. The lesson transaction is committed only when a claim was
-released. Last, the epic is told through `PlanFollow`, also when one of the steps behind the commit failed; the caller sees that step's
+ended. Last, the epic is told through `PlanFollow`, also when one of the steps behind the commit failed; the caller sees that step's
 failure, and a failure of the follow is suppressed in it. The reason is not a status member: it travels in the audit record
 `plan_ended` and in the report.
 

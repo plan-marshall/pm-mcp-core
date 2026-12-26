@@ -117,6 +117,20 @@ public final class ReferencesStore {
     }
 
     /**
+     * Stages the first record of a new plan as a create target of the transaction that creates the plan, so that the
+     * plan and its references exist together or not at all. The commit refuses a store that exists already.
+     *
+     * @param transaction the open transaction of the new plan scope
+     * @param initial     the record of {@link ReferencesRecord#initial}
+     * @throws NullPointerException     if a value is {@code null}
+     * @throws IllegalArgumentException if the transaction belongs to another scope
+     */
+    public void create(ScopeTransaction transaction, ReferencesRecord initial) {
+        requireOwnScope(transaction);
+        transaction.create(STORE_PATH, ReferencesCodec.write(Objects.requireNonNull(initial, "initial")));
+    }
+
+    /**
      * Writes the record, refusing a change of {@code declared_files} once the outline gate has passed.
      * <p>
      * Whether the gate has passed is read from the plan's status ({@code mcp/status.json}) as the caller's transaction
