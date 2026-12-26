@@ -128,18 +128,20 @@ public final class WorkerEnding {
      *
      * @param generation the generation to end
      * @param cause      why it ends
+     * @return whether the end was forced; {@code false} for a generation whose exit ended it already
      */
-    public synchronized void forceEnd(WorkerGeneration generation, EndCause cause) {
+    public synchronized boolean forceEnd(WorkerGeneration generation, EndCause cause) {
         Objects.requireNonNull(generation, GENERATION_ARGUMENT);
         Objects.requireNonNull(cause, "cause");
         var request = requests.get(generation.generationId());
         if (request != null && request.progress().claimed()) {
             // The exit claimed the end already: the process is gone, so there is nothing left to force.
-            return;
+            return false;
         }
         requests.putIfAbsent(generation.generationId(),
                 new Request(cause, cause.endReason(), new Progress(false, Set.of())));
         force(generation, cause);
+        return true;
     }
 
     /**

@@ -9,11 +9,13 @@
  */
 package de.planmarshall.core.store;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.ByteArrayOutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -26,6 +28,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.store.JsonlStoreFile.Accepted;
 import de.planmarshall.core.store.JsonlStoreFile.Entry;
 import de.planmarshall.core.store.JsonlStoreFile.Refused;
@@ -78,6 +81,11 @@ public final class QuestionLog {
 
     /** The file name of the question log of a scope. */
     public static final String FILE_NAME = "questions.jsonl";
+
+    /** The reason of the line that cancels a question at the end of its scope. */
+    public static final String SCOPE_ENDED = "scope_ended";
+
+    private static final CuiLogger LOGGER = new CuiLogger(QuestionLog.class);
 
     private static final String WORKSPACE_DIRECTORY = "workspace";
 
@@ -345,6 +353,45 @@ public final class QuestionLog {
     public Optional<QuestionRefusal> cancel(ScopeTransaction transaction, List<QuestionRecord> lines) {
         requireEvent(lines, QuestionEvent.CANCELLED);
         return append(transaction, lines);
+    }
+
+    /**
+     * Cancels every open question of a scope that ends, in the transaction that ends it, with the reason
+     * {@value #SCOPE_ENDED}. A log without an open question, or no log at all, adds nothing to the transaction.
+     * <p>
+     * A damaged log never keeps its scope from ending: while it holds a line that was refused when read, is a symbolic
+     * link or cannot be read, nothing is cancelled, the open questions stay open, and that is logged. A line of a
+     * question the log does not ask is passed over.
+     *
+     * @param transaction an open transaction of this log's scope, the one that ends the scope
+     * @param at          when the scope ends
+     * @throws IllegalArgumentException if the transaction belongs to another scope
+     */
+    public void cancelOpen(ScopeTransaction transaction, Instant at) {
+        WaiverLog.requireOwnScope(Objects.requireNonNull(transaction, "transaction"), scope, "question log");
+        Objects.requireNonNull(at, "at");
+        final Lines log;
+        try {
+            scope.resolveWithoutLinks(storePath);
+            log = read();
+        } catch (JournalScope.SymbolicLinkRefusal | UncheckedIOException e) {
+            LOGGER.warn(e, CoreLogMessages.WARN.OPEN_QUESTIONS_KEPT, store(), e.getMessage());
+            return;
+        }
+        var refused = log.refused();
+        if (!refused.isEmpty()) {
+            LOGGER.warn(CoreLogMessages.WARN.OPEN_QUESTIONS_KEPT, store(),
+                    "line %s cannot be read".formatted(refused.getFirst().line()));
+            return;
+        }
+        var questions = questions(log.records());
+        var cancelled = questions.keySet().stream().filter(questionId -> !questions.get(questionId).closed).sorted()
+                .map(questionId -> QuestionRecord.builder().event(QuestionEvent.CANCELLED).questionId(questionId)
+                        .reason(SCOPE_ENDED).at(at).build())
+                .toList();
+        if (!cancelled.isEmpty()) {
+            cancel(transaction, cancelled);
+        }
     }
 
     /**

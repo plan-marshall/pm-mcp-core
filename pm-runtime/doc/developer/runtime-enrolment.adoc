@@ -372,12 +372,29 @@ appended to the sink directly and are never owed.
 |`enrolment_written` |`operator` |`succeeded` |`project_id`, `transaction_id`
 |`enrolment_removed` |`operator` |`succeeded` |`project_id`, `transaction_id`
 |`enrolment_rebaselined` |`operator` |`succeeded` |`project_id`, `transaction_id`
-|`enrolment_written`, `enrolment_removed`, `enrolment_rebaselined` |`operator` |`failed` |`project_id`,
+|`project_released` |`operator` |`succeeded` |`project_id`, `reason`, `channel`, `device_id` (a paired device's act), `transaction_id`
+|`enrolment_written`, `enrolment_removed`, `enrolment_rebaselined`, `project_released` |`operator` |`failed` |`project_id`,
 `transaction_id`, `reason` (`not_confirmed`)
 |`unenrol_refused` |`operator` |`refused` |`project_id`, `reason` (`scope_active`)
 |===
 
 The names and keys are constants of `AuditEvent`; use the factories, never build an enrolment record by hand.
+
+=== The Release of a Project
+
+_Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
+
+`release(check, projectId, act)` records the release. It settles a stopped write of the enrolment pair and verifies the
+stored enrolment first, as `releasedAt` does, so an edited file is
+refused like at every other use, and then writes, in this order: `release.json` of the project store with the operator's
+reason, channel and device, the end of the project's grants (`ProjectStore.startEnrolment` with the release instant), and
+`released_at` in the enrolment file with its sidecar. The audit record `project_released` is owed from before the first
+write; a stop before its confirmation hands it over as `not_confirmed`. A workspace journal that cannot be rolled forward
+does not refuse the release: it is logged `PM_RUNTIME-175`, and the store then names no instant, so no grant counts.
+
+A project that is released already answers its first instant with `recorded` `false`, and nothing is written. `enrol`
+clears `released_at`, which offers the lifecycle again. What the release ends is
+link:runtime-release.adoc[The Release of a Project Developer Guide]'s.
 
 == The Enrolment Steps of the Recovery
 

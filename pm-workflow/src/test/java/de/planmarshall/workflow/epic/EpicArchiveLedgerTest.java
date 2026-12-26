@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,6 +65,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -71,6 +73,7 @@ import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.epic.EpicArchiveLedger.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
+import de.planmarshall.workflow.testing.ScopeQuestions;
 
 /**
  * {@link EpicArchiveLedger} is {@code epic.archive-ledger}: it takes both directories from the resolver port, writes the
@@ -417,10 +420,12 @@ class EpicArchiveLedgerTest {
         @DisplayName("archive_landed writes epic.archived with the completed terminal reason")
         void archiveLandedWritesArchived() {
             writeStatus(status());
+            var reports = reportsOneEnd("completed");
             var resolver = resolver(0, 0, 0);
             var header = header(Lifecycle.TERMINAL, TerminalReason.COMPLETED);
 
-            var updated = ledger(resolver).settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, header, AT);
+            var updated = ledger(resolver).settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, header, AT,
+                    reports);
 
             var read = readStatus();
             assertAll("the archived status",
@@ -436,21 +441,25 @@ class EpicArchiveLedgerTest {
                     () -> assertNull(read.pendingCondition(), "the terminal status clears the condition"),
                     () -> assertEquals("epic.archived", updated.orElseThrow().state(),
                             "the returned status is the written one"));
-            verify(resolver);
+            verify(resolver, reports);
         }
 
         @Test
         @DisplayName("cancel_landed writes epic.aborted with the cancelled terminal reason and nothing else does")
-        void cancelLandedWritesAborted() {
+        void cancelLandedWritesAborted() throws Exception {
             writeStatus(status());
+            var scope = JournalScope.epic(base, projectId, epicId);
+            ScopeQuestions.write(scope, AT);
+            var reports = reportsOneEnd("cancelled");
             var resolver = resolver(0, 0, 0);
             var cancelled = header(Lifecycle.TERMINAL, TerminalReason.CANCELLED);
             var ledger = ledger(resolver);
 
-            var notLanded = ledger.settleTerminal(EpicNextWork.Outcome.LEDGER_UNLANDED, cancelled, AT);
-            var wrongReason = ledger.settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, cancelled, AT);
+            var notLanded = ledger.settleTerminal(EpicNextWork.Outcome.LEDGER_UNLANDED, cancelled, AT, reports);
+            var wrongReason = ledger.settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, cancelled, AT, reports);
             var afterUnlanded = readStatus();
-            var landed = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, cancelled, AT);
+            var closedBefore = ScopeQuestions.closings(scope.pathBase());
+            var landed = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, cancelled, AT, reports);
 
             var read = readStatus();
             assertAll("the aborted status",
@@ -463,8 +472,116 @@ class EpicArchiveLedgerTest {
                     () -> assertTrue(landed.isPresent(), "the landed cancel writes the epic status"),
                     () -> assertEquals("epic.aborted", read.state(), "the state is epic.aborted"),
                     () -> assertEquals("cancelled", read.terminalReason(), "the terminal reason is cancelled"),
-                    () -> assertEquals("aborted", read.phase(), "the phase is aborted"));
-            verify(resolver);
+                    () -> assertEquals("aborted", read.phase(), "the phase is aborted"),
+                    () -> assertEquals(List.of("Q-001 answered null"), closedBefore,
+                            "a decision stays open until the epic ends"),
+                    () -> assertEquals(ScopeQuestions.CLOSED_BY_THE_END, ScopeQuestions.closings(scope.pathBase()),
+                            "each open decision is cancelled with the epic"));
+            verify(resolver, reports);
+        }
+
+        @Test
+        @DisplayName("a settle that finds no status reports nothing, and the settle after it reports the end once")
+        void failingSettleReportsNothing() {
+            var header = header(Lifecycle.TERMINAL, TerminalReason.COMPLETED);
+            var ledger = ledger(resolver(0, 0, 0));
+            ReportSink untouched = createMock(ReportSink.class);
+            replay(untouched);
+
+            assertThrows(IllegalStateException.class,
+                    () -> ledger.settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, header, AT, untouched),
+                    "a settle without a status fails");
+            verify(untouched);
+            writeStatus(status());
+            var reports = reportsOneEnd("completed");
+            var resumed = ledger.settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, header, AT, reports);
+            var repeated = ledger.settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, header, AT.plusSeconds(9),
+                    reports);
+
+            assertAll("the resumed settle",
+                    () -> assertEquals("epic.archived", resumed.orElseThrow().state(), "the epic ends in the resume"),
+                    () -> assertEquals(resumed, repeated, "a repeated settle leaves the status as it is"));
+            verify(reports);
+        }
+
+        @Test
+        @DisplayName("the end is reported after its write committed")
+        void reportFollowsTheCommit() {
+            writeStatus(status());
+            var states = new ArrayList<String>();
+            ReportSink reports = createMock(ReportSink.class);
+            expect(reports.report(anyObject(), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andAnswer(() -> {
+                        states.add(readStatus().state());
+                        return null;
+                    });
+            replay(reports);
+
+            ledger(resolver(0, 0, 0)).settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED,
+                    header(Lifecycle.TERMINAL, TerminalReason.COMPLETED), AT, reports);
+
+            assertEquals(List.of("epic.archived"), states, "the report finds the epic ended");
+        }
+
+        @Test
+        @DisplayName("an epic the release ended keeps its end when an archive lands afterwards")
+        void leavesAReleasedEpic() {
+            var released = status().toBuilder().state("epic.aborted").phase("aborted").terminalReason("released")
+                    .callStack(List.of()).activeJob(null).activeJobs(Map.of()).activeTasks(Map.of())
+                    .pendingCondition(null).build();
+            writeStatus(released);
+            ReportSink reports = createMock(ReportSink.class);
+            replay(reports);
+
+            var settled = ledger(resolver(0, 0, 0)).settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED,
+                    header(Lifecycle.TERMINAL, TerminalReason.COMPLETED), AT, reports);
+
+            assertEquals(Optional.of(released), settled, "the first end stays the epic's end");
+            verify(reports);
+        }
+
+        @Test
+        @DisplayName("a report that failed is made up by the next settle, once, and the end stays as it was written")
+        void lostReportIsMadeUp() {
+            writeStatus(status());
+            var header = header(Lifecycle.TERMINAL, TerminalReason.CANCELLED);
+            var ledger = ledger(resolver(0, 0, 0));
+            ReportSink failing = createMock(ReportSink.class);
+            expect(failing.report(anyObject(), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andThrow(new IllegalStateException("the report store is not writable"));
+            replay(failing);
+            assertThrows(IllegalStateException.class,
+                    () -> ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, header, AT, failing),
+                    "the failure of the report is the caller's");
+            var ended = readStatus();
+            var reports = reportsOneEnd("cancelled");
+
+            var second = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, header, AT.plusSeconds(9), reports);
+            var third = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, header, AT.plusSeconds(18), reports);
+
+            assertAll("the settle made again",
+                    () -> assertEquals(Optional.of(ended), second, "the second settle keeps the end"),
+                    () -> assertEquals(Optional.of(ended), third, "the third settle keeps the end"));
+            verify(reports);
+        }
+
+        /** A sink that expects the end of the epic once, with its terminal reason, and writes it to the journal. */
+        private ReportSink reportsOneEnd(String terminalReason) {
+            ReportSink reports = createMock(ReportSink.class);
+            expect(reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
+                    Map.of("epic_id", epicId), Map.of("terminal_reason", terminalReason),
+                    "/api/v1/epics/" + epicId)).andAnswer(() -> {
+                var journal = new ReportJournal(base, Clock.fixed(AT, ZoneOffset.UTC));
+                try (var transaction = locks.openTransaction()) {
+                    transaction.acquire(journal.lockKey());
+                    journal.append(transaction, audit, ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
+                            Map.of("epic_id", epicId), Map.of("terminal_reason", terminalReason),
+                            "/api/v1/epics/" + epicId);
+                }
+                return null;
+            }).once();
+            replay(reports);
+            return reports;
         }
 
         @Test
@@ -473,11 +590,10 @@ class EpicArchiveLedgerTest {
             writeStatus(status());
             var resolver = resolver(0, 0, 0);
             var header = header(Lifecycle.TERMINAL, TerminalReason.COMPLETED);
-            ReportSink reports = createMock(ReportSink.class);
-            expect(reports.report(eq(ReportKind.EPIC_ENDED), eq(ReportFrom.epic(projectId, epicId)),
-                    anyObject(), anyObject(), anyObject())).andReturn(null).times(1);
-            replay(reports);
-            var next = new EpicNextWork(projectId, epicId, reports,
+            var reports = reportsOneEnd("completed");
+            ReportSink ofTheDecision = createMock(ReportSink.class);
+            replay(ofTheDecision);
+            var next = new EpicNextWork(projectId, epicId, ofTheDecision,
                     EpicArchiveLedger.archivePredicates(header, new ArchiveLanding(false, true)));
             var decision = next.run(EpicNextWork.RunRequest.builder()
                     .header(header)
@@ -492,14 +608,14 @@ class EpicArchiveLedgerTest {
                     .deviceId(null)
                     .build());
 
-            var settled = ledger(resolver).settleTerminal(decision.outcome(), header, AT);
+            var settled = ledger(resolver).settleTerminal(decision.outcome(), header, AT, reports);
 
             assertAll("the end-to-end settle",
                     () -> assertEquals(EpicNextWork.Outcome.ARCHIVE_LANDED, decision.outcome(),
                             "next work selects the landed archive outcome"),
                     () -> assertTrue(settled.isPresent(), "the settled status is written"),
                     () -> assertEquals("epic.archived", readStatus().state(), "the state is epic.archived"));
-            verify(reports);
+            verify(reports, ofTheDecision);
         }
     }
 }

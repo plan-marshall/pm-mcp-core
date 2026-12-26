@@ -474,6 +474,24 @@ class AuditEventTest {
                     AuditEvent.enrolmentRebaselined(PROJECT, TRANSACTION_ID));
         }
 
+        @Test
+        @DisplayName("a released project is a succeeded operator event with the reason, the channel and the device")
+        void projectReleased() {
+            var fromTheWeb = AuditEvent.projectReleased(PROJECT, "moved away", "web", "dev-0123456789ab",
+                    TRANSACTION_ID);
+            var fromTheTerminal = AuditEvent.projectReleased(PROJECT, "moved away", "cli", null, TRANSACTION_ID);
+
+            assertAll(
+                    () -> assertEquals("project_released", fromTheWeb.event(), "the release has its event name"),
+                    () -> assertEquals("operator", fromTheWeb.category(), "the release is an operator record"),
+                    () -> assertEquals("succeeded", fromTheWeb.outcome(), "the release is a succeeded act"),
+                    () -> assertEquals(Map.of("project_id", PROJECT, "reason", "moved away", "channel", "web",
+                                    "device_id", "dev-0123456789ab", "transaction_id", TRANSACTION_ID),
+                            fromTheWeb.details(), "the record names the whole act"),
+                    () -> assertFalse(fromTheTerminal.details().containsKey("device_id"),
+                            "the terminal client names no device"));
+        }
+
         /** The matched control to the three above: a refusal changed nothing, is not owed and carries no transaction. */
         @Test
         @DisplayName("the refusal records carry no transaction id and equal what they were")

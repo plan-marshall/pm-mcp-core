@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 
@@ -26,6 +27,7 @@ import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitExpectation;
 import de.planmarshall.core.spi.ShortLandingKind;
+import de.planmarshall.core.store.LifecycleGate;
 import de.planmarshall.workflow.land.ShortLanding;
 
 /**
@@ -136,14 +138,17 @@ public class ProjectUnitLanding {
      * @param request     the decision and the landing's call-site values
      * @param git         the git half of the short landing
      * @param epicLanding the pull-request port the landing reuses
+     * @param lifecycle   what the lifecycle gate answers for a landing of the project now
      * @return the started landing with its outcome, or why none was started
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if the landing variant is none of the three
      */
-    public static Outcome land(Request request, ShortLandingGitPort git, EpicLandingPort epicLanding) {
+    public static Outcome land(Request request, ShortLandingGitPort git, EpicLandingPort epicLanding,
+            Supplier<LifecycleGate.Decision> lifecycle) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(git, "git");
         Objects.requireNonNull(epicLanding, "epicLanding");
+        Objects.requireNonNull(lifecycle, "lifecycle");
         if (!(request.decision() instanceof UnitPlacement.Accepted(var change))) {
             return new NotStarted(DECISION_REFUSED, ((UnitPlacement.Refused) request.decision()).code());
         }
@@ -167,7 +172,7 @@ public class ProjectUnitLanding {
                 .body(request.body())
                 .unitExpectation(request.expectation())
                 .build();
-        return new Started(landing, ShortLanding.land(landing, git, epicLanding));
+        return new Started(landing, ShortLanding.land(landing, git, epicLanding, lifecycle));
     }
 
     private static UnitChange unitChange(UnitPlacement.Change change) {

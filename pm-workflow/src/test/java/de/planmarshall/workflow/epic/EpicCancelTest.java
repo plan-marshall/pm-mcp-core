@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -72,6 +73,7 @@ import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -81,6 +83,7 @@ import de.planmarshall.workflow.epic.EpicCancel.Refused;
 import de.planmarshall.workflow.epic.EpicCancel.Request;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.testing.LockDoubles;
+import de.planmarshall.workflow.testing.ScopeQuestions;
 
 /**
  * {@link EpicCancel} is the operator's cancel of an epic (Model Work § An Epic's Actions; PM-WF-23): its guard, the
@@ -382,6 +385,8 @@ class EpicCancelTest {
             ScopeEnd planEnds = idlePlanEnds();
             expect(workers.end(anyObject(EndRequest.class))).andReturn(new EndResult.Ended(0));
             replay(workers);
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(),
+                    eq(Map.of("terminal_reason", "cancelled")), anyObject())).andReturn(null).once();
             replay(reports);
             var result = assertInstanceOf(EpicCancel.Cancelled.class,
                     cancel(planEnds, null).cancel(request(PlanDisposition.DETACH_PLANS, List.of())),
@@ -390,7 +395,7 @@ class EpicCancelTest {
                     Clock.fixed(at, ZoneOffset.UTC));
 
             var settled = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, result.header(),
-                    at.plusSeconds(3));
+                    at.plusSeconds(3), reports);
 
             var status = readStatus();
             assertAll("the landed terminal status",
@@ -399,7 +404,7 @@ class EpicCancelTest {
                     () -> assertEquals("cancelled", status.terminalReason(),
                             "the terminal reason is cancelled"),
                     () -> assertEquals("aborted", status.phase(), "the phase is aborted"));
-            verify(planEnds, workers);
+            verify(planEnds, workers, reports);
         }
 
         @Test
@@ -450,6 +455,8 @@ class EpicCancelTest {
             ScopeEnd planEnds = idlePlanEnds();
             var cancel = new EpicCancel(base, projectId, epicId, locks, untouched, events::add,
                     Clock.fixed(at, ZoneOffset.UTC), protocol, workers, planEnds, reports, null);
+            var scope = JournalScope.epic(base, projectId, epicId);
+            ScopeQuestions.write(scope, at);
 
             var integrityReason = "integrity " + Generators.letterStrings(6, 12).next();
             var result = cancel.integrityAbort(integrityReason);
@@ -463,6 +470,8 @@ class EpicCancelTest {
                             "the terminal reason is cancelled"),
                     () -> assertEquals("aborted", status.phase(), "the phase is aborted"),
                     () -> assertEquals(1, ended.withdrawnTasks(), "the epic's open task is withdrawn"),
+                    () -> assertEquals(ScopeQuestions.CLOSED_BY_THE_END, ScopeQuestions.closings(scope.pathBase()),
+                            "each open decision is cancelled with the epic"),
                     () -> assertFalse(Files.exists(archived), "no archive directory is created"),
                     () -> assertTrue(Files.exists(active.resolve("epic.json")),
                             "the active ledger stays untouched"),
@@ -477,6 +486,21 @@ class EpicCancelTest {
                     () -> assertEquals(WorkerEndPort.CANCEL, workerRequest.getValue().kind(),
                             "the worker end kind is cancel"));
             verify(untouched, workers, reports);
+        }
+
+        @Test
+        @DisplayName("the integrity cancel ends the epic's workers although the queue holds an unreadable task")
+        void integrityAbortEndsTheWorkersBesideAnUnreadableTask() throws Exception {
+            Files.writeString(queue.directory().resolve("qt-00000000000000ff.json"), "{");
+            expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(1))
+                    .once();
+            replay(workers, reports);
+            var cancel = cancel(idlePlanEnds(), null);
+
+            assertThrows(StoreRefusal.class, () -> cancel.integrityAbort("breach"),
+                    "the withdrawal of the tasks fails");
+
+            verify(workers, reports);
         }
 
         @Test

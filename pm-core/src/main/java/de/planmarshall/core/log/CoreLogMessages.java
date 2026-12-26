@@ -183,15 +183,28 @@ public final class CoreLogMessages {
                 .build();
 
         /**
+         * Logged when a scope ends while its question log holds a line that was refused when read, is a symbolic link
+         * or cannot be read: no question can be cancelled then, so its open questions stay open in the ended scope.
+         * Names the log and the cause.
+         * <p>
+         * The component is {@code QuestionLog}.
+         */
+        public static final LogRecord OPEN_QUESTIONS_KEPT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(107)
+                .template("The open questions of the ended scope in '%s' stay open: %s")
+                .build();
+
+        /**
          * Logged when the claims of a plan stay because its record does not say whether it landed its files; names the
-         * plan. Neither the retirement nor the release of its lessons is certain, so the operator ends the claims. It
-         * is logged once for a plan while the runtime runs.
+         * plan. Neither the retirement nor the release of its lessons is certain, so the operator ends the claims.
+         * Each instance of the component logs it once for a plan.
          * <p>
          * The component is {@code LessonClaimEnd}.
          */
         public static final LogRecord LESSON_CLAIMS_UNDECIDED = LogRecordModel.builder()
                 .prefix(PREFIX)
-                .identifier(107)
+                .identifier(108)
                 .template("The lessons of the plan '%s' stay claimed: its record does not say whether its files were written")
                 .build();
     }
