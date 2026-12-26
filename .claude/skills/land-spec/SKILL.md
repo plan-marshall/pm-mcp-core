@@ -290,7 +290,9 @@ although every step succeeded, and the command after it is then not run: read th
    (`ci checks wait --timeout 540`; an answer of `deadline_exceeded` with `last_status: pending` is no failure, the
    checks take longer than one wait: call it again). A check that failed for a reason outside the change, as a download
    from Maven Central did on an HTTP 429, is run again once (`ci checks rerun --run-id <id>`) and named in the landing;
-   a second failure has a cause to find. Before that one rerun, ask the failing service itself whether it answers again
+   a second failure has a cause to find. Read the log of the failed job before any rerun: a failed test is a failure to
+   fix, never one a rerun passes over, and a second rerun started before the cause was looked for was green and left it
+   unknown. Before that one rerun, ask the failing service itself whether it answers again
    (`curl -s -o /dev/null -w '%{http_code}' <the URL from the log>`): during an outage of the JDK provider (HTTP 403 in
    `setup-java`) the rerun was spent for nothing. An outage that lasts is reported to the user, who decides on the
    matrix. A job that runs far longer than its earlier runs hangs or is slow: cancel its run and, when the cancel has no
@@ -301,7 +303,9 @@ although every step succeeded, and the command after it is then not run: read th
    tests and had lost the time where Maven resolves dependencies, 25 minutes of it before the first plugin of a module.
    Another ran for 28 minutes, ignored the cancel and left no log. No checks at all on a new head mean a conflict
    with `main`, on which the workflows do not start: read `mergeable` of the pull request and merge `main` (6.) instead
-   of waiting.
+   of waiting. `ci checks wait` does not show it: with only the checks of the review bots present it answers `success`.
+   So read after every push that the build legs are among the checks; a conflict noticed late cost a full round of local
+   builds on a head that had to be merged again.
    A required reviewer may start on its own when the pull request opens: post its trigger comment
    (`ci pr reply`) only when neither `ci pr reviews` nor its status comment shows a review by the time
    the checks are done and the fixes of the first Sonar read (below) are pushed. A trigger on top of a review that had
@@ -414,7 +418,11 @@ although every step succeeded, and the command after it is then not run: read th
          its method leaves.
        - `java:S1192`, a string literal repeated in one file: give it a constant.
        - `java:S2637`, of the type bug, a `@Nullable` value that reaches a non-null type, also through `Optional.map`
-         over a nullable accessor or an accessor read twice: read it once into a local variable and branch on that.
+         over a nullable accessor, `Objects.requireNonNullElse` on a nullable component or an accessor read twice: read
+         it once into a local variable and branch on that.
+       - `java:S1068` and `java:S9438`, a field with a default value in a hand-declared Lombok builder class, read as
+         unused and as never reassigned: declare the record component `@Nullable` instead, let the constructor read
+         `null` as the default, and write the accessor as `java:S2637` above asks.
        - `java:S6213`, a lambda parameter or local variable named `record` or another restricted identifier: rename
          it.
        - `java:S1871`, two branches of an `if` or a `switch` with the same body: join their conditions.
