@@ -41,6 +41,12 @@ public enum EndCause {
     /** The plan ended; its task is withdrawn and its jobs are cancelled. */
     PLAN_ENDED("plan_ended", WorkerState.EndReason.WITHDRAWN, false, WorkerState.State.ENDED),
 
+    /** The operator cancelled the scope, or an integrity resolution aborted it; its tasks are withdrawn. */
+    CANCELLED("cancelled", WorkerState.EndReason.WITHDRAWN, false, WorkerState.State.ENDED),
+
+    /** The release of the project ended the plan or epic; its tasks are withdrawn. */
+    RELEASED("released", WorkerState.EndReason.WITHDRAWN, false, WorkerState.State.ENDED),
+
     /** A worker was detected as lost; its task is offered again within its re-offer budget. */
     LOST("lost", WorkerState.EndReason.EXITED, true, WorkerState.State.LOST),
 

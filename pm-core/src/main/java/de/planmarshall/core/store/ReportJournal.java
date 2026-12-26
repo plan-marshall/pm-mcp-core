@@ -172,6 +172,23 @@ public final class ReportJournal {
     }
 
     /**
+     * The reports of one source, for an act that is repeated and must not report twice. A report a stopped writer left
+     * owed is written first, so it is among them.
+     *
+     * @param transaction a transaction that holds the lock of the journal
+     * @param auditSink   where the record of a tail repair is handed over
+     * @param kind        the kind of the reports
+     * @param from        where the reports came from
+     * @return the readable reports of that kind and source, in their order
+     */
+    public List<Report> recorded(LockTransaction transaction, AuditSink auditSink, ReportKind kind, ReportFrom from) {
+        recoverRewrite(transaction);
+        recoverOwed(transaction, auditSink);
+        return fold(transaction).reports().stream()
+                .filter(report -> report.kind() == kind && report.from().equals(from)).toList();
+    }
+
+    /**
      * Writes the reports whose transitions committed while the journal could not be appended, and removes the intent.
      * Append and markRead run this first, so a report a stopped writer left owed lands before the next report act.
      *

@@ -1,0 +1,66 @@
+= ADR 019: A Released Epic Turns Terminal in the Machine Store Alone, and Every End Reports After Its Commit
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+An epic ended in two ways: by its archive or cancel, which moves the ledger, commits it and lands it, and by the integrity
+abort. The release of a project is a third. It may touch no repository, so it can neither move the ledger nor land it.
+
+The three ends also differed in when they reported `epic.ended`. `EpicNextWork` reported as soon as it had _selected_
+`archive_landed` or `cancel_landed`, while `EpicArchiveLedger.settleTerminal` wrote the terminal status afterwards. A
+settle that failed left an epic reported as ended that was not.
+
+== Decision
+
+* *`EpicRelease` is a transition of its own*, reached through the port `EpicReleasePort`, not a terminal reason of
+  `ScopeEnd.endEpic`. From every state of the epic it writes `epic.aborted` with the `terminal_reason` `released` into the
+  epic-scope `status.json`. It takes no resolver of the ledger, no store of the queue rows and no Git port, so it cannot
+  touch them. After the commit it withdraws the epic's open tasks and ends its workers with the kind `released`.
+* *`EpicTerminal` holds what the ends share*: the terminal status and the report.
+* *The report follows the commit, on every path.* `settleTerminal` takes the `ReportSink` and reports after its
+  transaction committed. `EpicNextWork` selects the outcome and reports no end.
+* *An epic that has ended keeps its end.* `settleTerminal` never overwrites a terminal status. It reports the end of an
+  epic it finds terminal only when the reason is that of the header and the journal has no report of it, so a report
+  that failed behind the commit is made up by the next settle.
+* *The workers end although the withdrawal of the tasks fails.* The withdrawal reads the whole task queue of the project,
+  and one unreadable task of another scope would keep the workers of every ended plan and epic at work.
+  `TaskProtocol.endPlan` and `endEpic` take the end of the workers as the step that follows; the caller sees the failure
+  of the withdrawal.
+* *A release asked again makes up what a stop cut off.* An epic whose reason is `released` keeps its status; its tasks are
+  withdrawn and its workers ended once more, and its end is reported unless the journal has the report. `PlanEndActs`
+  does the same for a plan that ended `released`, its archive and its lessons included. The runtime asks again for each
+  scope it had begun to end (link:../../../../pm-core/doc/adr/core-store/164-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR
+  core-store/164]).
+* *The operator's end, the release, the integrity abort and the settled archive cancel the open decisions of their scope*,
+  reason `scope_ended`, in the transaction that ends it. None did so before, although the specification asks for it. A plan
+  that ends by its delivery does not: the specification names no such closure. A question log that is damaged keeps no
+  scope from ending; it stays as it is and is logged.
+
+== Alternatives Considered
+
+* *Release as a third outcome of `EpicArchiveLedger`.* Rejected: the class exists to move and land a ledger, and a
+  switch that skips both would put the guard "touches no repository" into a condition instead of the type.
+* *The report from the decision, withdrawn when the settle fails.* Rejected: a report that was read cannot be withdrawn.
+
+== Consequences
+
+* The ledger of a released epic stays in `.marshall/epics/<epic_id>/` with its last status. The epic's end is read from
+  its machine store.
+* A stop between the commit and the report loses the report of an integrity abort; the end itself stands. That of an
+  archive and a cancel is made up when the landed outcome is settled again, that of a release when it is asked again.
+* The assembly passes a `ReportSink` to `settleTerminal`.
+
+== Source
+
+* plan `PLAN-CL-13-project-release` (pm-mcp-core-closure), deliverables 2 and 5
+* `EpicReleaseTest` (the ledger bytes and the queue rows unchanged, with `EpicArchiveLedger` as the control),
+  `EpicArchiveLedgerTest`, `EpicNextWorkTest`
+* link:../../developer/workflow-epic.adoc[Epic Developer Guide]

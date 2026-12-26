@@ -51,7 +51,7 @@ public enum ReportKind {
     EPIC_ENDED("epic.ended", ReportDetailKind.EPIC, "PLAN-CL-09"),
     /** A project was onboarded; it has no producer in this epic and is owed outside (PLAN-CL-01). */
     PROJECT_ONBOARDED("project.onboarded", ReportDetailKind.NONE, "outside"),
-    /** A project was released; PLAN-CL-13 writes it. */
+    /** A project was released; the release of the project writes it once its ends are complete. */
     PROJECT_RELEASED("project.released", ReportDetailKind.NONE, "PLAN-CL-13"),
     /** A source was flagged; PLAN-CL-60 writes it. */
     SOURCE_FLAGGED("source.flagged", ReportDetailKind.NONE, "PLAN-CL-60"),

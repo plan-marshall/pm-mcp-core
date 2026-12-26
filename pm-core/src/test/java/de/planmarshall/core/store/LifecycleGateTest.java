@@ -95,4 +95,58 @@ class LifecycleGateTest {
                 () -> assertThrows(NullPointerException.class, () -> LifecycleGate.RELEASE.decide(null),
                         "A missing enrolment is refused"));
     }
+
+    @Test
+    @DisplayName("a project whose release runs admits no start and no landing until the hold ends")
+    void releasing() {
+        var gate = new LifecycleGate(true);
+        var released = enrolment(true, null);
+        var neighbour = enrolment(true, null);
+
+        var hold = gate.startReleasing(released.projectId());
+        var startWhileHeld = gate.decide(released);
+        var landingWhileHeld = gate.decideLanding(released);
+        var neighbourWhileHeld = gate.decide(neighbour);
+        hold.close();
+
+        assertAll("the releasing state",
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED, startWhileHeld, "A releasing project admits no start"),
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED, landingWhileHeld,
+                        "A releasing project admits no landing"),
+                () -> assertEquals(Decision.ADMITTED, neighbourWhileHeld, "Another project is not closed by it"),
+                () -> assertEquals(Decision.ADMITTED, gate.decide(released), "The project admits starts again"),
+                () -> assertEquals(Decision.ADMITTED, gate.decideLanding(released),
+                        "The project admits landings again"));
+    }
+
+    @Test
+    @DisplayName("a project held twice stays releasing until both holds ended, and a hold ends once")
+    void releasingTwice() {
+        var gate = new LifecycleGate(true);
+        var project = enrolment(false, null);
+        var first = gate.startReleasing(project.projectId());
+        var second = gate.startReleasing(project.projectId());
+
+        first.close();
+        first.close();
+        var afterFirst = gate.decide(project);
+        second.close();
+
+        assertAll("the two holds",
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED, afterFirst, "The second hold keeps the project closed"),
+                () -> assertEquals(Decision.ADMITTED, gate.decide(project), "The last hold opens the project"));
+    }
+
+    @Test
+    @DisplayName("a landing is refused by the release of the project only, never by the position of the gate")
+    void landingIgnoresThePosition() {
+        var releasedAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+
+        assertAll("the landings of the released gate",
+                () -> assertEquals(Decision.ADMITTED, LifecycleGate.RELEASE.decideLanding(enrolment(false, null)),
+                        "A project that is no pilot lands its setup"),
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED,
+                        LifecycleGate.RELEASE.decideLanding(enrolment(true, releasedAt)),
+                        "A released project lands nothing"));
+    }
 }

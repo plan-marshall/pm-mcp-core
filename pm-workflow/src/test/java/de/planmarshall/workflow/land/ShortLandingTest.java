@@ -24,12 +24,16 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -42,6 +46,7 @@ import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.Result;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.core.spi.ShortLandingKind;
+import de.planmarshall.core.store.LifecycleGate.Decision;
 import de.planmarshall.workflow.land.ShortLanding.Landed;
 import de.planmarshall.workflow.land.ShortLanding.Left;
 import de.planmarshall.workflow.land.ShortLanding.Outcome;
@@ -62,6 +67,7 @@ class ShortLandingTest {
     private static final String STORED = "c".repeat(64);
     private static final RemovalRequest REMOVAL =
             new RemovalRequest(List.of(new RemovalRequest.Document(".marshall/old.md", STORED)));
+    private static final Supplier<Decision> OPEN = () -> Decision.ADMITTED;
     private static final UnitChange UNIT_TEXT = new UnitChange.Write("# unit");
 
     private static ShortLanding.Request request(ShortLandingKind kind, String landing) {
@@ -110,7 +116,7 @@ class ShortLandingTest {
                     .build())).andReturn(gitResult(ShortLandingGitPort.Outcome.LEFT, null, null, null));
             replay(git, epic);
 
-            var outcome = ShortLanding.land(request(kind, "landing.files"), git, epic);
+            var outcome = ShortLanding.land(request(kind, "landing.files"), git, epic, OPEN);
             verify(git, epic);
 
             assertInstanceOf(Left.class, outcome, "the files landing is left uncommitted");
@@ -126,7 +132,7 @@ class ShortLandingTest {
                 .andReturn(gitResult(ShortLandingGitPort.Outcome.LANDED, null, "abc123", "main"));
         replay(git, epic);
 
-        var outcome = ShortLanding.land(request(ShortLandingKind.SETUP, "landing.main"), git, epic);
+        var outcome = ShortLanding.land(request(ShortLandingKind.SETUP, "landing.main"), git, epic, OPEN);
         verify(git, epic);
 
         assertAll("the main landing",
@@ -148,7 +154,7 @@ class ShortLandingTest {
                 .andReturn(new OpenPullRequest(7, "abc123", branch));
         replay(git, epic);
 
-        var outcome = ShortLanding.land(request(ShortLandingKind.SETUP, "landing.pull-request"), git, epic);
+        var outcome = ShortLanding.land(request(ShortLandingKind.SETUP, "landing.pull-request"), git, epic, OPEN);
         verify(git, epic);
 
         var opened = assertInstanceOf(PullRequestOpened.class, outcome, "one pull request is opened");
@@ -166,7 +172,7 @@ class ShortLandingTest {
         expect(epic.openPullRequest(branch)).andReturn(Optional.of(new OpenPullRequest(9, "abc123", branch)));
         replay(git, epic);
 
-        var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.pull-request"), git, epic);
+        var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.pull-request"), git, epic, OPEN);
         verify(git, epic);
 
         var opened = assertInstanceOf(PullRequestOpened.class, outcome, "the open pull request is reused");
@@ -186,7 +192,7 @@ class ShortLandingTest {
                 .primaryCheckout(CHECKOUT).baseBranch("main").message(MESSAGE)
                 .unitPath(".marshall/config/unit.pmwf").unitChange(new UnitChange.Remove()).build();
 
-        ShortLanding.land(request, git, epic);
+        ShortLanding.land(request, git, epic, OPEN);
         verify(git, epic);
 
         assertEquals(new UnitChange.Remove(), captured.getValue().unitChange(),
@@ -222,8 +228,8 @@ class ShortLandingTest {
                 .andReturn(Optional.of(new OpenPullRequest(4, "abc123", "pm-mcp/land-removal")));
         replay(git, epic);
 
-        var landed = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic);
-        var opened = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.pull-request"), git, epic);
+        var landed = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic, OPEN);
+        var opened = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.pull-request"), git, epic, OPEN);
         verify(git, epic);
 
         assertAll("the cleanup status beside the publication",
@@ -254,10 +260,10 @@ class ShortLandingTest {
                 .andReturn(Optional.of(new OpenPullRequest(4, "abc123", "pm-mcp/land-removal")));
         replay(git, epic);
 
-        var left = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.files"), git, epic);
-        var landed = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic);
-        var opened = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.pull-request"), git, epic);
-        var refused = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic);
+        var left = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.files"), git, epic, OPEN);
+        var landed = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic, OPEN);
+        var opened = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.pull-request"), git, epic, OPEN);
+        var refused = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic, OPEN);
         verify(git, epic);
 
         assertAll("the kept documents",
@@ -287,9 +293,9 @@ class ShortLandingTest {
                         .detail(leftBehind).build());
         replay(git, epic);
 
-        var files = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.files"), git, epic);
-        var repeated = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic);
-        var landed = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic);
+        var files = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.files"), git, epic, OPEN);
+        var repeated = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic, OPEN);
+        var landed = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic, OPEN);
         verify(git, epic);
 
         assertAll("what the git half answered for a repeat",
@@ -314,7 +320,7 @@ class ShortLandingTest {
                             null));
             replay(git, epic);
 
-            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic);
+            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic, OPEN);
             verify(git, epic);
 
             var refused = assertInstanceOf(Refused.class, outcome, "the refused push is a refusal");
@@ -334,7 +340,7 @@ class ShortLandingTest {
             expect(epic.openPullRequest(branch)).andReturn(Optional.of(new OpenPullRequest(9, "other", branch)));
             replay(git, epic);
 
-            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.pull-request"), git, epic);
+            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.pull-request"), git, epic, OPEN);
             verify(git, epic);
 
             var refused = assertInstanceOf(Refused.class, outcome, "the mismatched pull request is refused");
@@ -359,7 +365,7 @@ class ShortLandingTest {
             expect(epic.openPullRequest(branch)).andReturn(Optional.of(new OpenPullRequest(9, "other", branch)));
             replay(git, epic);
 
-            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.pull-request"), git, epic);
+            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.pull-request"), git, epic, OPEN);
             verify(git, epic);
 
             var refused = assertInstanceOf(Refused.class, outcome, "the mismatched pull request is refused");
@@ -378,7 +384,7 @@ class ShortLandingTest {
                     .landing("landing.files").primaryCheckout(CHECKOUT).baseBranch("main").message(MESSAGE)
                     .removal(RemovalRequest.none()).build();
 
-            var outcome = ShortLanding.land(request, git, epic);
+            var outcome = ShortLanding.land(request, git, epic, OPEN);
             verify(git, epic);
 
             var refused = assertInstanceOf(Refused.class, outcome, "the empty set is refused");
@@ -395,7 +401,7 @@ class ShortLandingTest {
                     .primaryCheckout(CHECKOUT).baseBranch("main").message(MESSAGE)
                     .setupPaths(List.of(".marshall/recipes/a.md")).build();
 
-            var refused = assertInstanceOf(Refused.class, ShortLanding.land(setup, git, epic),
+            var refused = assertInstanceOf(Refused.class, ShortLanding.land(setup, git, epic, OPEN),
                     "the recipe path is outside the setup set");
             assertEquals(ShortLanding.PATH_OUTSIDE_SET, refused.cause(), "the cause is path_outside_set");
             assertAll("the unit kind admits the recipe path",
@@ -414,11 +420,54 @@ class ShortLandingTest {
                             null, null));
             replay(git, epic);
 
-            Outcome outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic);
+            Outcome outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic, OPEN);
             verify(git, epic);
 
             var refused = assertInstanceOf(Refused.class, outcome, "the unreachable base is refused");
             assertEquals(ShortLanding.BASE_UNREACHABLE, refused.cause(), "the cause is base_unreachable");
+        }
+
+        @ParameterizedTest(name = "{0} under {1}")
+        @CsvSource({"REMOVAL, landing.files", "UNIT, landing.main", "SETUP, landing.pull-request"})
+        @DisplayName("a closed lifecycle refuses the prepare lifecycle_closed and nothing is prepared")
+        void lifecycleClosed(ShortLandingKind kind, String landing) {
+            ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+            EpicLandingPort epic = createMock(EpicLandingPort.class);
+            replay(git, epic);
+
+            var outcome = ShortLanding.land(request(kind, landing), git, epic, () -> Decision.LIFECYCLE_CLOSED);
+            verify(git, epic);
+
+            var refused = assertInstanceOf(Refused.class, outcome, "a closed lifecycle refuses the landing");
+            assertEquals("lifecycle_closed", refused.cause(), "the cause is lifecycle_closed");
+        }
+
+        @Test
+        @DisplayName("the lifecycle is read once per landing, and not for a change set refused before the prepare")
+        void lifecycleReadAtThePrepare() {
+            ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+            EpicLandingPort epic = createMock(EpicLandingPort.class);
+            var asked = new AtomicInteger();
+            expect(git.prepare(EasyMock.anyObject(PrepareRequest.class))).andAnswer(() -> {
+                assertEquals(1, asked.get(), "the gate answers before the port prepares");
+                return gitResult(ShortLandingGitPort.Outcome.LEFT, null, null, null);
+            });
+            replay(git, epic);
+            Supplier<Decision> gate = () -> {
+                asked.incrementAndGet();
+                return Decision.ADMITTED;
+            };
+            var empty = ShortLanding.Request.builder().kind(ShortLandingKind.SETUP).landing("landing.files")
+                    .primaryCheckout(CHECKOUT).baseBranch("main").message(MESSAGE).setupPaths(List.of()).build();
+
+            ShortLanding.land(empty, git, epic, gate);
+            var askedForNothing = asked.get();
+            ShortLanding.land(request(ShortLandingKind.SETUP, "landing.files"), git, epic, gate);
+            verify(git, epic);
+
+            assertAll("the reads of the lifecycle",
+                    () -> assertEquals(0, askedForNothing, "an empty change set asks no gate"),
+                    () -> assertEquals(1, asked.get(), "one landing asks the gate once"));
         }
     }
 }

@@ -12,7 +12,7 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The sources of two kinds*, each written once after its server transition committed: `project.released` with the release of a project (link:epic-resource-and-release.adoc[`epic-resource-and-release`]) and `source.flagged` with the screening of a source (link:start-source-intake.adoc[`start-source-intake`]): link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#reports[Runtime Model § Reports to the Operator].
+. *The source of one kind*, written once after its server transition committed: `source.flagged` with the screening of a source (link:start-source-intake.adoc[`start-source-intake`]): link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#reports[Runtime Model § Reports to the Operator].
 . *The own calls and the change map in the completion report of a plan*, beside its unplanned changes: link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#completion-report[Runtime Model § Completion Report].
 
 Left out: the report `project.onboarded`, the routes, the event stream, the message texts and the readers the assembly wires behind the completion report's ports (link:owed-outside.adoc[`owed-outside`]); the navigation figures (link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]).
