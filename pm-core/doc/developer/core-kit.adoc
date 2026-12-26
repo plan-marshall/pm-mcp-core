@@ -23,7 +23,10 @@ link:../adr/core-kit/009-a-detected-technology-is-a-label-only-where-a-changed-f
 link:../adr/core-kit/010-an-addition-outside-the-choices-is-refused-and-one-without-a-file-is-a-finding.adoc[ADR core-kit/010],
 link:../adr/core-kit/011-a-tool-passes-its-server-and-itself-and-a-verification-gets-no-item.adoc[ADR core-kit/011],
 link:../adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-and-never-cuts.adoc[ADR core-kit/012],
-link:../adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013]
+link:../adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013],
+link:../adr/core-kit/014-a-seed-rule-names-what-shows-the-technology.adoc[ADR core-kit/014],
+link:../adr/core-kit/015-the-files-of-a-project-bring-their-ecosystems.adoc[ADR core-kit/015],
+link:../adr/core-kit/016-a-shipped-name-collides-between-skills.adoc[ADR core-kit/016]
 |===
 
 == Purpose
@@ -94,8 +97,8 @@ conflict.
 
 `ShippedLabelsCheck` in `core.domain` enforces the plain-name rules of the shipped skill ids (Kits § Labels of the
 Shipped Skills): `shipped_name_not_an_id` for a shipped skill's short name outside `^[a-z][a-z0-9-]{1,47}$` and
-`shipped_name_duplicate` for one short name used by two descriptors. Both violations name the descriptor and the
-skill. The id grammar and the three `kit` patterns of `local-config.schema.json` stay unchanged; `shipped:<domain>/<name>`
+`shipped_name_duplicate` for one short name of two skills, whether two descriptors list them or one. A skill that two
+descriptors list is one skill and is judged once (ADR core-kit/016). Both violations name the descriptor and the skill. The id grammar and the three `kit` patterns of `local-config.schema.json` stay unchanged; `shipped:<domain>/<name>`
 is a display form only.
 
 == Technology Detection and Its Evidence
@@ -111,9 +114,11 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.ado
   is of `java`. A family outside the table gives no ecosystem.
 * `technologies(facts)` evaluates every technology of one of those ecosystems, and every technology of `general`, and
   returns the detected ones with their `TechnologyEvidence`, keyed by the label. A technology of another ecosystem is
-  not evaluated: the `cui` dependency of an npm module shows `javascript-cui`, not `java-cui`.
-* `detect(facts)` returns the facts with both (`DiscoveredModuleFacts.withKit`). `ModuleDiscovery.discover` calls it
-  for every crawled module, so the module record carries them
+  not evaluated: the `cuioss` dependency of an npm module shows `javascript-cui`, not `java-cui`.
+* `detect(facts)` returns the facts with both (`DiscoveredModuleFacts.withKit`). `detect(facts, presentFiles)` also takes
+  the files the caller found in the module's directory, of those `askedFiles(facts)` names: the `file_exists` predicates
+  of the rules evaluated on the module. They count for the rules and stay out of the returned facts' `files`.
+  `ModuleDiscovery.discover` looks them up and detects on every crawled module, so the module record carries the result
   (link:core-discovery.adoc#_the_kit_facts_of_a_module[Discovery Developer Guide § The Kit Facts of a Module]).
 * `evidence(technology, facts)` evaluates one rule whatever the ecosystems, and refuses a technology without a rule
   with `technology_without_detection_rule`.
@@ -132,6 +137,10 @@ it matched:
 |`path_matches` |`module_path_glob` |the repository-relative module path
 |`file_exists` |`file_existence` |the repository-relative path of the file
 |===
+
+The compiled rules are those of `KitVocabulary.seedTechnologies()`; `dependency_contains` holds on a part of a
+coordinate, so a fragment names the package or its group (`@sveltejs/kit`, `cuioss`), not a word of it
+(ADR core-kit/014).
 
 A rule holds or does not; the kind of predicate says nothing about how sure the detection is. A rule without a
 predicate gives no evidence, so its technology is detected nowhere (ADR core-kit/006).
@@ -171,14 +180,20 @@ nothing of its own; the caller reads that module's ecosystems from its record.
 _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
 
 `ModuleKit(moduleId, ecosystems, technologies)` is the kit facts of one module, from the crawl (`ModuleKit.of(facts)`)
-or from a stored record (`ModuleDiscoveryFact.moduleKits(value)`). `DetectedKit.of(modules, machineEcosystems,
-vocabulary)` joins them within the machine's ecosystems:
+or from a stored record (`ModuleDiscoveryFact.moduleKits(value)`). `DetectedKit.of(modules, files, machineEcosystems,
+attributor)` joins them with the project's files, `DiscoveryOutcome.Discovered.files()` of a crawl, within the machine's
+ecosystems:
 
-* `ecosystems`: `general` always, and every module ecosystem the machine holds;
-* `technologies`: the detected technologies whose ecosystem the machine holds; a technology the vocabulary no longer
-  holds is left out;
+* `ecosystems`: `general` always, every module ecosystem and the ecosystem of every file's technology the machine holds,
+  so a `pom.xml` with a `README.md` gives `java` and `docs`;
+* `technologies`: the detected technologies and those the files are attributed to, whose ecosystem the machine holds; a
+  technology the vocabulary no longer holds is left out;
 * `unlisted`: one `UnlistedModule(moduleId, ecosystem)` per module ecosystem the machine lacks, ordered by module id and
-  ecosystem, so the onboarding can name the module and nothing is dropped silently.
+  ecosystem, so the onboarding can name the module and nothing is dropped silently. `docs` is never named: a machine
+  without it has switched it off;
+* `fileEvidence`: per technology a file shows, the first such file, the nearest to the root.
+
+The module's own record is not changed by a file (ADR core-kit/015).
 
 A project without modules gives `DetectedKit.empty()`, which holds `general` alone (ADR core-kit/008).
 

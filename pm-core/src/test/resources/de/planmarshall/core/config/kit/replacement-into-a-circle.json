@@ -1,0 +1,8 @@
+{
+  "format_version": 1,
+  "revision": 0,
+  "kit": {
+    "items": ["item-a", "item-b"],
+    "replacements": { "shipped-x": "item-a", "item-a": "item-b", "item-b": "item-a" }
+  }
+}

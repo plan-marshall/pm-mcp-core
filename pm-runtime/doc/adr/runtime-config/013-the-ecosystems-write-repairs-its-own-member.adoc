@@ -1,0 +1,43 @@
+= ADR runtime-config/013: The Ecosystems Write Repairs Its Own Member
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-25
+
+== Context
+
+`MachineConfigurationCodec` refuses a document whose `ecosystems` is invalid. The write that replaces the member read
+the old one first and refused it too, so the operator's correction was blocked by the value it corrects. The type of the
+exception for an invalid set was not stated: a caller passes a set in memory, and a document holds one on disk.
+
+== Decision
+
+* `writeEcosystems` skips the member of the document unread and writes the given set in its place. Every other member is
+  read as before, and an invalid one refuses the write. Every other operation still refuses an invalid `ecosystems`.
+* An invalid set in memory, one with a value that is no ecosystem id or that repeats an id, is the caller's error:
+  `IllegalArgumentException`, from `writeEcosystems` and `createEcosystems`, before the document is looked at. A
+  `StoreRefusal` always is about the file.
+* The read stays tolerant as ADR runtime-config/012 chose: an empty array and an array without `general` answer the set
+  with `general`, and the file keeps its value, which the schema refuses, until the next write normalises it.
+* An absent member reads as `general` alone (operator decision of 2026-12-21). That `docs` is chosen by default is the
+  proposal of the onboarding, which writes it.
+
+== Alternatives Considered
+
+* Repairing every invalid member with its own write: the other members have no defect report, and each would need its
+  own rule for what a partly readable value loses.
+* Normalising the file on read: a read would write.
+* `docs` in the compiled default: a machine that was never onboarded would hold a choice nobody made.
+
+== Consequences
+
+* `MachineConfigurationCodecTest` covers the repair, the two exceptions and the empty array on disk.
+* `MachineConfigurationSchemaParityTest` checks documents against the `ecosystems` node of the schema.
+
+== Source
+
+PLAN-KIT-10 deliverables 3 and 4; link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine Configuration Store].

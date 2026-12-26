@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -360,5 +362,96 @@ class MachineConfigurationCodecTest {
                         "the read refusal names the duplicate"),
                 () -> assertTrue(written.getMessage().contains("'ecosystems' lists 'general' more than once"),
                         "the write refusal names the duplicate"));
+    }
+
+    @Test
+    @DisplayName("an empty array on disk reads as general alone and another member's write stores general")
+    void ecosystemsEmptyArrayOnDisk() {
+        var document = bytes(documentWithMember("\"ecosystems\":[]"));
+
+        var read = MachineConfigurationCodec.read(file, document);
+        var written = MachineConfigurationCodec.write(file, document, ProviderDefaults.none(), revision + 1);
+
+        assertAll(
+                () -> assertEquals(Set.of("general"), read.ecosystems(), "the empty array reads as general alone"),
+                () -> assertTrue(new String(written, UTF_8).contains("\"ecosystems\":[\"general\"]"),
+                        "the other member's write stores general"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Java", "x", "no_underscore", ""})
+    @DisplayName("a set in memory with an entry that is no ecosystem id is the caller's IllegalArgumentException")
+    void ecosystemsInvalidSetIsAnIllegalArgument(String entry) {
+        var document = bytes(document("2", "900"));
+        var ecosystems = Set.of("general", entry);
+
+        var written = assertThrows(IllegalArgumentException.class,
+                () -> MachineConfigurationCodec.writeEcosystems(file, document, ecosystems, revision),
+                "a write refuses the invalid set");
+        var created = assertThrows(IllegalArgumentException.class,
+                () -> MachineConfigurationCodec.createEcosystems(ecosystems), "a creation refuses the invalid set");
+
+        assertAll(
+                () -> assertTrue(written.getMessage().contains("'ecosystems' entry is no ecosystem id"),
+                        "the write names the entry grammar"),
+                () -> assertTrue(created.getMessage().contains("'ecosystems' entry is no ecosystem id"),
+                        "the creation names the entry grammar"));
+    }
+
+    @Test
+    @DisplayName("a set that holds one id twice, which a set by identity can, is refused naming the id")
+    void ecosystemsRepeatedInTheSetIsAnIllegalArgument() {
+        var id = CoreGenerators.lowerCaseWords(2, 10).next();
+        var document = bytes(document("2", "900"));
+        Set<String> ecosystems = Collections.newSetFromMap(new IdentityHashMap<>());
+        ecosystems.add(id);
+        ecosystems.add(new String(id.toCharArray()));
+
+        var written = assertThrows(IllegalArgumentException.class,
+                () -> MachineConfigurationCodec.writeEcosystems(file, document, ecosystems, revision),
+                "a write refuses the repeated id");
+        var created = assertThrows(IllegalArgumentException.class,
+                () -> MachineConfigurationCodec.createEcosystems(ecosystems), "a creation refuses the repeated id");
+
+        assertAll(
+                () -> assertEquals("'ecosystems' lists '" + id + "' more than once", written.getMessage(),
+                        "the write names the repeated id"),
+                () -> assertEquals(written.getMessage(), created.getMessage(),
+                        "the creation refuses it the same way"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"general\"", "null", "{\"java\":[true]}", "[\"general\",\"General\"]",
+            "[\"general\",[\"java\"]]", "[\"java\",\"java\"]"})
+    @DisplayName("an invalid member on disk is refused by read and by another write, and the ecosystems write repairs it")
+    void ecosystemsWriteRepairsAnInvalidMember(String member) {
+        var other = CoreGenerators.lowerCaseWords(2, 10).next();
+        var invalid = "{\"format_version\":1,\"revision\":%d,\"ecosystems\":%s,\"max_build_slots\":2,"
+                .formatted(revision, member) + "\"lsp_idle_timeout_seconds\":900,\"harnesses\":{\"default\":\""
+                + harness + "\"}}";
+        readRefused(invalid);
+        writeRefused(invalid);
+
+        var repaired = MachineConfigurationCodec.writeEcosystems(file, bytes(invalid), Set.of(other), revision + 1);
+        var read = MachineConfigurationCodec.read(file, repaired);
+
+        assertAll(
+                () -> assertEquals(Set.of("general", other), read.ecosystems(), "the written set replaces the member"),
+                () -> assertEquals(revision + 1, read.revision(), "the write carries the given revision"),
+                () -> assertTrue(new String(repaired, UTF_8).contains("\"harnesses\":{\"default\":\"" + harness
+                        + "\"}"), "the members after the invalid one are kept"));
+    }
+
+    @Test
+    @DisplayName("the ecosystems write repairs its own member only: another invalid member is still a StoreRefusal")
+    void ecosystemsWriteRefusesAnotherInvalidMember() {
+        var document = bytes(document("0", "900"));
+        var ecosystems = Set.of("general");
+
+        var refusal = assertThrows(StoreRefusal.class,
+                () -> MachineConfigurationCodec.writeEcosystems(file, document, ecosystems, revision),
+                "an invalid other member is refused");
+
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(), "the file is refused as unreadable");
     }
 }

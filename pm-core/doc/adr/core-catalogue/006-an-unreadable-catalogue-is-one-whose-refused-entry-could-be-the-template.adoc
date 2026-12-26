@@ -1,0 +1,40 @@
+= ADR 006: An unreadable catalogue is one whose refused entry could be the template
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-25
+
+== Context
+
+`TemplateVerdict` answers `catalogue_unreadable` when a template has no effective record and the loader refused an
+entry, because the absence cannot be trusted then (ADR 004). It did so for every refused entry: an invalid record of one
+template, or a retired key, made every other absent template unreadable, although neither says anything about it.
+
+== Decision
+
+`CatalogueFinding` carries `key`, the key the refused entry names, `null` for an entry that names none and for a finding
+about a whole level file. An absent template is `catalogue_unreadable` only when a finding could be about it: its key is
+the template's id, or it has no key. `retired_catalogue_record` never is one: a retired key is ignored on purpose, so
+the template is not in the catalogue, which is `template_unknown`, also when the retired key is the template's own.
+
+The pin of a record is the value of `CatalogueLoader.digest`: 64 lowercase hexadecimal digits without an algorithm
+prefix. `TemplateVerdictTest` pins the form.
+
+== Alternatives Considered
+
+* Reading the key out of the finding's reason: a text is no contract.
+* Reading the entry again at its pointer: the verdict would need the level files, which the loader has read.
+
+== Consequences
+
+* A tampered or malformed level file still makes every absent template unreadable: it may have held each of them.
+* The other catalogues' findings carry their key as well; no reader but the verdict decides on it.
+
+== Source
+
+PLAN-KIT-10 deliverable 1; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc[Domain Extensions § The Catalogues].

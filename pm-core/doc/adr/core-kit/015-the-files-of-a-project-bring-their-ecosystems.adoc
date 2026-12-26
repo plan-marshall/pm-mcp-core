@@ -1,0 +1,46 @@
+= 015: The files of a project bring their ecosystems, the module record does not
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-25
+
+== Context
+
+Kits § Ecosystems First: a project's ecosystems are those its modules' build systems and files show, within the
+machine's. `DetectedKit` joined the modules alone, so a Maven project with a `README.md` and no documentation module had
+no `docs`. The operator switches `docs` off on the machine, and a module of an ecosystem the machine lacks is offered as
+a choice at the onboarding (ADR core-kit/008).
+
+== Decision
+
+* `DetectedKit.of(modules, files, machineEcosystems, attributor)` takes the project's files from the crawl's answer
+  (ADR core-discovery/014). A file brings the technology `FileAttributor` attributes to it and that technology's
+  ecosystem, when the machine holds the ecosystem. A file a module's path claim takes, and a tie, bring nothing.
+* `fileEvidence` names per technology the first file that showed it, which is the nearest to the root.
+* The module record stays as it is: a module has the ecosystems of its build systems. A root `README.adoc` of a project
+  without a documentation directory still gives the root module the build system `documentation`, and with it `docs`.
+* `docs` is never in `unlisted`. The machine's onboarding proposes it, so an onboarded machine without it has switched it
+  off, and the project's onboarding does not ask again. A file of another ecosystem the machine lacks is not named either: `unlisted`
+  names modules, and the choice it offers is about a module.
+
+== Alternatives Considered
+
+* Adding the ecosystems of its files to a module's record: every module with a `README.md` would be of `docs`, and its
+  tasks would get documentation items without a changed document.
+* Evidence of the type `TechnologyEvidence`: its kinds are the predicates of a rule, and a glob is none.
+
+== Consequences
+
+* A machine that never recorded its ecosystems reads as `general` alone (ADR runtime-config/013) and looks like one that
+  switched `docs` off, so its documentation modules are not named. A project is onboarded on an onboarded machine.
+* The callers in `plan-marshall-mcp` pass the crawl's `files` and the attributor with the path claims (owed outside).
+
+== Source
+
+PLAN-KIT-10 deliverable 8; link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-ecosystems-first[Kits § Ecosystems First].
