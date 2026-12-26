@@ -58,7 +58,7 @@ import de.planmarshall.core.build.BuildLogText;
  * right-to-left text and in emoji sequences.
  * <p>
  * An escaped form reads the JSON object embedded as a JSON string ({@code {\"password\":\"secret\"}}): the escaped
- * opening quote is taken with the separator and the rest of the line is masked, as the unclosed form does.
+ * opening quote is taken with the separator and the rest of the line is masked.
  * <p>
  * The replacement keeps the label so the reader knows what was removed: {@code "Authorization: Bearer …"} becomes
  * {@code "Authorization: Bearer [redacted]"}, {@code "https://user:secret@host"} keeps its scheme and user, and a key
@@ -301,39 +301,29 @@ public class SecretRedactor {
             CREDENTIAL_FLAG_HEAD + "([^\\s\"']\\S*)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
     /**
-     * The value of a quoted assignment: the plain runs and escape pairs of {@link #QUOTED_LINE} up to the same closing
-     * quote (group 3). The lookahead accepts a closing quote only when whitespace, a delimiter ({@code , ; ) ] }})
-     * or the end of the text follows it, so a value cannot swallow the next label and its value ({@code pass="abc token="x"}
-     * and {@code pass="abc token="!x"} both mask the rest of the line instead).
+     * The quoted form of a credential-shaped assignment, of every label in one pattern. The value runs through the plain
+     * runs and escape pairs of {@link #QUOTED_LINE} to the same closing quote (group 4), so a value whose first word is
+     * shorter than the four characters the unquoted form requires ({@code token="ab cd ef"}) is masked whole. A closing
+     * quote is accepted only when whitespace, a delimiter ({@code , ; ) ] }}) or the end of the text follows it; a value
+     * without such a quote is masked to the end of its line, so it cannot swallow the next label and its value
+     * ({@code pass="abc token="x"} and {@code pass="abc token="!x"}).
+     * <p>
+     * One pass over all labels: the credential that starts first decides, and nothing inside its value is read as a
+     * credential of its own. A pass per label would mask an inner value first, and with it a quote the outer value
+     * depends on: {@code password="a token='x"y' b" c} would then be read by no form and keep its words.
      */
-    private static final String QUOTED_ASSIGNMENT_VALUE = QUOTED_LINE + "\\3" + "(?=" + MARK + "(?:[\\s,;)\\]}]|$))";
-
-    /**
-     * The quoted form of a credential-shaped assignment with no acceptable closing quote on its line: it runs after the
-     * closed form, so a value the closed form masked is left alone, and a value whose close would swallow a later label
-     * — the quote followed by something other than whitespace, a delimiter or the end of the text — is masked to the
-     * end of its line instead. The lookahead refuses the text exactly when {@link #QUOTED_ASSIGNMENT_VALUE} reaches an
-     * acceptable close on the line.
-     */
-    private static final List<Pattern> UNCLOSED_QUOTED_ASSIGNMENTS =
-            ASSIGNMENT_LABELS.stream().map(SecretRedactor::unclosedQuotedAssignment).toList();
+    private static final Pattern QUOTED_ASSIGNMENT = Pattern.compile(ASSIGNMENT_PREFIX
+            + String.join("|", ASSIGNMENT_LABELS) + QUOTED_ASSIGNMENT_HEAD + OPENING_QUOTE + "(?:" + QUOTED_LINE
+            + "(\\3)(?=" + MARK + "(?:[\\s,;)\\]}]|$))|[^\\r\\n]*)");
 
     /**
      * The escaped form of a credential-shaped assignment, the shape a JSON object takes when it is embedded as a JSON
      * string: the label's quotes and the value's opening quote are each preceded by a backslash
      * ({@code {\"password\":\"hunter2\"}}). The sharp forms cannot read it, because their opening quote is a bare one;
-     * this form takes the backslash with the opening quote and masks the rest of the line, as the unclosed form does.
+     * this form takes the backslash with the opening quote and masks the rest of the line, as a value without a close is.
      */
     private static final List<Pattern> ESCAPED_JSON_ASSIGNMENTS =
             ASSIGNMENT_LABELS.stream().map(SecretRedactor::escapedJsonAssignment).toList();
-
-    /**
-     * The quoted form of a credential-shaped assignment. A quoted value runs to its own closing quote, so a value whose
-     * first word is shorter than the four characters the unquoted form requires ({@code token="ab cd ef"}) is masked
-     * whole. The escape handling of {@link #QUOTED_LINE} keeps an escaped quote from closing the value.
-     */
-    private static final List<Pattern> QUOTED_ASSIGNMENTS =
-            ASSIGNMENT_LABELS.stream().map(SecretRedactor::quotedAssignment).toList();
 
     /**
      * What opens a quoted credential value, a credential label with its separator or a credential flag, up to and
@@ -369,21 +359,6 @@ public class SecretRedactor {
 
     private static Pattern assignment(String label) {
         return Pattern.compile(ASSIGNMENT_PREFIX + label + ")" + LABEL_END + SEPARATOR + VALUE);
-    }
-
-    /**
-     * The quoted form of one credential label: the label, the separator, the opening quote and the value up to the same
-     * closing quote, read through the escape pairs of {@link #QUOTED_LINE}.
-     */
-    private static Pattern quotedAssignment(String label) {
-        return Pattern.compile(ASSIGNMENT_PREFIX + label + QUOTED_ASSIGNMENT_HEAD + OPENING_QUOTE
-                + QUOTED_ASSIGNMENT_VALUE);
-    }
-
-    /** One unclosed quoted assignment: the label, the separator, the opening quote and the rest of its line. */
-    private static Pattern unclosedQuotedAssignment(String label) {
-        return Pattern.compile(ASSIGNMENT_PREFIX + label + QUOTED_ASSIGNMENT_HEAD + OPENING_QUOTE + "(?!"
-                + QUOTED_ASSIGNMENT_VALUE + ")" + REST_OF_LINE);
     }
 
     /** One escaped-JSON assignment: the label, the separator, the escaped opening quote and the rest of its line. */
@@ -581,15 +556,8 @@ public class SecretRedactor {
             masked = redactUrlUserInformation(masked, separator, _ -> REDACTED);
         }
         masked = redactValuesOverLines(masked);
-        // the closed form first: an outer quoted value is masked whole before an inner label can be looked at
-        for (var pattern : QUOTED_ASSIGNMENTS) {
-            masked = pattern.matcher(masked)
-                    .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED) + "$3");
-        }
-        for (var pattern : UNCLOSED_QUOTED_ASSIGNMENTS) {
-            masked = pattern.matcher(masked)
-                    .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED));
-        }
+        masked = QUOTED_ASSIGNMENT.matcher(masked)
+                .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED) + "$4");
         for (var pattern : ESCAPED_JSON_ASSIGNMENTS) {
             masked = pattern.matcher(masked)
                     .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED));

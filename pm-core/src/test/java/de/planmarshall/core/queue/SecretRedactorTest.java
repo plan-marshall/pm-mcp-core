@@ -451,26 +451,30 @@ class SecretRedactorTest {
             "--password \"abc\ntoken   = \"!hunter2secret\" done now ", "Authorization: Bearer abcdefghij and more ",
             "token = \"a b\" secret: 'it''s\nlong' end ",
             "password=\"a https://u:p\"w@h \nb c\" d ", "password=\"a authorization: https://u:p\"w@h \nb c\" d ",
-            "password=\"-----BEGIN PRIVATE KEY-----\nab\"c\n-----END PRIVATE KEY----- \nb c\" d "})
+            "password=\"-----BEGIN PRIVATE KEY-----\nab\"c\n-----END PRIVATE KEY----- \nb c\" d ",
+            "password=\"my words token='it''s\"x' more\" z ", "password=\"my words token='x\"y' more\" z "})
     @DisplayName("what a growing text answered stays the start of every later answer (specified shapes)")
     void growingTextIsStable(String text) {
-        assertGrowsStably(text);
+        assertEquals(redactValue(text), lastStableAnswer(text), "the last answer is the whole masked text");
     }
 
-    @Test
+    @ParameterizedTest(name = "a text that starts with {0}")
+    @ValueSource(strings = {"password=\"", "password=\"a token='", "--password \"a token='", "token='a --password \""})
     @DisplayName("a text put together from parts of credentials in any order grows stably (the parts: specified shapes)")
-    void growingTextOfAnyPartsIsStable() {
+    void growingTextOfAnyPartsIsStable(String start) {
         var parts = Generators.fixedValues("\"", "\"", "'", "\\\"", "a", "a", " ", " ", "\n", "\r\n", "https://u:p",
                 "@h ", ",", "**", "token=", "--password ", "-----BEGIN ", "PRIVATE KEY-----", "-----END PRIVATE KEY-----",
                 "Authorization: ", "Bearer ", "abcdefgh");
 
         for (var run = 0; run < 20_000; run++) {
-            assertGrowsStably(IntStream.range(0, 12).mapToObj(_ -> parts.next())
-                    .collect(Collectors.joining("", "password=\"", " ")));
+            var text = IntStream.range(0, 12).mapToObj(_ -> parts.next()).collect(Collectors.joining("", start, " "));
+
+            assertTrue(redactValue(text).startsWith(lastStableAnswer(text)), "the whole text goes on from the answers");
         }
     }
 
-    private static void assertGrowsStably(String text) {
+    /** The answer for the whole text, after a check that each answer on the way there goes on from the one before. */
+    private static String lastStableAnswer(String text) {
         var answered = "";
         for (var end = 1; end <= text.length(); end++) {
             var next = SecretRedactor.redactGrowing(text.substring(0, end));
@@ -479,8 +483,22 @@ class SecretRedactorTest {
                     () -> assertTrue(next.startsWith(before), "a later answer goes on from the one before"));
             answered = next;
         }
+        return answered;
+    }
 
-        assertTrue(redactValue(text).startsWith(answered), "the whole text goes on from the answers");
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"password=\"my words token='it''s\"x' more\" z", "password=\"my words token='x\"y' more\" z",
+            "password=\"my words secret: 'x\"y' token='x\"y' more\" z", "password=\"my words password='x\"y' more\" z"})
+    @DisplayName("a value that holds a credential with its own quote in it is masked whole (specified shapes)")
+    void valueAroundACredentialThatHoldsItsQuote(String text) {
+        assertEquals("password=\"" + SecretRedactor.REDACTED, redactValue(text), "no word of the outer value is readable");
+    }
+
+    @Test
+    @DisplayName("credentials behind each other on a line are masked one by one (the matched control, specified shapes)")
+    void credentialsBehindEachOther() {
+        assertEquals("token='" + SecretRedactor.REDACTED + "' and password=\"" + SecretRedactor.REDACTED + "\", done",
+                redactValue("token='x y' and password=\"a token='b' c\", done"), "the text between them is kept");
     }
 
     @ParameterizedTest(name = "{0}")
