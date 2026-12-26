@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.job;
 
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.jobIds;
+import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.shortWords;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -416,7 +417,8 @@ class JobConfinementComposerTest {
         @DisplayName("a link that names itself many times over does not hold up the start of a worker")
         void aCyclicLinkEndsTheResolution() throws Exception {
             var worktree = Files.createDirectories(planWorktree());
-            var name = "loop-" + words().next();
+            // a short word: macOS refuses a link target of more than 1,024 characters
+            var name = "loop-" + shortWords().next();
             var link = Files.createSymbolicLink(worktree.resolve(name),
                     Path.of(String.join("/", Collections.nCopies(60, name))));
 
