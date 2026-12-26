@@ -38,7 +38,7 @@ turn a stopped daemon left streaming as stopped, drops the unaccepted proposal a
 == Consequences
 
 * A caller that cannot end the chat keeps the entry whole: a refused step is before the first write.
-* The release of a project (PLAN-CL-13) calls the port with `RELEASE`; until it lands that event has no caller here.
+* The release of a project calls the port with `RELEASE` (`runtime.release.ReleaseEntries`).
 * A chat inside a decision of the entry lies in the entry's chat directory and is ended by the same step, with the
   chat about the start. Its closed record moves with the entry and is history in the new scope: the record store
   answers a closed record of the scope `entry` as no chat of the plan or the epic, so the decision opens a new chat

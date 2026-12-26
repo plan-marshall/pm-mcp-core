@@ -194,9 +194,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`project-onboarding-unit`
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
-|link:epic-resource-and-release.adoc[`epic-resource-and-release`]
-|The epic's actions: next plan, archive with its check, cancel; and the release of a project. Open: the release of a project
-|`open`
+|`epic-resource-and-release`
+|The epic's actions: next plan, archive with its check, cancel; and the release of a project; the epic as a resource, the routes and the clients' views are owed outside
+|`done`
 |nothing
 |Milestones 6 and 12; the client work of `pm-mcp-clients`
 
@@ -219,7 +219,7 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:operator-reports.adoc[`operator-reports`]
-|Reports to the operator: the record, its catalogue and store, read per machine, the list and its events, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]). Open: the sources of the kinds `project.released` and `source.flagged`, and the completion report's own calls, change map and fix balance
+|Reports to the operator: the record, its catalogue and store, read per machine, the list and its events, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40]). Open: the source of the kind `source.flagged`, and the completion report's own calls, change map and fix balance
 |`open`
 |`epic-resource-and-release` (the end of an epic, the release of a project); `decision-engine`; `start-source-intake` (a screened source flagged)
 |Milestone 7; the client work of `pm-mcp-clients`

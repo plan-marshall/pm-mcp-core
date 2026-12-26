@@ -231,7 +231,7 @@ and the release of the project delete it, so a chat that is still open is ended 
 It answers `Ended(count)`. `CreateScopeSequence` calls the port with `CREATION` after the re-check and before its
 first write, and stops with an `IllegalStateException` on `Refused`; `EntryAbandonment` calls it with `ABANDONMENT`
 and keeps the entry whole on `Refused` (link:workflow-start.adoc[`workflow.start` Developer Guide]). The release of a
-project calls it with `RELEASE` from `pm-runtime` once PLAN-CL-13 lands. The step ends every open chat kept with the
+project calls it with `RELEASE` from `pm-runtime`. The step ends every open chat kept with the
 entry (`ChatRecordStore.openOfEntry`): the chat about its start and a chat inside one of its decisions, which lies
 in the same directory. A record or a turn it cannot read or write, and a record that is a link, no
 regular file or another entry's, is answered `Refused` with the reason, never thrown; the chats ended before stay ended. A closed chat that moved into a plan or an epic with its entry is history

@@ -1,0 +1,48 @@
+= ADR 045: An Epic's Worker Is Found by the Scope of Its Queue Task
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+`PlanWorkerEnding` ends the workers and jobs of the scope a `WorkerEndPort` request names. It passed the request's id to
+both sides as a plan id. For an epic it therefore compared the epic's id with the plan of each generation and looked at
+jobs of the type `plan` only: once the kind `cancel` was mapped, an epic's cancel would have ended nothing and answered
+`Ended(0)`.
+
+A generation has no epic to compare with. Its plan is set only for a launch in a plan's worktree, and the job record of a
+worker belongs to the project.
+
+== Decision
+
+* *The scope travels whole.* Both sides take `EndedScope` (type and id) instead of an id.
+* *A plan's worker* is found by the plan of its worktree, as before.
+* *An epic's worker* is found by the scope of the queue task it holds. A generation bound to a chat that holds none is
+  found by the last task it served, because it waits for the next turn of that chat. A generation of no chat that holds no
+  task works for no epic.
+* *The queue record is read, not the open tasks.* A task keeps its scope when it is withdrawn, so the lookup answers also
+  after the engine closed the epic's tasks.
+* *An unreadable queue record ends no worker.* It is logged (`PM_RUNTIME-179`), and the other workers are ended.
+* *Jobs* are found by their own scope, of the type `plan` or `epic`.
+
+== Alternatives Considered
+
+* *An epic id on `WorkerGeneration`.* Rejected: a generation serves tasks of several scopes one after the other, so the
+  member would be a copy of its current task's scope.
+* *Ending every worker without a plan.* Rejected: it would end the workers of other epics and of the workspace.
+
+== Consequences
+
+* `PlanWorkerEnding.ending` takes the project's `QueueStore`; the assembly passes it.
+* `Ended(0)` for an epic means that the lookup found none.
+
+== Source
+
+* plan `PLAN-CL-13-project-release` (pm-mcp-core-closure), deliverables 2 and 4
+* `PlanWorkerEndingTest`; link:../../developer/runtime-worker.adoc[Worker Supervision Developer Guide]

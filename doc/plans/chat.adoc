@@ -15,7 +15,7 @@ The specification sections named are the single statement of what each task buil
 . *The hosted chat as an instance of the engine* with a state of its own, beside the chat a state calls: link:../specification/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role: `chat`].
 . *Chat as an action* on a plan and an epic (UC-CTL-1, UC-CTL-2), an operator act of both clients: § Chatting with the Planning Role.
 . *The reason a turn is refused with*, computed at the turn, and a harness without resource tools offered no chat: § Chatting with the Planning Role, _Routing_.
-. *The end of an entry's chat* at the release of a project (link:epic-resource-and-release.adoc[`epic-resource-and-release`]) and at the creation of an epic (link:start-from-clients.adoc[`start-from-clients`]): § Chatting with the Planning Role, _A start_ and _Transcript_.
+. *The end of an entry's chat* at the creation of an epic (link:start-from-clients.adoc[`start-from-clients`]): § Chatting with the Planning Role, _A start_ and _Transcript_.
 . *The chat record of a start* consistent after its move with the entry, and the tests of the transcript's place: § Chatting with the Planning Role, _Transcript_.
 
 Left out: a plan's revision from a chat (link:chat-plan-revision.adoc[`chat-plan-revision`]); the chat's narrative (link:chat-narrative.adoc[`chat-narrative`]); the unit's call states, the routes and the wiring (link:owed-outside.adoc[`owed-outside`]).

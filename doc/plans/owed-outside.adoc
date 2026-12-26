@@ -401,7 +401,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The archive and cancel acts
 |staged `PLAN-CL-09` (epic-archive-cancel-and-through)
-|The routes `POST …/archive`, `POST …/cancel` and the `pm-operator epic cancel <epic_id> --reason …` verb; the registrations of the reports `epic.through` and `epic.ended`; the archive and landing job wiring in the assembly, including mapping `EpicThrough.Action.REVIEW_COMPLETION` to the completion review task, running the review before the archive check when `completion_review_pending` holds, calling `EpicThrough.recordReview` with the result, and calling `EpicArchiveLedger.settleTerminal` with the landed outcome `EpicNextWork` selected.
+|The routes `POST …/archive`, `POST …/cancel` and the `pm-operator epic cancel <epic_id> --reason …` verb; the registrations of the reports `epic.through` and `epic.ended`; the archive and landing job wiring in the assembly, including mapping `EpicThrough.Action.REVIEW_COMPLETION` to the completion review task, running the review before the archive check when `completion_review_pending` holds, calling `EpicThrough.recordReview` with the result, and calling `EpicArchiveLedger.settleTerminal` with the landed outcome `EpicNextWork` selected and the `ReportSink` it reports `epic.ended` through.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`epic-resource-and-release`
 
@@ -424,8 +424,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`epic-auto`
 
 |The release of a project
-|staged `PLAN-CL-13` (project-release)
-|The routes and the client command, the unit text, and the assembly's wiring of the release with the build server and the daemon's scheduler.
+|`PLAN-CL-13` (project-release; ADR `core-store/162`, `workflow-epic/019` and `runtime-worker/045`)
+|The route `POST …/actions/release` with the refusal `release_landing_pending` (`409`), the client command, the clients' confirmation that lists what the release ends, and the unit text. The wiring: one `runtime.release.ProjectRelease` per project, with one `LifecycleGate` instance shared by it, the start and the short landings; the call of `ProjectRelease.resume()` at the start before a plan is driven, and the operator's view of what a release left (`Released.left`); the bindings of `EpicReleasePort` to `EpicRelease`, `EntryTaskEndPort` to `TaskProtocol`, `EntryChatEndPort` to `EntryChatEnd` and `InFlightLandingStatePort` to `ShortLandingStates`; an adapter of `SetupRunEndPort` over the onboarding and setup runs; the project's `QueueStore` for `PlanWorkerEnding.ending`; the lifecycle facts of the opening of an entry and of the re-check from `StartGate.lifecycleOf`; the lifecycle fact of `ShortLanding.land` from `LifecycleGate.decideLanding`, and the way of `git.land-short` through `ShortLanding`, without which such a landing neither asks the gate nor is seen by the release.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`epic-resource-and-release`
 

@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -27,6 +28,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -44,6 +46,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.LiveWork;
@@ -72,6 +76,7 @@ import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.enrolment.EnrolmentCheck;
@@ -243,6 +248,26 @@ class ProjectReleaseTest {
                 () -> assertEquals(Map.of("reason", act.reason()), report.body().args(), "it has the reason of the act"),
                 () -> assertEquals(Optional.empty(), projectStore.openRelease(), "nothing is owed any more"));
         verify(plans);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"workspace/findings.jsonl", "workspace/questions.jsonl", "workspace/metrics.json"})
+    @DisplayName("the workspace scope of a released project is written as before")
+    void keepsTheWorkspaceScope(String store) throws Exception {
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        release(journalSink()).release(act);
+        var workspace = JournalScope.workspace(base, projectId);
+        var content = (CoreGenerators.lowerCaseWords(3, 40).next() + "\n").getBytes(StandardCharsets.UTF_8);
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(workspace.lockKey());
+            var transaction = ScopeTransaction.open(lock, workspace, events::add, Clock.fixed(at, ZoneOffset.UTC));
+            transaction.replace(store, content);
+            transaction.commit();
+        }
+
+        assertArrayEquals(content, Files.readAllBytes(workspace.resolve(store)),
+                "a store of the workspace scope is written");
     }
 
     @Test

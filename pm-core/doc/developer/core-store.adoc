@@ -307,7 +307,7 @@ Five of the members the codec types are scope properties rather than position (P
 * `terminal_reason` — how an epic ended, one of `completed`, `cancelled` and `released`. It is an epic member only: the
   codec refuses a non-null `terminal_reason` on a plan, workspace or machine scope, on read and on write, naming the
   member. A plan's end writes `outcome`, never `terminal_reason`. The writers are the epic's archive and cancel
-  (PLAN-CL-09) and the release (PLAN-CL-13), each through the typed member.
+  and the release of its project, each through the typed member.
 * `setup_aspect` — the aspect a workspace's setup run is limited to (`^[a-z][a-z0-9_]*$`), typed and round-tripped;
   this plan wires no writer of it.
 
@@ -2009,10 +2009,16 @@ logged `PM_RUNTIME-175` and left in place. An enrolment that begins beside such 
 instant: the journal may still bring an earlier grant, so the store cannot tell when its enrolment began and no grant
 of the project counts until the journal is settled and the project is enrolled again.
 
-*The release of a project* is owed by `PLAN-CL-13`: nothing here writes `released_at` yet, and until then a release
-ends no grant. Its handler must end them by the same rule: call `startEnrolment` with the release instant, under the
-project's workspace lock and before it writes `released_at`. The grants given so far then count no more while the
-project is released, and the enrolment that clears the release begins anew on its own.
+*The release of a project* ends the grants by the same rule: `Enrolments.release` calls `startEnrolment` with the release
+instant, under the project's workspace lock and before it writes `released_at`. The grants given so far count no more
+while the project is released, and the enrolment that clears the release begins anew on its own.
+
+*The open release.* `openRelease(transaction, record)` writes `release.json`, `openRelease()` reads it without a lock and
+`closeRelease(transaction)` removes it; the writes need the project's workspace lock. The record says that the ends of a
+release are not complete and carries the operator's reason, channel and device for them. It is no state of the
+lifecycle: `released_at` of the enrolment alone tells whether a project is released. A project whose store was never
+created has nothing to end and gets no record
+(link:../adr/core-store/162-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR 162]).
 
 [#_plan_archive]
 == The Plan Archive
@@ -3921,6 +3927,13 @@ a `StoreRefusal` naming it and is left in place.
 position build a gate. `decide(enrolment)` returns `LIFECYCLE_CLOSED` (`lifecycle_closed`) for a released enrolment,
 `ADMITTED` for an open gate or a pilot, and `LIFECYCLE_CLOSED` otherwise. It takes a verified enrolment: read it
 through `EnrolmentCheck`, never with `EnrolmentStore.decode` alone, or an edited `pilot: true` would open the gate.
+
+`startReleasing(projectId)` holds a project _releasing_ until the handle it answers is closed. `decide` and
+`decideLanding` answer `LIFECYCLE_CLOSED` meanwhile. The state counts the holders and lives in this instance only, so the
+starts, the short landings and the release must share one instance. `decideLanding(enrolment)` is the question of a short
+landing: it is refused for a released or releasing project alone, whatever the position of the gate, because a landing of
+the setup or a unit creates no plan
+(link:../adr/core-store/162-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR 162]).
 
 Besides the format refusals, `StoreRefusal` carries `ENROLMENT_TAMPERED` (`enrolment_tampered`), `ENROLMENT_INSECURE`
 (`enrolment_insecure`) and `ENROLMENT_INVALID` (`enrolment_invalid`) with their factories. They are raised by the

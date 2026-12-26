@@ -1,0 +1,147 @@
+= The Release of a Project (`runtime.release`) Developer Guide
+:toc:
+:toclevels: 3
+:nofooter:
+
+:req: ../../../../plan-marshall-documentation/doc/requirements
+:spec: ../../../doc/specification
+:src: ../../src/main/java/de/planmarshall/runtime/release
+:test: ../../src/test/java/de/planmarshall/runtime/release
+:core: ../../../pm-core/src/main/java/de/planmarshall/core
+
+== Purpose
+
+_Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5], link:{req}/02-workflow.adoc#PM-WF-23[PM-WF-23]
+
+Package `de.planmarshall.runtime.release` of `pm-runtime` holds the operator's switch-off of a project: it ends every
+plan, epic, pending entry and onboarding of the project, records the release in the enrolment, and leaves the plan
+lifecycle closed until the project is enrolled again
+(link:{spec}/credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-release[Credentials & Enrolment
+§ Releasing Ends Work as the Operator Ends It]). It touches no repository: branches, worktrees, pull requests, the
+ledgers of the epics and their queue rows stay as they are.
+
+`pm-runtime` may not depend on the engine. What belongs to the engine is reached through ports of `core.spi` alone, and
+the assembly binds them (<<_ports_and_the_assembly>>).
+
+== Core Types
+
+_Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
+
+[horizontal]
+link:{src}/ProjectRelease.java[`ProjectRelease`]:: The act and its resume: the order of the steps, the wait for a
+running short landing, the report. One instance serves one project for the life of the runtime.
+link:{src}/ReleaseEnds.java[`ReleaseEnds`]:: Ends the plans, then the epics.
+link:{src}/ReleaseEntries.java[`ReleaseEntries`]:: Ends and deletes the pending entries, then ends a running onboarding
+or setup.
+link:{src}/NotEnded.java[`NotEnded`]:: A plan, epic, entry or run the release could not end, with the reason.
+link:{core}/store/ReleaseRecord.java[`ReleaseRecord`] (`pm-core`):: The record `release.json` of the project store: a
+release whose ends are not complete, with the operator's reason, channel and device.
+link:{core}/store/LifecycleGate.java[`LifecycleGate`] (`pm-core`):: Holds the project _releasing_ while the act runs.
+
+[#_the_order_of_the_act]
+== The Order of the Act
+
+_Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
+
+`release(ReleaseAct)` runs these steps; the order is what makes a stop at any point harmless
+(link:../../../pm-core/doc/adr/core-store/162-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR core-store/162]):
+
+. *The lifecycle closes.* `LifecycleGate.startReleasing` holds the project releasing. From then on every start and
+  every short landing is refused `lifecycle_closed`.
+. *A running short landing finishes.* The act looks at `InFlightLandingStatePort.inFlight()` once a second, for at most
+  `LANDING_WAIT` (600 s, compiled). It observes the landing and never drives one. A landing that outlasts the bound, or
+  an interrupt of the wait, answers `LandingPending` with the code `release_landing_pending`: nothing was ended or
+  recorded, and the project admits starts again.
+. *The release is recorded.* `Enrolments.release` writes `release.json`, then `released_at` into the enrolment, with
+  the audit record `project_released` (link:runtime-enrolment.adoc#_the_release_of_a_project[Enrolments § The Release
+  of a Project]). The project's grants end with it.
+. *The plans end, then the epics.* `ReleaseEnds` asks `ScopeEnd.endPlan` with the outcome `released` for each plan that
+  has not ended, whatever its state, and `EpicReleasePort.release` for each epic. The live work is listed again after
+  each pass, so a plan whose creation was under way at the record is ended too. Each item is asked once.
+. *The entries and the runs end.* For each entry `ReleaseEntries` ends an open chat (`EntryChatEndPort`, event
+  `RELEASE`) and withdraws the open tasks (`EntryTaskEndPort`) before it takes the workspace lock; under the lock it
+  verifies the entry, asks for the chat once more and deletes the entry with its sources. Then `SetupRunEndPort` ends a
+  running onboarding or setup.
+. *The report.* `project.released` is handed to `ReportSink` once, outside every transaction, and `release.json` is
+  removed last.
+
+An item that cannot be ended keeps none of the others. It is a `NotEnded` of the answer, is logged as `PM_RUNTIME-180`
+and keeps the release open and unreported, so the next call takes it up again.
+
+== The Resume
+
+_Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
+
+`resume()` goes on with a release a stop of the runtime cut off. The assembly calls it at the start, before the runtime
+drives a plan of the project.
+
+[cols="1,1,3",options="header"]
+|===
+|`release.json` |`released_at` |What the resume does
+
+|absent
+|any
+|Nothing: no release is open.
+
+|present
+|absent, or another instant
+|Discards the record. The process stopped before the enrolment was written, or a later enrolment ended the release. The
+operator asks again.
+
+|present
+|the same instant
+|Runs every end again. Each is idempotent: an ended plan or epic answers `already_ended`, a deleted entry is not listed.
+|===
+
+`release` of a project released already goes the same way: it keeps the first instant and the first reason, runs only
+the ends still owed, and changes nothing when none is.
+
+The report is written once also across a stop: the resume looks for a `project.released` of the project in the journal
+that is not older than the release and does not report again.
+
+[#_ports_and_the_assembly]
+== Ports and the Assembly
+
+_Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
+
+[cols="1,2",options="header"]
+|===
+|Port of `core.spi` |Implemented by
+
+|`InFlightLandingStatePort` |the engine's short landings (`workflow.land`)
+|`ScopeEnd` (plans) |`workflow.task.PlanEndActs`
+|`EpicReleasePort` |`workflow.epic.EpicRelease`
+|`EntryChatEndPort` |`workflow.chat.EntryChatEnd`
+|`EntryTaskEndPort` |`workflow.task.TaskProtocol`
+|`SetupRunEndPort` |the onboarding and setup runs; the adapter is owed to the assembly
+|===
+
+The assembly builds one `ProjectRelease` per project and passes the _same_ `LifecycleGate` to it, to the start's gate
+and to the short landings, because the releasing state lives in that instance. What it owes is listed in
+link:../../../doc/plans/owed-outside.adoc[`owed-outside`], row _The release of a project_.
+
+== Pitfalls
+
+_Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
+
+* *Never read "released" from `release.json`.* It says that ends are owed. Whether the lifecycle is closed is told by
+  `released_at` alone.
+* *Never look for a landing before the lifecycle is closed.* A landing could start between the look and the record.
+* *Never add a repository, ledger or queue port to `ReleaseEnds`.* `ReleaseEndsTest` names its collaborators and proves
+  that no other call is made; `EpicReleaseTest` of `pm-workflow` compares the ledger bytes and the queue rows, with
+  `EpicArchiveLedger` as the control that changes them.
+* *Never delete an entry before its chat ended.* A reply still running would write into a directory that is gone.
+
+== Tests
+
+_Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
+
+[source,bash]
+----
+python3 .plan/execute-script.py plan-marshall:build-maven:maven run \
+  --command-args "test -pl pm-runtime -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=de/planmarshall/runtime/release/**/*Test"
+----
+
+link:{test}/ProjectReleaseTest.java[`ProjectReleaseTest`] holds the wait, the refusal, the record, the stops and the
+resume; link:{test}/ReleaseEndsTest.java[`ReleaseEndsTest`] and link:{test}/ReleaseEntriesTest.java[`ReleaseEntriesTest`]
+the ends. The ports are EasyMock mocks; the stores, the locks and the enrolment are the real ones on a temporary base.

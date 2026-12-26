@@ -167,14 +167,26 @@ whatever the UTC date of the rerun. The dated suffix is never parsed for identit
 `EpicCancel` is the operator's cancel of an epic (Model Work § An Epic's Actions): its reason, its choice for the epic's
 plans (`cancel_plans` ends each through `ScopeEnd.endPlan` with the outcome `cancelled`, `detach_plans` leaves them
 untouched), the withdrawal of the epic's open tasks through `TaskProtocol.endEpic`, and the worker-end request of kind
-`WorkerEndPort.CANCEL` naming the epic scope. The worker-end request is refused `kind_unmapped` until `PLAN-CL-13`
-maps the kind; the withdrawal of the tasks and the archive still commit, and the result carries the refusal reason. The
+`WorkerEndPort.CANCEL` naming the epic scope, which ends the epic's own workers and jobs and no plan's. A refusal of the
+port does not stop the withdrawal of the tasks or the archive; the result carries its reason. The
 cancel is refused on an ended epic through `EpicActGuard`, and an epic whose ledger already moved is refused
 `act_not_available` because its archived ledger names it as ended; the archive target is prechecked under the epic lock
 before any side effect. A refused plan end refuses the cancel before the epic's tasks, workers and ledger are touched. The
 header's terminal reason `cancelled` is written with the archive move; the reason text goes only to the audit record,
 never into the header. The epic-scope machine status turns terminal (`epic.aborted`, `cancelled`) only through the landed
 archive outcome `cancel_landed` of `EpicArchiveLedger.settleTerminal`.
+
+`settleTerminal` reports `epic.ended` through the `ReportSink` it is given, after its transaction committed, for an archive
+and a cancel alike. `EpicNextWork` selects the outcome and reports no end: a settle that fails leaves the epic
+non-terminal, unreported and resumable. An epic that is terminal already is neither overwritten nor reported again.
+
+`EpicRelease` ends an epic with the release of its project (PM-MIG-5), as the implementation of the port
+`EpicReleasePort`. It writes `epic.aborted` with the `terminal_reason` `released` into the epic-scope status, withdraws the
+open tasks, ends the workers and jobs with the kind `released` and reports `epic.ended`. It has no collaborator that
+reaches the ledger, the queue rows or Git, so the ledger stays in `.marshall/epics/<epic_id>/` as it is. An epic that has
+ended is refused `already_ended`
+(link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]).
+Tests: `EpicReleaseTest`, `EpicArchiveLedgerTest`.
 
 `EpicScopeEnd` implements the epic half of `ScopeEnd`: `cancelled` delegates to the operator cancel with the port's no
 plan choice (the plans run detached), `aborted` delegates to the integrity direct entry, and `endPlan` answers
