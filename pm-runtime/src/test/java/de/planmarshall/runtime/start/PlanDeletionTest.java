@@ -31,12 +31,16 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.ArchiveTombstone;
@@ -52,8 +56,15 @@ import de.planmarshall.core.store.CleanupEventCodec;
 import de.planmarshall.core.store.CleanupJournal;
 import de.planmarshall.core.store.CleanupJournal.JobState;
 import de.planmarshall.core.store.HarnessUsage;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.JsonlStoreFile;
+import de.planmarshall.core.store.LessonFrontMatter;
+import de.planmarshall.core.store.LessonFrontMatter.Provenance;
+import de.planmarshall.core.store.LessonFrontMatter.Remedy;
+import de.planmarshall.core.store.LessonId;
+import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.Measurement;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
@@ -62,6 +73,7 @@ import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.core.store.UsageAggregate;
 import de.planmarshall.core.store.UsageAggregateRowStore;
@@ -303,6 +315,82 @@ class PlanDeletionTest {
                 () -> assertFalse(Files.exists(archive().resolve("deleted.json")), "no tombstone is written"),
                 () -> assertEquals(1, skipped.size(), "one deleted event records the skip"),
                 () -> assertEquals("no_longer_due", skipped.getFirst().reason(), "the reason is no_longer_due"));
+    }
+
+    @Test
+    @DisplayName("a plan a lesson is still claimed by stays archived with its record, and goes once the claim ended")
+    void claimedLessonKeepsThePlan() throws Exception {
+        writeArchive(false);
+        var lessons = JournalScope.lessons(base, project);
+        Files.createDirectories(lessons.pathBase());
+        var store = new LessonStore(lessons);
+        var lessonIds = new ArrayList<LessonId>();
+        inLessons(lessons, write -> lessonIds.add(submitted(store, write)));
+        var lessonId = lessonIds.getFirst();
+        inLessons(lessons, write -> store.claim(write, lessonId, planId, NOW));
+        var opened = formAndDelete();
+
+        engine().run(NOW);
+        var keptWhileClaimed = Files.exists(archive().resolve("mcp").resolve("status.json"));
+        inLessons(lessons, write -> store.endClaimApplied(write, lessonId, planId, NOW));
+        formAndDelete();
+        engine().run(NOW);
+
+        var skipped = jobEvents(opened).stream().filter(event -> event.event() == Event.DELETED).toList();
+        assertAll("the claiming plan",
+                () -> assertTrue(keptWhileClaimed, "the record of the merge stays while claimed"),
+                () -> assertEquals("no_longer_due", skipped.getFirst().reason(), "the reason is no_longer_due"),
+                () -> assertTrue(Files.exists(archive().resolve("deleted.json")), "a later job deletes the plan"));
+    }
+
+    @ParameterizedTest(name = "cancelled after its merge: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("an unreadable lesson holds only the plan whose tombstone would lose its merge")
+    void unreadableLesson(boolean cancelledAfterMerge) throws Exception {
+        writeArchive(false);
+        if (cancelledAfterMerge) {
+            var merged = status(false);
+            Files.write(archive().resolve("mcp").resolve("status.json"), WorkflowStatusCodec.write(merged.toBuilder()
+                    .phase("aborted").outcome(PlanOutcome.CANCELLED).retained(Map.of("merge_outcome", "\"merged\""))
+                    .build()));
+        }
+        var lessons = JournalScope.lessons(base, project);
+        Files.createDirectories(lessons.pathBase());
+        var store = new LessonStore(lessons);
+        var lessonIds = new ArrayList<LessonId>();
+        inLessons(lessons, write -> lessonIds.add(submitted(store, write)));
+        Files.writeString(lessons.resolve(LessonStore.storePath(lessonIds.getFirst())), "no lesson");
+        var opened = formAndDelete();
+
+        engine().run(NOW);
+
+        var failures = jobEvents(opened).stream().filter(event -> event.event() == Event.DELETE_FAILED)
+                .map(CleanupEvent::reason).toList();
+        assertAll("the plan beside an unreadable lesson",
+                () -> assertEquals(cancelledAfterMerge ? List.of("store_refusal") : List.of(), failures,
+                        "only the cancelled plan is refused"),
+                () -> assertEquals(cancelledAfterMerge, Files.exists(archive().resolve("mcp").resolve("status.json")),
+                        "the record of its merge stays"));
+    }
+
+    private LessonId submitted(LessonStore store, ScopeTransaction write) {
+        var submission = LessonSubmission.Submission.builder().title(CoreGenerators.lowerCaseWords(3, 12).next())
+                .component(CoreGenerators.lowerCaseWords(3, 12).next()).category(LessonFrontMatter.Category.BUG)
+                .remedy(new Remedy(Remedy.Kind.CHECK, CoreGenerators.lowerCaseWords(10, 30).next(), null))
+                .provenance(Provenance.RUN_ARTIFACT).body("# Lesson").build();
+        var facts = LessonSubmission.CreatingTransition.builder().planId(planId).references(List.of())
+                .writingTaskGivenUntrustedText(false).planReadThirdPartyContent(false).build();
+        return assertInstanceOf(LessonSubmission.Created.class, new LessonSubmission(store, Set.of(), "1.0.0")
+                .submit(write, submission, facts, clock), "the lesson is created").lessonId();
+    }
+
+    private void inLessons(JournalScope lessons, Consumer<ScopeTransaction> work) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(lessons.lockKey());
+            var write = ScopeTransaction.open(transaction, lessons, audit::add, clock);
+            work.accept(write);
+            write.commit();
+        }
     }
 
     @Test

@@ -21,6 +21,8 @@
 |PM_CORE-101 |Incomplete staged write of the enrolment of project '%s' discarded, the enrolment is as it was before the write: %s
 |PM_CORE-103 |After-commit action of transaction '%s' failed after the commit: %s
 |PM_CORE-104 |Access grant to '%s' refused, nothing written: %s
+|PM_CORE-105 |The moved document '%s' is stored but was not deleted where it was: %s
+|PM_CORE-106 |The documents moved into '%s' stay where they were: %s
 |===
 
 === ERROR Level (200-299)

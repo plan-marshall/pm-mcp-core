@@ -12,7 +12,6 @@ package de.planmarshall.workflow.task;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,8 +29,8 @@ import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LessonClaimEnd;
 import de.planmarshall.core.store.LessonResolution;
-import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.PlanArchive;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -271,7 +270,7 @@ public final class PlanEndActs implements ScopeEnd {
         // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
         protocol.endPlan(planId, at);
         workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
-        var lessons = releaseLessons(planId);
+        var lessons = releaseLessons(planId, confirmation.outcome());
         reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
                 Map.of(REPORT_PLAN_ARGUMENT, planId),
                 Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT, reason),
@@ -411,43 +410,22 @@ public final class PlanEndActs implements ScopeEnd {
     }
 
     /**
-     * Releases every lesson the plan claimed. {@code LessonClaimEnd} does not exist yet (its plan has not landed), so
-     * the release is {@link LessonStore#release} directly, the one other release function; the later of the two plans
-     * switches the call to {@code LessonClaimEnd}. A claimed lesson that differs from its digest stays as it is and is
-     * named. A lesson that cannot be read shows no claim, so it is not known as the plan's: it keeps no other release
-     * from being made, and the stalled lessons list it. A transaction no release put a store into is not committed.
+     * Ends the plan's lesson claims through {@link LessonClaimEnd}, by the outcome the end wrote. A claimed lesson that
+     * differs from its digest stays as it is and is named. A lesson that cannot be read shows no claim, so it is not
+     * known as the plan's: it keeps no other claim from being ended, and the stalled lessons list it.
      *
      * @return the number of released claims and the lessons left as they are
      */
-    private LessonRelease releaseLessons(String planId) {
-        var scope = JournalScope.lessons(base, projectId);
-        var store = new LessonStore(scope);
-        var claimed = store.claimedBy(planId);
-        if (claimed.isEmpty()) {
-            return new LessonRelease(0, List.of());
-        }
-        var released = 0;
-        var left = new ArrayList<LessonResolution.Unavailable>();
-        try (var lock = locks.openTransaction()) {
-            lock.acquire(scope.lockKey());
-            var transaction = ScopeTransaction.open(lock, scope, audit, clock);
-            for (var found : claimed) {
-                var outcome = store.release(transaction, found.lessonId(), planId);
-                if (outcome instanceof LessonResolution.Released) {
-                    released++;
-                } else if (outcome instanceof LessonResolution.Unavailable unavailable
-                        && unavailable.refusal().namesLessonState()) {
-                    left.add(unavailable);
-                }
-            }
-            if (released > 0) {
-                transaction.commit();
-            }
-        }
+    private LessonRelease releaseLessons(String planId, PlanOutcome outcome) {
+        var ended = new LessonClaimEnd(base, projectId, locks, audit, clock).ended(planId, outcome.wireName());
+        var released = (int) ended.stream().filter(LessonResolution.Released.class::isInstance).count();
+        var left = ended.stream().filter(LessonResolution.Unavailable.class::isInstance)
+                .map(LessonResolution.Unavailable.class::cast)
+                .filter(unavailable -> unavailable.refusal().namesLessonState()).toList();
         return new LessonRelease(released, left);
     }
 
-    /** What the release of the plan's lessons did: the released claims, and the lessons left as they are. */
+    /** What the end of the plan's claims did: the released claims, and the lessons left as they are. */
     private record LessonRelease(int released, List<LessonResolution.Unavailable> left) {
     }
 

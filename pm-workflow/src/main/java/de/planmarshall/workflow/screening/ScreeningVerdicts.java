@@ -13,11 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 
 import lombok.Builder;
@@ -134,7 +134,58 @@ public final class ScreeningVerdicts {
     @Nullable String text, boolean withheld, @Nullable String reason, boolean cached) {
     }
 
-    private final Map<String, Verdict> cache = new LinkedHashMap<>();
+    /**
+     * One stretch of a text the screener flagged. The reason is the screener's own words about untrusted text: it is
+     * shown to the operator and never to a model.
+     *
+     * @param start  the first character of the stretch in the cleaned text
+     * @param end    the character after its last one
+     * @param reason why it was flagged
+     * @since 0.1
+     */
+    public record Span(long start, long end, String reason) {
+
+        /** @throws NullPointerException if the reason is {@code null} */
+        public Span {
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /**
+     * A verdict the screener returned, as the cache keeps it.
+     *
+     * @param verdict the verdict
+     * @param spans   the flagged spans
+     * @since 0.1
+     */
+    public record Decision(Verdict verdict, List<Span> spans) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Decision {
+            Objects.requireNonNull(verdict, "verdict");
+            spans = List.copyOf(Objects.requireNonNull(spans, "spans"));
+        }
+    }
+
+    private final Map<String, Decision> cache = new ConcurrentHashMap<>();
+
+    /**
+     * @param sha256 the SHA-256 of a cleaned text
+     * @return the verdict the screener returned for exactly this text; empty if it returned none
+     */
+    public Optional<Decision> decision(String sha256) {
+        return Optional.ofNullable(cache.get(Objects.requireNonNull(sha256, "sha256")));
+    }
+
+    /**
+     * Keeps a verdict the screener returned. The first verdict on a text stays: a cached one is never decided again.
+     *
+     * @param sha256   the SHA-256 of the cleaned text
+     * @param decision the verdict and its spans
+     */
+    public void keep(String sha256, Decision decision) {
+        cache.putIfAbsent(Objects.requireNonNull(sha256, "sha256"), Objects.requireNonNull(decision, "decision"));
+    }
 
     /**
      * @param item       the externally authored item
@@ -147,14 +198,15 @@ public final class ScreeningVerdicts {
         var digest = sha256(item.text());
         var cached = cache.get(digest);
         if (cached != null) {
-            return delivered(item, cached, true);
+            return delivered(item, cached.verdict(), true);
         }
         var verdict = Verdict.fromWireName(rawVerdict);
         if (verdict.isEmpty()) {
             return withHeld(item, WITHHELD_MISSING, false);
         }
-        cache.put(digest, verdict.get());
-        return delivered(item, verdict.get(), false);
+        // The first verdict stays, also against a call for the same text that runs beside this one
+        var earlier = cache.putIfAbsent(digest, new Decision(verdict.get(), List.of()));
+        return earlier == null ? delivered(item, verdict.get(), false) : delivered(item, earlier.verdict(), true);
     }
 
     /**

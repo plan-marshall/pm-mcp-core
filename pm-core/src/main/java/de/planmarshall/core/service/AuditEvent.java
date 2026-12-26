@@ -1167,7 +1167,7 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @return the record of the mirror
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static AuditEvent accessGranted(GrantScope scope, GrantOperator givenBy, GrantedAccess granted) {
+    public static AuditEvent accessGranted(GrantScope scope, ActingOperator givenBy, GrantedAccess granted) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(givenBy, "givenBy");
         Objects.requireNonNull(granted, "granted");
@@ -1186,17 +1186,18 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     }
 
     /**
-     * The operator of an access grant, as its audit record identifies the act.
+     * The operator of an access grant or of an accepted source, as the audit record identifies the act (Store Schemas §
+     * Audit Log, Identity).
      *
      * @param channel     the channel of the act: {@code cli} or {@code web}
      * @param deviceId    the paired device of a {@code web} act; {@code null} where there is none
      * @param osPrincipal the operating-system principal of the act
      * @since 0.1
      */
-    public record GrantOperator(String channel, @Nullable String deviceId, String osPrincipal) {
+    public record ActingOperator(String channel, @Nullable String deviceId, String osPrincipal) {
 
         /** @throws NullPointerException if the channel or the principal is {@code null} */
-        public GrantOperator {
+        public ActingOperator {
             Objects.requireNonNull(channel, DETAIL_CHANNEL);
             Objects.requireNonNull(osPrincipal, DETAIL_OS_PRINCIPAL);
         }
@@ -1245,6 +1246,65 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
                 throw new IllegalArgumentException("A grant is recorded for a plan or for an entry, not for both");
             }
         }
+    }
+
+    /** The name of the event that records the operator's acceptance of a source of a start as untrusted. */
+    public static final String SCREEN_ACCEPTED = "screen_accepted";
+
+    /** The detail that names one source of a pending entry. */
+    public static final String DETAIL_SOURCE_ID = "source_id";
+
+    /** The detail that holds the SHA-256 over the files of an accepted source. */
+    public static final String DETAIL_SHA256 = "sha256";
+
+    /** The detail that holds the verdict a source had when the operator accepted it. */
+    public static final String DETAIL_VERDICT = "verdict";
+
+    /**
+     * What the operator accepts of a start: one source with exactly the files and the verdict it had.
+     *
+     * @param entryId  the pending entry the source belongs to
+     * @param sourceId the source
+     * @param sha256   the SHA-256 over the source's stored files, so the record names exactly what was accepted
+     * @param verdict  the verdict the source had, {@code suspicious} or {@code unscreened}
+     * @since 0.1
+     */
+    @Builder
+    public record AcceptedSource(String entryId, String sourceId, String sha256, String verdict) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public AcceptedSource {
+            Objects.requireNonNull(entryId, "entryId");
+            Objects.requireNonNull(sourceId, "sourceId");
+            Objects.requireNonNull(sha256, DETAIL_SHA256);
+            Objects.requireNonNull(verdict, DETAIL_VERDICT);
+        }
+    }
+
+    /**
+     * The operator accepted a source of a start that the screening flagged, or that no screener could judge.
+     *
+     * @param accepted      what was accepted
+     * @param reason        the operator's reason
+     * @param acceptedBy    who accepted it
+     * @param transactionId the record id of the transaction that wrote the acceptance
+     * @return the event
+     */
+    public static AuditEvent screenAccepted(AcceptedSource accepted, String reason, ActingOperator acceptedBy,
+            String transactionId) {
+        Objects.requireNonNull(accepted, "accepted");
+        Objects.requireNonNull(acceptedBy, "acceptedBy");
+        var details = new HashMap<String, Object>();
+        details.put(DETAIL_ENTRY_ID, accepted.entryId());
+        details.put(DETAIL_SOURCE_ID, accepted.sourceId());
+        details.put(DETAIL_SHA256, accepted.sha256());
+        details.put(DETAIL_VERDICT, accepted.verdict());
+        details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
+        details.put(DETAIL_CHANNEL, acceptedBy.channel());
+        putIfPresent(details, DETAIL_DEVICE_ID, acceptedBy.deviceId());
+        details.put(DETAIL_OS_PRINCIPAL, acceptedBy.osPrincipal());
+        details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+        return new AuditEvent(SCREEN_ACCEPTED, CATEGORY_SECURITY, OUTCOME_SUCCEEDED, details);
     }
 
     private static AuditEvent refusal(String event, String category, String projectId, String reason) {

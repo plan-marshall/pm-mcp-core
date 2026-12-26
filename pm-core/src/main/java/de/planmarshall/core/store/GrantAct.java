@@ -356,7 +356,7 @@ public final class GrantAct {
         log.append(write, grant);
         var operator = grant.operator();
         write.owe(AuditEvent.accessGranted(scope,
-                new AuditEvent.GrantOperator(operator.channel().wireName(), operator.deviceId(),
+                new AuditEvent.ActingOperator(operator.channel().wireName(), operator.deviceId(),
                         operator.osPrincipal()),
                 AuditEvent.GrantedAccess.builder().target(grant.target().name()).access(grant.access().wireName())
                         .reason(grant.reason()).transactionId(write.recordId().value()).build()));

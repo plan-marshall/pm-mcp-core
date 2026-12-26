@@ -50,7 +50,6 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
-import de.planmarshall.core.spi.ReferencesCreatePort;
 import de.planmarshall.core.store.CrossScopeReconciler.Reconciliation;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.JournalScope;
@@ -69,7 +68,7 @@ import de.planmarshall.workflow.start.CreateScopeFixture.Stopped;
  * The recovery of {@code start.create-scope} (Store Schemas § Writes Outside the Scope; PM-WATCH-STORE-44): a creation
  * stopped after any of its writes is completed by the startup reconciliation to the end state of an uninterrupted
  * creation, each derived write applied exactly once with one {@code cross_scope_reconciled} record, and each of the
- * three reconcilers leaves alone what it must not touch. The ids, the instants and the texts are generated; the step
+ * reconcilers leaves alone what it must not touch. The ids, the instants and the texts are generated; the step
  * indexes are the fixed order of the writes, and the phase values and directory names are contracts.
  */
 @EnableGeneratorController
@@ -81,15 +80,13 @@ class CreateScopeReconcilersTest {
     Path directory;
 
     private CreateScopeFixture fixture;
-    private ReferencesCreatePort references;
     private ReportSink reports;
 
     @BeforeEach
     void createStores() throws IOException {
         fixture = new CreateScopeFixture(directory);
-        references = createNiceMock(ReferencesCreatePort.class);
         reports = createNiceMock(ReportSink.class);
-        replay(references, reports);
+        replay(reports);
     }
 
     /**
@@ -140,7 +137,7 @@ class CreateScopeReconcilersTest {
             var start = new FullStart(fixture);
             var refs = new HashMap<String, List<String>>();
             var port = CreateScopeFixture.refsIn(refs);
-            var sequence = fixture.stoppedAfter(fixture.stores(port, references, reports), stopAfter);
+            var sequence = fixture.stoppedAfter(fixture.stores(port, reports), stopAfter);
             assertThrows(Stopped.class, () -> sequence.run(start.request), "The creation should stop at the step");
             var expected = derivedWrites(start).subList(stopAfter, 3);
 
@@ -193,7 +190,7 @@ class CreateScopeReconcilersTest {
             var start = new FullStart(fixture);
             var refs = new HashMap<String, List<String>>();
             var port = CreateScopeFixture.refsIn(refs);
-            new CreateScopeSequence(fixture.stores(port, references, reports)).run(start.request);
+            new CreateScopeSequence(fixture.stores(port, reports)).run(start.request);
             var before = CreateScopeFixture.snapshot(fixture.base);
 
             var applied = fixture.restart(port, start.planId);
