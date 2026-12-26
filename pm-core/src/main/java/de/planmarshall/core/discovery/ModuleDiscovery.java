@@ -679,15 +679,6 @@ public final class ModuleDiscovery {
         return true;
     }
 
-    private static List<String> pyprojectTestRoots(byte[] content, Path moduleRoot, String path) {
-        try {
-            return PyprojectParser.parse(content, moduleRoot, path).testRoots();
-        } catch (DescriptorParseException _) {
-            // A malformed pyproject declares no test root; its own descriptor diagnostic is reported.
-            return List.of();
-        }
-    }
-
     private static Optional<Path> resolveTestRoot(Path moduleRoot, String testRoot) {
         try {
             return Optional.of(moduleRoot.resolve(testRoot).normalize());
@@ -1279,6 +1270,15 @@ public final class ModuleDiscovery {
         /** The test roots a pyproject file declares; the file is parsed once, because every directory below it asks. */
         private List<String> declaredTestRoots(Path moduleRoot, String path) {
             return testRoots.computeIfAbsent(path, _ -> pyprojectTestRoots(contents.get(path), moduleRoot, path));
+        }
+
+        private static List<String> pyprojectTestRoots(byte[] content, Path moduleRoot, String path) {
+            try {
+                return PyprojectParser.parse(content, moduleRoot, path).testRoots();
+            } catch (DescriptorParseException _) {
+                // A malformed pyproject declares no test root; its own descriptor diagnostic is reported.
+                return List.of();
+            }
         }
     }
 

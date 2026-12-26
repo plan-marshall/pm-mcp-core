@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -277,7 +278,7 @@ class KitIntakeTakeBackTest {
 
         @Test
         @DisplayName("a failed replacement puts the entry and its files back and says the registry failed")
-        void entryAndFilesAreBack() throws Exception {
+        void entryAndFilesAreBack() {
             var refusal = refusal(confirmed());
 
             assertAll("the skill after the take-back",
@@ -288,6 +289,25 @@ class KitIntakeTakeBackTest {
                     () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(
                                     fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
                             "the recorded file is back in place"));
+        }
+
+        @Test
+        @DisplayName("an entry that cannot be taken back keeps the files it was written with, and both are named")
+        void newFilesStayWithTheirEntry() {
+            // Every write of the registry fails from the replacement on, those of the take-back included.
+            fixture.beforeStoreWriteFails = () -> fixture.nextStoreWriteFails = true;
+
+            var refusal = refusal(confirmed());
+
+            var standing = fixture.registry.read().registered().get(itemId);
+            assertAll("the skill after the failed take-back",
+                    () -> assertEquals(KitIntakeRecorder.TAKE_BACK_FAILED, refusal.reason(), "two parts stayed behind"),
+                    () -> assertTrue(refusal.detail().contains("entry") && refusal.detail().contains("files"),
+                            "the entry and the files are named"),
+                    () -> assertEquals(standing.digests(),
+                            KitLevelOne.read(fixture.skillDirectory(itemId)).digests(),
+                            "the files are those of the entry that stands"),
+                    () -> assertNotEquals(recorded.digests(), standing.digests(), "the entry is the new one"));
         }
 
         @Test
