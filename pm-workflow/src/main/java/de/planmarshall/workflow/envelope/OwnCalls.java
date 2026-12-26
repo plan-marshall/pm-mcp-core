@@ -21,6 +21,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.OwnCall;
+import de.planmarshall.core.text.HiddenCharacters;
 import de.planmarshall.workflow.task.TaskRefusal;
 
 /**
@@ -32,6 +33,8 @@ import de.planmarshall.workflow.task.TaskRefusal;
  * schema does not declare, a member of another type, an unknown {@code kind}, a member beyond its bounds and a
  * shortcut without its {@code site}, {@code limit} or {@code ends_when} are refused with
  * {@link TaskRefusal#INVALID_LINK_ARGS} and a detail that names the item, {@code own_calls[<index>]}, and its member.
+ * So is a text with a hidden character of the one table ({@link HiddenCharacters}), with its class and position: the
+ * section of the own calls refuses such a value, so a stored one could never be shown.
  * The bounds themselves are the one validation of {@link OwnCall}; this reader adds the shape of the parameter.
  * <p>
  * The reader judges the shape alone. Whether an item fits the plan's records and the task's changes is
@@ -146,7 +149,7 @@ public class OwnCalls {
         var kindName = text(members, MEMBER_KIND, true).orElseThrow();
         var kind = OwnCall.Kind.fromWireName(kindName).orElseThrow(
                 () -> new IllegalArgumentException("'kind' is design or shortcut: " + kindName));
-        return OwnCall.builder()
+        var call = OwnCall.builder()
                 .call(text(members, MEMBER_CALL, true).orElseThrow())
                 .options(texts(members, MEMBER_OPTIONS))
                 .reason(text(members, MEMBER_REASON, true).orElseThrow())
@@ -156,6 +159,24 @@ public class OwnCalls {
                 .limit(text(members, MEMBER_LIMIT, false).orElse(null))
                 .endsWhen(text(members, MEMBER_ENDS_WHEN, false).orElse(null))
                 .build();
+        refuseHidden(MEMBER_CALL, call.call());
+        call.options().forEach(option -> refuseHidden(MEMBER_OPTIONS, option));
+        refuseHidden(MEMBER_REASON, call.reason());
+        refuseHidden(MEMBER_SITE, call.site());
+        refuseHidden(MEMBER_LIMIT, call.limit());
+        refuseHidden(MEMBER_ENDS_WHEN, call.endsWhen());
+        return call;
+    }
+
+    /** Refuses a text no section could render: the writer can still correct it at the submit. */
+    private static void refuseHidden(String member, @Nullable String text) {
+        if (text == null) {
+            return;
+        }
+        HiddenCharacters.first(text).ifPresent(hidden -> {
+            throw new IllegalArgumentException("'%s' holds hidden_characters (%s) at position %d"
+                    .formatted(member, hidden.kind().wireName(), hidden.position()));
+        });
     }
 
     private static Optional<String> text(Map<?, ?> members, String member, boolean required) {

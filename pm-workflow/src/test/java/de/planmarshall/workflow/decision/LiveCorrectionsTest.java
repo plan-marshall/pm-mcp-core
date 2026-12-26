@@ -313,8 +313,8 @@ class LiveCorrectionsTest {
     @DisplayName("an incomplete log is reported on the result")
     void incompleteLogReported() {
         var records = List.of(decided("D-0001", digest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided"));
-        var complete = LiveCorrections.check(DecisionLogs.of(new Log("plan:a", false, records)), digest, gradedAt, 5);
-        var incomplete = LiveCorrections.check(DecisionLogs.of(new Log("plan:a", true, records)), digest, gradedAt, 5);
+        var complete = LiveCorrections.check(DecisionLogs.of(new Log("plan:a", records)), digest, gradedAt, 5);
+        var incomplete = LiveCorrections.check(DecisionLogs.of(new Log("plan:a", DecisionLogs.Completeness.PARTIAL, records)), digest, gradedAt, 5);
 
         assertAll("Incompleteness travels with the result",
                 () -> assertFalse(complete.incomplete(), "a complete log is not marked incomplete"),

@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-12-23
+2026-12-23, amended 2026-12-25 (PLAN-CL-106: the epic is told after the commit)
 
 == Context
 
@@ -32,7 +32,8 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
   the window of a revision lets it lapse: the member is cleared and nothing else changes. Otherwise it calls
   `ReplanApply.apply` with the chat as origin, which checks the revision again against the plan as it is. A refusal
   clears the member and returns the finding. An applied revision is told to the epic through `PlanFollow.onRevision`
-  in the same transaction; `EpicPlanFollow` appends nothing for a plan no live epic started.
+  after the commit (`ScopeTransaction.afterCommit`), as every other act of a plan is; `EpicPlanFollow` appends nothing
+  for a plan no live epic started.
 * A decision's chat takes the same two functions; its member names the subject kind `decision`. The wait of a plan
   that is not paused and runs no task is itself the boundary: the caller calls `boundary` there.
 * When the applied revision removed the task that asked the decision the plan waits on, `DecisionWaitPort` withdraws
@@ -49,17 +50,18 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
 * *Check at the boundary only.* Rejected: the operator would learn of a refusal after the chat moved on.
 * *Close the decision in `pm-workflow` directly.* Rejected: the decision record and the held task are written by
   their owners; a port keeps the apply's transaction and leaves the write with them.
-* *Tell the epic after the commit.* Rejected: the specification asks for the epic's record inside the apply's
-  transaction, so that no applied revision is ever untold.
+* *Tell the epic inside the apply's transaction.* This was the decision until PLAN-CL-106. Rejected since: the epic
+  would be told of a revision whose commit can still fail, and the specification now has every act of a plan told after
+  its commit (link:../../../../doc/specification/model-work/08-epic-coordination.adoc[Model Work Specification, Epic
+  Coordination]).
 
 == Consequences
 
 * The assembly calls `accept` in `chat.apply`'s transaction, `boundary` at the end of a task, at the start of a paused
   plan and at a decision wait, and wires `DecisionWaitPort`, the ports of re-planning and the event
   `plan.revision_queued`. These are rows of `owed-outside.adoc`.
-* `PlanFollow.onRevision` takes no transaction. The epic's record is inside the apply's transaction only when the
-  assembly's `EpicToldPort` appends through that transaction; an adapter that appends on its own tells the epic of a
-  revision whose commit can still fail.
+* A process that ends between the commit and the call, and a call that fails on I/O (which the commit logs), leaves the
+  revision applied and the epic untold. Nothing makes the record of a revision up.
 * `queued_revision` names the chat and the turn, not the content of the revision. The caller of `boundary` hands in
   the revision of that turn again; nothing here holds a different revision under the same turn apart, as the
   re-planning record holds no digest of a submit either (ADR workflow-engine/036).

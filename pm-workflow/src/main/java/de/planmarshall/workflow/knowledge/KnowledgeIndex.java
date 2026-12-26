@@ -105,8 +105,9 @@ final class KnowledgeIndex {
                 var unitKept = before.get(unit.key());
                 if (unitKept == null || unit.stamp() == null || !unit.stamp().equals(unitKept.stamp())) {
                     var reading = source.read(unit, listing);
-                    // A reading that names something it could not search is not kept: the cause may lie outside the unit.
-                    var keptStamp = reading.notSearched().isEmpty() ? unit.stamp() : null;
+                    // A reading that could not search something at all is not kept: the cause may lie outside the
+                    // unit. One searched in part is: the damage is in the content the stamp stands for.
+                    var keptStamp = reading.notSearched().stream().allMatch(NotSearched::partial) ? unit.stamp() : null;
                     unitKept = new Kept(keptStamp, reading.entries().stream().map(Indexed::of).toList(), reading);
                 }
                 now.put(unit.key(), unitKept);

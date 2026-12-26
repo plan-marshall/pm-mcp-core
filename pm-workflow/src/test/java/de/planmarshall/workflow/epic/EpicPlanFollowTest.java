@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.epic;
 
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.eq;
@@ -219,7 +220,9 @@ class EpicPlanFollowTest {
         var planId = planId();
         createRow(planId, EpicQueueRow.Status.RUNNING);
         EpicToldPort port = createMock(EpicToldPort.class);
-        expect(port.linkage(planId)).andReturn(EpicLinkage.State.DETACHED).times(3);
+        expect(port.linkage(planId)).andReturn(EpicLinkage.State.ORCHESTRATED).times(3);
+        expect(port.appendMessage(anyObject(), anyObject(), anyObject(), anyString(), anyString(), isNull()))
+                .andReturn(null).times(3);
         replay(port);
         var follow = new EpicPlanFollow(rows, port);
 
@@ -244,7 +247,9 @@ class EpicPlanFollowTest {
         var planId = planId();
         createRow(planId, EpicQueueRow.Status.RUNNING);
         EpicToldPort port = createMock(EpicToldPort.class);
-        expect(port.linkage(planId)).andReturn(EpicLinkage.State.DETACHED).anyTimes();
+        expect(port.linkage(planId)).andReturn(EpicLinkage.State.ORCHESTRATED).anyTimes();
+        expect(port.appendMessage(anyObject(), anyObject(), anyObject(), anyString(), anyString(), isNull()))
+                .andReturn(null).anyTimes();
         replay(port);
 
         new EpicPlanFollow(rows, port).onOutcome(planId, outcome, "the plan ended", "cli", null, AT);
@@ -259,7 +264,9 @@ class EpicPlanFollowTest {
         var planId = planId();
         var merged = createRow(planId, EpicQueueRow.Status.MERGED);
         EpicToldPort port = createMock(EpicToldPort.class);
-        expect(port.linkage(planId)).andReturn(EpicLinkage.State.DETACHED).times(2);
+        expect(port.linkage(planId)).andReturn(EpicLinkage.State.ORCHESTRATED).times(2);
+        expect(port.appendMessage(anyObject(), anyObject(), anyObject(), anyString(), anyString(), isNull()))
+                .andReturn(null).times(2);
         replay(port);
         var follow = new EpicPlanFollow(rows, port);
 
@@ -271,6 +278,53 @@ class EpicPlanFollowTest {
                 () -> assertEquals(merged, afterOutcome, "an outcome leaves a terminal row unchanged"),
                 () -> assertEquals(merged, rows.read(planId).orElseThrow(),
                         "an activity leaves a terminal row unchanged"));
+        verify(port);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EpicLinkage.State.class, names = "ORCHESTRATED", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("a plan that is not orchestrated changes no row and appends nothing")
+    void notOrchestratedChangesNoRow(EpicLinkage.State linkage) {
+        var planId = planId();
+        var row = createRow(planId, EpicQueueRow.Status.RUNNING);
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(planId)).andReturn(linkage).anyTimes();
+        replay(port);
+        var follow = new EpicPlanFollow(rows, port);
+
+        follow.onActivity(planId, WorkflowStatus.Activity.PAUSED, "cli", null, AT.plusSeconds(60));
+        follow.onOutcome(planId, PlanOutcome.CANCELLED, "a cancel", "cli", null, AT.plusSeconds(60));
+
+        assertEquals(row, rows.read(planId).orElseThrow(), "the row outside the epic is unchanged");
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a hold written just before the follow gets the epic's lock is kept")
+    void concurrentHoldIsKept() {
+        var planId = planId();
+        var row = createRow(planId, EpicQueueRow.Status.RUNNING);
+        var hold = new EpicQueueRow.Held("operator", AT);
+        LockManager contended = createMock(LockManager.class);
+        expect(contended.openTransaction()).andAnswer(() -> {
+            rows.replace(row.withHeld(hold, AT));
+            return LockDoubles.holdingEverything();
+        }).once();
+        expect(contended.openTransaction()).andAnswer(LockDoubles::holdingEverything).anyTimes();
+        EpicToldPort port = createMock(EpicToldPort.class);
+        expect(port.linkage(planId)).andReturn(EpicLinkage.State.ORCHESTRATED).anyTimes();
+        expect(port.appendMessage(anyObject(), anyObject(), anyObject(), anyString(), anyString(), isNull()))
+                .andReturn(null);
+        replay(contended, port);
+        var contendedRows = new EpicQueueStore(base.resolve("epics").resolve(epicId),
+                LockKey.epic(base, projectId, epicId), contended);
+
+        new EpicPlanFollow(contendedRows, port).onActivity(planId, WorkflowStatus.Activity.PAUSED, "cli", null, AT);
+
+        var followed = rows.read(planId).orElseThrow();
+        assertAll("the row after the two writers",
+                () -> assertEquals(EpicQueueRow.Status.PAUSED, followed.status(), "the row follows the pause"),
+                () -> assertEquals(hold, followed.held(), "the hold of the other writer is kept"));
         verify(port);
     }
 

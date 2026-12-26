@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.IntFunction;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import de.planmarshall.core.service.InternalFaultException;
@@ -156,6 +157,43 @@ public final class EpicQueueStore {
     }
 
     /**
+     * Changes one row under one hold of the epic lock: the row is read, changed and written in one transaction, so a
+     * write of another holder of the lock is never lost between the read and the write. The change runs under the lock,
+     * so it may read this queue and write another store the epic lock guards. A change that answers an equal row writes
+     * nothing.
+     *
+     * @param planId the row's plan id
+     * @param change answers the row to write from the stored one; it keeps the {@code plan_id}
+     * @return the row as it is stored afterwards; empty, without a call of the change, if it does not exist
+     * @throws StoreRefusal             if the row is unreadable
+     * @throws IllegalArgumentException if the change answers another {@code plan_id}
+     * @throws UncheckedIOException     if the row cannot be read or written
+     * @throws InternalFaultException   if the lock of the row must not be acquired by the transaction
+     */
+    public Optional<EpicQueueRow> update(String planId, UnaryOperator<EpicQueueRow> change) {
+        Objects.requireNonNull(change, "change");
+        var file = fileOf(planId);
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(epicLock);
+            var storeFile = new AtomicStoreFile(file, epicLock);
+            var document = storeFile.read(transaction);
+            if (document.isEmpty()) {
+                return Optional.empty();
+            }
+            var current = decoded(file, document.get());
+            var changed = Objects.requireNonNull(change.apply(current), "changed row");
+            if (!changed.planId().equals(planId)) {
+                throw new IllegalArgumentException("The plan_id of a stored row cannot change: %s, not %s"
+                        .formatted(planId, changed.planId()));
+            }
+            if (!changed.equals(current)) {
+                storeFile.write(transaction, EpicQueueRowCodec.write(changed));
+            }
+            return Optional.of(changed);
+        }
+    }
+
+    /**
      * Reads one row without a lock. A row is readable only if the {@code plan_id} it states is the id its file name
      * carries.
      *
@@ -173,7 +211,8 @@ public final class EpicQueueStore {
     /**
      * Lists the rows without a lock: every file {@code <plan_id>.json} of {@code queue/} whose name is a plan id. A
      * temporary file of a write and every other name is not a row. An unreadable row is named and the other rows stay
-     * readable; two rows that share a {@code position} are reported and neither is refused.
+     * readable; a path under a row's name that is no file, a directory or a symbolic link, is such a row and never
+     * read; two rows that share a {@code position} are reported and neither is refused.
      *
      * @return the rows sorted by plan id, the unreadable files sorted, and the positions more than one row states
      * @throws UncheckedIOException if the directory exists and cannot be listed, or a row exists and cannot be read
@@ -181,20 +220,28 @@ public final class EpicQueueStore {
     public Listing list() {
         var rows = new ArrayList<EpicQueueRow>();
         var unreadable = new ArrayList<Path>();
-        for (var file : rowFiles()) {
-            var document = StoreSnapshot.read(file).content();
-            if (document.isEmpty()) {
-                continue;
-            }
-            try {
-                rows.add(decoded(file, document.get()));
-            } catch (StoreRefusal _) {
-                unreadable.add(file);
+        for (var path : rowPaths()) {
+            if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                readInto(path, rows, unreadable);
+            } else if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                unreadable.add(path);
             }
         }
         rows.sort(Comparator.comparing(EpicQueueRow::planId));
         unreadable.sort(Comparator.naturalOrder());
         return new Listing(rows, unreadable, duplicatePositions(rows));
+    }
+
+    private static void readInto(Path file, List<EpicQueueRow> rows, List<Path> unreadable) {
+        var document = StoreSnapshot.read(file).content();
+        if (document.isEmpty()) {
+            return;
+        }
+        try {
+            rows.add(decoded(file, document.get()));
+        } catch (StoreRefusal _) {
+            unreadable.add(file);
+        }
     }
 
     private void ensureDirectory() {
@@ -205,18 +252,18 @@ public final class EpicQueueStore {
         }
     }
 
-    private List<Path> rowFiles() {
-        var files = new ArrayList<Path>();
+    /** @return every path of the directory that has the name of a row, a file or not, sorted */
+    private List<Path> rowPaths() {
+        var paths = new ArrayList<Path>();
         try (var entries = Files.list(directory)) {
-            entries.filter(entry -> Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS))
-                    .filter(entry -> planIdOf(entry).isPresent()).forEach(files::add);
+            entries.filter(entry -> planIdOf(entry).isPresent()).forEach(paths::add);
         } catch (NoSuchFileException _) {
-            return files;
+            return paths;
         } catch (IOException e) {
             throw new UncheckedIOException("Queue rows cannot be listed: " + directory, e);
         }
-        files.sort(Comparator.naturalOrder());
-        return files;
+        paths.sort(Comparator.naturalOrder());
+        return paths;
     }
 
     private static Optional<String> planIdOf(Path file) {
@@ -260,7 +307,7 @@ public final class EpicQueueStore {
      * What the lock-free listing reports beside the rows.
      *
      * @param rows               the readable rows, sorted by plan id
-     * @param unreadable         the files that are not readable as a row, sorted
+     * @param unreadable         the paths under a row's name that are not readable as a row, sorted
      * @param duplicatePositions the positions more than one row states, ascending
      * @since 0.1
      */

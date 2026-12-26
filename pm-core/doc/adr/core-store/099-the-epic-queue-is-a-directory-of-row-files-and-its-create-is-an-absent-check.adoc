@@ -46,7 +46,9 @@ A replace reads the row under the lock, refuses an absent or unreadable row and 
 one written, and replaces that one row, so a re-order stays crash-resumable row by row.
 
 `read` and `list` take no lock: a reader sees the old or the new document of a row and never a part of one. `list()`
-returns the readable rows with the files it could not read and the positions more than one row states, and ignores the
+returns the readable rows with the paths it could not read as a row and the positions more than one row states. A
+directory or a symbolic link under a row's name counts as such a path: left out, it would read as a row that is absent.
+The listing ignores the
 temporary files of a write, whose names cannot be row names because the plan-id grammar has no dot.
 
 == Alternatives Considered

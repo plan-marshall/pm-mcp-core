@@ -422,6 +422,14 @@ public sealed interface LessonResolution {
             };
         }
 
+        /**
+         * @return whether the refusal names a state of the lesson itself, which no transition can act on; {@code false}
+         *         for the refusals a transition finds on a sound lesson
+         */
+        public boolean namesLessonState() {
+            return state != null;
+        }
+
         /** @return the name of the refusal in a representation, the state's name for a resolution state */
         public String wireName() {
             return state == null ? name().toLowerCase(Locale.ROOT) : state.wireName();

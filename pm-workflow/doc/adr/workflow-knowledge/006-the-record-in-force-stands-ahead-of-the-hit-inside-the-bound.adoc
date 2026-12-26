@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-12-24
+2026-12-24, amended 2026-12-25 (PLAN-CL-106 deliverable 6)
 
 == Context
 
@@ -19,11 +19,13 @@ inside the bound of 20 hits and once only.
 
 * The successor of an ADR is the one its status names (ADR `workflow-knowledge/004`), of a lesson its
   `retired.into`. The record in force is the last record of that chain; a chain that returns to a record it already
-  passed, or that names a record the index does not hold, has no record in force, and the hit is listed alone.
+  passed, that names a record the index does not hold, or whose last record was replaced by something the project does
+  not hold, has no record in force, and the hit is listed alone.
 * `KnowledgeSearch` walks the ranked matches in order. Before a match with a record in force that is not yet listed,
   the record in force is listed; a record in force that matches itself is not listed a second time at its own rank.
-* The hit names its record in force (`successor`: identifier, title, link). A record in force that was pulled in is an
-  ordinary hit whose excerpt is the start of its text; it stands directly ahead of the first hit that names it and so
+* The hit names its record in force (`successor`: identifier, title, link). A record in force that is listed ahead is an
+  ordinary hit: where it matches the query itself (its text and the narrowing by module and kind), its excerpt is cut
+  around its own match, and where it was only pulled in, it is the start of its text. It stands directly ahead of the first hit that names it and so
   ahead of every later one.
 * A match and its record in force are listed together or not at all: when both no longer fit into the 20, the list
   ends there.
@@ -48,3 +50,4 @@ inside the bound of 20 hits and once only.
 
 * link:../../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification, Knowledge Search]
 * `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-103-knowledge-search.md` Deliverable 4
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-106-leftovers-of-five-landings.md` Deliverable 6 (amendment)
