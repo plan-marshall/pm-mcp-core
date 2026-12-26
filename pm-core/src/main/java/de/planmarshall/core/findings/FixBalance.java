@@ -52,10 +52,27 @@ List<String> binaryFiles, boolean complete) {
     /** The word a figure that could not be read is stated with. */
     public static final String UNKNOWN = "unknown";
 
+    /** The sentence every reader of the counts is given with them. */
+    public static final String ATTRIBUTION_NOTE = "Attribution states a location, not a cause: a finding on a line a fix"
+            + " touched is attributed to that fix even when the defect predates it.";
+
     /** @throws NullPointerException if a list or an element is {@code null} */
     public FixBalance {
         rounds = List.copyOf(Objects.requireNonNull(rounds, "rounds"));
         binaryFiles = List.copyOf(Objects.requireNonNull(binaryFiles, "binaryFiles"));
+    }
+
+    /** @return the rounds whose fix introduced more findings than it cleared */
+    public List<Round> netWorseRounds() {
+        return rounds.stream().filter(round -> round.netWorse().orElse(false)).toList();
+    }
+
+    /**
+     * @param figure a figure of a balance, or {@code null} when it could not be read
+     * @return the figure as text, {@value #UNKNOWN} for one that could not be read
+     */
+    public static String text(@Nullable Object figure) {
+        return figure == null ? UNKNOWN : figure.toString();
     }
 
     /**
@@ -112,6 +129,12 @@ List<String> binaryFiles, boolean complete) {
                 throw new IllegalArgumentException("The lines of a change are not negative: %d, %d"
                         .formatted(linesAdded, linesRemoved));
             }
+        }
+
+        /** @return the two counts as text, {@code +12 -3} */
+        @Override
+        public String toString() {
+            return "+%d -%d".formatted(linesAdded, linesRemoved);
         }
     }
 

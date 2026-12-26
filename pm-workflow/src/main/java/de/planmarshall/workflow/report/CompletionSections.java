@@ -18,6 +18,8 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.FixBalance;
+import de.planmarshall.core.store.PlanFixBalance;
 import de.planmarshall.workflow.finalize.ChangeMap;
 import de.planmarshall.workflow.finalize.ChangeSize;
 import de.planmarshall.workflow.finalize.OwnCallsSection;
@@ -32,7 +34,7 @@ import de.planmarshall.workflow.finalize.OwnCallsSection;
  * whose port is not wired is reported as not built, never as an empty section — an empty list is a measured answer, an
  * unwired port is no answer.
  * <p>
- * The fix balance per remediation round is the same seam for the report PLAN-CL-85 fills.
+ * The reader of the fix balance is {@link PlanFixBalance}, over the plan's stores and the git port the assembly wires.
  *
  * @param deliverables the reader of the deliverables done of the total; {@code null} until its owner wires one
  * @param pullRequest  the reader of the pull request and the size of its change; {@code null} until its owner wires one
@@ -40,7 +42,8 @@ import de.planmarshall.workflow.finalize.OwnCallsSection;
  * @param decisions    the reader of the decisions taken; {@code null} until its owner wires one
  * @param ownCalls     the reader of the writers' own calls; {@code null} until its owner wires one
  * @param changeMap    the reader of the plan's change map; {@code null} until its owner wires one
- * @param fixBalance   the reader of the fix balance per remediation round; {@code null} until PLAN-CL-85 wires one
+ * @param fixBalance   the reader of the balance and the sizes of the plan's fixes; {@code null} until the assembly
+ *                     wires one
  * @since 0.1
  */
 @Builder
@@ -118,11 +121,11 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 
     /**
      * @param planDirectory the plan's directory, live or archived
-     * @return the fix balance per remediation round; empty when no seam is wired
+     * @return the balance and the sizes of the plan's fixes; empty when no reader is wired
      */
-    public Optional<List<FixBalanceRound>> readFixBalance(Path planDirectory) {
+    public Optional<FixBalance> readFixBalance(Path planDirectory) {
         Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
-        return fixBalance == null ? Optional.empty() : Optional.of(List.copyOf(fixBalance.read(planDirectory)));
+        return fixBalance == null ? Optional.empty() : Optional.of(fixBalance.read(planDirectory));
     }
 
     /**
@@ -218,7 +221,8 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
     }
 
     /**
-     * Reads the fix balance per remediation round.
+     * Reads the balance and the sizes of the plan's fixes. {@link PlanFixBalance#read(Path)} is the reader of this
+     * port: it derives them from the plan's stores, so a live and an archived plan give the same answer.
      *
      * @since 0.1
      */
@@ -227,9 +231,9 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 
         /**
          * @param planDirectory the plan's directory, live or archived
-         * @return one round per remediation round of the plan
+         * @return the balance, with one row per remediation round with a landed fix commit
          */
-        List<FixBalanceRound> read(Path planDirectory);
+        FixBalance read(Path planDirectory);
     }
 
     /**
@@ -304,32 +308,6 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
             Objects.requireNonNull(reference, REFERENCE);
             Objects.requireNonNull(title, "title");
             Objects.requireNonNull(text, "text");
-        }
-    }
-
-    /**
-     * The fix balance of one remediation round.
-     *
-     * @param round      the number of the round in the plan
-     * @param cleared    the findings the round's fix resolved
-     * @param introduced the findings the round's fix introduced
-     * @param netWorse   whether the round introduced more findings than it cleared
-     * @since 0.1
-     */
-    @Builder
-    public record FixBalanceRound(int round, int cleared, int introduced, boolean netWorse) {
-
-        /**
-         * @throws IllegalArgumentException if the round is not positive, a count is negative, or the two counts
-         *                                  disagree with the verdict
-         */
-        public FixBalanceRound {
-            if (round < 1 || cleared < 0 || introduced < 0) {
-                throw new IllegalArgumentException("A fix balance round is positive and its counts are not negative");
-            }
-            if (netWorse != (introduced > cleared)) {
-                throw new IllegalArgumentException("A round is net worse exactly while it introduced more findings");
-            }
         }
     }
 }

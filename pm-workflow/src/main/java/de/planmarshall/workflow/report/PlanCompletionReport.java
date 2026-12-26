@@ -26,6 +26,7 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.FixBalance;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PauseSlices;
@@ -371,7 +372,7 @@ public sealed interface PlanCompletionReport
      * @param changeMap    the change map, in whatever state it was computed with
      * @param duration     the plan's duration, from its creation to the status's last write, the end instant
      * @param pause        the pause the plan was held
-     * @param fixBalance   the fix balance per remediation round
+     * @param fixBalance   the balance and the sizes of the plan's fixes, rendered by {@link FixBalanceSection}
      * @param tokens       the tokens section
      * @since 0.1
      */
@@ -382,7 +383,7 @@ public sealed interface PlanCompletionReport
     CompletionSection<List<CompletionSections.Decision>> decisions,
     CompletionSection<List<OwnCallsSection.Listed>> ownCalls, CompletionSection<ChangeMap> changeMap, Duration duration,
     CompletionSection<Duration> pause,
-    CompletionSection<List<CompletionSections.FixBalanceRound>> fixBalance, CompletionTokens tokens)
+    CompletionSection<FixBalance> fixBalance, CompletionTokens tokens)
             implements PlanCompletionReport {
 
         /** @throws NullPointerException if a value is {@code null} */

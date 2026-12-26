@@ -31,6 +31,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.FixBalance;
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.workflow.engine.RemediationOffer.CeilingSource;
 import de.planmarshall.workflow.engine.RemediationOffer.Conservative;
 import de.planmarshall.workflow.engine.RemediationOffer.Counter;
@@ -130,14 +133,17 @@ class RemediationOfferTest {
     @Test
     @DisplayName("the choose record carries the accepted action, detail, confidence and facts")
     void chooseRecordCarriesConfidence() {
+        var balance = new FixBalanceFacts(FixBalance.Round.builder()
+                .remediation(new RemediationRound(RemediationClass.CI_FAILURE, 1)).commitSha("1".repeat(40)).build(),
+                null, null);
         DecisionLog log = createMock(DecisionLog.class);
         Capture<DecisionRecord> decisionRecord = newCapture();
         log.append(capture(decisionRecord));
         expectLastCall().once();
         replay(log);
 
-        RemediationOffer.appendChoose(UNIT, CALL_SITE, RemediationAction.FIX, "a summary", 85,
-                Map.of("failure", "compile"), log);
+        RemediationOffer.appendChoose(UNIT, CALL_SITE, RemediationAction.FIX, "a summary",
+                new RemediationOffer.ChoiceBasis(85, Map.of("failure", "compile"), balance), log);
 
         verify(log);
         assertAll("the choose record",
@@ -147,7 +153,9 @@ class RemediationOfferTest {
                 () -> assertEquals("a summary", decisionRecord.getValue().reason(), "the accepted detail is recorded"),
                 () -> assertEquals(85, decisionRecord.getValue().confidence(), "the decision confidence is recorded"),
                 () -> assertEquals("compile", decisionRecord.getValue().facts().get("failure"),
-                        "the facts snapshot is kept"));
+                        "the facts snapshot is kept"),
+                () -> assertEquals(balance, decisionRecord.getValue().fixBalance(),
+                        "what the choice was told of the last fix is kept"));
     }
 
     @Test

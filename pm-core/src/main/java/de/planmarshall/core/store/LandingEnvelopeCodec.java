@@ -45,9 +45,9 @@ import org.jspecify.annotations.Nullable;
  * member of another JSON kind, a fact that is no typed value with its provenance, a fact recovered by hand without
  * {@code verified_by}, {@code complete: false} without a non-empty {@code missing_facts}, and a merge fact present when
  * the plan did not merge — the rules the companion schema file states, which the parity test pins to this codec. The
- * The members whose shape the specification only names ({@code steps}, {@code waivers_and_gaps}, {@code review},
- * {@code fix_balance}) are accepted as the coarse kind they are: {@code steps} and {@code fix_balance} arrays of open
- * objects, {@code waivers_and_gaps} and {@code review} open objects.
+ * rows of {@code fix_balance} and the two sizes are read by {@link LandingFixBalance}. The members whose shape the
+ * specification only names ({@code steps}, {@code waivers_and_gaps}, {@code review}) are accepted as the coarse kind
+ * they are: {@code steps} an array of open objects, {@code waivers_and_gaps} and {@code review} open objects.
  * <p>
  * The codec is the only reader and writer of an envelope: no production class validates a landing document against a
  * JSON schema. A member is carried as the raw JSON text it was read with, so an envelope that is read and written again
@@ -76,8 +76,17 @@ public class LandingEnvelopeCodec {
     /** The review facts; their shape is not stated by the specification and they stay an open object. */
     public static final String FIELD_REVIEW = "review";
 
-    /** The fix balance; its shape is filled by a later writer and it stays an open object. */
+    /** The balance of the plan's fixes, one row per remediation round with a landed fix commit. */
     public static final String FIELD_FIX_BALANCE = "fix_balance";
+
+    /** The size of the plan's change before its first fix. */
+    public static final String FIELD_SIZE_BEFORE_FIX = "size_before_fix";
+
+    /** The size of the plan's change at the landing. */
+    public static final String FIELD_SIZE_AT_LANDING = "size_at_landing";
+
+    /** The binary files the measured changes name; they count no lines. */
+    public static final String FIELD_BINARY_FILES = "binary_files";
 
     /** The late findings and the quality report. */
     public static final String FIELD_LATE_FINDINGS = "late_findings";
@@ -105,8 +114,9 @@ public class LandingEnvelopeCodec {
 
     /** The members of the envelope, in the order of the schema file. */
     public static final List<String> MEMBERS = List.of(FIELD_IDENTITY, FIELD_FIGURES, FIELD_STEPS,
-            FIELD_WAIVERS_AND_GAPS, FIELD_REVIEW, FIELD_FIX_BALANCE, FIELD_LATE_FINDINGS, FIELD_QUALITY_REPORT,
-            FIELD_FINDINGS, FIELD_NARRATIVE, FIELD_AMENDMENTS, FIELD_QUESTIONS, FIELD_COMPLETE, FIELD_MISSING_FACTS);
+            FIELD_WAIVERS_AND_GAPS, FIELD_REVIEW, FIELD_FIX_BALANCE, FIELD_SIZE_BEFORE_FIX, FIELD_SIZE_AT_LANDING,
+            FIELD_BINARY_FILES, FIELD_LATE_FINDINGS, FIELD_QUALITY_REPORT, FIELD_FINDINGS, FIELD_NARRATIVE,
+            FIELD_AMENDMENTS, FIELD_QUESTIONS, FIELD_COMPLETE, FIELD_MISSING_FACTS);
 
     /** The members the envelope requires: every one of them. */
     public static final List<String> REQUIRED = MEMBERS;
@@ -332,11 +342,12 @@ public class LandingEnvelopeCodec {
                 case FIELD_STEPS, FIELD_FINDINGS, FIELD_AMENDMENTS, FIELD_QUESTIONS ->
                     readObjectArray(parser, member);
                 case FIELD_WAIVERS_AND_GAPS, FIELD_REVIEW -> readOpenObject(parser, member);
-                case FIELD_FIX_BALANCE -> readObjectArray(parser, member);
+                case FIELD_FIX_BALANCE -> LandingFixBalance.readRows(parser, member);
+                case FIELD_SIZE_BEFORE_FIX, FIELD_SIZE_AT_LANDING -> LandingFixBalance.readSize(parser, member);
                 case FIELD_LATE_FINDINGS -> readLateFindings(parser);
                 case FIELD_QUALITY_REPORT -> readQualityReport(parser);
                 case FIELD_NARRATIVE -> requireNonEmpty(string(parser, member), member);
-                case FIELD_MISSING_FACTS -> readNonEmptyStringArray(parser, member);
+                case FIELD_MISSING_FACTS, FIELD_BINARY_FILES -> readNonEmptyStringArray(parser, member);
                 default -> throw undeclared(member);
             }
             if (parser.nextToken() != null) {
