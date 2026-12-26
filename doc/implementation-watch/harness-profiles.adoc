@@ -262,8 +262,8 @@ and a refused missing session (ADR `pm-runtime/doc/adr/runtime-worker/038`). A h
 operator host that asks a question, delivers an answer and sees the same generation continue; until then a profile
 that declares `hold: true` is reported `not_measured`. The observables the specification leaves a worker's statement
 (link:../specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
-Measures]) — the `classes` stage's evidence of an absent outside tool, and the `isolation` placement beyond the
-`claude` user-level layout — are measured the same way once an adapter can.
+Measures]), among them the `classes` stage's evidence of an absent outside tool, are measured the same way once an
+adapter can.
 
 Source:: The landing analysis of PLAN-V2-276 (findings L3-1 and L3-2).
 

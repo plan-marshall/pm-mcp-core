@@ -130,7 +130,7 @@ _Implementation watch: link:../../implementation-watch/hypermedia-format.adoc#PM
 [#call-path-breadcrumb]
 ==== Call-Path Breadcrumb (`facts.call_path`)
 
-While a sub-workflow is active (a `call` has made the sub-workflow's first state current, link:../workflow-dsl/06-reusable-sub-workflows.adoc#_call_stack_execution_persistence_semantics[Workflow DSL Specification, Call-Stack Execution]), a view carries `facts.call_path`, the call-site state ids of the scope's call stack from the root frame outward (for example `call_path[2]: plan.finalize, finalize.push-barrier`); it is absent at the root frame. A task entity never carries it: the task's own `skill` and `facts` frame its one judgment. The operator representation names the same path as its state's `node_id` (<<operator-representation>>).
+While a sub-workflow is active (a `call` has made the sub-workflow's first state current, link:../workflow-dsl/06-reusable-sub-workflows.adoc#_call_stack_execution_persistence_semantics[Workflow DSL Specification, Call-Stack Execution]), a view carries `facts.call_path`, the call-site state ids of the scope's call stack from the root frame outward (for example `call_path[2]: phases.finalize, finalize.push-barrier`); it is absent at the root frame. A task entity never carries it: the task's own `skill` and `facts` frame its one judgment. The operator representation names the same path as its state's `node_id` (<<operator-representation>>).
 
 [#answers-facts]
 ==== Answers to Earlier Questions (`facts.answers`)
@@ -144,17 +144,18 @@ The decision task of a remediation policy unit (`remediation-<class>.choose`, li
 
 === Canonical Representation Examples
 
-The decision task of `remediation.ci-failure` after its acknowledgement, as its `triage-ci` worker reads it; the remedies the call site binds and the budgets leave are its links, each defined once in `facts.options`:
+The decision task of `remediation.ci-failure` after its acknowledgement, as its `triage-ci` worker reads it; the remedies the call site binds and the budgets leave, and the waiver request, are its links, each defined once in `facts.options`:
 
 [source,toon]
 ----
 scope: entity
 plan_id: plan-2026-042
 entity: qt-5d0e7a1c9b3f2468
-links[4]{rel,link,form,free}:
+links[5]{rel,link,form,free}:
   retry,retry,submit,"reason:enum[flaky|infra|timeout],confidence:int[0..100]"
   fix,fix,submit,"summary:text[1..500],confidence:int[0..100]"
   loop_back,loop_back,submit,"remediation_summary:text[1..2000],confidence:int[0..100]"
+  escalate,request_waiver,submit,"rationale:text[1..2000],confidence:int[0..100]"
   submit,infeasible,submit,"evidence:text[1..2000]"
 state: entity.active
 phase: finalize
@@ -164,9 +165,10 @@ facts:
   failures[1]{failure_id,class,kind,file,line,message,excerpt_uri}:
     FL-7,ci,test,src/test/java/HeaderParserTest.java,42,"expected null but was empty","pm://plan/plan-2026-042/evidence/EV-3"
   fix_budget_left: 3
-  options[3]{option,definition}:
+  options[4]{option,definition}:
     fix,"Change the code in the branch; the server commits, pushes, and re-runs the failed checks."
     loop_back,"Return to execute: the remedy runs as new plan tasks in the worktree."
+    request_waiver,"Ask the operator to waive the failed check, giving the reason."
     retry,"Re-run the failed checks without a code change, naming the cause."
   retry_budget_left: 2
 ----
@@ -182,7 +184,7 @@ state: remediation-ci.choose
 phase: finalize
 summary: "CI failed, remedy being chosen (triage-ci)"
 facts:
-  call_path[2]: plan.finalize,finalize.remediate-ci
+  call_path[2]: phases.finalize,finalize.remediate-ci
   task_status: executing
 ----
 
@@ -261,7 +263,7 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 The operator's two clients read every state and resource over the local API (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#local-api[Runtime & Interaction Model Specification, Local API]) in a representation of their own, never in a model-facing one: JSON only (TOON is for model-facing output), with a closed schema per resource in `pm-api`. Both clients receive the same representation and render it each as its design says; neither reads a store, a ledger, or a model-facing representation. Model-facing minimality does not apply to it; its own rule is that it carries what a client shows and what its acts need, and never a secret.
 
 * *State*: the representation of a scope's current state carries `scope` (`kind`: `plan`, `epic`, `workspace`, `machine`, or `entry`; `id`; `project_id` with its `display_name`, absent for the machine), `state` (`state_id`, `node_id`, the path of state ids from the scope's unit, the state's kind, among them `operator_wait`, and the `level` it writes where it writes configuration: `machine`, `project`, or `plan`), `progress` where the unit counts its steps (`done`, `of`), `title` and `texts` (<<runtime-texts>>), `facts` (typed values the state shows, each a value, a message key with its arguments, or verbatim text), `proposal` (the values preselected for the operator, each with its origin), `items` (the rows of a list the state shows, such as the check lines of a probe or the sources of an entry, each with its own `id`, facts, and links), `holds` and `needs_operator` where the scope has them, `revision` (the revision of the state's decision or setting that an act must name), and `links`, the operator links (<<operator-links>>).
-* *Resources*: every other resource (the overview, a project, a plan's process, an epic, ended work, reports, the system view) is a JSON object of its schema, whose references to other resources are links with a relation and an `href` of the local API, so a client leads from one to another in one step. The relations of these references are a closed set of their own, `self`, `project`, `epic`, `plan`, `process`, `activity`, `detail`, `next`, and `prev`, apart from the nine relations of the model-facing and the operator links (xref:02-link-grammar.adoc#_closed_link_relations_rel[Closed Link Relations]): a resource reference is never an act, and its relation never stands in a `links` row or an operator link.
+* *Resources*: every other resource (the overview, a project, a plan's process, an epic, ended work, reports, the system view) is a JSON object of its schema, whose references to other resources are links with a relation and an `href` of the local API, so a client leads from one to another in one step. The relations of these references are a closed set of their own, `self`, `project`, `epic`, `plan`, `process`, `activity`, `detail`, `next`, `prev`, `status`, `web`, `credentials`, and `events`, apart from the nine relations of the model-facing and the operator links (xref:02-link-grammar.adoc#_closed_link_relations_rel[Closed Link Relations]): a resource reference is never an act, and its relation never stands in a `links` row or an operator link.
 * *Identifiers*: identifiers, state ids, link ids, store keys, and option keys are the same for both clients and in every language (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#i18n[Module Structure Specification, Languages and Internationalisation]).
 
 [#operator-links]

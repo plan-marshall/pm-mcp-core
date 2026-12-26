@@ -200,10 +200,10 @@ Every module that ships a catalogue resource registers it for the native image, 
 [#catalogue-published-view]
 === The Published View
 
-`pm://project/config` carries `catalogues[]`: per catalogue its digest, and per record its `key`, `enabled`, the level
-of every member, and the refused entries with their findings
+The effective configuration the local API serves carries `catalogues[]`, which the resource `pm://project/config` leaves
+out: per catalogue its digest, and per record its `key`, `enabled`, the level of every member, and the refused entries with their findings
 (link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas Specification, Project Configuration]).
-The view is server-side: no model sees a catalogue record beyond what a task already receives from it.
+The view is for the operator's clients: no model sees a catalogue record beyond what a task already receives from it.
 
 [#catalogue-operator-acts]
 === Operator Acts
@@ -331,7 +331,7 @@ ships `maven`, `gradle`, `npm` and `pyproject`.
 |===
 |Member |Content
 
-|`build_system_id` |The key; the wire name of `build_systems` in a module record and of the build-map domain key.
+|`build_system_id` |The key; the wire name of `build_systems` in a module record.
 |`served_domain` |The domain key its routes are filed under in `build-map.json`.
 |`classify_globs` |The routes `{glob, role, build_class}` the build map is seeded from (link:03-module-discovery.adoc#build-map[Build Map]).
 |`wrappers` |The wrapper names an enrolment may pin at the tree's root (`mvnw`, `gradlew`, `pw`).
