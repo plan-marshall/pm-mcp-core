@@ -11,7 +11,7 @@ A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without
 
 ## Objective
 
-Give the selection a place to live: a `tools` field on the task record that the envelope allocator reads (PM-WATCH-DISP-90), the plan instance's bound set and plan kit with digests, the reach of a kit change into a running plan only through `config_drift` and `adopt`, and the delivery rules of `kits/05-delivery.adoc` as far as they are decidable here. Since 2026-12-25 (operator) it also stores the labels of a deliverable and the reasons of a task's kit (deliverable 5).
+Give the selection a place to live: a `tools` field on the task record that the envelope allocator reads (PM-WATCH-DISP-90), the plan instance's bound set and plan kit with digests, the reach of a kit change into a running plan only through `config_drift` and `adopt`, and the delivery rules of `kits/05-delivery.adoc` as far as they are decidable here. Since 2026-12-25 (operator) it also stores the labels of a deliverable and the reasons of a task's kit (deliverable 5), and since 2026-12-26 (operator) it builds the read that sets a registered skill to `refused` (deliverable 6).
 
 ## Deliverables
 
@@ -34,6 +34,10 @@ Give the selection a place to live: a `tools` field on the task record that the 
 5. The labels of a deliverable and the reasons of a task's kit are stored (gap F6 of `landings/PLAN-KIT-13.md`, operator 2026-12-25): (a) the outline store holds per deliverable the labels with their sources and the ecosystems left out (`DeliverableLabels` of `core.kit`), as `phase-workflows/02-planning-lanes-phases-3-4.adoc`, Deliverable Labels, says; they are server-owned, so they stand where the role's submission cannot set them (verify first: `outline.schema.json` holds server-owned members beside the record `outline-record-v1.schema.json`; decide the place and record it in an ADR); (b) the task record carries `kit_reasons`, per item the labels that matched with their trace (`LabelMatch`), which `store-schemas/06-task-and-references.adoc:18` already names beside `skills[]` and `tools[]`; (c) correct the row of `doc/plans/owed-outside.adoc:84-88`: the records are here, only the calls of Phase 3 and Phase 4 are owed to `plan-marshall-mcp`.
    - Done when: tests seen failing first: a round trip of the labels with every kind of source and of `kit_reasons` with a trace; a record without either reads as empty; a submission of the role `outline` that names a label of the server is refused; the schema pins and the parity tests hold; the owed row names the calls alone.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+6. A registered skill becomes `refused` on the read that refuses it (operator 2026-12-26; findings `pm-mcp-core-closure-002` and `doc-review-2026-12-25-001`, `doc/specification/kits/01-items-and-registry.adoc:62,68`, `store-schemas/12-machine-stores.adoc:143`): `KitRegistryStore.changeStatus` can write the state, no production code does. Build the read of a registered skill in `runtime.kit`: it compares the files in the machine skill directory with the recorded digests and applies the level 1 rules of the running release, answers the skill or the refusal with its reason, and on a refusal writes the status under `locks/kit.lock`. Verify first which checks of the skill rule checker are in this repository (`KitLevelOne`); the rest is owed outside, and so is the caller that serves `skill://pm/ext/`. Settle in an ADR: a read whose write meets another revision or a held lock still refuses the skill; an unreadable directory against a changed file; an item that replaces a shipped one, which `changeStatus` refuses with `replacement_invalid`. A refused item is in no bound set and in no task kit until `kit update` replaced it, and a plan that had bound it sees it as drift (deliverable 3).
+   - Done when: tests seen failing first: a changed, a missing and an added file, and content the level 1 rules refuse, each refuse the read and leave the entry `refused` with the reason; the matched control, an unchanged skill, is answered and the registry's revision stays; a concurrent change of the registry leaves the other writer's entry and the read still refuses; a second read of a refused item writes nothing; `kit update` makes it `active` again; the owed row names the caller.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
    - Persona: implementer
 
 ## Standing Constraints
@@ -59,7 +63,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
   - verdict: unverifiable | checked_at: 93e3ee58e | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction
 - OBSERVED (landing of PLAN-KIT-13, #1241, `71bbc472e`): the types deliverables 1 and 2 store exist in `pm-core`, `de.planmarshall.core.kit`: `TaskKitResolver.dryRun` returns a `PlanKit` with the kits, `items` (the union with each item's digest and tools) and the findings; `SelectedTool.id` is the upstream tool name; `BoundSet` is the set the plan bound. Nothing of the engine calls them. `doc/plans/owed-outside.adoc:84-88` books the recording as owed to `plan-marshall-mcp`, although the records are here: `OutlineRecord.Deliverable` (`pm-core/src/main/java/de/planmarshall/core/store/OutlineRecord.java:270-273`) has no labels and `PlanTaskRecord` (`:69-75`) no `tools` and no explanation. Deliverable 5 (operator, 2026-12-25) stores the labels and the explanation and corrects that row.
   - verdict: corroborated | checked_at: 71bbc472e | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: TaskKitResolver.java:90-116, OutlineRecord.java:270-273, PlanTaskRecord.java:69-75, owed-outside.adoc:84-88 re-read
-- OBSERVED: `TaskProtocol$NextAnswerKey` stands in `pm-workflow/src/test/resources/generated-builder-null-placeholders.txt:12` with the reason "scope has no placeholder", which is false since PLAN-KIT-17 (#1255) gave `QueueTaskRecord.Scope` a placeholder (F2 of `landings/PLAN-KIT-17.md`). Delete the entry when the file is touched; no deliverable depends on it.
+- OBSERVED: `TaskProtocol$NextAnswerKey` stands in `pm-workflow/src/test/resources/generated-builder-null-placeholders.txt:12` with the reason "scope has no placeholder", which is false since PLAN-KIT-17 (#1255) gave `QueueTaskRecord.Scope` a placeholder (F2 of `landings/PLAN-KIT-17.md`). Delete the entry when the file is touched; no deliverable needs it.
   - verdict: corroborated | checked_at: 4ad005890 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: generated-builder-null-placeholders.txt:12; TaskProtocol.java:113; GeneratedBuilderContractTest.java:569
 
 ## Expected Surface
@@ -79,6 +83,12 @@ Give the selection a place to live: a `tools` field on the task record that the 
 - OBSERVED: `pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java`
 - OBSERVED: `pm-core/doc/developer/core-store.adoc` [append]
 - OBSERVED: `doc/specification/store-schemas/06-task-and-references.adoc` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/`
+- OBSERVED: `pm-runtime/doc/adr/runtime-kit/`
+- OBSERVED: `pm-runtime/doc/developer/runtime-kit.adoc` [append]
+- OBSERVED: `doc/log-messages/pm-runtime.adoc` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java` [append]
 
 ## Dependencies and Sequencing
 
