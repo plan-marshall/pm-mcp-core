@@ -1361,8 +1361,8 @@ with the read-only exemption and `footprint_violation` for a path outside the wo
 file or an unaccepted protected path; the independent re-run started as a build job through `JobStarter` with the task
 held in `envelope.task.active` and the decision over the job's end; the unplanned changes of a Task Diff Record with
 their task as provenance, never extending `declared_files`, and the sibling overlap noted for the landing. Proved
-against EasyMock doubles of the worktree-read port and the job starter only. The changes of a
-remediation fix carry its class and round. Not built: a caller that names a loop-back iteration; the run of the job, the mapping of its
+against EasyMock doubles of the worktree-read port and the job starter only. The changes of a remediation fix carry its
+class and round. Not built: a caller that names a loop-back iteration; the run of the job, the mapping of its
 arguments, the adapter of the port, the observation of the paths outside the worktree and the unit text and route,
 owed to `plan-marshall-mcp`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskBoundaryCheck.java[TaskBoundaryCheck],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskSubmitVerification.java[TaskSubmitVerification],
