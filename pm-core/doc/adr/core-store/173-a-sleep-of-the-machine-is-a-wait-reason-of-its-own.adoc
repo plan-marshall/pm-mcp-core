@@ -1,0 +1,55 @@
+= ADR core-store/173: A Sleep of the Machine Is a Wait Reason of Its Own
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26.
+
+== Context
+
+The wait reason `paused` covered two things: the operator's pause and a sleep span of the machine the runtime observed
+(operator decision L2 of 2026-11-28, ADR link:108-the-wait-row-is-typed-and-the-pause-slices-derive-it.adoc[108]). The
+two were joined because neither is a missed poll, so both are `deliberate: true`.
+
+A plan's time is now split into groups the operator reads. In that split "paused" says that the operator held the plan,
+and a laptop that was closed for a night is no act of the operator. From one reason the two cannot be told apart: the
+row carries nothing else that names its origin.
+
+== Decision
+
+`WaitReason` has a fourteenth value, `ASLEEP` (`asleep`), and `metrics.schema.json` lists it after `paused`.
+
+* `paused` is the operator's pause alone.
+* `PauseSlices.derive` gives the slice of a sleep span the reason `asleep`, inside every wait, the operator's pause
+  included: a pause with a sleep inside is `paused`, `asleep`, `paused`.
+* `asleep` is `deliberate: true`, because no poll was missed while the machine slept.
+* The format version of `metrics.json` stays 1 and no stored row is rewritten. A row written before this change keeps
+  `paused` for a sleep span, and no reader guesses which of the two it was.
+
+== Alternatives Considered
+
+* *Keep one reason and tell the two apart by the observed sleep spans at the read.* Refused: the observer keeps a
+  bounded number of spans in memory only, so after a restart a stored slice could not be told apart any more.
+* *A second member of the row beside the reason.* Refused: the reason is the closed attribution of a wait, and a member
+  that is meaningful for one of its values only is a second vocabulary for the same fact.
+* *Rewrite the stored rows.* Refused: the origin of an old `paused` slice is recorded nowhere.
+
+== Consequences
+
+* The figure `work.waits` has a label value more, `kind=asleep`, and its `paused` value counts operator pauses only.
+* The pause of the completion report is the operator's pause: a sleep span inside a CI wait no longer counts towards it.
+* A reader that lists the reasons takes them from `WaitReason.values()`; `WaitReasonSchemaParityTest` holds the enum to
+  the schema.
+
+== Source
+
+The pull request of PLAN-CL-111 (`feature/cl-111-the-time-of-a-plan`), deliverable 1;
+link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
+Runtime § Wait Attribution];
+link:../../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#clock-gap[Runtime Lifecycle
+§ Clock Gap]; `pm-core/src/main/resources/de/planmarshall/core/store/metrics.schema.json`. It takes the place of the
+operator decision L2 of 2026-11-28 for the reason of a sleep span.

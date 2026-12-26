@@ -22,8 +22,8 @@ so a machine that woke reported every idle scope stalled at once.
 
 The specification names the clocks by platform (`CLOCK_BOOTTIME` against `CLOCK_MONOTONIC` on Linux, `CLOCK_MONOTONIC`
 against `CLOCK_UPTIME_RAW` on macOS) but not the API, the placement of a kept span, the form of the stall clock, or the
-wait reason a span takes. The operator settled the last on 2026-11-28 (L2): `paused` is widened to cover the operator's
-pause and a sleep span the runtime observed, and the span gets no reason of its own. L5 fixed the infrastructure: no new
+wait reason a span takes. The operator settled the last on 2026-11-28 (L2) as `paused`, for the operator's pause and
+the span alike; item 8 says what holds since. L5 fixed the infrastructure: no new
 library, the `de.cuioss.tools.concurrent` classes of the existing dependency carry what they can.
 
 == Decision
@@ -76,13 +76,14 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
    step between the last progress and the first sighting is closed only by the stamp. The fallback is the residual the
    exact stamp closes.
 7. *The attribution is a pure derivation.* `PauseSlices.derive` turns a wait interval and the kept spans into
-   contiguous slices that sum to the interval: a span becomes a slice with the wait reason `paused` and
+   contiguous slices that sum to the interval: a span becomes a slice with the wait reason `asleep` and
    `deliberate: true`, the rest keeps the wait's own reason and deliberate flag. It writes no `wait` row, adds no codec
    member and no enum of reasons; the wiring into the wait recorder is the metrics registry's (`runtime-metrics`,
    unstarted).
-8. *`paused` is widened as the operator decided.* The wait reason `paused` covers the operator's pause and a sleep span
-   the runtime observed, and a sleep span is `deliberate: true` because it takes the reason's value (operator decision
-   L2, 2026-11-28; link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
+8. *A sleep span has the wait reason `asleep`.* The operator first decided to widen `paused` to a sleep span (L2,
+   2026-11-28); ADR
+   link:../../../../pm-core/doc/adr/core-store/173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own.adoc[core-store/173]
+   replaced that by a reason of its own, `deliberate: true` like the pause (link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
    Runtime Specification, Wait Attribution]).
 9. *The constructor gains the observer, and the two- and three-argument forms stay.* `StalledScopeDetector` gains a
    constructor that takes a `SleepSpanObserver`; the two-argument constructor stays and builds a default observer from
@@ -101,8 +102,8 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
    while running.
 4. *The simple formula "wall idle minus overlapping spans".* _Rejected_: a wall-clock jump moves it, so the matched
    control of the Clock-gap tests fails. The per-scope awake anchor is what removes the wall clock from the decision.
-5. *A wait reason of its own for a sleep span.* _Rejected_ by the operator (L2, 2026-11-28): one reason `paused`
-   covers the operator's pause and the observed span.
+5. *One reason `paused` for the operator's pause and the observed span.* Taken first by the operator's decision (L2,
+   2026-11-28) and replaced since (item 8): it cannot say whether the operator held the plan or the machine slept.
 6. *Wiring the attribution into the wait recorder here.* _Rejected_: no wait registry exists at the head; the
    derivation and its contract are this plan's, and the wiring is the metrics registry's.
 

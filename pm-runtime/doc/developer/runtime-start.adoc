@@ -255,7 +255,7 @@ clock, never a failed class initialisation, and `create()` answers empty for a p
 clock, so the observer then keeps no span.
 `PauseSlices`:: The attribution of a wait interval to its slices, which lives in
 link:../../../pm-core/doc/developer/core-store.adoc[`core.store`] since PLAN-CL-26: a kept span becomes a slice with the
-wait reason `paused` and `deliberate: true`, the rest keeps the wait's own reason, and the slices are contiguous and sum
+wait reason `asleep` and `deliberate: true`, the rest keeps the wait's own reason, and the slices are contiguous and sum
 to the interval. The runtime's recorder derives the slices of a wait with it
 (link:runtime-metrics.adoc[`runtime.metrics`]); the observer itself names no `PauseSlices`.
 

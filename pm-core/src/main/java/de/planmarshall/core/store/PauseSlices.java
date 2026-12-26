@@ -22,9 +22,9 @@ import lombok.experimental.UtilityClass;
  * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap; Job Runtime Specification, Wait
  * Attribution).
  * <p>
- * Every kept span that overlaps the interval becomes a slice with the wait reason {@link WaitReason#PAUSED} and
- * {@code deliberate: true}, because a sleep span takes the reason's value; the rest of the interval keeps the wait's own
- * reason and its own {@code deliberate}. Overlapping spans are merged, a span that lies outside the interval changes
+ * Every kept span that overlaps the interval becomes a slice with the wait reason {@link WaitReason#ASLEEP}, which
+ * is deliberate because no poll was missed; the rest of the interval keeps the wait's own
+ * reason and its own {@code deliberate}, an operator's pause like every other wait. Overlapping spans are merged, a span that lies outside the interval changes
  * nothing, and the slices are contiguous and sum to the interval. Each slice carries the members of the {@code wait} row
  * of {@code metrics.schema.json} — {@code wait_reason}, {@code deliberate}, {@code duration_ms} and {@code started_at};
  * the {@code phase} is the caller's.
@@ -84,7 +84,7 @@ public class PauseSlices {
             if (span[0] > cursor) {
                 slices.add(new WaitSlice(waitReason, deliberate, span[0] - cursor, Instant.ofEpochMilli(cursor)));
             }
-            slices.add(new WaitSlice(WaitReason.PAUSED, true, span[1] - span[0], Instant.ofEpochMilli(span[0])));
+            slices.add(new WaitSlice(WaitReason.ASLEEP, true, span[1] - span[0], Instant.ofEpochMilli(span[0])));
             cursor = span[1];
         }
         if (cursor < end) {

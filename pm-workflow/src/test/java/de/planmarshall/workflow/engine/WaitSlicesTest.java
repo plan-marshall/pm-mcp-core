@@ -408,7 +408,7 @@ class WaitSlicesTest {
     }
 
     @Test
-    @DisplayName("a sleep span inside the wait becomes a paused slice and the rest keeps the wait reason")
+    @DisplayName("a sleep span inside the wait becomes an asleep slice and the rest keeps the wait reason")
     void sleepSpanSlicesWait() {
         SleepSpans spans = createMock(SleepSpans.class);
         expect(spans.spans()).andReturn(List.of(
@@ -421,15 +421,15 @@ class WaitSlicesTest {
 
         var rows = store.snapshot().waitRows();
         assertAll(
-                () -> assertEquals(List.of(WaitReason.BUILD, WaitReason.PAUSED, WaitReason.BUILD),
-                        rows.stream().map(WaitRow::waitReason).toList(), "the sleep span becomes a paused slice"),
+                () -> assertEquals(List.of(WaitReason.BUILD, WaitReason.ASLEEP, WaitReason.BUILD),
+                        rows.stream().map(WaitRow::waitReason).toList(), "the sleep span becomes an asleep slice"),
                 () -> assertEquals(List.of(10_000L, 10_000L, 10_000L),
                         rows.stream().map(WaitRow::durationMs).toList(), "the slices are contiguous"),
                 () -> assertEquals(T0, rows.getFirst().startedAt(), "the first slice starts at the wait"),
-                () -> assertEquals(T0.plusSeconds(10), rows.get(1).startedAt(), "the paused slice starts at the span"),
+                () -> assertEquals(T0.plusSeconds(10), rows.get(1).startedAt(), "the asleep slice starts at the span"),
                 () -> assertEquals(T0.plusSeconds(20), rows.get(2).startedAt(), "the wait resumes after the span"),
                 () -> assertFalse(rows.getFirst().deliberate(), "the own slice keeps the wait's flag"),
-                () -> assertTrue(rows.get(1).deliberate(), "the paused slice is deliberate"),
+                () -> assertTrue(rows.get(1).deliberate(), "the asleep slice is deliberate"),
                 () -> assertEquals(30_000L, rows.stream().mapToLong(WaitRow::durationMs).sum(),
                         "the slices sum to the wait"));
     }

@@ -2166,9 +2166,9 @@ reaping of dead runtimes — is `ModelSlotScheduler` of `runtime.launch`
 `not_applicable`; a profile's `headless.usage` pointers are read onto one parsed turn, and `total_tokens` is derived
 from the five token components, never parsed
 (link:../adr/core-store/042-metrics-row-three-valued-figures-and-verbatim-foreign-rows.adoc[ADR 042]).
-`WaitReason`:: The closed enum of the thirteen wait reasons of a plan (Job Runtime Specification § Wait Attribution): a
-build, a `git` or `ci` job, a model job, a review-bot window, an operator wait, the pause (and an observed sleep span),
-the merge queue, the merge mutex, a server retry, a provider rate limit, a prerequisite and an integrity hold. It is the
+`WaitReason`:: The closed enum of the wait reasons of a plan (Job Runtime Specification § Wait Attribution): a
+build, a `git` or `ci` job, a model job, a review-bot window, an operator wait, the operator's pause, a sleep of
+the machine (`asleep`, link:../adr/core-store/173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own.adoc[ADR 173]), the merge queue, the merge mutex, a server retry, a provider rate limit, a prerequisite and an integrity hold. It is the
 one enum of them — the registry's `work.waits` label, the typed `wait` row and the writer seam of the workflow engine all
 use it — and `WaitReasonSchemaParityTest` derives the set from `metrics.schema.json` at run time, so the enum can neither
 miss a reason the schema declares nor invent one (ADR 107).
@@ -2179,14 +2179,14 @@ schema's `waitRow` — `kind`, `phase`, `wait_reason` as the closed `WaitReason`
 kind (`phase_close`, `served_read`) as the raw JSON text it was read with and re-emits it token by token in the same
 shape (the task rows first, then the idle rows, then the wait rows, then the foreign ones). The store refuses a second
 row for the same task and attempt, or a second idle row for the same worker; its `append` takes one wait row or the
-several rows of one ended interval — the wait's own and the `paused` slice of a crossed sleep span — and writes them in
+several rows of one ended interval — the wait's own and the `asleep` slice of a crossed sleep span — and writes them in
 one step. The store takes the `JournalScope` of its scope and writes through `ScopeTransaction.replace`, so
 `metrics.json` is journaled and covered by the scope's digest sidecar; its row partition follows the scope: a plan's file
 carries task rows with their `phase` and the wait rows (a wait row always carries a phase), the epic and workspace files
 only task rows with `phase: null`, and only the workspace file the worker-idle rows of the project's warm workers
 (ADR 044, ADR 108).
 `PauseSlices`, `SleepSpan`:: The attribution of a wait interval to its slices: every kept sleep span that overlaps the
-interval becomes a slice with the reason `paused` and `deliberate: true`, the rest keeps the wait's own reason, and the
+interval becomes a slice with the reason `asleep` and `deliberate: true`, the rest keeps the wait's own reason, and the
 slices are contiguous and sum to the interval. `SleepSpan` is the runtime's observation of one divergence of the two
 monotonic clocks. Both live here, not in the module that observes them, so the runtime and the workflow engine slice a
 wait by the same derivation (ADR 108).

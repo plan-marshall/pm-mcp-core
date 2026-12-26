@@ -251,8 +251,8 @@ class PlanCompletionReportTest {
         }
 
         @Test
-        @DisplayName("slices a wait through the sleep spans it crossed into the pause it held")
-        void pauseFromSlicedSpans() {
+        @DisplayName("a sleep span inside a wait is no pause of the operator")
+        void sleepIsNoPause() {
             var planId = identifier("plan");
             writePlan(planId, "completed", "merged", "merged", List.of(waitRow(WaitReason.CI, 2_000L)));
             var spans = List.of(new SleepSpan(CREATED.plusMillis(500), Duration.ofMillis(800),
@@ -260,8 +260,8 @@ class PlanCompletionReportTest {
 
             var sliced = built(read(planId, CompletionSections.unwired(), spans));
 
-            assertEquals(new CompletionSection.Built<>(Duration.ofMillis(800)), sliced.pause(),
-                    "the sleep span inside a CI wait is the pause the plan held");
+            assertEquals(new CompletionSection.Built<>(Duration.ZERO), sliced.pause(),
+                    "the sleep span inside a CI wait is no pause");
         }
 
         @Test

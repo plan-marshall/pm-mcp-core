@@ -71,7 +71,7 @@ a missing reader, and an empty list from a wired reader is a measurement of "non
   (link:../adr/workflow-report/002-the-marking-act-is-called-through-a-port.adoc[ADR 002]).
 * `markAllShown` names the unread reports of the journal at the moment of the call — the set the unread list shows.
 * The pause is never absent: with no `wait` row the section is `NotBuilt`, never `0`. With rows, the figure is the sum
-  of the `paused` slices `PauseSlices.derive` forms — a sleep span inside a wait is a pause, a CI wait is not — so a plan
+  of the `paused` slices `PauseSlices.derive` forms — a sleep span inside a wait is no pause, and no CI wait is one — so a plan
   that waited only on CI reports a measured `0`, not a missing figure.
 * An unended plan is `NotEnded`, a plan in neither location is `Refused(ABSENT)`, and a plan the cleanup deleted is
   `DeletedReport`; none of the three is an empty report.

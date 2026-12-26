@@ -465,20 +465,20 @@ class MetricsStoreTest {
         }
 
         @Test
-        @DisplayName("appends the paused slice beside the wait's own row in one step (wire document)")
+        @DisplayName("appends the asleep slice beside the wait's own row in one step (wire document)")
         void slicesInOneStep() {
             var own = waitRow();
-            var paused = WaitRow.builder().phase(Phase.PHASE_5_EXECUTE).waitReason(WaitReason.PAUSED)
+            var asleep = WaitRow.builder().phase(Phase.PHASE_5_EXECUTE).waitReason(WaitReason.ASLEEP)
                     .deliberate(true).durationMs(own.durationMs()).startedAt(recordedAt).build();
 
-            commit(transaction -> store.append(transaction, List.of(own, paused)));
+            commit(transaction -> store.append(transaction, List.of(own, asleep)));
 
-            assertEquals(List.of(own, paused), store.snapshot().waitRows(),
+            assertEquals(List.of(own, asleep), store.snapshot().waitRows(),
                     "both rows of the interval should be written together");
         }
 
         @Test
-        @DisplayName("refuses a reason outside the thirteen with the member named (wire document)")
+        @DisplayName("refuses a reason outside the fourteen with the member named (wire document)")
         void refusesAnUndeclaredReason() throws Exception {
             var undeclared = "{\"kind\":\"wait\",\"phase\":\"phase-5-execute\",\"wait_reason\":\"catch_all\","
                     + "\"deliberate\":false,\"duration_ms\":1200,\"started_at\":\"2026-10-22T09:00:00Z\"}";
