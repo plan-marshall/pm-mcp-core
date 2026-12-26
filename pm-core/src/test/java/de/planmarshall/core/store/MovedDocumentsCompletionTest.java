@@ -445,13 +445,33 @@ class MovedDocumentsCompletionTest {
         }
 
         @Test
-        @DisplayName("matched control: a directory above that this process may not open is not its own and holds nothing")
-        void directoryOfSomebodyElse() throws Exception {
+        @DisplayName("a directory above that may be written to and not opened holds the move with its record")
+        void directoryNotReadable() throws Exception {
             var original = document(1, null);
             createPlan(true);
 
             var outcome = complete(directory -> {
                 if (directory.equals(temp)) {
+                    throw new AccessDeniedException(directory.toString());
+                }
+            });
+
+            assertAll(
+                    () -> assertEquals(new Held(Held.Cause.NOT_DURABLE), outcome, "The move should be held"),
+                    () -> assertTrue(Files.exists(original), "The original should be kept while held"),
+                    () -> assertTrue(MovedDocuments.of(plan).isPresent(), "The record should stay for a retry"));
+        }
+
+        @Test
+        @DisplayName("matched control: a directory above that may neither be opened nor written to holds nothing")
+        void directoryOfSomebodyElse() throws Exception {
+            var original = document(1, null);
+            createPlan(true);
+            var root = temp.getRoot();
+            assumeFalse(Files.isWritable(root), "a superuser writes to every directory");
+
+            var outcome = complete(directory -> {
+                if (directory.equals(root)) {
                     throw new AccessDeniedException(directory.toString());
                 }
             });

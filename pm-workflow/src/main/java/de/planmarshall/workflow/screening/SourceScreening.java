@@ -29,7 +29,6 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.IngestionValidationPort;
-import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.IdentifierCounters;
 import de.planmarshall.core.store.JournalScope;
@@ -322,15 +321,14 @@ public final class SourceScreening {
      * @param entryId  the entry
      * @param sourceId the source
      * @param reason   the operator's reason, 1 to {@link SourceManifest#MAX_VERDICT_REASON} characters
-     * @param channel  the client the operator acted through
-     * @param deviceId the paired device of the web app; {@code null} on the other channel
+     * @param operator who accepts it: the channel, the paired device of the web app, and the principal
      * @return the verdict the source had; empty if it offers no acceptance, and then nothing was changed
      * @throws IllegalArgumentException if the reason is blank or too long, or the device does not fit the channel
      */
-    public Optional<Verdict> accept(EntryId entryId, String sourceId, String reason, ScopeEnd.Channel channel,
-            @Nullable String deviceId) {
+    public Optional<Verdict> accept(EntryId entryId, String sourceId, String reason,
+            AuditEvent.ActingOperator operator) {
         Objects.requireNonNull(reason, "reason");
-        PlanPauseRecord.requireSource(Objects.requireNonNull(channel, "channel").wireName(), deviceId);
+        PlanPauseRecord.requireSource(Objects.requireNonNull(operator, "operator").channel(), operator.deviceId());
         return write(entryId, sourceId, (transaction, manifest, source) -> {
             var before = source.verdict();
             if (before != Verdict.SUSPICIOUS && before != Verdict.UNSCREENED) {
@@ -340,7 +338,7 @@ public final class SourceScreening {
                     manifest.withVerdict(sourceId, Verdict.ACCEPTED, reason));
             var accepted = AuditEvent.AcceptedSource.builder().entryId(entryId.value()).sourceId(sourceId)
                     .sha256(digest(source)).verdict(before.wireName()).build();
-            transaction.owe(AuditEvent.screenAccepted(accepted, reason, channel.wireName(), deviceId,
+            transaction.owe(AuditEvent.screenAccepted(accepted, reason, operator,
                     transaction.recordId().value()));
             return Optional.of(before);
         });

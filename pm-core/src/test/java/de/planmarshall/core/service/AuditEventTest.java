@@ -830,14 +830,17 @@ class AuditEventTest {
 
         var accepted = AuditEvent.AcceptedSource.builder().entryId(entry).sourceId(source).sha256(sha)
                 .verdict("suspicious").build();
-        var event = AuditEvent.screenAccepted(accepted, reason, "web", "dev-0123456789ab", TRANSACTION_ID);
-        var fromTheTerminal = AuditEvent.screenAccepted(accepted, reason, "cli", null, TRANSACTION_ID);
+        var event = AuditEvent.screenAccepted(accepted, reason,
+                new AuditEvent.ActingOperator("web", "dev-0123456789ab", "operator"), TRANSACTION_ID);
+        var fromTheTerminal = AuditEvent.screenAccepted(accepted, reason,
+                new AuditEvent.ActingOperator("cli", null, "operator"), TRANSACTION_ID);
 
         assertAll(
                 () -> assertEquals("screen_accepted", event.event(), "accepted screening event name"),
                 () -> assertEquals("security", event.category(), "accepted screening category is security"),
                 () -> assertEquals("succeeded", event.outcome(), "accepted screening outcome is succeeded"),
-                () -> assertEquals(Map.of("entry_id", entry, "source_id", source, "sha256", sha, "verdict",
+                () -> assertEquals(Map.of("entry_id", entry, "source_id", source, "sha256", sha, "os_principal",
+                                "operator", "verdict",
                                 "suspicious", "reason", reason, "channel", "web", "device_id",
                                 "dev-0123456789ab", "transaction_id", TRANSACTION_ID), event.details(),
                         "accepted screening details name what it covers"),

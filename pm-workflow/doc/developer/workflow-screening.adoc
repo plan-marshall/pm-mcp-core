@@ -71,8 +71,9 @@ The report `source.flagged` is written after the commit. The spans and the flags
 |The source needs no screening, has its verdict already, or was removed.
 |===
 
-`accept(entryId, sourceId, reason, channel, deviceId)` records the operator's word on a flagged or an unscreened source:
-the verdict `accepted` with the reason, and the audit event `screen_accepted` with the channel and the paired device. `StartSources.removeSource` is the other way out.
+`accept(entryId, sourceId, reason, operator)` records the operator's word on a flagged or an unscreened source:
+the verdict `accepted` with the reason, and the audit event `screen_accepted` with the channel, the paired device and
+the OS principal. `StartSources.removeSource` is the other way out.
 
 `read(entryId, sourceId)` is the one way a model gets the text: `Delivered` between the spotlighting delimiters after
 `clean` or `accepted`, `Withheld` with the reason otherwise, and `NotGuarded` for a source of this machine.

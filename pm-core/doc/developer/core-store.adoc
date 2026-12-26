@@ -4636,7 +4636,7 @@ once the entry is gone:
 
 |`Held`
 |The entry still exists, the record was edited outside a transaction, a directory of the stored copies or above them
-cannot be forced to disk (one this process may not open is not its own and ends the walk), a store cannot be read or
+cannot be forced to disk (one this process may neither open nor write to holds nothing of it and ends the walk), a store cannot be read or
 written or is a link, or an earlier write of the scope still waits for its audit record. The record stays, and all but the first are
 logged (`PM_CORE-106`). Nothing is deleted, unless it is the write of the record after the deletions that failed: the
 next run finds those originals gone. No outcome is an exception, because the new scope is committed by then.

@@ -1167,7 +1167,7 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @return the record of the mirror
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static AuditEvent accessGranted(GrantScope scope, GrantOperator givenBy, GrantedAccess granted) {
+    public static AuditEvent accessGranted(GrantScope scope, ActingOperator givenBy, GrantedAccess granted) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(givenBy, "givenBy");
         Objects.requireNonNull(granted, "granted");
@@ -1186,17 +1186,18 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     }
 
     /**
-     * The operator of an access grant, as its audit record identifies the act.
+     * The operator of an access grant or of an accepted source, as the audit record identifies the act (Store Schemas §
+     * Audit Log, Identity).
      *
      * @param channel     the channel of the act: {@code cli} or {@code web}
      * @param deviceId    the paired device of a {@code web} act; {@code null} where there is none
      * @param osPrincipal the operating-system principal of the act
      * @since 0.1
      */
-    public record GrantOperator(String channel, @Nullable String deviceId, String osPrincipal) {
+    public record ActingOperator(String channel, @Nullable String deviceId, String osPrincipal) {
 
         /** @throws NullPointerException if the channel or the principal is {@code null} */
-        public GrantOperator {
+        public ActingOperator {
             Objects.requireNonNull(channel, DETAIL_CHANNEL);
             Objects.requireNonNull(osPrincipal, DETAIL_OS_PRINCIPAL);
         }
@@ -1285,22 +1286,23 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      *
      * @param accepted      what was accepted
      * @param reason        the operator's reason
-     * @param channel       the channel of the act: {@code cli} or {@code web}
-     * @param deviceId      the paired device of a {@code web} act; {@code null} on the other channel
+     * @param acceptedBy    who accepted it
      * @param transactionId the record id of the transaction that wrote the acceptance
      * @return the event
      */
-    public static AuditEvent screenAccepted(AcceptedSource accepted, String reason, String channel,
-            @Nullable String deviceId, String transactionId) {
+    public static AuditEvent screenAccepted(AcceptedSource accepted, String reason, ActingOperator acceptedBy,
+            String transactionId) {
         Objects.requireNonNull(accepted, "accepted");
+        Objects.requireNonNull(acceptedBy, "acceptedBy");
         var details = new HashMap<String, Object>();
         details.put(DETAIL_ENTRY_ID, accepted.entryId());
         details.put(DETAIL_SOURCE_ID, accepted.sourceId());
         details.put(DETAIL_SHA256, accepted.sha256());
         details.put(DETAIL_VERDICT, accepted.verdict());
         details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
-        details.put(DETAIL_CHANNEL, Objects.requireNonNull(channel, DETAIL_CHANNEL));
-        putIfPresent(details, DETAIL_DEVICE_ID, deviceId);
+        details.put(DETAIL_CHANNEL, acceptedBy.channel());
+        putIfPresent(details, DETAIL_DEVICE_ID, acceptedBy.deviceId());
+        details.put(DETAIL_OS_PRINCIPAL, acceptedBy.osPrincipal());
         details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
         return new AuditEvent(SCREEN_ACCEPTED, CATEGORY_SECURITY, OUTCOME_SUCCEEDED, details);
     }

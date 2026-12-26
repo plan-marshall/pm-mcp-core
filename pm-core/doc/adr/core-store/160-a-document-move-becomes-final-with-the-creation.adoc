@@ -26,7 +26,7 @@ landing began turned the move of a tracked file into a copy without a word.
   exists, or when the record was edited outside a transaction, it deletes nothing. It forces the directories of the
   stored copies and those above them to disk before the first deletion, and deletes an untracked original only while
   it is a regular file with the recorded digest and the stored copy is there.
-  A directory that cannot be forced holds the move, up to the first one this process may not open and so did not create.
+  A directory that cannot be forced holds the move, up to the first one this process may neither open nor write to.
   So does a store that cannot be read or written, and a scope with a write to recover; the
   creation succeeded by then, so neither is an exception.
 * *A tracked original is never deleted here.* What git tracks is recorded at the intake and not asked again: an original

@@ -58,6 +58,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditEvent.ActingOperator;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CredentialIdentity;
@@ -66,7 +67,6 @@ import de.planmarshall.core.spi.IssueView;
 import de.planmarshall.core.spi.ProviderReadPort;
 import de.planmarshall.core.spi.ProviderReadResult;
 import de.planmarshall.core.spi.PullRequestView;
-import de.planmarshall.core.spi.ScopeEnd.Channel;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
@@ -119,6 +119,7 @@ class SourceScreeningTest {
     private static final Instant NOW = Instant.parse("2026-12-17T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final Repository OWN = new Repository("github.com", "plan-marshall", "pm-mcp-core");
+    private static final ActingOperator OPERATOR = new ActingOperator("cli", null, "operator");
     private static final String ISSUE = "issue_7";
     private static final String PULL_REQUEST = "pr_7";
     private static final String PR_URL = "https://github.com/plan-marshall/pm-mcp-core/pull/7";
@@ -279,7 +280,7 @@ class SourceScreeningTest {
                     () -> assertEquals(Verdict.CLEAN, source(ISSUE).verdict(), "the edit names another verdict"),
                     () -> assertEquals(new Withheld(SourceScreening.ENTRY_CHANGED), screening.read(ENTRY, ISSUE),
                             "no model reads the source"),
-                    () -> assertThrows(IllegalStateException.class, () -> screening.accept(ENTRY, ISSUE, "reason", Channel.CLI, null),
+                    () -> assertThrows(IllegalStateException.class, () -> screening.accept(ENTRY, ISSUE, "reason", OPERATOR),
                             "an acceptance does not cover the edit"),
                     () -> assertThrows(IllegalStateException.class, () -> screening.open(ENTRY, ISSUE),
                             "a screening does not start over the edit"),
@@ -341,7 +342,7 @@ class SourceScreeningTest {
             var again = screening.settle(ENTRY, ISSUE, batch, answers);
             var withheld = screening.read(ENTRY, ISSUE);
             var reason = Generators.letterStrings(5, 60).next();
-            var accepted = screening.accept(ENTRY, ISSUE, reason, Channel.CLI, null);
+            var accepted = screening.accept(ENTRY, ISSUE, reason, OPERATOR);
 
             assertAll("a flagged source",
                     () -> assertEquals(List.of(new Span(0, 4, "override")),
@@ -421,7 +422,7 @@ class SourceScreeningTest {
             assertAll("no such source",
                     () -> assertEquals(new Undisturbed(null), screening.open(ENTRY, ISSUE), "there is nothing to screen"),
                     () -> assertEquals(new Withheld("unknown_source"), screening.read(ENTRY, ISSUE), "there is nothing to read"),
-                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, "reason", Channel.CLI, null),
+                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, "reason", OPERATOR),
                             "nothing should be accepted"));
         }
     }
@@ -537,7 +538,7 @@ class SourceScreeningTest {
             storeIssue();
             var reason = Generators.letterStrings(5, 60).next();
 
-            var accepted = screening.accept(ENTRY, ISSUE, reason, Channel.CLI, null);
+            var accepted = screening.accept(ENTRY, ISSUE, reason, OPERATOR);
 
             var event = acceptances().getFirst();
             assertAll("the acceptance",
@@ -545,11 +546,11 @@ class SourceScreeningTest {
                     () -> assertEquals(1, acceptances().size(), "one record should be audited"),
                     () -> assertEquals("security", event.category(), "it is a security record"),
                     () -> assertEquals(Set.of("entry_id", "source_id", "sha256", "verdict", "reason", "channel",
-                            "transaction_id"), event.details().keySet(), "the details are the schema's"),
+                            "os_principal", "transaction_id"), event.details().keySet(), "the details are the schema's"),
                     () -> assertEquals("unscreened", event.details().get("verdict"), "the verdict should be named"),
                     () -> assertEquals(reason, event.details().get("reason"), "the reason should be audited"),
                     () -> assertEquals(reason, source(ISSUE).verdictReason(), "the reason should be recorded"),
-                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, reason, Channel.CLI, null),
+                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, reason, OPERATOR),
                             "a second acceptance changes nothing"));
         }
 
@@ -558,11 +559,13 @@ class SourceScreeningTest {
         void acceptFromADevice() {
             storeIssue();
             var device = "dev-0123456789ab";
+            var onTheTerminal = new ActingOperator("cli", device, "operator");
+            var onTheDevice = new ActingOperator("web", device, "operator");
 
             assertThrows(IllegalArgumentException.class,
-                    () -> screening.accept(ENTRY, ISSUE, "reason", Channel.CLI, device), "the terminal has no device");
+                    () -> screening.accept(ENTRY, ISSUE, "reason", onTheTerminal), "the terminal has no device");
             var untouched = source(ISSUE).verdict();
-            screening.accept(ENTRY, ISSUE, "reason", Channel.WEB, device);
+            screening.accept(ENTRY, ISSUE, "reason", onTheDevice);
 
             assertAll("the identity of the act",
                     () -> assertEquals(Verdict.UNSCREENED, untouched, "a refused act changes nothing"),
@@ -578,12 +581,12 @@ class SourceScreeningTest {
             var longest = "r".repeat(SourceManifest.MAX_VERDICT_REASON);
 
             assertAll("the reason",
-                    () -> assertThrows(IllegalArgumentException.class, () -> screening.accept(ENTRY, ISSUE, " ", Channel.CLI, null),
+                    () -> assertThrows(IllegalArgumentException.class, () -> screening.accept(ENTRY, ISSUE, " ", OPERATOR),
                             "a blank reason should be refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> screening.accept(ENTRY, ISSUE, longest + "r", Channel.CLI, null), "2001 characters are refused"),
+                            () -> screening.accept(ENTRY, ISSUE, longest + "r", OPERATOR), "2001 characters are refused"),
                     () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "the verdict is unchanged"),
-                    () -> assertTrue(screening.accept(ENTRY, ISSUE, longest, Channel.CLI, null).isPresent(), "2000 characters are accepted"));
+                    () -> assertTrue(screening.accept(ENTRY, ISSUE, longest, OPERATOR).isPresent(), "2000 characters are accepted"));
         }
 
         @Test
@@ -658,7 +661,7 @@ class SourceScreeningTest {
             expectOneReport(PULL_REQUEST);
             settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
             var beforeAcceptance = screening.recheck(ENTRY, PULL_REQUEST, change, Map.of(WORKFLOW, diff));
-            screening.accept(ENTRY, PULL_REQUEST, "reviewed", Channel.CLI, null);
+            screening.accept(ENTRY, PULL_REQUEST, "reviewed", OPERATOR);
 
             assertAll("the recheck",
                     () -> assertEquals(1, beforeAcceptance.size(), "nothing is covered before the acceptance"),
@@ -678,7 +681,7 @@ class SourceScreeningTest {
             storePullRequest("other", changed, Map.of(WORKFLOW, diff));
             expectOneReport(PULL_REQUEST);
             settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
-            screening.accept(ENTRY, PULL_REQUEST, "reviewed", Channel.CLI, null);
+            screening.accept(ENTRY, PULL_REQUEST, "reviewed", OPERATOR);
 
             var waiting = screening.recheck(ENTRY, PULL_REQUEST, new PullRequestChange(changed, false, null),
                     Map.of(WORKFLOW, diff));

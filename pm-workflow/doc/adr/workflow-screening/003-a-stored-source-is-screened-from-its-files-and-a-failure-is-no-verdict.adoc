@@ -40,7 +40,7 @@ over a foreign pull request's changed files meets the screener's verdict, and wh
 * *A hook is flagged path by path.* `.marshall/**` is left to its open question; only a path inside the directory git
   runs its hooks from is flagged there, not the files beside it.
 * *The acceptance is audited* as `screen_accepted` with the source's digest, the verdict it had, the reason, and the
-  channel with the paired device of the operator's act. The
+  channel, the paired device and the OS principal of the operator's act. The
   report `source.flagged` is written after the commit and outside it.
 
 == Alternatives Considered

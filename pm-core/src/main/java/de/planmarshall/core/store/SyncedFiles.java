@@ -101,18 +101,21 @@ class SyncedFiles {
 
     /**
      * Forces every directory above a directory, up to the root of the file system. Nothing here knows which of them was
-     * created just now, so one that cannot be forced fails the walk; a directory this process may not open it did not
-     * create, so the walk ends there.
+     * created just now, so one that cannot be forced fails the walk. It ends only at a directory this process may neither
+     * open nor write to: it cannot have created an entry there.
      *
      * @param directory the directory, which is not forced itself
      * @param force     forces one directory
-     * @throws IOException if a directory this process may open cannot be forced
+     * @throws IOException if a directory this process may open or write to cannot be forced
      */
     static void forceAbove(Path directory, DirectoryForce force) throws IOException {
         for (var above = directory.toAbsolutePath().getParent(); above != null; above = above.getParent()) {
             try {
                 force.force(above);
-            } catch (AccessDeniedException _) {
+            } catch (AccessDeniedException e) {
+                if (Files.isWritable(above)) {
+                    throw e;
+                }
                 return;
             }
         }
