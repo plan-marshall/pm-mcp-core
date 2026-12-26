@@ -30,9 +30,9 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
  * The unplanned changes with their provenance exist only in the persisted references record
  * ({@link ReferencesRecord#unplannedChanges()}), which the caller reads through that record's store and codec; the
  * footprint resolver answers the realized footprint alone, and the section reads from it only whether that footprint
- * is {@code measured}. The renderer is a pure function over those values. A plan without an unplanned change has no
- * section. Where the realized footprint is not measured the list is still what was recorded, and the section says
- * that it may not be all.
+ * is {@code measured}. The renderer is a pure function over those values. A plan with a
+ * measured footprint and no unplanned change has no section. Where the realized footprint is not measured the list is
+ * still what was recorded, and the section says that it may not be all, also where nothing was recorded.
  *
  * @since 0.1
  */
@@ -61,8 +61,9 @@ public final class UnplannedChangesSection {
      * @param changes      the unplanned changes of the persisted references record, in its order
      * @param deliverables the deliverable of each task by its task id ({@link #deliverables(List)})
      * @param footprint    the resolution of the realized footprint; only its {@code measured} state is read
-     * @return the section with each path and its provenance; omitted for a plan without an unplanned change; refused
-     *         when a path holds a hidden character, naming the field as {@code unplanned_changes[<index>].path}
+     * @return the section with each path and its provenance; omitted for a measured footprint without an unplanned
+     *         change; refused when a path holds a hidden character, naming the field as
+     *         {@code unplanned_changes[<index>].path}
      * @throws NullPointerException if an argument is {@code null}
      */
     public static BodySection render(List<UnplannedChange> changes, Map<String, String> deliverables,
@@ -70,12 +71,15 @@ public final class UnplannedChangesSection {
         Objects.requireNonNull(changes, "changes");
         Objects.requireNonNull(deliverables, "deliverables");
         Objects.requireNonNull(footprint, "footprint");
-        if (changes.isEmpty()) {
+        if (changes.isEmpty() && footprint.measured()) {
             return new BodySection.Omitted();
         }
         var lines = new ArrayList<String>();
         lines.add(HEADING);
         lines.add("");
+        if (changes.isEmpty()) {
+            lines.add("No unplanned change is recorded.");
+        }
         for (var index = 0; index < changes.size(); index++) {
             var change = changes.get(index);
             var field = "unplanned_changes[%d].".formatted(index);
@@ -84,7 +88,7 @@ public final class UnplannedChangesSection {
             if (refused.isPresent()) {
                 return refused.get();
             }
-            lines.add("- " + BodySection.oneLine(change.path()) + ": " + provenance(change, deliverables));
+            lines.add("- " + BodySection.code(change.path()) + ": " + provenance(change, deliverables));
         }
         if (!footprint.measured()) {
             var refused = BodySection.check("realized_footprint.reason", footprint.reason());

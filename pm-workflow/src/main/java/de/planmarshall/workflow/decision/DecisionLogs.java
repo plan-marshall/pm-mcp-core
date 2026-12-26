@@ -46,22 +46,36 @@ public interface DecisionLogs {
     }
 
     /**
+     * How much of a decision log was read.
+     *
+     * @since 0.1
+     */
+    enum Completeness {
+        /** Every line of the log was read. */
+        COMPLETE,
+        /** The log holds refused lines or a torn tail; the lines around them were read. */
+        PARTIAL,
+        /** The log could not be read at all. */
+        UNREADABLE
+    }
+
+    /**
      * One scope's decision log.
      *
      * @param scope      the log's scope, for example {@code plan:<plan_id>}, {@code archive:<plan_id>},
      *                   {@code epic:<epic_id>} or {@code workspace}
-     * @param incomplete whether the log holds refused lines, a torn tail or could not be read completely
-     * @param records    the readable records of the log, in log order
+     * @param completeness how much of the log was read
+     * @param records      the readable records of the log, in log order
      * @since 0.1
      */
-    record Log(String scope, boolean incomplete, List<DecisionRecord> records) {
+    record Log(String scope, Completeness completeness, List<DecisionRecord> records) {
 
         /**
          * @param scope   the log's scope
          * @param records the readable records of the log
          */
         public Log(String scope, List<DecisionRecord> records) {
-            this(scope, false, records);
+            this(scope, Completeness.COMPLETE, records);
         }
 
         /**
@@ -70,10 +84,16 @@ public interface DecisionLogs {
          */
         public Log {
             Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(completeness, "completeness");
             if (scope.isBlank()) {
                 throw new IllegalArgumentException("'scope' must not be blank");
             }
             records = List.copyOf(Objects.requireNonNull(records, "records"));
+        }
+
+        /** @return whether the log holds refused lines or a torn tail, or could not be read */
+        public boolean incomplete() {
+            return completeness != Completeness.COMPLETE;
         }
     }
 

@@ -1534,7 +1534,8 @@ the verification and the read is `store_tampered` as well. `LessonResolution` is
 the candidate list of `source-lesson.choose` — `active`, `claim` null, resolved `found` with a `verified` digest, newest
 id first, the `derived_from_untrusted` mark travelling in the front matter — and `claims()` and `claimedBy(planId)` are
 the read of the plan's end, which lists an unreadable lesson separately by id, because no one can read or release its
-claim.
+claim. A lesson whose file the read fails on, or that lies behind a symbolic link, counts as unreadable there and is no
+candidate of `unclaimed()`: it hides no other lesson, where `list()` and `get` still throw for it.
 
 **The transitions.** `revise` replaces the body wholesale as the next revision and refuses a body without a
 non-whitespace character; it never turns `derived_from_untrusted`
@@ -2744,8 +2745,9 @@ A consumer changes a group of members through the row's copy method, as it does 
 `EpicQueueStore` owns the `queue/` directory of the epic's ledger directory and takes the ledger directory, the epic's
 lock key (`LockKey.epic`) and the `LockManager`, as `EpicHeaderStore` does. `read(planId)` takes no lock: an absent row
 is an empty `Optional`, an unreadable one a `StoreRefusal`, an unreadable file an `UncheckedIOException`. `list()` takes
-no lock and returns the readable rows sorted by plan id, the files it could not read and the positions more than one row
-states; a temporary file of a write is not a row. `create(rowAtPosition)` writes only when the row's file is absent and
+no lock and returns the readable rows sorted by plan id, the paths it could not read as a row and the positions more than
+one row states. A directory or a symbolic link under a row's name is such a path, so no caller takes a damaged row for an
+absent one; a temporary file of a write is not a row. `create(rowAtPosition)` writes only when the row's file is absent and
 refuses an existing one with an `IllegalStateException` naming the file; it computes `position` — one past the greatest
 position of the epic's readable rows, `0` for the first row — inside the same epic-lock transaction and writes it
 whatever the built row states, so the caller never states a position. `replace(row)` is the row-local read-modify-write: it refuses an absent row with
@@ -2901,7 +2903,9 @@ set of fourteen, each as the raw JSON text it was read with, so an envelope that
 The four members whose shape the specification only names — `steps`, `waivers_and_gaps`, `review` and `fix_balance` —
 stay untyped below their coarse kind (`steps` and `fix_balance` arrays of open objects; `waivers_and_gaps` and `review`
 open objects), bounded only by the closed top level; a later writer fills a shape by changing the codec, the schema file
-and the parity test together. `fix_balance` is the one of them this plan leaves open for `PLAN-CL-85`.
+and the parity test together. A writer may name a member of an open object without that change: `LandingGaps` of
+`pm-workflow` writes the unplanned changes as `waivers_and_gaps.unplanned_changes`. `fix_balance` is the one of them
+this plan leaves open for `PLAN-CL-85`.
 
 The codec enforces four rules the companion schema file states as well:
 

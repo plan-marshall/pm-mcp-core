@@ -34,7 +34,8 @@ import de.planmarshall.workflow.knowledge.KnowledgeAnswer.NotSearched;
  * The logs are one unit, whose stamp is {@link DecisionLogs#revision()}: a port reads every log in one call. A
  * {@code decided} line is one record; a {@code corrected} line is none of its own and gives the decision it corrects
  * the status that it was corrected later. Title and text of a record are redacted here, whole, so that an excerpt
- * never cuts through a secret. A log the port marks incomplete is named as searched in part.
+ * never cuts through a secret. A log that was read in part is named as searched in part, and one that could not be read
+ * as not searched.
  *
  * @since 0.1
  */
@@ -74,8 +75,9 @@ final class DecisionSource implements KnowledgeSource {
         for (var log : read) {
             entries.addAll(entries(log));
             if (log.incomplete()) {
+                var partial = log.completeness() == DecisionLogs.Completeness.PARTIAL;
                 notSearched.add(NotSearched.builder().kind(KnowledgeKind.DECISION).source(log.scope())
-                        .reason("incomplete").partial(true).build());
+                        .reason(partial ? "incomplete" : "unreadable").partial(partial).build());
             }
         }
         return new Reading(entries, notSearched, read.size());

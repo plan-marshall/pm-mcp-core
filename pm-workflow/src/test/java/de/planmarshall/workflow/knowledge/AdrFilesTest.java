@@ -167,6 +167,9 @@ class AdrFilesTest {
 
         var adr = only(path);
 
+        // Only a status that begins with these two words replaces the record; whom it names is not known here.
+        assertEquals(form.startsWith("Superseded by "), adr.successorUnknown(),
+                "only a replaced record has an unknown successor");
         assertAll("a status without a successor",
                 () -> assertTrue(adr.replacedBy().isEmpty(), "the status names no successor"),
                 () -> assertEquals(status, adr.status(), "the status is carried as it stands"));

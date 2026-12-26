@@ -42,10 +42,10 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * {@code queued_revision}. A refused one writes nothing and names the failed check.</li>
  * <li>{@link #boundary} is what the plan's next task boundary does with a queued revision: it checks the revision
  * again against the plan as it is then and applies it as {@code replan.apply} applies one
- * ({@link ReplanApply#apply}), with the operator as the decider. In the same transaction the epic of the plan is
- * told through {@link PlanFollow#onRevision}, which appends nothing for a plan no live epic started, and a decision
- * whose asking task the revision removed is closed {@code withdrawn}. A revision refused at its boundary, and one of
- * a plan that left the window of a revision, leaves the queue and changes nothing else.</li>
+ * ({@link ReplanApply#apply}), with the operator as the decider. In the same transaction a decision whose asking task
+ * the revision removed is closed {@code withdrawn}. After the commit the epic of the plan is told through
+ * {@link PlanFollow#onRevision}, which appends nothing for a plan no live epic started. A revision refused at its
+ * boundary, and one of a plan that left the window of a revision, leaves the queue and changes nothing else.</li>
  * </ul>
  * The subject of the chat is the plan itself or a decision of the plan; a decision's chat never applies a revision
  * on its own, its accept takes this same path and its queued revision names the decision ({@link #subject}). The
@@ -392,8 +392,8 @@ public class PlanChatApply {
             return Refused.of(refused);
         }
         var revised = (ReplanApply.Revised) applied;
-        boundary.follow().onRevision(apply.planId(), input.reason(), chat.channel().wireName(), chat.deviceId(),
-                apply.guards().at());
+        transaction.afterCommit(() -> boundary.follow().onRevision(apply.planId(), input.reason(),
+                chat.channel().wireName(), chat.deviceId(), apply.guards().at()));
         return new Applied(revised, withdrawn(transaction, input.waiting(), revised.removedTaskIds(),
                 boundary.decisions()).orElse(null));
     }

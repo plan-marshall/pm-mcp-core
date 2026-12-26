@@ -15,9 +15,9 @@ The server composes every section of a pull-request body except the prose from t
 record and the completion report carry the same contents. `## Own Calls`, `## Change Map` and `## Unplanned Changes`
 had no code. No composer of the body exists in this repository: the body is composed and sent by the assembly, the
 landing envelope is a closed schema without a member for the three contents, and the completion report reads its
-sections through ports. Every free text the server sends to a provider passes three checks immediately before it is
-sent (hidden characters, the Markdown stage, the credential check); the operator decided (2026-12-11, grilling pass
-3, I8) that this plan applies the first one only.
+sections through ports (what this record found; the consequences name what changed since). Every free text the server
+sends to a provider passes three checks immediately before it is sent (hidden characters, the Markdown stage, the
+credential check); the operator decided (2026-12-11, grilling pass 3, I8) that this plan applies the first one only.
 
 == Decision
 
@@ -52,9 +52,18 @@ the send.
 
 * `OwnCallsSectionTest`, `ChangeMapSectionTest` and `UnplannedChangesSectionTest` cover the listing, the omission
   and the refusal with its field.
-* No body, landing record or completion report carries the sections yet. The composer, the three checks at the send
-  and the members of the landing envelope and of the completion report are owed
+* The completion report carries the own calls and the change map through the ports of `CompletionSections`, and
+  `LandingGaps` puts the unplanned changes with their provenance into `waivers_and_gaps` of the landing envelope
+  (`PLAN-CL-106`; this record said that neither carries any of them). The landing envelope carries no own calls and no
+  change map, because the specification's member list names neither. No body carries the sections yet: its composer,
+  the three checks at the send and the readers behind the ports are owed
   (link:../../../../doc/plans/owed-outside.adoc[owed outside]).
+* A path is rendered as a code span (`BodySection.code`), so `pkg/__init__.py` is shown as written, and an unmeasured
+  footprint is said also where no unplanned change is recorded: nothing recorded over an unmeasured footprint is no
+  statement that there was none (`PLAN-CL-106`).
+* A hidden character in an own call is refused at the submit already, where the writer can correct it
+  (ADR link:../workflow-envelope/010-own-call-is-a-named-schema-whose-bounds-are-one-record.adoc[workflow-envelope/010]);
+  the refusal of the section remains for a record written before that check.
 * `SelfReviewFacts` and `SimplifyStep.shortcuts` read the own calls through `OwnCallsSection.of`, so the section,
   the review facts and the shortcut facts name the same calls in the same order.
 

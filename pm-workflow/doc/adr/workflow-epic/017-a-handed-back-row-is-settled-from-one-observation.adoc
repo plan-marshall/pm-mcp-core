@@ -7,7 +7,8 @@ Accepted
 
 == Date
 
-2026-12-24
+2026-12-24, amended 2026-12-25 (PLAN-CL-106: one fault does not end the pass, the lifted hold, the annotated merge and the
+ends made good)
 
 == Context
 
@@ -21,32 +22,58 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
 
 == Decision
 
-* *One pass, `EpicReconciliation`, in three steps under the epic lock.* A live row follows an ended plan through
-  `EpicPlanFollow.statusFor`; every observed `handed_back` row is settled; every row in `terminal.shipped` without a
+* *One pass, `EpicReconciliation`, in ordered steps under the epic lock.* A live row follows an ended plan through
+  `EpicPlanFollow.statusFor`, and a started row its plan's activity; every observed `handed_back` row is settled; every row in `terminal.shipped` without a
   landing record is listed as `unlanded_shipped` and gets the landing record the caller's `LandingFacts` derives. A row
-  made `merged` in the second step is a shipped row without a landing in the third, so one pass settles row, landing
+  made `merged` by the settlement is a shipped row without a landing for the derivation, so one pass settles row, landing
   facts and lesson.
 * *The settlement is read from one observation and the plan's last recorded push.* Merged with the head of the last
   push: `merged`. Merged with another head, closed, or no pull request: `abandoned`. Open, or not observable: the row
   stays `handed_back`. A merge the plan recorded no push for is a merge of another head. The pass builds no second
   outcome table: it names a `PlanOutcome` and takes the status from `EpicPlanFollow`.
-* *The inputs are values.* The caller hands in `HandedBack(observation, lastPushedHead, lessonId)` per plan, the
-  ended outcomes and the `LandingFacts` function; the pass reuses `PullRequestObservation` and reads neither a provider
+* *The inputs are values.* The caller hands in `HandedBack(observation, lastPushedHead, lessonId, merge)` per plan, the
+  ended plans with their reason and channel, the activities of the others and the `LandingFacts` function; the pass reuses `PullRequestObservation` and reads neither a provider
   nor the plan's stores.
 * *The lesson is retired before the row is written.* The row is the record that drives the repetition (R14). A crash
   after the retirement leaves the row `handed_back`; the next pass finds the lesson retired, writes it no second time,
-  and writes the row. A crash after the row leaves a shipped row without a landing, which the third step derives.
+  and writes the row. A crash after the row leaves a shipped row without a landing, which the next pass derives.
 * *The lesson ends through `LessonStore.endClaimApplied`,* for the lesson the plan was started from and every lesson
-  it still claims. A lesson another plan claimed since, and one that is retired already, is not written; the lesson
-  transaction is opened only when one lesson is left to retire. The epic lock is taken before the lesson store's lock,
-  the order of `LockLevel`.
-* *`reconciled` is the pass's own fact.* `Result.reconciled()` holds when the pass wrote a queue row or a landing
-  fact. `EpicNextWork.RunRequest` carries the result of the run's pass, and the outcome is selected after a pending
+  it still claims. A lesson another plan claimed since, and one that is retired already, is not written, and without a
+  lesson to retire the lesson transaction is not committed. The epic lock is taken before the lesson store's lock, the
+  order of `LockLevel`. The lesson store's lock belongs to a lock transaction of its own, which ends with the
+  retirement: the derivations that follow hold the epic's lock alone.
+* *`reconciled` is the pass's own fact.* `Result.reconciled()` holds when the pass wrote the ledger: a queue row,
+  an edge, a hold, a landing fact or an inbox record. `EpicNextWork.RunRequest` carries the result of the run's pass, and the outcome is selected after a pending
   operator request and before every predicate handed in; a run that took a request first keeps the outcome owed for
   the next run of the same process. A pass that only listed `unlanded_shipped` rows it could not
   derive wrote nothing and is not `reconciled`.
 * *A landing is derived only over a readable store.* While `landings.jsonl` holds an unreadable line, the pass lists
   the unlanded rows and appends nothing: an unreadable line may be the record of the row.
+* *One fault does not end the pass.* A lesson is read under the lock before it is retired. One that differs from its
+  digest, cannot be read or lies behind a symbolic link stays as it is, is named in the result, and its row is settled:
+  the merge is a fact, and the damage of the lesson is the lesson store's to repair. Only a store that cannot be listed,
+  recovered or written keeps the row `handed_back`. An append to the inbox that fails is named with its plan, and so is
+  an inbox that cannot be read: the end stays untold, the merge facts stay owed, and the rows, the landings and the holds
+  are written all the same. A
+  derivation that fails with one of the exceptions its interface names leaves its row unlanded and named. The
+  derivation runs under the epic lock, so it may take only locks whose level stands behind it.
+* *The hold `prerequisite_ended` ends with its reason.* The pass lifts it behind the settlement, under the same lock,
+  by the rule `PrerequisiteHolds` states once for the reaction, the follow, the re-cut, the commit of a decomposition
+  and the pass.
+* *The pass completes the edge to a prerequisite follow-up.* The staging writes the follow-up's row and then the edge on
+  the row of its source. A process that ends in between leaves a row the admission holds for the overlap with the source
+  that waits for it, and nothing else would call the staging again. The follow-up's `follow_up` member says what the
+  edge has to be, so the pass writes it from the rows alone, for a started source only: a re-cut changes the
+  prerequisites of a row that has not started, and may have taken the edge away. An edge that would close a cycle is
+  named and not written.
+* *The merge of a handed-back plan is an annotation.* Such a plan has its one landing already, with the outcome
+  `handed_back`, and a landing is never rewritten. The merge facts become one `annotation` of the plan's landing message.
+  The fold allows an annotation on a processed message, so the facts stay owed to a later pass while the message is not
+  processed or missing, and while the merge or the pushed head is not known. That pass finds the plan by its `merged`
+  row and its `handed_back` landing.
+* *The pass makes good an end the epic was not told of.* It appends the missing `cancelled` or `abandoned` record of an
+  ended plan, before it writes the row. A record it can read is found beside an unreadable line; without one it appends
+  nothing, because that line may be the record. The body is cut to the length a message admits.
 
 == Alternatives Considered
 
@@ -59,6 +86,9 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
   the pass of this run; a supplier would have to cache it between the pass and the selection.
 * *Reading `branch_pushed_at` in the pass.* Rejected: the plan's status store is the caller's; the head travels as a
   value.
+* *Leaving the row `handed_back` while its lesson is damaged.* Rejected: nothing in the pass repairs the lesson, so the
+  row and every row behind it would wait for ever.
+* *A second landing record for the later merge.* Rejected: exactly one landing exists per plan.
 
 == Consequences
 
@@ -67,7 +97,7 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
   history.
 * A `handed_back` row the caller did not observe is left as it is; the pass cannot tell "not observed" from "nothing to
   observe", so a plan without a pull request must be handed in with an absent observation.
-* The pass writes rows and no inbox record: for a row it ended without landing the caller runs the reaction on the
+* For a row it ended without landing the caller runs the reaction on the
   end, from `EpicEndedPlanReaction.endsOwedAReaction`, which reads the queue and so survives a restart. A pass that ends by a store's exception returns no result although its earlier writes are
   durable; the caller commits the ledger then.
 * A record the derivation answers for another plan is not appended; its row stays unlanded.
@@ -76,4 +106,4 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
 
 == Source
 
-PLAN-CL-12 deliverable 1; work package `epic-auto`, task T7; watch PM-WATCH-DISP-37.
+PLAN-CL-12 deliverable 1; PLAN-CL-106 deliverables 7 and 8; work package `epic-auto`, task T7; watch PM-WATCH-DISP-37.

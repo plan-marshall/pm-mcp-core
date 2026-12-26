@@ -45,6 +45,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.OwnCall;
 import de.planmarshall.core.store.PlanHistoryCodec;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanLocation;
@@ -56,7 +57,11 @@ import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.testing.generators.OwnCallGenerator;
+import de.planmarshall.workflow.finalize.ChangeMap;
+import de.planmarshall.workflow.finalize.ChangeMapDelta;
 import de.planmarshall.workflow.finalize.ChangeSize;
+import de.planmarshall.workflow.finalize.OwnCallsSection.Listed;
 import de.planmarshall.workflow.report.CompletionSections.Decision;
 import de.planmarshall.workflow.report.CompletionSections.Deliverables;
 import de.planmarshall.workflow.report.CompletionSections.FixBalanceRound;
@@ -68,7 +73,7 @@ import de.planmarshall.workflow.report.PlanCompletionReport.Outcome;
 /**
  * The completion report of an ended plan (PM-WF-13, Runtime &amp; Interaction Model § Completion Report): a view built
  * read-only from the plan's archive entry and its records. Each of the eight outcomes yields its report with its
- * reason; the four port-read sections and the fix-balance seam show their content from an EasyMock-filled port and are
+ * reason; the port-read sections and the fix-balance seam show their content from an EasyMock-filled port and are
  * shown as not built while nothing stands behind them; an archived plan yields the same report as when it ended; an
  * unended plan is refused with its state; a deleted plan answers its tombstone; and the pause is the sum the metrics
  * {@code wait} rows state, never a zero.
@@ -136,7 +141,7 @@ class PlanCompletionReportTest {
         }
 
         @Test
-        @DisplayName("shows the four port-read sections from their ports and as not built without one")
+        @DisplayName("shows deliverables, pull request, re-planning and decisions from their ports, not built without one")
         void sectionsFromPortsAndNotBuilt() {
             var planId = identifier("plan");
             writePlan(planId, "completed", "merged", "merged", List.of());
@@ -168,6 +173,39 @@ class PlanCompletionReportTest {
                             "an unwired re-planning port is not built"),
                     () -> assertEquals(notBuilt(), unwired.decisions(),
                             "an unwired decisions port is not built"));
+        }
+
+        @Test
+        @DisplayName("carries the own calls, shortcuts first, and the change map, or says not built without a reader")
+        void ownCallsAndChangeMap() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of());
+            var design = new Listed("TASK-001", new OwnCall.Recorded("D-0001", OwnCallGenerator.design().build()));
+            var shortcut = new Listed("TASK-002",
+                    new OwnCall.Recorded("D-0002", OwnCallGenerator.shortcut("pkg/__init__.py").build()));
+            var later = new Listed("TASK-002", new OwnCall.Recorded("D-0003", OwnCallGenerator.design().build()));
+            var map = new ChangeMap(ChangeMap.State.INDETERMINATE,
+                    ChangeMapDelta.withoutTrees(ChangeMapDelta.ThirdParty.unchanged()),
+                    ChangeMap.Reach.builder().notComputed("no map").touched(List.of()).dependents(List.of()).build(),
+                    List.of(), "the footprint is not measured", null);
+            CompletionSections.OwnCallsReader ownCalls = createMock(CompletionSections.OwnCallsReader.class);
+            expect(ownCalls.read(anyObject(Path.class))).andReturn(List.of(later, design, shortcut));
+            CompletionSections.ChangeMapReader changeMap = createMock(CompletionSections.ChangeMapReader.class);
+            expect(changeMap.read(anyObject(Path.class))).andReturn(map);
+            replay(ownCalls, changeMap);
+
+            var wired = built(read(planId,
+                    CompletionSections.builder().ownCalls(ownCalls).changeMap(changeMap).build()));
+            var unwired = built(read(planId));
+
+            assertAll("the own calls and the change map",
+                    () -> assertEquals(new CompletionSection.Built<>(List.of(shortcut, design, later)),
+                            wired.ownCalls(), "the three own calls stand shortcuts first"),
+                    () -> assertEquals(new CompletionSection.Built<>(map), wired.changeMap(),
+                            "the change map comes from its port"),
+                    () -> assertEquals(notBuilt(), wired.decisions(), "the own calls are no decisions"),
+                    () -> assertEquals(notBuilt(), unwired.ownCalls(), "own calls without a reader are not built"),
+                    () -> assertEquals(notBuilt(), unwired.changeMap(), "a map without a reader is not built"));
         }
 
         @Test

@@ -36,8 +36,9 @@ import de.planmarshall.core.store.ProjectStore;
  * the workspace log, the logs of every live plan under {@code plans/}, of every archived plan under {@code archive/}
  * (including a tombstoned archive entry, which holds no decision log) and of every epic under {@code epics/}. Each
  * log is read through {@link DecisionLog} without a lock, so the store's own decoder and confinement apply; a
- * directory that does not exist holds no log; a log counts once per plan id across {@code plans/} and {@code archive/},
- * and a log with refused lines, a torn tail or an unreadable file is marked incomplete.
+ * directory that does not exist holds no log, and one whose name is no identifier is no plan and no epic; a log counts
+ * once per plan id across {@code plans/} and {@code archive/}. A log with refused lines or a torn tail is marked as read
+ * in part, and one that cannot be read as unreadable; neither ends the read of the others.
  *
  * @since 0.1
  */
@@ -45,6 +46,8 @@ final class ProjectDecisionLogs implements DecisionLogs {
 
     private static final String WORKSPACE = "workspace";
     private static final String MCP = "mcp";
+    /** Names, behind the prefix of its scopes, a directory of the store that could not be listed. */
+    private static final String UNLISTED = ":<unreadable>";
 
     private final Path base;
     private final String projectId;
@@ -77,6 +80,7 @@ final class ProjectDecisionLogs implements DecisionLogs {
      * The revision is the size, the modification time and the file key of every decision-log file below the
      * workspace, {@code plans/}, {@code archive/} and {@code epics/}, read from the file attributes alone: a log is
      * only appended to, so its size differs after every write. A directory that cannot be listed answers empty.
+     * A directory whose name is no identifier is no part of it.
      */
     @Override
     public Optional<String> revision() {
@@ -98,14 +102,23 @@ final class ProjectDecisionLogs implements DecisionLogs {
             var children = entries.map(path -> path.getFileName().toString()).sorted().toList();
             for (var id : children) {
                 if (Files.isDirectory(root.resolve(id))) {
-                    stamp(revision, prefix + ":" + id, new DecisionLog(scopes.apply(id)));
+                    scope(scopes, id).ifPresent(scope -> stamp(revision, prefix + ":" + id, new DecisionLog(scope)));
                 }
             }
             return true;
         } catch (NoSuchFileException | NotDirectoryException _) {
             return true;
-        } catch (IOException _) {
+        } catch (IOException | UncheckedIOException _) {
             return false;
+        }
+    }
+
+    /** The scope of a directory; empty when its name is no identifier, so that it is no plan and no epic. */
+    private static Optional<JournalScope> scope(Function<String, JournalScope> scopes, String id) {
+        try {
+            return Optional.of(scopes.apply(id));
+        } catch (IllegalArgumentException _) {
+            return Optional.empty();
         }
     }
 
@@ -127,11 +140,15 @@ final class ProjectDecisionLogs implements DecisionLogs {
             if (!Files.exists(decisionLog.store())) {
                 return Optional.empty();
             }
-            var incomplete = !lines.refused().isEmpty() || lines.tornTailOffset() != null;
-            return Optional.of(new Log(scope, incomplete, lines.records()));
+            var whole = lines.refused().isEmpty() && lines.tornTailOffset() == null;
+            return Optional.of(new Log(scope, whole ? Completeness.COMPLETE : Completeness.PARTIAL, lines.records()));
         } catch (UncheckedIOException _) {
-            return Optional.of(new Log(scope, true, List.of()));
+            return Optional.of(unreadable(scope));
         }
+    }
+
+    private static Log unreadable(String scope) {
+        return new Log(scope, Completeness.UNREADABLE, List.of());
     }
 
     private static void readDirectory(List<Log> logs, Path root, String prefix,
@@ -143,7 +160,7 @@ final class ProjectDecisionLogs implements DecisionLogs {
         } catch (NoSuchFileException _) {
             return;
         } catch (IOException _) {
-            logs.add(new Log(prefix + ":<unreadable>", true, List.of()));
+            logs.add(unreadable(prefix + UNLISTED));
             return;
         }
         try (var entries = Files.list(root)) {
@@ -151,13 +168,17 @@ final class ProjectDecisionLogs implements DecisionLogs {
             for (var child : children) {
                 readChild(logs, child, child.getFileName().toString(), prefix, scopes, seen);
             }
-        } catch (IOException _) {
-            logs.add(new Log(prefix + ":<unreadable>", true, List.of()));
+        } catch (IOException | UncheckedIOException _) {
+            logs.add(unreadable(prefix + UNLISTED));
         }
     }
 
     private static void readChild(List<Log> logs, Path child, String id, String prefix,
             Function<String, JournalScope> scopes, Set<String> seen) {
+        var scope = scope(scopes, id);
+        if (scope.isEmpty()) {
+            return;
+        }
         try {
             if (!Files.readAttributes(child, BasicFileAttributes.class).isDirectory()) {
                 return;
@@ -165,13 +186,13 @@ final class ProjectDecisionLogs implements DecisionLogs {
         } catch (NoSuchFileException _) {
             return;
         } catch (IOException _) {
-            logs.add(new Log(prefix + ":" + id, true, List.of()));
+            logs.add(unreadable(prefix + ":" + id));
             return;
         }
         if (seen.contains(id)) {
             return;
         }
-        var log = readIfPresent(prefix + ":" + id, new DecisionLog(scopes.apply(id)));
+        var log = readIfPresent(prefix + ":" + id, new DecisionLog(scope.get()));
         if (log.isPresent()) {
             logs.add(log.get());
             seen.add(id);

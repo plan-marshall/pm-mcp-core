@@ -29,12 +29,14 @@ import org.jspecify.annotations.Nullable;
  * @param at           the instant the recency compares; {@code null} when the record states none
  * @param link         the link that reads the record whole
  * @param successorKey the key of the record that replaced this one; {@code null} when none is named
+ * @param successorUnknown whether this record was replaced by something the project does not hold
  * @param trust        how the untrusted mark of the record is decided
  * @since 0.1
  */
 @Builder
 record KnowledgeEntry(String key, KnowledgeKind kind, String identifier, String title, String status, String text,
-@Nullable String component, @Nullable Instant at, String link, @Nullable String successorKey, Trust trust) {
+@Nullable String component, @Nullable Instant at, String link, @Nullable String successorKey,
+boolean successorUnknown, Trust trust) {
 
     KnowledgeEntry {
         Objects.requireNonNull(key, "key");
