@@ -93,7 +93,7 @@ the catalogue split.
 
 The native-image registration of `catalogues/build-systems.json` travels with its module; the `pm-e2e` load of the
 catalogue and the native build of `pm-mcpd` in `plan-marshall/plan-marshall-mcp` against the deployed `SNAPSHOT` are the
-verification owed outside (R24). A record the operator adds names a compiled parser or `project-script`; the
+verification owed outside. A record the operator adds names a compiled parser or `project-script`; the
 per-project binding of a `project-script` log parser and the level merge are not built here.
 
 == Testing

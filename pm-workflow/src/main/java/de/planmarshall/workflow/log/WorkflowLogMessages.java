@@ -225,6 +225,28 @@ public final class WorkflowLogMessages {
                 .identifier(110)
                 .template("The change ledger lacked the rows of commit %s, which an earlier attempt made")
                 .build();
+
+        /**
+         * Logged when a forge refuses the fetch of an issue or a pull request of a start for its rate limit; names the
+         * URL and the reset instant the forge reported. The source fails and is not fetched again by itself. The
+         * component is {@code StartSources}.
+         */
+        public static final LogRecord SOURCE_RATE_LIMITED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(111)
+                .template("The forge refused to read %s for its rate limit, which resets at %s; it is not tried again")
+                .build();
+
+        /**
+         * Logged when the diffs of the changed files that hold a foreign pull request cannot be read; names its URL and
+         * the provider's cause. The files stay flagged without a diff, so an acceptance covers no later head of them.
+         * The component is {@code StartSources}.
+         */
+        public static final LogRecord FLAGGED_DIFFS_UNREAD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(112)
+                .template("The diffs of the flagged files of %s could not be read (%s), they are shown without one")
+                .build();
     }
 
     /** ERROR level messages. */

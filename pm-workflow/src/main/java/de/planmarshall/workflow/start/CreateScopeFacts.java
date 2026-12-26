@@ -63,6 +63,9 @@ class CreateScopeFacts {
     /** The name of the lesson-claim reconciliation in its audit record. */
     static final String LESSON_CLAIM = "start.create-scope.lesson-claim";
 
+    /** The name of the reconciliation of the moved documents in its audit record. */
+    static final String MOVED_DOCUMENTS = "start.create-scope.moved-documents";
+
     private static final String LESSON_PREFIX = "lesson-";
     private static final String LESSON_SUFFIX = ".md";
 
@@ -70,7 +73,7 @@ class CreateScopeFacts {
      * One live plan, read under its lock.
      *
      * @param planId      the plan
-     * @param terminal    whether the plan's phase is terminal; a terminal plan is never reconciled
+     * @param terminal    whether the plan's phase is terminal; its ref, row and claim are then not reconciled
      * @param createdAt   the plan's creation instant
      * @param epicId      {@code origin.epic_id} of the plan; {@code null} for a plan of no epic
      */
@@ -223,7 +226,8 @@ class CreateScopeFacts {
     /**
      * Appends the audit record of a reconciliation whose derived store is no journaled store (a git ref, a row of the
      * git-tracked ledger), before the write, so a write that happened has its record: a stop between the two leaves a
-     * record without its write, which the next recovery applies and records again.
+     * record without its write, which the next recovery applies and records again. The completion of moved documents
+     * decides under its own checks and is recorded after it.
      *
      * @param auditSink      the audit sink
      * @param clock          the clock the record id is drawn from

@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -25,8 +26,11 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.spi.CredentialIdentity;
 import de.planmarshall.core.spi.GrantCheckPort;
+import de.planmarshall.core.spi.IngestionValidationPort;
+import de.planmarshall.core.spi.IngestionValidationPort.Report;
 import de.planmarshall.core.spi.IssueView;
 import de.planmarshall.core.spi.ProviderReadPort;
 import de.planmarshall.core.spi.ProviderReadResult;
@@ -52,7 +56,12 @@ import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.text.HiddenCharacters;
 import de.planmarshall.workflow.chat.StartChat;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.screening.FlaggedChanges;
+import de.planmarshall.workflow.screening.PullRequestChange;
+import de.planmarshall.workflow.screening.PullRequestFlags;
 
 /**
  * The per-kind logic of a start's sources (State Catalogue § Starting from the Clients and § Source Units; Phase
@@ -73,6 +82,8 @@ import de.planmarshall.workflow.chat.StartChat;
  */
 @UtilityClass
 public class StartSources {
+
+    private static final CuiLogger LOGGER = new CuiLogger(StartSources.class);
 
     /** The stage of a source-issue failure. */
     public static final String SOURCE_ISSUE_FAILED = "source-issue.failed";
@@ -124,6 +135,8 @@ public class StartSources {
     private static final String PARAM_TEXT = "text";
 
     private static final String PARAM_NOW = "now";
+    private static final String PARAM_VALIDATION = "validation";
+    private static final String RATE_LIMITED = "rate_limited";
 
     private static final StoreOutcome INVALID_DESCRIPTION = new StoreOutcome.Failed("start.store-description",
             "invalid_description", "the description is 1 to %d characters".formatted(StartChat.DESCRIPTION_MAX_LENGTH),
@@ -144,9 +157,22 @@ public class StartSources {
          *
          * @param source   the manifest source
          * @param manifest the manifest after the store
+         * @param cleaning every change the level-1 validator made to an external text and every rule the text hit, for
+         *                 the operator; empty for a source of this machine
          * @since 0.1
          */
-        record Stored(Source source, SourceManifest manifest) implements StoreOutcome {
+        record Stored(Source source, SourceManifest manifest, List<Report> cleaning) implements StoreOutcome {
+
+            /** @throws NullPointerException if a component is {@code null} */
+            public Stored {
+                Objects.requireNonNull(source, "source");
+                Objects.requireNonNull(manifest, "manifest");
+                cleaning = List.copyOf(Objects.requireNonNull(cleaning, "cleaning"));
+            }
+
+            private Stored(Source source, SourceManifest manifest) {
+                this(source, manifest, List.of());
+            }
         }
 
         /**
@@ -281,11 +307,14 @@ public class StartSources {
      * @param planId    the plan id for the grant check; {@code null} for a start's source
      * @param grants    the grant-check port
      * @param provider  the provider read port
+     * @param validation the level-1 validator every fetched text passes before it is stored
+     * @param hooksDirectory the project's effective {@code core.hooksPath}, repository-relative, whose files a foreign
+     *                  pull request may not change unseen; {@code null} where none is set
      * @since 0.1
      */
     @Builder
     public record SourceRequest(String reference, Repository own, @Nullable String planId, GrantCheckPort grants,
-    ProviderReadPort provider) {
+    ProviderReadPort provider, IngestionValidationPort validation, @Nullable String hooksDirectory) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public SourceRequest {
@@ -293,6 +322,7 @@ public class StartSources {
             Objects.requireNonNull(own, "own");
             Objects.requireNonNull(grants, "grants");
             Objects.requireNonNull(provider, "provider");
+            Objects.requireNonNull(validation, PARAM_VALIDATION);
         }
     }
 
@@ -305,12 +335,13 @@ public class StartSources {
      * @param entryTx     the workspace transaction for {@code USE}; nullable otherwise
      * @param entries     the pending entry store for {@code USE}; nullable otherwise
      * @param entryId     the entry for {@code USE}; nullable otherwise
+     * @param validation  the level-1 validator for {@code USE}; nullable otherwise
      * @since 0.1
      */
     @Builder
     public record PremiseTargets(@Nullable LessonStore lessonStore, @Nullable ScopeTransaction lessonTx,
     LessonId lessonId, @Nullable ScopeTransaction entryTx, @Nullable PendingEntryStore entries,
-    @Nullable EntryId entryId) {
+    @Nullable EntryId entryId, @Nullable IngestionValidationPort validation) {
     }
 
     /**
@@ -541,8 +572,7 @@ public class StartSources {
         }
         var read = request.provider().readIssue(ref.url());
         if (read instanceof ProviderReadResult.Failed<?> failed) {
-            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, failed.reason(),
-                    issueFailureDetail(failed, ref.forge()), failed.resetsAt());
+            return readFailed(SOURCE_ISSUE_FAILED, failed, ref);
         }
         if (!(read instanceof ProviderReadResult.Ok<?>(var answer)) || !(answer instanceof IssueView issue)) {
             throw new IllegalStateException("The provider read answered no issue view");
@@ -554,12 +584,15 @@ public class StartSources {
         if (hasFile(manifest, directory + ISSUE_FILE)) {
             return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, DUPLICATE_SOURCE, ref.url(), null);
         }
-        var markdown = "# " + issue.title() + "\n\n" + issue.body() + "\n";
+        var cleaning = new Cleaning(request.validation(), ref.url());
+        var title = cleaning.line(issue.title());
+        var markdown = "# " + title + "\n\n" + cleaning.text(issue.body()) + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
-        var milestone = issue.milestone() == null ? "null" : "\"" + escape(issue.milestone()) + "\"";
-        var json = "{\"url\":\"" + escape(issue.url()) + "\",\"title\":\"" + escape(issue.title())
+        var milestone = issue.milestone() == null ? "null"
+                : "\"" + escape(cleaning.line(issue.milestone())) + "\"";
+        var json = "{\"url\":\"" + escape(issue.url()) + "\",\"title\":\"" + escape(title)
                 + "\",\"state\":\"" + escape(issue.state()) + "\",\"labels\":"
-                + stringArray(issue.labels()) + ",\"milestone\":" + milestone + ",\"assignees\":"
+                + stringArray(cleaning.lines(issue.labels())) + ",\"milestone\":" + milestone + ",\"assignees\":"
                 + stringArray(issue.assignees()) + "}\n";
         var jsonBytes = json.getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "issue_" + ref.number());
@@ -571,12 +604,13 @@ public class StartSources {
         entries.replaceSources(transaction, entryId, updated);
         transaction.create(entryTarget(entryId, directory + ISSUE_FILE), markdownBytes);
         transaction.create(entryTarget(entryId, directory + ISSUE_JSON), jsonBytes);
-        return new StoreOutcome.Stored(source, updated);
+        return new StoreOutcome.Stored(source, updated, cleaning.reports());
     }
 
     /**
      * Stores a pull request as a source: resolves the reference to its URL, reads it through the provider port, stores
-     * its head and marks its changed files untrusted unless the operator authored the pull request (the operator's
+     * its head, holds the changed files a foreign pull request may not change unseen in
+     * {@link FlaggedChanges#FILE_NAME}, and marks its changed files untrusted unless the operator authored the pull request (the operator's
      * login is the credential identity's login or its operator login). A closed pull request fails {@code pr_not_open},
      * a head the credential cannot write fails {@code head_not_writable}.
      *
@@ -607,8 +641,7 @@ public class StartSources {
         }
         var read = request.provider().readPullRequest(ref.url());
         if (read instanceof ProviderReadResult.Failed<?> failed) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, failed.reason(),
-                    issueFailureDetail(failed, ref.forge()), failed.resetsAt());
+            return readFailed(SOURCE_PR_FAILED, failed, ref);
         }
         if (!(read instanceof ProviderReadResult.Ok<?>(var answer))
                 || !(answer instanceof PullRequestView pullRequest)) {
@@ -628,18 +661,22 @@ public class StartSources {
         if (hasFile(manifest, directory + PULL_REQUEST_FILE)) {
             return new StoreOutcome.Failed(SOURCE_PR_FAILED, DUPLICATE_SOURCE, ref.url(), null);
         }
-        var markdown = "# " + pullRequest.title() + "\n\n" + pullRequest.body() + "\n";
+        var cleaning = new Cleaning(request.validation(), ref.url());
+        var markdown = "# " + cleaning.line(pullRequest.title()) + "\n\n" + cleaning.text(pullRequest.body()) + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
         var json = "{\"url\":\"" + escape(pullRequest.url()) + "\",\"head_sha\":\""
                 + escape(pullRequest.headSha()) + "\",\"head_branch\":\"" + escape(pullRequest.headBranch())
                 + "\",\"base_branch\":\"" + escape(pullRequest.baseBranch()) + "\",\"author\":\""
                 + escape(pullRequest.author()) + "\",\"operator_authored\":" + authored
                 + ",\"changed_files_trusted\":" + authored + ",\"changed_paths\":"
-                + stringArray(pullRequest.changedPaths()) + "}\n";
+                + stringArray(pullRequest.changedPaths()) + ",\"changed_paths_complete\":"
+                + pullRequest.changedPathsComplete() + "}\n";
         var jsonBytes = json.getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "pr_" + ref.number());
-        var files = List.of(file(markdownBytes, directory + PULL_REQUEST_FILE),
-                file(jsonBytes, directory + PULL_REQUEST_JSON));
+        var files = new ArrayList<>(List.of(file(markdownBytes, directory + PULL_REQUEST_FILE),
+                file(jsonBytes, directory + PULL_REQUEST_JSON)));
+        var held = authored ? Optional.<byte[]>empty() : flaggedChanges(pullRequest, request);
+        held.ifPresent(bytes -> files.add(file(bytes, directory + FlaggedChanges.FILE_NAME)));
         var source = Source.builder().sourceId(sourceId).kind(Kind.PR).reference(ref.url()).origin(ref.url())
                 .trust(Trust.UNTRUSTED).files(files).addedAt(now).verdict(Verdict.UNSCREENED).build();
         entries.createSourceParent(entryId, directory + PULL_REQUEST_FILE);
@@ -647,7 +684,30 @@ public class StartSources {
         entries.replaceSources(transaction, entryId, updated);
         transaction.create(entryTarget(entryId, directory + PULL_REQUEST_FILE), markdownBytes);
         transaction.create(entryTarget(entryId, directory + PULL_REQUEST_JSON), jsonBytes);
-        return new StoreOutcome.Stored(source, updated);
+        held.ifPresent(bytes -> transaction.create(entryTarget(entryId, directory + FlaggedChanges.FILE_NAME), bytes));
+        return new StoreOutcome.Stored(source, updated, cleaning.reports());
+    }
+
+    /**
+     * What the rule over the changed files holds of a pull request the operator did not author, with the diffs the
+     * operator is shown. The diffs are read only where the rule hits; a failed read leaves the files flagged without
+     * their diff, so that an acceptance covers no later head of them.
+     */
+    private static Optional<byte[]> flaggedChanges(PullRequestView pullRequest, SourceRequest request) {
+        var change = PullRequestChange.of(pullRequest, request.hooksDirectory());
+        var paths = List.copyOf(PullRequestFlags.pathsToShow(change));
+        var diffs = paths.isEmpty() ? Map.<String, String>of() : diffs(pullRequest, request, paths);
+        var flags = PullRequestFlags.flags(change, diffs, List.of());
+        return flags.isEmpty() ? Optional.empty()
+                : Optional.of(new FlaggedChanges(pullRequest.headSha(), flags).write());
+    }
+
+    private static Map<String, String> diffs(PullRequestView pullRequest, SourceRequest request, List<String> paths) {
+        var read = request.provider().readPullRequestDiffs(pullRequest.url(), pullRequest.headSha(), paths);
+        if (read instanceof ProviderReadResult.Failed<?> failed) {
+            LOGGER.warn(WorkflowLogMessages.WARN.FLAGGED_DIFFS_UNREAD, pullRequest.url(), failed.reason());
+        }
+        return read.valueIfPresent().orElse(Map.of());
     }
 
     /**
@@ -844,7 +904,8 @@ public class StartSources {
         return switch (answer) {
             case USE -> storeLesson(Objects.requireNonNull(targets.entryTx(), "entryTx"),
                     Objects.requireNonNull(targets.entries(), PARAM_ENTRIES),
-                    Objects.requireNonNull(targets.entryId(), PARAM_ENTRY_ID), lesson, evidence, now);
+                    Objects.requireNonNull(targets.entryId(), PARAM_ENTRY_ID), lesson, evidence,
+                    Objects.requireNonNull(targets.validation(), PARAM_VALIDATION), now);
             case RETIRE -> retirePremise(targets, evidence, now);
             case REMOVE -> new StoreOutcome.None("source-lesson.done");
         };
@@ -869,24 +930,27 @@ public class StartSources {
 
     /**
      * Stores a lesson as a source: {@code lesson-<id>.md}, trusted and never screened unless the lesson is
-     * {@code derived_from_untrusted}, in which case it is stored untrusted and unscreened. The lesson's remedy travels
-     * in the manifest source: a remedy of kind {@code check} stores its statement as the reference; evidence from a
-     * failed premise travels in the origin.
+     * {@code derived_from_untrusted}, in which case it is stored untrusted and unscreened. The remedy of a trusted
+     * lesson travels as the reference of the manifest source, and the evidence of a failed premise as its origin. Both
+     * become part of {@code request.md}, which models read, so those of an untrusted lesson are written into its file
+     * instead, where the screener sees them and the verdict holds them back.
      *
      * @param transaction the workspace transaction
      * @param entries     the pending entry store
      * @param entryId     the entry
      * @param lesson      the lesson
      * @param evidence    the premise evidence, or {@code null}
+     * @param validation  the level-1 validator, which only a lesson derived from untrusted text passes
      * @param now         the instant the source is added
      * @return the stored source, or the duplicate failure
      */
     public static StoreOutcome storeLesson(ScopeTransaction transaction, PendingEntryStore entries,
-            EntryId entryId, Lesson lesson, @Nullable String evidence, Instant now) {
+            EntryId entryId, Lesson lesson, @Nullable String evidence, IngestionValidationPort validation, Instant now) {
         Objects.requireNonNull(transaction, PARAM_TRANSACTION);
         Objects.requireNonNull(entries, PARAM_ENTRIES);
         Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
         Objects.requireNonNull(lesson, "lesson");
+        Objects.requireNonNull(validation, PARAM_VALIDATION);
         Objects.requireNonNull(now, "now");
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
@@ -897,12 +961,14 @@ public class StartSources {
         if (hasFile(manifest, fileName)) {
             return new StoreOutcome.Failed(SOURCE_LESSON_CHOOSE, DUPLICATE_SOURCE, lessonId.value(), null);
         }
-        var body = lesson.body();
-        var remedy = frontMatter.remedy();
-        var reference = "remedy " + remedy.kind().wireName() + ": " + remedy.statement()
-                + (remedy.check() != null ? " (check: " + remedy.check() + ")" : "");
-        var origin = evidence != null ? evidence : "lesson-store";
         var untrusted = frontMatter.derivedFromUntrusted();
+        var cleaning = new Cleaning(validation, null);
+        var remedy = frontMatter.remedy();
+        var statement = remedy.statement() + (remedy.check() != null ? " (check: " + remedy.check() + ")" : "");
+        var kind = "remedy " + remedy.kind().wireName() + ": ";
+        var body = untrusted ? untrustedLesson(cleaning, lesson.body(), kind + statement, evidence) : lesson.body();
+        var reference = kind + (untrusted ? "in the stored lesson" : statement);
+        var origin = evidence == null || untrusted ? "lesson-store" : evidence;
         var bytes = body.getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "lesson_" + slug(lessonId.value()).replace('-', '_'));
         var builder = Source.builder().sourceId(sourceId).kind(Kind.LESSON).reference(truncate(reference, 2048))
@@ -916,7 +982,12 @@ public class StartSources {
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);
         transaction.create(entryTarget(entryId, fileName), bytes);
-        return new StoreOutcome.Stored(source, updated);
+        return new StoreOutcome.Stored(source, updated, cleaning.reports());
+    }
+
+    private static String untrustedLesson(Cleaning cleaning, String body, String remedy, @Nullable String evidence) {
+        var text = cleaning.text(body).stripTrailing() + "\n\n" + cleaning.text(remedy).strip() + "\n";
+        return evidence == null ? text : text + "\n" + cleaning.text("premise " + evidence).strip() + "\n";
     }
 
     /**
@@ -974,6 +1045,43 @@ public class StartSources {
 
     // ---------------------------------------------------------------- helpers
 
+    /**
+     * The level-1 cleaning of the texts of one source, which collects what the validator reports. An identifier (a
+     * login, a branch, a path) is no text: it is stored as the forge names it, or it would name something else.
+     */
+    private static final class Cleaning {
+
+        private static final Pattern LINE_BREAKS = Pattern.compile("\\R+");
+
+        private final IngestionValidationPort validation;
+        private final @Nullable String sourceUrl;
+        private final List<Report> collected = new ArrayList<>();
+
+        private Cleaning(IngestionValidationPort validation, @Nullable String sourceUrl) {
+            this.validation = validation;
+            this.sourceUrl = sourceUrl;
+        }
+
+        private String text(String text) {
+            var cleaned = validation.clean(text, sourceUrl);
+            collected.addAll(cleaned.reports());
+            return cleaned.text();
+        }
+
+        /** A text of one line, which a line break in it cannot turn into more. */
+        private String line(String text) {
+            return LINE_BREAKS.matcher(text(text).strip()).replaceAll(" ");
+        }
+
+        private List<String> lines(List<String> texts) {
+            return texts.stream().map(this::line).toList();
+        }
+
+        private List<Report> reports() {
+            return List.copyOf(collected);
+        }
+    }
+
     private static boolean hasFile(SourceManifest manifest, String path) {
         return manifest.sources().stream().flatMap(source -> source.files().stream())
                 .anyMatch(file -> file.path().equals(path));
@@ -984,6 +1092,15 @@ public class StartSources {
         var request = GrantCheckPort.Request.builder().target(reference.target()).access("read")
                 .planId(planId).entryId(planId == null ? entryId.value() : null).build();
         return grants.isGranted(request);
+    }
+
+    /** The failure of a fetch with the provider's cause. Nothing here fetches again: the operator does, or nobody. */
+    private static StoreOutcome readFailed(String stage, ProviderReadResult.Failed<?> failed, ResolvedReference ref) {
+        if (RATE_LIMITED.equals(failed.reason())) {
+            LOGGER.warn(WorkflowLogMessages.WARN.SOURCE_RATE_LIMITED, ref.url(), failed.resetsAt());
+        }
+        return new StoreOutcome.Failed(stage, failed.reason(), issueFailureDetail(failed, ref.forge()),
+                failed.resetsAt());
     }
 
     private static String issueFailureDetail(ProviderReadResult.Failed<?> failed, String forge) {
@@ -1070,10 +1187,13 @@ public class StartSources {
         return out.isEmpty() ? "source" : out.toString();
     }
 
+    /**
+     * A JSON string of a value as the forge names it. A hidden character of an identifier is written as its escape: it
+     * names the same thing, and whoever reads the file sees it.
+     */
     private static String escape(String value) {
         var out = new StringBuilder(value.length() + 16);
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
+        value.codePoints().forEach(character -> {
             switch (character) {
                 case '"' -> out.append("\\\"");
                 case '\\' -> out.append("\\\\");
@@ -1083,14 +1203,15 @@ public class StartSources {
                 case '\r' -> out.append("\\r");
                 case '\t' -> out.append("\\t");
                 default -> {
-                    if (character < 0x20) {
-                        out.append(String.format(Locale.ROOT, "\\u%04x", (int) character));
+                    var text = Character.toString(character);
+                    if (character < 0x20 || HiddenCharacters.isHidden(text)) {
+                        text.chars().forEach(unit -> out.append(String.format(Locale.ROOT, "\\u%04x", unit)));
                     } else {
-                        out.append(character);
+                        out.append(text);
                     }
                 }
             }
-        }
+        });
         return out.toString();
     }
 

@@ -23,8 +23,9 @@ public interface TrackedPathPort {
 
     /**
      * @param repositoryRelativePath the path of a file relative to the root of the primary checkout, its names joined
-     *                               with {@code /}
-     * @return whether git tracks the file at that path
+     *                               with {@code /}, as the filesystem spells it
+     * @return whether git tracks the file at that path; an adapter compares names as git does in that checkout, where a
+     *         decomposed name of the filesystem can be a composed one of the index
      */
     boolean isTracked(String repositoryRelativePath);
 }

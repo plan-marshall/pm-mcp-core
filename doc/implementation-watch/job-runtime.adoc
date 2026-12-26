@@ -303,11 +303,12 @@ Hazard:: The compiled list of credential locations drifts from the specification
 `pip` (`~/.config/pip/pip.conf`, `~/.pip/pip.conf`, and on macOS `~/Library/Application Support/pip/pip.conf`) left out —
 so a grant or a write-set entry that holds a package index token is not left out and a worker reads the token.
 Guard:: `CredentialLocationsTest` compares the compiled list with the specified list per platform and refuses a readable
-path that holds a location. Open: a worker fixture on
+path that holds a location. A worker fixture on
 Linux and on macOS reads a decoy at each `pip` location and fails with a permission error; a grant that contains one is
 left out and logged with the job. Matched control: a `build`
-job whose `build_credential_files` names the `pip` configuration file reads it. Still owed: the worker's activity entry
-that names a refused grant joins the activity journal's producer.
+job whose `build_credential_files` names the `pip` configuration file reads it.
+Remaining:: The worker fixture with its matched control, and the worker's activity entry that names a refused grant,
+which joins the activity journal's producer.
 Source:: design review.
 
 [#PM-WATCH-JOB-54]
@@ -573,7 +574,7 @@ and at its merge base; a test dirties it and asserts that the next base run repl
 Fixture:: import-order churn on `test/test_shared_harness_parse_ns_{defaults,no_seam}.py`, files never edited by hand,
 recurring across plans (test-quality PLAN-183 quality-gate run, orchestrator-refactor PLAN-02 chore commit, PR body of
 review-apparatus PLAN-PR-067).
-Coverage:: `BaselineWorktreePlanTest` covers the reuse/replace/create/remove decision table, the dirty-tree replacement
+Remaining:: `BaselineWorktreePlanTest` covers the reuse/replace/create/remove decision table, the dirty-tree replacement
 and the dirtying-base report; the implementation of `BaselineWorktrees.Port` and the real-repository lifecycle test
 are owed to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
 Source:: plan-marshall lesson 2026-09-23-23-001.
@@ -591,7 +592,7 @@ plan finding is filed, and no remediation loop is offered; matched negative cont
 still routes to `triage_required` through `remediation.build-failure`.
 Fixture:: whole-tree gate red on the plan worktree (3×) and on a pristine `origin/main` scratch worktree, per-bundle gates green, CI green;
 Token-Sheriff #744 (JaCoCo 0.70 / 0.57 against 0.80) fanning out into 5 findings.
-Coverage:: `BaselineRedRowTest` and `ChangeLedgerRowStepTest` cover the all-baseline red row for the same
+Remaining:: `BaselineRedRowTest` and `ChangeLedgerRowStepTest` cover the all-baseline red row for the same
 `worktree_sha`, its freshness acceptance, the plan-caused negative control and the baseline-debt count, and
 `EvidenceGatheringTest` that a baseline-only red is kept from the decision while a red the base does not show reaches
 it; the route of a plan-caused red to `triage_required` is a unit's and owed to `plan-marshall-mcp`.
@@ -621,7 +622,7 @@ beside such a covered check, a second red required check with one fingerprint th
 and enters `finalize.remediate-barrier-ci`; a base head whose provider result is green for one failing check and red
 for another ends `baseline_red_required`; a base head that `HEAD` already contains and is green for the failing check
 ends `ci_failed`, never `baseline_cleared`.
-Coverage:: the `baseline_red` verdict and proof sources are covered by `BaselineRedRowTest`,
+Remaining:: the `baseline_red` verdict and proof sources are covered by `BaselineRedRowTest`,
 `ChangeLedgerRowStepTest` and `BaselineWorktreePlanTest`, and the merge barrier's repeat read with its outcomes and
 matched controls by `BarrierEvaluatorTest`; the CI implementation of `BaseResultSource` is owed to `plan-marshall-mcp`
 (the `The port implementations of the baseline and proof seam` row of `doc/plans/owed-outside.adoc`). The `The GateInputs adapter of the change-ledger row step` and

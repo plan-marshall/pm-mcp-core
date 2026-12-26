@@ -73,5 +73,5 @@ being fixed in the branch (Phase Workflows Specification, `security-audit` row).
   Schemas § Phases as Sub-Workflows], link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#land-lane[Phase
   Workflows § Land Lane, item 4], link:../../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-plan-unit[State
   Catalogue § Plan Unit]
-* Work package: link:../../../../doc/plans/phase-sub-workflows.adoc[`phase-sub-workflows`], Tasks 1 and 2
+* Work package: `phase-sub-workflows`, Tasks 1 and 2
 * Requirement: link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]

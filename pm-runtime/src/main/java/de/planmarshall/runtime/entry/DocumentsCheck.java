@@ -10,19 +10,25 @@
 package de.planmarshall.runtime.entry;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.runtime.entry.LoopbackOnly.Origin;
 
 /**
  * The check of the documents an operator picked as a source (State Catalogue § Documents as a Source,
@@ -66,7 +72,10 @@ public class DocumentsCheck {
     /** The refusal of a document over the bound of the size, and of a pick over the bound of the count. */
     public static final String TOO_LARGE = "too_large";
 
-    /** The refusal of a path outside the two roots, and of a link that leaves the chosen directory. */
+    /**
+     * The refusal of a path outside the two roots, of a link that leaves the chosen directory, and of git's own
+     * metadata, which is no document.
+     */
     public static final String OUTSIDE_ALLOWED = "outside_allowed";
 
     /**
@@ -154,7 +163,8 @@ public class DocumentsCheck {
      * One refused path of a pick.
      *
      * @param path  the refused path, as it was picked or found in the chosen directory
-     * @param cause the cause: {@code not_found}, {@code not_readable}, {@code too_large} or {@code outside_allowed}
+     * @param cause the cause: {@code not_found}, {@code not_readable}, {@code too_large} or {@code outside_allowed};
+     *              {@code loopback_only} for a path outside the checkout a device on the network named
      * @since 0.1
      */
     public record Refusal(String path, String cause) {
@@ -177,17 +187,22 @@ public class DocumentsCheck {
     /**
      * Every document of the pick passed.
      *
-     * @param root      the root the pick lies in
-     * @param documents the documents, in the order of their stored paths
-     * @param byOthers  whether the operator marked them as written by others
+     * @param root        the root the pick lies in
+     * @param documents   the documents, in the order of their stored paths
+     * @param byOthers    whether the operator marked them as written by others
+     * @param gitMetadata git's own metadata the chosen directory holds, which is among no documents: a copy leaves it
+     *                    out, and a move of the directory is refused naming it
      * @since 0.1
      */
-    public record Admitted(Root root, List<Document> documents, boolean byOthers) implements Checked {
+    @Builder
+    public record Admitted(Root root, List<Document> documents, boolean byOthers, List<Path> gitMetadata)
+            implements Checked {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Admitted {
             Objects.requireNonNull(root, "root");
             documents = List.copyOf(Objects.requireNonNull(documents, "documents"));
+            gitMetadata = List.copyOf(Objects.requireNonNull(gitMetadata, "gitMetadata"));
         }
     }
 
@@ -214,32 +229,42 @@ public class DocumentsCheck {
 
     /**
      * Checks a pick.
+     * <p>
+     * A device on the network learns nothing of what lies outside the checkout: a path it names there, or that a link
+     * of the checkout leads there, is refused before anything of it is read, with the same answer whether it exists, and
+     * by the name the device gave, which a relative path would otherwise learn the place of the checkout from.
      *
-     * @param roots the checkout and the home directory
-     * @param pick  what the operator picked
+     * @param roots  the checkout and the home directory
+     * @param pick   what the operator picked
+     * @param origin where the request came from
      * @return the checked documents, or every refused path with its cause
      */
-    public static Checked check(Roots roots, Pick pick) {
+    public static Checked check(Roots roots, Pick pick, Origin origin) {
         Objects.requireNonNull(roots, "roots");
         Objects.requireNonNull(pick, "pick");
-        var refusals = new ArrayList<Refusal>();
-        var checkout = realOrSelf(roots.checkout());
-        var home = realOrSelf(roots.home());
-        var candidates = new ArrayList<Candidate>();
+        Objects.requireNonNull(origin, "origin");
+        var gathering = new Gathering(roots, origin);
         var single = pick.paths().size() == 1;
         for (var picked : pick.paths()) {
             var path = roots.checkout().resolve(picked).normalize();
-            gather(path, single, checkout, home, candidates, refusals);
+            if (gathering.fromNetwork && gathering.leavesCheckout(path)) {
+                gathering.refuse(picked, LoopbackOnly.REFUSAL);
+            } else {
+                gathering.gather(path, single);
+            }
         }
+        var refusals = gathering.refusals;
+        var candidates = gathering.candidates;
         if (candidates.size() > MAX_DOCUMENTS) {
             refusals.add(new Refusal(pick.paths().getFirst().toString(), TOO_LARGE));
         }
+        var checkout = gathering.checkout;
         var documents = new ArrayList<Document>();
         // The root holds the files and the names they are stored under: a link of the chosen directory keeps its own
         // name, which lies outside the checkout where the directory does
         var inCheckout = candidates.stream().allMatch(
                 candidate -> candidate.real().startsWith(checkout) && candidate.stored().startsWith(checkout));
-        var root = inCheckout ? checkout : home;
+        var root = inCheckout ? checkout : gathering.home;
         for (var candidate : candidates) {
             examine(candidate, root, checkout, documents, refusals);
         }
@@ -247,81 +272,214 @@ public class DocumentsCheck {
             return new Refused(refusals);
         }
         documents.sort(Comparator.comparing(Document::storedPath));
-        return new Admitted(inCheckout ? Root.CHECKOUT : Root.HOME, documents, pick.byOthers());
+        return new Admitted(inCheckout ? Root.CHECKOUT : Root.HOME, documents, pick.byOthers(),
+                gathering.gitMetadata);
     }
 
-    /**
-     * Gathers the files one picked path stands for: the file itself, or the files of the one chosen directory. A path
-     * outside both roots, a path that does not exist and a directory among several picked paths are refused here.
-     */
-    private static void gather(Path path, boolean single, Path checkout, Path home, List<Candidate> candidates,
-            List<Refusal> refusals) {
-        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-            refusals.add(new Refusal(path.toString(), NOT_FOUND));
-            return;
-        }
-        Path real;
-        try {
-            real = path.toRealPath();
-        } catch (IOException _) {
-            refusals.add(new Refusal(path.toString(), NOT_READABLE));
-            return;
-        }
-        if (!real.startsWith(checkout) && !real.startsWith(home)) {
-            refusals.add(new Refusal(path.toString(), OUTSIDE_ALLOWED));
-            return;
-        }
-        if (!Files.isDirectory(real, LinkOption.NOFOLLOW_LINKS)) {
-            candidates.add(new Candidate(real, real, path.toString()));
-            return;
-        }
-        if (!single) {
-            refusals.add(new Refusal(path.toString(), NOT_READABLE));
-            return;
-        }
-        gatherDirectory(real, candidates, refusals);
-    }
+    /** What the paths of one pick stand for, gathered path by path. */
+    private static final class Gathering {
 
-    /**
-     * Gathers the files of the chosen directory with its tree. A link is followed only while it stays inside the
-     * directory: a link that leaves it is refused, a link to a directory inside it is not walked a second time.
-     */
-    private static void gatherDirectory(Path directory, List<Candidate> candidates, List<Refusal> refusals) {
-        var before = candidates.size();
-        var visited = 0;
-        try (var walk = Files.walk(directory)) {
-            var entries = walk.iterator();
-            // The walk ends one file over the bound of the documents and one entry over the bound of the visits: a
-            // tree of any size, of empty directories or of links that leave it as well, costs no more to refuse
-            while (entries.hasNext() && candidates.size() - before <= MAX_DOCUMENTS) {
-                var entry = entries.next();
-                if (++visited > MAX_VISITED_ENTRIES) {
-                    refusals.add(new Refusal(directory.toString(), TOO_LARGE));
-                    return;
+        private final Path namedCheckout;
+        private final Path checkout;
+        private final Path namedHome;
+        private final Path home;
+        private final boolean fromNetwork;
+        private final Set<Path> ownGit;
+        private final List<Candidate> candidates = new ArrayList<>();
+        private final List<Refusal> refusals = new ArrayList<>();
+        private final List<Path> gitMetadata = new ArrayList<>();
+
+        private Gathering(Roots roots, Origin origin) {
+            this.namedCheckout = roots.checkout();
+            this.checkout = realOrSelf(roots.checkout());
+            this.namedHome = roots.home();
+            this.home = realOrSelf(roots.home());
+            this.fromNetwork = !origin.onThisMachine();
+            this.ownGit = GitMetadata.directoriesOf(checkout);
+        }
+
+        /**
+         * Gathers the files one picked path stands for: the file itself, or the files of the one chosen directory. A
+         * path outside both roots, git's metadata, a path that does not exist and a directory among several picked
+         * paths are refused here.
+         */
+        private void gather(Path path, boolean single) {
+            if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                refuse(path, NOT_FOUND);
+                return;
+            }
+            Path real;
+            try {
+                real = path.toRealPath();
+            } catch (IOException _) {
+                refuse(path, NOT_READABLE);
+                return;
+            }
+            if (!real.startsWith(checkout) && !real.startsWith(home) || isGit(real) || isGit(path)) {
+                refuse(path, OUTSIDE_ALLOWED);
+                return;
+            }
+            if (!Files.isDirectory(real, LinkOption.NOFOLLOW_LINKS)) {
+                candidates.add(new Candidate(real, real, path.toString()));
+                return;
+            }
+            if (!single) {
+                refuse(path, NOT_READABLE);
+                return;
+            }
+            gatherDirectory(real);
+        }
+
+        /**
+         * Whether a path leaves the checkout, by its name or through a link: the answer looks at the names inside the
+         * checkout alone and never says whether something outside it exists.
+         */
+        private boolean leavesCheckout(Path path) {
+            Path below;
+            if (path.startsWith(namedCheckout)) {
+                below = namedCheckout.relativize(path);
+            } else if (path.startsWith(checkout)) {
+                below = checkout.relativize(path);
+            } else {
+                return true;
+            }
+            var current = checkout;
+            for (var name : below) {
+                current = current.resolve(name);
+                if (Files.isSymbolicLink(current)) {
+                    try {
+                        current = current.toRealPath();
+                    } catch (IOException _) {
+                        return true;
+                    }
+                    if (!current.startsWith(checkout)) {
+                        return true;
+                    }
                 }
-                gatherEntry(entry, directory, candidates, refusals);
             }
-        } catch (IOException | UncheckedIOException _) {
-            refusals.add(new Refusal(directory.toString(), NOT_READABLE));
-            return;
+            return false;
         }
-        if (candidates.size() == before && refusals.isEmpty()) {
-            refusals.add(new Refusal(directory.toString(), NOT_FOUND));
-        }
-    }
 
-    /** Gathers one entry of the chosen directory's tree: a file, or a link that stays inside the directory. */
-    private static void gatherEntry(Path entry, Path directory, List<Candidate> candidates, List<Refusal> refusals)
-            throws IOException {
-        if (Files.isSymbolicLink(entry)) {
-            var target = entry.toRealPath();
-            if (!target.startsWith(directory)) {
-                refusals.add(new Refusal(entry.toString(), OUTSIDE_ALLOWED));
-            } else if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
-                candidates.add(new Candidate(target, entry, entry.toString()));
+        private static Path realOrSelf(Path directory) {
+            try {
+                return directory.toRealPath();
+            } catch (IOException _) {
+                return directory;
             }
-        } else if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-            candidates.add(new Candidate(entry, entry, entry.toString()));
+        }
+
+        private boolean isGit(Path path) {
+            var root = Stream.of(checkout, namedCheckout, home, namedHome).filter(path::startsWith).findFirst()
+                    .orElse(home);
+            return GitMetadata.contains(path, root, ownGit);
+        }
+
+        private void refuse(Path path, String cause) {
+            refusals.add(new Refusal(path.toString(), cause));
+        }
+
+        /**
+         * Gathers the files of the chosen directory with its tree. A link is followed only while it stays inside the
+         * directory: a link that leaves it is refused, a link to a directory inside it is not walked a second time.
+         * Git's metadata is named and never entered.
+         */
+        private void gatherDirectory(Path directory) {
+            var before = candidates.size();
+            try {
+                Files.walkFileTree(directory, new Walk(directory, before));
+            } catch (IOException _) {
+                refuse(directory, NOT_READABLE);
+                return;
+            }
+            if (candidates.size() == before && refusals.isEmpty()) {
+                refuse(directory, NOT_FOUND);
+            }
+        }
+
+        /**
+         * The walk ends one file over the bound of the documents and one entry over the bound of the visits: a tree of
+         * any size, of empty directories or of links that leave it as well, costs no more to refuse.
+         */
+        private final class Walk extends SimpleFileVisitor<Path> {
+
+            private final Path directory;
+            private final int before;
+            private int visited;
+
+            private Walk(Path directory, int before) {
+                this.directory = directory;
+                this.before = before;
+            }
+
+            @Override
+            public FileVisitResult preVisitDirectory(Path entry, BasicFileAttributes attributes) {
+                if (!entry.equals(directory) && isGit(entry)) {
+                    gitMetadata.add(entry);
+                    return visited() == FileVisitResult.TERMINATE ? FileVisitResult.TERMINATE
+                            : FileVisitResult.SKIP_SUBTREE;
+                }
+                return visited();
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path entry, BasicFileAttributes attributes) throws IOException {
+                var result = visited();
+                if (result == FileVisitResult.TERMINATE) {
+                    return result;
+                }
+                gatherEntry(entry);
+                return candidates.size() - before > MAX_DOCUMENTS ? FileVisitResult.TERMINATE : result;
+            }
+
+            /** Git's metadata is named and never entered, so it is no failure either that it cannot be. */
+            @Override
+            public FileVisitResult visitFileFailed(Path entry, IOException failure) throws IOException {
+                if (entry.equals(directory) || !isGit(entry)) {
+                    throw failure;
+                }
+                gitMetadata.add(entry);
+                return visited();
+            }
+
+            /** Gathers one entry of the chosen directory's tree: a file, or a link that stays inside the directory. */
+            private void gatherEntry(Path entry) throws IOException {
+                if (GitMetadata.isNamed(entry.getFileName())) {
+                    gitMetadata.add(entry);
+                } else if (Files.isSymbolicLink(entry)) {
+                    gatherLink(entry);
+                } else {
+                    candidates.add(new Candidate(entry, entry, entry.toString()));
+                }
+            }
+
+            private void gatherLink(Path link) throws IOException {
+                Path target;
+                try {
+                    target = link.toRealPath();
+                } catch (IOException e) {
+                    if (fromNetwork) {
+                        // The answer for a link that leads out: a dangling one must not tell that its target is missing
+                        refuse(link, OUTSIDE_ALLOWED);
+                        return;
+                    }
+                    throw e;
+                }
+                if (!target.startsWith(directory)) {
+                    refuse(link, OUTSIDE_ALLOWED);
+                } else if (isGit(target)) {
+                    gitMetadata.add(link);
+                } else if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+                    candidates.add(new Candidate(target, link, link.toString()));
+                }
+            }
+
+            private FileVisitResult visited() {
+                if (++visited > MAX_VISITED_ENTRIES) {
+                    refuse(directory, TOO_LARGE);
+                    return FileVisitResult.TERMINATE;
+                }
+                return FileVisitResult.CONTINUE;
+            }
         }
     }
 
@@ -351,14 +509,6 @@ public class DocumentsCheck {
         }
         documents.add(new Document(file, slashPath(root, candidate.stored()), size,
                 file.startsWith(checkout) ? slashPath(checkout, file) : null));
-    }
-
-    private static Path realOrSelf(Path directory) {
-        try {
-            return directory.toRealPath();
-        } catch (IOException _) {
-            return directory;
-        }
     }
 
     /** @return the path of a file below a base directory, its names joined with {@code /} */

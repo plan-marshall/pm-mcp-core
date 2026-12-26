@@ -59,6 +59,22 @@ landing `git.land-removal` lives, and runs no git.
 The git adapter of the tracked-path port, the hand-over of the removal request to `ShortLanding` and the unit
 `source-documents.pmwf` are owed to `plan-marshall-mcp`. Raising a bound is a change of a constant and of this record.
 
+== Amendment (2026-12-25, PLAN-CL-60)
+
+* *A move deletes nothing at the intake.* The section "A move deletes after the commit" no longer holds. The intake
+  records each original in the entry, and the completion after the creation of the plan or the epic deletes it
+  (link:../../../../pm-core/doc/adr/core-store/160-a-document-move-becomes-final-with-the-creation.adoc[ADR core-store/160]).
+  An abandoned start leaves every original. The log record moved with the deletion: `PM_CORE-105` replaces
+  `PM_RUNTIME-170`, whose number is not used again.
+* *git's own metadata is no document.* An entry named `.git`, a directory or a file at any depth, and the git
+  directories the checkout's own `.git` names are excluded. A pick of one or inside one is `outside_allowed`, for a copy
+  too. A chosen directory that holds one is copied without it and names it in `Admitted.gitMetadata`; its move is
+  refused `outside_allowed`, because the directory would be left as a repository without its files.
+* *A file of another repository keeps its original.* A file below a directory that has a `.git` of its own is stored
+  and never recorded for deletion: whether that repository tracks it is not known here. `Stored.kept` names it.
+* *An original has one record.* A file and a link to it are two documents and one original.
+* The bounds stay as they are.
+
 == Source
 
 * plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 1
