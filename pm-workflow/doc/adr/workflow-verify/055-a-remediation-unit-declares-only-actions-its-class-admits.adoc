@@ -1,0 +1,43 @@
+= ADR 055: A Remediation Unit Declares Only Actions Its Class Admits
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+`RemediationAction.admittedBy` holds the actions each remediation class admits. `INV-REM-1` compared the `actions` a unit
+declares with the bindable set of all classes and with the default unit. A default unit that declared too much therefore
+passed: the fixture of `remediation.qgate-findings` declared `retry`, `fix` and `loop_back`, although its class admits
+`fix` alone among the bindable ones.
+
+== Decision
+
+`INV-REM-1` also refuses an action the unit's class does not admit, and names the unit, the declared actions and the
+admitted ones. The table compared with is `RemediationAction.admittedBy` without `request_waiver`: no unit binds a waiver,
+because the server offers it. A unit id outside the table is no policy unit and is not compared.
+
+== Alternatives Considered
+
+1. *Leave the check to the comparison with the default unit.*
+   _Rejected_: it holds a project's copy to the default and says nothing about the default itself.
+2. *Refuse the action at the call site only.*
+   _Rejected_: `RemediationCallSites` checks what a call binds; the declaration would still promise an action no call may
+   bind.
+
+== Consequences
+
+* A fixture or a shipped unit with a wider action set fails the verifier. The composition of a `land` plan binds
+  `retry` alone, so a land plan calls no unit whose class does not admit `retry`; the fixtures were changed to that.
+* A class that gains an action changes the table and its unit together.
+
+== Source
+
+* link:../../../../doc/specification/workflow-dsl/08-remediation-units.adoc#remediation-invariants[Workflow DSL § Compiled Invariants of Remediation Units]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationInvariants.java`,
+  `pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationAction.java`

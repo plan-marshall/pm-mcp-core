@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 
 
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -20,17 +21,22 @@ import de.planmarshall.core.store.WorkflowStatus.LastRetry;
 
 /**
  * The validation of a model's remediation choice (Workflow DSL Specification § Unit Template item 6; State Catalogue
- * § Deciding the Remedy): a {@code retry} reason from the closed enumeration and not already answered over the same
- * fingerprints, a {@code fix} summary of 1 to 500 characters, a {@code loop_back} remediation summary and a
- * {@code request_waiver} rationale of 1 to 2000 characters; a {@code fix} or {@code loop_back} whose artifact is
- * unchanged since the previous attempt is refused {@code fix_unchanged}. A refusal names the field it concerns.
+ * § Deciding the Remedy): the action is one {@code decide} offered ({@link RemediationOffer.Outcome#offered()}), so an
+ * action that is spent, unbound or was never offered is refused whatever its text says; a {@code retry} reason from the
+ * closed enumeration and not already answered over the same fingerprints, a {@code fix} summary of 1 to 500 characters,
+ * a {@code loop_back} remediation summary and a {@code request_waiver} rationale of 1 to 2000 characters; a
+ * {@code fix} or {@code loop_back} is refused {@code fix_unchanged} unless its artifact is known to have changed since
+ * the previous attempt. A refusal names the field it concerns.
  *
  * @since 0.1
  */
 @UtilityClass
 public class RemediationChoice {
 
-    /** The refusal code of an unchanged artifact. */
+    /** The refusal code of an action the decision did not offer. */
+    public static final String ACTION_NOT_OFFERED = "action_not_offered";
+
+    /** The refusal code of an artifact that is unchanged, or of which nothing shows that it changed. */
     public static final String FIX_UNCHANGED = "fix_unchanged";
 
     /** The refusal code of a retry that repeats over the same fingerprints. */
@@ -47,6 +53,8 @@ public class RemediationChoice {
 
     /** The maximum length of a loop-back summary or waiver rationale. */
     public static final int TEXT_MAX = 2000;
+
+    private static final String ACTION = "action";
 
     /**
      * The outcome of validating a model's choice.
@@ -67,7 +75,7 @@ public class RemediationChoice {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Accepted {
-            Objects.requireNonNull(action, "action");
+            Objects.requireNonNull(action, ACTION);
             Objects.requireNonNull(detail, "detail");
         }
     }
@@ -92,18 +100,37 @@ public class RemediationChoice {
     }
 
     /**
-     * The context of a validation attempt: whether the artifact is unchanged and the prior retry, if any.
+     * What the comparison of the worktree or artifact with the one of the previous attempt gave.
      *
-     * @param artifactUnchanged whether the worktree or artifact is unchanged since the previous attempt
-     * @param lastRetry the last retry and the fingerprints it answered, or {@code null}
+     * @since 0.1
+     */
+    public enum ArtifactComparison {
+        /** The artifact differs, or there is no previous attempt it could equal. */
+        CHANGED,
+        /** The artifact is the one of the previous attempt. */
+        UNCHANGED,
+        /** The comparison could not be made; it never reads as a change. */
+        NOT_COMPARED
+    }
+
+    /**
+     * The context of a validation attempt: what the decision offered, the comparison of the artifact and the prior
+     * retry, if any.
+     *
+     * @param offered             the actions {@code decide} offered
+     * @param artifact            the comparison of the artifact with the previous attempt's
+     * @param lastRetry           the last retry and the fingerprints it answered, or {@code null}
      * @param currentFingerprints the fingerprints of the current failures
      * @since 0.1
      */
-    public record AttemptContext(boolean artifactUnchanged, @Nullable LastRetry lastRetry,
-    Set<String> currentFingerprints) {
+    @Builder
+    public record AttemptContext(Set<RemediationAction> offered, ArtifactComparison artifact,
+    @Nullable LastRetry lastRetry, Set<String> currentFingerprints) {
 
-        /** @throws NullPointerException if the current fingerprints are {@code null} */
+        /** @throws NullPointerException if a required component is {@code null} */
         public AttemptContext {
+            offered = Set.copyOf(Objects.requireNonNull(offered, "offered"));
+            Objects.requireNonNull(artifact, "artifact");
             currentFingerprints = Set.copyOf(Objects.requireNonNull(currentFingerprints, "currentFingerprints"));
         }
     }
@@ -125,12 +152,16 @@ public class RemediationChoice {
             AttemptContext context) {
         Objects.requireNonNull(context, "context");
         if (action == null) {
-            return new Refused("action", "choice_required", "the choice names no action");
+            return new Refused(ACTION, "choice_required", "the choice names no action");
+        }
+        if (!context.offered().contains(action)) {
+            return new Refused(ACTION, ACTION_NOT_OFFERED,
+                    "the decision did not offer '%s'".formatted(action.wireName()));
         }
         return switch (action) {
             case RETRY -> validateRetry(reason, context.lastRetry(), context.currentFingerprints());
-            case FIX -> validateFix(summary, context.artifactUnchanged());
-            case LOOP_BACK -> validateLoopBack(remediationSummary, context.artifactUnchanged());
+            case FIX -> validateFix(summary, context.artifact());
+            case LOOP_BACK -> validateLoopBack(remediationSummary, context.artifact());
             case REQUEST_WAIVER -> validateWaiver(rationale);
         };
     }
@@ -149,29 +180,35 @@ public class RemediationChoice {
         return new Accepted(RemediationAction.RETRY, reason);
     }
 
-    private static Validation validateFix(@Nullable String summary, boolean artifactUnchanged) {
+    private static Validation validateFix(@Nullable String summary, ArtifactComparison artifact) {
         var length = summary == null ? 0 : summary.codePointCount(0, summary.length());
         if (length < SUMMARY_MIN || length > SUMMARY_MAX) {
             return new Refused("summary", "invalid_summary",
                     "the fix summary must be %d to %d characters".formatted(SUMMARY_MIN, SUMMARY_MAX));
         }
-        if (artifactUnchanged) {
-            return new Refused("artifact", FIX_UNCHANGED, "the artifact is unchanged since the previous attempt");
+        if (artifact != ArtifactComparison.CHANGED) {
+            return unchanged(artifact);
         }
         return new Accepted(RemediationAction.FIX, summary);
     }
 
-    private static Validation validateLoopBack(@Nullable String remediationSummary, boolean artifactUnchanged) {
+    private static Validation validateLoopBack(@Nullable String remediationSummary, ArtifactComparison artifact) {
         var length = remediationSummary == null ? 0 : remediationSummary.codePointCount(0,
                 remediationSummary.length());
         if (length < TEXT_MIN || length > TEXT_MAX) {
             return new Refused("remediation_summary", "invalid_summary",
                     "the remediation summary must be %d to %d characters".formatted(TEXT_MIN, TEXT_MAX));
         }
-        if (artifactUnchanged) {
-            return new Refused("artifact", FIX_UNCHANGED, "the artifact is unchanged since the previous attempt");
+        if (artifact != ArtifactComparison.CHANGED) {
+            return unchanged(artifact);
         }
         return new Accepted(RemediationAction.LOOP_BACK, remediationSummary);
+    }
+
+    private static Refused unchanged(ArtifactComparison artifact) {
+        return new Refused("artifact", FIX_UNCHANGED, artifact == ArtifactComparison.UNCHANGED
+                ? "the artifact is unchanged since the previous attempt"
+                : "the artifact was not compared with the previous attempt's, so no change is shown");
     }
 
     private static Validation validateWaiver(@Nullable String rationale) {

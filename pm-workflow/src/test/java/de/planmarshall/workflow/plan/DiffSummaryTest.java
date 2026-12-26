@@ -102,7 +102,7 @@ class DiffSummaryTest {
         void raise() {
             var raised = Generators.integers(4, 5).next();
             var before = version1().header();
-            var after = waiverVersion(List.of(Waiver.raise("W-1", "fix_budget:qgate-findings", raised))).header();
+            var after = waiverVersion(List.of(Waiver.raise("W-1", "fix_budget:ci-failure", raised))).header();
 
             var summary = DiffSummary.between(before, after);
 

@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted
+Accepted. Amended on 2026-12-26 by ADR link:054-a-round-names-the-test-of-each-finding-and-takes-its-commit-once.adoc[workflow-verify/054]: a round also names the test of each
+finding, and its commit is attached once it exists.
 
 == Date
 
