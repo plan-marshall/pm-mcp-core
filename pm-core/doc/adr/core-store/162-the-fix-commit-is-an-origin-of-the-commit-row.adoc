@@ -24,12 +24,13 @@ the same reason an unplanned change that a fix made could not name the round tha
   `{remediation_class, round}`: the `introduced_by` of a finding record without its `commit_sha`, which is the row's own.
   The member is set exactly for that origin, and the origin stands on a `commit` row alone, because a fix is read from
   the row that names its commit. The `change` row beside it records a footprint and stays a `plan_change`.
-* The round is the fix charge of the class in the plan's policy counter, counted from 1 and never reset
-  (`LoopBackBudget`), so a class and a round name one round of the plan.
+* The round of a policy class is the fix charge in the plan's policy counter, counted from 1 and never reset
+  (`LoopBackBudget`). A self-review round and a loop-back iteration are counted by their callers. A class and a round
+  name one round of the plan.
 * `ChainTailCommit` writes the member from the class and round its caller hands in, also on the row it owes for the
   commit of an earlier attempt, whether the repeated call ends `done` or `stepped_out`.
-* `FixCommits` reads the fixes (`RemediationFixes`): in ledger order, the latest row of a class and round, because a rebase that replays a fix
-  appends a row for the new commit. A commit that does not resolve any more, and one whose state could not be read, stay
+* `FixCommits` reads the fixes (`RemediationFixes`): in ledger order, the latest row of a class and round, because the
+  row of a fix that a rebase replayed follows the row of the commit it replaced. A commit that does not resolve any more, and one whose state could not be read, stay
   in the list with that state. The numbers of the ledger's unreadable lines are reported, because one of them may be a
   fix.
 * An unplanned change that a fix made carries the same `remediation` in `references.json`, with the provenance
@@ -52,7 +53,12 @@ Both schemas change in place at format version 1.
 == Consequences
 
 * A round whose fix consists of two commits, one an earlier attempt made and one the repeated call made, is named by the
-  later one: a class and round have one fix commit. The rows of both commits stay in the ledger.
+  later one: a class and round have one fix commit. The rows of both commits stay in the ledger. The size of the round
+  and the lines a finding is compared with are then those of the later commit alone, and when the round is the plan's
+  first, `size_before_fix` counts the lines of the earlier one.
+* No class of this repository appends the row of a replayed commit. The rebase is a primitive of the assembly, which
+  owes the row with the class and round of the row it replaces. Without it the old commit is no ancestor of the head any
+  more: no finding is attributed to the round, and its size is `unknown`.
 * The caller that hands in the class and round is the unit text of the assembly; a commit without them stays a plan
   change.
 

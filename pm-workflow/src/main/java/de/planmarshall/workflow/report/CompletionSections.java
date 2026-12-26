@@ -231,7 +231,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 
         /**
          * @param planDirectory the plan's directory, live or archived
-         * @return the balance, with one row per remediation round with a landed fix commit
+         * @return the balance, with one row per remediation round with a fix commit
          */
         FixBalance read(Path planDirectory);
     }

@@ -611,7 +611,8 @@ Source:: design review; plan-marshall defects truthful-signals PLAN-TRUTH-145 it
 PLAN-PRQ-01 D7 (carrying PLAN-TRUTH-130, inbox drain) and D8; plan-marshall lesson 2026-09-24-12-005.
 Remaining:: symmetric difference in both directions and `modify_shortfall` are tested
 (`FootprintReconciliationTest`) and the unplanned changes of a task are recorded with their task
-(`UnplannedChangesTest`), while the provenance of a loop-back round and the real-corpus fixtures are not built.
+and those of a remediation fix with its class and round (`UnplannedChangesTest`), while the provenance of a loop-back
+iteration that is no remediation round and the real-corpus fixtures are not built.
 
 [#PM-WATCH-STORE-23]
 === PM-WATCH-STORE-23: A rebase onto landed paths re-derives the footprint

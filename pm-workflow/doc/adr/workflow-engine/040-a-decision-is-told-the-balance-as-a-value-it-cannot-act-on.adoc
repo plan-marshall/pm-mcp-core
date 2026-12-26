@@ -18,9 +18,10 @@ The same sections say that no gate, budget or re-planning trigger reads the figu
 
 == Decision
 
-* `FixBalanceFacts` is a typed value: the last round of the deciding unit's class with a fix commit, and the two sizes.
+* `FixBalanceFacts` is a typed value: the last round of the deciding unit's class with a fix commit, the two sizes, and
+  whether every line of the change ledger was read.
   `asFacts()` renders it for the task, with the sentence that an attribution states a location and not a cause.
-* It is absent when no fix of the class has landed, because such a round has no figures.
+* It is absent when the ledger names no fix of the class, because a round without one has no figures.
 * `RemediationOffer.appendChoose` takes it in `ChoiceBasis` and records it in the `DecisionRecord` as a component of its
   own, beside the facts and not among them.
 * Neither `offer`, `decide` nor `checkBudgets` has a parameter for it, so no offered remedy can depend on a figure.

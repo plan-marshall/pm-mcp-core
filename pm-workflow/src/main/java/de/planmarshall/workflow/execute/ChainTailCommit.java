@@ -32,7 +32,6 @@ import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
 import de.planmarshall.core.store.ScopeTransaction;
-import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 
 /**
@@ -166,7 +165,8 @@ public class ChainTailCommit {
     }
 
     /**
-     * The fix round a remediation commit belongs to, as the policy counter of the class records it.
+     * The fix round a remediation commit belongs to. The caller counts it: a policy class in its policy counter, a
+     * self-review round and a loop-back iteration in the counter of its own.
      *
      * @param remediationClass the remediation class, for example {@code build-failure}
      * @param round            the round of the fix, from 1
@@ -180,7 +180,7 @@ public class ChainTailCommit {
          */
         public FixRound {
             Objects.requireNonNull(remediationClass, "remediationClass");
-            if (!WorkflowStatus.POLICY_CLASSES.contains(remediationClass)) {
+            if (RemediationClass.fromWireName(remediationClass).isEmpty()) {
                 throw new IllegalArgumentException("No remediation class: " + remediationClass);
             }
             if (round < 1) {

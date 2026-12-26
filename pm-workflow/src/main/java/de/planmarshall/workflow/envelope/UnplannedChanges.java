@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.envelope;
 
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +35,7 @@ import de.planmarshall.core.store.ReferencesRecord.Provenance;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * Records the unplanned changes of an accepted task submit and of a remediation fix with their provenance (PM-WF-11):
@@ -116,8 +118,8 @@ public class UnplannedChanges {
 
     /**
      * Stages the unplanned changes of a Task Diff Record in the accepting transaction of the submit. Nothing is staged
-     * when the row adds no unplanned change. Nothing is staged either when the plan has no references record or the
-     * store refuses the write; that does not block the submit, and the answer says so by being empty, so that a
+     * when the row adds no unplanned change. Nothing is staged either when the plan has no readable references record or
+     * the store refuses the write; that does not block the submit, and the answer says so by being empty, so that a
      * record that could not be written is not taken for a task without unplanned changes.
      *
      * @param transaction the open transaction of the plan scope
@@ -136,8 +138,8 @@ public class UnplannedChanges {
 
     /**
      * Stages the unplanned changes of the fix commits a transition records, in the transaction of that transition. As
-     * for a task, nothing is staged and the answer is empty when the plan has no references record or the store refuses
-     * the write, which does not hold the commit up.
+     * for a task, nothing is staged and the answer is empty when the plan has no readable references record or the store
+     * refuses the write, which does not hold the commit up.
      *
      * @param transaction the open transaction of the plan scope
      * @param store       the plan's references store
@@ -164,7 +166,7 @@ public class UnplannedChanges {
             Function<ReferencesRecord, List<UnplannedChange>> changes) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(store, "store");
-        var current = store.snapshot();
+        var current = readable(store);
         if (current.isEmpty()) {
             return Optional.empty();
         }
@@ -186,6 +188,15 @@ public class UnplannedChanges {
                 .build();
         var written = store.write(transaction, next);
         return written instanceof ReferencesStore.Written ? Optional.of(added) : Optional.empty();
+    }
+
+    /** The references record; empty when the plan has none or it cannot be read, which holds up no transition. */
+    private static Optional<ReferencesRecord> readable(ReferencesStore store) {
+        try {
+            return store.snapshot();
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return Optional.empty();
+        }
     }
 
     /**

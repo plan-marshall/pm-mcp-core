@@ -146,9 +146,10 @@ class UnplannedChangesTest {
     @DisplayName("of a fix are refused for a row that names no remediation round")
     void aRowWithoutARoundIsNoFix() {
         var ofATask = row("TASK-001", List.of(beyond));
+        var references = references(List.of());
 
         assertThrows(IllegalArgumentException.class,
-                () -> UnplannedChanges.ofFix(references(List.of()), ofATask, Phase.PHASE_5_EXECUTE, at),
+                () -> UnplannedChanges.ofFix(references, ofATask, Phase.PHASE_5_EXECUTE, at),
                 "A row without a round is no fix commit");
     }
 
@@ -158,7 +159,9 @@ class UnplannedChangesTest {
         var change = ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.JOB).worktreeSha(WORKTREE_SHA)
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).recordedAt(at).build();
 
-        assertThrows(IllegalArgumentException.class, () -> UnplannedChanges.of(references(List.of()), change, at),
+        var references = references(List.of());
+
+        assertThrows(IllegalArgumentException.class, () -> UnplannedChanges.of(references, change, at),
                 "Another row kind attributes no task change");
     }
 

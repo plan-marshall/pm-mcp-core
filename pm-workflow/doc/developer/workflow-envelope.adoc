@@ -74,7 +74,7 @@ The re-verification against `plan-marshall` found two further differences, repor
   record and outline for the own-call checks, the handing of an owed off-track report to the `ReportSink`, and the
   unit text and route of `submit:TASK-NNN` (owed outside to `plan-marshall-mcp`; no class of `src/main` here calls
   `TaskSubmitVerification`); the provenance of
-  a loop-back round, because the `commit` row of the change ledger carries no round member yet (`PLAN-CL-85`).
+  a loop-back iteration that is no round of a remediation class, because its fix is a task's commit and names no round.
 * The recalibration of the table and the derived fact `cost_calibration`.
 * The reading of `envelope_budget_tokens` from `local-config.json`: it is the caller's, through the
   effective-configuration resolver, and the value is handed in. The role view that shows a budget above the threshold.

@@ -39,9 +39,9 @@ import de.planmarshall.core.spi.ArchivedFindingsReader;
  * line is named by its plan id and contributes no findings (never a partial history). An archive entry that is no
  * directory or whose name is outside the plan-id grammar (or is the reserved entry form) is no plan and is skipped.
  * <p>
- * The per-round record of {@code PLAN-CL-41} deliverable 5 has not landed yet, so the reader answers no round records;
- * a finding without a round record is listed by {@code SecurityHistory} with its fix commit stated as unknown. The
- * round-record half is owed to the plan that lands the record, whose member lies in the archived plan's machine store.
+ * The reader answers no round records: they lie in the policy counters of the plan's {@code mcp/status.json}, which it
+ * does not read. A finding without a round record is listed by {@code SecurityHistory} with its fix commit stated as
+ * unknown.
  *
  * @since 0.1
  */

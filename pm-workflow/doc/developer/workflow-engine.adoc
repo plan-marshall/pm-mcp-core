@@ -637,7 +637,8 @@ link:../../../doc/plans/owed-outside.adoc[_Owed outside this repository_] names 
 `PLAN-CL-32`'s writer, link:../adr/workflow-engine/031-the-offered-remedies-are-computed-by-the-server.adoc[ADR 031],
 link:../adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-port.adoc[ADR 032]).
 The caller reads the plan's balance against its present head, takes `FixBalanceFacts.of(unitId, balance)` and renders
-`asFacts()` in the decision task. The value is empty while no fix of the unit's class has landed. No offer, budget check
+`asFacts()` in the decision task. The value is empty while the ledger names no fix of the unit's class; `rounds_complete` tells the decision whether a
+round may be missing. No offer, budget check
 or trigger takes it, and `FixBalanceFactsTest` holds the closed list of the classes that name the balance
 (link:../adr/workflow-engine/040-a-decision-is-told-the-balance-as-a-value-it-cannot-act-on.adoc[ADR 040]).
 `RemediationChoice.validate` refuses an invalid choice with the field named and refuses an unchanged artifact with

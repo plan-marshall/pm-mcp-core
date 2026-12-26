@@ -27,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
@@ -238,6 +239,20 @@ class ChainTailCommitTest {
                 () -> assertNull(fixing.getFirst().remediation(), "The change row names no round"),
                 () -> assertTrue(changing.stream().allMatch(row -> row.changeOrigin() == ChangeOrigin.PLAN_CHANGE
                         && row.remediation() == null), "A commit without a round is a plan change"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(RemediationClass.class)
+    @DisplayName("a fix of every remediation class reaches its commit row, with and without a policy counter")
+    void everyClassReachesTheRow(RemediationClass remediationClass) {
+        var fix = new ChainTailCommit.FixRound(remediationClass.wireName(), Generators.integers(1, 5).next());
+        var given = input(MessageMode.INTERACTIVE, new CommitCall.Done(ExecuteTestData.commit(), false, false, false))
+                .message(ExecuteTestData.text()).fix(fix).build();
+
+        var committed = ChainTailCommit.decide(given).rows().getLast();
+
+        assertEquals(new RemediationRound(remediationClass, fix.round()), committed.remediation(),
+                "The commit row names class and round");
     }
 
     @Test

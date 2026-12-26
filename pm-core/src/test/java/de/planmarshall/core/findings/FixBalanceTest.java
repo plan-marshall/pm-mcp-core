@@ -309,6 +309,20 @@ class FixBalanceTest {
     }
 
     @Test
+    @DisplayName("measures a plan whose recorded merge base is its head as an empty change, not as unknown")
+    void planWithoutAChangeIsMeasured() {
+        diff(HEAD, HEAD);
+        var records = Records.builder().fixes(new RemediationFixes(List.of(), List.of())).findings(ledger)
+                .carried(Map.of()).base(HEAD).mergeBase(true).head(HEAD).build();
+
+        var balance = derive(records);
+
+        assertAll("a plan that changed nothing",
+                () -> assertEquals(new Size(0, 0), balance.sizeAtLanding(), "the empty change is measured"),
+                () -> assertEquals(new Size(0, 0), balance.sizeBeforeFix(), "both sizes are equal"));
+    }
+
+    @Test
     @DisplayName("names a binary file and counts no lines for it")
     void binaryFileIsNamed() {
         mergeBase(BASE, HEAD, BASE);

@@ -133,9 +133,9 @@ class RemediationOfferTest {
     @Test
     @DisplayName("the choose record carries the accepted action, detail, confidence and facts")
     void chooseRecordCarriesConfidence() {
-        var balance = new FixBalanceFacts(FixBalance.Round.builder()
-                .remediation(new RemediationRound(RemediationClass.CI_FAILURE, 1)).commitSha("1".repeat(40)).build(),
-                null, null);
+        var balance = FixBalanceFacts.builder().round(FixBalance.Round.builder()
+                .remediation(new RemediationRound(RemediationClass.CI_FAILURE, 1)).commitSha("1".repeat(40)).build())
+                .complete(true).build();
         DecisionLog log = createMock(DecisionLog.class);
         Capture<DecisionRecord> decisionRecord = newCapture();
         log.append(capture(decisionRecord));

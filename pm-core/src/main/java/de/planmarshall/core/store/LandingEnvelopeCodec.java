@@ -76,7 +76,7 @@ public class LandingEnvelopeCodec {
     /** The review facts; their shape is not stated by the specification and they stay an open object. */
     public static final String FIELD_REVIEW = "review";
 
-    /** The balance of the plan's fixes, one row per remediation round with a landed fix commit. */
+    /** The balance of the plan's fixes, one row per remediation round with a fix commit. */
     public static final String FIELD_FIX_BALANCE = "fix_balance";
 
     /** The size of the plan's change before its first fix. */

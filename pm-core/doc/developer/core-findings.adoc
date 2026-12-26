@@ -178,11 +178,13 @@ attributed. `Unread` says that no fix matched and one could not be compared: the
 *Balance.* `FixBalance.derive` gives one row per round with a fix commit, the size of the plan's change before its first
 fix and at its head, and the binary files, which count no lines. `net_worse` is a fix that introduced more findings than
 it cleared. The figures are derived at each read and stored nowhere
-(link:../adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR 013]). Three rules hold for every
+(link:../adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR 013]). Four rules hold for every
 reader:
 
 * A `null` figure could not be read. Write it with `FixBalance.text`, which gives `unknown`; never treat it as `0`.
 * `complete` is `false` when a line of the change ledger could not be read. A round may then be missing from the rows.
+* A renamed file counts whole on both sides, because the port has rename detection off. The size of the plan's change in
+  the references record is taken with it on, so the two figures of a plan with a rename differ.
 * The attribution states a location, not a cause. Show `FixBalance.ATTRIBUTION_NOTE` beside the figures.
 
 == Implementing a Provider

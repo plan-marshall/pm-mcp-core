@@ -89,7 +89,8 @@ class FixBalanceFactsTest {
                 () -> assertEquals(previous, facts.round(), "the last round of the unit's class is named"),
                 () -> assertEquals(Map.of("previous_fix_round", "2", "findings_cleared", "4", "findings_introduced",
                         String.valueOf(introduced), "fix_size", "+12 -3", "size_before_fix", "+40 -5",
-                        "size_at_landing", "+60 -9", "attribution", FixBalance.ATTRIBUTION_NOTE), facts.asFacts(),
+                        "size_at_landing", "+60 -9", "rounds_complete", "true", "attribution",
+                        FixBalance.ATTRIBUTION_NOTE), facts.asFacts(),
                         "the rendered facts state every figure"));
     }
 
@@ -105,6 +106,17 @@ class FixBalanceFactsTest {
                 () -> assertEquals("unknown", facts.get("findings_introduced"), "the introduced count is unknown"),
                 () -> assertEquals("unknown", facts.get("fix_size"), "the size of the fix is unknown"),
                 () -> assertEquals("unknown", facts.get("size_at_landing"), "the size of the change is unknown"));
+    }
+
+    @Test
+    @DisplayName("say that a round may be missing when the change ledger was not read whole")
+    void incompleteBalanceIsStated() {
+        var readable = round(RemediationClass.CI_FAILURE, 1, 1, 0, new Size(1, 1));
+        var balance = FixBalance.builder().rounds(List.of(readable)).binaryFiles(List.of()).complete(false).build();
+
+        var facts = FixBalanceFacts.of(UNIT, balance).orElseThrow().asFacts();
+
+        assertEquals("false", facts.get("rounds_complete"), "the decision learns that a round may be missing");
     }
 
     @Test

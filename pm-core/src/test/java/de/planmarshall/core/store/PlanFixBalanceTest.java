@@ -63,6 +63,7 @@ class PlanFixBalanceTest {
 
     private static final String BASE = "0".repeat(40);
     private static final String FIX = "1".repeat(40);
+    private static final String REPLAYED = "2".repeat(40);
     private static final String HEAD = "f".repeat(40);
     private static final RemediationRound ROUND = new RemediationRound(RemediationClass.BUILD_FAILURE, 1);
 
@@ -91,14 +92,18 @@ class PlanFixBalanceTest {
                 FindingCodec.write(finding.resolution(Resolution.FIXED).introducedBy(null).build()),
                 FindingCodec.write(finding.findingId("F-2").resolution(Resolution.PENDING).introducedBy(
                         new Finding.IntroducedBy(ROUND.remediationClass(), ROUND.round(), FIX)).build()));
-        writeLines("change-ledger.jsonl", ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.COMMIT)
-                .worktreeSha("a".repeat(64)).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .commitSha(FIX).changedPaths(List.of("a.txt")).changeOrigin(ChangeOrigin.REMEDIATION_FIX)
-                .remediation(ROUND).recordedAt(Instant.EPOCH).build()));
-        writeStatus();
+        writeLines("change-ledger.jsonl", fixRow(FIX));
+        writeStatus(new RoundRecord(1, List.of("F-1"), FIX));
         writeReferences(RealizedState.builder().state(ReferencesRecord.State.MEASURED).baseRef(BASE)
                 .baseCommitsBehind(0).capturedAt(Instant.EPOCH).head(HEAD).filesTotal(1).insertionsTotal(1)
                 .deletionsTotal(1).build());
+    }
+
+    private static byte[] fixRow(String commit) {
+        return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.COMMIT).worktreeSha("a".repeat(64))
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).commitSha(commit)
+                .changedPaths(List.of("a.txt")).changeOrigin(ChangeOrigin.REMEDIATION_FIX).remediation(ROUND)
+                .recordedAt(Instant.EPOCH).build());
     }
 
     private FixDiffReader git() {
@@ -107,6 +112,11 @@ class PlanFixBalanceTest {
         expect(git.mergeBase(FIX, HEAD)).andReturn(new Read<>(FIX)).anyTimes();
         expect(git.mergeBase(BASE, HEAD)).andReturn(new Read<>(BASE)).anyTimes();
         expect(git.diff(FIX + "^", FIX, List.of())).andReturn(new Read<>(List.of(changed(fixSize)))).anyTimes();
+        expect(git.mergeBase(REPLAYED, REPLAYED)).andReturn(new Read<>(REPLAYED)).anyTimes();
+        expect(git.mergeBase(REPLAYED, HEAD)).andReturn(new Read<>(REPLAYED)).anyTimes();
+        expect(git.diff(REPLAYED + "^", REPLAYED, List.of())).andReturn(new Read<>(List.of(changed(landed))))
+                .anyTimes();
+        expect(git.diff(BASE, REPLAYED + "^", List.of())).andReturn(new Read<>(List.of(changed(fixSize)))).anyTimes();
         expect(git.diff(BASE, HEAD, List.of())).andReturn(new Read<>(List.of(changed(landed)))).anyTimes();
         expect(git.diff(BASE, FIX + "^", List.of())).andReturn(new Read<>(List.of())).anyTimes();
         replay(git);
@@ -127,9 +137,8 @@ class PlanFixBalanceTest {
         Files.write(plan.resolve(file), block.toByteArray());
     }
 
-    private void writeStatus() throws IOException {
-        var counter = PolicyCounter.builder().fixUsed(1).rounds(List.of(new RoundRecord(1, List.of("F-1"), FIX)))
-                .build();
+    private void writeStatus(RoundRecord... rounds) throws IOException {
+        var counter = PolicyCounter.builder().fixUsed(1).rounds(List.of(rounds)).build();
         Files.write(plan.resolve("mcp/status.json"), WorkflowStatusCodec.write(WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN).scopeId("fix-balance").phase("phase-5-execute")
                 .state("execute.deliverable-build").callStack(List.of())
@@ -160,6 +169,28 @@ class PlanFixBalanceTest {
     }
 
     @Test
+    @DisplayName("names the replayed commit of a round after a rebase and measures the sizes with it")
+    void replayedFixNamesTheCurrentCommit() throws IOException {
+        writeLines("change-ledger.jsonl", fixRow(FIX), fixRow(REPLAYED));
+
+        var balance = balances.read(plan);
+
+        assertAll("the balance after a replaying rebase",
+                () -> assertEquals(List.of(REPLAYED), balance.rounds().stream().map(FixBalance.Round::commitSha)
+                        .toList(), "the row names the current commit"),
+                () -> assertEquals(landed, balance.rounds().getFirst().size(), "the current commit is measured"),
+                () -> assertEquals(fixSize, balance.sizeBeforeFix(), "the size before is read at its parent"));
+    }
+
+    @Test
+    @DisplayName("leaves out a round record whose number no fix can have")
+    void roundBeyondTheRangeIsLeftOut() throws IOException {
+        writeStatus(new RoundRecord(1L + Integer.MAX_VALUE, List.of("F-1"), FIX));
+
+        assertNull(balances.read(plan).rounds().getFirst().findingsCleared(), "the fix has no round record");
+    }
+
+    @Test
     @DisplayName("of a directory without a store is a plan without a fix whose sizes are unknown")
     void planWithoutStores() throws IOException {
         for (var file : List.of("findings.jsonl", "change-ledger.jsonl", "mcp/status.json", "references.json")) {
@@ -179,7 +210,7 @@ class PlanFixBalanceTest {
     void unreadableStoresAreUnknown() throws IOException {
         Files.writeString(plan.resolve("mcp/status.json"), "{");
         var withoutStatus = balances.read(plan).rounds().getFirst();
-        writeStatus();
+        writeStatus(new RoundRecord(1, List.of("F-1"), FIX));
         Files.writeString(plan.resolve("findings.jsonl"), "{}\n", StandardOpenOption.APPEND);
         var withoutFindings = balances.read(plan).rounds().getFirst();
         writeReferences(RealizedState.notCaptured());

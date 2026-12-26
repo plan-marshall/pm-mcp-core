@@ -39,7 +39,7 @@ makes goes through the store that owns it.
   content, or `NotBuilt` with the reason — the reason of an unwired port is "no reader stands behind the section's
   port".
 * `FixBalanceSection` — the text of the fix-balance section: a table with one row per round, the rounds that introduced
-  more findings than they cleared named above it, the two sizes, the binary files, and the sentence that an attribution
+  more findings than they cleared named below it, the two sizes, the binary files, and the sentence that an attribution
   states a location and not a cause. A plan without a fix gets the sentence that none landed; a figure that could not be
   read is shown as `unknown`. The reader behind the section is `PlanFixBalance::read` of `pm-core`, which reads a live and
   an archived plan alike

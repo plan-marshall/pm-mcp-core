@@ -137,7 +137,7 @@ public class FixAttribution {
             case Read<String> _ -> new NotIntroduced();
             // a commit the repository does not hold is no ancestor of the head
             case Unresolved<String>(var revision) when revision.equals(commit) -> new NotIntroduced();
-            case Unresolved<String>(var revision) -> new Unread("the revision does not resolve: " + revision);
+            case Unresolved<String>(var revision) -> unresolved(revision);
             case Failed<String>(var detail) -> new Unread(detail);
         };
     }
@@ -151,8 +151,7 @@ public class FixAttribution {
                 yield line.isEmpty() ? new NotIntroduced()
                         : writtenBy(fix, location.path(), line.getAsInt(), git.diff(commit + "^", commit, paths));
             }
-            case Unresolved<List<ChangedFile>>(var revision) -> new Unread(
-                    "the revision does not resolve: " + revision);
+            case Unresolved<List<ChangedFile>>(var revision) -> unresolved(revision);
             case Failed<List<ChangedFile>>(var detail) -> new Unread(detail);
         };
     }
@@ -163,10 +162,13 @@ public class FixAttribution {
                     .anyMatch(hunk -> hunk.wrote(line)) -> new Introduced(new IntroducedBy(
                             fix.remediation().remediationClass(), fix.remediation().round(), fix.commitSha()));
             case Read<List<ChangedFile>> _ -> new NotIntroduced();
-            case Unresolved<List<ChangedFile>>(var revision) -> new Unread(
-                    "the revision does not resolve: " + revision);
+            case Unresolved<List<ChangedFile>>(var revision) -> unresolved(revision);
             case Failed<List<ChangedFile>>(var detail) -> new Unread(detail);
         };
+    }
+
+    private static Unread unresolved(String revision) {
+        return new Unread("the revision does not resolve: " + revision);
     }
 
     /**

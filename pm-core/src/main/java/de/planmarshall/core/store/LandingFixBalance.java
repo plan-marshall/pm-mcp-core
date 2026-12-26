@@ -42,7 +42,9 @@ import de.planmarshall.core.findings.RemediationClass;
  * the strict reading {@link LandingEnvelopeCodec} applies to them.
  * <p>
  * A figure that could not be read is the text {@value FixBalance#UNKNOWN}, never {@code 0}. The composer of the
- * envelope counts such a figure among the {@code missing_facts}, as it does for every other member.
+ * envelope counts such a figure among the {@code missing_facts}, as it does for every other member. It counts
+ * {@code fix_balance} itself among them when {@link FixBalance#complete()} is {@code false}: a round may then be missing
+ * from the rows, which the envelope has no member to say.
  *
  * @since 0.1
  */

@@ -38,12 +38,14 @@ The shape changes in place at format version 1.
 2. *Leave the rows open and let the writer document them.*
    _Rejected_: no production code validates a landing against a schema; an open row accepts a misspelled figure.
 3. *Carry `complete` of the balance in the envelope.*
-   _Rejected_: the specification names no such member. The composer counts what is unknown among the `missing_facts`.
+   _Rejected_: the specification names no such member. The composer counts what is unknown among the `missing_facts`, and
+   `fix_balance` itself when the balance is not complete.
 
 == Consequences
 
 * The composer of the envelope, owed to `plan-marshall-mcp`, calls `withFixBalance` and counts every `unknown` among the
-  `missing_facts`.
+  `missing_facts`. When `FixBalance.complete` is `false`, a round may be missing from the rows, so the composer counts
+  `fix_balance` as missing too; an empty list alone would read as a plan without a fix.
 * An envelope without the four members is refused as every envelope with a missing member is.
 
 == Source

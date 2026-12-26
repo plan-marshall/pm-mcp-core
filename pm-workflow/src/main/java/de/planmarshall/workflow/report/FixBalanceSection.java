@@ -23,7 +23,7 @@ import de.planmarshall.workflow.finalize.BodySection;
 
 /**
  * The Fix Balance section of a plan's completion report (PM-WF-7, PM-WF-13; Store Schemas § Fix Attribution and § Fix
- * Size): what each remediation round with a landed fix commit cleared, introduced and changed, the rounds that ended
+ * Size): what each remediation round with a fix commit cleared, introduced and changed, the rounds that ended
  * net worse, the size of the plan's change before its first fix and at the landing, and the binary files, which count
  * no lines.
  * <p>

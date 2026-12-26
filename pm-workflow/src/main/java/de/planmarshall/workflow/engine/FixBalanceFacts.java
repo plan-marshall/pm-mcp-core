@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.findings.FixBalance;
@@ -31,10 +32,12 @@ import de.planmarshall.core.findings.RemediationClass;
  * @param round         the last round of the unit's class with a fix commit
  * @param sizeBeforeFix the size of the plan's change before its first fix; {@code null} when it is unknown
  * @param sizeAtLanding the size of the plan's change at its present head; {@code null} when it is unknown
+ * @param complete      whether every line of the change ledger was read; a later round may be missing otherwise
  * @since 0.1
  */
+@Builder
 public record FixBalanceFacts(FixBalance.Round round, FixBalance.@Nullable Size sizeBeforeFix,
-FixBalance.@Nullable Size sizeAtLanding) {
+FixBalance.@Nullable Size sizeAtLanding, boolean complete) {
 
     private static final String UNIT_PREFIX = "remediation.";
 
@@ -46,8 +49,8 @@ FixBalance.@Nullable Size sizeAtLanding) {
     /**
      * @param unitId  the remediation unit that decides, for example {@code remediation.ci-failure}
      * @param balance the balance of the plan's fixes, read against its present head
-     * @return the figures of the last round of the unit's class; empty when no fix of the class landed, because such a
-     *         round has no figures
+     * @return the figures of the last round of the unit's class; empty when the balance names no fix of the class,
+     *         because a round without one has no figures. Over a balance that is not complete such a fix may be missing
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Optional<FixBalanceFacts> of(String unitId, FixBalance balance) {
@@ -61,7 +64,8 @@ FixBalance.@Nullable Size sizeAtLanding) {
                         .filter(round -> round.remediation().remediationClass() == unit)
                         .reduce((earlier, later) -> later.remediation().round() > earlier.remediation().round() ? later
                                 : earlier))
-                .map(round -> new FixBalanceFacts(round, balance.sizeBeforeFix(), balance.sizeAtLanding()));
+                .map(round -> FixBalanceFacts.builder().round(round).sizeBeforeFix(balance.sizeBeforeFix())
+                        .sizeAtLanding(balance.sizeAtLanding()).complete(balance.complete()).build());
     }
 
     /**
@@ -76,6 +80,7 @@ FixBalance.@Nullable Size sizeAtLanding) {
         facts.put("fix_size", FixBalance.text(round.size()));
         facts.put("size_before_fix", FixBalance.text(sizeBeforeFix));
         facts.put("size_at_landing", FixBalance.text(sizeAtLanding));
+        facts.put("rounds_complete", String.valueOf(complete));
         facts.put("attribution", FixBalance.ATTRIBUTION_NOTE);
         return Collections.unmodifiableMap(facts);
     }

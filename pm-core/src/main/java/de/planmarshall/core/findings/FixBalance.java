@@ -24,7 +24,7 @@ import de.planmarshall.core.findings.FixDiffReader.Read;
 import de.planmarshall.core.findings.RemediationFixes.FixCommit;
 
 /**
- * What the remediation fixes of a plan did: per round with a landed fix commit the findings the fix cleared and
+ * What the remediation fixes of a plan did: per round with a fix commit the findings the fix cleared and
  * introduced and its size, and beside the rounds the size of the plan's change before its first fix and at the landing
  * (Store Schemas § Fix Attribution and § Fix Size, PM-WF-7).
  * <p>
@@ -146,15 +146,18 @@ List<String> binaryFiles, boolean complete) {
      *                       ledger could not be read, because a count over the rest would be too small
      * @param carried        the ids of the findings each round carried, from the round records of the plan's policy
      *                       counters; a round without a readable record is left out
-     * @param base           the base revision of the plan as it stood before the merge, or the recorded merge base
-     *                       itself; {@code null} when it is not known
+     * @param base           the base revision of the plan as it stood before the merge, or the merge base a capture
+     *                       recorded; {@code null} when it is not known
+     * @param mergeBase      whether {@code base} is the recorded merge base. A head equal to it is a plan that changed
+     *                       nothing, while a base revision that holds the head was read after the merge and measures
+     *                       nothing
      * @param head           the plan's landed head, or its present one before the landing; {@code null} when it is not
      *                       known
      * @since 0.1
      */
     @Builder
     public record Records(RemediationFixes fixes, @Nullable List<Finding> findings,
-    Map<RemediationRound, List<String>> carried, @Nullable String base, @Nullable String head) {
+    Map<RemediationRound, List<String>> carried, @Nullable String base, boolean mergeBase, @Nullable String head) {
 
         /** @throws NullPointerException if the fixes or the carried findings are {@code null} */
         public Records {
@@ -183,7 +186,7 @@ List<String> binaryFiles, boolean complete) {
                 .findingsCleared(cleared(fix.remediation(), records, carriers).orElse(null))
                 .findingsIntroduced(introduced(fix.remediation(), records.findings()).orElse(null))
                 .size(measure.ofFix(fix).orElse(null)).build()).toList();
-        var mergeBase = measure.mergeBase(records.base()).orElse(null);
+        var mergeBase = records.mergeBase() ? records.base() : measure.mergeBase(records.base()).orElse(null);
         var atLanding = measure.between(mergeBase, records.head()).orElse(null);
         return FixBalance.builder().rounds(rounds).sizeAtLanding(atLanding)
                 .sizeBeforeFix(beforeFix(fixes, measure, mergeBase, atLanding).orElse(null))

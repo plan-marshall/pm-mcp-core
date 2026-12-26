@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,7 @@ import de.planmarshall.core.findings.RemediationClass;
 import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
@@ -174,6 +177,19 @@ class RemediationCommitTest {
                         "The undeclared path alone is recorded"),
                 () -> assertEquals(new RemediationRound(RemediationClass.BUILD_FAILURE, fix.round()),
                         changes.getFirst().remediation(), "The change names the class and round"));
+    }
+
+    @Test
+    @DisplayName("a references record that cannot be read does not hold up the rows of the commit that was made")
+    void unreadableReferencesHoldNothingUp() throws IOException {
+        var store = new ReferencesStore(plan.scope());
+        plan.committed(transaction -> store.write(transaction, references("declared/" + path)));
+        Files.writeString(plan.scope().resolve(ReferencesStore.STORE_PATH), "{");
+        entered(RemediationCause.SWEEP);
+
+        settle(committing().fix(new FixRound("build-failure", 1)).changedPaths(List.of(path)).build());
+
+        assertEquals(ChangeOrigin.REMEDIATION_FIX, rows().getLast().changeOrigin(), "The fix has its commit row");
     }
 
     @Test
