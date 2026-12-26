@@ -54,6 +54,8 @@ No model but the screener reads a source before its verdict is `clean` or the op
 
 *Fail closed*: a screener that fails (no valid output, a fate other than `succeeded`), and a role `screener` that is not defined, has no qualified configuration or cannot be served (`role_undefined`, `role_unqualified`, `role_unavailable`), leave the source `unscreened` with the cause, never marked `suspicious` in its place, so a failure never looks like a flagged source. The source's state of the source sub-workflow (`source-<kind>.unscreened`, link:../state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-source[State Catalogue, Source States]) is an operator wait that shows the cause and offers _retry_, _remove_, and _accept as untrusted_; a retry screens only the files that have no cached verdict; an acceptance is recorded with the operator's reason like an accepted flagged source, and the text stays marked untrusted.
 
+*What was judged is what is used*: a wait that offers _accept as untrusted_ shows the digest of the source, and the acceptance names it: a source that was removed and added again since is another source, and the acceptance of the earlier one does not reach it. The creation judges the sources it reads under the lock of the entry with the rule of the start gate, before its first write: a source that is `unscreened` or `suspicious` there refuses the creation as the gate does, and nothing is written.
+
 [#batch-v1]
 === Batch Format (`batch-v1`)
 _Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-36[PM-WATCH-DISP-36]_

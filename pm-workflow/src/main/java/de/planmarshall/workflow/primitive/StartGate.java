@@ -342,8 +342,8 @@ public class StartGate {
             return Refused.builder().reason(ROW_NOT_LAUNCHABLE).build();
         }
         var sources = sourceRefusal(input.manifest(), input.missingSourceIds());
-        if (sources != null) {
-            return sources;
+        if (sources.isPresent()) {
+            return sources.get();
         }
         if (input.lessonRefusal() != null) {
             return Refused.builder().reason(LESSON_UNAVAILABLE).detail(input.lessonRefusal()).build();
@@ -387,22 +387,37 @@ public class StartGate {
         };
     }
 
-    @Nullable
-    private static Refused sourceRefusal(SourceManifest manifest, Set<String> missingSourceIds) {
+    /**
+     * The rule of the re-check over the stored sources of an entry: each one is there, and an external one is screened
+     * and released. The creation asks it again for the manifest it reads under the lock of the entry, because a source
+     * can be stored between the re-check and the first write (Model Work § Screened Once Stored).
+     *
+     * @param manifest         the manifest of the entry
+     * @param missingSourceIds the ids of the sources whose files are gone
+     * @return the refusal of the first source that holds the start; empty when none does
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Optional<Refused> sourceRefusal(SourceManifest manifest, Set<String> missingSourceIds) {
+        Objects.requireNonNull(manifest, "manifest");
+        Objects.requireNonNull(missingSourceIds, "missingSourceIds");
         for (var source : manifest.sources()) {
             if (missingSourceIds.contains(source.sourceId())) {
-                return Refused.builder().reason(SOURCE_MISSING).detail(source.sourceId()).build();
+                return refusedSource(SOURCE_MISSING, source);
             }
             if (source.trust() == SourceManifest.Trust.UNTRUSTED) {
                 if (source.verdict() == SourceManifest.Verdict.UNSCREENED) {
-                    return Refused.builder().reason(SOURCE_UNSCREENED).detail(source.sourceId()).build();
+                    return refusedSource(SOURCE_UNSCREENED, source);
                 }
                 if (source.verdict() == SourceManifest.Verdict.SUSPICIOUS) {
-                    return Refused.builder().reason(SOURCE_SUSPICIOUS).detail(source.sourceId()).build();
+                    return refusedSource(SOURCE_SUSPICIOUS, source);
                 }
             }
         }
-        return null;
+        return Optional.empty();
+    }
+
+    private static Optional<Refused> refusedSource(String reason, SourceManifest.Source source) {
+        return Optional.of(Refused.builder().reason(reason).detail(source.sourceId()).build());
     }
 
     /**

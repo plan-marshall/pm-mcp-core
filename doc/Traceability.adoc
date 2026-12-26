@@ -1148,6 +1148,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/PendingEntryIndex
 link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationEpicTest.java[PendingEntryCreationEpicTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSourcesTest.java[EpicSourcesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeSequenceTest.java[CreateScopeSequenceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeScreenedSourcesTest.java[CreateScopeScreenedSourcesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeReconcilersTest.java[CreateScopeReconcilersTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeMovedDocumentsTest.java[CreateScopeMovedDocumentsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/MovedDocumentsCompletionTest.java[MovedDocumentsCompletionTest]

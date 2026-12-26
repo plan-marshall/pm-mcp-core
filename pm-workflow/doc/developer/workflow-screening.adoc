@@ -69,10 +69,14 @@ The report `source.flagged` is written after the commit. The spans and the flags
 (`verdict_missing`). The cause is in the outcome; the manifest stays as it was, and `open` starts the retry.
 
 |`Undisturbed`
-|The source needs no screening, has its verdict already, or was removed.
+|The source needs no screening, is released already, or was removed.
 |===
 
-`accept(entryId, sourceId, reason, operator)` records the operator's word on a flagged or an unscreened source:
+`Flagged` and `Unscreened` carry the digest of the source they show, and `open` answers a `suspicious` source `Flagged`
+again, after a restart too; the spans are then missing, because they live in the cache.
+`accept(entryId, sourceId, digest, reason, operator)` takes that digest back: where another source stands under the id
+by then, removed and added again, nothing is accepted and nothing is audited. Otherwise it records the operator's word
+on a flagged or an unscreened source:
 the verdict `accepted` with the reason, and the audit event `screen_accepted` with the channel, the paired device and
 the OS principal. `StartSources.removeSource` is the other way out.
 
@@ -124,7 +128,7 @@ a failed read of the diffs is logged (`PM_WORKFLOW-112`).
 == Tests
 
 `SourceScreeningTest` (the flow, each cause, the retry over the cache, the report after the commit, the guarded
-reading, the acceptance and its audit, the flags whatever the screener says, `recheck`), `PullRequestFlagsTest` (the
+reading, the acceptance of the source that was shown and its audit, the flags whatever the screener says, `recheck`), `PullRequestFlagsTest` (the
 instruction files of every harness, the protected families, the cut list, the accepted diff), `ScreenerAnswerTest` (the
 strict reader) and `StartSourceFetchTest` of `workflow.primitive` (cleaning, rate limit, the diffs). The doubles are in
 `IngestionDoubles`.
