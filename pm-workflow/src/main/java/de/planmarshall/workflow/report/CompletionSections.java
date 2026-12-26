@@ -18,16 +18,19 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.finalize.ChangeMap;
 import de.planmarshall.workflow.finalize.ChangeSize;
+import de.planmarshall.workflow.finalize.OwnCallsSection;
 
 /**
- * The ports whose readers fill the sections of a plan's completion report that this package does not read itself (PM-WF-13,
- * Runtime &amp; Interaction Model § Completion Report).
+ * The ports whose readers fill the sections of a plan's completion report that this package does not read itself
+ * (PM-WF-13, Runtime &amp; Interaction Model § Completion Report).
  * <p>
- * The deliverables done, the pull request with the size of its change, the re-planning records and the decisions taken
- * live in records whose readers belong to the owners of those records: this package declares the port and the value it
- * returns, and the assembly wires the owner's reader behind it. A section whose port is not wired is reported as not
- * built, never as an empty section — an empty list is a measured answer, an unwired port is no answer.
+ * The deliverables done, the pull request with the size of its change, the re-planning records, the decisions taken,
+ * the writers' own calls and the change map live in records whose readers belong to the owners of those records: this
+ * package declares the port and the value it returns, and the assembly wires the owner's reader behind it. A section
+ * whose port is not wired is reported as not built, never as an empty section — an empty list is a measured answer, an
+ * unwired port is no answer.
  * <p>
  * The fix balance per remediation round is the same seam for the report PLAN-CL-85 fills.
  *
@@ -35,12 +38,15 @@ import de.planmarshall.workflow.finalize.ChangeSize;
  * @param pullRequest  the reader of the pull request and the size of its change; {@code null} until its owner wires one
  * @param replanning   the reader of the re-planning records; {@code null} until its owner wires one
  * @param decisions    the reader of the decisions taken; {@code null} until its owner wires one
+ * @param ownCalls     the reader of the writers' own calls; {@code null} until its owner wires one
+ * @param changeMap    the reader of the plan's change map; {@code null} until its owner wires one
  * @param fixBalance   the reader of the fix balance per remediation round; {@code null} until PLAN-CL-85 wires one
  * @since 0.1
  */
 @Builder
 public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nullable PullRequestReader pullRequest,
 @Nullable ReplanningReader replanning, @Nullable DecisionsReader decisions,
+@Nullable OwnCallsReader ownCalls, @Nullable ChangeMapReader changeMap,
 @Nullable FixBalanceReader fixBalance) {
 
     /** The name of the plan directory in every null check of the ports. */
@@ -51,7 +57,7 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 
     /** @return the ports of a report whose sections are all reported as not built */
     public static CompletionSections unwired() {
-        return new CompletionSections(null, null, null, null, null);
+        return builder().build();
     }
 
     /**
@@ -88,6 +94,26 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
     public Optional<List<Decision>> readDecisions(Path planDirectory) {
         Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
         return decisions == null ? Optional.empty() : Optional.of(List.copyOf(decisions.read(planDirectory)));
+    }
+
+    /**
+     * @param planDirectory the plan's directory, live or archived
+     * @return the writers' own calls, shortcuts first whatever order the reader answers; empty when no reader is
+     *         wired behind the port
+     */
+    public Optional<List<OwnCallsSection.Listed>> readOwnCalls(Path planDirectory) {
+        Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
+        return ownCalls == null ? Optional.empty()
+                : Optional.of(OwnCallsSection.ordered(ownCalls.read(planDirectory)));
+    }
+
+    /**
+     * @param planDirectory the plan's directory, live or archived
+     * @return the change map in the state it was computed with; empty when no reader is wired behind the port
+     */
+    public Optional<ChangeMap> readChangeMap(Path planDirectory) {
+        Objects.requireNonNull(planDirectory, PLAN_DIRECTORY);
+        return changeMap == null ? Optional.empty() : Optional.of(changeMap.read(planDirectory));
     }
 
     /**
@@ -154,9 +180,41 @@ public record CompletionSections(@Nullable DeliverablesReader deliverables, @Nul
 
         /**
          * @param planDirectory the plan's directory, live or archived
-         * @return the decisions, in the order of the plan
+         * @return the decisions, in the order of the plan, without the records of the decision point
+         *         {@code execute.own-call}: those are the own calls and stand in their own section
          */
         List<Decision> read(Path planDirectory);
+    }
+
+    /**
+     * Reads the own calls the writers of the plan stated, for example with {@link OwnCallsSection#of(List)} from the
+     * plan's task records.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface OwnCallsReader {
+
+        /**
+         * @param planDirectory the plan's directory, live or archived
+         * @return the own calls, in any order; empty when the writers stated none
+         */
+        List<OwnCallsSection.Listed> read(Path planDirectory);
+    }
+
+    /**
+     * Reads the change map of the plan.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface ChangeMapReader {
+
+        /**
+         * @param planDirectory the plan's directory, live or archived
+         * @return the change map of the plan's last finalize pass, in whatever state
+         */
+        ChangeMap read(Path planDirectory);
     }
 
     /**

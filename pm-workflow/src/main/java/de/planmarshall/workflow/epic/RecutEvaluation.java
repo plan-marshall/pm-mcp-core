@@ -62,6 +62,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * {@link #decompositionPending(DecompositionDraft, boolean)} answers the predicate of the outcome
  * {@code decomposition_pending} of {@code epic.next-work}: a draft waits for its review, or a recut proposal is
  * pending.
+ * <p>
+ * An amendment that takes the last edge to a plan that ended without landing away lifts the hold
+ * {@value EpicEndedPlanReaction#PREREQUISITE_ENDED} of the row, and of the rows that rely on it, under the same lock.
  *
  * @since 0.1
  */
@@ -282,6 +285,8 @@ public final class RecutEvaluation {
             writes.addAll(moves(proposal, committedRows, now));
             reordered = writes.size() - amended;
             apply(writes);
+            // Also with nothing to write: it completes an evaluation that stopped behind its last row.
+            PrerequisiteHolds.lift(queue, now);
         }
         return new Applied(amended, reordered);
     }

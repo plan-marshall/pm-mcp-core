@@ -197,6 +197,7 @@ public final class DecompositionCommit {
             writeRows(draft, now);
             after(Step.QUEUE_ROWS);
             dropRows(draft, now);
+            PrerequisiteHolds.lift(queue, now);
             after(Step.DROPPED_ROWS);
             writeSections(draft);
             after(Step.SECTIONS);

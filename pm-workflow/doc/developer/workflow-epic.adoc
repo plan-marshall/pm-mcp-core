@@ -201,7 +201,8 @@ exist and its lock is not held. `EpicAdmission.admit` takes the launchable rows 
 `plan_id` and reporting duplicate positions through the listing, admits while fewer than `parallelization_scope` rows
 are running, pausing or paused, and refuses a row whose declared surface shares more than `overlap_max_files` paths
 with a running plan's realized footprint (falling back to the running plan's declared surface when the footprint is
-unresolved). The wait reasons `dependency`, `lock`, `scope`, `overlap` and `held` are derived on read.
+unresolved). A running plan that depends on the row holds it for no overlap. The slot of that plan still counts: with a
+`parallelization_scope` of 1 the row waits with the reason `scope`. The wait reasons `dependency`, `lock`, `scope`, `overlap` and `held` are derived on read.
 
 == The decision of next work and the epic told
 
@@ -214,7 +215,7 @@ confirmation: the scope is unchanged, the extra plan counts toward it, and the a
 
 `reconciled` is the one outcome whose fact arrives with the run: `RunRequest.reconciliation` carries the result of the
 reconciliation pass of that run (next section), and the outcome is selected after a pending operator request when the
-pass wrote a queue row or a landing fact; a run that took a request first keeps `reconciled` owed for the next run. A
+pass wrote the ledger (a row, a hold, a landing or an inbox record); a run that took a request first keeps `reconciled` owed for the next run. A
 predicate handed in for `reconciled` is never read. `rows_impacted`, `message_pending` and `landing_unanalyzed` take their
 predicates from `EpicEndedPlanReaction.predicates`.
 
@@ -234,12 +235,16 @@ again, and an admitted row the caller neither starts nor gives back with `startF
 
 `EpicPlanFollow` (through `PlanFollow`) is the single owner of the plan-outcome-to-row-status table and of the activity
 mapping, appending one inbox record through `de.planmarshall.core.spi.EpicToldPort` for an orchestrated plan and
-nothing for a detached one. `PlanActivityActs` (pause, start), `PlanEndActs` (cancel, abandon) and
+nothing for a plan of any other linkage, whose row it leaves alone too. The record and the row are written under one
+hold of the epic's lock (`EpicQueueStore.update`), the record first, so a hold another writer sets in between is kept;
+a row that has the outcome's status already was told by a pass, and nothing is appended. `PlanActivityActs` (pause, start), `PlanEndActs` (cancel, abandon) and
 `PlanSettingsChange` (plan settings) call it with their act's outcome, reason, channel and device. Each act tells the
 epic as its last step, after its own commit: `PlanActivityActs` and `PlanEndActs` after their transaction and report,
 `PlanSettingsChange` through `ScopeTransaction.afterCommit`, so a rolled-back change tells nothing. A follow that
-fails leaves the act carried out and the epic untold: for an ended plan the reconciliation pass moves the row later;
-an untold pause, start or settings change is told by nothing. The failure reaches the act's caller, except a
+fails leaves the act carried out and the epic untold: the reconciliation pass appends the missing record of an ended
+plan and moves the row of an ended or started one; the record of an untold pause, start or settings change is made up
+by nothing. `PlanEndActs` tells the epic also when a step behind its commit failed (the hold, the worker end, the
+archive, the lessons, the report), and that failure is the one its caller sees. The failure reaches the act's caller, except a
 settings follow that fails on I/O, which the commit logs as `PM_CORE-103` and swallows. `onOutcome` moves a live row
 only; a row that is terminal already is left as it is.
 
@@ -257,12 +262,17 @@ workflow-epic/018] (the admitted row's slot, the lifetime of the guarantees and 
 == The reconciliation pass
 
 `EpicReconciliation.run(Pass)` is the pass `epic.next-work` runs before it starts anything. Under the epic lock it does
-three things in this order:
+these things in this order:
 
-. A live row whose plan ended with an outcome the caller names (`Pass.endedOutcomes`) takes the status of
-  `EpicPlanFollow.statusFor`; the pass has no outcome table of its own.
+. A live row whose plan ended (`Pass.endedPlans`, one `EndedPlan(outcome, reason, channel, deviceId)` per plan) takes
+  the status of `EpicPlanFollow.statusFor`; the pass has no outcome table of its own. The `cancelled` or `abandoned`
+  record of such an end is appended when the inbox holds none of that kind from the plan; while the inbox has an
+  unreadable line, which may be that record, the end is named in `Result.failures` instead. The body is cut to the
+  length a message admits, and an append that fails is named there as well.
+. A row that is `running`, `pausing` or `paused` takes the status of its plan's activity (`Pass.activities`). A staged
+  row whose plan exists is left to the startup recovery of the start transaction.
 . Every `handed_back` row the caller observed (`Pass.handedBack`, one `HandedBack(observation, lastPushedHead,
-  lessonId)` per plan) is settled from that one observation:
+  lessonId, merge)` per plan) is settled from that one observation:
 +
 [cols="2,1,2"]
 |===
@@ -288,18 +298,39 @@ three things in this order:
 |`handed_back`
 |unchanged
 |===
+. A row that is `running`, `pausing` or `paused` gains the `prerequisite` follow-up it waits for where the staging of
+  that follow-up stopped before the edge (`FollowUpEdges`, `Result.edgesCompleted`): without the edge the admission
+  would hold the follow-up for the overlap with the very plan that waits for it. An edge that would close a cycle is not written; the
+  follow-up is named in `Result.failures`. A source that has not started is left alone, because its prerequisites are a
+  re-cut's to change.
+. The hold `prerequisite_ended` of every row that relies on no plan that ended without landing any more is lifted
+  (`PrerequisiteHolds`, `Result.holdsLifted`).
 . Every row in `terminal.shipped` without a landing record is listed as `unlanded_shipped` (`Result.unlandedShipped`,
-  stated also when it is empty) and gets the record `Pass.landingFacts` derives for it. A row made `merged` in step 2
+  stated also when it is empty) and gets the record `Pass.landingFacts` derives for it. A row made `merged` in step 3
   is such a row, so one pass settles row, landing facts and lesson.
+. The merge of a plan whose landing record says `handed_back` is annotated on the plan's landing message with the pull
+  request, the merge commit and the head (`HandedBack.merge`), once. While the inbox holds no landing message of the
+  plan, the message is not `processed`, or the caller handed in no merge facts or no pushed head, the plan is listed in `Result.mergeFactsOwed`, and the caller hands in its `HandedBack`
+  again, although its row is `merged`.
 
-`Result.reconciled()` holds when the pass wrote a row or a landing record. The static `unlandedShipped(rows, listing)`
+One fault does not end the pass. A lesson that differs from its digest, cannot be read or lies behind a symbolic link
+stays as it is and is named in `Result.lessonsLeft`, and the row is settled. That holds for the lesson the plan was
+started from and for one found claimed by the plan; the claim of a lesson damaged before the pass is
+not trusted, so `LessonStore.list()` alone names its state. Where the lesson store itself cannot be
+listed, recovered or written, the row stays `handed_back`. A derivation that throws `StoreRefusal`, `UncheckedIOException`, `IllegalStateException` or
+`IllegalArgumentException` leaves its row unlanded. An inbox that cannot be read at all leaves the end untold and the
+facts of every merge behind a `handed_back` landing owed, and the other steps run. All of these are named in `Result.failures`. `LandingFacts.derive` runs under
+the epic lock alone (the lesson store's lock is given back with the retirement) and may take only locks whose level
+stands behind `EPIC`, so never the lock of a plan or the workspace.
+
+`Result.reconciled()` holds when the pass wrote a row, an edge, a hold, a landing record or an inbox record. The static `unlandedShipped(rows, listing)`
 gives the same list to every representation of the epic; a shipped row is never read as landed without its record.
 While the landing store holds an unreadable line the pass lists the unlanded rows and derives none. A record the
 derivation answers for another plan is not appended, and its row stays unlanded.
 
-The pass writes rows and no inbox record. For a row it made `cancelled`, `abandoned` or `handed_back` the caller runs
+For a row it made `cancelled`, `abandoned` or `handed_back` the caller runs
 `EpicEndedPlanReaction.endedWithoutLanding`, as for an end that reached the inbox. It takes the plans from
-`EpicEndedPlanReaction.endsOwedAReaction`, which reads the queue alone (an ended row a live unheld row relies on), so
+`EpicEndedPlanReaction.endsOwedAReaction`, which reads the queue alone (an ended row an unheld row that has not started relies on), so
 a process that ended between the row and the reaction is followed by the reaction on the next run. A pass
 that ends by a store's exception has written what it wrote before; the caller commits the ledger as after a pass that
 ended `reconciled`.
@@ -307,7 +338,7 @@ ended `reconciled`.
 The pass is resumable (R14): the lesson is retired before the row is written, through `LessonStore.endClaimApplied`
 under the lesson store's lock (taken after the epic lock), and only for a lesson that is active and unclaimed or
 claimed by the plan. After a crash between the two the row is still `handed_back` and the next pass writes the row
-without writing the lesson again; after a crash behind the row, step 3 of the next pass derives the landing.
+without writing the lesson again; after a crash behind the row, the next pass lifts the holds, derives the landing and annotates the merge.
 
 The observation is `de.planmarshall.workflow.finalize.PullRequestObservation`. The adapter from `ci.pr-observe`, the
 read of the last pushed head and the derivation of the landing facts are the caller's
@@ -327,15 +358,19 @@ answers without a write for a plan whose epic linkage is not `orchestrated`.
 * `proposal(DecompositionDraft, WorkspaceView)` sends the analysis' proposal through `RecutEvaluation`. `Applied` and
   `Refused` are answered as they are; `Review` saves the proposal as the epic's decomposition draft, unless another
   draft is open, and `waitsForReview` says which.
-* `endedWithoutLanding(planId, linkage, at)` holds every live, unheld row that relies on the plan directly or through
-  other rows with the reason `prerequisite_ended`, and answers the plans it held. The inbox record stays `pending`.
-  The hold is lifted by the operator's decision and never by the engine, also when a handed-back plan's pull request
-  merges later and the reconciliation pass makes its row `merged`.
+* `endedWithoutLanding(planId, linkage, at)` holds every unheld row that has not started and relies on the plan,
+  directly or through other rows that have not started, with the reason `prerequisite_ended`, and answers the plans it
+  held. The inbox record stays `pending`. A plan whose row has shipped since holds nothing. The hold stands as long as
+  its reason: `PrerequisiteHolds.lift` takes it away behind every write that can end the reason (the settlement of a
+  handed-back row, the follow of a shipped plan, a re-cut, a decomposition commit) and in every reconciliation pass.
 * `stageFollowUp(FollowUpStaging)` stages the follow-up of a re-plan as one row: `follow_up` names the continued plan,
   the follow-up id, the kind and the split ref, the row is placed last, and a `split` or `deferred` follow-up carries
-  the continued plan as prerequisite. A `prerequisite` follow-up is unordered with the plan it was carved from, so one that
-  touches that plan's surface is refused `surface_overlap` like any other and stays a proposal: admission would hold
-  it for the overlap with its own running source. A section under the follow-up's anchor with the follow-up's own
+  the continued plan as prerequisite. A `prerequisite` follow-up carries none, and the live row of the continued plan gains
+  it as a prerequisite under the same lock, so the staging check admits both on one surface and the admission does not
+  hold it for the overlap with its own running source. A call repeated after a stop between the two writes completes
+  the edge, and without a repeated call the next reconciliation pass does (`FollowUpEdges` holds the one rule). Where a
+  re-cut made the staged follow-up rely on its source in between, the repeated call writes no edge and answers
+  `Proposal` with `prerequisite_cycle` and both plans. A section under the follow-up's anchor with the follow-up's own
   text is the one an interrupted staging left without its row, and the repeated call completes it; any other section
   there is `section_in_use`. The follow-up record has
   no declared surface, so the caller hands one in. A

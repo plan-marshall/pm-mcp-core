@@ -40,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -430,6 +431,42 @@ class KnowledgeSearchTest {
                             "a missing record names no successor"),
                     () -> assertEquals("Superseded by ADR 904", missing.hits().getFirst().status(),
                             "the hit keeps its status"));
+        }
+
+        @ParameterizedTest
+        @DisplayName("a chain whose last record is replaced by something out of the project names no successor")
+        // The status texts are forms an ADR names a replacement outside its project with: literals as the contract.
+        @ValueSource(strings = {"Superseded by link:../../../other-project/doc/adr/036-rule.adoc[ADR 036]",
+                "Superseded by ADR 777", "Superseded by the work package `removed`", "Superseded by"})
+        void chainThatLeavesTheProjectNamesNoSuccessor(String status) {
+            var word = fixture.word();
+            var middle = fixture.adr(adrPath(902), fixture.words(3), status, fixture.words(4));
+            fixture.adr(adrPath(901), fixture.words(3), "Superseded by link:%s[ADR 902]".formatted(fileOf(middle)),
+                    word);
+
+            var answer = ask(word);
+
+            assertAll("a chain that ends in a replaced record",
+                    () -> assertEquals(List.of("901"), identifiers(answer), "the hit is listed alone"),
+                    () -> assertTrue(answer.hits().getFirst().replacedBy().isEmpty(),
+                            "a replaced record is not named as in force"));
+        }
+
+        @Test
+        @DisplayName("a successor that matches the query and ranks lower is listed ahead with its match in the excerpt")
+        void matchingSuccessorIsExcerptedAroundItsMatch() {
+            var word = fixture.word();
+            var successor = fixture.adr(adrPath(904), fixture.words(3), "Accepted", fixture.words(80) + " " + word);
+            fixture.adr(adrPath(903), fixture.words(2) + " " + word,
+                    "Superseded by link:%s[ADR]".formatted(fileOf(successor)), word);
+
+            var answer = ask(word);
+
+            assertAll("a successor that is a match of its own",
+                    () -> assertEquals(List.of("904", "903"), identifiers(answer), "the successor is listed ahead"),
+                    () -> assertEquals(2, answer.total(), "both records match the query"),
+                    () -> assertTrue(answer.hits().getFirst().excerpt().contains(word),
+                            "its excerpt holds its own match"));
         }
 
         @Test

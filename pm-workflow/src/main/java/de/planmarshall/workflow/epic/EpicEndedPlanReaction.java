@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,11 +55,12 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
  * through {@link #proposal}: {@link RecutEvaluation} applies one that only re-orders or amends staged rows, and one
  * that adds, drops or re-scopes a plan is saved as the epic's decomposition draft, where it waits for the review.
  * <p>
- * For a plan that ended without landing, {@link #endedWithoutLanding} holds every live row that relies on it,
- * directly or through other rows, with the reason {@value #PREREQUISITE_ENDED}. It writes no inbox transition: the
- * record stays {@code pending} for the {@code coordinate} task, which raises the operator's decision. The hold is
- * lifted by that decision and never by the engine, also when the plan's pull request merges later.
- * {@link #endsOwedAReaction} names, from the queue alone, the ended plans a live unheld row still relies on.
+ * For a plan that ended without landing, {@link #endedWithoutLanding} holds every row that has not started and relies on
+ * it, directly or through other such rows, with the reason {@value #PREREQUISITE_ENDED}. It writes no inbox transition: the
+ * record stays {@code pending} for the {@code coordinate} task, which raises the operator's decision. The hold stands
+ * exactly as long as its reason: the engine lifts it in the write after which the row relies on no such plan any more,
+ * the merge of a handed-back plan or a re-cut that takes the edge away ({@link PrerequisiteHolds}).
+ * {@link #endsOwedAReaction} names, from the queue alone, the ended plans such an unheld row still relies on.
  * <p>
  * {@link #stageFollowUp} stages the follow-up of a re-plan as one row of the epic, under the epic lock and the staging
  * check; a follow-up that fails a check stays a recorded proposal and is answered as one, never written.
@@ -93,11 +93,12 @@ public final class EpicEndedPlanReaction {
     /** A follow-up whose plan id is no section anchor, or whose anchor a section of the specification already has. */
     public static final String SECTION_IN_USE = "section_in_use";
 
+    /** A staged {@code prerequisite} follow-up that relies on its source by now, so the edge would close a cycle. */
+    public static final String PREREQUISITE_CYCLE = DecompositionChecks.PREREQUISITE_CYCLE;
+
     /** A follow-up whose section holds an unreadable claim section. */
     public static final String CLAIM_SECTION_UNREADABLE = DecompositionChecks.CLAIM_SECTION_UNREADABLE;
 
-    private static final Set<EpicQueueRow.Status> ENDED_WITHOUT_LANDING = Set.of(EpicQueueRow.Status.CANCELLED,
-            EpicQueueRow.Status.ABANDONED, EpicQueueRow.Status.HANDED_BACK);
     private static final String ORDINAL_PREFIX = "PLAN-";
     private static final String REQUEST_ARGUMENT = "request";
     private static final String PLAN_ID_ARGUMENT = "planId";
@@ -340,9 +341,11 @@ public final class EpicEndedPlanReaction {
     // ---------------------------------------------------------------- a plan that ended without landing
 
     /**
-     * Holds every live row that relies on a plan that ended without landing (cancelled, abandoned, handed back,
-     * aborted), directly or through other rows, with the reason {@value #PREREQUISITE_ENDED}. A row that is held
-     * already keeps its hold, and a row without that dependency is untouched. No inbox transition is written.
+     * Holds every row that has not started and relies on a plan that ended without landing (cancelled, abandoned,
+     * handed back, aborted), directly or through other rows that have not started, with the reason
+     * {@value #PREREQUISITE_ENDED}. A row that is held already keeps its hold, and a row without that dependency is
+     * untouched. A started row is not held: the end of its prerequisite reaches it through its own wait. A reaction
+     * that comes late, for a plan whose row has shipped since, holds nothing. No inbox transition is written.
      *
      * @param planId  the plan that ended without landing
      * @param linkage the plan's epic linkage
@@ -360,13 +363,13 @@ public final class EpicEndedPlanReaction {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
             var rows = queue.list().rows();
-            var dependants = dependants(planId, rows);
-            for (var row : rows) {
-                if (dependants.contains(row.planId()) && row.held() == null
-                        && row.status().partition() == EpicQueueRow.Partition.LIVE) {
-                    queue.replace(row.withHeld(new EpicQueueRow.Held(PREREQUISITE_ENDED, at), at));
-                    held.add(row.planId());
-                }
+            if (rows.stream().anyMatch(row -> row.planId().equals(planId)
+                    && row.status().partition() == EpicQueueRow.Partition.TERMINAL_SHIPPED)) {
+                return List.of();
+            }
+            for (var row : PrerequisiteHolds.owed(rows, Set.of(planId))) {
+                queue.replace(row.withHeld(new EpicQueueRow.Held(PREREQUISITE_ENDED, at), at));
+                held.add(row.planId());
             }
         }
         return List.copyOf(held);
@@ -374,9 +377,9 @@ public final class EpicEndedPlanReaction {
 
     /**
      * The plans whose reaction on an end without landing is owed: every row that is {@code cancelled},
-     * {@code abandoned} or {@code handed_back} and has a live, unheld row relying on it, directly or through other
-     * rows. The answer is read from the queue alone, so it names such a plan also after a process ended between the
-     * write of its row and the call of {@link #endedWithoutLanding}; the caller reacts from this list and not only
+     * {@code abandoned} or {@code handed_back} and has an unheld row relying on it that has not started, by the rule
+     * of {@link #endedWithoutLanding}. The answer is read from the queue alone, so it names such a plan also after a
+     * process ended between the write of its row and the call of {@link #endedWithoutLanding}; the caller reacts from this list and not only
      * from the rows one reconciliation pass wrote.
      *
      * @return the plan ids, in the order of the queue
@@ -384,29 +387,9 @@ public final class EpicEndedPlanReaction {
     public List<String> endsOwedAReaction() {
         var rows = queue.list().rows();
         return rows.stream()
-                .filter(row -> ENDED_WITHOUT_LANDING.contains(row.status()))
-                .filter(row -> rows.stream().anyMatch(other -> other.held() == null
-                        && other.status().partition() == EpicQueueRow.Partition.LIVE
-                        && dependants(row.planId(), rows).contains(other.planId())))
+                .filter(PrerequisiteHolds::endedWithoutLanding)
+                .filter(row -> !PrerequisiteHolds.owed(rows, Set.of(row.planId())).isEmpty())
                 .map(EpicQueueRow::planId).toList();
-    }
-
-    private static Set<String> dependants(String planId, List<EpicQueueRow> rows) {
-        Set<String> dependants = new LinkedHashSet<>();
-        var grew = true;
-        while (grew) {
-            grew = false;
-            for (var row : rows) {
-                if (!dependants.contains(row.planId()) && !row.planId().equals(planId)
-                        && row.prerequisites().stream()
-                        .anyMatch(prerequisite -> prerequisite.equals(planId)
-                                || dependants.contains(prerequisite))) {
-                    dependants.add(row.planId());
-                    grew = true;
-                }
-            }
-        }
-        return dependants;
     }
 
     // ---------------------------------------------------------------- the follow-up of a re-plan
@@ -452,7 +435,7 @@ public final class EpicEndedPlanReaction {
      * The follow-up is a row of the epic.
      *
      * @param row            the staged row, placed last by {@code position}
-     * @param alreadyStaged  whether an earlier call staged it and this call wrote nothing
+     * @param alreadyStaged  whether an earlier call staged it, so this call wrote no row for it
      * @since 0.1
      */
     public record Staged(EpicQueueRow row, boolean alreadyStaged) implements FollowUpOutcome {
@@ -464,7 +447,8 @@ public final class EpicEndedPlanReaction {
     }
 
     /**
-     * The follow-up failed a check: it stays the recorded proposal of the re-plan, and nothing was written.
+     * The follow-up failed a check: it stays the recorded proposal of the re-plan, and this call wrote nothing. Under
+     * {@value #PREREQUISITE_CYCLE} an earlier call staged its row, and the row stays without the edge from its source.
      *
      * @param refusal the refusal code
      * @param plans   the plans the refusal names
@@ -484,9 +468,13 @@ public final class EpicEndedPlanReaction {
     /**
      * Stages the follow-up of a re-plan as one row of the epic: its {@code follow_up} member names the plan it
      * continues, and it is placed last by {@code position}. A {@code split} and a {@code deferred} follow-up are
-     * ordered after the plan they continue through {@code prerequisites}; a {@code prerequisite} follow-up, which the
-     * continued plan waits for, carries none. The section is written before the row, and a repeated call for a
-     * follow-up that is staged answers its row without a write.
+     * ordered after the plan they continue through {@code prerequisites}. A {@code prerequisite} follow-up, which the
+     * continued plan waits for, is ordered the other way round: it carries none, and the live row of the continued plan
+     * gains it as one, under the same lock, so the staging check admits both on one surface. The section is written
+     * before the row and the row before that edge. A repeated call for a follow-up that is staged answers its row and
+     * completes the edge where an earlier call stopped before it; else it writes nothing. Where a re-cut made the staged
+     * follow-up rely on its source in between, the edge would close a cycle: it is not written, and the call answers a
+     * {@link Proposal} with {@value #PREREQUISITE_CYCLE}.
      *
      * @param request the follow-up and what the row needs
      * @return the staged row, the proposal the follow-up stays, or {@link NotOrchestrated}
@@ -502,7 +490,7 @@ public final class EpicEndedPlanReaction {
             var rows = queue.list().rows();
             for (var row : rows) {
                 if (isRowOf(row, request)) {
-                    return new Staged(row, true);
+                    return stagedBefore(row, request, rows);
                 }
             }
             var refusal = precheck(request, rows).or(() -> sectionRefusal(request));
@@ -510,16 +498,34 @@ public final class EpicEndedPlanReaction {
                 return refusal.get();
             }
             var candidate = candidate(request, rows);
-            return switch (EpicStagingCheck.check(candidate, EpicPopulation.of(epicId, rows), request.view())) {
+            var ordered = rows.stream().map(row -> FollowUpEdges.withEdge(row, candidate, request.at())).toList();
+            return switch (EpicStagingCheck.check(candidate, EpicPopulation.of(epicId, ordered), request.view())) {
                 case EpicStagingCheck.Outcome.Refused(String code, List<String> plans, Set<String> paths) ->
                     new Proposal(code, plans, paths);
                 case EpicStagingCheck.Outcome.Admitted _ -> {
                     EpicSpec.writeSection(specFile, candidate.specSection(), request.sectionText());
-                    yield new Staged(queue.create(position -> candidate.withPosition(position, request.at())),
-                            false);
+                    var staged = queue.create(position -> candidate.withPosition(position, request.at()));
+                    orderBeforeSource(staged, request);
+                    yield new Staged(staged, false);
                 }
             };
         }
+    }
+
+    /** Answers the row an earlier call staged, with the edge that call may have left out. */
+    private FollowUpOutcome stagedBefore(EpicQueueRow followUp, FollowUpStaging request, List<EpicQueueRow> rows) {
+        var closesCycle = rows.stream().anyMatch(source -> FollowUpEdges.isMissing(source, followUp)
+                && FollowUpEdges.closesCycle(source, followUp, rows));
+        if (closesCycle) {
+            return new Proposal(PREREQUISITE_CYCLE, List.of(request.sourcePlanId(), followUp.planId()), Set.of());
+        }
+        orderBeforeSource(followUp, request);
+        return new Staged(followUp, true);
+    }
+
+    /** Writes the edge that lets the continued plan's row wait for its {@code prerequisite} follow-up. */
+    private void orderBeforeSource(EpicQueueRow followUp, FollowUpStaging request) {
+        queue.update(request.sourcePlanId(), source -> FollowUpEdges.withEdge(source, followUp, request.at()));
     }
 
     private static boolean isRowOf(EpicQueueRow row, FollowUpStaging request) {
