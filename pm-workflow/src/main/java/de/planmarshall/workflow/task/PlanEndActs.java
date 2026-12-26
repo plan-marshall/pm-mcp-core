@@ -9,10 +9,10 @@
  */
 package de.planmarshall.workflow.task;
 
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,7 +61,8 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * After the commit it withdraws the plan's open queue tasks, ends its workers and cancels its jobs through
  * {@link WorkerEndPort}, releases every lesson the plan claimed, and hands the report {@code plan.ended} to
  * {@link ReportSink}. Telling the epic through {@link PlanFollow} is the last step, below the plan lock and after the
- * report, so a follow that fails leaves the end carried out.
+ * report, so a follow that fails leaves the end carried out; it is made also when an earlier step behind the commit
+ * failed. A claimed lesson that differs from its digest is released by nobody and is named in the result.
  * <p>
  * The operator's reason is required and is written into the audit record and the report, besides the outcome; the plan
  * calls no provider operation, so the operator's choice about an open pull request is recorded in the audit record
@@ -216,6 +217,18 @@ public final class PlanEndActs implements ScopeEnd {
     private Ended endWith(String planId, @Nullable PlanOutcome explicit, String reason, ScopeEnd.Channel channel,
             @Nullable String deviceId, PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook,
             AfterCommit afterCommit, ScopeEnd.@Nullable PlanCancel holdPrecondition) {
+        // Told last, when every other step is done or one of them failed. The failure of the step is the one the
+        // caller sees; that of the follow is suppressed in it.
+        try (var epic = new EpicTold()) {
+            return endWith(planId, explicit, reason, channel, deviceId, pullRequest, at, hook, afterCommit,
+                    holdPrecondition, epic);
+        }
+    }
+
+    @SuppressWarnings("java:S107") // the steps of the end, with the epic that is told when they are left
+    private Ended endWith(String planId, @Nullable PlanOutcome explicit, String reason, ScopeEnd.Channel channel,
+            @Nullable String deviceId, PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook,
+            AfterCommit afterCommit, ScopeEnd.@Nullable PlanCancel holdPrecondition, EpicTold epic) {
         Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
         Objects.requireNonNull(at, "at");
         requireReason(reason, explicit);
@@ -244,6 +257,10 @@ public final class PlanEndActs implements ScopeEnd {
             transaction.owe(AuditEvent.planEnded(planId, confirmation.outcome().wireName(), reason,
                     channel.wireName(), deviceId, pullRequest.wireName(), transaction.recordId().value()));
             transaction.commit();
+            if (follow != null) {
+                epic.owe(() -> follow.onOutcome(planId, confirmation.outcome(), reason, channel.wireName(), deviceId,
+                        at));
+            }
             afterCommit.afterCommit();
             archive = switch (PlanArchive.archive(lock, new ProjectStore(base, projectId), planId)) {
                 case PlanArchive.Archived(Path directory) -> directory;
@@ -254,35 +271,29 @@ public final class PlanEndActs implements ScopeEnd {
         // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
         protocol.endPlan(planId, at);
         workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
-        var released = releaseLessons(planId);
-        RuntimeException reportFailure = null;
-        try {
-            reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
-                    Map.of(REPORT_PLAN_ARGUMENT, planId),
-                    Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT,
-                            reason),
-                    ReportKind.PLAN_ENDED.detailPath(planId));
-        } catch (UncheckedIOException | IllegalStateException e) {
-            reportFailure = e;
+        var lessons = releaseLessons(planId);
+        reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
+                Map.of(REPORT_PLAN_ARGUMENT, planId),
+                Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT, reason),
+                ReportKind.PLAN_ENDED.detailPath(planId));
+        return new Ended.Done(confirmation, archive, lessons.released(), lessons.left());
+    }
+
+    /** The epic of a committed end, told when the act is left: by its return or by a step that failed. */
+    private static final class EpicTold implements AutoCloseable {
+
+        private @Nullable Runnable owed;
+
+        void owe(Runnable told) {
+            owed = told;
         }
-        // Last, after the commit, the archive and every other step of the end, and also when the report could not
-        // be handed over: a follow that fails leaves the end carried out, and the epic's reconciliation pass
-        // settles the row. The failure of the report is the one the caller sees; that of the follow is suppressed
-        // in it.
-        try {
-            if (follow != null) {
-                follow.onOutcome(planId, confirmation.outcome(), reason, channel.wireName(), deviceId, at);
+
+        @Override
+        public void close() {
+            if (owed != null) {
+                owed.run();
             }
-        } catch (UncheckedIOException | IllegalStateException e) {
-            if (reportFailure == null) {
-                throw e;
-            }
-            reportFailure.addSuppressed(e);
         }
-        if (reportFailure != null) {
-            throw reportFailure;
-        }
-        return new Ended.Done(confirmation, archive, released);
     }
 
     /**
@@ -402,29 +413,42 @@ public final class PlanEndActs implements ScopeEnd {
     /**
      * Releases every lesson the plan claimed. {@code LessonClaimEnd} does not exist yet (its plan has not landed), so
      * the release is {@link LessonStore#release} directly, the one other release function; the later of the two plans
-     * switches the call to {@code LessonClaimEnd}.
+     * switches the call to {@code LessonClaimEnd}. A claimed lesson that differs from its digest stays as it is and is
+     * named. A lesson that cannot be read shows no claim, so it is not known as the plan's: it keeps no other release
+     * from being made, and the stalled lessons list it. A transaction no release put a store into is not committed.
      *
-     * @return the number of released claims
+     * @return the number of released claims and the lessons left as they are
      */
-    private int releaseLessons(String planId) {
+    private LessonRelease releaseLessons(String planId) {
         var scope = JournalScope.lessons(base, projectId);
         var store = new LessonStore(scope);
         var claimed = store.claimedBy(planId);
         if (claimed.isEmpty()) {
-            return 0;
+            return new LessonRelease(0, List.of());
         }
         var released = 0;
+        var left = new ArrayList<LessonResolution.Unavailable>();
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             var transaction = ScopeTransaction.open(lock, scope, audit, clock);
             for (var found : claimed) {
-                if (store.release(transaction, found.lessonId(), planId) instanceof LessonResolution.Released) {
+                var outcome = store.release(transaction, found.lessonId(), planId);
+                if (outcome instanceof LessonResolution.Released) {
                     released++;
+                } else if (outcome instanceof LessonResolution.Unavailable unavailable
+                        && unavailable.refusal().namesLessonState()) {
+                    left.add(unavailable);
                 }
             }
-            transaction.commit();
+            if (released > 0) {
+                transaction.commit();
+            }
         }
-        return released;
+        return new LessonRelease(released, left);
+    }
+
+    /** What the release of the plan's lessons did: the released claims, and the lessons left as they are. */
+    private record LessonRelease(int released, List<LessonResolution.Unavailable> left) {
     }
 
     /**
@@ -551,14 +575,23 @@ public final class PlanEndActs implements ScopeEnd {
          * @param confirmation     what the end stopped
          * @param archiveDirectory the archived plan directory {@code archive/<plan_id>/}
          * @param lessonsReleased  the number of lesson claims released
+         * @param lessonsLeft      the lessons found claimed by the plan that differed from their digest or could not be
+         *                         read by the time they were released, each with its state; they stay as they are. A
+         *                         lesson damaged before the end is not among them, because its claim is not trusted, so an
+         *                         empty list does not say that every lesson was released: {@code LessonStore.claims()}
+         *                         lists the unreadable ones and {@code LessonStore.list()} also those that differ from
+         *                         their digest, both without the plan they belong to
          * @since 0.1
          */
-        record Done(Confirmation confirmation, Path archiveDirectory, int lessonsReleased) implements Ended {
+        @Builder
+        record Done(Confirmation confirmation, Path archiveDirectory, int lessonsReleased,
+        List<LessonResolution.Unavailable> lessonsLeft) implements Ended {
 
             /** @throws NullPointerException if a required component is {@code null} */
             public Done {
                 Objects.requireNonNull(confirmation, "confirmation");
                 Objects.requireNonNull(archiveDirectory, "archiveDirectory");
+                lessonsLeft = List.copyOf(Objects.requireNonNull(lessonsLeft, "lessonsLeft"));
             }
         }
 

@@ -83,6 +83,7 @@ final class AdrSource implements KnowledgeSource {
                 .identifier(adr.identifier()).title(adr.title()).status(adr.status()).text(adr.text())
                 .at(date == null ? null : date.atStartOfDay(ZoneOffset.UTC).toInstant()).link(adr.path())
                 .successorKey(supersededBy == null ? null : KEY_PREFIX + supersededBy)
+                .successorUnknown(adr.successorUnknown())
                 .trust(new KnowledgeEntry.Marked(false)).build();
     }
 }

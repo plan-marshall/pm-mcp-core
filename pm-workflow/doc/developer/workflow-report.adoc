@@ -33,9 +33,11 @@ makes goes through the store that owns it.
   `PlanLocation.locate` and reads the status, the history and the metrics store by path, so a live and an archived plan
   yield the same report.
 * `CompletionSections` — the ports whose readers this package does not own: the deliverables done, the pull request with
-  the size of its change (`ChangeSize`), the re-planning records, the decisions and the fix balance per remediation
-  round. Each section is a `CompletionSection`: `Built` with its content, or `NotBuilt` with the reason — the reason of an
-  unwired port is "no reader stands behind the section's port".
+  the size of its change (`ChangeSize`) and the count of its unplanned changes, the re-planning records, the decisions,
+  the writers' own calls, the change map and the fix balance per remediation round. The own calls stand apart from the
+  decisions, shortcuts first whatever order the reader answers. Each section is a `CompletionSection`: `Built` with its
+  content, or `NotBuilt` with the reason — the reason of an unwired port is "no reader stands behind the section's
+  port".
 * `CompletionTokens` — the Tokens section: the figures per population (`model_job`, `model_task`), each with the total
   and its split, the coverage, and the figure per phase, per role with the harness, model and effort the role pins, per
   model and harness, per spend class and per cause class; the plan's wall time rides beside them.

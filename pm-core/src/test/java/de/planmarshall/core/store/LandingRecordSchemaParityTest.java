@@ -130,6 +130,24 @@ class LandingRecordSchemaParityTest {
     }
 
     @Test
+    @DisplayName("an envelope that lists the unplanned changes with their provenance passes the codec and validates")
+    void unplannedChangesAreValid() {
+        var gaps = "\"waivers_and_gaps\": {\"unplanned_changes\":["
+                + "{\"path\":\"pkg/__init__.py\",\"provenance\":\"task\",\"task_id\":\"TASK-001\",\"deliverable_id\":\"D2\"},"
+                + "{\"path\":\"doc/a.adoc\",\"provenance\":\"loop_back\",\"loop_back_iteration\":2}]}";
+        var envelope = LandingEnvelopeCodecTest.read(
+                LandingEnvelopeCodecTest.MERGED.replace("\"waivers_and_gaps\": {}", gaps));
+
+        var written = new String(LandingEnvelopeCodec.write(envelope), UTF_8);
+
+        assertAll("the listed changes",
+                () -> assertTrue(written.contains("\"loop_back_iteration\":2"), "the codec keeps both changes"),
+                () -> assertEquals(List.of(), SchemaValidation.validate(
+                                SchemaValidation.compile(SchemaResource.text(ENVELOPE)), written),
+                        "the envelope validates against its file"));
+    }
+
+    @Test
     @DisplayName("an empty narrative or measured_until is refused by both")
     void emptyTextsRefused() {
         var emptyNarrative = recordDocument(

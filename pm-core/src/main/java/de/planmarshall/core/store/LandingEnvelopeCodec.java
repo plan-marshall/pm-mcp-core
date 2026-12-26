@@ -226,6 +226,18 @@ public class LandingEnvelopeCodec {
      * @return the plan id the envelope's identity names; empty when it names none or the member is unreadable
      */
     public static Optional<String> planId(LandingEnvelope envelope) {
+        return identityText(envelope, FIELD_PLAN_ID);
+    }
+
+    /**
+     * @param envelope the envelope
+     * @return the plan's outcome the envelope's identity names; empty when it names none or the member is unreadable
+     */
+    public static Optional<String> outcome(LandingEnvelope envelope) {
+        return identityText(envelope, FIELD_OUTCOME);
+    }
+
+    private static Optional<String> identityText(LandingEnvelope envelope, String name) {
         Objects.requireNonNull(envelope, "envelope");
         var identity = envelope.members().get(FIELD_IDENTITY);
         if (identity == null) {
@@ -238,7 +250,7 @@ public class LandingEnvelopeCodec {
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = parser.currentName();
                 parser.nextToken();
-                if (FIELD_PLAN_ID.equals(field) && parser.currentToken() == JsonToken.VALUE_STRING) {
+                if (name.equals(field) && parser.currentToken() == JsonToken.VALUE_STRING) {
                     return Optional.of(parser.getText());
                 }
                 parser.skipChildren();

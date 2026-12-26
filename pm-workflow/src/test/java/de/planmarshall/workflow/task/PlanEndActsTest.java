@@ -27,6 +27,7 @@ import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -535,6 +536,76 @@ class PlanEndActsTest {
                 () -> assertEquals(List.of(theirs), lessons().claimedBy(OTHER_PLAN).stream()
                         .map(LessonResolution.Found::lessonId).toList(), "another plan's claim is untouched"));
         verify(reports);
+    }
+
+    @Test
+    @DisplayName("a plan whose only claimed lesson differs from its digest is cancelled and the epic is told")
+    void tamperedLessonDoesNotStopTheEnd() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        var damaged = createLesson(PLAN);
+        Files.writeString(lessons().store(damaged), "\nedited by hand\n", StandardOpenOption.APPEND);
+        var before = readBytes(lessons().store(damaged));
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onOutcome(EasyMock.eq(PLAN), EasyMock.eq(PlanOutcome.CANCELLED), EasyMock.eq(REASON),
+                EasyMock.eq("cli"), EasyMock.isNull(), EasyMock.eq(AT));
+        expectReportOnce("cancelled", REASON);
+        replay(follow, reports);
+        var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports,
+                follow);
+
+        var ended = assertInstanceOf(Ended.Done.class, withFollow.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
+                PullRequestDisposition.LEAVE_OPEN, AT), "the plan ends beside its damaged lesson");
+
+        assertAll("the end beside a damaged lesson",
+                () -> assertEquals(0, ended.lessonsReleased(), "no claim is released"),
+                () -> assertEquals(List.of(new LessonResolution.Unavailable(damaged,
+                                LessonResolution.Refusal.STORE_TAMPERED, null)), ended.lessonsLeft(),
+                        "the damaged lesson is named with its state"),
+                () -> assertArrayEquals(before, readBytes(lessons().store(damaged)), "the lesson stays as it is"));
+        verify(follow, reports);
+    }
+
+    @Test
+    @DisplayName("a lesson file replaced by a link does not keep the end from its report")
+    void linkedLessonDoesNotStopTheEnd() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        var linked = createLesson(PLAN);
+        createLesson(PLAN);
+        var moved = base.resolve("moved.md");
+        Files.move(lessons().store(linked), moved);
+        Files.createSymbolicLink(lessons().store(linked), moved);
+        expectReportOnce("cancelled", REASON);
+        replay(reports);
+
+        var ended = assertInstanceOf(Ended.Done.class, end(), "the plan ends beside its linked lesson");
+
+        assertAll("the end beside a linked lesson",
+                () -> assertEquals(1, ended.lessonsReleased(), "the sound claim is released"),
+                () -> assertTrue(lessons().claimedBy(PLAN).isEmpty(), "no readable claim is left"),
+                () -> assertEquals(Set.of(linked), lessons().claims().unreadable(), "the linked lesson is named"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a worker end that fails does not keep the end from telling the epic")
+    void failingWorkerEndStillTellsTheEpic() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onOutcome(EasyMock.eq(PLAN), EasyMock.eq(PlanOutcome.CANCELLED), EasyMock.eq(REASON),
+                EasyMock.eq("cli"), EasyMock.isNull(), EasyMock.eq(AT));
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        var failure = new IllegalStateException("the workers could not be ended");
+        EasyMock.expect(workers.end(EasyMock.anyObject())).andThrow(failure);
+        replay(follow, workers, reports);
+        var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports,
+                follow);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> withFollow.end(PLAN, REASON,
+                        ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT),
+                "the failure of the worker end is the caller's");
+
+        assertEquals(failure, thrown, "the caller sees the failed step itself");
+        verify(follow, workers);
     }
 
     @Test
