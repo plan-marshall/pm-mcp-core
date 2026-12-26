@@ -31,8 +31,9 @@
  * returns the module's ecosystems and its detected technologies, each with the evidence of the first predicate of the
  * rule that held. {@link de.planmarshall.core.kit.FileAttributor} attributes a changed file to at most one technology,
  * the more literal claim winning and a tie naming its contenders. {@link de.planmarshall.core.kit.ModuleKit} is the
- * kit facts of one module record and {@link de.planmarshall.core.kit.DetectedKit} their union for a project within the
- * machine's ecosystems, with a module of another ecosystem named.
+ * kit facts of one module record and {@link de.planmarshall.core.kit.DetectedKit} their union for a project, with what
+ * the project's files show, within the machine's ecosystems; a module of another ecosystem is named, except one of
+ * {@code docs}.
  * <p>
  * {@link de.planmarshall.core.kit.DeliverableLabeller} derives the labels of a deliverable, each with its source, from
  * its module's kit facts and the files it changes, and takes the additions of the role {@code outline}.

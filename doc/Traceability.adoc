@@ -4350,7 +4350,9 @@ link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSch
 Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machines_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
 link:../pm-core/doc/developer/core-config.adoc#_the_projects_kit[`core.config` Developer Guide § The Project's Kit],
 link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012],
-link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016]
+link:../pm-runtime/doc/adr/runtime-config/013-the-ecosystems-write-repairs-its-own-member.adoc[ADR runtime-config/013],
+link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016],
+link:../pm-core/doc/adr/core-config/017-the-kit-refuses-contradictions-and-names-the-broken-rule.adoc[ADR core-config/017]
 
 Implementation (the plain-name shipped-label rules in `ShippedLabelsCheck` and the pure
 selection engine of `core.kit` — the closed label vocabulary compiled from `KitDeclaration`s plus operator
@@ -4389,6 +4391,7 @@ link:../pm-core/doc/adr/core-kit/002-task-labels-close-parents-and-implied-conce
 link:../pm-core/doc/adr/core-kit/003-kit-items-order-by-layer-and-refine.adoc[ADR core-kit/003],
 link:../pm-core/doc/adr/core-kit/004-the-provides-check-runs-per-level-with-replacements.adoc[ADR core-kit/004],
 link:../pm-core/doc/adr/core-kit/005-shipped-skill-plain-names-follow-the-item-id-grammar.adoc[ADR core-kit/005],
+link:../pm-core/doc/adr/core-kit/016-a-shipped-name-collides-between-skills.adoc[ADR core-kit/016],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-26[PM-WATCH-TOOL-26],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-29[PM-WATCH-TOOL-29]
 
@@ -4398,13 +4401,14 @@ module: the module's ecosystems are those of its build systems, a technology is 
 ecosystem and a technology of `general` on every module, and each detected technology carries its `TechnologyEvidence`,
 the first predicate of the rule that held with what it matched; a technology without a rule is refused and no
 confidence is derived. `ModuleDiscovery.discover` runs the detector with the crawl, with the compiled seed or a given
-vocabulary; `DiscoveredModuleFacts` carries `ecosystems` and `technologies`, the module record of
+vocabulary, and looks up the files a `file_exists` rule asks for in the module's directory; `DiscoveredModuleFacts` carries `ecosystems` and `technologies`, the module record of
 `fact-module-discovery.schema.json` carries them as optional members in place under format version 1, and
 `ModuleDiscoveryFact.moduleKits` reads a stored value back as `ModuleKit`, a record without the members as none.
 `FileAttributor` attributes a changed file to at most one technology by the technologies' file globs and the path
 claims of Axis D, the more literal claim winning and a tie naming its contenders, and joins the ecosystems the files'
-technologies bring. `DetectedKit` is the union of the modules' ecosystems and technologies within the machine's
-ecosystems, `general` always present and a module of another ecosystem listed. The crawl reads no dependency of a Maven
+technologies bring. `DetectedKit` is the union of the modules' ecosystems and technologies with those of the project's
+files (`DiscoveryOutcome.Discovered.files`, collected by `ProjectFiles`) within the machine's ecosystems, `general`
+always present and a module of another ecosystem listed, except of a switched-off `docs`. The crawl reads no dependency of a Maven
 or Gradle descriptor, so a rule on a dependency coordinate holds there only with a discovery job's facts, which nothing
 here feeds to the detector; the caller that passes the machine's vocabulary and ecosystems, the path claims and the
 onboarding's choice for an unlisted module are owed outside to `plan-marshall-mcp`):
@@ -4413,6 +4417,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/TechnologyEvidence.jav
 link:../pm-core/src/main/java/de/planmarshall/core/domain/WhenPredicate.java[WhenPredicate],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryOutcome.java[DiscoveryOutcome],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java[ModuleDiscoveryFact],
 link:../pm-core/src/main/java/de/planmarshall/core/kit/ModuleKit.java[ModuleKit],
 link:../pm-core/src/main/java/de/planmarshall/core/kit/FileAttributor.java[FileAttributor],
@@ -4422,7 +4427,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java[Detected
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/kit/TechnologyDetectorTest.java[TechnologyDetectorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/kit/FileAttributorTest.java[FileAttributorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/kit/DetectedKitTest.java[DetectedKitTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleKitFactTest.java[ModuleKitFactTest]
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleKitFactTest.java[ModuleKitFactTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleFileRulesTest.java[ModuleFileRulesTest]
 
 Documentation: link:../pm-core/doc/developer/core-kit.adoc#_technology_detection_and_its_evidence[Core Kit Developer Guide § Technology Detection and Its Evidence],
 link:../pm-core/doc/developer/core-kit.adoc#_file_attribution[Core Kit Developer Guide § File Attribution],
@@ -4431,7 +4437,10 @@ link:../pm-core/doc/developer/core-discovery.adoc#_the_kit_facts_of_a_module[Cor
 link:../pm-core/doc/adr/core-kit/006-a-detection-rule-holds-as-a-whole-and-its-first-predicate-is-the-evidence.adoc[ADR core-kit/006],
 link:../pm-core/doc/adr/core-kit/007-the-more-literal-claim-takes-a-file-and-a-tie-takes-none.adoc[ADR core-kit/007],
 link:../pm-core/doc/adr/core-kit/008-the-detected-kit-names-what-the-machine-leaves-out.adoc[ADR core-kit/008],
-link:../pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013]
+link:../pm-core/doc/adr/core-kit/014-a-seed-rule-names-what-shows-the-technology.adoc[ADR core-kit/014],
+link:../pm-core/doc/adr/core-kit/015-the-files-of-a-project-bring-their-ecosystems.adoc[ADR core-kit/015],
+link:../pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013],
+link:../pm-core/doc/adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR core-discovery/014]
 
 Implementation (the machine's kit stores. The registry `kit/registry.json` and the operator's
 vocabulary `kit/vocabulary.json` are closed documents under `locks/kit.lock`, changed by revision with the first change
@@ -8478,8 +8487,9 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/DerivedFactGua
 the effective configuration key set of the Team and Operator bullets, each key with its value domain and whether a
 compiled default exists — `project.base_branch` is no compiled default (its stated fallback is the derived fact
 `base_branch_default`, not a compiled value) while `local-config.envelope_budget_tokens` is one (the configuration
-compiles its 400000 fallback), and the parity test reads the machine-config schema by the module-relative path
-`../pm-runtime/...`, which Maven's module base directory resolves: link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys],
+compiles its 400000 fallback), and the parity test reads the one definition of the machine-config schema it needs from the
+test resource `machine-config-reference.schema.json`, while `MachineConfigurationSchemaParityTest` of `pm-runtime` compares
+the domain of the real definition with the same key table: link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKey.java[EffectiveConfigKey],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigValueDomain.java[ConfigValueDomain];
 the effective configuration itself — the compiled default table, the closed readers of the three files, the resolver over
@@ -8781,11 +8791,11 @@ link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTe
 Documentation: link:../pm-core/doc/developer/core-findings.adoc[The Findings Contract Developer Guide],
 link:../pm-core/doc/adr/core-findings/008-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR core-findings/008]
 
-Implementation (the local MCP server template record family — the typed record, the closed schema `server-template-v1`, the validator with one refusing fixture per rule and their matched controls, the duplicate `template_id` refusal, the descriptor at release and machine levels only with every member sealed, the shipped empty `catalogues/server-templates.json` and its native-image registration, and the kit item reference `template_id@version` with its verdict against the effective record): link:../pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplate.java[ServerTemplate], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java[ServerTemplateCatalogue], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateRef.java[TemplateRef], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java[TemplateVerdict], link:../pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json[server-template-v1.schema.json], link:../pm-core/src/main/resources/catalogues/server-templates.json[server-templates.json], link:../pm-core/src/main/resources/META-INF/native-image/de.planmarshall/pm-core-catalogues/resource-config.json[resource-config.json]
+Implementation (the local MCP server template record family — the typed record, the closed schema `server-template-v1`, the validator with one refusing fixture per rule and their matched controls, the duplicate `template_id` refusal, the descriptor at release and machine levels only with every member sealed, the shipped empty `catalogues/server-templates.json` and its native-image registration, and the kit item reference `template_id@version` with its verdict against the effective record, `catalogue_unreadable` only where a refused entry could be the template's own): link:../pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplate.java[ServerTemplate], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java[ServerTemplateCatalogue], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateRef.java[TemplateRef], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java[TemplateVerdict], link:../pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json[server-template-v1.schema.json], link:../pm-core/src/main/resources/catalogues/server-templates.json[server-templates.json], link:../pm-core/src/main/resources/META-INF/native-image/de.planmarshall/pm-core-catalogues/resource-config.json[resource-config.json]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/catalogue/ServerTemplateCatalogueTest.java[ServerTemplateCatalogueTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/TemplateRefTest.java[TemplateRefTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/TemplateVerdictTest.java[TemplateVerdictTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest]
 
-Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide], link:../pm-core/doc/adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004]
+Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide], link:../pm-core/doc/adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004], link:../pm-core/doc/adr/core-catalogue/006-an-unreadable-catalogue-is-one-whose-refused-entry-could-be-the-template.adoc[ADR core-catalogue/006]
 
 Implementation (the build-system record id attributed to the module facts and reactor members, the pyproject test-root lookup by discovery family across every enabled record id, the closed-id ties to the schema description, the reserved ids and the specification's canonical verb table, the disabled language-server accessors, the technology descriptor kept in the shipped-labels checks, the orphan `kit.skills` check by own domain and short name, the disabled additive parent switched off with its child, and the native-image schema registration derived from `src/main`'s loading sites): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery], link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator], link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog], link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java[ShippedLabelsCheck], link:../pm-runtime/src/main/java/de/planmarshall/runtime/lsp/LanguageServerRecords.java[LanguageServerRecords]
 

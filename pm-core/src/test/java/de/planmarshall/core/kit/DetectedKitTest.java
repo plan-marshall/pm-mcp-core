@@ -20,6 +20,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.domain.PathClaim;
 import de.planmarshall.core.domain.TechnologyEvidence;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -36,6 +37,10 @@ class DetectedKitTest {
         return "mod-" + CoreGenerators.lowerCaseWords(4, 10).next();
     }
 
+    private static FileAttributor seedAttributor() {
+        return new FileAttributor(KitVocabulary.seed(), List.of());
+    }
+
     private static TechnologyEvidence evidence() {
         return new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE,
                 CoreGenerators.lowerCaseWords(4, 10).next());
@@ -46,7 +51,7 @@ class DetectedKitTest {
     void generalIsAlwaysPresent() {
         var modules = List.of(new ModuleKit(moduleId(), Set.of("java"), Map.of("junit", evidence())));
 
-        var kit = DetectedKit.of(modules, Set.of("java"), KitVocabulary.seed());
+        var kit = DetectedKit.of(modules, List.of(), Set.of("java"), seedAttributor());
 
         assertAll("the kit of a java project",
                 () -> assertEquals(Set.of("general", "java"), kit.ecosystems(), "General joins the module's java"),
@@ -63,7 +68,7 @@ class DetectedKitTest {
                 new ModuleKit(service, Set.of("java"), Map.of("quarkus", evidence(), "oci", evidence())),
                 new ModuleKit(tool, Set.of("python"), Map.of("pytest", evidence(), "oci", evidence())));
 
-        var kit = DetectedKit.of(modules, Set.of("general", "java", "docs"), KitVocabulary.seed());
+        var kit = DetectedKit.of(modules, List.of(), Set.of("general", "java", "docs"), seedAttributor());
 
         assertAll("the kit of a project with a python module on a machine without python",
                 () -> assertEquals(Set.of("general", "java"), kit.ecosystems(),
@@ -77,7 +82,7 @@ class DetectedKitTest {
     @Test
     @DisplayName("an empty project gives the empty value, which holds general alone")
     void emptyProjectGivesTheEmptyValue() {
-        var kit = DetectedKit.of(List.of(), Set.of("general", "java"), KitVocabulary.seed());
+        var kit = DetectedKit.of(List.of(), List.of(), Set.of("general", "java"), seedAttributor());
 
         assertAll("the kit of a project without modules",
                 () -> assertEquals(DetectedKit.empty(), kit, "No module gives the empty value"),
@@ -95,7 +100,8 @@ class DetectedKitTest {
                 new ModuleKit(moduleId(), Set.of("java"), Map.of(alias, evidence())),
                 new ModuleKit(moduleId(), Set.of("java"), Map.of("junit", evidence())));
 
-        var kit = DetectedKit.of(modules, Set.of("java"), vocabulary);
+        var kit = DetectedKit.of(modules, List.of(), Set.of("java"),
+                new FileAttributor(vocabulary, List.of()));
 
         assertEquals(Set.of("junit"), kit.technologies(), "An alias is never a second label");
     }
@@ -109,7 +115,7 @@ class DetectedKitTest {
                 new ModuleKit(moduleId(), Set.of("javascript", "java"), Map.of("svelte", evidence())),
                 new ModuleKit(moduleId(), Set.of(), Map.of()));
 
-        var kit = DetectedKit.of(modules, Set.of("general", "java", "javascript"), KitVocabulary.seed());
+        var kit = DetectedKit.of(modules, List.of(), Set.of("general", "java", "javascript"), seedAttributor());
 
         assertAll("the kit of three modules",
                 () -> assertEquals(Set.of("general", "java", "javascript"), kit.ecosystems(),
@@ -117,5 +123,51 @@ class DetectedKitTest {
                 () -> assertEquals(Set.of("junit", "svelte"), kit.technologies(),
                         "Only technologies of the vocabulary are joined"),
                 () -> assertTrue(kit.unlisted().isEmpty(), "A module without an ecosystem is not unlisted"));
+    }
+
+    @Test
+    @DisplayName("a document brings docs and its technology, with the first file of each technology as evidence")
+    void documentBringsDocs() {
+        var modules = List.of(new ModuleKit(moduleId(), Set.of("java"), Map.of()));
+        // the file extensions are the globs of the compiled vocabulary
+        var files = List.of("README.md", "guide.adoc", "nested/NOTES.md", "Service.java");
+
+        var kit = DetectedKit.of(modules, files, Set.of("general", "java", "docs"), seedAttributor());
+
+        assertAll("the kit of a java project with documents",
+                () -> assertEquals(Set.of("general", "java", "docs"), kit.ecosystems(),
+                        "The documents bring the ecosystem docs"),
+                () -> assertEquals(Set.of("markdown", "asciidoc"), kit.technologies(),
+                        "The documents bring their technologies"),
+                () -> assertEquals(Map.of("markdown", "README.md", "asciidoc", "guide.adoc"), kit.fileEvidence(),
+                        "The first file of a technology is its evidence"));
+    }
+
+    @Test
+    @DisplayName("docs switched off on the machine stays off: no file, no documentation module names it")
+    void switchedOffDocsStaysOff() {
+        var library = moduleId();
+        var modules = List.of(new ModuleKit(moduleId(), Set.of("docs"), Map.of("asciidoc", evidence())),
+                new ModuleKit(library, Set.of("javascript"), Map.of()));
+
+        var kit = DetectedKit.of(modules, List.of("README.md"), Set.of("general", "java"), seedAttributor());
+
+        assertAll("the kit on a machine without docs",
+                () -> assertEquals(Set.of("general"), kit.ecosystems(), "The switched-off docs is not joined"),
+                () -> assertTrue(kit.technologies().isEmpty(), "No technology of docs is detected"),
+                () -> assertTrue(kit.fileEvidence().isEmpty(), "The document is no evidence of anything"),
+                () -> assertEquals(List.of(new DetectedKit.UnlistedModule(library, "javascript")), kit.unlisted(),
+                        "Only the module of another ecosystem is named"));
+    }
+
+    @Test
+    @DisplayName("a file a path claim gives to a module shows no technology, and neither does an unclaimed one")
+    void claimedFileShowsNoTechnology() {
+        var directory = CoreGenerators.lowerCaseWords(4, 10).next();
+        var attributor = new FileAttributor(KitVocabulary.seed(), List.of(new PathClaim(directory, moduleId())));
+
+        var kit = DetectedKit.of(List.of(), List.of(directory + "/SKILL.md", "pom.xml"), Set.of("docs"), attributor);
+
+        assertEquals(DetectedKit.empty(), kit, "Neither file is attributed to a technology");
     }
 }

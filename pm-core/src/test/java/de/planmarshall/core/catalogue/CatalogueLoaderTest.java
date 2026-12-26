@@ -400,6 +400,49 @@ class CatalogueLoaderTest {
     }
 
     @Test
+    @DisplayName("a key repeated within the release records is refused and the first record stays in force")
+    void duplicateKeyWithinTheReleaseIsRefused(@TempDir Path base) {
+        var key = Generators.letterStrings(3, 8).next();
+
+        var catalogue = CatalogueLoader.load(request(base, null, patch(),
+                List.of(releaseRecord(key, "first", 1), releaseRecord(key, "second", 2)), Set.of()));
+
+        assertAll("The duplicate key at the release level is refused",
+                () -> assertEquals("first",
+                        catalogue.record(key).orElseThrow().members().get("name").text().orElseThrow(),
+                        "the first release record stays in force"),
+                () -> assertEquals(1, catalogue.refused().size(), "one finding is reported for the duplicate"),
+                () -> assertEquals(CatalogueLevel.RELEASE, catalogue.refused().getFirst().level(),
+                        "the finding names the release level"),
+                () -> assertEquals("/records/1/bot_kind", catalogue.refused().getFirst().pointer(),
+                        "the finding points at the repeated key"));
+    }
+
+    @Test
+    @DisplayName("a catalogue that admits repeated keys merges both entries of a level and refuses none")
+    void duplicateKeysMergeWhenTheCatalogueAdmitsThem(@TempDir Path base) throws Exception {
+        var key = Generators.letterStrings(3, 8).next();
+        writeLevel(base, null, "demo", json("{\"bot_kind\":\"%s\",\"count\":2}".formatted(key)),
+                json("{\"bot_kind\":\"%s\",\"name\":\"second\"}".formatted(key)));
+        var admitting = CatalogueDescriptor.builder().catalogue("demo").keyMember(KEY_MEMBER)
+                .teamSettableMembers(Set.of()).sealedMembers(Set.of()).mergeMode(MergeMode.PATCH)
+                .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE)).refuseDuplicateKeys(false)
+                .implementationMember(IMPLEMENTATION).implementations(Set.of("one-impl"))
+                .validator(CatalogueLoaderTest::validate).build();
+
+        var catalogue = CatalogueLoader.load(request(base, null, admitting,
+                List.of(releaseRecord(key, "release-name", 1)), Set.of()));
+        var members = catalogue.record(key).orElseThrow().members();
+
+        assertAll("The repeated key is admitted",
+                () -> assertTrue(catalogue.refused().isEmpty(), "no entry of the level is refused"),
+                () -> assertEquals(2, members.get("count").integerValue().orElseThrow(),
+                        "the first entry of the level is applied"),
+                () -> assertEquals("second", members.get("name").text().orElseThrow(),
+                        "the second entry of the level is applied"));
+    }
+
+    @Test
     @DisplayName("a valid entry after an invalid entry of one key is refused as a duplicate")
     void validEntryAfterInvalidEntryOfTheSameKeyIsRefused(@TempDir Path base) throws Exception {
         var key = Generators.letterStrings(3, 8).next();

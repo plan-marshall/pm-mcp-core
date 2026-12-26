@@ -40,7 +40,7 @@ public final class UpstreamRefusal extends RuntimeException {
         /** The effective record carries another version or another pin than the item. */
         UPDATE_AVAILABLE("update_available"),
 
-        /** The catalogue loader refused an entry, so the effective record cannot be read. */
+        /** The catalogue loader refused an entry that could be the template's own, so its absence cannot be claimed. */
         CATALOGUE_UNREADABLE("catalogue_unreadable");
 
         private final String code;

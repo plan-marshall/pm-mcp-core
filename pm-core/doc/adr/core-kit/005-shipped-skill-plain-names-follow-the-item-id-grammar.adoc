@@ -20,7 +20,7 @@ or that two domains both shipped.
 == Decision
 
 `ShippedLabelsCheck` adds two rules over all listed shipped skills: `shipped_name_not_an_id` when a short name is
-outside `^[a-z][a-z0-9-]{1,47}$`, and `shipped_name_duplicate` when one short name occurs in two descriptors. Each
+outside `^[a-z][a-z0-9-]{1,47}$`, and `shipped_name_duplicate` when two skills share one short name (ADR core-kit/016). Each
 violation names the descriptor and the skill. The id row of the identifier registry names the plain name as the id
 and the shipped form as display only, states the extension-skill `name_taken` refusal, and the levels and project-kit
 specifications state that `items`, `switched_off` and `replacements` hold plain-name ids. The schema patterns are not

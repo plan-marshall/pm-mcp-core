@@ -577,4 +577,10 @@ class BuildSystemRecordValidatorTest {
                     "The schema file resolves from the module's resources");
         }
     }
+
+    @Test
+    @DisplayName("an empty document is refused at the same member on every run")
+    void firstAbsentRequiredMemberIsTheSameOnEveryRun() {
+        assertEquals("/build_system_id", refused("{}").pointer(), "the first absent member in order is named");
+    }
 }

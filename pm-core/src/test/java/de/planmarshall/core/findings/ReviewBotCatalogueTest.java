@@ -251,7 +251,7 @@ class ReviewBotCatalogueTest {
                     () -> assertEquals(ReviewBotCatalogue.MEMBERS, new HashSet<>(properties.keySet()),
                             "the validator members equal the schema properties"),
                     () -> assertEquals(ReviewBotCatalogue.REQUIRED,
-                            new HashSet<>(strings(SchemaResource.array(schema.get("required")))),
+                            SchemaResource.array(schema.get("required")).stream().map(String::valueOf).toList(),
                             "required members equal the schema list"));
         }
 
@@ -340,5 +340,13 @@ class ReviewBotCatalogueTest {
         var directory = Files.createDirectories(base.resolve("catalogues"));
         var content = "{\"format_version\":1,\"revision\":1,\"records\":[" + String.join(",", records) + "]}";
         Files.writeString(directory.resolve("review-bots.json"), content, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    @DisplayName("an empty document is refused at the same member on every run")
+    void firstAbsentRequiredMemberIsTheSameOnEveryRun() {
+        var violation = ReviewBotCatalogue.validate(JsonNode.object(Map.of())).orElseThrow();
+
+        assertEquals("/bot_kind", violation.pointer(), "the first absent member in order is named");
     }
 }

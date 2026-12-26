@@ -71,10 +71,10 @@ public final class ServerTemplateCatalogue {
 
     static final Set<String> MEMBERS = Set.of(KEY_MEMBER, "version", "package", "argv", "env", "egress_hosts", "state",
             "tools_by_role_class", "enabled");
-    static final Set<String> REQUIRED = Set.of(KEY_MEMBER, "version", "package", "argv", "env", "egress_hosts", "state",
+    static final List<String> REQUIRED = List.of(KEY_MEMBER, "version", "package", "argv", "env", "egress_hosts", "state",
             "tools_by_role_class");
     static final Set<String> PACKAGE_MEMBERS = Set.of("kind", "name", "version", "sha256");
-    static final Set<String> PACKAGE_REQUIRED = Set.of("kind", "name", "sha256");
+    static final List<String> PACKAGE_REQUIRED = List.of("kind", "name", "sha256");
     static final Set<String> PACKAGE_KINDS = Set.of("package", "executable");
     static final Set<String> STATES = Arrays.stream(ServerTemplate.State.values())
             .map(ServerTemplate.State::wireName).collect(Collectors.toUnmodifiableSet());

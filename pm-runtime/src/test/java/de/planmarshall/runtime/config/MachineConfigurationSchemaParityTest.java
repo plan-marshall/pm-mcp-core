@@ -24,13 +24,25 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.config.ConfigValueDomain;
+import de.planmarshall.core.config.EffectiveConfigKeys;
+import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.role.corpus.JsonValue.JsonBoolean;
+import de.planmarshall.core.role.corpus.JsonValue.JsonList;
+import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
+import de.planmarshall.core.role.corpus.SchemaSubset;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -120,24 +132,138 @@ class MachineConfigurationSchemaParityTest {
     }
 
     /**
-     * The schema closes the document with {@code additionalProperties: false} and carries no member the section does
-     * not name. This module's test scope carries no JSON-schema validator (CLAUDE.md forbids adding the dependency), so
-     * the refusal of an undeclared key is asserted structurally here; the codec's refusal of one is
+     * This module's test scope carries no JSON-schema validator (CLAUDE.md forbids adding the dependency), so the
+     * documents are checked with {@link SchemaSubset} of {@code pm-core} and the two keywords of the node it does not
+     * evaluate, {@code uniqueItems} and {@code contains}, are read here. {@link #ecosystemsNodeKeywords()} fails when
+     * the node gains a keyword neither of the two reads. The codec's refusal of an undeclared key is
      * {@link ClosedMembers}.
      */
+    @ParameterizedTest(name = "{0} valid: {1}")
+    @MethodSource("ecosystemsDocuments")
+    @DisplayName("the ecosystems node of the schema admits exactly the unique ecosystem ids that hold general")
+    void ecosystemsNodeValidatesDocuments(String member, boolean valid) {
+        assertEquals(valid, admits(ecosystemsNode(), parsed(member)),
+                "the schema's verdict on the ecosystems member");
+    }
+
+    static Stream<Arguments> ecosystemsDocuments() {
+        return Stream.of(
+                Arguments.of("[\"general\"]", true),
+                Arguments.of("[\"java\",\"general\",\"marshall-plugin\"]", true),
+                Arguments.of("[]", false),
+                Arguments.of("[\"java\"]", false),
+                Arguments.of("[\"general\",\"general\"]", false),
+                Arguments.of("[\"general\",\"Java\"]", false),
+                Arguments.of("[\"general\",\"x\"]", false),
+                Arguments.of("[\"general\",\"%s\"]".formatted("a".repeat(33)), false),
+                Arguments.of("[\"general\",7]", false),
+                Arguments.of("\"general\"", false),
+                Arguments.of("{\"general\":true}", false));
+    }
+
     @Test
-    @DisplayName("the closed schema carries ecosystems and an unnamed key stays outside it")
-    void undeclaredKeyIsNotACarriedMember() {
-        var schema = SchemaResource.load(SCHEMA);
-        var properties = SchemaResource.object(schema.get("properties"));
+    @DisplayName("the ecosystems node holds only keywords the documents are checked with")
+    void ecosystemsNodeKeywords() {
+        var node = ecosystemsNode();
 
         assertAll(
-                () -> assertTrue(properties.containsKey("ecosystems"),
-                        "the ecosystems member is the schema's"),
-                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
-                        "the schema closes the document"),
-                () -> assertFalse(properties.containsKey("ecosystems_unlisted"),
-                        "an unnamed key is no schema member"));
+                () -> assertEquals(Set.of("type", "minItems", "uniqueItems", "items", "contains", "default",
+                        "description"), node.members().keySet(), "the keywords of the node are all evaluated"),
+                () -> assertEquals(parsed("1"), node.get("minItems").orElseThrow(),
+                        "the least number of entries is one"),
+                () -> assertEquals(Set.of("const"), object(node, "contains").members().keySet(),
+                        "the contained value is one constant"),
+                () -> assertEquals(Set.of("type", "pattern"), object(node, "items").members().keySet(),
+                        "an entry is a string of one pattern"));
+    }
+
+    @Test
+    @DisplayName("the closed schema admits a document with ecosystems and refuses one with an undeclared key")
+    void undeclaredKeyIsRefusedByTheSchema() {
+        var schema = parsed(SchemaResource.text(SCHEMA));
+        var required = "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900,";
+
+        assertAll(
+                () -> assertEquals(List.of(), SchemaSubset.validate(
+                                parsed(required + "\"ecosystems\":[\"general\"]}"), schema),
+                        "the ecosystems member is declared"),
+                () -> assertEquals(1, SchemaSubset.validate(
+                                parsed(required + "\"ecosystems_unlisted\":[\"general\"]}"), schema).size(),
+                        "an undeclared member is refused"));
+    }
+
+    @Test
+    @DisplayName("an absent member compiles to general alone: docs is the onboarding's proposal, no compiled default")
+    void absentEcosystemsCompileToGeneral() {
+        var document = MachineConfigurationCodec.create(ProviderDefaults.none());
+
+        var read = MachineConfigurationCodec.read(Path.of("machine-config.json"), document);
+
+        assertAll(
+                () -> assertEquals(Set.of("general"), read.ecosystems(), "the codec reads general alone"),
+                () -> assertEquals(parsed("[\"general\"]"), ecosystemsNode().get("default").orElseThrow(),
+                        "the schema default is general alone"));
+    }
+
+    /**
+     * {@code pm-core} does not see this schema and keeps the one definition its {@code local-config.schema.json} refers
+     * to in its test resources, compared there with its key table. This test compares the same table with the real
+     * definition and the reference with the real {@code $id}, so the domain and the id do not move on one side alone.
+     */
+    @Test
+    @DisplayName("the cleanup duration and the id are the ones the local configuration of pm-core refers to")
+    void cleanupDurationIsTheOnePmCoreRefersTo() {
+        var schema = SchemaResource.load(SCHEMA);
+        var duration = SchemaResource.object(SchemaResource.object(schema.get("$defs")).get("cleanup_duration"));
+        var alternatives = SchemaResource.array(duration.get("oneOf")).stream().map(SchemaResource::object).toList();
+        var cleanup = SchemaResource.object(SchemaResource.object(
+                SchemaResource.load("de/planmarshall/core/config/local-config.schema.json").get("properties"))
+                .get("cleanup"));
+        var references = SchemaResource.object(cleanup.get("properties")).values().stream()
+                .map(member -> SchemaResource.object(member).get("$ref")).distinct().toList();
+        var key = EffectiveConfigKeys.find("local-config.cleanup.plans_after_days").orElseThrow();
+        var days = new ConfigValueDomain.IntegerRange(((Number) alternatives.getFirst().get("minimum")).intValue(),
+                null);
+        var never = new ConfigValueDomain.Enumeration(List.of(String.valueOf(alternatives.getLast().get("const"))));
+
+        assertAll(
+                () -> assertEquals(List.of(schema.get("$id") + "#/$defs/cleanup_duration"), references,
+                        "the local configuration refers to this schema"),
+                () -> assertEquals(Set.of("oneOf", "default", "description"), duration.keySet(),
+                        "the alternatives alone restrict the duration"),
+                () -> assertEquals(2, alternatives.size(), "a duration is a number of days or never"),
+                () -> assertEquals(Set.of("type", "minimum"), alternatives.getFirst().keySet(),
+                        "the days have a least value and no greatest"),
+                () -> assertEquals(Set.of("type", "const"), alternatives.getLast().keySet(),
+                        "never is one constant and nothing else"),
+                () -> assertEquals(List.of("integer", "string"),
+                        alternatives.stream().map(alternative -> alternative.get("type")).toList(),
+                        "the days are an integer and never is a string"),
+                () -> assertEquals(new ConfigValueDomain.Union(List.of(days, never)), key.domain(),
+                        "the key table holds the same domain"),
+                () -> assertEquals(duration.containsKey("default"), key.hasCompiledDefault(),
+                        "the key table knows the default"));
+    }
+
+    private static JsonObject ecosystemsNode() {
+        return object(object(parsed(SchemaResource.text(SCHEMA)), "properties"), "ecosystems");
+    }
+
+    private static JsonObject object(JsonValue value, String member) {
+        return (JsonObject) ((JsonObject) value).get(member).orElseThrow();
+    }
+
+    private static JsonValue parsed(String json) {
+        return JsonValue.parse(json.getBytes(UTF_8));
+    }
+
+    private static boolean admits(JsonObject node, JsonValue value) {
+        if (!SchemaSubset.validate(value, node).isEmpty() || !(value instanceof JsonList(var entries))) {
+            return false;
+        }
+        var unique = !node.get("uniqueItems").equals(Optional.of(new JsonBoolean(true)))
+                || Set.copyOf(entries).size() == entries.size();
+        return unique && entries.contains(object(node, "contains").get("const").orElseThrow());
     }
 
     @Test
@@ -304,6 +430,27 @@ class MachineConfigurationSchemaParityTest {
                     () -> assertTrue(written.getMessage().contains(undeclared), "the refused write names the member"),
                     () -> assertEquals(Boolean.FALSE, SchemaResource.load(SCHEMA).get("additionalProperties"),
                             "the schema closes the document as well"));
+        }
+
+        @Test
+        @DisplayName("the write that repairs the ecosystems still refuses an undeclared member")
+        void repairWriteRefusesUndeclaredMember() {
+            var undeclared = "undeclared_" + CoreGenerators.lowerCaseWords(3, 12).next();
+            var broken = EVERY_MEMBER.replace("[\"general\"]", "\"no array\"");
+            var closed = broken.getBytes(UTF_8);
+            var open = broken.replace("\"console\":", "\"" + undeclared + "\":true,\"console\":").getBytes(UTF_8);
+            var ecosystems = Set.of("general", "java");
+
+            var repaired = MachineConfigurationCodec.writeEcosystems(FILE, closed, ecosystems, 8);
+            var refused = assertThrows(StoreRefusal.class,
+                    () -> MachineConfigurationCodec.writeEcosystems(FILE, open, ecosystems, 8),
+                    "the repair refuses the undeclared member");
+
+            assertAll("the repair of the ecosystems",
+                    () -> assertEquals(ecosystems, MachineConfigurationCodec.read(FILE, repaired).ecosystems(),
+                            "the repaired document holds the given set"),
+                    () -> assertTrue(refused.getMessage().contains(undeclared),
+                            "the refusal names the undeclared member"));
         }
 
         @Test

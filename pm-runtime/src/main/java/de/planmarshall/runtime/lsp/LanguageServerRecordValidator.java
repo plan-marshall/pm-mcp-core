@@ -45,7 +45,7 @@ public class LanguageServerRecordValidator {
             NAME_FILE_GLOBS, NAME_ENABLED);
 
     /** The members a record must carry. */
-    static final Set<String> REQUIRED = Set.of(NAME_LANGUAGE_ID, NAME_EXECUTABLE, NAME_ARGS, NAME_INSTALL_HINT,
+    static final List<String> REQUIRED = List.of(NAME_LANGUAGE_ID, NAME_EXECUTABLE, NAME_ARGS, NAME_INSTALL_HINT,
             NAME_FILE_GLOBS);
 
     /** The language-id grammar of {@code ProjectEnrolment}. */

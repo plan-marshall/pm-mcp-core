@@ -53,6 +53,7 @@ document from its own model. The ecosystems are `id-kit-label` values, the kit l
   `general`, the empty/absent consumer equality, and the three refusals; the existing codec tests pass unchanged.
 * `MachineConfigurationSchemaParityTest` pins the schema's shape and the codec's document; the schema digest in
   `ConfigFileKindPinTest` names this ADR.
+* ADR runtime-config/013 lets the ecosystems write replace an invalid member unread.
 * The onboarding's write of `ecosystems` and the ecosystem filter of the kit selection stay owed outside this
   repository.
 
