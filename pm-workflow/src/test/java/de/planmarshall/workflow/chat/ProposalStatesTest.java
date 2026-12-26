@@ -49,12 +49,14 @@ import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
 import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.ReplanRecord;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.chat.ChatReadBack.Answer;
 import de.planmarshall.workflow.chat.ChatReadBack.Proposal;
 import de.planmarshall.workflow.chat.ChatReadBack.State;
 import de.planmarshall.workflow.chat.ProposalWindow.PausePort;
 import de.planmarshall.workflow.engine.ReplanApply;
+import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.primitive.ChatApplyPrimitive.ApplyPort;
 import de.planmarshall.workflow.primitive.ChatApplyPrimitive.ApplyResult;
 
@@ -160,6 +162,87 @@ class ProposalStatesTest {
 
     private static Finding lapsed() {
         return new Finding(Finding.Key.LAPSED, null);
+    }
+
+    /** What the plan's status tells after the daemon stopped between its write and the notice of the chat. */
+    @Nested
+    @DisplayName("after a restart")
+    class Reconciled {
+
+        private WorkflowStatus status(String phase, String state) {
+            return ReplanFixtures.status(phase, state);
+        }
+
+        private WorkflowStatus applied(int turn) {
+            var replan = CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.OPERATOR);
+            var origin = ReplanRecord.Chat.builder().queueTaskId(replan.chat().queueTaskId())
+                    .channel(ReplanRecord.Chat.Channel.CLI).chatId(chatId).turnId(TurnId.of(turn)).build();
+            return status("phase-5-execute", "execute.second").toBuilder()
+                    .replans(List.of(replan.toBuilder().chat(origin).build())).build();
+        }
+
+        private void queuedAndStopped() {
+            chat.queued(accepted(1).proposalId());
+        }
+
+        private List<ProposalOutcome> reconciled(WorkflowStatus status) {
+            var restarted = readBack(chatId);
+            restarted.reconciled(status);
+            restarted.reconciled(status);
+            return told(chatId);
+        }
+
+        @Test
+        @DisplayName("a revision whose plan left the window is told as lapsed, once")
+        void lapsedWhileStopped() {
+            queuedAndStopped();
+
+            assertEquals(List.of(outcome(1, ProposalOutcome.State.ACCEPTED, null),
+                    outcome(1, ProposalOutcome.State.LAPSED, lapsed())),
+                    reconciled(status("phase-6-finalize", "finalize.hand-back")), "the lapse is told after the start");
+        }
+
+        @Test
+        @DisplayName("a revision the re-planning records name is told as applied")
+        void appliedWhileStopped() {
+            queuedAndStopped();
+
+            assertEquals(outcome(1, ProposalOutcome.State.APPLIED, null), reconciled(applied(1)).getLast(),
+                    "the apply is told after the start");
+        }
+
+        @Test
+        @DisplayName("a revision taken from the queue within the window, and not applied, is told as refused")
+        void refusedWhileStopped() {
+            queuedAndStopped();
+
+            var told = reconciled(applied(2)).getLast();
+
+            assertAll(
+                    () -> assertEquals(ProposalOutcome.State.REFUSED, told.state(), "the refusal is told once"),
+                    () -> assertEquals(Finding.Key.CHECK_FAILED, told.finding().key(), "the finding names a check"));
+        }
+
+        @Test
+        @DisplayName("a revision still queued stays accepted, and is told so where its notice was lost")
+        void stillQueued() {
+            var waiting = status("phase-5-execute", "execute.first").toBuilder().queuedRevision(revision(1)).build();
+
+            assertEquals(List.of(outcome(1, ProposalOutcome.State.ACCEPTED, null)), reconciled(waiting),
+                    "the accepted revision is told once");
+        }
+
+        @Test
+        @DisplayName("the revision of another chat and an outcome told already owe this chat nothing")
+        void nothingOwed() {
+            chat.queued(accepted(1).proposalId());
+            chat.settled(revision(1), new PlanChatApply.Lapsed(revision(1)));
+            var before = told(chatId);
+            var other = ReplanFixtures.queued();
+
+            assertEquals(before, reconciled(status("phase-5-execute", "execute.first").toBuilder()
+                    .queuedRevision(other).build()), "nothing more is told");
+        }
     }
 
     @Nested
@@ -303,7 +386,25 @@ class ProposalStatesTest {
             chat.settled(revision(1), refusal(checkFailed("a check failed")));
             window.refusedAfterAccept(chatId, chat, proposal.proposalId(), refusal(checkFailed("a check failed")));
 
-            assertEquals(State.LAPSED, state(proposal), "the lapse wins over the refusal");
+            assertAll(
+                    () -> assertEquals(State.LAPSED, state(proposal), "the lapse wins over the refusal"),
+                    () -> assertEquals(List.of(outcome(1, ProposalOutcome.State.LAPSED, lapsed())), told(chatId),
+                            "no notice contradicts the lapse"));
+        }
+
+        @Test
+        @DisplayName("what a boundary told stays after a restart: the lapse of the same advance tells nothing more")
+        void toldOutcomeStaysAfterARestart() {
+            accepted(1);
+            chat.settled(revision(1), refusal(checkFailed("a check failed")));
+            var before = told(chatId);
+
+            chat.settled(revision(1), new PlanChatApply.Lapsed(revision(1)));
+            readBack(chatId).settled(revision(1), new PlanChatApply.Lapsed(revision(1)));
+
+            assertAll(
+                    () -> assertEquals(ProposalOutcome.State.REFUSED, before.getLast().state(), "the refusal is told once"),
+                    () -> assertEquals(before, told(chatId), "no second outcome is told"));
         }
 
         @Test

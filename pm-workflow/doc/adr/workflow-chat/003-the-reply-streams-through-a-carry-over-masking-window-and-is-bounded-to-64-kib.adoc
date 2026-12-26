@@ -37,11 +37,13 @@ be shown is the answer of the classes that change it:
 * `SecretRedactor.redactGrowing` masks the start of the text no continuation can change: up to the last whitespace, and
   never into a credential that is still open. Open are a quoted value of a credential label or flag without its closing
   quote, over any number of lines, an authorization header whose credential is still to come, and a private-key block
-  without its `END`. The labels and flags are the redactor's own, so a label it masks is a label the reply waits for.
+  without its `END`, from its `BEGIN` line on: a line that starts like one is held up to its next dash, however long,
+  because the name of the key can still come. The labels and flags are the redactor's own, so a label it masks is a label the reply waits for.
 
-What that yields is stored as the turn's text, and what it adds to the text before is announced as a delta. Should a
-longer text be masked differently from its start all the same, the turn takes the new text and the announcement goes on
-from where the two part, so the stream never stands still.
+What that yields is stored as the turn's text, and what it adds to the text before is announced as a delta. A delta is
+appended by the clients and takes nothing back. Should a longer text be masked differently from its start all the same,
+the turn takes the new text and nothing is announced that does not go on from the pieces before; the end of the reply
+announces the whole text.
 
 The held rest is never stored. A `stop`, a failure and the overflow of the reply bound keep the turn's text as it was
 streamed and leave the rest out, because it may be the start of a secret that is too short to be recognised as one

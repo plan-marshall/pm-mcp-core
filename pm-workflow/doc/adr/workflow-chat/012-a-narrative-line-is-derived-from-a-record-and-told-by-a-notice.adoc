@@ -63,6 +63,9 @@ once, by its first question
   `owed-outside.adoc` names them.
 * `task_ended` is never told with the outcome `failed`, because a plan task has no such status; the catalogue keeps the
   value.
+* `decision_opened` names in `blocks` what the record of the question tells: the asking task, or the subject for a
+  question no task asked. What a decision blocks at a moment is derived on every read from the runnable work of its scope
+  and stored nowhere, so the decision itself can show the plan, or nothing, where the line names the task.
 * `source_flagged` gives the kind of the source as its reason, since the reason of a verdict is untrusted text.
 * `row_cancelled` tells a row that never started. A started row that ended without landing is `row_failed` with the
   outcome of its plan, and waits for that outcome.

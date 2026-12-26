@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -103,6 +104,11 @@ public record NarrativeLine(Key key, SortedMap<String, String> args, List<Ref> r
         private static final String OUTCOME = "outcome";
         private static final String WEB = "web";
         private static final String CLI = "cli";
+
+        /** The names of a closed set in its own order, so a line follows the set its values are declared in. */
+        private static <E> String[] of(E[] values, Function<E, String> wireName) {
+            return Arrays.stream(values).map(wireName).toArray(String[]::new);
+        }
     }
 
     /**
@@ -149,7 +155,8 @@ public record NarrativeLine(Key key, SortedMap<String, String> args, List<Ref> r
                 Argument.oneOf("blocks", "plan", "epic", "setup", "entry", "task")),
         /** A decision of the subject was answered. */
         DECISION_ANSWERED("decision_answered", Argument.id("id"),
-                Argument.oneOf(Names.CHANNEL, Names.WEB, Names.CLI, "quorum"), Argument.optional(Names.DEVICE)),
+                Argument.oneOf(Names.CHANNEL, Names.of(QuestionChannel.values(), QuestionChannel::wireName)),
+                Argument.optional(Names.DEVICE)),
         /** A decision of the subject was withdrawn or cancelled. */
         DECISION_CLOSED("decision_closed", Argument.id("id"), Argument.id(Names.REASON)),
         /** A hold of the subject opened. */
@@ -196,7 +203,8 @@ public record NarrativeLine(Key key, SortedMap<String, String> args, List<Ref> r
         /** A waiver of the plan was revoked. */
         WAIVER_REVOKED("waiver_revoked", Argument.id("gate")),
         /** A re-planning trigger was raised for the plan. */
-        REPLAN_TRIGGERED("replan_triggered", Argument.oneOf("trigger", "infeasible", "merge_conflict", "ceiling")),
+        REPLAN_TRIGGERED("replan_triggered", Argument.oneOf("trigger",
+                Names.of(ReplanTrigger.Kind.values(), ReplanTrigger.Kind::wireName))),
         /** A finding or a watch was added to the epic's register. */
         REGISTER_ADDED("register_added", Argument.oneOf("kind", "finding", "watch"), Argument.id("item")),
         /** An item of the epic's review was disposed outside a chat. */

@@ -11,13 +11,16 @@ package de.planmarshall.workflow.chat;
 
 import java.time.Clock;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 
@@ -35,7 +38,9 @@ import de.planmarshall.core.store.ChatTurn;
 import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
 import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.QueuedRevision;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.engine.ReplanApply;
+import de.planmarshall.workflow.engine.RevisionWindow;
 
 /**
  * The chat's read-back state: the operator writing on while a proposal is open (State Catalogue § The Reply as It Is
@@ -66,6 +71,11 @@ public final class ChatReadBack {
 
     /** The finding of a proposal whose plan left the time for a revision. */
     static final Finding LAPSED = new Finding(Finding.Key.LAPSED, null);
+
+    /** The states no later event changes. */
+    private static final Set<ProposalOutcome.State> FINAL = Collections.unmodifiableSet(
+            EnumSet.of(ProposalOutcome.State.APPLIED, ProposalOutcome.State.REFUSED, ProposalOutcome.State.LAPSED,
+                    ProposalOutcome.State.REJECTED));
 
     private static final String PROPOSAL_ID = "proposalId";
 
@@ -294,21 +304,59 @@ public final class ChatReadBack {
                 finding = refused.finding();
             }
         }
-        var turnId = new TurnId(queued.turnId());
+        settle(new TurnId(queued.turnId()), state, finding);
+        tellHeld();
+    }
+
+    /** Settles the accepted proposal of a turn, or tells its outcome where no final one of that turn is told. */
+    private void settle(TurnId turnId, ProposalOutcome.State state, @Nullable Finding finding) {
         var known = proposals.values().stream().filter(proposal -> proposal.turnId().equals(turnId)
                 && proposal.state() == State.ACCEPTED).findFirst();
         if (known.isPresent()) {
             settle(known.get().proposalId(), state, finding);
-        } else if (!isTold(turnId, state)) {
+        } else if (!FINAL.contains(lastOutcomes().get(turnId))) {
             held.add(new ProposalOutcome(turnId, state, finding, clock.instant()));
         }
-        tellHeld();
     }
 
-    private boolean isTold(TurnId turnId, ProposalOutcome.State state) {
-        return Stream.concat(held.stream(), transcripts.turns(chatId, subject, scope).stream()
-                .map(ChatTurn::proposal).filter(Objects::nonNull))
-                .anyMatch(outcome -> outcome.turnId().equals(turnId) && outcome.state() == state);
+    /** The outcome told last, or held to be told, of every turn that made a proposal. */
+    private Map<TurnId, ProposalOutcome.State> lastOutcomes() {
+        var last = new LinkedHashMap<TurnId, ProposalOutcome.State>();
+        Stream.concat(transcripts.turns(chatId, subject, scope).stream().map(ChatTurn::proposal)
+                .filter(Objects::nonNull), held.stream())
+                .forEach(outcome -> last.put(outcome.turnId(), outcome.state()));
+        return last;
+    }
+
+    /**
+     * Tells what the notices of this chat still owe about the plan's queued revision, after the runtime started again:
+     * it can have stopped between the write of the status and the notice. The transcript and the status are enough. A
+     * queued revision not told yet is {@code accepted}. One that is told {@code accepted} and queued no more is
+     * {@code applied} where a re-planning record names it, {@code lapsed} where the plan is outside the window, and
+     * else {@code refused}: it left the queue without being applied, and what its check said is lost.
+     *
+     * @param status the plan's status as the store holds it
+     */
+    public synchronized void reconciled(WorkflowStatus status) {
+        Objects.requireNonNull(status, "status");
+        var waiting = status.queued().filter(queued -> queued.chatId().equals(chatId.value()))
+                .map(queued -> new TurnId(queued.turnId()));
+        var last = lastOutcomes();
+        waiting.filter(turnId -> last.get(turnId) != ProposalOutcome.State.ACCEPTED)
+                .ifPresent(turnId -> settle(turnId, ProposalOutcome.State.ACCEPTED, null));
+        last.forEach((turnId, state) -> {
+            if (state != ProposalOutcome.State.ACCEPTED || waiting.filter(turnId::equals).isPresent()) {
+                return;
+            }
+            if (RevisionWindow.applied(status, chatId.value(), turnId.value())) {
+                settle(turnId, ProposalOutcome.State.APPLIED, null);
+            } else if (RevisionWindow.contains(status)) {
+                settle(turnId, ProposalOutcome.State.REFUSED, checkFailed("the result was lost at a restart"));
+            } else {
+                settle(turnId, ProposalOutcome.State.LAPSED, LAPSED);
+            }
+        });
+        tellHeld();
     }
 
     /**
@@ -358,7 +406,7 @@ public final class ChatReadBack {
     /** The proposal takes the state, and the state is told unless it is the one told last. */
     private Proposal become(Proposal proposal, ProposalOutcome.State outcome, @Nullable Finding finding) {
         var proposalId = proposal.proposalId();
-        var settled = proposal.toBuilder().state(State.valueOf(outcome.name())).build();
+        var settled = proposal.toBuilder().state(State.told(outcome)).build();
         proposals.put(proposalId, settled);
         if (outcome == ProposalOutcome.State.CONFLICT) {
             openProposalId = proposalId;
@@ -430,6 +478,18 @@ public final class ChatReadBack {
 
         State(String wireName) {
             this.wireName = wireName;
+        }
+
+        /** The state a notice tells, resolved by the compiler: a new outcome does not build without its state. */
+        private static State told(ProposalOutcome.State outcome) {
+            return switch (outcome) {
+                case ACCEPTED -> ACCEPTED;
+                case APPLIED -> APPLIED;
+                case REFUSED -> REFUSED;
+                case REJECTED -> REJECTED;
+                case LAPSED -> LAPSED;
+                case CONFLICT -> CONFLICT;
+            };
         }
 
         /** @return the name of the state in a representation */

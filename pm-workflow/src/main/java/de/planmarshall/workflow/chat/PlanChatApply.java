@@ -139,10 +139,14 @@ public class PlanChatApply {
      *                       waits on a decision with no task running the task before the wait; {@code null} only for
      *                       a paused plan, which applies the revision when it is started. A plan that is pausing
      *                       while the named task runs applies the revision after that task
+     * @param inWindow       whether the caller still sees the plan within the window of a revision, as at the
+     *                       boundary ({@link BoundaryInput#inWindow}): the provider's observation of a merge, and the
+     *                       transition that landed the work before its step record is written
      */
     @Builder
     public record AcceptInput(String chatId, String turnId, ChatSubject subject, ProposalBase base,
-    RevisionGuards.Input guards, String taskId, IntentAcceptance.@Nullable Context intentContext, @Nullable String boundaryTaskId) {
+    RevisionGuards.Input guards, String taskId, IntentAcceptance.@Nullable Context intentContext, @Nullable String boundaryTaskId,
+    boolean inWindow) {
 
         /**
          * @throws NullPointerException     if a component other than the context and the boundary task is
@@ -238,7 +242,7 @@ public class PlanChatApply {
         Objects.requireNonNull(ports, "ports");
         var subject = subject(input.subject());
         var status = status(scope, transaction);
-        if (!RevisionWindow.contains(status)) {
+        if (!input.inWindow() || !RevisionWindow.contains(status)) {
             return new Refused(LAPSED, REVISION_WINDOW,
                     "the plan left the time for a revision (%s, %s)".formatted(status.phase(), status.state()),
                     ChatReadBack.LAPSED);

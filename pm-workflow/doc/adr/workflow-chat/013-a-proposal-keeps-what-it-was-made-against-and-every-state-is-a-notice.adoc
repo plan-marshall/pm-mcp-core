@@ -25,7 +25,10 @@ composed. A revision whose changes need no composition keeps the version althoug
   (`conflict`, `changed_since`), the checks of the apply (`refused`, `check_failed`).
 * `ChatReadBack` owns the state of a proposal, and each event has one method: `queued`, `applied`, `refused`, `reject`,
   `settled` for what a boundary made of a queued revision, and `ProposalWindow` for `conflict` and `lapsed`. An event
-  that does not fit the state changes nothing, so an applied, refused, rejected or lapsed proposal keeps its state.
+  that does not fit the state changes nothing, so an applied, refused, rejected or lapsed proposal keeps its state, and
+  the transcript takes no second outcome of its turn, also after a restart.
+* The accept takes `inWindow` from its caller, as the boundary does: the caller sees a merge before the record of the
+  landing step tells it.
 * A proposal in `conflict` is still the chat's open one: it can be rejected, and accepted again where the queued
   revision was refused meanwhile. A later proposal of the chat replaces it like every open one.
 * Every other subject is told `applied` or `refused` with the finding of its own path. `conflict` has no method outside
@@ -47,8 +50,12 @@ composed. A revision whose changes need no composition keeps the version althoug
 
 * A caller takes `ProposalBase.of` from the status and the outline in the read that starts the reply, and hands the
   base of the accepted proposal to `AcceptInput`.
-* The states are in memory. The queued revision is durable, and `settled` tells it by its turn, also after a restart; a
-  state that was held when the daemon stopped is lost with the open proposal it told.
+* The states are in memory. The queued revision is durable, and `settled` tells it by its turn, also after a restart.
+* A daemon that stops between the write of the status and the notice owes the chat an outcome. `reconciled` finds it from
+  the transcript and the status, so no store of its own is needed: a queued revision not told yet is `accepted`; one
+  told `accepted` and queued no more is `applied` where a re-planning record names its chat and turn, `lapsed` outside
+  the window, and else `refused`, whose finding says that the result was lost.
+* An outcome of an open proposal that was held when the daemon stopped is lost with that proposal.
 
 == Source
 

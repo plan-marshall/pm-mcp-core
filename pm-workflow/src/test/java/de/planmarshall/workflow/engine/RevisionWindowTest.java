@@ -29,8 +29,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.Firing;
+import de.planmarshall.core.store.QueuedRevision;
+import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The window of a revision read from a plan's status (Phase Workflows § Revision from a Chat). The phases, the states
@@ -76,18 +79,27 @@ class RevisionWindowTest {
     }
 
     @Test
-    @DisplayName("names the lapsed revision of a transition, and none for one applied or refused at its boundary")
+    @DisplayName("names the lapsed revision of a transition, and none for one applied at its boundary")
     void lapsedRevision() {
-        var queued = ReplanFixtures.queued();
+        var replan = CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.OPERATOR);
+        var known = ReplanFixtures.queued();
+        var queued = QueuedRevision.builder().chatId(replan.chat().chatId().value())
+                .turnId(replan.chat().turnId().value()).subject(known.subject()).applies(known.applies()).build();
         var before = planStatus("phase-5-execute", "execute.first").withQueuedRevision(queued);
         var outside = planStatus("phase-3-outline", "outline.deep");
         var inside = planStatus("phase-5-execute", "execute.second");
+        var applied = inside.toBuilder().replans(List.of(replan)).build();
+        var another = before.withQueuedRevision(known);
 
         assertAll(
                 () -> assertEquals(Optional.of(queued), RevisionWindow.lapsed(before, outside),
                         "the revision lapsed with the phase"),
-                () -> assertTrue(RevisionWindow.lapsed(before, inside).isEmpty(),
-                        "a revision taken at its boundary did not lapse"),
+                () -> assertTrue(RevisionWindow.lapsed(before, applied).isEmpty(),
+                        "a revision applied at its boundary did not lapse"),
+                () -> assertEquals(Optional.of(queued), RevisionWindow.lapsed(before, inside),
+                        "a lapse is told although the plan is back"),
+                () -> assertEquals(Optional.of(known), RevisionWindow.lapsed(another, applied),
+                        "the apply of another revision is not its own"),
                 () -> assertTrue(RevisionWindow.lapsed(before, before).isEmpty(), "a kept revision did not lapse"),
                 () -> assertTrue(RevisionWindow.lapsed(inside, outside).isEmpty(), "nothing was queued to lapse"));
     }

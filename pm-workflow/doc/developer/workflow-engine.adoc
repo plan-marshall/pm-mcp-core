@@ -1161,7 +1161,9 @@ the accept and the boundary.
 
 The engine and `PlanEndActs` clear the status member `queued_revision` in the write of the transition that leaves the
 window: the completed landing step, the hand-back, another phase and the plan's end. `lapsed(before, after)` answers
-the revision that was cleared so, for the caller that tells its chat. `RevisionWindowEngineTest` checks each way out
+the revision that was cleared so, for the caller that tells its chat, also where the same advance passed the hand-back
+and went on in finalize; a revision a re-planning record names (`applied`) did not lapse. The record of a landing step is
+not written by the engine, so a caller that saw the merge says so with `inWindow`. `RevisionWindowEngineTest` checks each way out
 beside a transition that stays within, `RevisionWindowTest` the window itself.
 
 [#_re_planning_not_built]

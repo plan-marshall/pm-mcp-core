@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -97,6 +98,7 @@ class RevisionWindowEngineTest {
     @Test
     @DisplayName("is cleared where the plan passes the hand-back and goes on in finalize")
     void clearedByTheHandBack() {
+        var before = queuedAt(FINALIZE, "finalize.settle");
         var status = advanced("finalize.settle", """
                 state finalize.settle
                     auto test.step
@@ -113,11 +115,13 @@ class RevisionWindowEngineTest {
                         succeeded -> completed
                         failed -> handed_back
                         cancelled -> handed_back
-                """, queuedAt(FINALIZE, "finalize.settle"));
+                """, before);
 
         assertAll(
                 () -> assertEquals("finalize.wait", status.state(), "the plan rests after the hand-back"),
-                () -> assertTrue(status.queued().isEmpty(), "the hand-back clears the queued revision"));
+                () -> assertTrue(status.queued().isEmpty(), "the hand-back clears the queued revision"),
+                () -> assertEquals(Optional.of(queued), RevisionWindow.lapsed(before, status),
+                        "the lapse is told although the plan is back"));
     }
 
     @Test

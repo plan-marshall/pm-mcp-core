@@ -78,13 +78,27 @@ public record SinceLastTurn(List<NarrativeLine> lines, List<ProposalOutcome> out
         return new SinceLastTurn(lines, outcomes);
     }
 
-    /** @return the lines and outcomes in one line of text: keys, identifiers and closed values, for the core's window */
+    /** One outcome with its finding, whose detail is data: its further lines are indented like those of a turn. */
+    private static String rendered(ProposalOutcome outcome) {
+        var told = "proposal %s %s".formatted(outcome.turnId().value(), outcome.state().wireName());
+        var finding = outcome.finding();
+        if (finding == null) {
+            return told;
+        }
+        var detail = finding.detail();
+        return "%s (%s%s)".formatted(told, finding.key().wireName(),
+                detail == null ? "" : ": " + detail.replace("\n", "\n    "));
+    }
+
+    /**
+     * @return the lines and outcomes as text for the core's window: keys, identifiers and closed values, and the detail
+     *         of a proposal's finding
+     */
     String rendered() {
         return Stream.concat(
                 lines.stream().map(line -> line.key().wireName() + line.args().entrySet().stream()
                         .map(argument -> " %s=%s".formatted(argument.getKey(), argument.getValue()))
                         .collect(Collectors.joining())),
-                outcomes.stream().map(outcome -> "proposal %s %s".formatted(outcome.turnId().value(),
-                        outcome.state().wireName()))).collect(Collectors.joining("; "));
+                outcomes.stream().map(SinceLastTurn::rendered)).collect(Collectors.joining("; "));
     }
 }

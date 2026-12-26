@@ -432,6 +432,34 @@ class SecretRedactorTest {
                 () -> assertEquals(prose, redactValue(prose), "redacting the masked value changes nothing"));
     }
 
+    @ParameterizedTest(name = "{0} blanks before the separator")
+    @ValueSource(ints = {0, 1, 130, 4000})
+    @DisplayName("the quote of a later label closes nothing, however far its separator stands (specified shapes)")
+    void laterLabelWithAWideSeparator(int blanks) {
+        var secret = "!" + Generators.letterStrings(12, 20).next();
+        var token = "token" + " ".repeat(blanks) + "= ";
+
+        assertEquals("--password \"" + SecretRedactor.REDACTED + "\n" + token + "\"" + SecretRedactor.REDACTED + "\" done",
+                redactValue("--password \"abc\n" + token + "\"" + secret + "\" done"), "both credentials are masked");
+    }
+
+    @ParameterizedTest(name = "text {index}")
+    @ValueSource(strings = {"-----BEGIN a b c d e f g h i j k l m n o p q r s t u v w x y z a b c "
+            + "d e f g h i PRIVATE KEY----- x\ny -----END PRIVATE KEY----- tail end ", "-----BEGIN of a list - and more words ",
+            "--password \"abc\ntoken   = \"!hunter2secret\" done now ", "Authorization: Bearer abcdefghij and more ",
+            "token = \"a b\" secret: 'it''s\nlong' end "})
+    @DisplayName("what a growing text answered stays the start of every later answer (specified shapes)")
+    void growingTextIsStable(String text) {
+        var answered = "";
+        for (var end = 1; end <= text.length(); end++) {
+            var next = SecretRedactor.redactGrowing(text.substring(0, end));
+            assertTrue(next.startsWith(answered), "a later answer goes on from the one before");
+            answered = next;
+        }
+
+        assertEquals(redactValue(text), answered, "the last answer is the masked text");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"\"\"\"", "'''"})
     @DisplayName("a value between tripled quotes is masked in every line (specified quotes)")

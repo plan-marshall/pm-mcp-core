@@ -176,7 +176,8 @@ class PlanChatApplyTest {
 
     private AcceptInput.AcceptInputBuilder acceptInput(Submit submit) {
         return AcceptInput.builder().chatId(chatId).turnId(turnId).subject(new ChatSubject.Plan(PLAN))
-                .base(base()).guards(guards(submit)).taskId("TASK-001").intentContext(plan.context()).boundaryTaskId("TASK-001");
+                .base(base()).guards(guards(submit)).taskId("TASK-001").intentContext(plan.context())
+                .boundaryTaskId("TASK-001").inWindow(true);
     }
 
     /** What a proposal made now is made against. */
@@ -346,6 +347,18 @@ class PlanChatApplyTest {
         }
 
         // The phases, the states and the step are the contract of the State Catalogue.
+        @Test
+        @DisplayName("is refused lapsed where the caller saw the merge before the step record tells it")
+        void refusedAfterAnObservedMerge() {
+            var refused = assertInstanceOf(Refused.class,
+                    accept(acceptInput(amending()).inWindow(false).build(),
+                            ReplanFixtures.nicePorts()), "the accept after the merge is refused");
+
+            assertAll(
+                    () -> assertEquals("lapsed", refused.code(), "the accept names the lapse"),
+                    () -> assertTrue(plan.status().queued().isEmpty(), "no revision is queued after the merge"));
+        }
+
         static Stream<Arguments> outsideTheWindow() {
             UnaryOperator<WorkflowStatus> merged = status -> mergeStep(status, StepRecord.Outcome.DONE,
                     Firing.Outcome.DONE);

@@ -139,13 +139,15 @@ and a flag value its first two, and the lines after them stayed readable. The va
 the same kind, whatever number of line ends lies between. That quote is refused as a close in two cases, and the first
 line alone is masked then:
 
-* it is the opening quote of another credential value (`pass="abc`, then `token="…"` on the next line);
+* it is the opening quote of another credential value (`pass="abc`, then `token="…"` on the next line). These quotes are
+  read in one pass over the whole text, so white space of any length between a label and its separator hides none;
 * a letter, a digit or an underscore follows it, as after the opening quote of a word in prose or of a JSON key. A flag
   value that closes on its own line or the next is not held to this rule, as before.
 
 The false-positive cost: after a credential quote that was never closed, the text up to a later quote that ends a quoted
 phrase is masked. `redactGrowing` reads the same values for a text that is still being written: a credential quote
-without its close is open, and nothing behind it is answered.
+without its close is open, and nothing behind it is answered. The start of a `BEGIN` line is open up to its next dash,
+whatever its length, because the name of the key can still come; the cost is that such a line is answered late.
 
 A value between tripled quotes (`"""`, `'''`, as Python, TOML and Kotlin write it) runs to the next three, and is
 masked as a value between single ones. A doubled quote inside a value (`'it''s'`) stands for the quote and closes

@@ -329,31 +329,23 @@ public final class ChatReply implements ChatReplySink {
 
     /**
      * Writes and announces what no later piece can make a part of a secret any more. The redactor and the stripper say
-     * how far that is, so the reply holds back exactly what they may still change. Should a longer text be masked
-     * differently all the same, the turn takes the new text and the announcement goes on where the two part.
+     * how far that is, so the reply holds back exactly what they may still change. A piece is appended to those before
+     * it and takes none back: should a longer text be masked differently all the same, the turn takes the new text and
+     * nothing is announced that does not go on from what was, until the end of the reply gives the whole text.
      */
     private void emitStable() {
         var text = raw.toString();
         var stable = SecretRedactor.redactGrowing(
                 BuildLogText.stripAnsi(text.substring(0, BuildLogText.incompleteEscapeStart(text))));
-        if (stable.equals(emitted)) {
+        if (stable.equals(turn.text())) {
             return;
         }
-        var piece = stable.substring(commonLength(stable, emitted));
         persist(turn.toBuilder().text(stable).build());
-        emitted = stable;
-        if (!piece.isEmpty()) {
+        if (stable.length() > emitted.length() && stable.startsWith(emitted)) {
+            var piece = stable.substring(emitted.length());
+            emitted = stable;
             events.delta(chat.chatId(), turn.turnId(), piece);
         }
-    }
-
-    /** The length of the start two texts share, never splitting a surrogate pair. */
-    private static int commonLength(String one, String other) {
-        var length = 0;
-        while (length < one.length() && length < other.length() && one.charAt(length) == other.charAt(length)) {
-            length++;
-        }
-        return length > 0 && Character.isHighSurrogate(one.charAt(length - 1)) ? length - 1 : length;
     }
 
     private void failTooLong() {

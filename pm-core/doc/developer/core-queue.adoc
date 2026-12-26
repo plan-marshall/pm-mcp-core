@@ -198,8 +198,7 @@ the body as a key, and the window is not widened to reach the marker. Prose that
 A text that is still being written is masked by `redactGrowing`: it answers the masked start of the text as far as no
 continuation can change its masking, up to the last whitespace and never into the word in which a quoted value, an
 authorization header or a key block is still open. What it leaves out may be a part of a secret, so the caller neither
-stores nor shows it;
-the reply of a chat is written with it.
+stores nor shows it; the reply of a chat is written with it.
 
 *The matcher is Unicode-aware where the labels and separators are.* The label, separator, URL and credential-flag
 patterns match `\s`, `\S`, `\w` and `\b` in their Unicode forms, so a no-break space (`U+00A0`) or a narrow no-break

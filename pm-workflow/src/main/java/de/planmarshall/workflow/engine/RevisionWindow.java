@@ -17,8 +17,10 @@ import java.util.Set;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.QueuedRevision;
+import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.ast.LandingSteps;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StepCompletionStatus;
@@ -40,9 +42,6 @@ public class RevisionWindow {
     /** The state every plan enters that ends without its merge. */
     static final String HAND_BACK = "finalize.hand-back";
 
-    /** The steps whose completion lands the plan's work; a plan instance keeps one of them. */
-    static final Set<String> LANDING_STEPS = Set.of("default:branch-cleanup", "default:land-files");
-
     private static final Set<String> PHASES = Set.of(Phase.EXECUTE.wireName(), Phase.FINALIZE.wireName());
 
     /**
@@ -53,28 +52,45 @@ public class RevisionWindow {
     public static boolean contains(WorkflowStatus status) {
         Objects.requireNonNull(status, "status");
         return PHASES.contains(status.phase()) && !HAND_BACK.equals(status.state())
-                && LANDING_STEPS.stream().map(status.steps()::get)
+                && LandingSteps.ALL.stream().map(status.steps()::get)
                 .noneMatch(step -> step != null && step.outcome() == StepRecord.Outcome.DONE);
     }
 
     /**
-     * The revision a transition of the plan let lapse, for the caller that tells the chats: the status before queued
-     * it, the status after queues none and lies outside the window.
+     * The revision an advance of the plan let lapse, for the caller that tells the chats: the status before queued it,
+     * the status after queues none, and no re-planning record names it. The status after can lie within the window
+     * again, because one advance can pass the hand-back and go on. A revision refused at its boundary leaves the same
+     * two statuses: the caller tells the result of the boundary first, and a chat takes no second outcome.
      *
-     * @param before the status before the transition
-     * @param after  the status the transition wrote
-     * @return the lapsed revision; empty when none was queued, or it was applied or refused at its boundary
+     * @param before the status before the advance
+     * @param after  the status the advance wrote
+     * @return the lapsed revision; empty when none was queued, or it was applied at its boundary
      * @throws NullPointerException if a status is {@code null}
      */
     public static Optional<QueuedRevision> lapsed(WorkflowStatus before, WorkflowStatus after) {
         Objects.requireNonNull(before, "before");
         Objects.requireNonNull(after, "after");
-        return before.queued().filter(_ -> after.queued().isEmpty() && !contains(after));
+        return before.queued().filter(revision -> after.queued().isEmpty()
+                && !applied(after, revision.chatId(), revision.turnId()));
+    }
+
+    /**
+     * @param status the status of a plan
+     * @param chatId the chat a revision was accepted in
+     * @param turnId the turn of the accepted proposal
+     * @return whether a re-planning record of the plan says that this revision was applied
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static boolean applied(WorkflowStatus status, String chatId, String turnId) {
+        Objects.requireNonNull(chatId, "chatId");
+        Objects.requireNonNull(turnId, "turnId");
+        return status.replans().stream().map(ReplanRecord::chat).filter(Objects::nonNull)
+                .anyMatch(chat -> chat.chatId().value().equals(chatId) && chat.turnId().value().equals(turnId));
     }
 
     /** @return whether the transition lands the plan's work */
     static boolean closedBy(OutcomeTransition transition) {
-        return transition.completions().stream().anyMatch(completion -> LANDING_STEPS.contains(completion.stepId())
+        return transition.completions().stream().anyMatch(completion -> LandingSteps.ALL.contains(completion.stepId())
                 && completion.status() == StepCompletionStatus.DONE);
     }
 

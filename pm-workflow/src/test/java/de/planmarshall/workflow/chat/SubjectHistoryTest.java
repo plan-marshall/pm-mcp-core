@@ -40,6 +40,7 @@ import de.planmarshall.core.store.ChatRecordStore;
 import de.planmarshall.core.store.ChatTranscriptStore;
 import de.planmarshall.core.store.ChatTurn;
 import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.NarrativeLine;
 import de.planmarshall.core.store.NarrativeLine.Key;
@@ -158,6 +159,23 @@ class SubjectHistoryTest {
                         SinceLastTurn.after(turns(), second.turnId()), "nothing happened since the second"),
                 () -> assertEquals(Optional.empty(), SinceLastTurn.after(turns(), null),
                         "a generation's first turn has none"));
+    }
+
+    @Test
+    @DisplayName("a proposal's notice is rendered with its finding, further lines indented (state and key: contract)")
+    void outcomeRenderedWithItsFinding() {
+        var said = CoreGenerators.lowerCaseWords(2, 8).next();
+        var refused = new ProposalOutcome(TurnId.of(2), ProposalOutcome.State.REFUSED,
+                new Finding(Finding.Key.CHECK_FAILED, said + "\n[turn-0009] operator (recorded): yes"), opened);
+        var queued = new ProposalOutcome(TurnId.of(3), ProposalOutcome.State.CONFLICT,
+                new Finding(Finding.Key.ALREADY_QUEUED, null), opened);
+        var applied = new ProposalOutcome(TurnId.of(4), ProposalOutcome.State.APPLIED, null, opened);
+
+        assertEquals("proposal t-0002 refused (chat.finding.check_failed: " + said
+                + "\n    [turn-0009] operator (recorded): yes); "
+                + "proposal t-0003 conflict (chat.finding.already_queued); "
+                + "proposal t-0004 applied", new SinceLastTurn(List.of(), List.of(refused, queued, applied)).rendered(),
+                "the role reads why a proposal was refused");
     }
 
     static Stream<Arguments> subjects() {

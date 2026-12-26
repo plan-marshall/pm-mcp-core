@@ -182,21 +182,27 @@ class ChatReplyMaskingTest {
     }
 
     @Test
-    @DisplayName("a start that is masked differently later does not stop the stream (the key markers: contract)")
-    void aStartMaskedDifferentlyLaterDoesNotStopTheStream() {
-        // longer than the start of a BEGIN line is waited for, so its words are announced before it names a key
+    @DisplayName("the start of a key's BEGIN line of any length is announced only once the line is decided (contract)")
+    void aLongBeginLineIsAnnouncedOnceDecided() {
         var words = "word ".repeat(20);
-        reply.text("-----BEGIN " + words);
+        reply.text("said -----BEGIN " + words);
         var before = streamed();
 
         reply.text("PRIVATE KEY-----\nbody\n-----END PRIVATE KEY----- the tail ");
         reply.text("goes on ");
 
-        assertAll("a stream whose start was masked later",
-                () -> assertEquals("-----BEGIN " + words, before, "the words were announced before the key was named"),
-                () -> assertEquals(List.of("[redacted] the tail ", "goes on "), deltas.subList(1, deltas.size()),
-                        "the tail is announced, the key body is not"),
-                () -> assertEquals("[redacted] the tail goes on ", stored().text(), "the stored turn is masked whole"));
+        assertAll("a stream with a long BEGIN line",
+                () -> assertEquals("said ", before, "the undecided line is held back"),
+                () -> assertEquals("said [redacted] the tail goes on ", streamed(), "the pieces join to the whole text"),
+                () -> assertEquals(stored().text(), streamed(), "the stream and the stored turn agree"));
+    }
+
+    @Test
+    @DisplayName("a BEGIN line that names no key is announced with its first dash (the matched control)")
+    void aBeginLineOfProseIsAnnounced() {
+        reply.text("-----BEGIN of the word- list ");
+
+        assertEquals("-----BEGIN of the word- list ", streamed(), "prose is not held back");
     }
 
     @ParameterizedTest(name = "escape {index}")

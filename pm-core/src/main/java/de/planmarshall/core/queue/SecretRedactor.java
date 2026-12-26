@@ -11,6 +11,7 @@ package de.planmarshall.core.queue;
 
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -131,9 +132,11 @@ public class SecretRedactor {
      */
     private static final String ASSIGNMENT_PREFIX = "(?iU)(?<![a-z0-9])(";
 
+    /** The scheme of an authorization header with the white space behind it. */
+    private static final String AUTH_SCHEME = "(?:bearer|basic|token)" + MARK + "\\s+";
+
     private static final Pattern AUTH_HEADER = Pattern.compile(
-            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "((?:bearer|basic|token)" + MARK + "\\s+)?"
-                    + VALUE);
+            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(" + AUTH_SCHEME + ")?" + VALUE);
 
     /** The label of a password-shaped assignment, in the three forms the assignment lists apply. */
     private static final String LABEL_PASSWORD = "pass(?:[_-]?(?:word|wd|phrase|code|key))?";
@@ -342,19 +345,15 @@ public class SecretRedactor {
 
     private static final Pattern QUOTED_VALUE_OPENER = Pattern.compile(QUOTED_OPENER);
 
-    /** An opener whose quote is the last character of the text, which tells an opening quote from a closing one. */
-    private static final Pattern QUOTED_VALUE_OPENER_AT_END = Pattern.compile(QUOTED_OPENER + "$");
-
-    /** The most characters before a quote that are read for the label or flag it belongs to. */
-    private static final int OPENER_WINDOW = 128;
-
     /** An authorization header whose credential is still to come: the scheme word would be taken for the value. */
     private static final Pattern OPEN_AUTH_HEADER = Pattern.compile(
-            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(?<scheme>(?:bearer|basic|token)" + MARK
-                    + "\\s+)");
+            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(?<scheme>" + AUTH_SCHEME + ")");
 
-    /** The start of a {@code BEGIN} line, as long as the text behind it can still name a private key. */
-    private static final Pattern OPEN_PEM_BEGIN = Pattern.compile("-----BEGIN[^-]{0,64}");
+    /**
+     * The start of a {@code BEGIN} line up to its next dash, the text {@link #PEM_BEGIN} reads the name of a private key
+     * in: as long as no dash follows, the name can still come.
+     */
+    private static final Pattern OPEN_PEM_BEGIN = Pattern.compile("-----BEGIN [^-]*");
 
     /**
      * The head of a PEM private-key block or a PGP private-key block ({@code -----BEGIN PGP PRIVATE KEY BLOCK-----}).
@@ -654,10 +653,11 @@ public class SecretRedactor {
     /** The credentials a cut can open, the last one first, each kind read in one pass over the text. */
     private static List<Span> openSpans(String text) {
         var spans = new ArrayList<Span>();
+        var openingQuotes = openingQuotes(text);
         var quoted = QUOTED_VALUE_OPENER.matcher(text);
         var position = 0;
         while (quoted.find(position)) {
-            var value = quotedValue(text, quoted);
+            var value = quotedValue(text, quoted, openingQuotes);
             spans.add(new Span(value.open(), value.close() < 0 ? Integer.MAX_VALUE : value.close() + value.width()));
             position = value.next();
         }
@@ -695,11 +695,12 @@ public class SecretRedactor {
      */
     private static String redactValuesOverLines(String text) {
         var out = new StringBuilder(text.length());
+        var openingQuotes = openingQuotes(text);
         var opener = QUOTED_VALUE_OPENER.matcher(text);
         var copied = 0;
         var position = 0;
         while (opener.find(position)) {
-            var value = quotedValue(text, opener);
+            var value = quotedValue(text, opener, openingQuotes);
             if (value.closed() && (value.lineEnds() > 0 || value.width() > 1)) {
                 out.append(text, copied, value.open() + 1).append(REDACTED);
                 copied = value.close() + value.width() - 1;
@@ -728,12 +729,22 @@ public class SecretRedactor {
         }
     }
 
-    private static QuotedValue quotedValue(String text, Matcher opener) {
+    /**
+     * The opening quotes of all credential values of the text, read in one pass over the whole of it: such a quote
+     * closes no value before it, however far its label stands from it.
+     */
+    private static BitSet openingQuotes(String text) {
+        var quotes = new BitSet(text.length());
+        QUOTED_VALUE_OPENER.matcher(text).results().forEach(opener -> quotes.set(opener.end() - 1));
+        return quotes;
+    }
+
+    private static QuotedValue quotedValue(String text, Matcher opener, BitSet openingQuotes) {
         var open = opener.end() - 1;
         var width = quotesAt(text, open, 3) == 3 ? 3 : 1;
         var close = closeOf(text, open, width);
         var lineEnds = lineEnds(text, open, close < 0 ? text.length() : close);
-        var closed = close >= 0 && !opensValue(text, close) && (width > 1
+        var closed = close >= 0 && !openingQuotes.get(close) && (width > 1
                 || opener.group("flag") != null && lineEnds <= 1 || !isWordAt(text, close + 1));
         return QuotedValue.builder().open(open).width(width).close(close).lineEnds(lineEnds).closed(closed).build();
     }
@@ -778,11 +789,6 @@ public class SecretRedactor {
     private static boolean isLineEnd(String text, int index) {
         return text.charAt(index) == '\n'
                 || text.charAt(index) == '\r' && (index + 1 == text.length() || text.charAt(index + 1) != '\n');
-    }
-
-    /** Whether the quote is the opening quote of a credential of its own, so it closes nothing before it. */
-    private static boolean opensValue(String text, int quote) {
-        return QUOTED_VALUE_OPENER_AT_END.matcher(text.substring(Math.max(0, quote - OPENER_WINDOW), quote + 1)).find();
     }
 
     /**

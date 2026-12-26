@@ -24,8 +24,10 @@ member then waited for an apply that never came, and refused every later accept 
 * The engine clears the member in the status write of the transition that leaves the window: on the landing step, on a
   state entered outside the window, and at the plan's end. `PlanEndActs` does the same for a plan that is ended by an
   act.
-* `RevisionWindow.lapsed(before, after)` answers the revision a transition let lapse, for the caller that tells the
-  chats. A revision applied or refused at its boundary is cleared inside the window and is no lapse.
+* `RevisionWindow.lapsed(before, after)` answers the revision an advance let lapse, for the caller that tells the
+  chats. It does not ask where the plan stands after the advance, because one advance can pass the hand-back and go on in
+  finalize. A revision a re-planning record names was applied and is no lapse. One refused at its boundary leaves the
+  same two statuses: the caller tells the result of the boundary first, and the chat takes no second outcome.
 * The member has no other change: its shape, its codec and the schema stay, and it survives a restart with the status.
 
 == Alternatives Considered
@@ -37,10 +39,14 @@ member then waited for an apply that never came, and refused every later accept 
 
 == Consequences
 
-* The names of the landing steps are known to the engine. A further way to land a plan's work adds its step to
-  `RevisionWindow.LANDING_STEPS`.
+* The names of the landing steps are stated once, in `LandingSteps`, for the composition, the verification and this
+  window. A further way to land a plan's work adds its step there.
 * The telling is not part of the transaction: the caller compares the status before and after and calls
-  `ChatReadBack.settled` and `ProposalWindow.windowLeft`.
+  `ChatReadBack.settled` and `ProposalWindow.windowLeft`. After a stop between the two, `ChatReadBack.reconciled` tells
+  what is owed.
+* The engine does not write the record of the step a transition completes, so the status after the merge still reads as
+  inside the window until that record is written. The accept and the boundary therefore take the caller's `inWindow` as
+  well.
 
 == Source
 
