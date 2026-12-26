@@ -244,7 +244,7 @@ public class PlanChatApply {
                     ChatReadBack.LAPSED);
         }
         if (status.queued().isPresent()) {
-            return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED, ProposalWindow.QUEUED);
+            return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED, ProposalWindow.FINDING_QUEUED);
         }
         var now = ProposalBase.of(status, input.guards().outline());
         if (!now.equals(input.base())) {
