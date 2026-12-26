@@ -50,7 +50,7 @@ Ignored paths are read once per crawl through `IgnoredPathSource` (the existing 
 implementation in the assembly is the git contract's `git.status` with ignored paths). The public two-argument
 `discover` overload is removed: every crawl reads through the source. The source lists **repository-relative** paths
 (the seam's Javadoc and `IgnoredPathSource.ignoredPaths() throws IOException`); the production factories `of` and
-`unreadable` are removed, a compile-level change for the assembly's adapter (R24). The crawl rebases them to a nested
+`unreadable` are removed, a compile-level change for the assembly's adapter. The crawl rebases them to a nested
 project root and drops a path outside that root, so a
 repository-relative `sub/.opencode/` ignores `.opencode/` under a project root `sub`, while a root-level `build/` does
 not skip `sub/build`. The crawl does not descend into an ignored path: an ignored `.opencode/package.json` is no
@@ -61,7 +61,7 @@ it never returns an empty module set for that cause. `DocumentationScan` does no
 `MarshallPluginScan.scan(root)` reads the marketplace manifests and package directories regardless of the ignored set,
 and the crawl discards every ignored bundle before merging it. The assembly's call of `git.status` with ignored paths
 once per crawl, the CLI variant's `git status --porcelain --ignored`, and the real-repository check of an ignored
-descriptor are owed outside to `plan-marshall/plan-marshall-mcp` (R24).
+descriptor are owed outside to `plan-marshall/plan-marshall-mcp`.
 
 The module set is decided by the rule of ADR core-discovery/005 (Domain Extensions § The Module Set Rule): a descriptor
 is a module when a reactor of its own build system names it, or when no ancestor directory up to the project root holds
@@ -261,13 +261,13 @@ carry this package's share of that contract, and the start of the job is owed ou
 
 The start, the confinement and egress of the job, the capture of the build environment digest and of the user settings
 digest, and the call of `DiscoveryJobFacts.write` with the job's recorded output are owed to
-`plan-marshall/plan-marshall-mcp` (R24): this package holds no child process of its own
+`plan-marshall/plan-marshall-mcp`: this package holds no child process of its own
 (`DiscoveryProcessGuardTest`). The value's shape, the outcome record and the cache key are decided in ADR
 core-discovery/006.
 
 The compiled Gradle template reports the project it is invoked on and no other: run once from the root it reports the
 root project alone, so the `dependencies` and `properties` reports of a multi-project build name no subproject. The
-assembly (`plan-marshall/plan-marshall-mcp`, R24) therefore runs the template once per project and joins the parsed
+assembly (`plan-marshall/plan-marshall-mcp`) therefore runs the template once per project and joins the parsed
 outputs into ONE `JobOutcome` for the build system and template — one allocated job id, its one cache key, and the union
 of the per-project outputs as the `modules` map. Every module's `job_facts` entry then carries that key and that id, which
 is what the one recorded key means. A write per project instead would replace the earlier projects' facts with

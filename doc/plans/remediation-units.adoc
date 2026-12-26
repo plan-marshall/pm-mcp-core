@@ -14,7 +14,7 @@ The specification sections named are the single statement of what each task buil
 
 . *The choice against the offered set*: a choice of an action the state did not offer is refused, and the verifier checks the actions of a unit against the table of its class: link:../specification/workflow-dsl/08-remediation-units.adoc#remediation-invariants[Workflow DSL § Compiled Invariants of Remediation Units].
 
-Left out: the gather jobs, the default unit files with their drift test, the skills, the adapters of the findings seam's evidence ports and the seam's call at filing (link:owed-outside.adoc[`owed-outside`]); the states of Phase 5 that call a unit (link:phase-sub-workflows.adoc[`phase-sub-workflows`]); the fix balance of a round (link:operator-reports.adoc[`operator-reports`]).
+Left out: the gather jobs, the default unit files with their drift test, the skills, the adapters of the findings seam's evidence ports and the seam's call at filing (link:owed-outside.adoc[`owed-outside`]); the states of Phase 5 that call a unit (`phase-sub-workflows`); the fix balance of a round (link:operator-reports.adoc[`operator-reports`]).
 
 == Trace
 

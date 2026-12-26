@@ -103,7 +103,7 @@ pending trigger.
 
 == Source
 
-* PLAN-CL-43 deliverables 2 to 5; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* PLAN-CL-43 deliverables 2 to 5; work package `re-planning`.
 * link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-apply[Phase Workflows § Apply, Re-Entry & Instance Version].
 * link:../../developer/workflow-engine.adoc#_re_planning_ports[Workflow Engine Developer Guide § The Ports and Who Wires Them].
 * link:032-a-remediation-decision-record-travels-through-a-port.adoc[ADR 032].

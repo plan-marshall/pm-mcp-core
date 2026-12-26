@@ -382,7 +382,7 @@ optional-skill technology before a later `provides` check) and does not undergo 
 directory `src/test/resources/labels/` holds the clean matched control and one violating descriptor per pre-existing
 rule, exercised by `ShippedLabelsCheckTest`; the plain-name rules are exercised by modifying the clean descriptor in the
 test. The assembly's build test that points this check at the shipped descriptors and its fixture
-projects is still owed to `plan-marshall/plan-marshall-mcp` (R24), not delivered here. The delivery of a skill where
+projects is still owed to `plan-marshall/plan-marshall-mcp`, not delivered here. The delivery of a skill where
 its technology is detected on a module or introduced by a deliverable is Phase 3's and the assembly's; no code of
 `core.domain` delivers a skill.
 
@@ -545,8 +545,8 @@ message matching no known class falls back to `OTHER` with the neutral phrase "t
 `ConfinementOutcome.Reason` has no ordinal contract: no `.ordinal()` or `switch` over the reasons exists in this
 repository; PLAN-AR-21 widened the public record `PathConfinement.Detailed` from three to four components (`outcome`,
 `refusedAt`, `failure`, `classification`), a source and binary break for any code that constructs or deconstructs it,
-with no consumer outside `pm-core` in this repository, so the recompile of `plan-marshall/plan-marshall-mcp` is owed
-(R24). An attribute
+with no consumer outside `pm-core` in this repository, so the recompile of `plan-marshall/plan-marshall-mcp` is owed.
+An attribute
 reference neither defined in the document nor a built-in attribute is the warning
 (`asciidoc.attribute`). The
 built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;

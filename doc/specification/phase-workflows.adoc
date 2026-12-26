@@ -63,7 +63,7 @@ Implemented in (link:../../../plan-marshall-documentation/doc/specification/modu
 * link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-mcp-server[`pm-mcp-server`] (`plan-marshall-mcp`): the default phase units the binary ships, as its content
 * the CI contract of the provider module `pm-provider-ci` (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-ci[Module Structure § `pm-provider-ci`]): part 06: merge and merge queue
 * link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[`pm-core`]: parts 04 and 05: the findings and code-analysis contracts
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-github[`pm-provider-github`], link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-gitlab[`pm-provider-gitlab`], link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-forgejo[`pm-provider-forgejo`]: part 05: review-bot findings
+* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-github[`pm-provider-github`], link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-gitlab[`pm-provider-gitlab`]: part 05: review-bot findings
 * link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-sonar[`pm-provider-sonar`]: part 04: the Sonar provider
 
 == Parts

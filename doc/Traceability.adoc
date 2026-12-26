@@ -5615,7 +5615,7 @@ link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and
 link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006]
 
 [#PM-SVC-1]
-=== PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record
+=== PM-SVC-1: Integrated Build Server & Working-Tree Hash Freshness
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-1[PM-SVC-1]
 
@@ -8414,7 +8414,7 @@ link:../pm-core/doc/adr/core-discovery/009-the-queries-answer-a-closed-result-ty
 link:../pm-core/doc/adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010],
 link:../pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc[ADR core-architecture/007]
 
-Implementation watch (PM-EXT-3, the module-set guard of PM-WATCH-EXT-49): link:implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-49[Implementation Watch § PM-WATCH-EXT-49],
+Verified by (PM-EXT-3, the module-set guard of PM-WATCH-EXT-49): link:implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-49[Implementation Watch § PM-WATCH-EXT-49],
 covered by `ModuleDiscoveryReactorOnlyTest`.
 
 Implementation (the in-process crawl run over two trees, the tree at a base

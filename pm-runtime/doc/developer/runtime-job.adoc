@@ -145,7 +145,7 @@ switch (verification) {
 
 The enrolment lock the transaction acquires in stage 0 is held until the caller closes the transaction; the pipeline cannot release it before stage 3 (see Pitfall 7).
 
-The `DefaultTemplates` port returns `Optional<DefaultTemplates.DefaultTemplate>`, carrying the template and its catalogue level; this port change is a change for the assembly in `plan-marshall/plan-marshall-mcp` (R24, ADR `runtime-job/034`), which builds the pipeline over it and passes `MACHINE` to `RecordDefaultTemplates` for a machine-level record set.
+The `DefaultTemplates` port returns `Optional<DefaultTemplates.DefaultTemplate>`, carrying the template and its catalogue level; this port change is a change for the assembly in `plan-marshall/plan-marshall-mcp` (ADR `runtime-job/034`), which builds the pipeline over it and passes `MACHINE` to `RecordDefaultTemplates` for a machine-level record set.
 
 [#_the_runner]
 == The Runner

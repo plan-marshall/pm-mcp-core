@@ -59,7 +59,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The served `catalogues[]` and the catalogue act routes
 |PLAN-CL-93 (deliverable 1)
-|Serving `catalogues[]` in `pm://project/config` and the Local API routes of the catalogue acts; the framework-free mechanism is `core.catalogue`.
+|Serving `catalogues[]` in the effective configuration of the local API and the Local API routes of the catalogue acts; the framework-free mechanism is `core.catalogue`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
@@ -1025,9 +1025,21 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`domain-extensions-and-architecture`
 
+|The setting points of an identity mark
+|ADR `core-store/126` (the identity mark)
+|The operator acts and routes that set a project's and an epic's identity mark, and the write of the mark at the onboarding's `project.enrol` and at the epic's creation; the proposals, the checks and the records are in `pm-core`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The finalize pipeline rules over the default roster
+|package `finalize-pipeline-and-merge`
+|The build-time run of `PipelineRule`'s checks over the default roster.
+|`plan-marshall-mcp`
+|`finalize-pipeline-and-merge`
+
 |The architecture queries
 |staged `PLAN-AR-08` (architecture-queries)
-|The `pm://architecture/*` resource routing; the enrolment check's real implementation; the working-tree listing behind the file-inventory seam, which is `PLAN-PV-01`'s contract operation; the writer of the enrichment status.
+|The `pm://architecture/*` resource routing with the parsing of the URIs and the TOON encoding; the enrolment check's real implementation; the working-tree listing behind the file-inventory seam, which is `PLAN-PV-01`'s contract operation; the writer of the enrichment status.
 |`plan-marshall-mcp`
 |`domain-extensions-and-architecture`
 
@@ -1663,7 +1675,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The kit's git fetch of a pin and its destination class
 |PLAN-KIT-03 (Standing Constraints; `PM-WATCH-TOOL-30`; ADR `runtime-guard/001`)
-|The implementation of `KitIntakePorts.GitFetch` over `GitOperations.initCache`, `fetchCommit` and `readFile` of `pm-provider-git`, which writes the tree of the commit into the intake directory; the lookup of a newer commit of a git source on `kit check`; the destination class of the git fetch in the outbound-call guard's closed list; and the recording fixture git host of the `PM-WATCH-TOOL-30` Guard. `pm-runtime` depends on no provider module, so the implementation belongs to the assembly.
+|The implementation of `KitIntakePorts.GitFetch` over `GitOperations.initCache`, `fetchCommit` and `readFile` of `pm-provider-git`, which writes the tree of the commit into the intake directory; the destination class of the git fetch in the outbound-call guard's closed list; and the recording fixture git host of the `PM-WATCH-TOOL-30` Guard. `pm-runtime` depends on no provider module, so the implementation belongs to the assembly.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 

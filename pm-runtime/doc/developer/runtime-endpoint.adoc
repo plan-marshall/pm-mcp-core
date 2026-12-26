@@ -140,8 +140,8 @@ holding that null node, which the model list reads as no model. It never ends th
 - The server validates every answer, whatever the endpoint's `result_schema` says.
 - The token counts of the answer's `usage` object are recorded per task; a count the answer lacks is `unmeasured`.
 - A model whose weights identity changed is unqualified until it is graded again; the change is audited.
-- The readiness check that does not answer is a start failure, and the attempt that does not end with a valid answer ends
-  like a worker without a valid result.
+- A readiness check that does not answer ends the attempt like a missing answer, never counted by the start-failure
+  guard, and an attempt that does not end with a valid answer ends like a worker without a valid result.
 - A document the package reads is untrusted: a malformed models listing leaves `Optional.empty()`, and a listing that
   resolves to `null` or to another non-array leaves the model list empty; a malformed answer leaves the answer unread,
   and a weights pointer that does not resolve leaves the identity unread. The reads name `ProfileRefusal`

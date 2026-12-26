@@ -105,15 +105,23 @@ Declared in `review.pmwf` (`scope subworkflow`, compiled only), called by `epic.
 |`epic`
 |`auto`
 |`epic.review` (entry state, the register).
-|The items of the register, open ones first, each with its statement, its rules (what makes a watch fire, what a finding requires), its origin (a landing, a plan's message, an observation), since when, and the proposal the epic's task recorded for it when it added the item.
-|`opened` -> `review.item`.
+|The items of the register, open ones first, each with its statement, its rules (what makes a watch fire, what a finding requires), its origin (a landing, a plan's message, an observation), and since when.
+|`opened` -> `review.propose` while an `open` item has no proposal in the review's draft, else `review.item`.
 |link:../model-work/08-epic-coordination.adoc#findings-watches[Model Work Specification, An Epic's Findings and Watches]
+
+|[[state-review.propose]]`review.propose`
+|`epic`
+|`job`
+|`review.open` (an `open` item without a proposal).
+|`job llm review-proposals role decompose`: per `open` item without a proposal a disposition (`keep`, `drop`, `promote`, `move_to_watches`) with its rationale, written into the review's draft.
+|`submitted` -> `review.item`; `infeasible`, `lost` -> `review.item` (the reason shown, the items without a proposal).
+|link:../model-work/08-epic-coordination.adoc#epic-review[Model Work Specification, The Review]
 
 |[[state-review.item]]`review.item`
 |`epic`
 |`operator_wait`
-|`review.open`; `review.keep`, `review.drop`; `review.confirm-plan` (`staged`, `back`); `review.read-back` (`accept`, `discard`); `review.rewrite`, `review.draft-plan` (`infeasible`, `lost`); `review.chat`; `review.commit` (`stepped_out`).
-|Per item: `keep` (as a finding, or as a watch), `drop` (with the operator's reason), `promote`, `edit`, `chat` (with `decompose`, over the item or the whole register); `accept_remaining` (the proposal for every item not decided yet, after one confirmation that lists them); `finish`.
+|`review.open`; `review.propose`; `review.keep`, `review.drop`; `review.confirm-plan` (`staged`, `back`); `review.read-back` (`accept`, `discard`); `review.rewrite`, `review.draft-plan` (`infeasible`, `lost`); `review.chat`; `review.commit` (`stepped_out`).
+|Per item: `keep` (as a finding, or as a watch), `drop` (with the operator's reason), `promote`, `edit`, `chat` (with `decompose`, over the item or the whole register); `accept_remaining` (the proposal for every item that has one and is not decided yet, after one confirmation that lists them); `finish`.
 |`keep` -> `review.keep`; `drop` -> `review.drop`; `promote` -> `review.draft-plan`; `edit` -> `review.instruct`; `chat` -> `review.chat`; `accept_remaining` -> this state; `finish` -> `review.commit`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/06-controlling-work.adoc#UC-CTL-3[UC-CTL-3]
 
