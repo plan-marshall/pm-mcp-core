@@ -23,6 +23,7 @@
 |PM_CORE-104 |Access grant to '%s' refused, nothing written: %s
 |PM_CORE-105 |The moved document '%s' is stored but was not deleted where it was: %s
 |PM_CORE-106 |The documents moved into '%s' stay where they were: %s
+|PM_CORE-107 |The lessons of the plan '%s' stay claimed: its record does not say whether its files were written
 |===
 
 === ERROR Level (200-299)

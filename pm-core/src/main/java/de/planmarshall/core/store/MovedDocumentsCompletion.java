@@ -37,8 +37,9 @@ import de.planmarshall.core.spi.RemovalRequest;
  * It is the only deletion of the operator's files the runtime makes:
  * <ul>
  * <li>Nothing is deleted while the pending entry of the move exists, nor by a record edited outside a transaction.</li>
- * <li>An original git does not track is deleted only while it is a regular file with the recorded digest and the new
- * scope holds its copy, whose directories are forced to disk before the first deletion.</li>
+ * <li>An original git does not track is deleted only while it is a regular file with the recorded digest at its
+ * recorded real path, so that no directory above it became a link, and the new scope holds its copy, whose directories
+ * are forced to disk before the first deletion.</li>
  * <li>An original git tracked when it was stored is never deleted here. It stays in the record and is answered as the
  * request of the short landing {@code git.land-removal}, until {@link #removalEnded} takes it out.</li>
  * </ul>
@@ -59,6 +60,7 @@ public final class MovedDocumentsCompletion {
 
     private static final String CHANGED = "it is not the file that was stored any more";
     private static final String NO_COPY = "the new scope holds no copy of it";
+    private static final String ELSEWHERE = "a directory above it became a link";
 
     private final PendingEntryStore entries;
     private final AuditSink auditSink;
@@ -108,7 +110,7 @@ public final class MovedDocumentsCompletion {
 
         /** Why a move is not completed now. */
         public enum Cause {
-            /** The pending entry of the move still exists. */
+            /** The pending entry of the move still exists; it is logged. */
             ENTRY_EXISTS,
             /** The record differs from the digest its transaction wrote; it is logged. */
             RECORD_EDITED,
@@ -203,6 +205,8 @@ public final class MovedDocumentsCompletion {
         }
         var moved = MovedDocuments.of(scope).orElseThrow();
         if (Files.exists(entries.store(moved.entryId()), LinkOption.NOFOLLOW_LINKS)) {
+            LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
+                    "the pending entry of their start still exists");
             return new Held(Held.Cause.ENTRY_EXISTS);
         }
         var untracked = moved.untracked();
@@ -358,8 +362,13 @@ public final class MovedDocumentsCompletion {
             return Optional.of(new Kept(document.original(), NO_COPY, null));
         }
         try {
-            return holds(Path.of(document.original()), stored.get()) ? Optional.empty()
-                    : Optional.of(new Kept(document.original(), CHANGED, null));
+            var original = Path.of(document.original());
+            if (!holds(original, stored.get())) {
+                return Optional.of(new Kept(document.original(), CHANGED, null));
+            }
+            // The intake recorded the real path: a file that resolves elsewhere now is not the one the operator picked
+            return original.toRealPath().equals(original) ? Optional.empty()
+                    : Optional.of(new Kept(document.original(), ELSEWHERE, null));
         } catch (NoSuchFileException _) {
             // Gone already: nothing is left where it was
             return Optional.empty();

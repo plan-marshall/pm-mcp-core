@@ -21,12 +21,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,8 +47,10 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.FieldSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.LessonFrontMatter.Retired.Verdict;
@@ -59,6 +65,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * The outcomes and phases are the wire names of the status schema, the lesson ids those of the fixed clock's hour.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("End of a lesson claim")
 class LessonClaimEndTest {
 
@@ -261,18 +268,155 @@ class LessonClaimEndTest {
     class Recovery {
 
         private void writeStatus(String phase, @Nullable String outcome, Map<String, String> retained) {
+            write(status(phase, outcome == null ? null : PlanOutcome.of(outcome).orElseThrow(), retained).build());
+        }
+
+        private void write(WorkflowStatus status) {
             var scope = JournalScope.plan(base, project, plan);
             try {
                 Files.createDirectories(scope.pathBase().resolve("mcp"));
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
-            var status = WorkflowStatus.builder().scopeType(JournalScopeType.PLAN).scopeId(plan).phase(phase)
+            inTransaction(scope, write -> new WorkflowStatusStore(scope).write(write, status));
+        }
+
+        private WorkflowStatus.WorkflowStatusBuilder status(String phase, @Nullable PlanOutcome outcome,
+                Map<String, String> retained) {
+            return WorkflowStatus.builder().scopeType(JournalScopeType.PLAN).scopeId(plan).phase(phase)
                     .state("finalize.done").callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
                     .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
-                    .outcome(outcome == null ? null : PlanOutcome.of(outcome).orElseThrow())
-                    .createdAt(NOW).phaseEnteredAt(NOW).updatedAt(NOW).retained(retained).build();
-            inTransaction(scope, write -> new WorkflowStatusStore(scope).write(write, status));
+                    .outcome(outcome)
+                    .createdAt(NOW).phaseEnteredAt(NOW).updatedAt(NOW).retained(retained);
+        }
+
+        /**
+         * One end of a plan as its status records it.
+         *
+         * @param name          what the record says
+         * @param outcome       the outcome of the plan
+         * @param mergeOutcome  the outcome of the landing, as it is retained
+         * @param step          the record of the step that writes the files; {@code null} without one
+         * @param workPerformed whether that step performed its work; {@code null} where it was not recorded
+         * @param gap           the gap the plan recorded; {@code null} without one
+         */
+        record End(String name, PlanOutcome outcome, String mergeOutcome, StepRecord.@Nullable Outcome step,
+        @Nullable Boolean workPerformed, GapRecord.@Nullable Cause gap) {
+
+            private static End handedBack(String name, StepRecord.@Nullable Outcome step,
+                    @Nullable Boolean workPerformed, GapRecord.@Nullable Cause gap) {
+                return new End(name, PlanOutcome.HANDED_BACK, "\"no_pr\"", step, workPerformed, gap);
+            }
+
+            @Override
+            public String toString() {
+                return name;
+            }
+        }
+
+        static final List<End> WRITTEN = List.of(
+                End.handedBack("the files were written", StepRecord.Outcome.DONE, true, null),
+                new End("cancelled after the files were written", PlanOutcome.CANCELLED, "\"no_pr\"",
+                        StepRecord.Outcome.DONE, true, null));
+
+        static final List<End> NOT_WRITTEN = List.of(
+                End.handedBack("another landing without a pull request", null, null, null),
+                End.handedBack("a plan that ended on a local branch", null, null, GapRecord.Cause.LOCAL_ONLY),
+                End.handedBack("a file did not apply", StepRecord.Outcome.DONE, false,
+                        GapRecord.Cause.FILES_NOT_APPLICABLE),
+                End.handedBack("a file did not apply, the work not recorded", StepRecord.Outcome.DONE, null,
+                        GapRecord.Cause.FILES_NOT_APPLICABLE),
+                End.handedBack("the step did no work", StepRecord.Outcome.DONE, false, null),
+                End.handedBack("the step was skipped", StepRecord.Outcome.SKIPPED, null, null),
+                new End("a pull request left to the operator", PlanOutcome.HANDED_BACK, "\"open\"", null, null,
+                        GapRecord.Cause.MERGE_BY_OPERATOR),
+                new End("cancelled before the landing", PlanOutcome.CANCELLED, "\"no_pr\"",
+                        StepRecord.Outcome.RUNNING, null, null));
+
+        static final List<End> UNDECIDED = List.of(
+                End.handedBack("the work of the step is not recorded", StepRecord.Outcome.DONE, null, null),
+                End.handedBack("the step never ended", StepRecord.Outcome.RUNNING, null, null),
+                End.handedBack("the step failed", StepRecord.Outcome.FAILED, null, null));
+
+        /** Writes the status of a plan that ended this way, whose landing step stopped before it ended the claim. */
+        private void writeEnd(End end) {
+            var steps = new LinkedHashMap<String, StepRecord>();
+            if (end.step() != null) {
+                var ended = end.step() != StepRecord.Outcome.RUNNING;
+                steps.put("default:land-files", StepRecord.builder().outcome(end.step())
+                        .workPerformed(end.workPerformed()).skipReason(end.step() == StepRecord.Outcome.SKIPPED
+                                ? "plan_default" : null)
+                        .firings(List.of(Firing.builder().firedAt(NOW).cause(Firing.Cause.FIRST)
+                                .queueTaskIds(List.of()).outcome(Firing.Outcome.valueOf(
+                                        ended ? end.step().name() : "RUNNING"))
+                                .proposals(List.of()).build()))
+                        .build());
+            }
+            var gaps = end.gap() == null ? List.<GapRecord>of()
+                    : List.of(GapRecord.builder().cause(end.gap()).phase("phase-6-finalize")
+                            .stateId("finalize.land-files").recordedAt(NOW).build());
+            var phase = end.outcome() == PlanOutcome.CANCELLED ? "aborted" : "completed";
+            write(status(phase, end.outcome(), Map.of("merge_outcome", end.mergeOutcome())).steps(steps).gaps(gaps)
+                    .build());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @FieldSource("WRITTEN")
+        @DisplayName("retires the lesson of a plan whose record says that its files were written")
+        void writtenFiles(End end) {
+            claimed(LESSON, plan);
+            writeEnd(end);
+            archive();
+
+            assertEquals(1, reconcile().size(), "the claim should be reconciled");
+
+            assertRetiredBy(plan, LESSON);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @FieldSource("WRITTEN")
+        @DisplayName("the plan's own end retires as well when the record says that its files were written")
+        void endedAfterTheFiles(End end) {
+            claimed(LESSON, plan);
+            writeEnd(end);
+            archive();
+
+            claimEnd.ended(plan, end.outcome().wireName());
+
+            assertRetiredBy(plan, LESSON);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @FieldSource("NOT_WRITTEN")
+        @DisplayName("matched control: releases the lesson of a plan that wrote no files")
+        void noWrittenFiles(End end) {
+            claimed(LESSON, plan);
+            writeEnd(end);
+            archive();
+
+            assertEquals(1, reconcile().size(), "the claim should be reconciled");
+
+            assertReleased(LESSON);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @FieldSource("UNDECIDED")
+        @DisplayName("keeps the claims where the record does not say whether the files were written, logged once")
+        void undecided(End end) {
+            claimed(LESSON, plan);
+            claimed(SECOND, plan);
+            writeEnd(end);
+            archive();
+
+            assertAll("both claims stay",
+                    () -> assertTrue(reconcile().isEmpty(), "nothing should be reconciled"),
+                    () -> assertTrue(claimEnd.ended(plan, "handed_back").isEmpty(), "the end should end no claim"),
+                    () -> assertTrue(reconcile().isEmpty(), "a second recovery should do no more"),
+                    () -> assertNotNull(frontMatter(LESSON).claim(), "the first lesson should stay claimed"),
+                    () -> assertNotNull(frontMatter(SECOND).claim(), "the second lesson should stay claimed"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.LESSON_CLAIMS_UNDECIDED.resolveIdentifierString());
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, plan);
         }
 
         private void archive() {

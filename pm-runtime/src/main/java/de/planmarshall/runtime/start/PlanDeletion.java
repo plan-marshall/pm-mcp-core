@@ -134,13 +134,13 @@ public final class PlanDeletion {
             return new DeletionResult.NoLongerDue();
         }
         try {
-            // How the plan ended decides about its lessons, and the tombstone does not keep a merge before a cancel
+            // How the plan ended decides about its lessons, and the tombstone does not keep a landing before that end
             var lessons = new LessonStore(JournalScope.lessons(base, projectId));
             if (!lessons.claimedBy(planId).isEmpty()) {
                 return new DeletionResult.NoLongerDue();
             }
             // Only here would the tombstone say less than the status, so only here an unreadable lesson holds the plan
-            if (status.status() != null && LessonClaimEnd.endedAfterMerge(status.status())
+            if (status.status() != null && LessonClaimEnd.saysMoreThanItsOutcome(status.status())
                     && !lessons.claims().unreadable().isEmpty()) {
                 return new DeletionResult.Failed(STORE_REFUSAL);
             }

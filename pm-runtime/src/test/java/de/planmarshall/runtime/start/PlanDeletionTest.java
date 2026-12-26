@@ -40,7 +40,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.ArchiveTombstone;
@@ -55,6 +55,7 @@ import de.planmarshall.core.store.CleanupEvent.Kind;
 import de.planmarshall.core.store.CleanupEventCodec;
 import de.planmarshall.core.store.CleanupJournal;
 import de.planmarshall.core.store.CleanupJournal.JobState;
+import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.HarnessUsage;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
@@ -75,6 +76,7 @@ import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.ServedModels;
+import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.core.store.UsageAggregate;
 import de.planmarshall.core.store.UsageAggregateRowStore;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -343,16 +345,31 @@ class PlanDeletionTest {
                 () -> assertTrue(Files.exists(archive().resolve("deleted.json")), "a later job deletes the plan"));
     }
 
-    @ParameterizedTest(name = "cancelled after its merge: {0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("an unreadable lesson holds only the plan whose tombstone would lose its merge")
-    void unreadableLesson(boolean cancelledAfterMerge) throws Exception {
+    /** The ends of a plan whose lessons the tombstone would decide otherwise, and one it names in full. */
+    enum End {
+        MERGED, CANCELLED_AFTER_THE_MERGE, HANDED_BACK_WITH_WRITTEN_FILES, HANDED_BACK_UNDECIDED
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(End.class)
+    @DisplayName("an unreadable lesson holds only the plan whose tombstone would lose what it landed")
+    void unreadableLesson(End end) throws Exception {
         writeArchive(false);
-        if (cancelledAfterMerge) {
-            var merged = status(false);
-            Files.write(archive().resolve("mcp").resolve("status.json"), WorkflowStatusCodec.write(merged.toBuilder()
-                    .phase("aborted").outcome(PlanOutcome.CANCELLED).retained(Map.of("merge_outcome", "\"merged\""))
-                    .build()));
+        var held = end != End.MERGED;
+        if (held) {
+            var ended = status(false).toBuilder();
+            if (end == End.CANCELLED_AFTER_THE_MERGE) {
+                ended.phase("aborted").outcome(PlanOutcome.CANCELLED).retained(Map.of("merge_outcome", "\"merged\""));
+            } else {
+                ended.outcome(PlanOutcome.HANDED_BACK).retained(Map.of("merge_outcome", "\"no_pr\""))
+                        .steps(Map.of("default:land-files", StepRecord.builder().outcome(StepRecord.Outcome.DONE)
+                                .workPerformed(end == End.HANDED_BACK_WITH_WRITTEN_FILES ? true : null)
+                                .firings(List.of(Firing.builder().firedAt(NOW).cause(Firing.Cause.FIRST)
+                                        .queueTaskIds(List.of()).outcome(Firing.Outcome.DONE).proposals(List.of())
+                                        .build()))
+                                .build()));
+            }
+            Files.write(archive().resolve("mcp").resolve("status.json"), WorkflowStatusCodec.write(ended.build()));
         }
         var lessons = JournalScope.lessons(base, project);
         Files.createDirectories(lessons.pathBase());
@@ -367,10 +384,10 @@ class PlanDeletionTest {
         var failures = jobEvents(opened).stream().filter(event -> event.event() == Event.DELETE_FAILED)
                 .map(CleanupEvent::reason).toList();
         assertAll("the plan beside an unreadable lesson",
-                () -> assertEquals(cancelledAfterMerge ? List.of("store_refusal") : List.of(), failures,
-                        "only the cancelled plan is refused"),
-                () -> assertEquals(cancelledAfterMerge, Files.exists(archive().resolve("mcp").resolve("status.json")),
-                        "the record of its merge stays"));
+                () -> assertEquals(held ? List.of("store_refusal") : List.of(), failures,
+                        "only the plan that landed is refused"),
+                () -> assertEquals(held, Files.exists(archive().resolve("mcp").resolve("status.json")),
+                        "the record of its landing stays"));
     }
 
     private LessonId submitted(LessonStore store, ScopeTransaction write) {

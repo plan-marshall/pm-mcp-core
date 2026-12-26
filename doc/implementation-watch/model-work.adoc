@@ -762,7 +762,9 @@ Guard:: The engine half is built: `EpicReconciliation` settles every observed `h
 (merged at the plan's last recorded push: row `merged`, landing facts derived as for a shipped row, lesson retired
 `applied` unless another plan claimed it; merged at another head, closed or no pull request: row `abandoned`, lesson
 unchanged; open: unchanged), resumable from the row (`EpicReconciliationTest`); a row that depends on a `handed_back`
-row is not launchable (`EpicAdmissionTest`). What is left to watch is the caller, owed to `plan-marshall-mcp`:
+row is not launchable (`EpicAdmissionTest`); the lesson of a plan that wrote its files under `landing.files` and stopped
+before the claim ended is retired by the recovery, and stays claimed where the status does not say whether it wrote
+(`LessonClaimEndTest`). What is left to watch is the caller, owed to `plan-marshall-mcp`:
 `epic.next-work` observes every `handed_back` row that has a pull request through `ci.pr-observe` before each pass,
 hands a row without a pull request in with an absent observation, and reads the head of the plan's last recorded push
 from `branch_pushed_at`, and hands the facts of the merge in, again for each plan the pass lists as owed them.

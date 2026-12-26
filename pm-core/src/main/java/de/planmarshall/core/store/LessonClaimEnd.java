@@ -18,8 +18,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
@@ -31,12 +34,15 @@ import de.planmarshall.core.service.LockTransaction;
  * <p>
  * {@link #landed} is the call of the land step (the merge of {@code landing.pull-request}, the push of
  * {@code landing.main}, the write of {@code landing.files}); {@link #ended} the call after the plan's terminal
- * transaction. A plan that wrote its files and then ends {@code handed_back} has no claim left to release, so the two
- * calls need no order between them beyond the one of the plan. Each is one transaction of the lesson store, after the
- * plan's own one and never nested in it. A repeated call changes nothing and reports the state of each lesson it was
- * asked for; a lesson another plan has claimed since is left as it is.
+ * transaction. A plan that wrote its files and then ends {@code handed_back} has no claim left to release, and one a
+ * stop kept from the first call is retired by the second, because its status records the write. Each is one transaction
+ * of the lesson store, after the plan's own one and never nested in it. A repeated call changes nothing and reports the
+ * state of each lesson it was asked for; a lesson another plan has claimed since is left as it is.
  * <p>
- * {@link #reconcile} is the recovery: it ends the claim of every plan that is terminal, archived or no longer there.
+ * {@link #reconcile} is the recovery: it ends the claim of every plan that is terminal, archived or no longer there,
+ * by the same reading of the status. Where the status of a plan handed back without a pull request does not say whether
+ * its files were written, neither call ends the claim: a release would offer work again that may be done, a retirement
+ * would close work that may be open. It is logged once, and the operator ends the claim.
  *
  * @since 0.1
  */
@@ -51,6 +57,13 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
     private static final String STATUS = "mcp/status.json";
     private static final String MERGE_OUTCOME = "merge_outcome";
     private static final String MERGE_OUTCOME_MERGED = "\"merged\"";
+    private static final String MERGE_OUTCOME_NO_PR = "\"no_pr\"";
+    private static final String LAND_FILES_STEP = "default:land-files";
+
+    /** What the end of a plan does to its claims. */
+    private enum ClaimEnd {
+        RETIRE, RELEASE, UNDECIDED
+    }
 
     private final Path base;
     private final String projectId;
@@ -59,6 +72,9 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
     private final Clock clock;
     private final JournalScope lessons;
     private final LessonStore store;
+
+    /** The plans whose undecided claims were logged: a recovery that runs again says it no second time. */
+    private final Set<String> logged = ConcurrentHashMap.newKeySet();
 
     /**
      * @param base      the base directory of the runtime
@@ -104,9 +120,10 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
      *
      * @param planId  the plan
      * @param outcome the {@code outcome} of the plan's status, by its wire name: {@code merged} retires its lessons,
-     *                and so does every other one of a plan whose record says that it was merged before; any other end
-     *                releases them
-     * @return one outcome per claimed lesson; empty for a plan that claims none
+     *                and so does every other one of a plan whose record says that it was merged or wrote its files
+     *                before; any other end releases them
+     * @return one outcome per claimed lesson; empty for a plan that claims none, and for one whose record does not say
+     *         whether its files were written: its claims stay
      * @throws IllegalArgumentException if the outcome is outside the closed list of the status
      */
     public List<LessonResolution.Outcome> ended(String planId, String outcome) {
@@ -119,17 +136,31 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
      * @param planId    the plan
      * @param outcome   the {@code outcome} of the plan's status, by its wire name
      * @param lessonIds the lessons the plan was started with
-     * @return one outcome per lesson, in the order given
+     * @return one outcome per lesson, in the order given; empty where the plan's record does not say whether its files
+     *         were written, and then the claims stay
      * @throws IllegalArgumentException if the outcome is outside the closed list of the status
      */
     public List<LessonResolution.Outcome> ended(String planId, String outcome, Collection<LessonId> lessonIds) {
         Objects.requireNonNull(planId, PLAN_ID);
         var end = PlanOutcome.of(outcome)
                 .orElseThrow(() -> new IllegalArgumentException("Not the outcome of a plan: " + outcome));
-        // A plan can end cancelled after its merge, when a stop kept the land step from ending the claim
-        var landed = end == PlanOutcome.MERGED || recordedEnd(planId).filter(PlanOutcome.MERGED::equals).isPresent();
-        return landed ? landed(planId, lessonIds)
-                : end(lessonIds, write -> lessonId -> store.release(write, lessonId, planId));
+        // A plan can end otherwise after it landed, when a stop kept the land step from ending the claim
+        return switch (end == PlanOutcome.MERGED ? ClaimEnd.RETIRE : recordedEnd(planId).orElse(ClaimEnd.RELEASE)) {
+            case RETIRE -> landed(planId, lessonIds);
+            case RELEASE -> end(lessonIds, write -> lessonId -> store.release(write, lessonId, planId));
+            case UNDECIDED -> {
+                if (!lessonIds.isEmpty()) {
+                    logUndecided(planId);
+                }
+                yield List.of();
+            }
+        };
+    }
+
+    private void logUndecided(String planId) {
+        if (logged.add(planId)) {
+            LOGGER.warn(CoreLogMessages.WARN.LESSON_CLAIMS_UNDECIDED, planId);
+        }
     }
 
     private List<LessonId> claimedBy(String planId) {
@@ -157,7 +188,8 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
     /**
      * Ends every claim whose plan ended without ending it: retired where the plan's record says that its work landed,
      * released otherwise, a plan that no longer exists included. A plan whose record cannot be read keeps its claims,
-     * because nothing says what it did.
+     * because nothing says what it did, and so does one whose record does not say whether its files were written; the
+     * second is logged, once for a plan.
      *
      * @param lockManager the lock manager to take the plan's and the lesson store's lock from
      * @param auditSink   the audit sink of the transactions
@@ -180,17 +212,21 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
         try (var transaction = lockManager.openTransaction()) {
             // The plan's lock first, the order of the lock levels: a plan that is created or ends now is seen whole
             transaction.acquire(JournalScope.plan(base, projectId, planId).lockKey());
-            var outcome = readableEnd(planId);
-            return outcome.isEmpty() ? Optional.empty()
-                    : reconcileUnderLock(transaction, auditSink, lessonId, planId, outcome.get());
+            var end = readableEnd(planId);
+            if (end.filter(ClaimEnd.UNDECIDED::equals).isPresent()) {
+                logUndecided(planId);
+                return Optional.empty();
+            }
+            return end.isEmpty() ? Optional.empty()
+                    : reconcileUnderLock(transaction, auditSink, lessonId, planId, end.get());
         }
     }
 
     private Optional<Reconciliation> reconcileUnderLock(LockTransaction transaction, AuditSink auditSink,
-            LessonId lessonId, String planId, PlanOutcome outcome) {
+            LessonId lessonId, String planId, ClaimEnd end) {
         transaction.acquire(lessons.lockKey());
         var write = ScopeTransaction.open(transaction, lessons, auditSink, clock);
-        var ended = outcome == PlanOutcome.MERGED
+        var ended = end == ClaimEnd.RETIRE
                 ? store.endClaimApplied(write, lessonId, planId, clock.instant())
                 : store.release(write, lessonId, planId);
         if (ended instanceof LessonResolution.Unavailable || !write.hasTarget()) {
@@ -204,7 +240,7 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
     }
 
     /** The recorded end for the recovery: a record that cannot be read ends no claim and holds up no other one. */
-    private Optional<PlanOutcome> readableEnd(String planId) {
+    private Optional<ClaimEnd> readableEnd(String planId) {
         try {
             return recordedEnd(planId);
         } catch (StoreRefusal | UncheckedIOException e) {
@@ -217,44 +253,68 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
      * How the plan ended, as far as its lessons are concerned: read from its live or archived status, or from the
      * tombstone the cleanup left. A plan that is nowhere has no end anyone will write, so its claim is released.
      *
-     * @return the outcome, {@link PlanOutcome#MERGED} also for a plan that was ended after its merge; empty for a plan
-     *         that has not ended or whose record cannot be read
+     * @return what the end does to the claims; empty for a plan that has not ended or whose record cannot be read
      * @throws StoreRefusal         if its status or its tombstone is unreadable
      * @throws UncheckedIOException if the one or the other cannot be read
      */
-    private Optional<PlanOutcome> recordedEnd(String planId) {
+    private Optional<ClaimEnd> recordedEnd(String planId) {
         return switch (new PlanLocation(new ProjectStore(base, projectId)).locate(planId)) {
             case PlanLocation.Live(Path directory) -> statusEnd(directory);
             case PlanLocation.Archived(Path directory) -> statusEnd(directory);
             case PlanLocation.Deleted(Path tombstone) -> tombstoneEnd(tombstone);
-            case PlanLocation.Absent _ -> Optional.of(PlanOutcome.RELEASED);
+            case PlanLocation.Absent _ -> Optional.of(ClaimEnd.RELEASE);
             case PlanLocation.Unreadable _, PlanLocation.Fault _ -> Optional.empty();
         };
     }
 
     /**
-     * Whether a plan was ended otherwise after its work was merged. Only its status says so: the tombstone the cleanup
-     * leaves names the outcome alone.
+     * Whether the status of an ended plan says more about its lessons than its outcome does. The tombstone the cleanup
+     * leaves names the outcome alone, so with it the lessons of such a plan would be released.
      *
      * @param status the status of an ended plan
-     * @return whether the status records a merge that its outcome does not name
+     * @return whether the status records a landing its outcome does not name, or leaves open whether the plan's files
+     *         were written
      */
-    public static boolean endedAfterMerge(WorkflowStatus status) {
-        return MERGE_OUTCOME_MERGED.equals(status.retained().get(MERGE_OUTCOME))
-                && status.outcome() != PlanOutcome.MERGED;
+    public static boolean saysMoreThanItsOutcome(WorkflowStatus status) {
+        return status.outcome() != PlanOutcome.MERGED && claimEnd(status) != ClaimEnd.RELEASE;
     }
 
-    private static Optional<PlanOutcome> statusEnd(Path directory) {
+    private static Optional<ClaimEnd> statusEnd(Path directory) {
         var file = directory.resolve(STATUS);
         return StoreSnapshot.read(file).content().map(document -> WorkflowStatusCodec.read(file, document))
-                .filter(PlanArchive::isEnded)
-                .flatMap(status -> MERGE_OUTCOME_MERGED.equals(status.retained().get(MERGE_OUTCOME))
-                        ? Optional.of(PlanOutcome.MERGED)
-                        : Optional.ofNullable(status.outcome()));
+                .filter(PlanArchive::isEnded).map(LessonClaimEnd::claimEnd);
     }
 
-    private static Optional<PlanOutcome> tombstoneEnd(Path tombstone) {
+    /** What an ended status does to the claims: its merge first, then the write of the files, then its outcome. */
+    private static ClaimEnd claimEnd(WorkflowStatus status) {
+        if (status.outcome() == PlanOutcome.MERGED
+                || MERGE_OUTCOME_MERGED.equals(status.retained().get(MERGE_OUTCOME))) {
+            return ClaimEnd.RETIRE;
+        }
+        var step = status.steps().get(LAND_FILES_STEP);
+        // Without the step the plan had another landing or never reached this one, and a skipped step wrote nothing
+        if (step == null || step.outcome() == StepRecord.Outcome.SKIPPED
+                || hasGap(status, GapRecord.Cause.FILES_NOT_APPLICABLE)) {
+            return ClaimEnd.RELEASE;
+        }
+        var done = step.outcome() == StepRecord.Outcome.DONE;
+        if (done && Boolean.TRUE.equals(step.workPerformed())) {
+            return ClaimEnd.RETIRE;
+        }
+        var open = status.outcome() == PlanOutcome.HANDED_BACK
+                && MERGE_OUTCOME_NO_PR.equals(status.retained().get(MERGE_OUTCOME))
+                && !hasGap(status, GapRecord.Cause.LOCAL_ONLY)
+                && !(done && Boolean.FALSE.equals(step.workPerformed()));
+        return open ? ClaimEnd.UNDECIDED : ClaimEnd.RELEASE;
+    }
+
+    private static boolean hasGap(WorkflowStatus status, GapRecord.Cause cause) {
+        return status.gaps().stream().anyMatch(gap -> gap.cause() == cause);
+    }
+
+    private static Optional<ClaimEnd> tombstoneEnd(Path tombstone) {
         return StoreSnapshot.read(tombstone).content()
-                .map(document -> ArchiveTombstone.read(tombstone, document).outcome()).flatMap(PlanOutcome::of);
+                .map(document -> ArchiveTombstone.read(tombstone, document).outcome()).flatMap(PlanOutcome::of)
+                .map(outcome -> outcome == PlanOutcome.MERGED ? ClaimEnd.RETIRE : ClaimEnd.RELEASE);
     }
 }

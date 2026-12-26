@@ -4172,8 +4172,9 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreUntrustedCit
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
 
-Implementation (the end of a claim at its plan's end: retired `applied` where the plan landed its changes, released on
-every other end, and recovered from the ended plans; the call at the landing and the registration of the reconciler are
+Implementation (the end of a claim at its plan's end: retired `applied` where the plan landed its changes, the write of
+`landing.files` included, released on every other end, kept and logged where the status does not say whether the files
+were written, and recovered from the ended plans; the call at the landing and the registration of the reconciler are
 owed to `plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonClaimEnd.java[LessonClaimEnd],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java[PlanEndActs]
 
