@@ -77,43 +77,33 @@ class ReleaseRecordTest {
         }
     }
 
+    private void open(ReleaseRecord toOpen) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(store.lockKey());
+            store.openRelease(transaction, toOpen);
+        }
+    }
+
     @Test
     @DisplayName("is read back as it was opened, on both channels, and is gone once the release is closed")
     void roundTrip() {
         var fromTheWeb = new ReleaseRecord(release.releasedAt(), release.reason(), Channel.WEB, DEVICE, ENDING);
         var before = store.openRelease();
 
-        var opened = locked(transaction -> store.openRelease(transaction, release));
+        open(release);
         var read = store.openRelease();
-        locked(transaction -> store.openRelease(transaction, fromTheWeb));
+        open(fromTheWeb);
         var readFromTheWeb = store.openRelease();
         var closed = locked(store::closeRelease);
         var closedAgain = locked(store::closeRelease);
 
         assertAll(
                 () -> assertEquals(Optional.empty(), before, "no release is open at the start"),
-                () -> assertTrue(opened, "the record is written into the store"),
                 () -> assertEquals(Optional.of(release), read, "the act is read back whole"),
                 () -> assertEquals(Optional.of(fromTheWeb), readFromTheWeb, "the device and the items are read back"),
                 () -> assertTrue(closed, "closing removes the record"),
                 () -> assertFalse(closedAgain, "a closed release has nothing to remove"),
                 () -> assertEquals(Optional.empty(), store.openRelease(), "no release is open at the end"));
-    }
-
-    @Test
-    @DisplayName("creates no store for a project that has none")
-    void createsNoStore() {
-        var absent = new ProjectStore(base, "absent-" + CoreGenerators.lowerCaseWords(3, 12).next());
-
-        final boolean opened;
-        try (var transaction = locks.openTransaction()) {
-            transaction.acquire(absent.lockKey());
-            opened = absent.openRelease(transaction, release);
-        }
-
-        assertAll(
-                () -> assertFalse(opened, "nothing is written without a store"),
-                () -> assertFalse(Files.exists(absent.root()), "the store directory stays absent"));
     }
 
     @Test

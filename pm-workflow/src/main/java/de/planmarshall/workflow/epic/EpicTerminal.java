@@ -16,8 +16,11 @@ import java.util.Map;
 
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.WorkflowStatus;
 
@@ -59,6 +62,22 @@ class EpicTerminal {
                 .phaseEnteredAt(at)
                 .updatedAt(at)
                 .build();
+    }
+
+    /**
+     * Whether the report of the end is in the journal: a stop or a failure behind the commit can have cut it off.
+     *
+     * @param journal the report journal of the runtime
+     * @param locks   the lock manager of the runtime
+     * @param audit   where the record of a repair of the journal is handed over
+     * @param epic    the ended epic as the origin of its report
+     * @return whether the end was reported
+     */
+    static boolean reported(ReportJournal journal, LockManager locks, AuditSink audit, ReportFrom epic) {
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(journal.lockKey());
+            return !journal.recorded(lock, audit, ReportKind.EPIC_ENDED, epic).isEmpty();
+        }
     }
 
     /**

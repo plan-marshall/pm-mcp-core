@@ -178,14 +178,16 @@ archive outcome `cancel_landed` of `EpicArchiveLedger.settleTerminal`.
 
 `settleTerminal` reports `epic.ended` through the `ReportSink` it is given, after its transaction committed, for an archive
 and a cancel alike. `EpicNextWork` selects the outcome and reports no end: a settle that fails leaves the epic
-non-terminal, unreported and resumable. An epic that is terminal already is neither overwritten nor reported again.
+non-terminal, unreported and resumable. An epic that is terminal already is not overwritten; it is reported only when it
+ended with the reason of the header and the journal has no report of it.
 
 `EpicRelease` ends an epic with the release of its project (PM-MIG-5), as the implementation of the port
 `EpicReleasePort`. It writes `epic.aborted` with the `terminal_reason` `released` into the epic-scope status, withdraws the
 open tasks, ends the workers and jobs with the kind `released` and reports `epic.ended`. It has no collaborator that
 reaches the ledger, the queue rows or Git, so the ledger stays in `.marshall/epics/<epic_id>/` as it is. An epic that
 ended otherwise is refused `already_ended`. One that ended `released` keeps its status, and what follows the commit is
-made again: a stop can have cut it off, and the report is written only when the journal has none. The release, the
+made again: a stop can have cut it off, and the report is written only when the journal has none. The workers end also when
+the tasks cannot be withdrawn, here and at the integrity abort. The release, the
 integrity abort and the settled archive cancel the epic's open decisions in the transaction that ends it
 (link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]).
 Tests: `EpicReleaseTest`, `EpicArchiveLedgerTest`.

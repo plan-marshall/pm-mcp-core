@@ -39,12 +39,14 @@ import de.planmarshall.core.spi.EntryChatEndPort.EndRequest;
 import de.planmarshall.core.spi.EntryChatEndPort.EndResult;
 import de.planmarshall.core.spi.EntryChatEndPort.Event;
 import de.planmarshall.core.spi.EntryTaskEndPort;
+import de.planmarshall.core.spi.ScopeEnd.Channel;
 import de.planmarshall.core.spi.SetupRunEndPort;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.ReleaseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -64,7 +66,7 @@ class ReleaseEntriesTest {
 
     private Clock clock;
     private String projectId;
-    private String reason;
+    private ReleaseRecord act;
     private JournalScope workspace;
     private PendingEntryStore entries;
     private FileLockManager locks;
@@ -80,7 +82,8 @@ class ReleaseEntriesTest {
         clock = Clock.fixed(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
                 ZoneOffset.UTC);
         projectId = RuntimeGenerators.projectIds().next();
-        reason = CoreGenerators.punctuatedTexts(3, 40).next();
+        act = new ReleaseRecord(clock.instant().minusSeconds(Generators.longs(1, 9_000).next()),
+                CoreGenerators.punctuatedTexts(3, 40).next(), Channel.CLI, null, List.of());
         workspace = JournalScope.workspace(base, projectId);
         Files.createDirectories(workspace.journalFile().getParent());
         Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
@@ -134,12 +137,17 @@ class ReleaseEntriesTest {
         for (var item : ends.pending()) {
             ends.endEntry(item.id()).ifPresent(left::add);
         }
-        ends.endRun(projectId, reason).ifPresent(left::add);
+        ends.endRun(projectId, act).ifPresent(left::add);
         return left;
     }
 
+    /** The request of the release: the instant keeps a run of a later enrolment. */
+    private SetupRunEndPort.EndRequest run() {
+        return new SetupRunEndPort.EndRequest(projectId, act.releasedAt(), act.reason());
+    }
+
     private void expectNoRun() {
-        expect(runs.end(projectId, reason)).andReturn(new SetupRunEndPort.EndResult.Ended(0));
+        expect(runs.end(run())).andReturn(new SetupRunEndPort.EndResult.Ended(0));
     }
 
     @Test
@@ -149,7 +157,7 @@ class ReleaseEntriesTest {
         var second = entry(2);
         expectDeletion(first);
         expectDeletion(second);
-        expect(runs.end(projectId, reason)).andReturn(new SetupRunEndPort.EndResult.Ended(1));
+        expect(runs.end(run())).andReturn(new SetupRunEndPort.EndResult.Ended(1));
         ports.replay();
 
         var left = endAll();
@@ -266,7 +274,7 @@ class ReleaseEntriesTest {
     @DisplayName("names a run that fails with the failure")
     void namesARunThatFails() {
         var why = CoreGenerators.punctuatedTexts(3, 40).next();
-        expect(runs.end(projectId, reason)).andThrow(new IllegalStateException(why));
+        expect(runs.end(run())).andThrow(new IllegalStateException(why));
         ports.replay();
 
         assertEquals(List.of(new NotEnded("setup_run", projectId, why)), endAll(), "the run is named as left");
@@ -277,7 +285,7 @@ class ReleaseEntriesTest {
     @DisplayName("names a run that goes on, by the project")
     void namesARunThatGoesOn() {
         var why = CoreGenerators.punctuatedTexts(3, 40).next();
-        expect(runs.end(projectId, reason)).andReturn(new SetupRunEndPort.EndResult.Refused(why));
+        expect(runs.end(run())).andReturn(new SetupRunEndPort.EndResult.Refused(why));
         ports.replay();
 
         assertEquals(List.of(new NotEnded("setup_run", projectId, why)), endAll(),

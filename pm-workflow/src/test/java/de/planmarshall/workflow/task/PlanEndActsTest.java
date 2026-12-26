@@ -80,6 +80,7 @@ import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -717,6 +718,30 @@ class PlanEndActsTest {
                 () -> assertTrue(lessons().claimedBy(PLAN).isEmpty(), "the plan claims no lesson any more"),
                 () -> assertTrue(events.stream().noneMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())),
                         "the end is not audited a second time"));
+        verify(workers, reports);
+    }
+
+    @Test
+    @DisplayName("a queue with an unreadable task keeps no worker of the plan; once it is repaired the end is reported")
+    void endsTheWorkersBesideAnUnreadableTask() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        var damaged = Files.writeString(queue.directory().resolve("qt-00000000000000ff.json"), "{");
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(new WorkerEndPort.EndRequest(PLAN, WorkerEndPort.RELEASED, AT)))
+                .andReturn(new WorkerEndPort.EndResult.Ended(1)).times(2);
+        expectReportOnce("released", REASON);
+        replay(workers, reports);
+        var plans = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
+        assertThrows(StoreRefusal.class, () -> releasePlan(plans), "the withdrawal of the tasks fails");
+        Files.delete(damaged);
+
+        var again = releasePlan(plans);
+
+        assertAll("the release behind the repair",
+                () -> assertEquals(ScopeEnd.Result.ended(), again, "the plan counts as ended"),
+                () -> assertEquals(Status.CLOSED, queue.read(QUEUE_TASK).orElseThrow().status(),
+                        "the open task is withdrawn"));
         verify(workers, reports);
     }
 

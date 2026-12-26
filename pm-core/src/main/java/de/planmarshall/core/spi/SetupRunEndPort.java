@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.spi;
 
+import java.time.Instant;
 import java.util.Objects;
 
 /**
@@ -18,6 +19,9 @@ import java.util.Objects;
  * <p>
  * A run is ended where it stands: what it wrote stays, and nothing of the repository is touched. A project without a
  * running run is {@link EndResult.Ended} with none, so a repeated call changes nothing.
+ * <p>
+ * The request names the release instant, because the project may be enrolled again while its release still ends work: a
+ * run that began after it belongs to the new enrolment and goes on.
  *
  * @since 0.1
  */
@@ -25,13 +29,30 @@ import java.util.Objects;
 public interface SetupRunEndPort {
 
     /**
-     * Ends the running onboarding and setup runs of the project.
+     * Ends the onboarding and setup runs of the project that began before its release.
      *
-     * @param projectId the released project
-     * @param reason    the operator's reason of the release
-     * @return whether no run of the project goes on any more
+     * @param request the released project, its release instant and the operator's reason
+     * @return whether no such run of the project goes on any more
      */
-    EndResult end(String projectId, String reason);
+    EndResult end(EndRequest request);
+
+    /**
+     * The release that ends the runs.
+     *
+     * @param projectId  the released project
+     * @param releasedAt the release instant; a run that began after it is not ended
+     * @param reason     the operator's reason of the release
+     * @since 0.1
+     */
+    record EndRequest(String projectId, Instant releasedAt, String reason) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public EndRequest {
+            Objects.requireNonNull(projectId, "projectId");
+            Objects.requireNonNull(releasedAt, "releasedAt");
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
 
     /**
      * Whether the project's runs are ended.
@@ -41,7 +62,7 @@ public interface SetupRunEndPort {
     sealed interface EndResult permits EndResult.Ended, EndResult.Refused {
 
         /**
-         * No onboarding and no setup run of the project goes on.
+         * No onboarding and no setup run from before the release goes on.
          *
          * @param runs the number of runs this call ended; 0 where none was running
          * @since 0.1

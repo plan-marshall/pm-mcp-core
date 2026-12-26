@@ -287,9 +287,8 @@ public final class PlanEndActs implements ScopeEnd {
 
     /** Below the plan lock: each step takes the lock of its own store, which the plan's lock precedes, never follows. */
     private LessonRelease endWork(String planId, PlanOutcome outcome, Instant at) {
-        protocol.endPlan(planId, at);
         var kind = outcome == PlanOutcome.RELEASED ? WorkerEndPort.RELEASED : WorkerEndPort.PLAN_ENDED;
-        workers.end(new WorkerEndPort.EndRequest(planId, kind, at));
+        protocol.endPlan(planId, at, () -> workers.end(new WorkerEndPort.EndRequest(planId, kind, at)));
         return releaseLessons(planId, outcome);
     }
 

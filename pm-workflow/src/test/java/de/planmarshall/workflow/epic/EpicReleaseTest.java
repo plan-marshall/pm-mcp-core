@@ -295,6 +295,29 @@ class EpicReleaseTest {
     }
 
     @Test
+    @DisplayName("a queue with an unreadable task keeps no worker of the epic; once it is repaired the end is reported")
+    void endsTheWorkersBesideAnUnreadableTask() throws Exception {
+        writeStatus(status("epic.active"));
+        var damaged = Files.writeString(queue.directory().resolve("qt-00000000000000ff.json"), "{");
+        expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.RELEASED, at))).andReturn(new EndResult.Ended(1))
+                .times(2);
+        expect(reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId), Map.of("epic_id", epicId),
+                Map.of("terminal_reason", "released"), "/api/v1/epics/" + epicId)).andReturn(null).once();
+        replay(workers, reports);
+        var request = request();
+        assertThrows(StoreRefusal.class, () -> release.release(request), "the withdrawal of the tasks fails");
+        Files.delete(damaged);
+
+        var again = release.release(request);
+
+        assertAll("the release behind the repair",
+                () -> assertEquals(ScopeEnd.Result.ended(), again, "the epic counts as ended"),
+                () -> assertEquals(QueueTaskRecord.LostReason.WITHDRAWN,
+                        queue.read("qt-0000000000000001").orElseThrow().reason(), "the open task is withdrawn"));
+        verify(workers, reports);
+    }
+
+    @Test
     @DisplayName("does not end an epic whose journal cannot be rolled forward")
     void refusesBesideADamagedJournal() throws Exception {
         writeStatus(status("epic.active"));

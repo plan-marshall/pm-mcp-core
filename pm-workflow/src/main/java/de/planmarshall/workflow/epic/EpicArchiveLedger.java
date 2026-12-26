@@ -33,6 +33,8 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.QuestionLog;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -286,8 +288,9 @@ public final class EpicArchiveLedger {
      * nothing for any other outcome. The report {@code epic.ended} follows the write once it committed: a settle that
      * fails reports nothing and leaves the epic non-terminal, so the next run of the epic settles it again.
      * <p>
-     * An epic whose status is terminal already is left as it is and not reported again, whatever ended it: a repeated
-     * settle returns the status it finds.
+     * An epic whose status is terminal already keeps it, whatever ended it: a repeated settle returns the status it
+     * finds. Where the epic ended with the reason of the header and the journal has no report of it, because the sink
+     * failed or the process stopped behind the commit, the repeated settle reports the end.
      *
      * @param outcome the outcome next work selected
      * @param header  the archived epic's header
@@ -309,21 +312,29 @@ public final class EpicArchiveLedger {
         var scope = JournalScope.epic(base, projectId, epicId);
         var store = new WorkflowStatusStore(scope);
         final WorkflowStatus settled;
+        final boolean repeated;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             var current = store.read().orElseThrow(() -> new IllegalStateException(
                     "The epic %s has no status document".formatted(epicId)));
-            if (current.terminalReason() != null) {
-                return Optional.of(current);
+            repeated = current.terminalReason() != null;
+            if (repeated) {
+                settled = current;
+            } else {
+                var phase = "epic.archived".equals(targetState) ? "completed" : "aborted";
+                settled = EpicTerminal.status(current, phase, targetState, terminalReason.wireName(), at);
+                var transaction = ScopeTransaction.open(lock, scope, audit, clock);
+                store.write(transaction, settled);
+                new QuestionLog(scope).cancelOpen(transaction, at);
+                transaction.commit();
             }
-            var phase = "epic.archived".equals(targetState) ? "completed" : "aborted";
-            settled = EpicTerminal.status(current, phase, targetState, terminalReason.wireName(), at);
-            var transaction = ScopeTransaction.open(lock, scope, audit, clock);
-            store.write(transaction, settled);
-            new QuestionLog(scope).cancelOpen(transaction, at);
-            transaction.commit();
         }
-        EpicTerminal.report(reports, projectId, epicId, terminalReason.wireName());
+        var owed = !repeated || terminalReason.wireName().equals(settled.terminalReason())
+                && !EpicTerminal.reported(new ReportJournal(base, clock), locks, audit,
+                        ReportFrom.epic(projectId, epicId));
+        if (owed) {
+            EpicTerminal.report(reports, projectId, epicId, terminalReason.wireName());
+        }
         return Optional.of(settled);
     }
 

@@ -1586,6 +1586,22 @@ public final class TaskProtocol implements EntryTaskEndPort {
     }
 
     /**
+     * Ends a plan's tasks as {@link #endPlan(String, Instant)} does, and then takes the step that follows, also when
+     * the tasks could not be withdrawn: the withdrawal reads the whole queue, and one unreadable task of any scope
+     * must not keep the workers of the ended plan at work.
+     *
+     * @param planId the plan
+     * @param at     the instant of the end
+     * @param then   what follows the withdrawal; its failure is suppressed in that of the withdrawal
+     * @return the number of tasks the end closed
+     */
+    public int endPlan(String planId, Instant at, Runnable then) {
+        try (var _ = (Following) then::run) {
+            return endPlan(planId, at);
+        }
+    }
+
+    /**
      * Ends an epic's tasks: every task of the epic scope that has not closed is withdrawn and closed, its open attempt
      * ended {@code withdrawn} without spending a re-offer, and its lease and continuation released. A plan's tasks
      * are not touched; the operator's cancel ends a plan through the plan end.
@@ -1596,6 +1612,29 @@ public final class TaskProtocol implements EntryTaskEndPort {
      */
     public int endEpic(String epicId, Instant at) {
         return endScope(ScopeType.EPIC, epicId, at);
+    }
+
+    /**
+     * Ends an epic's tasks as {@link #endEpic(String, Instant)} does, and then takes the step that follows, also when
+     * the tasks could not be withdrawn, as {@link #endPlan(String, Instant, Runnable)} does for a plan.
+     *
+     * @param epicId the epic
+     * @param at     the instant of the end
+     * @param then   what follows the withdrawal; its failure is suppressed in that of the withdrawal
+     * @return the number of tasks the end closed
+     */
+    public int endEpic(String epicId, Instant at, Runnable then) {
+        try (var _ = (Following) then::run) {
+            return endEpic(epicId, at);
+        }
+    }
+
+    /** The step behind a withdrawal, taken when the withdrawal is left, by its return or by its failure. */
+    @FunctionalInterface
+    private interface Following extends AutoCloseable {
+
+        @Override
+        void close();
     }
 
     /**

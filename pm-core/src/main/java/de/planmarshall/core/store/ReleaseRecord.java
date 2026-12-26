@@ -30,11 +30,11 @@ import de.planmarshall.core.spi.ScopeEnd;
 /**
  * The record {@value #FILE_NAME} of a project's release whose ends are not complete (PM-MIG-5): what the operator gave
  * the act, which the enrolment file has no member for and every end of a plan and an epic carries, and what the release
- * has begun to end. It lies in the
+ * is ending. It lies in the
  * project store from the write of {@code released_at} until the last plan, epic, entry and run of the project ended,
  * so a release that stopped in between goes on with the same reason. An item is named in {@link #ending()} before its end
  * begins, because one that has ended is no live work any more, and a stop behind that end can have cut off what follows
- * it: the withdrawal of its tasks, its lessons, its report.
+ * it: the withdrawal of its tasks, its lessons, its report. It is dropped once all of that is done.
  * <p>
  * It is no state of the lifecycle: whether a project is released is told by {@code released_at} of its enrolment alone.
  * A record whose instant is not the one of the enrolment belongs to a release that stopped before it was recorded, or
@@ -44,7 +44,7 @@ import de.planmarshall.core.spi.ScopeEnd;
  * @param reason     the operator's reason
  * @param channel    the client of the act
  * @param deviceId   the paired device of a {@code web} act; {@code null} where there is none
- * @param ending     what the release has begun to end, in that order; a resume asks for each again
+ * @param ending     what the release has begun to end and not ended, in that order; a resume asks for each
  * @since 0.1
  */
 @Builder(toBuilder = true)

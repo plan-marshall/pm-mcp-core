@@ -29,13 +29,20 @@ worker belongs to the project.
 * *The queue record is read, not the open tasks.* A task keeps its scope when it is withdrawn, so the lookup answers also
   after the engine closed the epic's tasks.
 * *An unreadable queue record ends no worker.* It is logged (`PM_RUNTIME-179`), and the other workers are ended.
-* *Jobs* are found by their own scope, of the type `plan` or `epic`.
+* *The task is compared once more before the end.* The generations are listed before the queue is read, and a worker whose
+  task closed meanwhile may hold one of another epic: a generation whose task is no longer the one that was read goes on.
+* *Jobs* are found by their own scope, of the type `plan` or `epic`. A job record that cannot be read fails the call, but
+  only after the scope's other jobs were cancelled.
 
 == Alternatives Considered
 
 * *An epic id on `WorkerGeneration`.* Rejected: a generation serves tasks of several scopes one after the other, so the
   member would be a copy of its current task's scope.
 * *Ending every worker without a plan.* Rejected: it would end the workers of other epics and of the workspace.
+
+* *The comparison under the monitor of the calls.* Rejected: it would put queue reads under the monitor every worker call
+  takes. What is left is the instant between the comparison and the end; a worker ended there loses its task, which is
+  offered again.
 
 == Consequences
 

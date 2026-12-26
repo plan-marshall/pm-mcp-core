@@ -477,7 +477,8 @@ stays whole (link:../adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-bef
 core-spi/027]). `EntryChatEndPortTest` holds the records' rules; `EntryChatEndTest` of `pm-workflow` the behaviour.
 
 The three ports of the release (PM-MIG-5) answer what they ended and may be called again: `EntryTaskEndPort.endEntry`
-the number of tasks it withdrew, `SetupRunEndPort.end` either `Ended(runs)` or `Refused(reason)`, and
+the number of tasks it withdrew, `SetupRunEndPort.end` either `Ended(runs)` or `Refused(reason)` for the runs that began
+before the release instant of its request, and
 `EpicReleasePort.release` the results of `ScopeEnd`, with `ALREADY_ENDED` for an epic that has ended. Who calls them and
 in which order is in link:../../../pm-runtime/doc/developer/runtime-release.adoc[The Release of a Project Developer
 Guide].

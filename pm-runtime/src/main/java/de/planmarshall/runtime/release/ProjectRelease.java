@@ -57,13 +57,14 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * <b>Resume.</b> The releasing state lives in memory alone: a stop before the record leaves an ordinary project, and
  * the operator asks again. After the record, the open release in the project store
  * ({@link ProjectStore#openRelease()}) says that ends are owed; it is removed last, after the report. It names each
- * item before the end of that item begins, so {@link #resume()} at a start, or a second {@link #release}, asks again for
- * what lives and for what had ended when the process stopped: the engine then repeats what follows such an end. The
- * same holds for an item that could not be ended: the release stays open and unreported until it is gone.
+ * item before the end of that item begins and drops it once it has ended, so {@link #resume()} at a start, or a second
+ * {@link #release}, asks again for what lives and for what was ending when the process stopped: the engine then repeats
+ * what follows such an end. The same holds for an item that could not be ended: the release stays open and unreported
+ * until it is gone.
  * <p>
  * One instance serves one project for the life of the runtime; its acts exclude each other, so a second call waits for
- * the first, the wait for a landing included. An enrolment does not wait: written while the ends run, it ends the
- * release, which stops before its next item ({@link #ENROLLED_AGAIN}).
+ * the first, and that time counts toward its own {@link #LANDING_WAIT}. An enrolment does not wait: written while the
+ * ends run, it opens the lifecycle and ends the release, which stops before its next item ({@link #ENROLLED_AGAIN}).
  *
  * @since 0.1
  */
@@ -108,19 +109,22 @@ public final class ProjectRelease {
      */
     public Outcome release(ReleaseAct act) {
         Objects.requireNonNull(act, "act");
+        var deadline = parts.nanoTime().getAsLong() + LANDING_WAIT.toNanos();
         synchronized (acts) {
             var earlier = releasedAt();
             if (earlier.isPresent()) {
                 return goOn(earlier.get());
             }
+            final Enrolments.Release release;
             try (var _ = parts.gate().startReleasing(projectId())) {
-                var pending = awaitLandings();
+                var pending = awaitLandings(deadline);
                 if (pending.isPresent()) {
                     return new LandingPending(pending.get());
                 }
-                var release = parts.enrolments().release(parts.check(), projectId(), act);
-                return release.recorded() ? end(act.at(release.releasedAt()), true) : goOn(release.releasedAt());
+                release = parts.enrolments().release(parts.check(), projectId(), act);
             }
+            // From here on the recorded instant closes the lifecycle, so an enrolment opens it beside an end that waits
+            return release.recorded() ? end(act.at(release.releasedAt()), true) : goOn(release.releasedAt());
         }
     }
 
@@ -158,7 +162,7 @@ public final class ProjectRelease {
     private Released end(ReleaseRecord release, boolean recorded) {
         var left = endAll(release);
         if (left.isEmpty()) {
-            if (recorded || !reported(release.releasedAt())) {
+            if (recorded || !reported(release)) {
                 parts.reports().report(ReportKind.PROJECT_RELEASED, ReportFrom.project(projectId()),
                         Map.of("project_id", projectId()), Map.of("reason", release.reason()),
                         ReportKind.PROJECT_RELEASED.detailPath(null));
@@ -179,10 +183,11 @@ public final class ProjectRelease {
      */
     private List<NotEnded> endAll(ReleaseRecord release) {
         var asked = new LinkedHashSet<Ending>();
+        var unfinished = new LinkedHashSet<Ending>();
         var left = new LinkedHashSet<NotEnded>();
-        if (endPasses(release, asked, left)) {
-            parts.entries().endRun(projectId(), release.reason()).ifPresent(left::add);
-            if (endPasses(release, asked, left)) {
+        if (endPasses(release, asked, unfinished, left)) {
+            parts.entries().endRun(projectId(), release).ifPresent(left::add);
+            if (endPasses(release, asked, unfinished, left)) {
                 return List.copyOf(left);
             }
         }
@@ -195,19 +200,25 @@ public final class ProjectRelease {
      * asked for. A creation that was admitted before the lifecycle closed is met this way: while its entry is listed
      * another pass follows, a creation that finds its entry deleted is refused, and one that came first has left a plan
      * or an epic that the next pass lists.
+     * <p>
+     * The record names what is unfinished alone. An item that ended has its report, and a release that stays open for
+     * another one would ask for it again after the cleanup of the reports, when nothing tells that it was reported.
      *
      * @return whether the release is still in force; {@code false} ends nothing further
      */
-    private boolean endPasses(ReleaseRecord release, Set<Ending> asked, Set<NotEnded> left) {
+    private boolean endPasses(ReleaseRecord release, Set<Ending> asked, Set<Ending> unfinished,
+            Set<NotEnded> left) {
         for (var pass = pass(release, asked, left); !pass.isEmpty(); pass = pass(release, asked, left)) {
             asked.addAll(pass);
-            begin(release.toBuilder().ending(List.copyOf(asked)).build());
+            unfinished.addAll(pass);
+            note(release.toBuilder().ending(List.copyOf(unfinished)).build());
             for (var item : pass) {
                 if (!inForce(release)) {
                     return false;
                 }
-                end(item, release).ifPresent(left::add);
+                end(item, release).ifPresentOrElse(left::add, () -> unfinished.remove(item));
             }
+            note(release.toBuilder().ending(List.copyOf(unfinished)).build());
         }
         return inForce(release);
     }
@@ -240,8 +251,8 @@ public final class ProjectRelease {
         };
     }
 
-    /** Writes what the release begins to end, before it does; the record goes on from there after a stop. */
-    private void begin(ReleaseRecord release) {
+    /** Writes what the release is ending, before a pass and behind it; the release goes on from there after a stop. */
+    private void note(ReleaseRecord release) {
         try (var transaction = parts.locks().openTransaction()) {
             transaction.acquire(projectStore.lockKey());
             projectStore.openRelease(transaction, release);
@@ -253,13 +264,17 @@ public final class ProjectRelease {
         return releasedAt().filter(release.releasedAt()::equals).isPresent();
     }
 
-    /** Whether the report of this release is in the journal, from a run that stopped before it closed the release. */
-    private boolean reported(Instant releasedAt) {
+    /**
+     * Whether the report of this release is in the journal, from a run that stopped before it closed the release. The
+     * instant alone does not tell: a clock set back dates the report of an earlier release behind this one.
+     */
+    private boolean reported(ReleaseRecord release) {
         try (var transaction = parts.locks().openTransaction()) {
             transaction.acquire(parts.journal().lockKey());
             return parts.journal().recorded(transaction, parts.audit(), ReportKind.PROJECT_RELEASED,
                     ReportFrom.project(projectId())).stream()
-                    .anyMatch(report -> !report.createdAt().isBefore(releasedAt));
+                    .anyMatch(report -> !report.createdAt().isBefore(release.releasedAt())
+                            && release.reason().equals(report.body().args().get("reason")));
         }
     }
 
@@ -274,10 +289,10 @@ public final class ProjectRelease {
      * Waits until no short landing of the project is in flight. The lifecycle is closed before the first look, so no
      * landing can start behind it. An interrupt ends the wait like the bound does.
      *
+     * @param deadline when the wait ends, counted from the call of the release and not from its turn
      * @return a landing that is still in flight at the end of the wait; empty when none is
      */
-    private Optional<InFlightLanding> awaitLandings() {
-        var deadline = parts.nanoTime().getAsLong() + LANDING_WAIT.toNanos();
+    private Optional<InFlightLanding> awaitLandings(long deadline) {
         var landing = landing();
         while (landing.isPresent() && parts.nanoTime().getAsLong() - deadline < 0) {
             try {

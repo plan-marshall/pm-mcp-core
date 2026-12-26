@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -72,6 +73,7 @@ import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -484,6 +486,21 @@ class EpicCancelTest {
                     () -> assertEquals(WorkerEndPort.CANCEL, workerRequest.getValue().kind(),
                             "the worker end kind is cancel"));
             verify(untouched, workers, reports);
+        }
+
+        @Test
+        @DisplayName("the integrity cancel ends the epic's workers although the queue holds an unreadable task")
+        void integrityAbortEndsTheWorkersBesideAnUnreadableTask() throws Exception {
+            Files.writeString(queue.directory().resolve("qt-00000000000000ff.json"), "{");
+            expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(1))
+                    .once();
+            replay(workers, reports);
+            var cancel = cancel(idlePlanEnds(), null);
+
+            assertThrows(StoreRefusal.class, () -> cancel.integrityAbort("breach"),
+                    "the withdrawal of the tasks fails");
+
+            verify(workers, reports);
         }
 
         @Test

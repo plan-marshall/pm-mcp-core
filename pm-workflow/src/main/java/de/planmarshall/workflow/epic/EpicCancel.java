@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 
 import lombok.Builder;
@@ -236,10 +237,11 @@ public final class EpicCancel {
             transaction.owe(event);
             transaction.commit();
         }
-        var withdrawn = protocol.endEpic(epicId, at);
-        var workersEnded = WorkersEnded.of(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at)));
+        var workersEnded = new AtomicReference<WorkersEnded>();
+        var withdrawn = protocol.endEpic(epicId, at, () -> workersEnded.set(WorkersEnded.of(workers.end(
+                EndRequest.epic(epicId, WorkerEndPort.CANCEL, at)))));
         EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
-        return new IntegrityEnded(updated, event, withdrawn, workersEnded);
+        return new IntegrityEnded(updated, event, withdrawn, workersEnded.get());
     }
 
     private AuditEvent auditEvent(String operation, String reason, ScopeEnd.Channel channel,

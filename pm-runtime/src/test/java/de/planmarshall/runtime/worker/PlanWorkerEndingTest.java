@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -31,6 +32,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +54,7 @@ import de.planmarshall.core.spi.WorkerEndPort.EndResult;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.LaunchRequest;
@@ -231,6 +234,29 @@ class PlanWorkerEndingTest {
         verify(runner);
     }
 
+    @Test
+    @DisplayName("a job record that cannot be read fails the cancel only after the scope's other jobs were cancelled")
+    void cancelsTheOthersBesideAnUnreadableRecord() throws Exception {
+        var locks = new FileLockManager(AuditSinkDoubles.capturing());
+        var records = JobRecordStore.ofProject(base, "project-a");
+        var ids = RuntimeGenerators.jobIds(JobId.Kind.GIT);
+        var sorted = new TreeSet<>(List.of(ids.next(), ids.next()));
+        var damaged = new JobId(sorted.getFirst());
+        var mine = new JobId(sorted.getLast());
+        writeJob(locks, records, damaged, JobRecord.Scope.Type.PLAN, PLAN);
+        writeJob(locks, records, mine, JobRecord.Scope.Type.PLAN, PLAN);
+        Files.writeString(records.recordPath(damaged), "{");
+        JobRunner<?, ?> runner = createMock(JobRunner.class);
+        expect(runner.cancel(mine, JobRunner.CancelCause.SUPERVISOR_END)).andReturn(true).once();
+        replay(runner);
+        var cancelling = PlanWorkerEnding.cancelling(records, runner);
+
+        assertThrows(StoreRefusal.class, () -> cancelling.cancel(PLAN_SCOPE, JobRunner.CancelCause.SUPERVISOR_END),
+                "the unreadable record is not passed over in silence");
+
+        verify(runner);
+    }
+
     /** The workers of an epic, found by the scope of the queue task each holds or, bound to a chat, last served. */
     @Nested
     @EnableTestLogger
@@ -298,6 +324,36 @@ class PlanWorkerEndingTest {
                     () -> assertFalse(ending.endRequested(plans.generationId()), "the plan's worker goes on"),
                     () -> assertFalse(ending.endRequested(idle.generationId()),
                             "a worker between two tasks serves no scope"));
+        }
+
+        @Test
+        @DisplayName("a worker that took another epic's task while its old one was read goes on")
+        void sparesAWorkerWhoseTaskChanged() {
+            var ofTheEpic = task(QueueTaskRecord.ScopeType.EPIC, EPIC);
+            var ofAnother = task(QueueTaskRecord.ScopeType.EPIC, "epic-b");
+            var moved = worker(generation -> generation.withLeasedTask(ofTheEpic));
+
+            var ended = PlanWorkerEnding.ending(supervisor, ending, taskId -> {
+                supervisor.replaced(moved.withLeasedTask(ofAnother));
+                return queue.read(taskId);
+            }).end(EPIC_SCOPE, EndCause.RELEASED);
+
+            assertAll(
+                    () -> assertEquals(0, ended, "the epic has no worker any more"),
+                    () -> assertFalse(ending.endRequested(moved.generationId()), "the other epic keeps its worker"));
+        }
+
+        @Test
+        @DisplayName("a worker whose exit ended it already is not counted")
+        void countsAcceptedEndsAlone() {
+            var ofTheEpic = task(QueueTaskRecord.ScopeType.EPIC, EPIC);
+            var gone = worker(generation -> generation.withLeasedTask(ofTheEpic));
+            ending.end(gone, EndCause.TASK_DONE);
+            ending.exited(gone);
+
+            var ended = PlanWorkerEnding.ending(supervisor, ending, queue).end(EPIC_SCOPE, EndCause.RELEASED);
+
+            assertEquals(0, ended, "the call ended no worker of the epic");
         }
 
         @Test

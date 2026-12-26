@@ -45,12 +45,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -242,8 +246,17 @@ class ProjectReleaseTest {
         }
     }
 
+    /** Longer than every reason of the act, so never the same. */
+    private static String anotherReason() {
+        return CoreGenerators.punctuatedTexts(41, 80).next();
+    }
+
+    private SetupRunEndPort.EndRequest run() {
+        return new SetupRunEndPort.EndRequest(projectId, at, act.reason());
+    }
+
     private void runs(SetupRunEndPort.EndResult result) {
-        expect(runs.end(projectId, act.reason())).andReturn(result).anyTimes();
+        expect(runs.end(run())).andReturn(result).anyTimes();
         replay(runs);
     }
 
@@ -366,6 +379,37 @@ class ProjectReleaseTest {
                 () -> assertEquals(Decision.ADMITTED, gate.decideLanding(stored()),
                         "it admits short landings again"));
         verify(plans, runs, reports);
+    }
+
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
+    @DisplayName("the 600 s of a second release count from its own call, not from the end of the first")
+    void secondReleaseWaitsNoLongerThanItsBound() throws Exception {
+        replay(plans, runs);
+        landings.add(landing(projectId));
+        ReportSink reports = createMock(ReportSink.class);
+        replay(reports);
+        var release = release(reports);
+        var second = new FutureTask<>(() -> release.release(act));
+        var caller = new AtomicReference<Thread>();
+        onPause = () -> {
+            if (caller.get() == null) {
+                caller.set(Thread.ofPlatform().start(second));
+                while (caller.get().getState() != Thread.State.BLOCKED) {
+                    Thread.onSpinWait();
+                }
+            }
+        };
+        var start = nanos.get();
+
+        var first = release.release(act);
+        var refused = second.get();
+
+        assertAll("two releases beside one landing",
+                () -> assertInstanceOf(LandingPending.class, first, "the first release is refused"),
+                () -> assertInstanceOf(LandingPending.class, refused, "the second release is refused"),
+                () -> assertEquals(Duration.ofSeconds(601), Duration.ofNanos(nanos.get() - start),
+                        "the second came one second after the first"));
     }
 
     @Test
@@ -507,7 +551,9 @@ class ProjectReleaseTest {
         assertAll("the release beside a failing end",
                 () -> assertEquals(new Released(at, true, List.of(new NotEnded("plan", planId, "target_exists"))),
                         outcome, "the plan that failed is named"),
-                () -> assertTrue(projectStore.openRelease().isPresent(), "the release stays open"),
+                () -> assertEquals(List.of(new Ending(ReleaseRecord.Kind.PLAN, planId)),
+                        projectStore.openRelease().orElseThrow().ending(),
+                        "the release stays open for the failed plan alone"),
                 () -> assertTrue(releasedReports().isEmpty(), "the release is not reported"));
         verify(plans);
     }
@@ -515,11 +561,14 @@ class ProjectReleaseTest {
     @Test
     @DisplayName("an enrolment written while the ends run ends the release: nothing further is ended or reported")
     void stopsBehindANewEnrolment() {
+        var during = new ArrayList<Decision>();
         live.add(new Item(Kind.PLAN, planId));
         live.add(new Item(Kind.PLAN, planId + "-2"));
         expect(plans.endPlan(new PlanEnd(planId, Outcome.RELEASED, act.reason(), Channel.CLI, null)))
                 .andAnswer(() -> {
+                    during.add(gate.decide(stored()));
                     enrolments.enrol(enrolment(), true);
+                    during.add(gate.decide(stored()));
                     return ScopeEnd.Result.ended();
                 }).once();
         replay(plans, runs);
@@ -531,6 +580,8 @@ class ProjectReleaseTest {
                 () -> assertEquals(new Released(at, true, List.of(
                                 new NotEnded("project", projectId, "enrolled_again"))), outcome,
                         "the new enrolment is named as the reason"),
+                () -> assertEquals(List.of(Decision.LIFECYCLE_CLOSED, Decision.ADMITTED), during,
+                        "the enrolment opens the lifecycle beside the ends"),
                 () -> assertEquals(Decision.ADMITTED, gate.decide(stored()), "the lifecycle is open again"),
                 () -> assertEquals(Optional.empty(), resumed, "the release does not go on"),
                 () -> assertTrue(releasedReports().isEmpty(), "no release is reported"));
@@ -562,7 +613,7 @@ class ProjectReleaseTest {
     @DisplayName("an enrolment written while the run ends leaves the release unreported")
     void stopsBeforeTheReportOfANewEnrolment() {
         replay(plans);
-        expect(runs.end(projectId, act.reason())).andAnswer(() -> {
+        expect(runs.end(run())).andAnswer(() -> {
             enrolments.enrol(enrolment(), true);
             return new SetupRunEndPort.EndResult.Ended(1);
         });
@@ -635,6 +686,25 @@ class ProjectReleaseTest {
         assertEquals(1, releasedReports().size(), "the journal has the owed report alone");
     }
 
+    @Test
+    @DisplayName("the report of an earlier release does not stand for this one, although the clock was set back")
+    void anotherReleasesReportDoesNotCount() {
+        replay(plans);
+        runs(new SetupRunEndPort.EndResult.Ended(0));
+        journalSink().report(ReportKind.PROJECT_RELEASED, ReportFrom.project(projectId),
+                Map.of("project_id", projectId), Map.of("reason", anotherReason()),
+                ReportKind.PROJECT_RELEASED.detailPath(null));
+        var stopped = release((_, _, _, _, _) -> {
+            throw new InternalError("the process stops before it reports");
+        });
+        assertThrows(InternalError.class, () -> stopped.release(act), "the release stops before its report");
+
+        release(journalSink()).resume();
+
+        assertEquals(List.of(Map.of("reason", act.reason())), releasedReports().stream().skip(1)
+                .map(report -> report.body().args()).toList(), "the resume reports this release");
+    }
+
     /** Puts the journal's one report where a write stopped behind its intent leaves it; the name is the contract. */
     private void leaveOwed() {
         try {
@@ -678,7 +748,7 @@ class ProjectReleaseTest {
         // a landing in flight shows that the second release does not even wait
         landings.add(landing(projectId));
 
-        var second = release.release(new ReleaseAct("another reason", Channel.CLI, null));
+        var second = release.release(new ReleaseAct(anotherReason(), Channel.CLI, null));
 
         assertAll("the second release",
                 () -> assertEquals(new Released(at, false, List.of()), second, "it answers the first release"),
@@ -692,15 +762,15 @@ class ProjectReleaseTest {
     @DisplayName("names what did not end, stays open and unreported, and is finished by the next call")
     void staysOpenForWhatIsLeft() {
         replay(plans);
-        expect(runs.end(projectId, act.reason())).andReturn(new SetupRunEndPort.EndResult.Refused("busy"));
-        expect(runs.end(projectId, act.reason())).andReturn(new SetupRunEndPort.EndResult.Ended(1));
+        expect(runs.end(run())).andReturn(new SetupRunEndPort.EndResult.Refused("busy"));
+        expect(runs.end(run())).andReturn(new SetupRunEndPort.EndResult.Ended(1));
         replay(runs);
         var release = release(journalSink());
 
         var first = release.release(act);
         var reportedFirst = releasedReports().size();
         var open = projectStore.openRelease();
-        var second = release.release(new ReleaseAct("another reason", Channel.CLI, null));
+        var second = release.release(new ReleaseAct(anotherReason(), Channel.CLI, null));
 
         assertAll("the release with something left",
                 () -> assertEquals(new Released(at, true, List.of(new NotEnded("setup_run", projectId, "busy"))),
@@ -737,7 +807,7 @@ class ProjectReleaseTest {
     @DisplayName("the release makes no other call: the ports of an empty project stay silent but for the run")
     void emptyProject() {
         replay(plans);
-        expect(runs.end(anyObject(), anyObject())).andReturn(new SetupRunEndPort.EndResult.Ended(0)).once();
+        expect(runs.end(anyObject())).andReturn(new SetupRunEndPort.EndResult.Ended(0)).once();
         replay(runs);
 
         var outcome = release(journalSink()).release(act);

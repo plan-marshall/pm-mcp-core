@@ -2020,8 +2020,8 @@ while the project is released, and the enrolment that clears the release begins 
 *The open release.* `openRelease(transaction, record)` writes `release.json`, `openRelease()` reads it without a lock
 and `closeRelease(transaction)` removes it; the writes need the project's workspace lock. The record says that the ends
 of a release are not complete and carries the operator's reason, channel and device for them, and in `ending` each plan,
-epic and entry the release has begun to end. It is no state of the lifecycle: `released_at` of the enrolment alone tells
-whether a project is released. A project whose store was never created has nothing to end and gets no record
+epic and entry the release has begun to end and not ended. It is no state of the lifecycle: `released_at` of the enrolment
+alone tells whether a project is released. The record asks for no identity record of the store
 (link:../adr/core-store/164-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR 164]).
 
 [#_plan_archive]

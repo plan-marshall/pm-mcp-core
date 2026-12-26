@@ -21,7 +21,9 @@ left plans running in a released project, with nothing that says what is still o
 * *A releasing state in the gate, in memory only.* `LifecycleGate.startReleasing(projectId)` counts the releases of a
   project that run and answers a handle whose close ends the count. While it is held, `decide` and `decideLanding`
   answer `lifecycle_closed`. The act takes it before its first look at the landings, so none can start behind that look.
-  It is never persisted: a process that ends before the record leaves an ordinary project.
+  It is never persisted: a process that ends before the record leaves an ordinary project. It closes the handle when the
+  release is recorded and before the first end: from then on `released_at` closes the lifecycle, and a new enrolment opens
+  it although an end still waits. The gate judges the enrolment it is handed, so a caller reads it right before it asks.
 * *A landing asks a question of its own.* `decideLanding` is closed by a release alone, not by the closed gate of the
   product, because a short landing creates no plan: a project that is no pilot lands its setup and its units.
 * *One mapping of the gate's decision.* `StartGate.lifecycleOf` maps it to the fact `LifecycleState`, which the opening
@@ -32,10 +34,14 @@ left plans running in a released project, with nothing that says what is still o
 * *The record names each item before its end begins* (`ending`: plans, epics, entries). An ended scope is live work no
   more, so a stop between the commit of its end and what follows it would leave its queued tasks, its lessons and its
   report to nobody. The resume asks for the named items again, and the engine repeats what follows for a scope that ended
-  `released`. An item that cannot be ended keeps the release open and unreported.
+  `released`. An item that cannot be ended keeps the release open and unreported. One whose end is complete is dropped
+  from the record: its report is written, and a release that stays open for another item would otherwise report it a second
+  time after the cleanup of the read reports.
 * *The listing decides what is ended, and it is read until it names nothing new.* The entries are read before the plans and
   epics, because a creation commits its plan before its entry goes.
-* *A new enrolment ends the release.* It is looked for before each item. The enrolment does not wait for the release: one
+* *A new enrolment ends the release.* It is looked for before each item and once more behind the last, which decides
+  whether the release is complete; one written after that look follows a complete release, which is reported.
+  The enrolment does not wait for the release: one
   that can never finish would keep the project out.
 * *The release ends the project's grants* through `ProjectStore.startEnrolment` with the release instant
   (link:159-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 159]).

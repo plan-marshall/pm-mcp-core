@@ -27,7 +27,13 @@ settle that failed left an epic reported as ended that was not.
 * *`EpicTerminal` holds what the ends share*: the terminal status and the report.
 * *The report follows the commit, on every path.* `settleTerminal` takes the `ReportSink` and reports after its
   transaction committed. `EpicNextWork` selects the outcome and reports no end.
-* *An epic that has ended is left alone.* `settleTerminal` neither overwrites a terminal status nor reports it again.
+* *An epic that has ended keeps its end.* `settleTerminal` never overwrites a terminal status. It reports the end of an
+  epic it finds terminal only when the reason is that of the header and the journal has no report of it, so a report
+  that failed behind the commit is made up by the next settle.
+* *The workers end although the withdrawal of the tasks fails.* The withdrawal reads the whole task queue of the project,
+  and one unreadable task of another scope would keep the workers of every ended plan and epic at work.
+  `TaskProtocol.endPlan` and `endEpic` take the end of the workers as the step that follows; the caller sees the failure
+  of the withdrawal.
 * *A release asked again makes up what a stop cut off.* An epic whose reason is `released` keeps its status; its tasks are
   withdrawn and its workers ended once more, and its end is reported unless the journal has the report. `PlanEndActs`
   does the same for a plan that ended `released`, its archive and its lessons included. The runtime asks again for each
@@ -48,8 +54,8 @@ settle that failed left an epic reported as ended that was not.
 
 * The ledger of a released epic stays in `.marshall/epics/<epic_id>/` with its last status. The epic's end is read from
   its machine store.
-* A stop between the commit and the report loses the report of a cancel, an integrity abort and an archive; the end itself
-  stands. Only a release is asked again.
+* A stop between the commit and the report loses the report of an integrity abort; the end itself stands. That of an
+  archive and a cancel is made up when the landed outcome is settled again, that of a release when it is asked again.
 * The assembly passes a `ReportSink` to `settleTerminal`.
 
 == Source

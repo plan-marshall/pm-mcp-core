@@ -11,6 +11,8 @@ package de.planmarshall.runtime.worker;
 
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,6 +21,7 @@ import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.StoreRefusal;
@@ -92,12 +95,17 @@ public final class PlanWorkerEnding implements WorkerEndPort {
         Objects.requireNonNull(supervisor, "supervisor");
         Objects.requireNonNull(ending, "ending");
         Objects.requireNonNull(tasks, "tasks");
+        return ending(supervisor, ending, tasks::read);
+    }
+
+    /** The worker side over the read of one queue record, which a test replaces. */
+    static WorkerEnds ending(WorkerSupervisor supervisor, WorkerEnding ending, TaskRead tasks) {
         return (scope, cause) -> {
             var ended = 0;
             for (var generation : supervisor.generations()) {
                 var spared = cause == EndCause.PAUSE_AT_ONCE && generation.chat() != null;
-                if (!generation.terminal() && !spared && serves(generation, scope, tasks)) {
-                    ending.forceEnd(generation, cause);
+                if (!generation.terminal() && !spared && serves(supervisor, generation, scope, tasks)
+                        && ending.forceEnd(generation, cause)) {
                     ended++;
                 }
             }
@@ -105,23 +113,33 @@ public final class PlanWorkerEnding implements WorkerEndPort {
         };
     }
 
-    private static boolean serves(WorkerGeneration generation, EndedScope scope, QueueStore tasks) {
+    private static boolean serves(WorkerSupervisor supervisor, WorkerGeneration generation, EndedScope scope,
+            TaskRead tasks) {
         return switch (scope.type()) {
             case PLAN -> scope.id().equals(generation.planId());
             case EPIC -> epicTask(generation).flatMap(taskId -> read(tasks, taskId, generation))
                     .filter(task -> task.scope().type() == QueueTaskRecord.ScopeType.EPIC
                             && scope.id().equals(task.scope().id()))
-                    .isPresent();
+                    .isPresent() && keepsItsTask(supervisor, generation);
         };
+    }
+
+    /**
+     * Whether a listed generation still works for the task whose record was read: the generations were listed before
+     * the reads, and a worker whose task closed meanwhile may hold one of another epic.
+     */
+    private static boolean keepsItsTask(WorkerSupervisor supervisor, WorkerGeneration listed) {
+        return supervisor.generation(listed.generationId())
+                .filter(now -> epicTask(now).equals(epicTask(listed))).isPresent();
     }
 
     /**
      * The queue record of a generation's task. One that cannot be read says nothing about its scope; it is logged, and
      * the other workers of the epic are ended all the same.
      */
-    private static Optional<QueueTaskRecord> read(QueueStore tasks, String queueTaskId, WorkerGeneration generation) {
+    private static Optional<QueueTaskRecord> read(TaskRead tasks, String queueTaskId, WorkerGeneration generation) {
         try {
-            return tasks.read(queueTaskId);
+            return tasks.of(queueTaskId);
         } catch (StoreRefusal | UncheckedIOException e) {
             LOGGER.warn(e, WARN.WORKER_SCOPE_UNREADABLE, generation.generationId(), queueTaskId);
             return Optional.empty();
@@ -144,7 +162,9 @@ public final class PlanWorkerEnding implements WorkerEndPort {
 
     /**
      * The job side over the project's job records and the job runner: every queued or running job of the scope is
-     * cancelled for the cause, and every cancel the runner accepted counts.
+     * cancelled for the cause, and every cancel the runner accepted counts. The process of a running job ends behind
+     * the accepted cancel, by the runner that watches it. A record that cannot be read may be a job of the scope: it
+     * fails the call, after the others were cancelled.
      *
      * @param records the project's job records
      * @param runner  the job runner
@@ -160,16 +180,41 @@ public final class PlanWorkerEnding implements WorkerEndPort {
                 case EPIC -> JobRecord.Scope.Type.EPIC;
             };
             var cancelled = 0;
-            for (var job : records.records()) {
-                if (!job.status().isSettled()
-                        && job.scope().type() == type
-                        && scope.id().equals(job.scope().id())
-                        && runner.cancel(job.jobId(), cause)) {
+            var unreadable = new ArrayList<RuntimeException>();
+            for (var jobId : records.jobIds()) {
+                if (isOpenJobOf(records, jobId, type, scope.id(), unreadable) && runner.cancel(jobId, cause)) {
                     cancelled++;
                 }
             }
+            if (!unreadable.isEmpty()) {
+                var first = unreadable.removeFirst();
+                unreadable.forEach(first::addSuppressed);
+                throw first;
+            }
             return cancelled;
         };
+    }
+
+    private static boolean isOpenJobOf(JobRecordStore records, JobId jobId, JobRecord.Scope.Type type, String scopeId,
+            List<RuntimeException> unreadable) {
+        try {
+            return records.read(jobId).filter(job -> !job.status().isSettled() && job.scope().type() == type
+                    && scopeId.equals(job.scope().id())).isPresent();
+        } catch (StoreRefusal | UncheckedIOException e) {
+            unreadable.add(e);
+            return false;
+        }
+    }
+
+    /** The read of one record of the task queue. */
+    @FunctionalInterface
+    interface TaskRead {
+
+        /**
+         * @param queueTaskId the queue task
+         * @return its record; empty when there is none
+         */
+        Optional<QueueTaskRecord> of(String queueTaskId);
     }
 
     /**

@@ -29,7 +29,6 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportJournal;
-import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionJournal;
@@ -132,21 +131,12 @@ public final class EpicRelease implements EpicReleasePort {
                 transaction.commit();
             }
         }
-        protocol.endEpic(epicId, at);
-        workers.end(EndRequest.epic(epicId, WorkerEndPort.RELEASED, at));
-        if (!repeated || !reported(epicId)) {
+        protocol.endEpic(epicId, at, () -> workers.end(EndRequest.epic(epicId, WorkerEndPort.RELEASED, at)));
+        if (!repeated || !EpicTerminal.reported(new ReportJournal(base, clock), locks, audit,
+                ReportFrom.epic(projectId, epicId))) {
             EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
         }
         return ScopeEnd.Result.ended();
-    }
-
-    /** Whether the report of the epic's end is in the journal; a stop behind the commit can have cut it off. */
-    private boolean reported(String epicId) {
-        var journal = new ReportJournal(base, clock);
-        try (var lock = locks.openTransaction()) {
-            lock.acquire(journal.lockKey());
-            return !journal.recorded(lock, audit, ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId)).isEmpty();
-        }
     }
 
     private static AuditEvent auditEvent(ReleaseRequest request, Instant at) {

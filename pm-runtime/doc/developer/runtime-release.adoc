@@ -36,7 +36,7 @@ link:{src}/ReleaseEntries.java[`ReleaseEntries`]:: Lists the pending entries, en
 onboarding or setup.
 link:{src}/NotEnded.java[`NotEnded`]:: A plan, epic, entry or run the release could not end, with the reason.
 link:{core}/store/ReleaseRecord.java[`ReleaseRecord`] (`pm-core`):: The record `release.json` of the project store: a
-release whose ends are not complete, with the operator's reason, channel and device, and what it has begun to end
+release whose ends are not complete, with the operator's reason, channel and device, and what it is ending
 (`ending`).
 link:{core}/store/LifecycleGate.java[`LifecycleGate`] (`pm-core`):: Holds the project _releasing_ while the act runs.
 
@@ -53,18 +53,26 @@ _Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
 . *A running short landing finishes.* The act looks at `InFlightLandingStatePort.inFlight()` once a second, for at most
   `LANDING_WAIT` (600 s, compiled). It observes the landing and never drives one. A landing that outlasts the bound, or
   an interrupt of the wait, answers `LandingPending` with the code `release_landing_pending`: nothing was ended or
-  recorded, and the project admits starts again.
+  recorded, and the project admits starts again. The bound counts from the call, so a release that waits for another
+  release of the project has spent that time of it.
 . *The release is recorded.* `Enrolments.release` writes `release.json`, then `released_at` into the enrolment, with
   the audit record `project_released` (link:runtime-enrolment.adoc#_the_release_of_a_project[Enrolments § The Release
-  of a Project]). The project's grants end with it.
+  of a Project]). The project's grants end with it. The handle of the gate is closed then: `released_at` keeps the
+  lifecycle closed, and a new enrolment opens it although an end still waits.
 . *The work ends.* `ProjectRelease` lists the entries, then the plans and epics, and ends what it finds: the plans
   (`ScopeEnd.endPlan` with the outcome `released`, whatever the state of the plan), the epics (`EpicReleasePort.release`),
   the entries. It lists again until nothing new appears, and asks for each item once. Before a pass begins, its items are
-  written into `release.json`.
+  written into `release.json`; behind it the record keeps those that did not end.
 ** For an entry, `ReleaseEntries` ends an open chat (`EntryChatEndPort`, event `RELEASE`) and withdraws the open tasks
    (`EntryTaskEndPort`) before it takes the workspace lock; under the lock it verifies the entry, asks for the chat once
    more and deletes the entry with its sources.
-** Behind them, `SetupRunEndPort` ends a running onboarding or setup, and the listing is read once more.
+** Behind them, `SetupRunEndPort` ends a running onboarding or setup, and the listing is read once more. The request
+   carries the release instant: a run that began after it belongs to a new enrolment and goes on.
+** A cancelled job counts as ended when the runner has accepted the cancel. Its process ends behind that, by the runner
+   that watches it, and after a stop of the runtime its record is settled by the recovery of the project's jobs. The
+   release does not wait for the exit, as the end of a single plan does not.
+** A claimed lesson that differs from its digest is released by nobody, as at every end of a plan. `StalledLessons` lists
+   it for the operator, because its plan has ended; it does not keep the release open.
 . *The report.* `project.released` is handed to `ReportSink` once, outside every transaction, and `release.json` is
   removed last.
 
@@ -74,7 +82,7 @@ creation that finds its entry deleted is refused.
 
 An enrolment written while the ends run ends the release. It is looked for before each item, before the run and before the
 report; the release then stops, names `enrolled_again` and reports nothing, so nothing started under the new enrolment is
-ended.
+ended. One written after the last look finds the release complete, and the report of it follows.
 
 An item that cannot be ended keeps none of the others, and a listing that fails (`entries`, `live_work`) keeps nothing the
 other one names. Each is a `NotEnded` of the answer, is logged as `PM_RUNTIME-180` and keeps the release open and
@@ -105,14 +113,15 @@ operator asks again.
 |the same instant
 |Asks for everything in `ending` again, and for what lives. The engine repeats what follows the end of a scope that ended
 `released`: its tasks are withdrawn, its workers ended, the lessons of a plan released, and the end is reported when the
-journal has no report of it. A scope that ended otherwise is left alone.
+journal has no report of it. A scope that ended otherwise is left alone. An item whose end was complete is not in
+`ending` any more.
 |===
 
 `release` of a project released already goes the same way: it keeps the first instant and the first reason, runs only
 the ends still owed, and changes nothing when none is.
 
 The report is written once also across a stop: the resume looks for a `project.released` of the project in the journal
-that is not older than the release and does not report again. `ReportJournal.recorded` writes a report a stopped writer left
+that is not older than the release and has its reason, and does not report again. `ReportJournal.recorded` writes a report a stopped writer left
 owed before it looks, so that one counts.
 
 [#_ports_and_the_assembly]

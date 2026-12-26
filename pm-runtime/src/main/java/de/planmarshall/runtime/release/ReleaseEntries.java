@@ -22,6 +22,7 @@ import de.planmarshall.core.spi.SetupRunEndPort;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.ReleaseRecord;
 import de.planmarshall.core.store.ReleaseRecord.Ending;
 import de.planmarshall.core.store.ReleaseRecord.Kind;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -100,14 +101,15 @@ public final class ReleaseEntries {
     }
 
     /**
-     * Ends the running onboarding or setup of the project.
+     * Ends the onboarding or setup of the project that began before its release.
      *
      * @param projectId the released project
-     * @param reason    the operator's reason
+     * @param release   the operator's act
      * @return the run and why it goes on; empty when none runs any more
      */
-    Optional<NotEnded> endRun(String projectId, String reason) {
-        return NotEnded.after(SETUP_RUN, projectId, () -> switch (runs.end(projectId, reason)) {
+    Optional<NotEnded> endRun(String projectId, ReleaseRecord release) {
+        var request = new SetupRunEndPort.EndRequest(projectId, release.releasedAt(), release.reason());
+        return NotEnded.after(SETUP_RUN, projectId, () -> switch (runs.end(request)) {
             case SetupRunEndPort.EndResult.Ended _ -> Optional.empty();
             case SetupRunEndPort.EndResult.Refused(String why) -> Optional.of(why);
         });

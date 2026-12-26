@@ -364,23 +364,18 @@ public final class ProjectStore {
     }
 
     /**
-     * Opens the release of the project: writes its record, which stays until {@link #closeRelease}. A project whose
-     * store was never created has nothing to end and gets no record.
+     * Opens the release of the project: writes its record, which stays until {@link #closeRelease}. It asks for no
+     * identity record: a store that has lost its own can still hold plans, whose ends a stop must not forget.
      *
      * @param transaction the caller's transaction; it must hold the project's workspace lock
      * @param release     what the operator gave the act
-     * @return whether the record was written; {@code false} when the store does not exist
      * @throws InternalFaultException if the transaction does not hold the workspace lock; nothing was written then
      * @throws UncheckedIOException   if the record cannot be written
      */
-    public boolean openRelease(LockTransaction transaction, ReleaseRecord release) {
+    public void openRelease(LockTransaction transaction, ReleaseRecord release) {
         Objects.requireNonNull(release, "release");
         StoreLockGuard.requireHeld(transaction, releaseFile.store(), lockKey());
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
-            return false;
-        }
         releaseFile.write(transaction, release.write());
-        return true;
     }
 
     /**

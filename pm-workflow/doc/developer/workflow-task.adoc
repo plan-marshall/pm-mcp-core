@@ -316,7 +316,8 @@ The release of a project ends its plans through the port method `endPlan` with t
 plan that ended so, it makes up what a stop behind the commit cut off: the withdrawal of the tasks, the end of the
 workers, the release of the lessons, the move into the archive, and the report when the journal has none
 (link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]). A
-plan that ended otherwise is refused and left as it is.
+plan that ended otherwise is refused and left as it is. The workers of a plan end also when its tasks cannot be withdrawn,
+because the withdrawal reads the whole queue and one unreadable task of any scope fails it; the caller sees that failure.
 
 === The merge section of the pause
 

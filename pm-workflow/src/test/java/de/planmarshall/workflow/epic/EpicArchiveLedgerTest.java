@@ -65,6 +65,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -539,12 +540,46 @@ class EpicArchiveLedgerTest {
             verify(reports);
         }
 
-        /** A sink that expects the end of the epic once, with its terminal reason. */
+        @Test
+        @DisplayName("a report that failed is made up by the next settle, once, and the end stays as it was written")
+        void lostReportIsMadeUp() {
+            writeStatus(status());
+            var header = header(Lifecycle.TERMINAL, TerminalReason.CANCELLED);
+            var ledger = ledger(resolver(0, 0, 0));
+            ReportSink failing = createMock(ReportSink.class);
+            expect(failing.report(anyObject(), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andThrow(new IllegalStateException("the report store is not writable"));
+            replay(failing);
+            assertThrows(IllegalStateException.class,
+                    () -> ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, header, AT, failing),
+                    "the failure of the report is the caller's");
+            var ended = readStatus();
+            var reports = reportsOneEnd("cancelled");
+
+            var second = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, header, AT.plusSeconds(9), reports);
+            var third = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, header, AT.plusSeconds(18), reports);
+
+            assertAll("the settle made again",
+                    () -> assertEquals(Optional.of(ended), second, "the second settle keeps the end"),
+                    () -> assertEquals(Optional.of(ended), third, "the third settle keeps the end"));
+            verify(reports);
+        }
+
+        /** A sink that expects the end of the epic once, with its terminal reason, and writes it to the journal. */
         private ReportSink reportsOneEnd(String terminalReason) {
             ReportSink reports = createMock(ReportSink.class);
             expect(reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
                     Map.of("epic_id", epicId), Map.of("terminal_reason", terminalReason),
-                    "/api/v1/epics/" + epicId)).andReturn(null).once();
+                    "/api/v1/epics/" + epicId)).andAnswer(() -> {
+                var journal = new ReportJournal(base, Clock.fixed(AT, ZoneOffset.UTC));
+                try (var transaction = locks.openTransaction()) {
+                    transaction.acquire(journal.lockKey());
+                    journal.append(transaction, audit, ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
+                            Map.of("epic_id", epicId), Map.of("terminal_reason", terminalReason),
+                            "/api/v1/epics/" + epicId);
+                }
+                return null;
+            }).once();
             replay(reports);
             return reports;
         }
