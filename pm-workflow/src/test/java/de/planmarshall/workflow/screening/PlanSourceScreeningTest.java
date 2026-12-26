@@ -24,8 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,6 +36,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+
+
 import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.jspecify.annotations.Nullable;
@@ -50,6 +50,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditEvent.ActingOperator;
 import de.planmarshall.core.service.AuditSink;
@@ -140,7 +142,7 @@ class PlanSourceScreeningTest {
         screening = new PlanSourceScreening(store, new TestLocks(), audit, CLOCK);
         in(workspace, write -> entries.create(write, PendingEntryRecord.builder().entryId(ENTRY)
                 .kind(PendingEntryRecord.Kind.PLAN).createdAt(NOW).updatedAt(NOW).bootstrap(Bootstrap.builder()
-                        .state("start.sources").callStack(List.of()).facts("{}").options("{}").build())
+                .state("start.sources").callStack(List.of()).facts("{}").options("{}").build())
                 .build()));
     }
 

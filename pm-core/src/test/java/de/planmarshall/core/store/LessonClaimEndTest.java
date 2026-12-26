@@ -354,16 +354,16 @@ class LessonClaimEndTest {
                 var ended = end.step() != StepRecord.Outcome.RUNNING;
                 steps.put("default:land-files", StepRecord.builder().outcome(end.step())
                         .workPerformed(end.workPerformed()).skipReason(end.step() == StepRecord.Outcome.SKIPPED
-                                ? "plan_default" : null)
+                        ? "plan_default" : null)
                         .firings(List.of(Firing.builder().firedAt(NOW).cause(Firing.Cause.FIRST)
                                 .queueTaskIds(List.of()).outcome(Firing.Outcome.valueOf(
-                                        ended ? end.step().name() : "RUNNING"))
+                                ended ? end.step().name() : "RUNNING"))
                                 .proposals(List.of()).build()))
                         .build());
             }
             var gaps = end.gap() == null ? List.<GapRecord>of()
                     : List.of(GapRecord.builder().cause(end.gap()).phase("phase-6-finalize")
-                            .stateId("finalize.land-files").recordedAt(NOW).build());
+                    .stateId("finalize.land-files").recordedAt(NOW).build());
             var phase = end.outcome() == PlanOutcome.CANCELLED ? "aborted" : "completed";
             var retained = end.mergeOutcome() == null ? Map.<String, String>of()
                     : Map.of("merge_outcome", end.mergeOutcome());

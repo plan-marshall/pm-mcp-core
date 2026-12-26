@@ -254,7 +254,7 @@ class HostileMarkdownTest {
                 () -> assertEquals(List.of(MarkdownCleaner.HIDDEN_CHARACTER, MarkdownCleaner.LINK_TITLE),
                         cleaning.findings().stream().map(Finding::kind).toList(), "both removals are reported"),
                 () -> assertTrue(validator.validate(markdown, Mode.REFUSING, null, Context.closed()).findings().stream()
-                        .map(Finding::kind).anyMatch(MarkdownCleaner.HIDDEN_CHARACTER::equals),
+                                .map(Finding::kind).anyMatch(MarkdownCleaner.HIDDEN_CHARACTER::equals),
                         "refusing mode refuses the character"));
     }
 

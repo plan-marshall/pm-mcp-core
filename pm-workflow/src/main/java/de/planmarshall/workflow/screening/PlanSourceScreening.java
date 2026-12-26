@@ -9,7 +9,6 @@
  */
 package de.planmarshall.workflow.screening;
 
-import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -19,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -231,7 +231,7 @@ public final class PlanSourceScreening {
                 .sourceId(sourceId).headSha(changes.headSha()).reason(word.reason()).acceptedAt(clock.instant())
                 .diffs(changes.acceptances()).build()).write());
         write.owe(AuditEvent.screenAccepted(AuditEvent.AcceptedHead.builder().planId(word.planId()).sourceId(sourceId)
-                .headSha(changes.headSha()).sha256(changes.digest()).build(), word.reason(), word.operator(),
+                        .headSha(changes.headSha()).sha256(changes.digest()).build(), word.reason(), word.operator(),
                 write.recordId().value()));
         write.commit();
         return Outcome.ACCEPTED;
