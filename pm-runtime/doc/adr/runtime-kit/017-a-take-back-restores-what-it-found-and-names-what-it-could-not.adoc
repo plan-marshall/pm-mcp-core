@@ -1,0 +1,56 @@
+= ADR runtime-kit/017: A Take-Back Restores What It Found and Names What It Could Not
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+ADR runtime-kit/016 takes a failed confirmation back. The entry it restored was the one of the start of the intake, so a
+status another writer set since was lost. One failing step ended the take-back, and the refusal said that the entry could
+not be taken back also where it was and only the files of a skill or the credential of a server were not. A credential was replaced only
+after the registry, so for a moment, and after a crash for good, an entry that names a new destination held the credential
+of the old one.
+
+`pin_unchanged` asked only for the pin and the digests, and the pin of a remote server is the digest of its tool list. A new
+credential or address for a server with the same tools was refused.
+
+== Decision
+
+* The entry to restore, and the state of the replaced shipped item, are read from the registry at the commit.
+* Every step of the take-back runs whether another one failed: the shipped item's state first, because the recorded entry
+  need not fit the item the new one replaces, then the entry, the files, the credential. Afterwards the registry is read
+  and compared. The refusal `take_back_failed` names what was not taken back, and only that.
+* Files and credential follow the entry that stands. Where the new entry stands with the new files, they stay. A credential
+  is put back only under an entry of the destination it was stated for; where another writer removed the entry, none is left.
+* A server recorded at another destination loses its stored credential before the registry write, and only while the
+  registry is at the revision the operator saw. A new credential is stored after the write.
+* `pin_unchanged` is the answer only where the request states nothing new: the digests, every member of the source with its
+  location and release URL, the licence and the origin are those recorded, and the request states no credential. A stated
+  credential always goes to the confirmation; it is never compared with the stored one.
+* An update names the recorded origin. Another one is refused `source_invalid`: an item would otherwise change its project.
+
+== Alternatives Considered
+
+* Restoring the entry of the start of the intake at any revision: it overwrites another writer.
+* Comparing a stated credential with the stored one: the answer would tell whoever asks whether a guess is right.
+* Deleting the foreign credential after the commit: a crash between the two leaves it under the new destination.
+
+== Consequences
+
+* Where the delete succeeded and the registry write then fails, the credential is put back, unless another writer removed or
+  moved the server meanwhile; where the credential store refuses that, the refusal names the credential. A crash between the
+  two leaves the recorded server without its credential, and the operator states it again: the safe side of the two.
+* The take-back relies on one driver per base in one daemon (ADR runtime-kit/016). Two drivers that confirm the same item at
+  once could take back each other's files and credential, and the revision of the registry does not guard those two.
+* A server has no files and a skill has no credential, so no single confirmation loses both.
+
+== Source
+
+PLAN-KIT-12 deliverables 5 and 6; link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake].

@@ -18,9 +18,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import de.planmarshall.core.kit.KitItem;
+import de.planmarshall.core.kit.KitOffer;
 
 /**
  * The machine's registry as every reader sees it (PM-SKILL-6): the items of the release laid over the recorded
@@ -87,6 +89,61 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
                 document.items().values().stream()
                         .filter(item -> item.status().usable() && !hidden.contains(item.id()))
                         .map(KitItemRecord::item)).toList();
+    }
+
+    /**
+     * @param projectId the project
+     * @return the items of the release the machine offers the project, which its default whitelist is made of: neither
+     *         switched off nor replaced by an item of the machine or of the project
+     * @throws KitRefusal if the text is no project id
+     */
+    public List<KitItem> activeShipped(String projectId) {
+        return shippedFor(KitOrigin.project(projectId)).toList();
+    }
+
+    private Stream<KitItem> shippedFor(KitOrigin project) {
+        return shipped.stream().filter(item -> isOfferedTo(project, item)).map(ShippedItem::item);
+    }
+
+    /**
+     * What the machine offers a project: the shipped items, the machine's own and the project's, never an item another
+     * project brought. A shipped item that another project's item replaces is offered, because its replacement is not.
+     *
+     * @param projectId  the project
+     * @param ecosystems the machine's ecosystems
+     * @return the offer
+     * @throws KitRefusal if the text is no project id
+     */
+    public KitOffer offerTo(String projectId, Set<String> ecosystems) {
+        var project = KitOrigin.project(projectId);
+        var hidden = hiddenByShipped();
+        var registered = document.items().values().stream().filter(item -> item.status().usable()
+                && !hidden.contains(item.id()) && isOf(project, item)).toList();
+        var tools = new LinkedHashMap<String, Set<String>>();
+        for (var item : registered) {
+            if (item.server() != null) {
+                tools.put(item.id(), item.server().tools().stream().map(KitTool::name)
+                        .collect(Collectors.toCollection(LinkedHashSet::new)));
+            }
+        }
+        var items = Stream.concat(shippedFor(project), registered.stream().map(KitItemRecord::item)).toList();
+        return KitOffer.builder().items(items)
+                .tools(tools).shipped(shippedById().keySet())
+                .own(registered.stream().filter(item -> project.equals(item.origin()) && item.server() == null)
+                        .map(KitItemRecord::id).collect(Collectors.toSet()))
+                .ecosystems(ecosystems).build();
+    }
+
+    private static boolean isOf(KitOrigin project, KitItemRecord item) {
+        return KitOrigin.MACHINE.equals(item.origin()) || project.equals(item.origin());
+    }
+
+    private boolean isOfferedTo(KitOrigin project, ShippedItem item) {
+        return switch (stateOf(item.id())) {
+            case ACTIVE -> true;
+            case SWITCHED_OFF -> false;
+            case REPLACED -> !isOf(project, document.items().get(document.shipped().get(item.id()).replacement()));
+        };
     }
 
     /**

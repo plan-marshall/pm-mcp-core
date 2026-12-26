@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -184,11 +185,15 @@ class KitIntakeScreeningTest {
         // 'harmless' is no verdict of the closed list 'clean' and 'suspicious'.
         Function<Subject, Screener.Answer> invalid = _ -> new Screener.Answer.Verdicts(Map.of(
                 KitDigests.SKILL_FILE, new Screener.Verdict("harmless", List.of())));
+        Function<Subject, Screener.Answer> invalidForAll = subject -> new Screener.Answer.Verdicts(
+                subject.parts().keySet().stream().collect(Collectors.toMap(Function.identity(),
+                        _ -> new Screener.Verdict("harmless", List.of()))));
         return Stream.of(
                 Arguments.of(named("role_unqualified", unqualified), KitIntakePorts.ROLE_UNQUALIFIED),
                 Arguments.of(named("a lost task", lost), reason),
                 Arguments.of(named("no verdict on a file", missing), null),
-                Arguments.of(named("a verdict outside the closed list", invalid), null));
+                Arguments.of(named("a verdict outside the closed list on one file", invalid), null),
+                Arguments.of(named("a verdict outside the closed list on every file", invalidForAll), null));
     }
 
     @ParameterizedTest(name = "{0}")

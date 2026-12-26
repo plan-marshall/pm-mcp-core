@@ -1,0 +1,58 @@
+= ADR runtime-kit/019: An Epic's Selection Is a `kit` in a File of Its Own
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+An epic narrows its project's whitelist for its plans. Store Schemas § Operator Local Configuration gives the selection the
+file `epics/<epic_id>/kit.json` of the project's machine store in the shape of `kit`, under the epic's lock, and § Store
+Digest Verification lists it among the stores a transaction of the epic's scope writes. Neither says how the file
+carries its version, what a missing member means, or against what a write is checked.
+
+== Decision
+
+* The document has `format_version` 1, a `revision`, and the members of `kit` of `local-config.json`: `items`, `tools`,
+  `switched_off`, `replacements`. All are required. Its schema is
+  `kit-epic-selection.schema.json`, and `ProjectKit` is its value, so one set of operations and one set of cross-member
+  rules serve both levels.
+* `EpicSelectionStore` takes the epic's machine scope and writes the file in a `ScopeTransaction` under the epic's lock, as
+  `EpicIdentityStore` does, against the revision the caller saw. So the scope's journal and digest sidecar cover it.
+* No file is no choice: the epic has its project's level. A file without items is the choice of none. A file that cannot be
+  read is refused and never taken for no choice.
+* `write` holds what the selection adds to the recorded one against the project's level and the offer of the call
+  (`KitLevelOperations.check`) and refuses what the project does not offer. An item the project denied since stays recorded,
+  out of effect; refusing for it would stop every other change of the epic. A reader takes
+  `Selection.level(project, offer)`, which narrows again: the project may have changed since.
+* A skill the project itself brought is the exception: the epic may hold it for itself alone, so it stays in effect there when
+  the project denies it, and only the epic's own `deny` or the removal of the item takes it away. A server the project
+  brought is no such skill and follows the project's choice, with the tools the project allows.
+
+== Alternatives Considered
+
+* The transaction of the kit's other documents (`KitDocumentFile`): it writes past the journal, and an edit from outside
+  would never be noticed.
+* A member of the epic's record: every reader of that record would carry the kit, and a kit written by a later version would
+  make the epic unreadable.
+* A list of deviations from the project: an item the project adds later would enter the epic without the operator's choice.
+* Holding the whole selection against the project at every write: one item the project denied would refuse every later write,
+  also the removal of another item.
+* Storing only what is in effect: an item the project denies and allows again would be lost to the epic.
+
+== Consequences
+
+* `project` and `offer` are read by the caller before the lock is taken. A project narrowed in between is met by the
+  narrowing of the reader, except for the project's own skills.
+* A change that reaches a running plan is PLAN-KIT-16.
+
+== Source
+
+PLAN-KIT-12 deliverable 4; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-epic[Kits § The Levels],
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#kit-epic-selection[Store Schemas § Kit Selection of an Epic].

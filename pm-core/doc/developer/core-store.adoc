@@ -4447,9 +4447,9 @@ sanity-file admission. `CLAUDE.md` and `AGENTS.md` are not protected paths, and 
 `docs/lefthook.yml` or `.pre-commit-config.yaml.bak` is not protected either.
 
 `HarnessIntegrationTable` is the single compiled harness-integration table of the repository: per harness row of the
-Harness Integration Table of `pm-mcp-clients`, its protected project-configuration paths and its instruction files, with
-`HARNESSES`, `protectedProjectConfigurationPaths()`, `instructionFiles()` and `byProfile(profile)`. The table is
-compiled data and never read from the harness profile or the sibling checkout. `HarnessIntegrationTableTest` pins both
+Harness Integration Table of `pm-mcp-clients`, its project skill directory, its protected project-configuration paths and
+its instruction files, with `HARNESSES`, `protectedProjectConfigurationPaths()`, `instructionFiles()` and `byProfile(profile)`. The table is
+compiled data and never read from the harness profile or the sibling checkout. `HarnessIntegrationTableTest` pins the
 columns against the committed golden copy `harness-integration-table.golden.adoc` in the test resources, which names
 its source path and commit (F-10); re-pinning the copy when `pm-mcp-clients` changes the table is owed outside
 (`PLAN-CL-01`'s owed-outside register).
@@ -5261,6 +5261,21 @@ member (including `qualification`) through untouched, and increments the documen
 revision is refused with `conflict`. A write of `epic` leaves `qualification` byte-equal; a write of `qualification`
 preserves the epic values, while its JSON serializer may normalize whitespace inside the epic object
 (`EpicSettingsStoreTest`).
+
+[#_the_projects_kit_member]
+== The Project's `kit` Member
+
+`ProjectKitStore` reads and writes `kit` of a project's `local-config.json` under the lock of the local configuration.
+`read()` answers a `Snapshot` with the revision and the `ProjectKit`, none where the member is absent: the project then has
+the default whitelist (link:core-kit.adoc#_the_default_whitelist[Core Kit Developer Guide § The Default Whitelist]).
+`write(kit, revision)` replaces the member and the revision and keeps every other byte; a document that does not exist is
+refused `absent`, another revision `conflict`, and a malformed document, or one the kit would make larger than the
+configuration reader takes (64 KiB), `unreadable`. A value `ProjectKit.from` refuses is an
+`IllegalArgumentException`, and nothing is written.
+
+`LocalConfigSplice` is the replacement of one root member and the revision that `EpicSettingsCodec` uses as well. Use it for
+a further member of the file; do not serialise the whole document
+(link:../adr/core-store/164-the-kit-member-is-spliced-into-the-local-configuration.adoc[ADR core-store/164]).
 
 [#_the_identity_marks]
 == The Identity Marks

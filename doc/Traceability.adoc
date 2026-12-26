@@ -4403,8 +4403,8 @@ link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]
 Implementation (the machine's `ecosystems` member of `machine-config.json` — an array of kit
 label ids holding `general` — with its general-holding value in `MachineConfigurationCodec`; the project's `kit`
 whitelist of `local-config.json`, its closed schema and its typed `ProjectKit` reader; the default whitelist of a
-project without `kit`, derived from its detected ecosystems and technologies (`DetectedKit`), is not implemented; the
-onboarding's write of `kit` and `ecosystems` is owed outside): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
+project without `kit`, derived from its detected ecosystems and technologies (`DetectedKit`), is the paragraph on
+`DefaultWhitelist` below; the onboarding's write of `kit` and `ecosystems` is owed outside): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
 link:../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json[machine-config.schema.json],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java[ProjectKit],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java[ConfigFileReader],
@@ -4508,7 +4508,8 @@ link:../pm-core/doc/adr/core-kit/008-the-detected-kit-names-what-the-machine-lea
 link:../pm-core/doc/adr/core-kit/014-a-seed-rule-names-what-shows-the-technology.adoc[ADR core-kit/014],
 link:../pm-core/doc/adr/core-kit/015-the-files-of-a-project-bring-their-ecosystems.adoc[ADR core-kit/015],
 link:../pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013],
-link:../pm-core/doc/adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR core-discovery/014]
+link:../pm-core/doc/adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR core-discovery/014],
+link:../pm-core/doc/adr/core-discovery/015-the-files-below-a-test-root-are-no-files-of-the-project.adoc[ADR core-discovery/015]
 
 Implementation (the machine's kit stores. The registry `kit/registry.json` and the operator's
 vocabulary `kit/vocabulary.json` are closed documents under `locks/kit.lock`, changed by revision with the first change
@@ -4597,6 +4598,9 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeScreeningT
 (the address shapes of `PM-WATCH-TOOL-31`, also with a cached verdict, their twins and the fail-closed verdicts),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeConfirmationTest.java[KitIntakeConfirmationTest]
 (the schema, the proposal, each refusal of a confirmation, `recorded` and `rejected`),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeReAddTest.java[KitIntakeReAddTest]
+(what a request states anew at an unchanged pin),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeTakeBackTest.java[KitIntakeTakeBackTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeServerTest.java[KitIntakeServerTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeUpdateTest.java[KitIntakeUpdateTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeCheckTest.java[KitIntakeCheckTest],
@@ -4608,7 +4612,49 @@ link:../pm-runtime/doc/adr/runtime-kit/012-the-release-lookup-takes-the-time-bou
 link:../pm-runtime/doc/adr/runtime-kit/013-the-intake-runs-from-one-operator-act-to-the-next-wait.adoc[013],
 link:../pm-runtime/doc/adr/runtime-kit/014-the-verdict-cache-keeps-only-a-verdict-the-screener-gave.adoc[014],
 link:../pm-runtime/doc/adr/runtime-kit/015-what-the-runtime-cannot-do-itself-is-a-port-of-the-intake.adoc[015],
-link:../pm-runtime/doc/adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[016]
+link:../pm-runtime/doc/adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[016],
+link:../pm-runtime/doc/adr/runtime-kit/017-a-take-back-restores-what-it-found-and-names-what-it-could-not.adoc[017]
+
+Implementation (the levels of the kit. A project without `kit` has the default whitelist, whose
+result keeps the operator's choice, the choice of nothing, the default of what the project detects and that of a project
+that detects nothing apart. The level operations `allow` and `deny` answer the changed value or a closed refusal, and what
+a level delivers is computed from its choice and the offer of the level above, so nothing below exceeds it. The registry
+offers a project the items of the machine and its own, never those of another project. The skills of a checkout are listed
+with their harness and the source a lock names, adopted by an intake request of the project's origin, and marked
+`update_available` by a later commit that changes them. An epic's selection is a store of the epic's scope. The operator's
+acts, their endpoints and the forms are owed outside):
+link:../pm-core/src/main/java/de/planmarshall/core/kit/DefaultWhitelist.java[DefaultWhitelist],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/ProjectWhitelist.java[ProjectWhitelist],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitOffer.java[KitOffer],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitLevel.java[KitLevel],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitAllowance.java[KitAllowance],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitChange.java[KitChange],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitLevelOperations.java[KitLevelOperations],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/RefinesCheck.java[RefinesCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/RefinesConflict.java[RefinesConflict],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitRegistry.java[KitRegistry],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/CheckoutSkills.java[CheckoutSkills],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/CheckoutSkill.java[CheckoutSkill],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/EpicSelectionStore.java[EpicSelectionStore],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/EpicSelectionCodec.java[EpicSelectionCodec],
+link:../pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-epic-selection.schema.json[kit-epic-selection.schema.json]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/kit/DefaultWhitelistTest.java[DefaultWhitelistTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/KitLevelOperationsTest.java[KitLevelOperationsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/RefinesCheckTest.java[RefinesCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistryOfferTest.java[KitRegistryOfferTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/CheckoutSkillsTest.java[CheckoutSkillsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/EpicSelectionStoreTest.java[EpicSelectionStoreTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/EpicSelectionSchemaParityTest.java[EpicSelectionSchemaParityTest]
+
+Documentation: link:../pm-core/doc/developer/core-kit.adoc#_the_default_whitelist[Core Kit Developer Guide § The Default Whitelist],
+link:../pm-core/doc/developer/core-kit.adoc#_the_levels[Core Kit Developer Guide § The Levels],
+link:../pm-runtime/doc/developer/runtime-kit.adoc#_the_skills_of_a_checkout[The Kit's Stores and Fetches Developer Guide § The Skills of a Checkout],
+link:../pm-runtime/doc/developer/runtime-kit.adoc#_the_selection_of_an_epic[The Kit's Stores and Fetches Developer Guide § The Selection of an Epic],
+link:../pm-core/doc/adr/core-kit/018-the-default-whitelist-names-its-case.adoc[ADR core-kit/018],
+link:../pm-core/doc/adr/core-kit/019-a-level-is-computed-from-its-choice-and-the-offer-above.adoc[ADR core-kit/019],
+link:../pm-runtime/doc/adr/runtime-kit/018-a-checkout-is-listed-at-a-commit-and-its-lock-stops-nothing.adoc[ADR runtime-kit/018],
+link:../pm-runtime/doc/adr/runtime-kit/019-an-epics-selection-is-a-kit-of-its-own-file.adoc[ADR runtime-kit/019]
 
 Implementation (the labels of a deliverable and the kit of a task as pure functions.
 `DeliverableLabeller` derives the ecosystems, technologies and implied concerns of a deliverable from its module's
@@ -4656,7 +4702,8 @@ link:../pm-core/doc/adr/core-kit/009-a-detected-technology-is-a-label-only-where
 link:../pm-core/doc/adr/core-kit/010-an-addition-outside-the-choices-is-refused-and-one-without-a-file-is-a-finding.adoc[ADR core-kit/010],
 link:../pm-core/doc/adr/core-kit/011-a-tool-passes-its-server-and-itself-and-a-verification-gets-no-item.adoc[ADR core-kit/011],
 link:../pm-core/doc/adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-and-never-cuts.adoc[ADR core-kit/012],
-link:../pm-core/doc/adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013]
+link:../pm-core/doc/adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013],
+link:../pm-core/doc/adr/core-kit/017-a-detected-technology-is-never-an-introduced-one.adoc[ADR core-kit/017]
 
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
@@ -8624,21 +8671,27 @@ link:../pm-core/doc/adr/core-store/060-the-operator-only-exclusion-is-a-property
 
 Implementation (the machine configuration's `ecosystems` member with the general-holding value
 of `MachineConfigurationCodec`, and the operator local configuration's `kit` whitelist with its closed schema, its
-`EffectiveConfigKeys` entries and the typed `ProjectKit` reader; the onboarding's write of either is owed outside and
-the default whitelist of a project without `kit` is not implemented): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
+`EffectiveConfigKeys` entries, the typed `ProjectKit` reader and the write of the member; the onboarding's acts on either
+are owed outside, and the default whitelist of a project without `kit` is traced with PM-SKILL-6): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java[ProjectKit],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectKitStore.java[ProjectKitStore],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationStore.java[MachineConfigurationStore],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java[ConfigFileReader],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys]
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationCodecTest.java[MachineConfigurationCodecTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationSchemaParityTest.java[MachineConfigurationSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java[ProjectKitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectKitStoreTest.java[ProjectKitStoreTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationStoreTest.java[MachineConfigurationStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machines_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
 link:../pm-core/doc/developer/core-config.adoc#_the_projects_kit[`core.config` Developer Guide § The Project's Kit],
 link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012],
-link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016]
+link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016],
+link:../pm-core/doc/adr/core-store/164-the-kit-member-is-spliced-into-the-local-configuration.adoc[ADR core-store/164],
+link:../pm-runtime/doc/adr/runtime-config/014-a-defect-of-the-ecosystems-is-answered-with-the-revision.adoc[ADR runtime-config/014]
 
 Implementation (the plan's server-derived `change_type`: one pure derivation of the first mutating type of the deliverables in the compiled priority order, `analysis` or `verification` for an all-read-only set, the content of the `outline.change-type` decision record as `OutlineChangeTypeDecision`, and the recorder port the acceptance appends through; the read-only deliverable that declares a mutating intent refused by `OutlineValidator` with the detail `change_type_scope_disagreement`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeTypeDerivation.java[ChangeTypeDerivation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/OutlineChangeTypeDecision.java[OutlineChangeTypeDecision],

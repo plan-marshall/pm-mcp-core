@@ -95,8 +95,14 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The onboarding's writes of `kit` and `ecosystems` and the kit's default units (item 18)
 |PLAN-KIT-05 (Standing Constraints; R24)
-|The operator's act `pm-operator kit allow\|deny` and the project's onboarding form that writes `kit` of `local-config.json`, the machine onboarding's aspect `ecosystems` that writes `ecosystems` of `machine-config.json`, the default units and call states of the kit (item 18). The closed schemas, the codecs and the typed `ProjectKit` reader are in this repository (`local-config.schema.json`, `machine-config.schema.json`, `MachineConfigurationCodec`, `ProjectKit`, `ConfigFileReader.projectKit`); the default whitelist of a project without `kit` waits for the module record's detected ecosystems and technologies.
+|The operator's act `pm-operator kit allow\|deny` and the project's onboarding form that writes `kit` of `local-config.json`, the machine onboarding's aspect `ecosystems` that writes `ecosystems` of `machine-config.json`, the default units and call states of the kit (item 18). The closed schemas, the codecs and the typed `ProjectKit` reader are in this repository (`local-config.schema.json`, `machine-config.schema.json`, `MachineConfigurationCodec`, `ProjectKit`, `ConfigFileReader.projectKit`); so are the default whitelist of a project without `kit` (`DefaultWhitelist`), the level operations behind the act (`KitLevelOperations`, `KitRegistry.offerTo`) and the write of `kit` (`ProjectKitStore`).
 |`plan-marshall-mcp`
+|none
+
+|The acts and forms of the kit's levels
+|PLAN-KIT-12 (Standing Constraints)
+|The endpoints `kit_allow` and `kit_deny` of a project and of an epic over `KitLevelOperations`, `ProjectKitStore` and `EpicSelectionStore`, each answered with the level as it stands; the onboarding's form of the whitelist with the case of `ProjectWhitelist`; the listing of the checkout's skills (`CheckoutSkills`) at the current commit of the default branch at the onboarding, the setup and an epic's start, with the adoption through `KitIntake` and the check that the checkout is still at the listed commit once the intake has answered, and the recording of `CheckoutSkills.statusOf` with `KitRegistryStore.changeStatus` after a later commit; the epic's selection of a start entry written as `kit.json` in the transaction that creates the scope; `KitItemUsers` over every project's `kit` and every epic's `kit.json`; `KitLevelOperations.check` for every project and epic after a shipped item was switched on again, an item came back or an ecosystem was added, and for the epics of a project after its `kit` changed, with the two items of one job named; the form of the machine's ecosystems over `MachineConfigurationStore.readEcosystems` with its defect. In `pm-mcp-clients`: the verb `kit allow\|deny`, whose refusals in the operator channel lack `replacement_invalid` and `refines_invalid`. A change that reaches a running plan is PLAN-KIT-16.
+|`plan-marshall-mcp`, `pm-mcp-clients`
 |none
 
 |The callers of the technology detection, the file attribution and the detected kit

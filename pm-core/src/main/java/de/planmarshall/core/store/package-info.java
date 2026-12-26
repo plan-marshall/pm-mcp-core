@@ -34,6 +34,8 @@
  * <li><em>Plan overrides</em>: a plan's own values ({@link de.planmarshall.core.store.PlanOverrides}), kept in
  * {@code plans/<plan_id>/overrides.json} and written through the plan's transaction under the revision rule by
  * {@link de.planmarshall.core.store.PlanOverridesStore}.</li>
+ * <li><em>The project's kit</em> (PM-SKILL-6): {@link de.planmarshall.core.store.ProjectKitStore} reads and writes the
+ * member {@code kit} of {@code local-config.json} and keeps every other byte of the operator's file.</li>
  * <li><em>Locks and leases</em>: the key of every lock in the total lock order
  * ({@link de.planmarshall.core.store.LockKey}) and the lease stores of the machine.</li>
  * <li><em>Project enrolments</em> (PM-EXEC-2, PM-MIG-1): the typed, closed enrolment of a project

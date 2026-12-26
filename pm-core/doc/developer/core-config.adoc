@@ -462,8 +462,12 @@ names no switched-on item, a replacement of an item by itself, replacements in a
 switched off, and an item both switched off and replaced. `ConfigFileReader` delegates `local-config.kit` to `ProjectKit.refusal`, so a kit that
 breaks any rule makes the configuration invalid, with one `value_out_of_domain` finding at `/kit` whose reason is the
 broken rule (link:../adr/core-config/017-the-kit-refuses-contradictions-and-names-the-broken-rule.adoc[ADR
-core-config/017]). The
-operator's write of `kit` (`pm-operator kit allow|deny` and the onboarding form) is outside this package. See
+core-config/017]).
+`ProjectKit.toNode()` gives the member back, always with its four members, and `ProjectKit.ofItems` makes a choice of items
+alone. The canonical constructor does not check the cross-member rules; `KitLevelOperations`
+(link:core-kit.adoc#_the_levels[Core Kit Developer Guide § The Levels]) builds only values `from` accepts, and
+`ProjectKitStore` (link:core-store.adoc#_the_projects_kit_member[Scope Stores Developer Guide § The Project's `kit` Member])
+writes them. The operator's acts (`pm-operator kit allow|deny` and the onboarding form) are owed outside. See
 link:../adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016].
 
 == Testing

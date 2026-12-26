@@ -165,6 +165,14 @@ include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-
 include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-vocabulary.schema.json[]
 ----
 
+[#kit-epic-selection]
+An epic's selection, `epics/<epic_id>/kit.json` of the project's store (xref:08-project-configuration-local.adoc#project-kit[`kit`]), read and written by `EpicSelectionStore` of `pm-runtime` in a transaction of the epic's scope:
+
+[source,json]
+----
+include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-epic-selection.schema.json[]
+----
+
 [#icon-store]
 === Harness Icon Store (`<PM_MCP_BASE>/icons/`)
 

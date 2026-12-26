@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.domain.PathClaim;
 
@@ -152,6 +153,53 @@ class DeliverableLabellerTest {
                     () -> assertEquals(List.of(new LabelSource.ModuleRecord("web")),
                             sources(own, KitAxis.ECOSYSTEM, "javascript"), "The own claim is no second source"),
                     () -> assertTrue(foreign.on(KitAxis.TECHNOLOGY).isEmpty(), "Another module's claim takes the page"));
+        }
+
+        @Test
+        @DisplayName("a tie brings the ecosystems every contender has, and no technology")
+        void tieBringsTheSharedEcosystems() {
+            // 'doc' states as many literal characters as '*.md', so the attribution of the file is a tie.
+            var file = "doc/guide.md";
+            var agreed = labeller(new PathClaim("doc", "doc")).label(scope(SERVICE, POM, file), List.of());
+            var divided = labeller(new PathClaim("doc", "web")).label(scope(SERVICE, POM, file), List.of());
+            var unknown = labeller(new PathClaim("doc", "gone")).label(scope(SERVICE, POM, file), List.of());
+            var withoutDocs = labeller(VOCABULARY, Set.of("java"), new PathClaim("doc", "doc"))
+                    .label(scope(SERVICE, POM, file), List.of());
+
+            assertAll("a tied file in a deliverable of a java module",
+                    () -> assertEquals(Set.of("docs", "java"), agreed.on(KitAxis.ECOSYSTEM),
+                            "Glob and claimed module agree on docs"),
+                    () -> assertEquals(List.of(new LabelSource.ChangedFile(file)),
+                            sources(agreed, KitAxis.ECOSYSTEM, "docs"), "The ecosystem names the tied file"),
+                    () -> assertEquals(Set.of("junit", "quarkus"), agreed.on(KitAxis.TECHNOLOGY),
+                            "The tie decides no technology"),
+                    () -> assertEquals(Set.of("java"), divided.on(KitAxis.ECOSYSTEM),
+                            "Contenders that disagree bring nothing"),
+                    () -> assertEquals(Set.of("java"), unknown.on(KitAxis.ECOSYSTEM),
+                            "A module without a record agrees on nothing"),
+                    () -> assertEquals(Set.of("docs"), withoutDocs.leftOutEcosystems(),
+                            "An ecosystem the machine lacks is left out"));
+        }
+
+        @Test
+        @DisplayName("an operator's child with a narrower glob keeps a detected technology that shares its parent")
+        void childOfTheSharedParentKeepsTheDetection() {
+            var page = "page" + word();
+            var vocabulary = VOCABULARY.withOperatorTechnologies(
+                    List.of(technology(page, "javascript", "svelte", List.of("+page*.svelte"))), Map.of());
+            var other = VOCABULARY.withOperatorTechnologies(
+                    List.of(technology(page, "javascript", "javascript", List.of("+page*.svelte"))), Map.of());
+
+            var child = labeller(vocabulary, ALL_ECOSYSTEMS).label(scope(WEB, POM, PAGE), List.of());
+            var stranger = labeller(other, ALL_ECOSYSTEMS).label(scope(WEB, POM, PAGE), List.of());
+
+            assertAll("a page the operator's technology takes",
+                    () -> assertEquals(Set.of(page, "svelte", "sveltekit"), child.on(KitAxis.TECHNOLOGY),
+                            "A page of svelte's child is one of svelte"),
+                    () -> assertEquals(List.of(new LabelSource.Detected("web", dependency("@sveltejs/kit"))),
+                            sources(child, KitAxis.TECHNOLOGY, "sveltekit"), "Sveltekit keeps its evidence"),
+                    () -> assertEquals(Set.of(page), stranger.on(KitAxis.TECHNOLOGY),
+                            "A technology outside the line takes the page"));
         }
 
         @Test
@@ -438,6 +486,42 @@ class DeliverableLabellerTest {
                     () -> assertTrue(labels.findings().isEmpty(), "A detected technology needs no file"),
                     () -> assertEquals(2, sources(labels, KitAxis.TECHNOLOGY, "quarkus").size(),
                             "The evidence and the reason are both kept"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"css", "svelte", "sveltekit"})
+        @DisplayName("a detected technology the changed files narrow out is not introduced and keeps the role's reason")
+        void narrowedOutTechnologyIsNotIntroduced(String technology) {
+            var module = new ModuleKit("web", Set.of("javascript"), Map.of("css", dependency(word()),
+                    "sveltekit", dependency("@sveltejs/kit")));
+            var bare = new ModuleKit("web", Set.of("javascript"), Map.of());
+            var script = "web/src/lib/" + word() + ".ts";
+            var additions = introduces(technology);
+
+            var detected = labeller().label(scope(module, POM, script), additions);
+            var undetected = labeller().label(scope(bare, POM, script), additions);
+
+            assertAll("a script changed in a module that shows the technology",
+                    () -> assertTrue(labeller().label(scope(module, POM, script), List.of())
+                            .on(KitAxis.TECHNOLOGY).isEmpty(), "The script narrows every technology out"),
+                    () -> assertTrue(detected.findings().isEmpty(), "A detected technology is not introduced"),
+                    () -> assertEquals(List.of(new LabelSource.AddedByOutline(additions.getFirst().reason())),
+                            sources(detected, KitAxis.TECHNOLOGY, technology), "The label keeps the role's reason"),
+                    () -> assertEquals(List.of(new KitFinding.IntroductionWithoutFile("D1", technology)),
+                            undetected.findings(), "An undetected technology needs a file"));
+        }
+
+        @Test
+        @DisplayName("an alias in the module record holds its technology as well")
+        void aliasInTheRecordHoldsItsTechnology() {
+            var alias = "old" + word();
+            var vocabulary = VOCABULARY.withOperatorTechnologies(List.of(), Map.of(alias, "css"));
+            var module = new ModuleKit("web", Set.of("javascript"), Map.of(alias, dependency(word())));
+
+            var labels = labeller(vocabulary, ALL_ECOSYSTEMS)
+                    .label(scope(module, POM, "web/" + word() + ".ts"), introduces("css"));
+
+            assertTrue(labels.findings().isEmpty(), "The alias reads as the detected css");
         }
 
         @Test
