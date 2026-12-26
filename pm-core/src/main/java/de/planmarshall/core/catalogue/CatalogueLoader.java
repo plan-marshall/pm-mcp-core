@@ -258,13 +258,13 @@ public final class CatalogueLoader {
             return;
         }
         if (request.retired().contains(key.get())) {
-            refused.add(finding(Code.RETIRED_CATALOGUE_RECORD, descriptor, level, fileName, pointer,
+            refused.add(recordFinding(Code.RETIRED_CATALOGUE_RECORD, descriptor, site, key.get(), "",
                     "the key " + key.get() + " is retired"));
             return;
         }
         if (descriptor.refuseDuplicateKeys() && !seenKeys.add(key.get())) {
-            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName,
-                    pointer + "/" + descriptor.keyMember(), "the member " + descriptor.keyMember()
+            refused.add(recordFinding(Code.CATALOGUE_RECORD_INVALID, descriptor, site, key.get(),
+                    "/" + descriptor.keyMember(), "the member " + descriptor.keyMember()
                     + " repeats the key " + key.get() + " at level " + level.wireName()));
             return;
         }
@@ -296,8 +296,8 @@ public final class CatalogueLoader {
             var implementation = candidate.get(descriptor.implementationMember());
             if (implementation != null && (implementation.text().isEmpty()
                     || !descriptor.implementations().contains(implementation.text().get()))) {
-                refused.add(finding(Code.UNKNOWN_IMPLEMENTATION, descriptor, level, fileName,
-                        pointer + "/" + descriptor.implementationMember(),
+                refused.add(recordFinding(Code.UNKNOWN_IMPLEMENTATION, descriptor, site, key.get(),
+                        "/" + descriptor.implementationMember(),
                         "the implementation names no registered id"));
                 return;
             }
@@ -306,7 +306,7 @@ public final class CatalogueLoader {
         if (violation.isPresent()) {
             var code = level == CatalogueLevel.RELEASE ? Code.CATALOGUE_RECORD_INVALID
                     : lower == null ? Code.UNKNOWN_CATALOGUE_RECORD : Code.CATALOGUE_RECORD_INVALID;
-            refused.add(finding(code, descriptor, level, fileName, pointer + violation.get().pointer(),
+            refused.add(recordFinding(code, descriptor, site, key.get(), violation.get().pointer(),
                     violation.get().detail()));
             return;
         }
@@ -316,7 +316,7 @@ public final class CatalogueLoader {
             if (!enabledMember.isBoolean()) {
                 var code = level == CatalogueLevel.RELEASE ? Code.CATALOGUE_RECORD_INVALID
                         : lower == null ? Code.UNKNOWN_CATALOGUE_RECORD : Code.CATALOGUE_RECORD_INVALID;
-                refused.add(finding(code, descriptor, level, fileName, pointer + "/" + ENABLED_MEMBER,
+                refused.add(recordFinding(code, descriptor, site, key.get(), "/" + ENABLED_MEMBER,
                         "enabled must be a boolean"));
                 return;
             }
@@ -376,6 +376,13 @@ public final class CatalogueLoader {
             @Nullable String pointer, String detail) {
         return CatalogueFinding.builder().code(code).catalogue(descriptor.catalogue()).level(level).file(file)
                 .pointer(pointer).reason(detail).build();
+    }
+
+    /** A finding about one entry that names its key; {@code member} is the pointer below the entry. */
+    private static CatalogueFinding recordFinding(Code code, CatalogueDescriptor descriptor, Site site, String key,
+            String member, String detail) {
+        return CatalogueFinding.builder().code(code).catalogue(descriptor.catalogue()).level(site.level())
+                .file(site.fileName()).pointer(site.pointer() + member).key(key).reason(detail).build();
     }
 
     /**

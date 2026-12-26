@@ -91,14 +91,14 @@ class KitSpecificationTest {
     }
 
     @Test
-    @DisplayName("the package index keeps the selection data open and carries the levels engine")
-    void packageIndexKeepsTheSelectionDataOpen() throws Exception {
+    @DisplayName("the package index has the selection data as done and carries the levels engine")
+    void packageIndexHasTheSelectionDataDone() throws Exception {
         var index = read("plans/README.adoc");
         var row = between(index, "|`kit-selection-data`", "\n\n");
 
         assertAll("the package index row",
-                () -> assertFalse(row.contains("`done`"),
-                        "The kit-selection-data row does not read as done"),
+                () -> assertTrue(row.contains("`done`"),
+                        "The kit-selection-data row reads as done"),
                 () -> assertTrue(index.contains("|`kit-levels-engine`"),
                         "The index carries the kit-levels-engine row"));
     }

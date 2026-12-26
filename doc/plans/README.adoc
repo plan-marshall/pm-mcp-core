@@ -513,8 +513,8 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |Milestone 13
 
 |`kit-selection-data`
-|The data of the kit's selection: `ecosystems` in `machine-config.json` with its codec, and `kit` in `local-config.json` with its closed schema and typed `ProjectKit` reader. Open: the refusals of the two readers, and the ecosystems and file rules of the detected kit
-|`open`
+|The data of the kit's selection: `ecosystems` in `machine-config.json` with its codec, and `kit` in `local-config.json` with its closed schema and typed `ProjectKit` reader, the refusals of the two readers, and the detection of a project's ecosystems and technologies from its modules and files; the onboarding's writes are owed outside to `plan-marshall-mcp`
+|`done`
 |nothing
 |Milestone 13
 

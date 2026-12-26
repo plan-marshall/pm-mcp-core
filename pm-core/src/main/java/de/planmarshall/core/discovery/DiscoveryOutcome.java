@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.discovery;
 
+import java.util.List;
 import java.util.Objects;
 
 import de.planmarshall.core.store.ConfinementOutcome;
@@ -28,14 +29,21 @@ public sealed interface DiscoveryOutcome permits DiscoveryOutcome.Discovered, Di
      * The project root is confined and crawled.
      *
      * @param snapshot the structural snapshot, never {@code null}
+     * @param files    the paths of the project's files that a technology of the vocabulary claims by a glob, whatever
+     *                 module they lie in, relative to the crawled project root as the module paths of the snapshot are,
+     *                 also where that root is nested in a repository: the input of the project's detected kit
+     *                 ({@link de.planmarshall.core.kit.DetectedKit#of}). The crawl leaves out what it does not read
+     *                 for a descriptor either, follows no link and keeps a bounded number per technology, the files
+     *                 nearest to the root first
      */
-    record Discovered(ModuleDiscoverySnapshot snapshot) implements DiscoveryOutcome {
+    record Discovered(ModuleDiscoverySnapshot snapshot, List<String> files) implements DiscoveryOutcome {
 
         /**
-         * @param snapshot the snapshot
+         * @throws NullPointerException if a component is {@code null}
          */
         public Discovered {
             Objects.requireNonNull(snapshot, "snapshot");
+            files = List.copyOf(Objects.requireNonNull(files, "files"));
         }
     }
 

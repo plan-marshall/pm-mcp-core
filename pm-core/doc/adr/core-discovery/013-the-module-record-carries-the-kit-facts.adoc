@@ -57,7 +57,8 @@ a type of `core.domain` cannot name a type of `core.kit`.
   written before this change keeps a record without the members until a descriptor changes, and a change of the
   operator's vocabulary alone does not refresh the record. A reader gets none for such a record.
 * The descriptor tree hash does not cover a file a rule asks for that is no descriptor, such as the `Dockerfile` of
-  `oci`: adding or removing it changes a fresh crawl and leaves the stored record. The stored kit facts are therefore
+  `oci`: adding or removing it changes a fresh crawl, which looks such a file up since ADR core-discovery/014, and leaves
+  the stored record. The stored kit facts are therefore
   a cache of the last write and no statement about now. The caller that decides on kit facts, the onboarding and the
   default whitelist among them, takes them from a current crawl (`ModuleKit.of` per module of the snapshot).
 * The crawl and the writer of a discovery job's result store the same record, and the kit facts are those of the

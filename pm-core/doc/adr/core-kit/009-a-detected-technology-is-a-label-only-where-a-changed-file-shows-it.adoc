@@ -43,10 +43,8 @@ machine lacks gives no label and is named in `leftOutEcosystems`.
 
 * A `sveltekit` deliverable that changes only `*.ts` files gets no `sveltekit` item unless the role `outline` adds the
   technology.
-* `requirements` has no globs, and its seed rule holds on every module of the build system `documentation`, while Kits §
-  Documentation has the project's requirements setup detect it. On such a record it is a label of every deliverable, and
-  the items of `requirements` join the kit of the last row of the match table. The labeller takes the record as it is;
-  the seed's rule is what has to change.
+* `requirements` has no globs, so where a module's record shows it, it is a label of every deliverable. Its seed rule asks
+  for the document of the requirements setup since ADR core-kit/014.
 * The caller passes the kit facts of every module a path claim can name.
 
 == Source

@@ -974,4 +974,11 @@ class DomainDescriptorValidatorTest {
                 () -> assertTrue(refusal.getMessage().contains("ghost"),
                         "The refusal names the orphan kit skill record"));
     }
+
+    @Test
+    @DisplayName("an empty document is refused at the same member on every run")
+    void firstAbsentRequiredMemberIsTheSameOnEveryRun() {
+        assertEquals("/applicability_rules", refused("{}", "java.json").pointer(),
+                "the first absent member in order is named");
+    }
 }

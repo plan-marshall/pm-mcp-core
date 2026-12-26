@@ -280,11 +280,11 @@ public final class ModuleCrawl {
             return new Unreadable(BASE_SIDE, "the base tree cannot be written to the scratch directory: " + e);
         }
         var base = ModuleDiscovery.discover(new WorkspaceRoots(scratch, Set.of()), baseRoot, List::of);
-        if (!(base instanceof DiscoveryOutcome.Discovered(var baseSnapshot))) {
+        if (!(base instanceof DiscoveryOutcome.Discovered(var baseSnapshot, _))) {
             return new Unreadable(BASE_SIDE, PROJECT_PATH_REFUSED + projectPath);
         }
         var head = ModuleDiscovery.discover(request.roots(), request.projectRoot(), request.ignoredPaths());
-        if (!(head instanceof DiscoveryOutcome.Discovered(var headSnapshot))) {
+        if (!(head instanceof DiscoveryOutcome.Discovered(var headSnapshot, _))) {
             return new Unreadable(HEAD_SIDE, "the project root is refused: " + request.projectRoot());
         }
         var headRoot = request.roots().enrolledRoot().resolve(request.projectRoot());

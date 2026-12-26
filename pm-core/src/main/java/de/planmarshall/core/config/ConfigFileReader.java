@@ -58,6 +58,9 @@ public class ConfigFileReader {
     private static final Set<String> NULLABLE_KEYS =
             Set.of("local-config.integrations.provenance.credential_key");
 
+    /** The key of the project's kit, whose domain is the rules of {@link ProjectKit}. */
+    private static final String KIT_KEY = "local-config.kit";
+
     /**
      * Registered object keys whose schema node is open, so their members are not configuration keys and the reader
      * keeps the whole object as one value without descending.
@@ -239,14 +242,19 @@ public class ConfigFileReader {
      * @return the typed kit, or empty when the file records no {@code kit}
      * @throws NullPointerException     if the reading is {@code null}
      * @throws IllegalStateException    if the reading is refused, so it carries no usable value
-     * @throws IllegalArgumentException if the reading's kit breaks the closed shape
+     * @throws IllegalArgumentException if the reading is of another file kind, whose values never hold a kit, or its
+     *                                  kit breaks the closed shape
      */
     public static Optional<ProjectKit> projectKit(Reading reading) {
         Objects.requireNonNull(reading, "reading");
+        if (reading.kind() != Kind.LOCAL_CONFIG) {
+            throw new IllegalArgumentException(
+                    "a reading of '%s' carries no kit".formatted(reading.kind().fileName()));
+        }
         if (reading.status() == Status.INVALID) {
             throw new IllegalStateException("a refused local-config reading carries no kit");
         }
-        var kit = reading.values().get("local-config.kit");
+        var kit = reading.values().get(KIT_KEY);
         return kit == null ? Optional.empty() : Optional.of(ProjectKit.from(kit));
     }
 
@@ -297,9 +305,7 @@ public class ConfigFileReader {
         if (!admits(key.domain(), child, childPath)) {
             addFinding(context.findings(), kind, context.file(), childPointer,
                     ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
-                    "%s: '%s' has the value %s, which lies outside %s"
-                            .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
-                                    key.domain()));
+                    outOfDomain(childPath, child, key.domain()));
             return;
         }
         if ("project.integrations.github-code-scanning".equals(childPath) && child.isObject()
@@ -316,6 +322,14 @@ public class ConfigFileReader {
         }
     }
 
+    /** The kit's domain is a set of rules, so its reason names the broken one instead of the value and the domain. */
+    private static String outOfDomain(String path, JsonNode value, ConfigValueDomain domain) {
+        var code = ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName();
+        return (KIT_KEY.equals(path) ? ProjectKit.refusal(value) : Optional.<String>empty())
+                .map(rule -> "%s: %s".formatted(code, rule))
+                .orElseGet(() -> "%s: '%s' has the value %s, which lies outside %s".formatted(code, path, value, domain));
+    }
+
     private static void addFinding(List<ConfigFinding> findings, Kind kind, String file, String pointer,
             ConfigFinding.Code code, String reason) {
         findings.add(ConfigFinding.builder().file(file).pointer(pointer).code(code).reason(reason)
@@ -328,8 +342,8 @@ public class ConfigFileReader {
             .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
     static boolean admits(ConfigValueDomain domain, JsonNode value, String key) {
-        if ("local-config.kit".equals(key)) {
-            return value.isObject() && ProjectKit.admits(value);
+        if (KIT_KEY.equals(key)) {
+            return ProjectKit.refusal(value).isEmpty();
         }
         var special = specialAdmits(key, value);
         if (special.isPresent()) {

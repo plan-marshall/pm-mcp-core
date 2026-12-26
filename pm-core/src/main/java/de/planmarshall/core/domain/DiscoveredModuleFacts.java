@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.domain;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -108,6 +109,18 @@ List<String> componentRefs, String descriptorHash, @Nullable Set<String> ecosyst
     public DiscoveredModuleFacts withKit(Set<String> ecosystems, Map<String, TechnologyEvidence> technologies) {
         return new DiscoveredModuleFacts(moduleId, path, packaging, declaredDependencies, buildSystems,
                 testDirectoryPresent, files, coordinates, parent, componentRefs, descriptorHash, ecosystems,
+                technologies);
+    }
+
+    /**
+     * @param present module-relative paths that exist in the module beside the ones these facts hold
+     * @return these facts with the paths added to {@link #files()}
+     */
+    public DiscoveredModuleFacts withFiles(Set<String> present) {
+        var joined = new HashSet<>(files);
+        joined.addAll(present);
+        return new DiscoveredModuleFacts(moduleId, path, packaging, declaredDependencies, buildSystems,
+                testDirectoryPresent, joined, coordinates, parent, componentRefs, descriptorHash, ecosystems,
                 technologies);
     }
 

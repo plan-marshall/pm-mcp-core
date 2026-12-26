@@ -35,6 +35,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -209,20 +210,13 @@ public final class ModuleDiscovery {
             Catalog catalog, KitVocabulary vocabulary) {
         var confinement = PathConfinement.confine(roots, projectRoot.toString());
         if (confinement instanceof ConfinementOutcome.Confined(var root)) {
-            return new DiscoveryOutcome.Discovered(withKitFacts(
-                    crawl(root, ignoredPaths, projectRelativePrefix(roots, root), catalog),
-                    new TechnologyDetector(vocabulary, catalog.discoveryFamilies())));
+            var detector = new TechnologyDetector(vocabulary, catalog.discoveryFamilies());
+            return crawl(root, ignoredPaths, projectRelativePrefix(roots, root), catalog, detector);
         }
         if (confinement instanceof ConfinementOutcome.Rejected rejected) {
             return new DiscoveryOutcome.Refused(projectRoot.toString(), rejected);
         }
         throw new IllegalStateException("The confinement check answered neither outcome");
-    }
-
-    /** The crawl read the modules; the detection rules add each module's ecosystems and technologies. */
-    private static ModuleDiscoverySnapshot withKitFacts(ModuleDiscoverySnapshot snapshot, TechnologyDetector detector) {
-        return new ModuleDiscoverySnapshot(snapshot.descriptorTreeHash(),
-                snapshot.modules().stream().map(detector::detect).toList(), snapshot.diagnostics());
     }
 
     private static String projectRelativePrefix(WorkspaceRoots roots, Path root) {
@@ -247,15 +241,17 @@ public final class ModuleDiscovery {
         return ".".equals(relative) ? "" : relative;
     }
 
-    private static ModuleDiscoverySnapshot crawl(Path root, IgnoredPathSource ignoredSource, String projectPrefix,
-            Catalog catalog) {
+    private static DiscoveryOutcome crawl(Path root, IgnoredPathSource ignoredSource, String projectPrefix,
+            Catalog catalog, TechnologyDetector detector) {
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         if (ThirdPartyTrees.contains(root, root)) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, "the project root is a third-party tree"));
-            return new ModuleDiscoverySnapshot(digest(Map.of(), Set.of()), List.of(), diagnostics);
+            return new DiscoveryOutcome.Discovered(
+                    new ModuleDiscoverySnapshot(digest(Map.of(), Set.of()), List.of(), diagnostics), List.of());
         }
         var ignored = ignoredPaths(ignoredSource, projectPrefix, diagnostics);
-        var descriptors = descriptors(root, ignored, diagnostics, catalog);
+        var projectFiles = new ProjectFiles(detector.vocabulary());
+        var descriptors = descriptors(root, ignored, diagnostics, catalog, projectFiles);
         var readable = readable(root, descriptors, diagnostics);
         var reactor = reactorMembers(root, readable.contents(), descriptors, ignored, diagnostics, catalog);
         var modulePaths = modulePaths(root, descriptors, readable, reactor, diagnostics, catalog);
@@ -284,7 +280,11 @@ public final class ModuleDiscovery {
         }
         documentation(root, ignored, modules, diagnostics);
         marshallPlugins(root, ignored, treeDescriptors, refusedDescriptors, modules, diagnostics);
-        return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
+        var detected = values(modules).stream()
+                .map(facts -> detector.detect(facts, presentFiles(root, ignored, facts, detector.askedFiles(facts))))
+                .toList();
+        return new DiscoveryOutcome.Discovered(new ModuleDiscoverySnapshot(
+                digest(treeDescriptors, refusedDescriptors), detected, diagnostics), projectFiles.values());
     }
 
     @SuppressWarnings("java:S2583") // the external seam may return null; the diagnostic names it
@@ -368,11 +368,49 @@ public final class ModuleDiscovery {
         return false;
     }
 
+    /** The asked files that exist in the module's directory: what its detection rules ask for beyond its facts. */
+    private static Set<String> presentFiles(Path root, Set<String> ignored, DiscoveredModuleFacts facts,
+            Set<String> asked) {
+        var directory = root.resolve(facts.path()).normalize();
+        return asked.stream().filter(name -> isModuleFile(root, ignored, directory, name))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * A name of a rule is untrusted text: it names a file when it is relative and in its shortest form, so that the
+     * evidence is the file's one path. The file counts when its path stays in the module's directory, and it and the
+     * file a link leads to lie in the project and in no tree the crawl leaves out.
+     */
+    private static boolean isModuleFile(Path root, Set<String> ignored, Path directory, String name) {
+        Path relative;
+        try {
+            relative = Path.of(name);
+        } catch (InvalidPathException _) {
+            return false;
+        }
+        if (relative.isAbsolute() || !relative.normalize().toString().equals(name)) {
+            return false;
+        }
+        var file = directory.resolve(relative).normalize();
+        return file.startsWith(directory) && !isLeftOut(root, ignored, file)
+                && ConfinedFiles.canonicalUnder(root, file).filter(Files::isRegularFile)
+                .filter(canonical -> !isLeftOut(root, ignored, canonical)).isPresent();
+    }
+
+    private static boolean isLeftOut(Path root, Set<String> ignored, Path file) {
+        for (var segment : root.relativize(file)) {
+            if (SKIPPED_DIRECTORIES.contains(segment.toString())) {
+                return true;
+            }
+        }
+        return isIgnored(root, ignored, file) || ThirdPartyTrees.contains(root, file);
+    }
+
     private static Map<String, Descriptor> descriptors(Path root, Set<String> ignored,
-            List<DiscoveryDiagnostic> diagnostics, Catalog catalog) {
+            List<DiscoveryDiagnostic> diagnostics, Catalog catalog, ProjectFiles projectFiles) {
         List<Path> descriptorFiles;
         try {
-            descriptorFiles = descriptorFiles(root, ignored, diagnostics, catalog);
+            descriptorFiles = descriptorFiles(root, ignored, diagnostics, catalog, projectFiles);
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, e.getMessage()));
             return Map.of();
@@ -901,7 +939,7 @@ public final class ModuleDiscovery {
     }
 
     private static List<Path> descriptorFiles(Path root, Set<String> ignored, List<DiscoveryDiagnostic> diagnostics,
-            Catalog catalog) {
+            Catalog catalog, ProjectFiles projectFiles) {
         var files = new ArrayList<Path>();
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
@@ -913,10 +951,16 @@ public final class ModuleDiscovery {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    var path = repositoryPath(root, file);
+                    if (ignored.contains(path)) {
+                        return FileVisitResult.CONTINUE;
+                    }
                     if ((attributes.isRegularFile() || Files.isSymbolicLink(file))
-                            && catalog.isDescriptor(file.getFileName().toString())
-                            && !ignored.contains(repositoryPath(root, file))) {
+                            && catalog.isDescriptor(file.getFileName().toString())) {
                         files.add(file);
+                    }
+                    if (attributes.isRegularFile() && !isReactorOnly(root, file)) {
+                        projectFiles.add(path);
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -945,6 +989,17 @@ public final class ModuleDiscovery {
         }
         files.sort(Comparator.naturalOrder());
         return files;
+    }
+
+    /** A build output or a fixture directory holds a module only where a reactor names it, and no file of the project. */
+    private static boolean isReactorOnly(Path root, Path file) {
+        for (var segment : root.relativize(file.getParent())) {
+            var name = segment.toString();
+            if (matchesIgnoreCase(BUILD_OUTPUT_DIRECTORIES, name) || matchesIgnoreCase(FIXTURE_DIRECTORIES, name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean skipDirectory(Path root, Path directory, Set<String> ignored) {

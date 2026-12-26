@@ -235,7 +235,9 @@ neither has a key whose value is derived.
   `local-config.schema.json`).
 . Add the row to `EffectiveConfigKeys`, with the domain the schema states and whether a default exists; a new prose
   default is classified in `PROSE_DEFAULTS` with its reason.
-. Run `EffectiveConfigKeysSchemaParityTest`. It walks the schemas, derives every key, domain and default flag, and fails
+. Run `EffectiveConfigKeysSchemaParityTest`. It walks the schemas (the one definition of `machine-config.schema.json` of
+`pm-runtime` they refer to is a test resource, which `MachineConfigurationSchemaParityTest` there compares with the
+real one), derives every key, domain and default flag, and fails
   on a key, an enumeration value, a bound or a `default` keyword the table disagrees with — and on a description that
   states a default the test does not classify.
 
@@ -450,13 +452,17 @@ Specification § The Levels): `items` (the ids of the registry items the project
 item id the allowed tool names), `switchedOff` (the shipped items switched off) and `replacements` (per shipped item
 id its replacement item id). `ConfigFileReader.projectKit(Reading)` returns `Optional<ProjectKit>`: an absent `kit`
 is `Optional.empty()` (the onboarding proposal's default applies) while a present `kit` with an empty `items` list is
-a present `ProjectKit` (the operator chose no item); a refused reading throws `IllegalStateException`.
+a present `ProjectKit` (the operator chose no item); a refused reading throws `IllegalStateException`, and a reading of
+another file kind `IllegalArgumentException`.
 
 The closed `local-config.schema.json` declares `kit` with `additionalProperties: false` in place under
 `format_version: 1` and registers its members in `EffectiveConfigKeys`. `ProjectKit.from` additionally refuses the
 cross-member rules JSON Schema cannot express: a server tools entry for an item not switched on, a replacement that
-names no switched-on item, and an item both switched off and replaced. `ConfigFileReader.admits` delegates
-`local-config.kit` to the typed reader, so a fixture that breaks any rule makes the configuration invalid. The
+names no switched-on item, a replacement of an item by itself, replacements in a circle, an item both switched on and
+switched off, and an item both switched off and replaced. `ConfigFileReader` delegates `local-config.kit` to `ProjectKit.refusal`, so a kit that
+breaks any rule makes the configuration invalid, with one `value_out_of_domain` finding at `/kit` whose reason is the
+broken rule (link:../adr/core-config/017-the-kit-refuses-contradictions-and-names-the-broken-rule.adoc[ADR
+core-config/017]). The
 operator's write of `kit` (`pm-operator kit allow|deny` and the onboarding form) is outside this package. See
 link:../adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016].
 
