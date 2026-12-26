@@ -458,8 +458,8 @@ another file kind `IllegalArgumentException`.
 The closed `local-config.schema.json` declares `kit` with `additionalProperties: false` in place under
 `format_version: 1` and registers its members in `EffectiveConfigKeys`. `ProjectKit.from` additionally refuses the
 cross-member rules JSON Schema cannot express: a server tools entry for an item not switched on, a replacement that
-names no switched-on item, a replacement of an item by itself, an item both switched on and switched off, and an item
-both switched off and replaced. `ConfigFileReader` delegates `local-config.kit` to `ProjectKit.refusal`, so a kit that
+names no switched-on item, a replacement of an item by itself, replacements in a circle, an item both switched on and
+switched off, and an item both switched off and replaced. `ConfigFileReader` delegates `local-config.kit` to `ProjectKit.refusal`, so a kit that
 breaks any rule makes the configuration invalid, with one `value_out_of_domain` finding at `/kit` whose reason is the
 broken rule (link:../adr/core-config/017-the-kit-refuses-contradictions-and-names-the-broken-rule.adoc[ADR
 core-config/017]). The

@@ -23,7 +23,10 @@ link:../adr/core-kit/009-a-detected-technology-is-a-label-only-where-a-changed-f
 link:../adr/core-kit/010-an-addition-outside-the-choices-is-refused-and-one-without-a-file-is-a-finding.adoc[ADR core-kit/010],
 link:../adr/core-kit/011-a-tool-passes-its-server-and-itself-and-a-verification-gets-no-item.adoc[ADR core-kit/011],
 link:../adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-and-never-cuts.adoc[ADR core-kit/012],
-link:../adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013]
+link:../adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013],
+link:../adr/core-kit/014-a-seed-rule-names-what-shows-the-technology.adoc[ADR core-kit/014],
+link:../adr/core-kit/015-the-files-of-a-project-bring-their-ecosystems.adoc[ADR core-kit/015],
+link:../adr/core-kit/016-a-shipped-name-collides-between-skills.adoc[ADR core-kit/016]
 |===
 
 == Purpose
@@ -111,7 +114,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.ado
   is of `java`. A family outside the table gives no ecosystem.
 * `technologies(facts)` evaluates every technology of one of those ecosystems, and every technology of `general`, and
   returns the detected ones with their `TechnologyEvidence`, keyed by the label. A technology of another ecosystem is
-  not evaluated: the `cui` dependency of an npm module shows `javascript-cui`, not `java-cui`.
+  not evaluated: the `cuioss` dependency of an npm module shows `javascript-cui`, not `java-cui`.
 * `detect(facts)` returns the facts with both (`DiscoveredModuleFacts.withKit`). `detect(facts, presentFiles)` also takes
   the files the caller found in the module's directory, of those `askedFiles(facts)` names: the `file_exists` predicates
   of the rules evaluated on the module. They count for the rules and stay out of the returned facts' `files`.

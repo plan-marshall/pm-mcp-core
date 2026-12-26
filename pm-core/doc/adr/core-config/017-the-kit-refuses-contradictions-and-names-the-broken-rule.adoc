@@ -10,8 +10,8 @@ Accepted.
 
 == Context
 
-ADR core-config/016 gives `ProjectKit` the rules of `kit` a JSON Schema cannot express. Two contradictions passed: an
-item in `items` and in `switched_off`, and a replacement of an item by itself. The finding of a refused `kit` named the
+ADR core-config/016 gives `ProjectKit` the rules of `kit` a JSON Schema cannot express. Three contradictions passed: an
+item in `items` and in `switched_off`, a replacement of an item by itself, and items that replace each other in a circle. The finding of a refused `kit` named the
 whole value and its domain, not the rule it broke, so the operator could not see what to correct. And
 `ConfigFileReader.projectKit` read a reading of another file kind as a file without `kit`, which means the default of
 the onboarding's proposal.
@@ -20,6 +20,9 @@ the onboarding's proposal.
 
 * An item both switched on and switched off is refused, and so is a replacement whose shipped id equals the replacing
   id. Neither has a reading that is not a guess: the first says two things about one item, the second says nothing.
+* Replacements that lead back to an item they started from are refused, naming the items of the circle. `ProvidesCheck`
+  takes every replaced item out, so a circle would leave none of them, without a conflict. A chain (`a` by `b`, `b` by
+  `c`) stays admitted: it ends in one item, which holds the `provides`.
 * `ProjectKit.refusal(node)` answers the broken rule in words, and the `value_out_of_domain` finding at `/kit` carries it
   as its reason.
 * `ConfigFileReader.projectKit` throws `IllegalArgumentException` for a reading that is not of `local-config.json`,

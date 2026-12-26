@@ -10,6 +10,7 @@
 package de.planmarshall.core.config;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -17,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -28,10 +30,10 @@ import de.planmarshall.core.profile.JsonNode;
  * the tools it allows, the shipped items it switched off and the replacement of each shipped item it replaced.
  * <p>
  * {@link #from(JsonNode)} reads a closed {@code kit} object: an undeclared member, an item id or tool name outside
- * its grammar, a duplicate id, a replacement that names no switched-on item, a replacement of an item by itself, a server
- * entry for an item that is not switched on, an item both switched on and switched off and an item both switched off and
- * replaced are refused. The canonical constructor copies the given
- * collections without applying those document rules; {@code from} is the validating entry point. An absent
+ * its grammar, a duplicate id, a replacement that names no switched-on item, a replacement of an item by itself or in a
+ * circle, a server entry for an item that is not switched on, an item both switched on and switched off and an item both
+ * switched off and replaced are refused. The canonical constructor copies the given collections without applying those
+ * document rules; {@code from} is the validating entry point. An absent
  * {@code kit} is not an empty whitelist: the first is answered by {@code Optional.empty()} from
  * {@link ConfigFileReader#projectKit(ConfigFileReader.Reading)} and means the default of the onboarding's proposal,
  * while a present {@code kit} with an empty {@code items} list is the operator's choice of no item.
@@ -237,6 +239,25 @@ Map<String, String> replacements) {
             }
             replacements.put(shipped, replacement);
         }
+        refuseCircle(replacements);
         return replacements;
+    }
+
+    /** Items that replace each other in a circle leave none of them, so the circle is refused; a chain ends in one. */
+    private static void refuseCircle(Map<String, String> replacements) {
+        var settled = new HashSet<String>();
+        for (var start : replacements.keySet()) {
+            var path = new LinkedHashSet<String>();
+            var current = start;
+            while (current != null && !settled.contains(current) && path.add(current)) {
+                current = replacements.get(current);
+            }
+            if (current != null && path.contains(current)) {
+                var entry = current;
+                throw new IllegalArgumentException("'kit.replacements' replaces in a circle: "
+                        + path.stream().dropWhile(id -> !id.equals(entry)).collect(Collectors.joining(", ")));
+            }
+            settled.addAll(path);
+        }
     }
 }

@@ -24,8 +24,8 @@ requirements setup detect the first (ADR core-kit/009, Consequences).
 * `java-cui` and `javascript-cui` ask for `cuioss`, the group of the Java libraries and the scope of the npm packages.
 * `jest` stays as it is. `jest-dom` is the matcher package of Jest, and the packages of Jest have no common form a
   predicate could state (`jest`, `ts-jest`, `@types/jest`, `babel-jest`).
-* `requirements` asks for the file `Requirements.adoc` in the documentation module. It is the document the requirements
-  setup writes and its evidence.
+* `requirements` asks for the file `Requirements.adoc` in the documentation module, which is its evidence. The
+  specification names no file of the requirements setup; this name is chosen here, after the product's own document.
 * `plantuml` keeps the build system, like `asciidoc` and `markdown`. A technology with globs reaches a deliverable only
   through a file that matches them (ADR core-kit/009), so the wide rule adds no item to a task without a diagram.
 

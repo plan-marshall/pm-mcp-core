@@ -26,7 +26,8 @@ answered which files a project has.
   up those alone, and passes the ones that exist to `TechnologyDetector.detect(facts, presentFiles)`. A file that exists
   is seen in the evidence of its technology and nowhere else: it does not enter `files`, the descriptor tree hash or the
   drift report.
-* The name in a rule is untrusted text. A file counts when its path stays in the module's directory, it is a regular
+* The name in a rule is untrusted text. One that is absolute or not in its shortest form (`./x`, `a/../x`) names no file,
+  so that the evidence is the file's one path. A file counts when its path stays in the module's directory, it is a regular
   file, and it and the file a link leads to lie in the project and in no tree the crawl leaves out: git-ignored paths,
   third-party trees, version control and plan state. A link to another file of the project is followed.
 * `DiscoveryOutcome.Discovered` carries `files`, the project's files that a technology of the vocabulary claims by a
@@ -49,6 +50,8 @@ answered which files a project has.
 * An applicability rule of a domain (Axis A) that asks for a file reads the stored `files` of the module record
   (`DeclarativeDomainAxisA`) and keeps the gap: it holds for a file the crawl reads for a descriptor only. The shipped
   rules are owned by `plan-marshall-mcp`; an answer for them needs a place in the record, which this decision avoids.
+* The bound is applied before a module's path claims, which the crawl does not know. A project with more than 256 files of
+  one technology, all claimed and all nearer to the root than an unclaimed one, does not show that technology.
 * `files` of the crawl's answer is not stored. A caller that needs the detected kit of a project crawls.
 
 == Source

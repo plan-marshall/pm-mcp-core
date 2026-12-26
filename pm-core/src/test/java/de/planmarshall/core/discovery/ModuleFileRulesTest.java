@@ -33,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.domain.ActivatableProfile;
@@ -200,6 +201,48 @@ class ModuleFileRulesTest {
         }
 
         @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"./marker.cfg", "conf/../marker.cfg", "conf//app.cfg", "marker.cfg/"})
+        @DisplayName("a rule whose path is not in its shortest form shows nothing, though the file is there")
+        void unnormalisedPathShowsNothing(String marker, @TempDir Path root) throws Exception {
+            var name = technology();
+            DiscoveryFixtures.file(root, "service/pom.xml", POM);
+            DiscoveryFixtures.file(root, "service/marker.cfg", "");
+            DiscoveryFixtures.file(root, "service/conf/app.cfg", "");
+
+            assertEquals(Map.of(), module(root, "service", operator(name, marker)).technologies(),
+                    "the path names no file of the module");
+        }
+
+        @Test
+        @DisplayName("a rule with an absolute path shows nothing, though the file is the module's")
+        void absolutePathShowsNothing(@TempDir Path root) throws Exception {
+            var name = technology();
+            DiscoveryFixtures.file(root, "service/pom.xml", POM);
+            var marker = DiscoveryFixtures.file(root, "service/marker.cfg", "").toRealPath();
+
+            assertEquals(Map.of(), module(root, "service", operator(name, marker.toString())).technologies(),
+                    "an absolute path names no file of the module");
+        }
+
+        @Test
+        @DisplayName("a link into a tree the crawl leaves out shows nothing, as a file and through a directory")
+        void linkIntoAnUnreadTreeShowsNothing(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "file/pom.xml", POM);
+            DiscoveryFixtures.symlink(root, "file/Dockerfile", DiscoveryFixtures.file(root, "gen/Dockerfile", FROM));
+            DiscoveryFixtures.file(root, "directory/pom.xml", POM);
+            DiscoveryFixtures.symlink(root, "directory/conf",
+                    DiscoveryFixtures.file(root, ".git/marker.cfg", "").getParent());
+            var name = technology();
+
+            assertAll("the links into trees that are left out",
+                    () -> assertEquals(Map.of(), module(root, "file", KitVocabulary.seed(), "gen/").technologies(),
+                            "a file of an ignored tree is not followed"),
+                    () -> assertEquals(Map.of(),
+                            module(root, "directory", operator(name, "conf/marker.cfg")).technologies(),
+                            "a file of the version control is no evidence"));
+        }
+
+        @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.core.discovery.ModuleFileRulesTest#pathsTheCrawlDoesNotRead")
         @DisplayName("a file the crawl does not read shows nothing")
         void unreadFileShowsNothing(String label, String marker, List<String> ignored, @TempDir Path root)
@@ -208,7 +251,6 @@ class ModuleFileRulesTest {
             DiscoveryFixtures.file(root, "service/pom.xml", POM);
             DiscoveryFixtures.file(root, "service/" + marker, "");
             DiscoveryFixtures.file(root, "service/venv/pyvenv.cfg", "");
-            DiscoveryFixtures.directory(root, "service/a-directory");
 
             assertEquals(Map.of(), module(root, "service", operator(name, marker), ignored.toArray(String[]::new))
                     .technologies(), "the file is not evidence of the module");
@@ -380,6 +422,7 @@ class ModuleFileRulesTest {
             DiscoveryFixtures.symlink(root, "OUTSIDE.md", DiscoveryFixtures.file(outside, "a.md", "# A\n"));
             DiscoveryFixtures.symlink(root, "linked", DiscoveryFixtures.directory(outside, "tree"));
             DiscoveryFixtures.file(outside, "tree/b.md", "# B\n");
+            DiscoveryFixtures.symlink(root, "INSIDE.md", DiscoveryFixtures.file(root, "text/notes.txt", "Notes\n"));
 
             assertEquals(List.of(), discover(root, KitVocabulary.seed()).files(), "no link is followed to a document");
         }

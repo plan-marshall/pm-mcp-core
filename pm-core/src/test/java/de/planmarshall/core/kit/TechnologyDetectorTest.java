@@ -304,4 +304,20 @@ class TechnologyDetectorTest {
                         "service/" + file)), detected.technologies(), "the present file is the evidence"),
                 () -> assertEquals(facts.files(), detected.files(), "the facts keep their own files"));
     }
+
+    @ParameterizedTest(name = "{0} shows {1}")
+    @MethodSource("mavenCoordinates")
+    @DisplayName("a maven module shows java-cui by the group of the CUI libraries alone")
+    void cuiIsShownByItsGroup(String dependency, Set<String> expected) {
+        var facts = module("service").buildSystems(Set.of("maven")).declaredDependencies(List.of(dependency)).build();
+
+        assertEquals(expected, new TechnologyDetector(KitVocabulary.seed()).detect(facts).technologies().keySet(),
+                "the technologies the coordinate shows");
+    }
+
+    static Stream<Arguments> mavenCoordinates() {
+        return Stream.of(
+                Arguments.of("de.cuioss:cui-java-tools", Set.of("java-cui")),
+                Arguments.of("com.example:circuit-breaker", Set.of()));
+    }
 }

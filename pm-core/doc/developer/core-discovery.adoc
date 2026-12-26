@@ -17,7 +17,10 @@ link:../adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-d
 link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008],
 link:../adr/core-discovery/009-the-queries-answer-a-closed-result-type.adoc[ADR core-discovery/009],
 link:../adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010],
-link:../adr/core-discovery/011-the-repository-wide-test-module-is-a-suffix-convention-with-an-enrichment-override.adoc[ADR core-discovery/011]
+link:../adr/core-discovery/011-the-repository-wide-test-module-is-a-suffix-convention-with-an-enrichment-override.adoc[ADR core-discovery/011],
+link:../adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR core-discovery/012],
+link:../adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013],
+link:../adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR core-discovery/014]
 |===
 
 == Purpose

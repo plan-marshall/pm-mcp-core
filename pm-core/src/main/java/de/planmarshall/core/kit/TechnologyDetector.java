@@ -117,9 +117,10 @@ public record TechnologyDetector(KitVocabulary vocabulary, Map<String, String> d
     }
 
     /**
-     * The files a caller with access to the module's directory looks up before {@link #detect(DiscoveredModuleFacts, Set)}:
-     * the {@code file_exists} predicates of the rules evaluated on the module. The facts' own {@code files} hold what the
-     * crawl reads for its descriptors, not every file of the directory.
+     * The files a caller with access to the module's directory looks up before
+     * {@link #detect(DiscoveredModuleFacts, Set)}: the {@code file_exists} predicates of the rules evaluated on the
+     * module. The facts' own {@code files} hold what the crawl reads for its descriptors, not every file of the
+     * directory.
      *
      * @param facts the discovered facts of the module
      * @return the module-relative paths the rules ask for

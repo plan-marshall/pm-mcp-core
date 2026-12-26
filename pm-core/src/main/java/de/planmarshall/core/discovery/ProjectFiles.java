@@ -25,7 +25,8 @@ import de.planmarshall.core.kit.KitVocabulary;
  * <p>
  * The walk decides what is read; the collector keeps a file only when the attribution names a technology for it, and per
  * technology at most {@link #MAX_PER_TECHNOLOGY} files, the nearest to the root first. The bound is per technology,
- * because a bound over all files would let one technology's files hide another's.
+ * because a bound over all files would let one technology's files hide another's. The crawl knows no path claim of a
+ * module, so files such a claim takes later count towards the bound.
  */
 final class ProjectFiles {
 

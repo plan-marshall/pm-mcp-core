@@ -162,6 +162,8 @@ class MachineConfigurationSchemaParityTest {
         assertAll(
                 () -> assertEquals(Set.of("type", "minItems", "uniqueItems", "items", "contains", "default",
                         "description"), node.members().keySet(), "the keywords of the node are all evaluated"),
+                () -> assertEquals(parsed("1"), node.get("minItems").orElseThrow(),
+                        "the least number of entries is one"),
                 () -> assertEquals(Set.of("const"), object(node, "contains").members().keySet(),
                         "the contained value is one constant"),
                 () -> assertEquals(Set.of("type", "pattern"), object(node, "items").members().keySet(),

@@ -27,9 +27,11 @@ import lombok.Builder;
  * <p>
  * {@code general} is always present. An ecosystem of a module that the machine does not hold is not in the union, and
  * neither is a technology of such an ecosystem; the module is named in {@link #unlisted()} with that ecosystem, so that
- * the project's onboarding can offer the choice and nothing is decided silently. {@code docs} is the exception: every
- * onboarding proposes it, so a machine without it is one whose operator switched it off, and a documentation module is
- * not named. A technology the vocabulary no longer holds has no ecosystem to be placed in and is left out.
+ * the project's onboarding can offer the choice and nothing is decided silently. {@code docs} is the exception: the
+ * machine's onboarding proposes it, so an onboarded machine without it is one whose operator switched it off, and a
+ * documentation module is not named. The value cannot tell that machine from one that never recorded its ecosystems; a
+ * caller asks for the kit of a project on an onboarded machine. A technology the vocabulary no longer holds has no
+ * ecosystem to be placed in and is left out.
  * <p>
  * A file brings the technology it is attributed to and that technology's ecosystem, so a project with a build
  * descriptor and a {@code README.md} is of {@code docs} as well, although no module of it is. The module record is not
@@ -46,7 +48,7 @@ import lombok.Builder;
 public record DetectedKit(Set<String> ecosystems, Set<String> technologies, List<UnlistedModule> unlisted,
 Map<String, String> fileEvidence) {
 
-    /** The ecosystem every onboarding proposes, so that a machine without it has switched it off. */
+    /** The ecosystem the machine's onboarding proposes, so that an onboarded machine without it has switched it off. */
     private static final String DOCS = "docs";
 
     /**

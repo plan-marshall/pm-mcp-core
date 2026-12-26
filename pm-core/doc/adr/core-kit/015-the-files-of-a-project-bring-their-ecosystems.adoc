@@ -23,9 +23,10 @@ a choice at the onboarding (ADR core-kit/008).
   (ADR core-discovery/014). A file brings the technology `FileAttributor` attributes to it and that technology's
   ecosystem, when the machine holds the ecosystem. A file a module's path claim takes, and a tie, bring nothing.
 * `fileEvidence` names per technology the first file that showed it, which is the nearest to the root.
-* The module record stays as it is: a module has the ecosystems of its build systems.
-* `docs` is never in `unlisted`. Every onboarding proposes it, so a machine without it has switched it off, and the
-  project's onboarding does not ask again. A file of another ecosystem the machine lacks is not named either: `unlisted`
+* The module record stays as it is: a module has the ecosystems of its build systems. A root `README.adoc` of a project
+  without a documentation directory still gives the root module the build system `documentation`, and with it `docs`.
+* `docs` is never in `unlisted`. The machine's onboarding proposes it, so an onboarded machine without it has switched it
+  off, and the project's onboarding does not ask again. A file of another ecosystem the machine lacks is not named either: `unlisted`
   names modules, and the choice it offers is about a module.
 
 == Alternatives Considered
@@ -36,6 +37,8 @@ a choice at the onboarding (ADR core-kit/008).
 
 == Consequences
 
+* A machine that never recorded its ecosystems reads as `general` alone (ADR runtime-config/013) and looks like one that
+  switched `docs` off, so its documentation modules are not named. A project is onboarded on an onboarded machine.
 * The callers in `plan-marshall-mcp` pass the crawl's `files` and the attributor with the path claims (owed outside).
 
 == Source

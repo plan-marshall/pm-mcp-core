@@ -377,16 +377,21 @@ public final class ModuleDiscovery {
     }
 
     /**
-     * A name of a rule is untrusted text: the file counts when its path stays in the module's directory, and it and
-     * the file a link leads to lie in the project and in no tree the crawl leaves out.
+     * A name of a rule is untrusted text: it names a file when it is relative and in its shortest form, so that the
+     * evidence is the file's one path. The file counts when its path stays in the module's directory, and it and the
+     * file a link leads to lie in the project and in no tree the crawl leaves out.
      */
     private static boolean isModuleFile(Path root, Set<String> ignored, Path directory, String name) {
-        Path file;
+        Path relative;
         try {
-            file = directory.resolve(name).normalize();
+            relative = Path.of(name);
         } catch (InvalidPathException _) {
             return false;
         }
+        if (relative.isAbsolute() || !relative.normalize().toString().equals(name)) {
+            return false;
+        }
+        var file = directory.resolve(relative).normalize();
         return file.startsWith(directory) && !isLeftOut(root, ignored, file)
                 && ConfinedFiles.canonicalUnder(root, file).filter(Files::isRegularFile)
                 .filter(canonical -> !isLeftOut(root, ignored, canonical)).isPresent();

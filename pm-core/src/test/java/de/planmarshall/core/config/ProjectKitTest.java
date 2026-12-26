@@ -210,7 +210,15 @@ class ProjectKitTest {
                 Arguments.of("item-and-switched-off.json", false, "'kit' switches on and switches off 'item-a'",
                         "{\"items\":[\"item-a\"],\"switched_off\":[\"item-b\"]}"),
                 Arguments.of("replaced-by-itself.json", false, "'kit.replacements' replaces 'item-a' by itself",
-                        "{\"items\":[\"item-a\"],\"replacements\":{\"item-b\":\"item-a\"}}"));
+                        "{\"items\":[\"item-a\"],\"replacements\":{\"item-b\":\"item-a\"}}"),
+                Arguments.of("replacement-circle.json", false,
+                        "'kit.replacements' replaces in a circle: item-a, item-b",
+                        "{\"items\":[\"item-a\",\"item-b\"],"
+                                + "\"replacements\":{\"item-a\":\"item-b\",\"shipped-x\":\"item-a\"}}"),
+                Arguments.of("replacement-into-a-circle.json", false,
+                        "'kit.replacements' replaces in a circle: item-a, item-b",
+                        "{\"items\":[\"item-a\",\"item-b\"],"
+                                + "\"replacements\":{\"shipped-x\":\"item-a\",\"shipped-y\":\"item-a\"}}"));
     }
 
     @ParameterizedTest(name = "{0}")

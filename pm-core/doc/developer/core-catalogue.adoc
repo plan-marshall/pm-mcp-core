@@ -148,3 +148,4 @@ in the assembly through the accessor, registers it and removes its exemption in 
 * link:../adr/core-catalogue/003-the-effective-catalogue-digest-enters-config-hash.adoc[ADR core-catalogue/003]
 * link:../adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004]
 * link:../adr/core-catalogue/005-a-schema-only-named-in-src-main-is-exempt-from-registration-with-a-reason.adoc[ADR core-catalogue/005]
+* link:../adr/core-catalogue/006-an-unreadable-catalogue-is-one-whose-refused-entry-could-be-the-template.adoc[ADR core-catalogue/006]
