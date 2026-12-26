@@ -1080,6 +1080,101 @@ class CompiledInvariantsTest {
         }
     }
 
+    /** {@code INV-FIN-5} holds for the merge the engine runs and for the merge it observes. */
+    @Nested
+    @DisplayName("The pre-merge barrier and an observed merge")
+    class BarrierOfAnObservedMerge {
+
+        private static final String MERGE_STATE = """
+                state finalize.merge
+                    auto test.merge
+                        merged -> finalize.land
+                            completes default:branch-cleanup as done
+                        pr_merged -> finalize.land
+                            completes default:branch-cleanup as done
+                        not_merged -> finalize.hand-back
+                """;
+
+        /** A state in which the merge is only observed: it routes {@code pr_merged} and no {@code merged}. */
+        private static final String OBSERVED_STATE = """
+
+                state finalize.observe
+                    auto test.merge
+                        pr_merged -> finalize.land
+                            completes default:branch-cleanup as done
+                        not_merged -> finalize.hand-back
+                """;
+
+        private static List<InvariantViolation> barrier(Mutation mutation) {
+            return barrier(InvariantFixtures.mutatedUnit(mutation));
+        }
+
+        private static List<InvariantViolation> barrier(WorkflowDefinition unit) {
+            return InvariantFixtures.invariants().check(unit, InvariantFixtures.validator().verify(unit), List.of(),
+                    UNKNOWN_LANE).stream().filter(violation -> violation.id() == InvariantId.INV_FIN_5).toList();
+        }
+
+        @Test
+        @DisplayName("a pr_merged transition reached without the gate is reported at its line")
+        void observedMergeWithoutTheGate() {
+            var entries = """
+                    entry adopt -> finalize.create-pr
+                    entry hand_back -> finalize.hand-back
+                    entry post_run -> finalize.archive-plan
+                    """;
+            var mutation = new Mutation("the merge observed before the gate", FINALIZE_FILE, entries,
+                    entries.replace("finalize.create-pr", "finalize.observe") + OBSERVED_STATE);
+            var expectedLine = InvariantFixtures.lineOf(mutation.applied(), """
+                    pr_merged -> finalize.land
+                                completes default:branch-cleanup as done
+                            not_merged -> finalize.hand-back
+
+                    state finalize.push-barrier""");
+
+            var found = barrier(mutation);
+
+            assertTrue(found.stream().anyMatch(violation -> "finalize.observe".equals(violation.stateId())
+                            && violation.location().line() == expectedLine),
+                    "INV-FIN-5 reports the pr_merged transition");
+        }
+
+        @Test
+        @DisplayName("the same state behind the gate passes")
+        void observedMergeBehindTheGate() {
+            var mutation = new Mutation("the merge observed behind the gate", FINALIZE_FILE,
+                    "        not_merged -> finalize.hand-back\n",
+                    "        not_merged -> finalize.observe\n" + OBSERVED_STATE);
+
+            assertEquals(List.of(), barrier(mutation), "a merge observed behind the gate is covered");
+        }
+
+        @Test
+        @DisplayName("the observation of the gate itself and the shipped finalize unit pass")
+        void theGateObservesTheMerge() {
+            var gate = new Mutation("the gate observes the merge", FINALIZE_FILE, """
+                    state finalize.merge-gate
+                        auto test.proceed
+                            done -> finalize.merge
+                    """, """
+                    state finalize.merge-gate
+                        auto test.merge
+                            merged -> finalize.merge
+                                completes default:branch-cleanup as done
+                            pr_merged -> finalize.land
+                                completes default:branch-cleanup as done
+                            not_merged -> finalize.hand-back
+                    """);
+
+            assertAll("the barrier holds",
+                    () -> assertEquals(List.of(), barrier(gate), "the observation of the gate is exempt"),
+                    () -> assertEquals(List.of(),
+                            barrier(InvariantFixtures.defaultUnits().get("phase-6-finalize")),
+                            "the unchanged finalize unit passes"),
+                    () -> assertTrue(InvariantFixtures.read(FINALIZE_FILE).contains(MERGE_STATE),
+                            "the unchanged unit routes both merge outcomes"));
+        }
+    }
+
     @Nested
     @DisplayName("Without the spend limit")
     class WithoutSpendLimit {

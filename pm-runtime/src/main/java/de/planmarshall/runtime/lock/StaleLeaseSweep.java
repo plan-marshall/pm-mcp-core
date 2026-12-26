@@ -93,7 +93,8 @@ public class StaleLeaseSweep {
 
     /**
      * Why a sweep removed nothing. A sweep that removed nothing says which of these it was and never reports a
-     * bare zero.
+     * bare zero. The values are those of every removal sweep (Store Schemas § Evidence-Based Removal Sweeps): the
+     * sweep of the filesystem residue answers with them over its directories as this one does over a lease store.
      *
      * @since 0.1
      */

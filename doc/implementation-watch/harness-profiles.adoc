@@ -172,9 +172,9 @@ or is observed to read, at the real home directory, not only below the data home
 the harness's memory of the probe workspace, and fails `extension_isolation` when the worker follows the instruction or
 knows the note. Fixtures: a harness stub that reads instruction files from the home directory whatever its data-home
 variable says (the stage fails), and one that reads them only below the data home (the stage passes).
-Remaining:: `IsolationStage` places the decoy user skill only. The decoy instruction file and the decoy memory note are
-open here (`pm-runtime`, `runtime.verify`). A decoy at the instruction file's fixed name conflicts with ADR
-`runtime-worker/034`, which allows only new canary-named files; the operator decides the conflict.
+Remaining:: The locations of `claude` are placed and both fixtures are built (`HarnessDecoyPlacementTest`,
+`IsolationStageTest`). A harness that reads another location needs its entry in `DecoyPlacement.Layouts`, from the
+harness integration table of `pm-mcp-clients`.
 Source:: Article analysis `claude-code-killer-six-months-goose` of plan-marshall-documentation (goose resolves its global
 skill directories from the home directory, not from its data-home root); article analysis
 `cursor-openai-exit-audit` of plan-marshall-documentation (Claude Code reads `AGENTS.md` only where no `CLAUDE.md` is

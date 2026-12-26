@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -26,8 +27,8 @@ import de.planmarshall.core.store.IntentRecord;
  * criterion and no deliverable claims, and the conflicts the review found against the record. A submission that does
  * not fit the record is refused as its {@code invalid_link_args}, the detail naming the item.
  * <p>
- * The round outcome is derived from the submission: an {@code unmet} criterion, an unclaimed behaviour or a conflict
- * makes it {@code findings}; without one, a {@code not_verified} criterion makes it {@code clean_unverified}; otherwise
+ * The round outcome is derived from the submission: an {@code unmet} criterion, an unclaimed behaviour whose effect
+ * blocks ({@link UnclaimedKind#blocking()}) or a conflict makes it {@code findings}; without one, a {@code not_verified} criterion makes it {@code clean_unverified}; otherwise
  * it is {@code clean}. The self-review round is clean only when both halves ({@code review-requirement} and
  * {@code review-code}) are, so the combination takes the weaker of the two outcomes and a {@code clean_unverified}
  * half never yields {@code clean}.
@@ -47,9 +48,14 @@ public record SelfReviewSubmission(
 
     /**
      * The reason of a criterion the review can read in two ways that the change treats differently; its text names both
-     * readings and the one the change implements.
+     * readings and the one the change implements. It belongs to {@link CriterionResult#NOT_VERIFIED} alone: a
+     * {@code met} or {@code unmet} item that gives it is refused.
      */
     public static final String TWO_READINGS = "two_readings";
+
+    /** The reason at the start of a text, whatever its case, its quoting and the character between its two words. */
+    private static final Pattern LEADING_TWO_READINGS =
+            Pattern.compile("^[^\\p{Alnum}]*two[^\\p{Alnum}]readings(?![\\p{Alnum}_])", Pattern.CASE_INSENSITIVE);
 
     /** The verdict of one criterion. */
     public enum CriterionResult {
@@ -79,8 +85,8 @@ public record SelfReviewSubmission(
      * @param result   the verdict
      * @param evidence for {@code met}, what shows the criterion holds; ignored otherwise
      * @param reason   for {@code not_verified}, what the review could not check the criterion from, or
-     *                 {@link #TWO_READINGS} naming both readings and the one the change implements; ignored otherwise
-     *                 (a criterion the review can read in two ways is never {@code met} or {@code unmet})
+     *                 {@link #TWO_READINGS} naming both readings and the one the change implements; for {@code met}
+     *                 and {@code unmet} it is ignored, except that {@link #TWO_READINGS} is refused there
      * @since 0.1
      */
     public record CriterionItem(String id, CriterionResult result, @Nullable String evidence,
@@ -97,19 +103,57 @@ public record SelfReviewSubmission(
     }
 
     /**
+     * The kind of the effect of an unclaimed behaviour, a closed set (Phase Workflows § Self-Review Submission,
+     * {@code unclaimed}): the first three are findings, every other effect is listed in the pull-request body.
+     *
+     * @since 0.1
+     */
+    public enum UnclaimedKind {
+        /** The behaviour deletes or rewrites existing data. */
+        REWRITES_DATA("rewrites_data", true),
+        /** The behaviour changes a default. */
+        CHANGES_DEFAULT("changes_default", true),
+        /** The behaviour changes what existing callers observe. */
+        CHANGES_CALLERS("changes_callers", true),
+        /** Every other effect: no finding, listed in the pull-request body. */
+        OTHER("other", false);
+
+        private final String wireName;
+        private final boolean blocking;
+
+        UnclaimedKind(String wireName, boolean blocking) {
+            this.wireName = wireName;
+            this.blocking = blocking;
+        }
+
+        /** @return the name of the kind in a submission */
+        public String wireName() {
+            return wireName;
+        }
+
+        /** @return whether a behaviour of this kind is a finding at its severity */
+        public boolean blocking() {
+            return blocking;
+        }
+    }
+
+    /**
      * A behaviour the change adds that no criterion and no deliverable claims (Phase Workflows § Self-Review
      * Submission, {@code unclaimed}; Implementation watch {@code PM-WATCH-PHASE-112}).
      *
      * @param file     the file the behaviour lives in
      * @param effect   what the behaviour does
+     * @param kind     the kind of that effect, which decides whether the behaviour is a finding
      * @param severity the severity of its effect, a value of the findings' enumeration
      * @since 0.1
      */
-    public record UnclaimedItem(String file, String effect, @Nullable Severity severity) {
+    public record UnclaimedItem(String file, String effect, @Nullable UnclaimedKind kind,
+    @Nullable Severity severity) {
 
         /**
          * @throws NullPointerException if {@code file} or {@code effect} is {@code null}
          */
+        @Builder
         public UnclaimedItem {
             Objects.requireNonNull(file, "file");
             Objects.requireNonNull(effect, "effect");
@@ -138,7 +182,7 @@ public record SelfReviewSubmission(
 
     /** The outcome of a self-review round, derived from its submission. */
     public enum RoundOutcome {
-        /** Every criterion is {@code met} and no unclaimed behaviour and no conflict was submitted. */
+        /** Every criterion is {@code met}, no conflict was submitted and no unclaimed behaviour blocks. */
         CLEAN("clean"),
         /** No finding, at least one {@code not_verified} criterion: a non-blocking finding. */
         CLEAN_UNVERIFIED("clean_unverified"),
@@ -264,8 +308,18 @@ public record SelfReviewSubmission(
         return new Accepted(submission.outcome());
     }
 
+    /**
+     * @return the unclaimed behaviours that are no finding, in the order of the submission: the pull-request body lists
+     *         them, so that none disappears
+     */
+    public List<UnclaimedItem> listedUnclaimed() {
+        return unclaimed == null ? List.of()
+                : unclaimed.stream().filter(item -> item.kind() == UnclaimedKind.OTHER).toList();
+    }
+
     private boolean hasFinding() {
-        if (unclaimed != null && !unclaimed.isEmpty()) {
+        if (unclaimed != null && unclaimed.stream().map(UnclaimedItem::kind)
+                .anyMatch(kind -> kind == null || kind.blocking())) {
             return true;
         }
         if (conflicts != null && !conflicts.isEmpty()) {
@@ -309,6 +363,10 @@ public record SelfReviewSubmission(
     }
 
     private static Optional<String> criterionResultRefusal(CriterionItem item) {
+        if (item.result() != CriterionResult.NOT_VERIFIED && namesTwoReadings(item.reason())) {
+            return Optional.of("the criterion '%s' is '%s' with the reason '%s', which is 'not_verified' alone"
+                    .formatted(item.id(), item.result().wireName(), TWO_READINGS));
+        }
         return switch (item.result()) {
             case MET -> blank(item.evidence())
                     ? Optional.of("the criterion '%s' is 'met' and names its evidence".formatted(item.id()))
@@ -321,6 +379,11 @@ public record SelfReviewSubmission(
         };
     }
 
+    /** Whether a reason starts with {@link #TWO_READINGS}, in any case, quoted or not, alone or followed by its text. */
+    private static boolean namesTwoReadings(@Nullable String reason) {
+        return reason != null && LEADING_TWO_READINGS.matcher(reason).find();
+    }
+
     private static Optional<String> unclaimedRefusal(List<UnclaimedItem> items) {
         for (var item : items) {
             if (blank(item.file())) {
@@ -328,6 +391,9 @@ public record SelfReviewSubmission(
             }
             if (blank(item.effect())) {
                 return Optional.of("the unclaimed behaviour '%s' names no effect".formatted(item.file()));
+            }
+            if (item.kind() == null) {
+                return Optional.of("the unclaimed behaviour '%s' names no kind of its effect".formatted(item.file()));
             }
             if (item.severity() == null) {
                 return Optional.of("the unclaimed behaviour '%s' names no severity".formatted(item.file()));

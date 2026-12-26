@@ -150,7 +150,7 @@ Hazard:: A unit whose `decide` is entered with every budget spent offers no reme
 without its budget check loops without bound; a unit that skips part of the template or takes a remedy past
 `decide` decides by its wiring instead of by the bound remedies; a land call site forced to route `fix_requested`
 it can never reach invites a fake route.
-Guard:: `DefaultUnitInvariantTest` in `pm-mcp-server` runs the checks of `INV-REM-1` to `INV-REM-7` over the shipped default
+Guard:: `DefaultUnitInvariantTest`, owed to `plan-marshall-mcp`, runs the checks of `INV-REM-1` to `INV-REM-7` over the shipped default
 units; a
 runtime test asserts that a decision task is created only when `remediation.offer-actions` computes more than one
 remedy and that a single remedy is taken without a task; Rule 6 demands a route for every outcome of the exit
@@ -332,19 +332,6 @@ primitive whose `awaitedEvent()` is not `NONE` has a row, every `stall-watched` 
 unbounded (the type, the table and the check:
 link:../../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.spi` developer guide]).
 Source:: design review (liveness guarantee).
-
-[#PM-WATCH-DSL-50]
-=== PM-WATCH-DSL-50: INV-FIN-5 keys on `merged` while the specification says every path to the merge
-
-Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants] (`INV-FIN-5`),
-link:../specification/workflow-dsl/03-reference-excerpt.adoc#_reference_workflow_dsl_excerpt_finalize_pmwf[Workflow DSL § Reference Workflow Excerpt]
-Hazard:: The specification's `INV-FIN-5` row says every path to the merge passes `finalize.merge-gate`, while
-`FinalizeInvariants.preMergeBarrier` keys on the transition outcome `merged` alone. A path that reaches the merge through
-the observed `pr_merged` outcome of the dispatch, the queue wait or the gate entry is not checked for the barrier, so a
-unit can route an observed merge past the gate and the invariant passes it.
-Guard:: A compiled-invariant case that mutates a `pr_merged` transition into the merge without the gate and requires
-`INV-FIN-5` at its line.
-Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(d).
 
 [#PM-WATCH-DSL-51]
 === PM-WATCH-DSL-51: INV-FIN-6 enforces neither the `local_only` route nor the barrier's `pass_hand_back`
