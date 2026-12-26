@@ -127,9 +127,11 @@ final class SupervisorTestFixture {
     final List<JobRunner.CancelCause> cancels = new CopyOnWriteArrayList<>();
 
     /** The failure the starter raises instead of answering; a test drives a start path that throws. */
-    @Nullable RuntimeException startFailure;
+    @Nullable
+    RuntimeException startFailure;
 
     /** The failure the starter's refusal write raises; a test drives a refusal the runner cannot record. */
+    @Nullable
     RuntimeException refusalFailure;
 
     /** The failure the harness verifier raises while it reads the executable; a test drives a verification that throws. */
@@ -238,7 +240,8 @@ final class SupervisorTestFixture {
     boolean refuseStart;
 
     /** Runs inside the start and makes the starter refuse it; a test that meets another thread there sets it. */
-    @Nullable Consumer<WorkerStart> refuseHook;
+    @Nullable
+    Consumer<WorkerStart> refuseHook;
 
     /** The reason a refusing starter answers with; a lower-case snake-case word, as the runner's refusal requires. */
     String refusalReason = "draining";
