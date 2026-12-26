@@ -63,7 +63,7 @@ by effective key; no typed value carried the whitelist.
 * `ConfigFileKindPinTest` pins the new digest of `local-config.schema.json` and names this ADR.
 * `pm-core/doc/developer/core-config.adoc` documents the member and the typed reader; the default whitelist of
   an absent `kit` is `DefaultWhitelist` of `core.kit` (ADR core-kit/018), and the write of `kit` is `ProjectKitStore` of
-  `core.store` (ADR core-store/164).
+  `core.store` (ADR core-store/165).
 
 == Source
 

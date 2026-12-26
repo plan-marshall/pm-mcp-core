@@ -8730,7 +8730,7 @@ Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machine
 link:../pm-core/doc/developer/core-config.adoc#_the_projects_kit[`core.config` Developer Guide § The Project's Kit],
 link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012],
 link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016],
-link:../pm-core/doc/adr/core-store/164-the-kit-member-is-spliced-into-the-local-configuration.adoc[ADR core-store/164],
+link:../pm-core/doc/adr/core-store/165-the-kit-member-is-spliced-into-the-local-configuration.adoc[ADR core-store/165],
 link:../pm-runtime/doc/adr/runtime-config/014-a-defect-of-the-ecosystems-is-answered-with-the-revision.adoc[ADR runtime-config/014]
 
 Implementation (the plan's server-derived `change_type`: one pure derivation of the first mutating type of the deliverables in the compiled priority order, `analysis` or `verification` for an all-read-only set, the content of the `outline.change-type` decision record as `OutlineChangeTypeDecision`, and the recorder port the acceptance appends through; the read-only deliverable that declares a mutating intent refused by `OutlineValidator` with the detail `change_type_scope_disagreement`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeTypeDerivation.java[ChangeTypeDerivation],

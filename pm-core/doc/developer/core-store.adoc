@@ -5292,7 +5292,7 @@ configuration reader takes (64 KiB), `unreadable`. A value `ProjectKit.from` ref
 
 `LocalConfigSplice` is the replacement of one root member and the revision that `EpicSettingsCodec` uses as well. Use it for
 a further member of the file; do not serialise the whole document
-(link:../adr/core-store/164-the-kit-member-is-spliced-into-the-local-configuration.adoc[ADR core-store/164]).
+(link:../adr/core-store/165-the-kit-member-is-spliced-into-the-local-configuration.adoc[ADR core-store/165]).
 
 [#_the_identity_marks]
 == The Identity Marks
