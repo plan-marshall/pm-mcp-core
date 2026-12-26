@@ -29,11 +29,11 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.findings.FixDiffReader;
 import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationFixes.CommitState;
+import de.planmarshall.core.findings.RemediationFixes.FixCommit;
 import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
-import de.planmarshall.core.findings.RemediationFixes.CommitState;
-import de.planmarshall.core.findings.RemediationFixes.FixCommit;
 
 /**
  * The fix commits of a plan ({@link FixCommits}): ledger order, the latest row of a replayed round, and the two answers

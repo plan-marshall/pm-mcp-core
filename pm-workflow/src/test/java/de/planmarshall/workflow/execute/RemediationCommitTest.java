@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -183,7 +182,7 @@ class RemediationCommitTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @DisplayName("a references record that cannot be read is logged and does not hold up the rows of the commit")
-    void unreadableReferencesHoldNothingUp(boolean malformed) throws IOException {
+    void unreadableReferencesHoldNothingUp(boolean malformed) throws Exception {
         var references = plan.scope().resolve(ReferencesStore.STORE_PATH);
         if (malformed) {
             Files.writeString(references, "{");

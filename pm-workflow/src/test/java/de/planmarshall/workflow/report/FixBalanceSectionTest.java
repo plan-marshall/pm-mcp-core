@@ -108,7 +108,7 @@ class FixBalanceSectionTest {
     @DisplayName("is refused when the path of a binary file holds a hidden character")
     void hiddenCharacterIsRefused() {
         var refused = assertInstanceOf(BodySection.Refused.class, FixBalanceSection.render(FixBalance.builder()
-                .rounds(List.of()).binaryFiles(List.of("a.png", "b\u202E.png")).complete(true).build()),
+                        .rounds(List.of()).binaryFiles(List.of("a.png", "b\u202E.png")).complete(true).build()),
                 "the hidden character is refused");
 
         assertEquals("binary_files[1]", refused.field(), "the refusal names the file");

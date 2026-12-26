@@ -160,7 +160,7 @@ public class FixAttribution {
         return switch (own) {
             case Read<List<ChangedFile>>(var files) when hunks(files, path).stream()
                     .anyMatch(hunk -> hunk.wrote(line)) -> new Introduced(new IntroducedBy(
-                            fix.remediation().remediationClass(), fix.remediation().round(), fix.commitSha()));
+                    fix.remediation().remediationClass(), fix.remediation().round(), fix.commitSha()));
             case Read<List<ChangedFile>> _ -> new NotIntroduced();
             case Unresolved<List<ChangedFile>>(var revision) -> unresolved(revision);
             case Failed<List<ChangedFile>>(var detail) -> new Unread(detail);

@@ -153,10 +153,10 @@ class FixBalanceTest {
 
         assertAll("the balance of two rounds",
                 () -> assertEquals(List.of(
-                        Round.builder().remediation(firstRound).commitSha(FIRST).findingsCleared(2)
-                                .findingsIntroduced(1).size(firstSize).build(),
-                        Round.builder().remediation(secondRound).commitSha(SECOND).findingsCleared(0)
-                                .findingsIntroduced(2).size(secondSize).build()), balance.rounds(),
+                                Round.builder().remediation(firstRound).commitSha(FIRST).findingsCleared(2)
+                                        .findingsIntroduced(1).size(firstSize).build(),
+                                Round.builder().remediation(secondRound).commitSha(SECOND).findingsCleared(0)
+                                        .findingsIntroduced(2).size(secondSize).build()), balance.rounds(),
                         "each round states its own figures"),
                 () -> assertEquals(List.of(Optional.of(false), Optional.of(true)),
                         balance.rounds().stream().map(Round::netWorse).toList(), "the second round alone is net worse"),

@@ -103,8 +103,8 @@ class ChangeLedgerCommitRowTest {
         assertAll("the commit row of a fix",
                 () -> assertEquals(row, read, "the fix commit row round-trips unchanged"),
                 () -> assertTrue(new String(document, StandardCharsets.UTF_8).contains(
-                                "\"change_origin\":\"remediation_fix\",\"remediation\":{\"remediation_class\":\"%s\",\"round\":%d}"
-                                        .formatted(remediation.remediationClass().wireName(), remediation.round())),
+                        "\"change_origin\":\"remediation_fix\",\"remediation\":{\"remediation_class\":\"%s\",\"round\":%d}"
+                                .formatted(remediation.remediationClass().wireName(), remediation.round())),
                         "the row names its class and round on the wire"),
                 () -> assertEquals(List.of(), SchemaValidation.validate(
                                 SchemaValidation.compile(SchemaResource.text(SCHEMA)),

@@ -89,9 +89,9 @@ class FixBalanceFactsTest {
         assertAll("the facts of the next decision",
                 () -> assertEquals(previous, facts.round(), "the last round of the unit's class is named"),
                 () -> assertEquals(Map.of("previous_fix_round", "2", "findings_cleared", "4", "findings_introduced",
-                        String.valueOf(introduced), "fix_size", "+12 -3", "size_before_fix", "+40 -5",
-                        "size_at_landing", "+60 -9", "rounds_complete", "true", "attribution",
-                        FixBalance.ATTRIBUTION_NOTE), facts.asFacts(),
+                                String.valueOf(introduced), "fix_size", "+12 -3", "size_before_fix", "+40 -5",
+                                "size_at_landing", "+60 -9", "rounds_complete", "true", "attribution",
+                                FixBalance.ATTRIBUTION_NOTE), facts.asFacts(),
                         "the rendered facts state every figure"));
     }
 
@@ -165,7 +165,7 @@ class FixBalanceFactsTest {
 
     @Test
     @DisplayName("reach no other production class than the report, the record of a choice and the facts")
-    void noOtherClassReadsTheBalance() throws IOException {
+    void noOtherClassReadsTheBalance() throws Exception {
         var root = Path.of("src/main/java");
         List<String> readers;
         try (var files = Files.walk(root)) {
@@ -176,7 +176,7 @@ class FixBalanceFactsTest {
         }
 
         assertEquals(List.of("CompletionSections.java", "FixBalanceFacts.java", "FixBalanceSection.java",
-                "PlanCompletionReport.java", "RemediationOffer.java"), readers,
+                        "PlanCompletionReport.java", "RemediationOffer.java"), readers,
                 "no guard, budget or trigger reads the balance");
     }
 

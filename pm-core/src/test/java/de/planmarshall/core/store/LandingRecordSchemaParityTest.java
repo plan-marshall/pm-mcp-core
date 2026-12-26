@@ -217,8 +217,8 @@ class LandingRecordSchemaParityTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "\"n/a\"", "null", "[]", "{\"lines_added\":1}",
-        "{\"lines_added\":\"unknown\",\"lines_removed\":1}",
-        "{\"lines_added\":1,\"lines_removed\":1,\"files\":1}"})
+            "{\"lines_added\":\"unknown\",\"lines_removed\":1}",
+            "{\"lines_added\":1,\"lines_removed\":1,\"files\":1}"})
     @DisplayName("a size that is neither both line counts nor unknown is refused by both")
     void malformedSizeIsRefused(String size) {
         assertBothRefuse(recordDocument(withFixBalance(FIX_ROUND, size, "")));

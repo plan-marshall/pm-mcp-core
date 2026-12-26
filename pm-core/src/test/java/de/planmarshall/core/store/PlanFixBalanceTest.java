@@ -172,7 +172,7 @@ class PlanFixBalanceTest {
 
     @Test
     @DisplayName("names the replayed commit of a round after a rebase and measures the sizes with it")
-    void replayedFixNamesTheCurrentCommit() throws IOException {
+    void replayedFixNamesTheCurrentCommit() throws Exception {
         writeLines("change-ledger.jsonl", fixRow(FIX), fixRow(REPLAYED));
 
         var balance = balances.read(plan);
@@ -186,7 +186,7 @@ class PlanFixBalanceTest {
 
     @Test
     @DisplayName("tells a plan that changed nothing from one whose capture was taken after the merge")
-    void baseThatHoldsTheHead() throws IOException {
+    void baseThatHoldsTheHead() throws Exception {
         writeReferences(RealizedState.builder().state(ReferencesRecord.State.MEASURED).baseRef(HEAD)
                 .baseCommitsBehind(0).capturedAt(Instant.EPOCH).head(HEAD).filesTotal(0).insertionsTotal(0)
                 .deletionsTotal(0).build());
@@ -202,7 +202,7 @@ class PlanFixBalanceTest {
 
     @Test
     @DisplayName("is read against the revisions it is given, as a decision during the plan needs it")
-    void readsAgainstGivenRevisions() throws IOException {
+    void readsAgainstGivenRevisions() throws Exception {
         Files.delete(plan.resolve("references.json"));
 
         assertEquals(landed, balances.read(plan, BASE, HEAD).sizeAtLanding(), "the given revisions are measured");
@@ -210,7 +210,7 @@ class PlanFixBalanceTest {
 
     @Test
     @DisplayName("leaves out a round record whose number no fix can have")
-    void roundBeyondTheRangeIsLeftOut() throws IOException {
+    void roundBeyondTheRangeIsLeftOut() throws Exception {
         writeStatus(new RoundRecord(1L + Integer.MAX_VALUE, List.of("F-1"), FIX));
 
         assertNull(balances.read(plan).rounds().getFirst().findingsCleared(), "the fix has no round record");
@@ -218,7 +218,7 @@ class PlanFixBalanceTest {
 
     @Test
     @DisplayName("of a directory without a store is a plan without a fix whose sizes are unknown")
-    void planWithoutStores() throws IOException {
+    void planWithoutStores() throws Exception {
         for (var file : List.of("findings.jsonl", "change-ledger.jsonl", "mcp/status.json", "references.json")) {
             Files.delete(plan.resolve(file));
         }
@@ -233,7 +233,7 @@ class PlanFixBalanceTest {
 
     @Test
     @DisplayName("over an unreadable status, findings ledger or capture leaves the figures of that store unknown")
-    void unreadableStoresAreUnknown() throws IOException {
+    void unreadableStoresAreUnknown() throws Exception {
         Files.writeString(plan.resolve("mcp/status.json"), "{");
         var withoutStatus = balances.read(plan).rounds().getFirst();
         writeStatus(new RoundRecord(1, List.of("F-1"), FIX));
@@ -253,7 +253,7 @@ class PlanFixBalanceTest {
 
     @Test
     @DisplayName("over a torn or an unreadable change ledger is not complete")
-    void tornLedgerIsNotComplete() throws IOException {
+    void tornLedgerIsNotComplete() throws Exception {
         var ledger = plan.resolve("change-ledger.jsonl");
         Files.writeString(ledger, "{\"kind\":", StandardOpenOption.APPEND);
         var torn = balances.read(plan);

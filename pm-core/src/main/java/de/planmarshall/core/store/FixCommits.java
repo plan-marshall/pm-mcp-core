@@ -54,7 +54,7 @@ public class FixCommits {
         for (var entry : entries) {
             switch (entry) {
                 case JsonlStoreFile.Accepted<ChangeLedgerRecord>(var _, var row)
-                        when row.changeOrigin() == ChangeOrigin.REMEDIATION_FIX -> {
+                when row.changeOrigin() == ChangeOrigin.REMEDIATION_FIX -> {
                     latest.remove(row.remediation());
                     latest.put(row.remediation(), row);
                 }

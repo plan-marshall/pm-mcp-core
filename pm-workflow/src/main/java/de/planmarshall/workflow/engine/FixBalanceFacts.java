@@ -72,7 +72,7 @@ FixBalance.@Nullable Size sizeAtLanding, boolean complete) {
                 .max(Comparator.comparingInt(round -> round.remediation().round()));
         return last.isEmpty() && balance.complete() ? Optional.empty()
                 : Optional.of(FixBalanceFacts.builder().round(last.orElse(null)).sizeBeforeFix(balance.sizeBeforeFix())
-                        .sizeAtLanding(balance.sizeAtLanding()).complete(balance.complete()).build());
+                .sizeAtLanding(balance.sizeAtLanding()).complete(balance.complete()).build());
     }
 
     /**
