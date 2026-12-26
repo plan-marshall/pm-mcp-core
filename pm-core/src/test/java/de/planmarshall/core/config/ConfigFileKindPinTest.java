@@ -316,7 +316,7 @@ class ConfigFileKindPinTest {
                 a("pm-core/doc/adr/core-store/133-the-job-record-egress-bound-and-the-unreadable-older-records.adoc",
                         "96cd21034851bf8b7b3202c3102843a3388e82140abeba4e1db8a6da3593d7d1"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
-                a("pm-core/doc/adr/core-store/163-the-fix-balance-of-the-landing-envelope-has-a-closed-shape.adoc",
+                n("a landing envelope is a type plus codec, not a versioned file kind",
                         "91d312dd0315f27ca3dc556b792daae608e77926e602f0aa3098d9abc2419c3d"));
         pins.put("de/planmarshall/core/store/landing-record.schema.json",
                 p("99d5b820a3a9f4fdaac0768dd5faa0ccd16795fb4dcd945b0729b79658a52535"));
