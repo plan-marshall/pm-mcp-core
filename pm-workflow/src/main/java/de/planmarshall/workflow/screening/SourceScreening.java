@@ -405,6 +405,10 @@ public final class SourceScreening {
      * runs on the head and before a plan adopts it. The accepted head itself is compared like any later one, because an
      * acceptance covers the diffs that were shown and not the commit: a file whose diff the forge did not answer and a
      * cut list of changed files stay with the operator.
+     * <p>
+     * This form reads the pending entry, so it is the one for the time before the creation, which deletes the entry. From
+     * then on {@link PlanSourceScreening#recheck} answers over what the plan holds, and only there a diff flagged again
+     * can be accepted: here the source is removed and added again.
      *
      * @param entryId  the entry
      * @param sourceId the pull request source
@@ -451,10 +455,10 @@ public final class SourceScreening {
             }
             suspicious |= decision.get().verdict() == ScreeningVerdicts.Verdict.SUSPICIOUS;
         }
-        if (heldBack(source.get()) && flaggedChanges(entryId, source.get()).isEmpty()) {
+        if (FlaggedChanges.heldBack(source.get()) && flaggedChanges(entryId, source.get()).isEmpty()) {
             return changed(entryId, source.get());
         }
-        if (suspicious || heldBack(source.get())) {
+        if (suspicious || FlaggedChanges.heldBack(source.get())) {
             return flag(entryId, source.get());
         }
         if (texts(entryId, source.get()).isEmpty()) {
@@ -558,15 +562,7 @@ public final class SourceScreening {
 
     /** The files a model may read once the source is released: all but the diffs of a held pull request. */
     private static List<SourceFile> readable(Source source) {
-        return source.files().stream().filter(file -> !isFlaggedChanges(file)).toList();
-    }
-
-    private static boolean isFlaggedChanges(SourceFile file) {
-        return file.path().endsWith("/" + FlaggedChanges.FILE_NAME);
-    }
-
-    private static boolean heldBack(Source source) {
-        return source.files().stream().anyMatch(SourceScreening::isFlaggedChanges);
+        return source.files().stream().filter(file -> !FlaggedChanges.isFile(file)).toList();
     }
 
     /** The readable files with their content; empty if one is gone or is not what the manifest records. */
@@ -589,9 +585,7 @@ public final class SourceScreening {
     }
 
     private Optional<FlaggedChanges> flaggedChanges(EntryId entryId, Source source) {
-        return source.files().stream().filter(SourceScreening::isFlaggedChanges).findFirst()
-                .flatMap(file -> content(entryId, file).map(content -> FlaggedChanges.read(
-                        ports.entries().sourcesDirectory(entryId).resolve(file.path()), content)));
+        return FlaggedChanges.stored(ports.entries().sourcesDirectory(entryId), source);
     }
 
     private List<Flag> flags(EntryId entryId, Source source) {

@@ -847,4 +847,32 @@ class AuditEventTest {
                 () -> assertFalse(fromTheTerminal.details().containsKey("device_id"),
                         "the terminal client has no paired device"));
     }
+
+    @Test
+    @DisplayName("an accepted later head names the plan, the source, the head, the shown diffs and the reason")
+    void screenAcceptedNamesTheHeadOfAPlan() {
+        var plan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var source = CoreGenerators.lowerCaseWords(3, 8).next();
+        var head = "%040x".formatted(Generators.longs().next());
+        var sha = "%064x".formatted(Generators.longs().next());
+        var reason = CoreGenerators.lowerCaseWords(3, 20).next();
+
+        var accepted = AuditEvent.AcceptedHead.builder().planId(plan).sourceId(source).headSha(head).sha256(sha)
+                .build();
+        var event = AuditEvent.screenAccepted(accepted, reason,
+                new AuditEvent.ActingOperator("web", "dev-0123456789ab", "operator"), TRANSACTION_ID);
+        var fromTheTerminal = AuditEvent.screenAccepted(accepted, reason,
+                new AuditEvent.ActingOperator("cli", null, "operator"), TRANSACTION_ID);
+
+        assertAll(
+                () -> assertEquals("screen_accepted", event.event(), "accepted later head event name"),
+                () -> assertEquals("security", event.category(), "accepted later head category is security"),
+                () -> assertEquals("succeeded", event.outcome(), "accepted later head outcome is succeeded"),
+                () -> assertEquals(Map.of("plan_id", plan, "source_id", source, "head_sha", head, "sha256", sha,
+                                "os_principal", "operator", "verdict", "suspicious", "reason", reason, "channel", "web",
+                                "device_id", "dev-0123456789ab", "transaction_id", TRANSACTION_ID), event.details(),
+                        "accepted later head details name what it covers"),
+                () -> assertFalse(fromTheTerminal.details().containsKey("device_id"),
+                        "the terminal client has no paired device"));
+    }
 }

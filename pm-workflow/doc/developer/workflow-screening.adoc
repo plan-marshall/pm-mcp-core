@@ -105,13 +105,39 @@ the operator is shown and what the acceptance covers.
 `flagged-changes.json` (`FlaggedChanges`) beside the pull request. The file is never part of a batch and never delivered
 by `read`. An acceptance covers each path with exactly the shown diff; `recheck` compares a head with it and
 returns what waits again. A path whose diff the forge did not answer and a cut list of changed files are covered by no
-acceptance, also at the accepted head, so the caller reads the diffs for every `recheck`, and the operator's one way out
-is to remove the source. The acceptance is therefore no promise that the pull request can be used, and a client says so
+acceptance, also at the accepted head, so the caller reads the diffs for every `recheck`, and before the creation the
+operator's one way out is to remove the source. The acceptance is therefore no promise that the pull request can be used, and a client says so
 where a flag has no diff;
 a failed read of the diffs is logged (`PM_WORKFLOW-112`).
 
+==== Once the Plan Exists
+
+The creation deletes the pending entry, so there are two forms of the re-check, and the time decides which one is called:
+
+[cols="1,2,2"]
+|===
+|When |Re-check |A diff flagged again
+
+|Before the creation
+|`SourceScreening.recheck(entryId, …)` over the manifest and `flagged-changes.json` of the entry
+|The source is removed and added again
+
+|From the creation on
+|`PlanSourceScreening.recheck(planId, …)` over the same files in the plan's `sources/`, live or archived, and the later
+acceptances in `accepted-changes.json`
+|`PlanSourceScreening.accept(planId, sourceId, changes, digest, reason, operator)`
+|===
+
+The caller of `accept` builds the `FlaggedChanges` of the head it re-checked, shows it with its `digest()`, and passes
+both back with the reason. Another digest answers `NOT_SHOWN`. The acceptance and its audit event `screen_accepted`,
+which names the plan and the head, are one transaction of the plan
+(link:../adr/workflow-screening/004-a-later-diff-is-accepted-on-a-record-of-the-plan.adoc[ADR workflow-screening/004]).
+An archived plan takes no further word. A flag without a diff stays uncovered here too.
+
 == Invariants
 
+* A re-check of a plan releases nothing by a manifest, a `flagged-changes.json` or an `accepted-changes.json` that fails
+  its digest, nor by one the sidecar names and that is gone.
 * A source is never changed by its screening; only its verdict in the manifest is.
 * No path writes `clean` without a returned verdict on every file as it is stored, and none writes `suspicious` for a failure.
 * No transaction is open while a screener runs, and the report is written outside every transaction.
@@ -134,7 +160,9 @@ a failed read of the diffs is logged (`PM_WORKFLOW-112`).
 == Tests
 
 `SourceScreeningTest` (the flow, each cause, the retry over the cache, the report after the commit, the guarded
-reading, the acceptance of the source that was shown and its audit, the flags whatever the screener says, `recheck`), `PullRequestFlagsTest` (the
+reading, the acceptance of the source that was shown and its audit, the flags whatever the screener says, `recheck`), `PlanSourceScreeningTest`
+(the re-check of a live and an archived plan, broken records, the later acceptance), `AcceptedChangesTest` (the strict
+reader of the store), `PullRequestFlagsTest` (the
 instruction files of every harness, the directories of the patterns, the protected families, a renamed file, the cut list, the accepted diff), `ScreenerAnswerTest` (the
 strict reader) and `StartSourceFetchTest` of `workflow.primitive` (cleaning, rate limit, the diffs). The doubles are in
 `IngestionDoubles`.
@@ -142,7 +170,7 @@ strict reader) and `StartSourceFetchTest` of `workflow.primitive` (cleaning, rat
 == Owed Outside
 
 The units with their waits, the screener job and its supervision, the port adapters over `IngestionValidator` and the
-forge, and the calls of `recheck` before a worker launch and an adopt are `plan-marshall-mcp`'s
+forge, and the calls of both forms of `recheck` before a worker launch and an adopt, and the route of the later acceptance, are `plan-marshall-mcp`'s
 (link:../../../doc/plans/owed-outside.adoc[the owed-outside register]). The files an instruction file imports are not
 resolved, and the verdict cache has no persistent store.
 
@@ -153,4 +181,5 @@ resolved, and the verdict cache has no persistent store.
   link:{spec}/store-schemas/14-plan-instance-waivers-questions.adoc#evidence-directory[Store Schemas § Evidence Directory]
 * Decisions: link:../adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001],
   link:../adr/workflow-screening/002-the-gatherings-use-the-kinds-of-the-envelope-schema.adoc[ADR workflow-screening/002],
-  link:../adr/workflow-screening/003-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/003]
+  link:../adr/workflow-screening/003-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/003],
+  link:../adr/workflow-screening/004-a-later-diff-is-accepted-on-a-record-of-the-plan.adoc[ADR workflow-screening/004]

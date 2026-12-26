@@ -5988,8 +5988,8 @@ its directory waits for the operator whatever the screener says, with the shown 
 change of `.marshall/**` is not flagged, unless git runs its
 hooks from there, because it is the open question
 link:../../plan-marshall-documentation/doc/discussions/open-questions.adoc#foreign-pr-team-configuration[A Foreign Pull Request That Changes the Team Configuration];
-that a later head waits before a worker is launched on it or a plan adopts it needs the call of
-`SourceScreening.recheck`, which is link:plans/owed-outside.adoc[owed to `plan-marshall-mcp`]; a device on the network
+that a later head waits before a worker is launched on it or a plan adopts it needs the calls of
+`SourceScreening.recheck` and, once the plan exists, `PlanSourceScreening.recheck`, which are link:plans/owed-outside.adoc[owed to `plan-marshall-mcp`]; a device on the network
 attaches documents by copy and learns nothing outside the checkout; the files an instruction file imports are not
 resolved):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceScreening.java[SourceScreening],
@@ -6000,6 +6000,8 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PullRequest
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/InstructionFiles.java[InstructionFiles],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PullRequestChange.java[PullRequestChange],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/FlaggedChanges.java[FlaggedChanges],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/PlanSourceScreening.java[PlanSourceScreening],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/AcceptedChanges.java[AcceptedChanges],
 link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/ChangedFile.java[ChangedFile],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/IngestionValidationPort.java[IngestionValidationPort],
@@ -6007,6 +6009,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsCheck.ja
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsIntake.java[DocumentsIntake]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/SourceScreeningTest.java[SourceScreeningTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/PlanSourceScreeningTest.java[PlanSourceScreeningTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/AcceptedChangesTest.java[AcceptedChangesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/PullRequestFlagsTest.java[PullRequestFlagsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/ScreenerAnswerTest.java[ScreenerAnswerTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceFetchTest.java[StartSourceFetchTest],
@@ -6018,6 +6022,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsIntakeTe
 
 Documentation: link:../pm-workflow/doc/developer/workflow-screening.adoc#_the_screening_of_a_stored_source[Evidence Gathering and Screening Developer Guide § The Screening of a Stored Source],
 link:../pm-workflow/doc/adr/workflow-screening/003-a-stored-source-is-screened-from-its-files-and-a-failure-is-no-verdict.adoc[ADR workflow-screening/003],
+link:../pm-workflow/doc/adr/workflow-screening/004-a-later-diff-is-accepted-on-a-record-of-the-plan.adoc[ADR workflow-screening/004],
 link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-the-listener-of-the-request.adoc[ADR runtime-entry/003]
 
 [#PM-SEC-2]

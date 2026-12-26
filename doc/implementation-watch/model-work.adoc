@@ -947,10 +947,10 @@ Source:: `ai-dfir-toolkit`.
 
 Anchor:: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-protected-paths[Model Work § A Pull Request That Changes a Protected Path],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
-Hazard:: The unit adopts a pull request or launches a worker on a later head without asking `SourceScreening.recheck`, so a
+Hazard:: The unit adopts a pull request or launches a worker on a later head without asking `SourceScreening.recheck` before the creation or `PlanSourceScreening.recheck` after it, so a
 push after the accept that changes `.github/workflows/` again merges unasked; or the adapter of
 `ProviderReadPort.readPullRequestDiffs` answers a cut diff as a whole one, so an accept covers what nobody saw.
-Guard:: The rule, the stored diff and the acceptance bound to it are built (`PullRequestFlagsTest`, `SourceScreeningTest`).
+Guard:: The rule, the stored diff and the acceptance bound to it are built, for the entry and for the plan (`PullRequestFlagsTest`, `SourceScreeningTest`, `PlanSourceScreeningTest`).
 What is left is link:../plans/owed-outside.adoc[owed to `plan-marshall-mcp`]: scenario tests over a recorded pull request by another author changing
 `.github/workflows/ci.yml`: it enters `source-pr.flagged` showing the diff, no worker is launched and no `adopt` plan starts
 before `accept` with a reason, and after it a new head that changes the file differently is flagged again. Matched controls:
