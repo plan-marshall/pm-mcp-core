@@ -1122,14 +1122,19 @@ caller reads from the name-status of the same capture; a caller that cannot read
 `indeterminate`, because unknown deletions are not none. `DeliverableBuildScope` hands every relocated path of the
 deliverable's commits on, also a side of a rename its change rows do not name.
 
-`DeliverableBuildScope.of(deliverableId, ledger, relocatedPaths, routing)` is the scope of
+`DeliverableBuildScope.of(deliverableId, ledger, relocatedPaths, differingPaths, routing)` is the scope of
 `execute.deliverable-build`: the union of the `changed_paths` of the deliverable's `change` rows in the change ledger
 (its chain-tail commit and its remediation commits), scoped by the same rules. The declared module of the deliverable
 is no parameter. A deliverable without a change entry, which a read-only deliverable ending `clean` is, and one whose
 paths are all build-neutral build nothing: the `Scope` carries the end `succeeded` and the empty scope for the caller
 to record. A changed path no route claims never ends so: `runsBuild()` says whether the claimed modules are built, and
 the `Scope` carries the end `indeterminate` whatever that build answers, which the state routes to
-`execute.remediate-build`. Relocated paths handed in as `null` are unknown, not none, and end `indeterminate` too; a
+`execute.remediate-build`. The `change` rows are a history: a stray file that a remediation commit deleted is still in
+them. An unclaimed path is therefore judged by the tree: `differingPaths` are the paths whose state at `HEAD` differs
+from the plan's base (`git diff --name-only --no-renames <base> HEAD`, so that a rename counts with both sides), and an
+unclaimed path that is not among them is dropped from the unclaimed ones and named in the reason. A caller that cannot
+read them hands in `null`, and every unclaimed path counts. A claimed path is not affected: one that was deleted or
+renamed widens the build also when it is gone. Relocated paths handed in as `null` are unknown, not none, and end `indeterminate` too; a
 refused build map ends `refused`. `execute.DeliverableBuildFate` reads the end
 (link:workflow-execute.adoc[Execute Developer Guide]).
 

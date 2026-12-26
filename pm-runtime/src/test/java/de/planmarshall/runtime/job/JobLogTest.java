@@ -91,6 +91,51 @@ class JobLogTest {
     }
 
     @Nested
+    @DisplayName("up to a length read before")
+    class UpToALength {
+
+        @Test
+        @DisplayName("answers the lines complete at that length and continues after them")
+        void readsUpToTheLength() throws Exception {
+            var before = line();
+            var open = line();
+            var after = line();
+            append(before + "\n" + open);
+            var length = log.length().orElseThrow();
+            append("\n" + after + "\n");
+
+            var first = assertInstanceOf(Lines.class, log.readLines(0, length), "the bounded read answers lines");
+            var rest = assertInstanceOf(Lines.class, log.readLines(first.nextOffset()), "the rest can be read");
+
+            assertAll("the length separates the lines",
+                    () -> assertEquals(List.of(before), first.lines(), "only the line complete by then is read"),
+                    () -> assertEquals(before.length() + 1L, first.nextOffset(), "the read ends after that line"),
+                    () -> assertEquals(List.of(open, after), rest.lines(), "the next read answers the others"));
+        }
+
+        @Test
+        @DisplayName("a length before the offset answers no line and keeps the offset")
+        void lengthBeforeTheOffset() throws Exception {
+            append(line() + "\n");
+            var offset = log.length().orElseThrow();
+
+            var read = assertInstanceOf(Lines.class, log.readLines(offset, 0), "the read answers lines");
+
+            assertAll("nothing is read",
+                    () -> assertTrue(read.lines().isEmpty(), "no line lies between the two"),
+                    () -> assertEquals(offset, read.nextOffset(), "the offset does not go back"));
+        }
+
+        @Test
+        @DisplayName("a missing log and a directory at its place have no length")
+        void noLength() throws Exception {
+            assertTrue(log.length().isEmpty(), "a missing log has no length");
+            Files.createDirectory(path);
+            assertTrue(log.length().isEmpty(), "a directory has no length of a log");
+        }
+    }
+
+    @Nested
     @DisplayName("while the job runs")
     class WhileRunning {
 

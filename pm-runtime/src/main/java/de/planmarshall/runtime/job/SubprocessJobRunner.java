@@ -676,6 +676,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @throws IllegalArgumentException if the generation id is not a free worker id, or, when the confinement is
      *                                  composed after admission, a writer's plan worktree is the project root or lies
      *                                  outside it
+     * @throws WithheldFilesUnlistedException if the ignored secret files of the worker's projects cannot be listed; the
+     *                                  job is settled and nothing was spawned
      * @throws UncheckedIOException     if a record or the job-private directory cannot be written
      * @throws StoreRefusal             if a record of the job's store cannot be read
      */
@@ -742,8 +744,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * Lists the ignored secret files of the worker's project and of every project granted to it. The listing is read
      * at each start and kept nowhere, because a file written since the last worker is as secret as an older one.
      *
-     * @throws UncheckedIOException if they cannot be listed; the worker is then not started, because it would read
-     *                              files nobody named
+     * @throws WithheldFilesUnlistedException if they cannot be listed; the worker is then not started, because it would
+     *                                        read files nobody named
      */
     private List<Path> withheldFiles(WorkerStart request, JobId jobId) {
         if (withheldFiles == null) {
@@ -756,7 +758,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         try {
             return withheldFiles.withheldFiles(roots);
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot list the ignored secret files of worker job " + jobId, e);
+            throw new WithheldFilesUnlistedException(jobId, e);
         }
     }
 

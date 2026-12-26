@@ -37,7 +37,8 @@ starts no thread of its own.
 == Consequences
 
 * A line is mapped once and in order; a second call appends only what the log gained.
-* An unreadable or truncated log appends nothing and keeps the offset, so the next call retries from the same place.
+* An unreadable or truncated log appends nothing and keeps the offset, so the next call retries from the same place; a
+  task handed over meanwhile is read from the length the log had then (link:044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]).
 * The `attempt_end` entry carries the count of unmatched lines, which is never shown as content.
 
 == Source

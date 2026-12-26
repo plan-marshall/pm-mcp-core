@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-106",
+  "slug": "leftovers-of-five-landings",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-106-leftovers-of-five-landings",
+  "pr": "#1257",
+  "landing": "landings/PLAN-CL-106.md",
+  "seq": 106
+}

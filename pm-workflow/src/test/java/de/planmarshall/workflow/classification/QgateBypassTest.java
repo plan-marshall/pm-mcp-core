@@ -162,6 +162,31 @@ class QgateBypassTest {
     }
 
     @Test
+    @DisplayName("counts a directory without a trailing slash by the expansion that shows it")
+    void directoryWithoutSlashIsCountedByItsExpansion() {
+        // The form is the contract: a directory path the outline names without its trailing slash.
+        var directory = "pm-core/src/main/java";
+        var files = paths(4).stream().map(file -> directory + "/" + file).toList();
+
+        var gated = QgateBypass.decide(outline(deleting(directory)), ChangeType.TECH_DEBT,
+                Map.of(directory, files));
+        var slashed = QgateBypass.decide(outline(deleting(directory)), ChangeType.TECH_DEBT,
+                Map.of(directory + "/", files));
+        var narrow = QgateBypass.decide(outline(deleting(directory)), ChangeType.TECH_DEBT,
+                Map.of(directory, files.subList(0, 2)));
+        var file = QgateBypass.decide(outline(deleting(directory)), ChangeType.TECH_DEBT,
+                Map.of(directory, List.of()));
+
+        assertAll("The directory without a trailing slash",
+                () -> assertEquals(4, gated.affectedFiles(), "The files of the directory are counted"),
+                () -> assertFalse(gated.bypassed(), "Four files run the gate"),
+                () -> assertEquals(4, slashed.affectedFiles(), "An expansion keyed with a slash counts too"),
+                () -> assertEquals(2, narrow.affectedFiles(), "A directory of two files counts two"),
+                () -> assertTrue(narrow.bypassed(), "Two files stay within the limit"),
+                () -> assertEquals(1, file.affectedFiles(), "An empty expansion leaves the path itself"));
+    }
+
+    @Test
     @DisplayName("runs the gate for a deliverable that names no affected file")
     void noAffectedFileDoesNotBypass() {
         var decision = QgateBypass.decide(outline(deliverable(1, List.of())), ChangeType.TECH_DEBT);

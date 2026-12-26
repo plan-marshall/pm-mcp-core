@@ -41,6 +41,7 @@ import de.planmarshall.workflow.execute.BaselineRedSource.Proof;
 import de.planmarshall.workflow.execute.VerifySweepVerdict.Constituent;
 import de.planmarshall.workflow.execute.VerifySweepVerdict.Exit;
 import de.planmarshall.workflow.execute.VerifySweepVerdict.Input;
+import de.planmarshall.workflow.plan.VerificationScope;
 
 /**
  * The verdict of the verify sweep ({@link VerifySweepVerdict}): the exits of {@code execute.verify-sweep} from the
@@ -57,6 +58,16 @@ class VerifySweepVerdictTest {
 
     private static Constituent step(String gate, Outcome outcome, boolean passedPerDeliverable) {
         return new Constituent(gate, outcome, passedPerDeliverable, List.of());
+    }
+
+    private static VerificationScope.Decision scope(VerificationScope.Kind kind, List<String> modules,
+            List<String> unclaimed) {
+        return VerificationScope.Decision.builder().kind(kind).modules(modules).noModule(List.of())
+                .unclaimed(unclaimed).widenedBy(List.of()).reason(ExecuteTestData.text()).build();
+    }
+
+    private static VerificationScope.Decision nothingToBuild() {
+        return scope(VerificationScope.Kind.MODULES, List.of(), List.of());
     }
 
     private static Input.InputBuilder sweep(Constituent... constituents) {
@@ -79,7 +90,25 @@ class VerifySweepVerdictTest {
                         .commitsAfterMergeBase(1), Exit.RED),
                 Arguments.of("an interaction the relocation override widened", sweep(
                         step(TESTS, Outcome.FAILED, true)).relocationOverride(true), Exit.RED),
-                Arguments.of("a sweep without a constituent", sweep(), Exit.RED),
+                Arguments.of("a sweep without a constituent and without a scope decision", sweep(), Exit.RED),
+                Arguments.of("an empty sweep whose scope builds nothing", sweep().scope(nothingToBuild()),
+                        Exit.ALL_GREEN),
+                Arguments.of("an empty sweep whose scope names a module", sweep().scope(scope(
+                        VerificationScope.Kind.MODULES, List.of(ExecuteTestData.text()), List.of())), Exit.RED),
+                Arguments.of("an empty sweep whose scope leaves a path unclaimed", sweep().scope(scope(
+                        VerificationScope.Kind.MODULES, List.of(), List.of(ExecuteTestData.text()))), Exit.RED),
+                Arguments.of("an empty sweep over the whole tree", sweep().scope(scope(
+                        VerificationScope.Kind.WHOLE_TREE, List.of(), List.of())), Exit.RED),
+                Arguments.of("an empty sweep whose scope is not known", sweep().scope(scope(
+                        VerificationScope.Kind.INDETERMINATE, List.of(), List.of())), Exit.RED),
+                Arguments.of("an empty sweep of a refused build map", sweep().scope(scope(
+                        VerificationScope.Kind.REFUSED, List.of(), List.of())), Exit.RED),
+                Arguments.of("an empty sweep of a stale tree", sweep().scope(nothingToBuild()).staleTree(true),
+                        Exit.RED),
+                Arguments.of("a cancelled empty sweep", sweep().scope(nothingToBuild()).cancelled(true),
+                        Exit.CANCELLED),
+                Arguments.of("a red step beside a scope that builds nothing", sweep(
+                        step(TESTS, Outcome.FAILED, false)).scope(nothingToBuild()), Exit.RED),
                 Arguments.of("a green sweep of a stale tree", sweep(step(TESTS, Outcome.SUCCEEDED, true))
                         .staleTree(true), Exit.RED),
                 Arguments.of("a sweep the server or the operator cancelled", sweep(

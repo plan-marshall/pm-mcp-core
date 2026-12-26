@@ -128,6 +128,8 @@
 |PM_RUNTIME-174 |No listing of ignored secret files is wired, worker job '%s' has none listed
 |PM_RUNTIME-175 |Enrolment of '%s' written beside a workspace journal that was not rolled forward: %s
 |PM_RUNTIME-176 |The decoy instruction file '%s' was changed during the verification and stays in place
+|PM_RUNTIME-177 |Tasks of role '%s' on harness '%s' are not closed yet, the next start tries again: %s
+|PM_RUNTIME-178 |%s lines of a worker belong to no task, written between task '%s' and task '%s'
 |===
 
 === ERROR Level (200-299)

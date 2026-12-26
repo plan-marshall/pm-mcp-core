@@ -115,7 +115,7 @@ class RemediationCommitTest {
         var rows = rows();
         BuildMapRouting routing = createStrictMock(BuildMapRouting.class);
         replay(routing);
-        var scope = DeliverableBuildScope.of("D1", rows, List.of(), routing);
+        var scope = DeliverableBuildScope.of("D1", rows, List.of(), List.of(path), routing);
         assertAll("The commit of no deliverable",
                 () -> assertEquals(RouteCommitCause.STATE_ID, settled.target(), "A done commit goes to the router"),
                 () -> assertEquals(List.of(Kind.CHANGE, Kind.COMMIT), rows.stream().map(ChangeLedgerRecord::kind)
@@ -138,7 +138,7 @@ class RemediationCommitTest {
         BuildMapRouting routing = createStrictMock(BuildMapRouting.class);
         expect(routing.route(path)).andStubReturn(new BuildMapRouting.Module("pm-core"));
         replay(routing);
-        var scope = DeliverableBuildScope.of("D1", rows, List.of(), routing);
+        var scope = DeliverableBuildScope.of("D1", rows, List.of(), List.of(path), routing);
         assertAll("The fix of a deliverable",
                 () -> assertEquals(List.of("D1", "D1"), rows.stream().map(ChangeLedgerRecord::deliverableId).toList(),
                         "Both rows name the deliverable"),

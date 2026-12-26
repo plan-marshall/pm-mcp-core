@@ -38,7 +38,9 @@ Surgical Bypass]).
    reads; it appends the record `phase-3-outline:qgate-bypass` through the existing `AuditSink` port. It counts files,
    not path strings (PLAN-CL-83): an affected file written as a glob (`*`, `?`, `[`, `{`) or as a directory (a
    trailing `/`) counts as four, more than the limit of three, unless the caller hands in its expansion, whose paths
-   are counted; a deliverable that names no affected file does not bypass.
+   are counted; a deliverable that names no affected file does not bypass. A directory written without its trailing
+   slash looks like one file, and the predicate reads no tree: it is recognised by the non-empty expansion the caller
+   hands in for it, keyed with or without the slash, and counts as one file without one (PLAN-CL-107).
 
 == Alternatives Considered
 
