@@ -31,8 +31,8 @@ settle that failed left an epic reported as ended that was not.
 * *A release asked again makes up what a stop cut off.* An epic whose reason is `released` keeps its status; its tasks are
   withdrawn and its workers ended once more, and its end is reported unless the journal has the report. `PlanEndActs`
   does the same for a plan that ended `released`, its archive and its lessons included. The runtime asks again for each
-  scope it had begun to end (link:../../../../pm-core/doc/adr/core-store/162-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR
-  core-store/162]).
+  scope it had begun to end (link:../../../../pm-core/doc/adr/core-store/164-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR
+  core-store/164]).
 * *The operator's end, the release, the integrity abort and the settled archive cancel the open decisions of their scope*,
   reason `scope_ended`, in the transaction that ends it. None did so before, although the specification asks for it. A plan
   that ends by its delivery does not: the specification names no such closure. A question log that is damaged keeps no

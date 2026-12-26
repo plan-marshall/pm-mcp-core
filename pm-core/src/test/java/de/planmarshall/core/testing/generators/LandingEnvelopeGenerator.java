@@ -27,6 +27,9 @@ import de.planmarshall.core.store.LandingEnvelopeCodec;
  */
 public final class LandingEnvelopeGenerator implements TypedGenerator<LandingEnvelope> {
 
+    /** The one size of a plan without a fix, before its first fix and at the landing. */
+    private static final String SIZE = "{\"lines_added\":4,\"lines_removed\":1}";
+
     private final TypedGenerator<String> words = new WordGenerator(4, 12);
     private final @Nullable String planId;
 
@@ -63,6 +66,9 @@ public final class LandingEnvelopeGenerator implements TypedGenerator<LandingEnv
         members.put(LandingEnvelopeCodec.FIELD_WAIVERS_AND_GAPS, "{}");
         members.put(LandingEnvelopeCodec.FIELD_REVIEW, "{}");
         members.put(LandingEnvelopeCodec.FIELD_FIX_BALANCE, "[]");
+        members.put(LandingEnvelopeCodec.FIELD_SIZE_BEFORE_FIX, SIZE);
+        members.put(LandingEnvelopeCodec.FIELD_SIZE_AT_LANDING, SIZE);
+        members.put(LandingEnvelopeCodec.FIELD_BINARY_FILES, "[]");
         members.put(LandingEnvelopeCodec.FIELD_LATE_FINDINGS, "[]");
         members.put(LandingEnvelopeCodec.FIELD_QUALITY_REPORT, "\"not_run\"");
         members.put(LandingEnvelopeCodec.FIELD_FINDINGS, "[]");

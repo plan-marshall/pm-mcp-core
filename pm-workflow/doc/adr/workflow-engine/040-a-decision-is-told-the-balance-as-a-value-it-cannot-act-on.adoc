@@ -1,0 +1,49 @@
+= ADR 040: A Decision Is Told the Balance as a Value It Cannot Act On
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+The facts of the next decision task of a remediation unit state what the unit's previous fix cleared and introduced and
+how large it was (link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution]).
+The same sections say that no gate, budget or re-planning trigger reads the figures. The facts of a decision are a
+`Map<String, String>` on its log record, and any code may read a map.
+
+== Decision
+
+* `FixBalanceFacts` is a typed value: the last round of the deciding unit's class with a fix commit, the two sizes, and
+  whether every line of the change ledger was read.
+  `asFacts()` renders it for the task, with the sentence that an attribution states a location and not a cause.
+* It is absent when no fix of the class has landed, because a round without a fix has no figures. When the ledger could
+  not be read whole, it is present without a round, so that the decision does not take an unread fix for none.
+* `RemediationOffer.appendChoose` takes it in `ChoiceBasis` and records it in the `DecisionRecord` as a component of its
+  own, beside the facts and not among them.
+* Neither `offer`, `decide` nor `checkBudgets` has a parameter for it, so no offered remedy can depend on a figure.
+
+== Alternatives Considered
+
+1. *Put the figures into the facts map alone.*
+   _Rejected_: a guard could read them by their key, and no signature would show it.
+2. *Hand the whole `FixBalance` to the decision.*
+   _Rejected_: the specification names the figures of the same policy unit, not those of the others.
+
+== Consequences
+
+* `FixBalanceFactsTest` shows that a plan whose fixes are ten times as large takes the same transitions, and it refuses a
+  further class of `pm-workflow` that names the balance.
+* The caller that reads the balance and renders the facts is owed to `plan-marshall-mcp`.
+
+== Source
+
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution], link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-size[Store Schemas § Fix Size]
+* xref:032-a-remediation-decision-record-travels-through-a-port.adoc[ADR 032],
+  link:../../../../pm-core/doc/adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR core-findings/013]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/engine/FixBalanceFacts.java`,
+  `pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOffer.java`

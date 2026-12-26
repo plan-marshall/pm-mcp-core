@@ -1,4 +1,4 @@
-= ADR 162: A Release in Progress Closes the Lifecycle Before It Ends Anything, and Its Record Resumes It
+= ADR 164: A Release in Progress Closes the Lifecycle Before It Ends Anything, and Its Record Resumes It
 :nofooter:
 
 == Status

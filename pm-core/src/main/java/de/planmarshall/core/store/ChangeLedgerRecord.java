@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.RemediationRound;
+
 /**
  * One line of a {@code change-ledger.jsonl} (Store Schemas § Change Ledger Record): a {@code worktree_sha}-stamped build
  * execution, file footprint change, or asynchronous job outcome.
@@ -38,6 +40,10 @@ import org.jspecify.annotations.Nullable;
  * SHA-256) are refused, as are a blank or duplicate path in {@code dirty_paths}, {@code test_files} or
  * {@code failed_tests}; two {@code test_files} rows naming one path are refused whatever their digests. The same bounds
  * are declared in {@code change-ledger-record.schema.json}.
+ * <p>
+ * The commit of a remediation fix carries the origin {@code remediation_fix} and names its class and round in
+ * {@code remediation}: the member is required with that origin and refused with every other, and the origin is refused
+ * on every kind but {@code commit}, because a fix is read from the row that names its commit.
  *
  * @param kind               the kind of the row
  * @param worktreeSha        the working-tree digest, or {@code unavailable} when a git invocation failed
@@ -50,6 +56,7 @@ import org.jspecify.annotations.Nullable;
  * @param commitSha          the commit of a change row, or {@code null}
  * @param changedPaths       the paths a change row records
  * @param changeOrigin       where a change came from, or {@code null}
+ * @param remediation        the class and round of a remediation fix's commit; {@code null} for every other row
  * @param expect             the {@code pm_build expect} parameter, or {@code null}
  * @param expectResult       how the expectation was met, or {@code null}
  * @param head               the commit a build row ran at, or {@code null}
@@ -67,8 +74,8 @@ import org.jspecify.annotations.Nullable;
 public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaVersion,
 @Nullable WorktreeShaFailure worktreeShaFailure, @Nullable String gateKind, @Nullable Outcome outcome,
 @Nullable Long durationMs, @Nullable String jobId, @Nullable String commitSha, List<String> changedPaths,
-@Nullable ChangeOrigin changeOrigin, @Nullable Expect expect, @Nullable ExpectResult expectResult,
-@Nullable String head, List<String> dirtyPaths, List<TestFile> testFiles, List<String> failedTests,
+@Nullable ChangeOrigin changeOrigin, @Nullable RemediationRound remediation, @Nullable Expect expect,
+@Nullable ExpectResult expectResult, @Nullable String head, List<String> dirtyPaths, List<TestFile> testFiles, List<String> failedTests,
 List<String> modules, @Nullable Baseline baseline, @Nullable String deliverableId, @Nullable String taskId,
 Instant recordedAt) {
 
@@ -173,7 +180,9 @@ Instant recordedAt) {
         /** A deliverable's own change. */
         PLAN_CHANGE("plan_change"),
         /** A commit of a quality gate's auto-fix. */
-        QUALITY_GATE_AUTOFIX("quality_gate_autofix");
+        QUALITY_GATE_AUTOFIX("quality_gate_autofix"),
+        /** The commit of a remediation fix; its row names the class and round. */
+        REMEDIATION_FIX("remediation_fix");
 
         private final String wireName;
 
@@ -484,6 +493,14 @@ Instant recordedAt) {
         }
         if (kind == Kind.COMMIT && commitSha == null) {
             throw new IllegalArgumentException("A 'commit' row carries its 'commit_sha'");
+        }
+        if ((changeOrigin == ChangeOrigin.REMEDIATION_FIX) != (remediation != null)) {
+            throw new IllegalArgumentException(
+                    "'remediation' is set exactly for the 'change_origin' 'remediation_fix'");
+        }
+        if (changeOrigin == ChangeOrigin.REMEDIATION_FIX && kind != Kind.COMMIT) {
+            throw new IllegalArgumentException(
+                    "Only a 'commit' row carries the 'change_origin' 'remediation_fix'");
         }
     }
 

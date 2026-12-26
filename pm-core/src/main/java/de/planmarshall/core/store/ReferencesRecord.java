@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.RemediationRound;
+
 /**
  * A plan's {@code references.json}, the record of its declared, derived and realized file footprint and of its
  * unplanned changes (Store Schemas § Three-Way File Footprint Reconciliation; the schema file
@@ -117,7 +119,7 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
     public enum Provenance {
         /** A task whose verified submit changed the path. */
         TASK("task"),
-        /** A loop-back commit changed the path. */
+        /** A loop-back commit or the commit of a remediation fix changed the path. */
         LOOP_BACK("loop_back"),
         /** A finalize commit changed the path. */
         FINALIZE("finalize");
@@ -178,19 +180,23 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
      * @param provenance        where the change came from
      * @param taskId            the provenance task, or {@code null}
      * @param loopBackIteration the loop-back iteration, or {@code null}
+     * @param remediation       the class and round of the remediation fix whose commit changed the path; {@code null}
+     *                          unless the provenance is {@link Provenance#LOOP_BACK}, and for a loop-back whose fix no
+     *                          remediation round names
      * @param phase             the phase of the recording transition
      * @param recordedAt        when the change was recorded
      * @since 0.1
      */
     @Builder
     public record UnplannedChange(String path, Provenance provenance, @Nullable String taskId,
-    @Nullable Integer loopBackIteration, Phase phase, Instant recordedAt) {
+    @Nullable Integer loopBackIteration, @Nullable RemediationRound remediation, Phase phase, Instant recordedAt) {
 
         private static final Pattern TASK_ID = Pattern.compile("^TASK-\\d{3,}$");
 
         /**
          * @throws NullPointerException     if a required value is {@code null}
-         * @throws IllegalArgumentException if the path is blank, the task id or iteration is malformed
+         * @throws IllegalArgumentException if the path is blank, the task id or iteration is malformed, or a remediation round
+         *                                  stands beside another provenance than a loop-back
          */
         public UnplannedChange {
             Objects.requireNonNull(path, "path");
@@ -206,6 +212,10 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
             if (loopBackIteration != null && loopBackIteration < 1) {
                 throw new IllegalArgumentException(
                         "The loop_back_iteration must be at least 1: " + loopBackIteration);
+            }
+            if (remediation != null && provenance != Provenance.LOOP_BACK) {
+                throw new IllegalArgumentException("Only a loop_back change names its remediation round, not "
+                        + provenance.wireName());
             }
         }
     }

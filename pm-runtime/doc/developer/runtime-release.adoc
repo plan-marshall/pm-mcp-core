@@ -46,7 +46,7 @@ link:{core}/store/LifecycleGate.java[`LifecycleGate`] (`pm-core`):: Holds the pr
 _Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
 
 `release(ReleaseAct)` runs these steps; the order is what makes a stop at any point harmless
-(link:../../../pm-core/doc/adr/core-store/162-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR core-store/162]):
+(link:../../../pm-core/doc/adr/core-store/164-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR core-store/164]):
 
 . *The lifecycle closes.* `LifecycleGate.startReleasing` holds the project releasing. From then on every start and
   every short landing is refused `lifecycle_closed`.

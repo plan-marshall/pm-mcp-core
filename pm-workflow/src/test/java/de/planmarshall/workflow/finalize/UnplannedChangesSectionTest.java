@@ -12,6 +12,7 @@ package de.planmarshall.workflow.finalize;
 import static de.planmarshall.workflow.finalize.SectionFixtures.HIDDEN;
 import static de.planmarshall.workflow.finalize.SectionFixtures.byFinalize;
 import static de.planmarshall.workflow.finalize.SectionFixtures.byLoopBack;
+import static de.planmarshall.workflow.finalize.SectionFixtures.byRemediation;
 import static de.planmarshall.workflow.finalize.SectionFixtures.byTask;
 import static de.planmarshall.workflow.finalize.SectionFixtures.completed;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -31,6 +32,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 import de.planmarshall.workflow.testing.generators.RepoPathGenerator;
 
@@ -67,6 +70,25 @@ class UnplannedChangesSectionTest {
         assertEquals("## Unplanned Changes\n\n- `" + first + "`: task `TASK-001`, deliverable `D2`\n- `" + second
                 + "`: loop-back round " + round + "\n- `" + third + "`: finalize commit", section.text(),
                 "Each path carries its provenance");
+    }
+
+    @Test
+    @DisplayName("names the class and round of a remediation fix, in the text and in the data (format literals)")
+    void namesTheRoundOfAFix() {
+        var changed = path();
+        var remediation = new RemediationRound(RemediationClass.REVIEW_FINDINGS, Generators.integers(1, 9).next());
+        var changes = List.of(byRemediation(changed, remediation));
+
+        var section = assertInstanceOf(BodySection.Rendered.class, UnplannedChangesSection.render(changes,
+                DELIVERABLES, ChangeMapFixtures.measured(List.of(), List.of())), "The change of the fix is listed");
+
+        assertAll("The change of a fix",
+                () -> assertTrue(section.text().endsWith("- `" + changed + "`: remediation round "
+                        + remediation.round() + " of `review-findings`"), "The text names class and round"),
+                () -> assertEquals(List.of(Map.of("path", changed, "provenance", "loop_back", "remediation_class",
+                                "review-findings", "round", remediation.round())),
+                        UnplannedChangesSection.asFacts(changes, DELIVERABLES),
+                        "The data name class and round"));
     }
 
     @Test

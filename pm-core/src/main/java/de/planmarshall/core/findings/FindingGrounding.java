@@ -16,6 +16,8 @@ import java.util.Set;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.FixAttribution.Attribution;
+
 /**
  * The located-finding grounding check at filing (Store Schemas § Located Finding Grounding): a finding a model files
  * ({@code self_review}, {@code security_audit}, {@code code_review}, {@code qgate}) with a {@code file_path} is refused
@@ -27,6 +29,10 @@ import org.jspecify.annotations.Nullable;
  * working tree. Lines are counted by the LF line endings of the raw bytes (CRLF counts as one ending because it ends in
  * LF): a file ending with a newline has as many lines as it has endings, and a file without a final newline still has
  * its last line. A refusal files nothing; the caller records it as the submission's {@code invalid_link_args}.
+ * <p>
+ * A finding that grounds is compared with the plan's remediation fixes ({@link FixAttribution}), whatever its source.
+ * The answer carries the finding as it is to be filed, with the server's {@code introduced_by} in place of any the
+ * submission held.
  *
  * @since 0.1
  */
@@ -43,8 +49,20 @@ public class FindingGrounding {
     public sealed interface Outcome permits Accepted, Refused {
     }
 
-    /** The finding's locations ground at its raised head (or it has no location to check). */
-    public record Accepted() implements Outcome {
+    /**
+     * The finding's locations ground at its raised head (or it has no location to check).
+     *
+     * @param finding     the finding to file, with the {@code introduced_by} of its attribution
+     * @param attribution what the comparison with the plan's fixes gave; an {@link FixAttribution.Unread} is filed
+     *                    without an {@code introduced_by} and is the caller's to report
+     */
+    public record Accepted(Finding finding, Attribution attribution) implements Outcome {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Accepted {
+            Objects.requireNonNull(finding, "finding");
+            Objects.requireNonNull(attribution, "attribution");
+        }
     }
 
     /**
@@ -68,16 +86,21 @@ public class FindingGrounding {
     }
 
     /**
-     * Checks a finding's location at its {@code raised_at_head}.
+     * Checks a finding's location at its {@code raised_at_head} and attributes the finding to the fix whose lines it
+     * stands on.
      *
      * @param finding the finding to file
      * @param reader  the port reading a file at a commit
-     * @return accepted, or refused with the finding and cause named
-     * @throws NullPointerException if the finding or the reader is {@code null}
+     * @param fixes   the remediation fix commits of the finding's plan
+     * @param git     the port the lines of the fixes are read through
+     * @return accepted with the finding to file, or refused with the finding and cause named
+     * @throws NullPointerException if an argument is {@code null}
      */
-    public static Outcome check(Finding finding, CommitFileReader reader) {
+    public static Outcome check(Finding finding, CommitFileReader reader, RemediationFixes fixes, FixDiffReader git) {
         Objects.requireNonNull(finding, "finding");
         Objects.requireNonNull(reader, "reader");
+        Objects.requireNonNull(fixes, "fixes");
+        Objects.requireNonNull(git, "git");
         if (MODEL_SOURCES.contains(finding.source()) && finding.filePath() != null) {
             var refusal = checkLocation(finding, finding.filePath(), finding.line(), "file_path", reader);
             if (refusal.isPresent()) {
@@ -91,7 +114,9 @@ public class FindingGrounding {
                 return new Refused(refusal.get());
             }
         }
-        return new Accepted();
+        var attribution = FixAttribution.attribute(finding, fixes, git);
+        return new Accepted(finding.toBuilder().introducedBy(attribution.introducedBy().orElse(null)).build(),
+                attribution);
     }
 
     private static Optional<String> checkLocation(Finding finding, String path, @Nullable Integer line, String member,

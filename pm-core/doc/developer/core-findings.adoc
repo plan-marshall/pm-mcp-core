@@ -52,10 +52,21 @@ is refused. No production schema validator is consulted; the test-scope `Finding
 |The port that reads a file's raw bytes at a commit and the located-finding grounding check at filing (Store Schemas §
 Located Finding Grounding): a model-filed finding (`self_review`, `security_audit`, `code_review`, `qgate`) with a
 `file_path` must exist at its `raised_at_head` and its `line` must not lie beyond the last line there, and a
-`security.ingress` is checked the same way; a finding without `file_path` is not checked. A refusal carries the code
+`security.ingress` is checked the same way; a finding without `file_path` is not checked. A finding that passes is
+attributed to the fix it stands on (<<_the_fixes_of_a_plan>>). A refusal carries the code
 `invalid_link_args` and names the finding and the cause; it files nothing. The lines are counted from LF bytes (CRLF
 is one ending; a file without a final newline still has its last line). The adapter over `GitOperations.readFile` with
 `commonDir` and the filing route are owed to `plan-marshall-mcp`; the seam is tested over the port with EasyMock.
+
+|link:{src}/RemediationFixes.java[`RemediationFixes`], link:{src}/RemediationRound.java[`RemediationRound`],
+link:{src}/FixDiffReader.java[`FixDiffReader`]
+|The fix commits of a plan in ledger order with the class and round each belongs to, and the port that reads the changed
+files between two revisions and their merge base. An answer of the port is `Read`, `Unresolved` or `Failed`. Its adapter
+over `GitOperations` is owed to `plan-marshall-mcp`.
+
+|link:{src}/FixAttribution.java[`FixAttribution`], link:{src}/FixBalance.java[`FixBalance`]
+|The fix a located finding stands on, and per round what the fixes of a plan cleared, introduced and changed in size
+(<<_the_fixes_of_a_plan>>).
 
 |link:{src}/DispositionSeam.java[`DispositionSeam`]
 |The disposition write seam over a stored `Finding` and a submitted disposition (Store Schemas § Server-Written
@@ -148,6 +159,36 @@ store; `provider` is set for `analysis` only and matches the provider-id pattern
 share. The key mirrors the store's invariant (`provider` iff `source` is `analysis`): a finding is fetched and answered
 under the key it is stored under, and two code analysis providers are two keys.
 
+== The Fixes of a Plan
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
+
+*Attribution.* `FindingGrounding.check` calls `FixAttribution.attribute` for every located finding it accepts. The fixes
+are compared from the latest one back:
+
+. A fix counts only when it is an ancestor of the finding's `raised_at_head`, or that commit itself.
+. The hunks between the fix and that head trace the finding's line back to the fix. A line inside one of them was written
+  later and is no longer the fix's.
+. The finding belongs to the fix when the traced line lies on the new side of a hunk of the fix against its parent.
+
+The first match is the latest fix and becomes `introduced_by`. A finding without a path, a line or a head is not
+attributed. `Unread` says that, going back from the latest fix, one could not be compared before any matched, or that
+the change ledger holds an unreadable line. An earlier match is then not known to be the latest fix: the finding is filed
+with `introduced_by: null`, and the caller reports the detail
+(link:../adr/core-findings/012-the-fix-attribution-reads-git-through-a-port.adoc[ADR 012]).
+
+*Balance.* `FixBalance.derive` gives one row per round with a fix commit, the size of the plan's change before its first
+fix and at its head, and the binary files, which count no lines. `net_worse` is a fix that introduced more findings than
+it cleared. A finding counts as cleared for the last round that carried it; while a later fix without a readable record may
+have carried it, the count is `unknown`. The figures are derived at each read and stored nowhere
+(link:../adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR 013]). Four rules hold for every
+reader:
+
+* A `null` figure could not be read. Write it with `FixBalance.text`, which gives `unknown`; never treat it as `0`.
+* `complete` is `false` when a line of the change ledger could not be read. A round may then be missing from the rows.
+* A renamed file counts whole on both sides, because the port has rename detection off. The size of the plan's change in
+  the references record is taken with it on, so the two figures of a plan with a rename differ.
+* The attribution states a location, not a cause. Show `FixBalance.ATTRIBUTION_NOTE` beside the figures.
+
 == Implementing a Provider
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 
@@ -234,6 +275,13 @@ link:{test}/FindingGroundingTest.java[`FindingGroundingTest`]:: every case of th
 `CommitFileReader` port with EasyMock — an existing line, an absent path, a line beyond the last, a file without a
 final newline, a `security.ingress` on an absent path or beyond the last line, a file deleted in the working tree, a
 finding without `file_path`, a source outside the model sources and the LF line-count rule.
+link:{test}/FixAttributionTest.java[`FixAttributionTest`]:: the attribution over the `FixDiffReader` port with EasyMock —
+a line a later commit moved keeps its fix, the later of two fixes wins, a fix after the head and a rewritten line do not
+count, an untouched line and an unlocated finding have no fix, and every failed read of a
+later fix answers `Unread`, also when an earlier one wrote the line.
+link:{test}/FixBalanceTest.java[`FixBalanceTest`]:: the figures over the same port — two rounds with one `net_worse`, a
+round without a commit, a rebased plan, every unreadable source giving no figure, a binary file, and a plan without a
+fix. `PlanFixBalanceTest` of `core.store` reads them from the files of a plan.
 link:{test}/DispositionSeamTest.java[`DispositionSeamTest`]:: the disposition seam over EasyMock ports — the
 contradiction refusal and matched control, the security `security_audit` source and `security_guard_removed` type
 accepting only `FIX` with a finding of another type keeping its dispositions, the re-disposition of a transmitted
@@ -285,5 +333,9 @@ reading optional members as absent, the strict refusals and the record's grammar
   link:../adr/core-findings/008-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR 008] the full
   trigger verb is selected only as the no-new-commits remedy,
   link:../adr/core-findings/011-the-review-participation-record.adoc[ADR 011] the review participation record and its
-  strict codec live beside the findings ledger
+  strict codec live beside the findings ledger,
+  link:../adr/core-findings/012-the-fix-attribution-reads-git-through-a-port.adoc[ADR 012] the fix attribution reads git
+  through a port,
+  link:../adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR 013] the balance of the fixes is
+  derived on read
 * The analysis contract: link:core-analysis.adoc[`core.analysis`]

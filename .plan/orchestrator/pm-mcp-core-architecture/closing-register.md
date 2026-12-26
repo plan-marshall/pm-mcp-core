@@ -31,6 +31,8 @@ The entries those records grade `info` need no disposition: each states correct 
 - **PLAN-AR-13, the junk key of the Maven tree** (graded major on 2026-12-24): PLAN-AR-31 deliverable 3, landed (#1230).
 - **PLAN-AR-13, `buildSrc` and `from files` outside the Gradle job key** (graded major on 2026-12-24): PLAN-AR-31 deliverable 4, landed (#1230).
 - **PLAN-AR-12, the Javadoc of `ModuleDiscoverySnapshot`**, and **PLAN-AR-27 M-3**, a library version in `core-architecture.adoc` (false claims): PLAN-AR-31 deliverable 5, landed (#1230).
+- **PLAN-AR-31 L3-1 to L3-4**, no evidence for npm, Python and several failing Maven modules, a false sentence on the failing count and the Maven tree in other characters: PLAN-AR-32, landed (#1247).
+- **PLAN-AR-32 L3-1 to L3-6 and L2-1 to L2-3**, runs that broke off, the shipped npm and Python commands, Jest's `todo` and deprecation block, and the documents: PLAN-AR-33, staged.
 
 ## Dropped
 
@@ -52,6 +54,9 @@ None.
 - **PLAN-AR-31 L3-5**, the separator of a Jest title in the text of a Maven or Gradle failure counts as the name of a test (`BuildToolLines.isFailingTest`): no wrong row was found. Recommendation: accept.
 - **PLAN-AR-31 L3-6**, `gradle.lockfile` and the wrappers' properties files are outside the discovery key: versions may be old, the edges between modules are not affected. Recommendation: accept.
 - **PLAN-AR-31, residue** (`landings/PLAN-AR-31.md`): a Gradle test process that crashes after its count line, the parts of an included build outside the key, a test of the same name in another module, and the plugins and source sets of an unreported Gradle project. The first was not reproduced; the others are stated limits. Recommendation: accept.
+- **PLAN-AR-32, discovery facts recorded before the change** are reused until a descriptor, the template or the environment changes (`DiscoveryJobKey`): a Maven tree in other characters that was recorded as empty stays so until then. It needs a project that sets the `tokens` parameter, and the key is part of a stored form. Recommendation: accept.
+- **PLAN-AR-32, residue on the safe side** (`landings/PLAN-AR-32.md`): two Jest runs in one log that fail different tests of one file, a Jest header with the run time in the file name, a test whose text repeats Jest's own words, coloured `tsc` output, and L2-4 (the cut is asserted for one case each). Recommendation: accept.
+- **PLAN-AR-32, Gradle's parser does not receive the cut** (`BuildLogParsers.compiled`): the failed tasks are named at the end of the log, which a cut keeps; a report longer than the kept tail was not examined. Recommendation: accept.
 
 ## Recommended for acceptance, waiting for the operator's word
 

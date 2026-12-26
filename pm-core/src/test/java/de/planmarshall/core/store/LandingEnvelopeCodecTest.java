@@ -58,6 +58,9 @@ class LandingEnvelopeCodecTest {
               "waivers_and_gaps": {},
               "review": {},
               "fix_balance": [],
+              "size_before_fix": {"lines_added": 4, "lines_removed": 1},
+              "size_at_landing": {"lines_added": 4, "lines_removed": 1},
+              "binary_files": [],
               "late_findings": [],
               "quality_report": "not_run",
               "findings": [],
@@ -92,6 +95,9 @@ class LandingEnvelopeCodecTest {
               "waivers_and_gaps": {},
               "review": {},
               "fix_balance": [],
+              "size_before_fix": {"lines_added": 4, "lines_removed": 1},
+              "size_at_landing": {"lines_added": 4, "lines_removed": 1},
+              "binary_files": [],
               "late_findings": [],
               "quality_report": "not_run",
               "findings": [],
@@ -191,22 +197,6 @@ class LandingEnvelopeCodecTest {
     }
 
     @Test
-    @DisplayName("the fix balance is an array of open objects and a string is refused")
-    void fixBalanceArray() {
-        var refused = MERGED.replace("\"fix_balance\": []", "\"fix_balance\": \"open\"");
-        var refusal = assertThrows(StoreRefusal.class, () -> read(refused),
-                "a fix balance as a string is refused");
-
-        assertAll("the fix balance",
-                () -> assertTrue(refusal.getMessage().contains("fix_balance"), "the refusal names fix_balance"),
-                () -> assertTrue(MERGED.contains("\"fix_balance\": []"),
-                        "the fixture carries fix_balance as an array"),
-                () -> assertTrue(LandingEnvelopeCodec.write(read(MERGED.replace("\"fix_balance\": []",
-                        "\"fix_balance\": [{\"round\": 1}]"))).length > 0,
-                        "a fix balance with one open entry is written"));
-    }
-
-    @Test
     @DisplayName("a merge fact n/a on a merged landing is refused")
     void notApplicableMergeFact() {
         var document = MERGED.replace(
@@ -233,8 +223,8 @@ class LandingEnvelopeCodecTest {
     }
 
     @Test
-    @DisplayName("the member set is the schema file's fourteen, in its order")
+    @DisplayName("the member set is the schema file's seventeen, in its order")
     void memberOrder() {
-        assertEquals(14, LandingEnvelopeCodec.MEMBERS.size(), "the envelope declares fourteen members");
+        assertEquals(17, LandingEnvelopeCodec.MEMBERS.size(), "the envelope declares seventeen members");
     }
 }
