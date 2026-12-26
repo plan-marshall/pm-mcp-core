@@ -234,7 +234,7 @@ List<String> binaryFiles, boolean complete) {
         var later = rounds.subList(rounds.indexOf(round) + 1, rounds.size());
         var own = held.stream().filter(finding -> finding.resolution() == Resolution.FIXED).filter(finding -> later
                 .stream().noneMatch(next -> records.carried().getOrDefault(next, List.of())
-                        .contains(finding.findingId()))).toList();
+                .contains(finding.findingId()))).toList();
         var lastKnown = records.fixes().complete() && later.stream()
                 .filter(next -> !records.carried().containsKey(next))
                 .noneMatch(next -> own.stream().anyMatch(finding -> mayCarry(next, finding)));
