@@ -220,7 +220,7 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
 
 ## Watches
 
-- **Answers owed to the clients' epic `ui-improvements-2`** (in pm-mcp-clients; the operator passes them on): the glyph set (message `-006`), after PLAN-CL-13 has landed. The secret parameter, the call id and P-1 are answered. The shipped profiles in pm-mcp-clients still need the pointer `call_id`. The time of a plan (message `-009`): the eight answers are given (## Decisions, 2026-12-26); the wire form is plan-marshall-documentation's (T-1) and the code is PLAN-CL-111. (history.md:2036-2037)
+- **Answers owed to the clients' epic `ui-improvements-2`** (in pm-mcp-clients; the operator passes them on): the glyph set (message `-006`), after PLAN-CL-13 has landed. The secret parameter, the call id and P-1 are answered. The shipped profiles in pm-mcp-clients still need the pointer `call_id`. The time of a plan (message `-009`): the eight answers are given (## Decisions, 2026-12-26) and the operator pasted them into the clients' session on 2026-12-26; the wire form is plan-marshall-documentation's (T-1) and the code is PLAN-CL-111. (history.md:2036-2037)
   [keep: open_item — closes when `-006` is answered, after PLAN-CL-13]
 - **Documentation owed in plan-marshall-documentation** (the operator's word, 2026-12-25): the pull requests that close the open question on unenforced egress and answer P-1; after PLAN-CL-110 the open question `config-reachability` and issue #71. The description of `paired_by` in `web-devices.schema.json` follows with PLAN-CL-108 D6. (history.md:2038-2039)
   [keep: owed_outside — plan-marshall-documentation]
