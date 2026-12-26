@@ -138,6 +138,7 @@ The plan adds its own entry to `doc/Traceability.adoc` for deliverable 1, in the
 - Depends on: none
 - Waits outside this epic: none (R23).
 - Overlaps with: every plan appends to `doc/Traceability.adoc` and `doc/plans/owed-outside.adoc`, so the run reads the head of `main` first and keeps both hunks.
+- Sequenced after: PLAN-KIT-12 of the kit epic, running since 2026-12-26. Its deliverable 8(b) decides which files below a test root count as files of the project and changes `ModuleDiscovery.java`, `ModuleFileRulesTest.java`, `core-discovery.adoc` and the ADR directory `core-discovery`. Deliverable 1 here moves the lookup of a module's file out of the same class, so it starts from the state PLAN-KIT-12 leaves on `main`; where that plan changed what the lookup counts, the shared code keeps its rule and the run says so.
 - Adjacent to: PLAN-AR-33 changes other classes of `core.build` and `runtime.job`; no Java file is shared.
 
 ## Hand-Off Command
