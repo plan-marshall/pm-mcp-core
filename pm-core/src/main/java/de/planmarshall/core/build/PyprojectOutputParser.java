@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -246,8 +247,22 @@ public class PyprojectOutputParser {
      * @throws NullPointerException if the log text is null
      */
     public static ParsedBuild parse(String logText) {
+        return parse(logText, false);
+    }
+
+    /**
+     * Parses a pyproject build log whose text may be the tail of a log a read cut. The diagnostics are the same as those
+     * of {@link #parse(String)}; a cut text never says that every failure is filed
+     * ({@link ParsedBuild#everyFailureFiled()}), because the lost head can hold another one.
+     *
+     * @param logText the log text as the caller holds it; ANSI escape sequences are stripped here
+     * @param cut     whether the text is the tail alone of a log the read cut
+     * @return the parsed build
+     * @throws NullPointerException if the log text is null
+     */
+    public static ParsedBuild parse(String logText, boolean cut) {
         Objects.requireNonNull(logText, "logText");
-        return parseStripped(BuildLogText.stripAnsi(logText));
+        return parseStripped(BuildLogText.stripAnsi(logText), cut);
     }
 
     /**
@@ -257,40 +272,46 @@ public class PyprojectOutputParser {
      * @return the parsed build
      */
     public static ParsedBuild parse(Path logFile) {
-        return parseStripped(BuildLogText.read(logFile));
+        var read = BuildLogText.readLog(logFile);
+        return parseStripped(read.text(), read.cut());
     }
 
-    private static ParsedBuild parseStripped(String logText) {
+    private static ParsedBuild parseStripped(String logText, boolean cut) {
         String bounded = BuildLogText.boundLines(logText);
         List<String> lines = withoutCarriageReturns(List.of(bounded.split("\n", -1)));
-        var diagnostics = new ArrayList<Diagnostic>();
+        List<Diagnostic> mypy = List.of();
+        List<Diagnostic> ruff = List.of();
+        List<Diagnostic> pytest = List.of();
         var examined = new ArrayList<String>();
         @Nullable TestCounts testCounts = null;
         boolean successMarker = false;
         if (MYPY_DETECT.matcher(bounded).find()) {
-            diagnostics.addAll(mypyDiagnostics(lines));
+            mypy = mypyDiagnostics(lines);
             examined.addAll(mypyModules(lines));
         }
         if (RUFF_DETECT.matcher(bounded).find()) {
-            diagnostics.addAll(ruffDiagnostics(lines));
+            ruff = ruffDiagnostics(lines);
             examined.addAll(ruffModules(lines));
         }
         // the population reads the short-summary paths independently of the diagnostics guard: a skip-only log names its
         // module too, and its guard is the pattern itself (ADR core-build/019)
         examined.addAll(pytestModules(lines));
         if (hasPytestOutput(lines)) {
-            diagnostics.addAll(pytestDiagnostics(lines));
+            pytest = pytestDiagnostics(lines);
             testCounts = pytestTestCounts(lines).orElse(null);
             successMarker = hasPassedSummary(lines);
         }
-        List<Diagnostic> result = List.copyOf(diagnostics);
+        List<Diagnostic> result = Stream.of(mypy, ruff, pytest).flatMap(List::stream).toList();
         boolean failed = result.stream().anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR);
         BuildStatus status = failed ? BuildStatus.FAILURE : BuildStatus.SUCCESS;
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         return ParsedBuild.builder().diagnostics(result).status(status).successMarker(successMarker)
                 .testCounts(testCounts).noTestsRan(noTestsRan).skippedTests(pytestSkippedTests(lines))
-                .examinedPopulation(ExaminedPopulation.of(examined)).build();
+                .examinedPopulation(ExaminedPopulation.of(examined))
+                .everyFailureFiled(!cut && PythonFailureEvidence.isComplete(lines,
+                        new PythonFailureEvidence.Filed(mypy, ruff, pytest)))
+                .build();
     }
 
     private static List<String> mypyModules(List<String> lines) {

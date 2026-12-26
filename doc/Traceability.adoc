@@ -5556,7 +5556,7 @@ Implementation (a baseline diagnostic explains a red only where it names what fa
 and only where `ParsedBuild.everyFailureFiled` says that the parser filed a
 diagnostic for every failure the log states; the Maven parser sets the member unless the log was cut or the
 deduplication dropped an error with other words, the Gradle parser
-by counting the evidence of each failed task in `GradleFailureEvidence`, the other parsers leave it `false`; the step
+by counting the evidence of each failed task in `GradleFailureEvidence` (the other parsers: the next entry); the step
 asks `TestScopeDivergence.detectExclusion` with the selection of the invocation before it writes a row of a gate that
 claims tests, and `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
 whose dependency tree or report was not read completely is `reported: false` with its diagnostics, so its edges are
@@ -5619,6 +5619,51 @@ link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-co
 link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006],
 link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035],
 link:plans/owed-outside.adoc[Owed Outside]
+
+Implementation (the parsers of ESLint, Jest, pytest, mypy and ruff set
+`ParsedBuild.everyFailureFiled` where the number of failures the tool states is the number they filed, the TypeScript
+parser where it filed every error line and each printed count agrees; a cut log, a
+failure no count includes, in one of the forms the guide lists, and the marker of a second tool of the npm family (`NpmTool`) leave it `false`, and TAP and
+npm's own errors never set it; the goal lines of two Maven projects that differ in the project alone lose no failure where
+each failing test or compile error has a line of its own, and the tests of each project are in the log
+(`MavenFailureEvidence`); a red of TypeScript or ESLint stays a failed `build` row,
+because their logs name no examined module; a line inside a Maven dependency tree that is neither a branch nor a line of
+the build leaves the module `reported: false`):
+link:../pm-core/src/main/java/de/planmarshall/core/build/BuildToolLines.java[BuildToolLines],
+link:../pm-core/src/main/java/de/planmarshall/core/build/DiagnosticCollector.java[DiagnosticCollector],
+link:../pm-core/src/main/java/de/planmarshall/core/build/MavenOutputParser.java[MavenOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/ParsedBuild.java[ParsedBuild],
+link:../pm-core/src/main/java/de/planmarshall/core/build/MavenFailureEvidence.java[MavenFailureEvidence],
+link:../pm-core/src/main/java/de/planmarshall/core/build/NpmTool.java[NpmTool],
+link:../pm-core/src/main/java/de/planmarshall/core/build/StatedCount.java[StatedCount],
+link:../pm-core/src/main/java/de/planmarshall/core/build/TypeScriptOutputParser.java[TypeScriptOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/EslintOutputParser.java[EslintOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/JestOutputParser.java[JestOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/JestFailureEvidence.java[JestFailureEvidence],
+link:../pm-core/src/main/java/de/planmarshall/core/build/PyprojectOutputParser.java[PyprojectOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/PythonFailureEvidence.java[PythonFailureEvidence],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParser.java[MavenDiscoveryOutputParser],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildLogParsers.java[BuildLogParsers]
+
+Verified by (each settled end to end: the failing tests and the compile errors of two Maven modules, the recorded Jest
+failure, a pytest red and a red of mypy and pytest, each on both sides, with their `baseline_red` row; a new failing test,
+a crashed test process, an unfiled failure beside an old one and the completely filed red of TypeScript and ESLint as
+failed `build` rows; per tool the logs whose counts agree, whole and cut, and those with a missing, unreadable or higher
+count, a dropped duplicate, an uncounted failure or a second tool; the dependency tree in the characters of
+`-Dtokens=extended` and `-Dtokens=whitespace`, and the lines the build prints inside a tree):
+link:../pm-core/src/test/java/de/planmarshall/core/build/MavenOutputParserTest.java[MavenOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/TypeScriptOutputParserTest.java[TypeScriptOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/EslintOutputParserTest.java[EslintOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/JestFailureEvidenceTest.java[JestFailureEvidenceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/PythonFailureEvidenceTest.java[PythonFailureEvidenceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/MavenDiscoveryOutputParserTest.java[MavenDiscoveryOutputParserTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_baseline_proof_sources_and_the_baseline_worktree_lifecycle[Build Output Parsers Developer Guide § Baseline Proof Sources and the Baseline Worktree Lifecycle],
+link:../pm-core/doc/developer/core-discovery.adoc#_the_discovery_jobs[Core Discovery Developer Guide § The Discovery Jobs],
+link:specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime Specification § Parsers and Gates (item 4, _Verdict_)],
+link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
+link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006]
 
 [#PM-SVC-1]
 === PM-SVC-1: Integrated Build Server & Working-Tree Hash Freshness
