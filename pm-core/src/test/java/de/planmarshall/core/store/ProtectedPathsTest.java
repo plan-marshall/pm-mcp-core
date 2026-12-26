@@ -317,6 +317,18 @@ class ProtectedPathsTest {
     }
 
     @Test
+    @DisplayName("a capital sharp s, a small one and a double s are one name to a full case fold")
+    void sharpS() {
+        assertAll("the sharp s",
+                () -> assertTrue(ProtectedPaths.inHooksDirectory("tools/STRA\u1E9EE/a", "tools/stra\u00DFe"),
+                        "the capital letter names the directory"),
+                () -> assertTrue(ProtectedPaths.inHooksDirectory("tools/strasse/a", "tools/STRA\u1E9EE"),
+                        "the double s names the directory"),
+                () -> assertFalse(ProtectedPaths.inHooksDirectory("tools/strase/a", "tools/stra\u00DFe"),
+                        "a single s names another directory"));
+    }
+
+    @Test
     @DisplayName("a directory above a protected path or above the hooks directory is told apart from its neighbours")
     void directoryAboveAProtectedPath() {
         assertAll("the directories above",

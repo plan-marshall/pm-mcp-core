@@ -386,24 +386,19 @@ public final class CreateScopeSequence {
 
     /**
      * The authoritative write. The step holds the workspace lock, under which the entry is verified and read, and
-     * acquires the plan lock after it, the order of the lock levels. The sources that enter the plan are the ones read here
-     * and handed to the move, so they are judged here, before the plan's directory exists. The workspace transaction the move stages its
-     * deletions in is not committed, because the entry is deleted last.
+     * acquires the plan lock after it, the order of the lock levels. The sources that enter the plan are the ones read
+     * here, so they are judged here, before the plan's directory exists. The entry is verified once more when all of it
+     * was taken: a store edited outside the runtime in between reaches no plan. The workspace transaction the move stages
+     * its deletions in is not committed, because the entry is deleted last.
      */
     private PendingEntryCreation.Moved createScope(LockTransaction transaction, JournalScope workspace,
             JournalScope plan, Request request, AtomicReference<List<String>> taken) {
         transaction.acquire(plan.lockKey());
         var entries = new PendingEntryStore(workspace);
-        var integrity = entries.verify(transaction, request.entryId(), stores.auditSink());
-        if (integrity instanceof PendingEntryStore.Integrity.Absent) {
-            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(request.entryId()));
-        }
-        if (!(integrity instanceof PendingEntryStore.Integrity.Verified)) {
-            throw new IllegalStateException("The pending entry %s does not verify".formatted(request.entryId()));
-        }
-        var judged = entries.verifiedSources(transaction, request.entryId(), stores.auditSink())
+        requireVerified(entries, transaction, request.entryId());
+        var judged = entries.readSources(request.entryId())
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "The pending entry %s has no source manifest that verifies".formatted(request.entryId())));
+                        "The pending entry %s has no source manifest".formatted(request.entryId())));
         StartGate.sourceRefusal(judged, Set.of()).ifPresent(refusal -> {
             throw new SourcesRefused(refusal);
         });
@@ -418,7 +413,7 @@ public final class CreateScopeSequence {
         var staged = ScopeTransaction.open(transaction, workspace, stores.auditSink(), stores.clock());
         request.scopeWrites().stage(target);
         var moved = new PendingEntryCreation(workspace).move(staged, target, request.entryId(),
-                request.createdAt(), judged);
+                request.createdAt());
         var baseBranch = request.pullRequestBaseBranch();
         if (baseBranch != null) {
             StartSources.writePullRequestBaseBranch(new PlanOverridesStore(plan), target, baseBranch,
@@ -426,8 +421,19 @@ public final class CreateScopeSequence {
         }
         new ReferencesStore(plan).create(target,
                 ReferencesRecord.initial(request.capturedChanges(), request.commitsAheadPaths()));
+        requireVerified(entries, transaction, request.entryId());
         target.commit();
         return moved;
+    }
+
+    private void requireVerified(PendingEntryStore entries, LockTransaction transaction, EntryId entryId) {
+        var integrity = entries.verify(transaction, entryId, stores.auditSink());
+        if (integrity instanceof PendingEntryStore.Integrity.Absent) {
+            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
+        }
+        if (!(integrity instanceof PendingEntryStore.Integrity.Verified)) {
+            throw new IllegalStateException("The pending entry %s does not verify".formatted(entryId));
+        }
     }
 
     private void writeCaptureRef(String planId, String snapshotSha) {

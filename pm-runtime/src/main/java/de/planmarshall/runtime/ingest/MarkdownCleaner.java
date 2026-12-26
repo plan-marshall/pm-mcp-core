@@ -12,6 +12,7 @@ package de.planmarshall.runtime.ingest;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -162,9 +163,11 @@ final class MarkdownCleaner {
             return Optional.of(text.endsWith("\n") ? rendered : rendered.stripTrailing());
         }
 
+        /** The hidden characters of what goes are reported as those of what stays are. */
         void report(String kind, String content) {
-            findings.add(new Finding(kind, content.strip()));
-            removed.append('\n').append(content);
+            var text = visible(content);
+            findings.add(new Finding(kind, text.strip()));
+            removed.append('\n').append(text);
         }
 
         private void children(Node parent) {
@@ -445,7 +448,7 @@ final class MarkdownCleaner {
         return switch (node) {
             case Text text -> text.getLiteral();
             case Code code -> code.getLiteral();
-            case FencedCodeBlock code -> code.getLiteral();
+            case FencedCodeBlock code -> Objects.toString(code.getInfo(), "") + "\n" + code.getLiteral();
             case IndentedCodeBlock code -> code.getLiteral();
             case SoftLineBreak _, HardLineBreak _ -> "\n";
             default -> "";

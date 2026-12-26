@@ -4569,8 +4569,8 @@ into the plan's scope and an epic's into its git-tracked ledger, because an epic
 a named reason
 (link:../adr/core-store/083-the-store-level-creation-carries-a-plans-sources-alone.adoc[ADR 083]). The caller holds the
 workspace lock and has verified the entry under it before the move; the move itself reads the record, the manifest and
-the stores without a verification, unless the caller hands it the manifest it judged. A caller that decides by the
-manifest reads it through `PendingEntryStore.verifiedSources`, from the bytes the digest was verified for. That verification is the guard of every path the entry's operations use: `move`,
+the stores without a verification, so a creation verifies the entry once more after the move and before it commits. A
+caller that decides by the manifest reads it through `PendingEntryStore.verifiedSources`, from the bytes the digest was verified for. That verification is the guard of every path the entry's operations use: `move`,
 `discard`, `read` and `readSources` resolve the entry's paths through `JournalScope.resolve`, which follows a link in a
 parent directory, whereas `verify` reaches every store through `JournalScope.resolveWithoutLinks` and refuses a link
 below the path base. A caller that acts on an entry therefore verifies it under the lock first, and the periodic sweep

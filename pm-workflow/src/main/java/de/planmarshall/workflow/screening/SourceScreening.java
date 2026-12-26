@@ -375,11 +375,11 @@ public final class SourceScreening {
         final Optional<Source> found;
         try (var lock = ports.locks().openTransaction()) {
             lock.acquire(workspace.lockKey());
+            found = ports.entries().verifiedSources(lock, entryId, ports.audit())
+                    .flatMap(manifest -> manifest.source(sourceId));
             if (edited(lock, entryId)) {
                 return new Withheld(ENTRY_CHANGED);
             }
-            found = ports.entries().verifiedSources(lock, entryId, ports.audit())
-                    .flatMap(manifest -> manifest.source(sourceId));
         }
         if (found.isEmpty()) {
             return new Withheld("unknown_source");
@@ -551,10 +551,12 @@ public final class SourceScreening {
     }
 
     private Optional<SourceManifest> manifest(LockTransaction lock, EntryId entryId) {
+        // The entry is verified after the read, so that a manifest edited before it is not answered as an absent one
+        var manifest = ports.entries().verifiedSources(lock, entryId, ports.audit());
         if (edited(lock, entryId)) {
             throw new IllegalStateException("The pending entry %s does not verify".formatted(entryId));
         }
-        return ports.entries().verifiedSources(lock, entryId, ports.audit());
+        return manifest;
     }
 
     private Optional<Source> unscreened(EntryId entryId, String sourceId) {

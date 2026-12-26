@@ -386,8 +386,12 @@ public final class ProtectedPaths {
                         && file.contentDigest().equals(contentDigest));
     }
 
-    /** Upper case first: it unifies the letters that only a full case fold does, such as the long s. */
+    /**
+     * By way of the upper case, which unifies the letters that only a full case fold does, such as the long s; and lower
+     * case before it, because the capital sharp s has no upper case of its own.
+     */
     private static String normalizeLower(String value) {
-        return Normalizer.normalize(value, Normalizer.Form.NFC).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT)
+                .toLowerCase(Locale.ROOT);
     }
 }

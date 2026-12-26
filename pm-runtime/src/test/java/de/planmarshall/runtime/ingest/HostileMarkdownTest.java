@@ -247,14 +247,18 @@ class HostileMarkdownTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"[x](javascript:x 'a&#xE0069;b')", "a <details>b [c</details>d](javascript:x 'a&#xE0069;b')",
-            "a <details>b [c</details>d](a.md 'a&#xE0069;b')", "a <details>b [c</details>d](a&#xE0069;b.md)"})
-    @DisplayName("a hidden character of a link is reported whatever becomes of the link")
-    void hiddenCharacterOfALinkThatGoes(String markdown) {
+            "a <details>b [c</details>d](a.md 'a&#xE0069;b')", "a <details>b [c</details>d](a&#xE0069;b.md)",
+            "a <details>[x](a.md 'a&#xE0069;b')</details> c", "a <details>b&#xE0069;c</details> d",
+            "a <details>![x](a.png 'a&#xE0069;b')</details> c", "a ![x&#xE0069;y](a.png) c",
+            "a ![x](a.png 'a&#xE0069;b') c", "c\n\n[x]: a.md 'a&#xE0069;b'",
+            "c\n\n<details>\n\n```a&#xE0069;b\nd\n```\n\n</details>"})
+    @DisplayName("a hidden character is reported once, whatever becomes of the part it stands in")
+    void hiddenCharacterOfAPart(String markdown) {
         var validation = validator.validate(markdown, Mode.CLEANING, null, Context.closed());
 
         assertAll("the hidden character",
-                () -> assertTrue(validation.findings().stream().map(Finding::kind)
-                        .anyMatch(MarkdownCleaner.HIDDEN_CHARACTER::equals), "the character is reported"),
+                () -> assertEquals(1, validation.findings().stream().map(Finding::kind)
+                        .filter(MarkdownCleaner.HIDDEN_CHARACTER::equals).count(), "the character is reported once"),
                 () -> assertFalse(HiddenCharacters.isHidden(validation.cleaned()), "the character is not delivered"));
     }
 
@@ -268,8 +272,12 @@ class HostileMarkdownTest {
         var neutralized = validator.validate("[x](javascript:x '" + hidden + "')", Mode.CLEANING, null,
                 Context.closed());
 
+        var inSection = validator.validate("a <details>[x](a.md '" + hidden + "')</details> b", Mode.CLEANING, null,
+                Context.closed());
+
         assertAll("the rule hits",
                 () -> assertFalse(plain.ruleHits().isEmpty(), "the instruction hits a rule in a link that stays"),
+                () -> assertFalse(inSection.ruleHits().isEmpty(), "and in one within a collapsed section"),
                 () -> assertEquals(plain.ruleHits(), neutralized.ruleHits(), "and in one that is taken out"));
     }
 

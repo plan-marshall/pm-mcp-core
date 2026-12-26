@@ -16,9 +16,11 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -172,28 +175,33 @@ class CreateScopeScreenedSourcesTest {
                         "the plan should be live"));
     }
 
-    @Test
-    @DisplayName("a manifest edited outside the runtime after it was judged does not reach the plan")
-    void editedAfterTheJudgement() throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"sources/sources.json", "grants.jsonl"})
+    @DisplayName("a store of the entry edited outside the runtime while the plan takes it refuses the creation")
+    void editedWhileThePlanTakesIt(String store) {
         inWorkspace(write -> store(write, Verdict.CLEAN));
-        var judged = fixture.entries.readSources(entryId).orElseThrow();
-        var edited = SourceManifestCodec.write(judged.withVerdict(LESSON_SOURCE, Verdict.SUSPICIOUS, null));
+        var edited = fixture.workspace.resolve(PendingEntryStore.entryPath(entryId, store));
+        var content = store.endsWith(".json") ? SourceManifestCodec.write(fixture.entries.readSources(entryId)
+                .orElseThrow().withVerdict(LESSON_SOURCE, Verdict.SUSPICIOUS, null)) : new byte[0];
         var writes = request.scopeWrites();
-        // The caller's own writes are staged after the judgement and before the sources are carried
+        // The caller's own writes are staged after the entry was verified and before its stores are taken
         request = fixture.request(entryId, fixture.status(planId, fixture.createdAt(),
                 CreateScopeFixture.RUNNING_PHASE, null), null).scopeWrites(target -> {
                     writes.stage(target);
-                    overwrite(fixture.entries.sourcesStore(entryId), edited);
+                    overwrite(edited, content);
                 }).build();
-        expect(reports.report(anyObject(), anyObject(), anyObject(), anyObject(), anyObject())).andReturn(null).once();
         replay(reports);
 
-        var outcome = runWhile(() -> { });
+        var refusal = assertThrows(IllegalStateException.class, () -> runWhile(() -> { }),
+                "the creation should be refused");
 
-        assertInstanceOf(Created.class, outcome, "the creation should be made");
-        var carried = fixture.planDirectory(planId).resolve("sources/sources.json");
-        assertEquals(judged, SourceManifestCodec.read(carried, Files.readAllBytes(carried)),
-                "the plan should hold the judged manifest");
+        assertAll("the refused creation",
+                () -> assertTrue(refusal.getMessage().contains("does not verify"), "the refusal should name the entry"),
+                () -> assertFalse(Files.exists(fixture.planDirectory(planId).resolve("mcp/status.json")),
+                        "no plan should be live"),
+                () -> assertTrue(fixture.entries.read(entryId).isPresent(), "the entry should stay"),
+                () -> assertArrayEquals(content, Files.readAllBytes(edited), "the edit should stay"));
+        verify(reports);
     }
 
     private static void overwrite(Path file, byte[] content) {

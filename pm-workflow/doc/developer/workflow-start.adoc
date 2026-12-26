@@ -54,12 +54,13 @@ record of a reconciliation whose store is no journaled store.
 . *The new scope*, the authoritative write, one transaction of the plan scope under the workspace and the plan lock.
   Before its first file the sources of the entry, read under that lock, pass the gate's rule once more
   (`StartGate.sourceRefusal`): a source stored since the re-checks, or removed and added again, that is `unscreened` or
-  `suspicious` is the outcome `Refused` with the gate's reason, no file of the plan exists and the entry stays. The move
-  takes the manifest that was judged and does not read it again. Then
+  `suspicious` is the outcome `Refused` with the gate's reason, no file of the plan exists and the entry stays. Then
   the caller's own stores (`Request.scopeWrites`, the plan's record `mcp/status.json` among them), the entry's source
   directory, transcript, question log and decision store moved in by `PendingEntryCreation.move` as it is, the base
   branch of a start from a pull request in `overrides.json`, and the initial `references.json`, with the captured
-  changes of a start from local changes, through `ReferencesStore.create`. There is no step and no crash window between them.
+  changes of a start from local changes, through `ReferencesStore.create`. Before the
+  commit the entry is verified once more: a store of it edited outside the runtime since the first verification ends the
+  creation with an `IllegalStateException`, and no plan exists. There is no step and no crash window between them.
 . *The capture ref* of a plan from local changes, `refs/pm-mcp/captures/<plan_id>` at the recorded
   `captured_changes.snapshot_sha`, through `CaptureRefPort` and only while the plan still runs. The sequence takes the SHA as a value and makes no
   snapshot commit.
