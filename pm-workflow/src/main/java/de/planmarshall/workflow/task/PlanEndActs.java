@@ -58,7 +58,7 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * position, then moves the plan into the archive by {@link PlanArchive} under the same plan lock, so a crash between the
  * status write and the rename is finished by {@link de.planmarshall.core.store.PlanArchiveRecovery PlanArchiveRecovery}.
  * After the commit it withdraws the plan's open queue tasks, ends its workers and cancels its jobs through
- * {@link WorkerEndPort}, releases every lesson the plan claimed, and hands the report {@code plan.ended} to
+ * {@link WorkerEndPort}, ends every claim of the plan on a lesson by what the plan did, and hands the report {@code plan.ended} to
  * {@link ReportSink}. Telling the epic through {@link PlanFollow} is the last step, below the plan lock and after the
  * report, so a follow that fails leaves the end carried out; it is made also when an earlier step behind the commit
  * failed. A claimed lesson that differs from its digest is released by nobody and is named in the result.

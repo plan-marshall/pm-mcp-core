@@ -120,7 +120,13 @@ class HostileMarkdownTest {
             "<math><details><![CDATA[></details>]]>\n\n" + HIDDEN + "\n\n</details></math>",
             "a <svg><details><![CDATA[></details>]]>" + HIDDEN + "</details></svg>",
             "<details><svg><foreignObject></svg><![CDATA[></details>]]>\n\n" + HIDDEN,
-            "<details><noscript><svg><foreignObject></noscript><![CDATA[></noscript></details>]]>\n\n" + HIDDEN);
+            "<details><noscript><svg><foreignObject></noscript><![CDATA[></noscript></details>]]>\n\n" + HIDDEN,
+            "<details><svg><style><![CDATA[</style></svg></details>]]>\n\n" + HIDDEN,
+            "<details><math><title><![CDATA[</title></math></details>]]>\n\n" + HIDDEN,
+            "a <details><SVG><script><![CDATA[</script></svg></details>]]>" + HIDDEN,
+            "<details><svg><style><!--</style></svg></details>-->\n\n" + HIDDEN,
+            "<details><svg><style><g title=\"</style></svg></details>\">\n\n" + HIDDEN,
+            "<details><noscript><svg><style><!--</noscript></details>-->\n\n" + HIDDEN);
 
     private final IngestionValidator validator = new IngestionValidator();
 

@@ -75,7 +75,7 @@ The report `source.flagged` is written after the commit. The spans and the flags
 `Flagged` and `Unscreened` carry the digest of the source they show, and `open` answers a `suspicious` source `Flagged`
 again, after a restart too; the spans are then missing, because they live in the cache.
 `accept(entryId, sourceId, digest, reason, operator)` takes that digest back: where another source stands under the id
-by then, removed and added again, nothing is accepted and nothing is audited. Otherwise it records the operator's word
+by then, removed and added again with other files, nothing is accepted and nothing is audited. Otherwise it records the operator's word
 on a flagged or an unscreened source:
 the verdict `accepted` with the reason, and the audit event `screen_accepted` with the channel, the paired device and
 the OS principal. `StartSources.removeSource` is the other way out.
@@ -93,7 +93,9 @@ accepts the edit or abandons the entry.
 author. `InstructionFiles` matches the instruction-file column of `core`'s `HarnessIntegrationTable`, the union over the
 harnesses, at any depth, ignoring case and after NFC normalisation. It also matches a path that is a directory of such a
 pattern itself (`sub/.claude`, `sub/.claude/rules`): a forge lists a file, so what stands there is a link or a submodule,
-and the harness finds its files behind it. `ProtectedPaths` flags the path of a protected directory for the same reason; it gives the protected families, the
+and the harness finds its files behind it. For the same reason the path of a protected directory and of a directory above a
+protected path (`.vscode`, `.github`, `tools` over the hooks directory `tools/hooks`) is flagged. A link under any other name is
+not. `ProtectedPaths` gives the protected families, the
 project's hooks directory among them, wherever it lies: of `.marshall/**`, which is an open question, only a path inside
 it is flagged, or each one where the setting leaves the repository. A list of changed files that the forge cut is a flag of its own.
 

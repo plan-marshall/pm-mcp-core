@@ -304,6 +304,23 @@ class ProtectedPathsTest {
         assertTrue(ProtectedPaths.of(controls).isEmpty(), "a parent or a sibling name is not a protected path");
     }
 
+    @Test
+    @DisplayName("a directory above a protected path or above the hooks directory is told apart from its neighbours")
+    void directoryAboveAProtectedPath() {
+        assertAll("the directories above",
+                () -> assertTrue(ProtectedPaths.isAboveProtected(".github", null), "the workflows lie below it"),
+                () -> assertTrue(ProtectedPaths.isAboveProtected("a\\..\\.VSCode", null), "the tasks lie below it"),
+                () -> assertTrue(ProtectedPaths.isAboveProtected("tools", "tools/hooks"), "the hooks lie below it"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected("tools", null), "no hooks directory is set"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected("tools/hooks", "tools/hooks"),
+                        "the hooks directory is not above itself"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected("tools", "../tools/hooks"),
+                        "the setting leaves the repository"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected(".githubs", null), "a longer name is another one"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected(".", null), "the root is no changed path"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected("../.github", null), "a climbing path is protected"));
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"./.github/workflows/ci.yml", ".github//workflows/ci.yml",
             "docs/../.github/workflows/x.yml", ".github\\workflows\\ci.yml", "./lefthook.yml",

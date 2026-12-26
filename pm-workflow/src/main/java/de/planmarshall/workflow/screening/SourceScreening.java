@@ -330,8 +330,8 @@ public final class SourceScreening {
      * were shown: a changed file flagged without a diff and a cut list of changed files are covered by none, so
      * {@link #recheck} keeps answering them and the removal of the source is the operator's one way out.
      * <p>
-     * The word is about the source the operator was shown. Where another one stands under the id by now, because it was
-     * removed and added again, nothing is accepted and nothing is audited: the caller shows the source again.
+     * The word is about the source the operator was shown. Where one with other files stands under the id by now, because
+     * it was removed and added again, nothing is accepted and nothing is audited: the caller shows the source again.
      *
      * @param entryId  the entry
      * @param sourceId the source

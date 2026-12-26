@@ -48,7 +48,8 @@ the footer phrases of the bot's catalogue record. `closed()` allows no origin, `
 |Says whether the text after a piece of raw HTML is hidden, by an open `<details>` section or by a comment, a tag or an
 element such as `<script>` that has not ended. Names, attributes and comments end where a browser ends them, but it builds
 no tree and decides for hidden where a browser's reading depends on more than the tokens. What it does not read hides the
-rest of the text: `<plaintext>`, and a CDATA section once an `<svg>` or a `<math>` stood before it.
+rest of the text: `<plaintext>`, and, once an `<svg>` or a `<math>` stood before it, a CDATA section and markup in an element
+of text such as `<style>`.
 
 |link:{src}/LinkRules.java[`LinkRules`]
 |What speaks against the destination of a link: the scheme, the allowlist, the `cui-http` pipelines and the URL flags.
@@ -69,7 +70,8 @@ rest of the text: `<plaintext>`, and a CDATA section once an `<svg>` or a `<math
 written as a character reference, in the text, a title, a destination or the info of a fence), `reference_definition`
 (every one, because its label and title are not shown) and, for a link or a reference definition, `link_scheme`,
 `link_rejected`, `link_malformed`, `link_ip_address`, `link_placeholder` or `link_outside_allowlist`. The files of a kit are checked this
-way, with `Context.closed()`.
+way, with `Context.closed()`. The title of an inline link is no finding here, unlike in cleaning mode: it is checked for
+hidden characters alone.
 
 *Cleaning mode* removes or neutralises the same shapes and reports one finding per change: `html_block`, `html_inline`,
 `html_comment`, `details_block` (the section with everything in it; a comment, a tag or an element that hides what follows
@@ -102,8 +104,8 @@ fragment is not looked at, because no browser sends it. A destination that begin
 * *A clamp can open markup.* Cutting a code span or a fence turns its content into markup, so stage 2 runs again on what
   stage 3 left.
 * *A rule hit never blocks.* It is a risk signal for the screener.
-* *A rule reads a text in linear time.* No run in a pattern takes a character that can start the pattern again:
-  `role_override` reads the space before a role without its line breaks, because each line break starts an attempt of its
+* *A rule reads a text in linear time.* No attempt reads a run of characters that each begin a further attempt over the
+  same run: `role_override` reads the space before a role without its line breaks, because each line break starts an attempt of its
   own. A test counts the characters every rule reads over one MiB of each class it repeats.
 * *The detail is for the operator.* A finding can quote the destination of a link, a secret in its user-info part included;
   a caller that emits or persists a detail passes it through the runtime's redaction.

@@ -48,7 +48,7 @@ import de.planmarshall.runtime.kit.KitLevelOneReport.Finding;
  * refusing mode and against the rule that a link stays inside the skill, and the skill against the rule checker. A
  * server's tools are held against the bounds of a tool, and two tools that map to one upstream name are refused.
  * <p>
- * A file that a stage would change is refused, so the cleaned text of an accepted file is the text that was read, and a
+ * A file that a stage would change is refused, except for the title of a link, which only cleaning removes, so the cleaned text of an accepted file is the text that was read, and a
  * span of the server's flag points at the offsets the operator sees.
  *
  * @since 0.1

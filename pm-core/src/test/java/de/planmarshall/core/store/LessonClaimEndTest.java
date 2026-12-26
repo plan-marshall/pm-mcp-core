@@ -295,12 +295,12 @@ class LessonClaimEndTest {
          *
          * @param name          what the record says
          * @param outcome       the outcome of the plan
-         * @param mergeOutcome  the outcome of the landing, as it is retained
+         * @param mergeOutcome  the outcome of the landing, as it is retained; {@code null} without one
          * @param step          the record of the step that writes the files; {@code null} without one
          * @param workPerformed whether that step performed its work; {@code null} where it was not recorded
          * @param gap           the gap the plan recorded; {@code null} without one
          */
-        record End(String name, PlanOutcome outcome, String mergeOutcome, StepRecord.@Nullable Outcome step,
+        record End(String name, PlanOutcome outcome, @Nullable String mergeOutcome, StepRecord.@Nullable Outcome step,
         @Nullable Boolean workPerformed, GapRecord.@Nullable Cause gap) {
 
             private static End handedBack(String name, StepRecord.@Nullable Outcome step,
@@ -330,13 +330,22 @@ class LessonClaimEndTest {
                 End.handedBack("the step was skipped", StepRecord.Outcome.SKIPPED, null, null),
                 new End("a pull request left to the operator", PlanOutcome.HANDED_BACK, "\"open\"", null, null,
                         GapRecord.Cause.MERGE_BY_OPERATOR),
-                new End("cancelled before the landing", PlanOutcome.CANCELLED, "\"no_pr\"",
-                        StepRecord.Outcome.RUNNING, null, null));
+                End.handedBack("a local branch after the step began", StepRecord.Outcome.RUNNING, null,
+                        GapRecord.Cause.LOCAL_ONLY),
+                new End("another landing after the step began", PlanOutcome.HANDED_BACK, "\"open\"",
+                        StepRecord.Outcome.RUNNING, null, null),
+                new End("cancelled before the landing", PlanOutcome.CANCELLED, null, null, null, null),
+                new End("cancelled after a step without work", PlanOutcome.CANCELLED, null, StepRecord.Outcome.DONE,
+                        false, null));
 
         static final List<End> UNDECIDED = List.of(
                 End.handedBack("the work of the step is not recorded", StepRecord.Outcome.DONE, null, null),
                 End.handedBack("the step never ended", StepRecord.Outcome.RUNNING, null, null),
-                End.handedBack("the step failed", StepRecord.Outcome.FAILED, null, null));
+                End.handedBack("the step failed", StepRecord.Outcome.FAILED, null, null),
+                new End("cancelled while the step ran", PlanOutcome.CANCELLED, null, StepRecord.Outcome.RUNNING, null,
+                        null),
+                new End("cancelled after the step ended", PlanOutcome.CANCELLED, "\"no_pr\"", StepRecord.Outcome.DONE,
+                        null, null));
 
         /** Writes the status of a plan that ended this way, whose landing step stopped before it ended the claim. */
         private void writeEnd(End end) {
@@ -356,8 +365,9 @@ class LessonClaimEndTest {
                     : List.of(GapRecord.builder().cause(end.gap()).phase("phase-6-finalize")
                             .stateId("finalize.land-files").recordedAt(NOW).build());
             var phase = end.outcome() == PlanOutcome.CANCELLED ? "aborted" : "completed";
-            write(status(phase, end.outcome(), Map.of("merge_outcome", end.mergeOutcome())).steps(steps).gaps(gaps)
-                    .build());
+            var retained = end.mergeOutcome() == null ? Map.<String, String>of()
+                    : Map.of("merge_outcome", end.mergeOutcome());
+            write(status(phase, end.outcome(), retained).steps(steps).gaps(gaps).build());
         }
 
         @ParameterizedTest(name = "{0}")
@@ -410,7 +420,8 @@ class LessonClaimEndTest {
 
             assertAll("both claims stay",
                     () -> assertTrue(reconcile().isEmpty(), "nothing should be reconciled"),
-                    () -> assertTrue(claimEnd.ended(plan, "handed_back").isEmpty(), "the end should end no claim"),
+                    () -> assertTrue(claimEnd.ended(plan, end.outcome().wireName()).isEmpty(),
+                            "the end should end no claim"),
                     () -> assertTrue(reconcile().isEmpty(), "a second recovery should do no more"),
                     () -> assertNotNull(frontMatter(LESSON).claim(), "the first lesson should stay claimed"),
                     () -> assertNotNull(frontMatter(SECOND).claim(), "the second lesson should stay claimed"));

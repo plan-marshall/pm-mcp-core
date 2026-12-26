@@ -363,7 +363,7 @@ class PlanDeletionTest {
             } else {
                 ended.outcome(PlanOutcome.HANDED_BACK).retained(Map.of("merge_outcome", "\"no_pr\""))
                         .steps(Map.of("default:land-files", StepRecord.builder().outcome(StepRecord.Outcome.DONE)
-                                .workPerformed(end == End.HANDED_BACK_WITH_WRITTEN_FILES ? true : null)
+                                .workPerformed(end == End.HANDED_BACK_WITH_WRITTEN_FILES ? Boolean.TRUE : null)
                                 .firings(List.of(Firing.builder().firedAt(NOW).cause(Firing.Cause.FIRST)
                                         .queueTaskIds(List.of()).outcome(Firing.Outcome.DONE).proposals(List.of())
                                         .build()))

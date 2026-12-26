@@ -169,6 +169,36 @@ class PullRequestFlagsTest {
                             "without the setting it is an ordinary file"));
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".github", ".gitlab", ".vscode", ".VSCode", ".github/", "./.gitlab"})
+        @DisplayName("flags a directory above a protected path: a link or a submodule is that path alone")
+        void directoryAbove(String path) {
+            var diff = Generators.letterStrings(10, 40).next();
+
+            assertTrue(flags(change("src/Main.java", path), Map.of(path, diff))
+                    .contains(new Flag(Reason.PROTECTED_PATH, path, diff)), "the directory should be flagged");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"tools, tools/hooks", "a/b, a/b/c/hooks", "tools, tools\\hooks", ".marshall, .marshall/hooks"})
+        @DisplayName("flags a directory above the project's hooks directory")
+        void directoryAboveTheHooks(String path, String hooks) {
+            assertAll("the directory above the hooks",
+                    () -> assertEquals(List.of(new Flag(Reason.PROTECTED_PATH, path, null)),
+                            flags(new PullRequestChange(List.of(path), true, hooks), Map.of()),
+                            "the directory should be flagged"),
+                    () -> assertEquals(List.of(), flags(change(path), Map.of()),
+                            "without the setting it is an ordinary path"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".githubs", ".git", ".vscode-notes", "docs/.vscode", "src/.github", "tool", "tools/x"})
+        @DisplayName("leaves a path that only starts like such a directory or lies elsewhere (the matched control)")
+        void noDirectoryAbove(String path) {
+            assertEquals(List.of(), flags(new PullRequestChange(List.of(path), true, "tools/hooks"), Map.of()),
+                    "another path should raise no flag");
+        }
+
         @Test
         @DisplayName("leaves the team configuration to its open question, but not a path that climbs out of it")
         void teamConfiguration() {

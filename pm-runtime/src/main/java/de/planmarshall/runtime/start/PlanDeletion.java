@@ -50,8 +50,9 @@ import de.planmarshall.core.store.WorkflowStatusCodec;
  * so a stop between the aggregate and the deletion leaves the plan deletable again without changing the figures. An
  * archived plan with an undischarged owed item is never selected and is refused {@code no_longer_due} when its turn
  * comes, and so is a plan a lesson is still claimed by, until the recovery ended the claim by the plan's record. A plan
- * that was cancelled after its merge also stays while a lesson of the project cannot be read, because that lesson may be
- * its own and the tombstone does not name the merge.
+ * whose record says more about its lessons than its outcome does (it landed before it ended otherwise, or it is open
+ * whether its files were written) also stays while a lesson of the project cannot be read, because that lesson may be its
+ * own and the tombstone names the outcome alone.
  *
  * @since 0.1
  */

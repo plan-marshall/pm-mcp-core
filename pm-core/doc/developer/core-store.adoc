@@ -1571,7 +1571,7 @@ work performed, no gap `files_not_applicable`) retires whatever the outcome is. 
 one transaction of the lesson store of its own. A repeated call changes nothing and answers the state of each lesson, a
 lesson another plan claimed since is left, and a plan that wrote its files and then ends `handed_back` has no claim
 left to release. `reconcile` ends the claims of every plan that is terminal, archived or gone, by the same reading of the status; a plan
-whose status cannot be read keeps its claim. So does a plan handed back without a pull request whose status holds the
+whose status cannot be read keeps its claim. So does a plan, handed back without a pull request or cancelled, whose status holds the
 step and does not say whether it wrote: neither call ends that claim, and it is logged once (`PM_CORE-107`). Tested by `LessonClaimEndTest`; the caller at the landing is owed outside.
 
 **The maintenance submits.** `LessonMaintenance` carries the submits only the operator-started `lessons.review` task
@@ -4396,7 +4396,9 @@ operator's decision on its diff (link:../adr/core-store/071-the-protected-path-m
 link:../adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR 124]). It is pure: it reads no file and
 performs no repository operation, so the boundary check that calls it decides when to ask. Its `of(paths)` returns the
 protected paths in the order given and `isProtected(path)` answers for one path; neither takes the plan's declared
-files. The overloads taking `ProtectedPaths.MatchInputs` add the effective `core.hooksPath` directory handed in as a
+files. `isAboveProtected(path, hooksDirectory)` answers for a directory above a protected path (`.vscode`, `.github`), which
+is no protected path itself: a rule over a forge's list of changed files asks it, because what such a list names there is
+a link or a submodule. The overloads taking `ProtectedPaths.MatchInputs` add the effective `core.hooksPath` directory handed in as a
 value and the admitted server-written files with the content digest of the changed path.
 
 The families are (`{spec}/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`, § Protected Paths):

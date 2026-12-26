@@ -40,9 +40,10 @@ import de.planmarshall.core.service.LockTransaction;
  * state of each lesson it was asked for; a lesson another plan has claimed since is left as it is.
  * <p>
  * {@link #reconcile} is the recovery: it ends the claim of every plan that is terminal, archived or no longer there,
- * by the same reading of the status. Where the status of a plan handed back without a pull request does not say whether
- * its files were written, neither call ends the claim: a release would offer work again that may be done, a retirement
- * would close work that may be open. It is logged once, and the operator ends the claim.
+ * by the same reading of the status. Where the status of a plan that began to write its files does not say whether they
+ * were written, also when the plan was cancelled then, neither call ends the claim: a release would offer work again that
+ * may be done, a retirement would close work that may be open. It is logged once, and the operator ends the claim. A
+ * record that cannot be read keeps the claim in the recovery; {@link #ended} then goes by the outcome it is given.
  *
  * @since 0.1
  */
@@ -301,11 +302,12 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
         if (done && Boolean.TRUE.equals(step.workPerformed())) {
             return ClaimEnd.RETIRE;
         }
-        var open = status.outcome() == PlanOutcome.HANDED_BACK
-                && MERGE_OUTCOME_NO_PR.equals(status.retained().get(MERGE_OUTCOME))
-                && !hasGap(status, GapRecord.Cause.LOCAL_ONLY)
-                && !(done && Boolean.FALSE.equals(step.workPerformed()));
-        return open ? ClaimEnd.UNDECIDED : ClaimEnd.RELEASE;
+        // A plan that was cancelled between the write and its record holds no landing; another landing wrote no files
+        var otherLanding = !MERGE_OUTCOME_NO_PR.equals(
+                status.retained().getOrDefault(MERGE_OUTCOME, MERGE_OUTCOME_NO_PR))
+                || hasGap(status, GapRecord.Cause.LOCAL_ONLY);
+        return otherLanding || done && Boolean.FALSE.equals(step.workPerformed()) ? ClaimEnd.RELEASE
+                : ClaimEnd.UNDECIDED;
     }
 
     private static boolean hasGap(WorkflowStatus status, GapRecord.Cause cause) {

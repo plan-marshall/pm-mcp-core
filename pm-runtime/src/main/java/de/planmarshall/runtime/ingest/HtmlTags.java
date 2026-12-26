@@ -24,7 +24,8 @@ import org.jspecify.annotations.Nullable;
  * It is no browser: it builds no tree of the elements and does not tell HTML from embedded SVG or MathML by their
  * nesting. Where a browser's reading depends on that, the reader decides for hidden. What it does not read hides the rest
  * of the document: {@code <plaintext>}, which no tag ends, and a CDATA section once an {@code <svg>} or a {@code <math>}
- * stood before it, which ends at {@code ]]>} there and at the next {@code >} elsewhere. A section opens wherever its
+ * stood before it, which ends at {@code ]]>} there and at the next {@code >} elsewhere, and so does markup within a
+ * {@code <style>}, {@code <title>} or another element of text after such a tag. A section opens wherever its
  * start tag stands, but ends only at an end tag with no table cell or other scope still open in between, and a construct
  * that has not ended with its node hides the rest of the document. A text can so lose visible lines, each of them
  * reported; it cannot show hidden ones.
@@ -61,7 +62,7 @@ final class HtmlTags {
     private boolean unfinished;
 
     /** Whether a tag that embeds SVG or MathML was read: within them a browser reads CDATA sections. */
-    private boolean foreign;
+    private boolean foreignSeen;
 
     /** @return whether what follows the HTML read so far is hidden */
     boolean hiding() {
@@ -100,7 +101,7 @@ final class HtmlTags {
         if (html.startsWith(COMMENT_START, index)) {
             return finish(html, commentEnd(html, index));
         }
-        if (foreign && html.startsWith(CDATA_START, index)) {
+        if (foreignSeen && html.startsWith(CDATA_START, index)) {
             return finish(html, -1);
         }
         var closing = html.startsWith("/", index + 1);
@@ -139,7 +140,7 @@ final class HtmlTags {
     }
 
     private void open(String name) {
-        foreign |= FOREIGN.contains(name);
+        foreignSeen |= FOREIGN.contains(name);
         if (DETAILS.equals(name)) {
             sections++;
         } else if (!SCOPES.contains(name)) {
@@ -160,18 +161,19 @@ final class HtmlTags {
     /**
      * The end of the open text element's content, which is the start of its end tag. A section, an embedded SVG and a
      * {@code <plaintext>} in the content count, because a browser reads the content as markup in some places, and a comment
-     * in a script hides its end tag.
+     * in a script hides its end tag. Once an SVG or a MathML was seen, any markup in the content ends the reading: within
+     * them the element is an ordinary one, and a comment, a CDATA section or an attribute can hold a false end tag.
      */
     private int endOfText(String html, int from) {
         var index = html.indexOf('<', from);
         while (textElement != null && index >= 0) {
             if (startsTag(html, index, "</" + textElement)) {
                 textElement = null;
-            } else if (SCRIPT.equals(textElement) && html.startsWith(COMMENT_START, index)
+            } else if (foreignSeen || SCRIPT.equals(textElement) && html.startsWith(COMMENT_START, index)
                     || startsTag(html, index, "<" + PLAINTEXT)) {
                 return finish(html, -1);
             } else {
-                foreign |= embedsForeign(html, index);
+                foreignSeen = embedsForeign(html, index);
                 if (startsTag(html, index, "<" + DETAILS)) {
                     open(DETAILS);
                 }
