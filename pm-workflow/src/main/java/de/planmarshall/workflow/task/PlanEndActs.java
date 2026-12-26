@@ -456,9 +456,9 @@ public final class PlanEndActs implements ScopeEnd {
 
     /**
      * The status of the ended plan: {@code plan.aborted} with its typed outcome, the aborted phase, no bindings of the
-     * state it left, and every pending waiver request closed {@code cancelled}; the open decisions are lines of the
-     * question log and are cancelled there in the same transaction. {@code terminal_reason} stays
-     * {@code null}: it is the epic's alone.
+     * state it left, every pending waiver request closed {@code cancelled}, and no queued revision, which lapses with
+     * the plan's end. The open decisions are lines of the question log and are cancelled there in the same transaction.
+     * {@code terminal_reason} stays {@code null}: it is the epic's alone.
      */
     private static WorkflowStatus endedStatus(WorkflowStatus status, PlanOutcome outcome, Instant at) {
         var waivers = status.waiverRequests().stream()
@@ -477,6 +477,7 @@ public final class PlanEndActs implements ScopeEnd {
                 .activeTasks(Map.of())
                 .pendingCondition(null)
                 .pause(null)
+                .queuedRevision(null)
                 .phaseEnteredAt(at)
                 .updatedAt(at)
                 .build();

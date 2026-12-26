@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.chat;
 
+import static org.easymock.EasyMock.anyInt;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.capture;
@@ -16,6 +17,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createStrictMock;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.isNull;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
@@ -27,13 +29,20 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 
 import org.easymock.Capture;
@@ -43,16 +52,21 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.spi.EpicToldPort;
 import de.planmarshall.core.store.AmendmentAppender;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.EpicLinkage;
 import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.IntentRecord;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.OutlineRecord;
@@ -64,6 +78,10 @@ import de.planmarshall.core.store.ReplanRecord.DecidedBy;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.ScopeTransaction.StepHook;
+import de.planmarshall.core.store.StepRecord;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.chat.PlanChatApply.AcceptInput;
 import de.planmarshall.workflow.chat.PlanChatApply.Applied;
@@ -158,7 +176,13 @@ class PlanChatApplyTest {
 
     private AcceptInput.AcceptInputBuilder acceptInput(Submit submit) {
         return AcceptInput.builder().chatId(chatId).turnId(turnId).subject(new ChatSubject.Plan(PLAN))
-                .guards(guards(submit)).taskId("TASK-001").intentContext(plan.context()).boundaryTaskId("TASK-001");
+                .base(base()).guards(guards(submit)).taskId("TASK-001").intentContext(plan.context())
+                .boundaryTaskId("TASK-001").inWindow(true);
+    }
+
+    /** What a proposal made now is made against. */
+    private ProposalBase base() {
+        return ProposalBase.of(plan.status(), plan.outlineStore());
     }
 
     private PlanChatApply.Accepted accept(AcceptInput input, ReplanPorts ports) {
@@ -313,6 +337,66 @@ class PlanChatApplyTest {
                             "the queued revision is unchanged"));
         }
 
+        private static WorkflowStatus mergeStep(WorkflowStatus status, StepRecord.Outcome outcome,
+                Firing.Outcome fired) {
+            return status.toBuilder().phase(ReplanFixtures.FINALIZE).state("finalize.next-step")
+                    .steps(Map.of("default:branch-cleanup", StepRecord.builder().outcome(outcome)
+                            .firings(List.of(Firing.builder().firedAt(ReplanFixtures.AT).cause(Firing.Cause.FIRST)
+                                    .queueTaskIds(List.of()).proposals(List.of()).outcome(fired).build())).build()))
+                    .build();
+        }
+
+        // The phases, the states and the step are the contract of the State Catalogue.
+        @Test
+        @DisplayName("is refused lapsed where the caller saw the merge before the step record tells it")
+        void refusedAfterAnObservedMerge() {
+            var refused = assertInstanceOf(Refused.class,
+                    accept(acceptInput(amending()).inWindow(false).build(),
+                            ReplanFixtures.nicePorts()), "the accept after the merge is refused");
+
+            assertAll(
+                    () -> assertEquals("lapsed", refused.code(), "the accept names the lapse"),
+                    () -> assertTrue(plan.status().queued().isEmpty(), "no revision is queued after the merge"));
+        }
+
+        static Stream<Arguments> outsideTheWindow() {
+            UnaryOperator<WorkflowStatus> merged = status -> mergeStep(status, StepRecord.Outcome.DONE,
+                    Firing.Outcome.DONE);
+            UnaryOperator<WorkflowStatus> handedBack = status -> status.toBuilder().phase(ReplanFixtures.FINALIZE)
+                    .state("finalize.hand-back").build();
+            UnaryOperator<WorkflowStatus> outline = status -> status.toBuilder().phase("phase-3-outline")
+                    .state("outline.deep").build();
+            UnaryOperator<WorkflowStatus> ended = status -> status.toBuilder().phase("completed")
+                    .state("completed").build();
+            return Stream.of(arguments("the merge", merged), arguments("the hand-back", handedBack),
+                    arguments("the return to the outline", outline), arguments("the end", ended));
+        }
+
+        @ParameterizedTest(name = "after {0}")
+        @MethodSource("outsideTheWindow")
+        @DisplayName("is refused lapsed outside the window of a revision, and queues nothing")
+        void refusedOutsideTheWindow(String left, UnaryOperator<WorkflowStatus> outside) {
+            var input = acceptInput(amending()).build();
+            plan.update(outside);
+
+            var refused = assertInstanceOf(Refused.class, accept(input, ReplanFixtures.nicePorts()),
+                    "the accept outside the window is refused");
+
+            assertAll(left,
+                    () -> assertEquals("lapsed", refused.code(), "the accept names the lapse"),
+                    () -> assertTrue(plan.status().queued().isEmpty(), "no revision is queued by it"));
+        }
+
+        @Test
+        @DisplayName("matched control: in finalize before the merge, with the merge step running, it is queued")
+        void queuedInFinalizeBeforeTheMerge() {
+            var input = acceptInput(amending()).build();
+            plan.update(status -> mergeStep(status, StepRecord.Outcome.RUNNING, Firing.Outcome.RUNNING));
+
+            assertInstanceOf(Queued.class, accept(input, ReplanFixtures.nicePorts()),
+                    "the accept before the merge is queued");
+        }
+
         @Test
         @DisplayName("of a plan that is not paused names the task its boundary follows")
         void runningPlanNamesItsBoundaryTask() {
@@ -403,6 +487,70 @@ class PlanChatApplyTest {
             }), "the call ends without a commit");
 
             verify(follow);
+        }
+
+        @Test
+        @DisplayName("a commit that fails tells the epic nothing, and the retried boundary tells it exactly once")
+        void retriedBoundaryTellsOnce() {
+            var submit = amending();
+            var queued = queue(submit);
+            var input = boundaryInput(submit, queued).build();
+            PlanFollow follow = createStrictMock(PlanFollow.class);
+            replay(follow);
+            StepHook hook = createMock(StepHook.class);
+            hook.after(eq(ScopeTransaction.Step.STAGE), anyInt());
+            expectLastCall().andThrow(new IllegalStateException("the commit fails"));
+            replay(hook);
+            var failing = ScopeTransaction.open(LockDoubles.holdingEverything(), plan.scope(), event -> {
+                // no audit record is owed by the apply
+            }, Clock.fixed(ReplanFixtures.AT, ZoneOffset.UTC), hook);
+            assertInstanceOf(Applied.class, PlanChatApply.boundary(plan.scope(), failing, input,
+                    ReplanFixtures.nicePorts(), told(follow)), "the boundary staged the revision");
+            assertThrows(IllegalStateException.class, failing::commit, "the commit of the boundary fails");
+            verify(follow);
+            var afterTheFailure = plan.status();
+            PlanFollow retried = createStrictMock(PlanFollow.class);
+            retried.onRevision(eq(PLAN), eq(submit.judgment().rationale()), anyString(), anyObject(), anyObject());
+            replay(retried);
+
+            assertInstanceOf(Applied.class, boundary(input, ReplanFixtures.nicePorts(), told(retried)),
+                    "the retried boundary applies the revision");
+
+            assertAll(
+                    () -> assertEquals(queued, afterTheFailure.queued().orElseThrow(),
+                            "the failed commit leaves the revision queued"),
+                    () -> assertInstanceOf(Refused.class, boundary(input, ReplanFixtures.nicePorts(), told(retried)),
+                            "a third boundary applies nothing"),
+                    () -> assertEquals(1, plan.status().replans().size(), "one record is written"));
+            verify(retried);
+        }
+
+        @Test
+        @DisplayName("reads the merge from the plan's status too: a caller that missed it applies nothing")
+        void lapsesWhereTheStatusSaysMerged() {
+            var submit = amending();
+            var queued = queue(submit);
+            var input = boundaryInput(submit, queued).build();
+            plan.update(status -> status.toBuilder().phase(ReplanFixtures.FINALIZE).state("finalize.hand-back")
+                    .build());
+            var boundary = untouched();
+
+            assertInstanceOf(Lapsed.class, boundary(input, ReplanFixtures.strictPortsReplayed(), boundary),
+                    "the revision lapses with the plan's own status");
+
+            assertTrue(plan.status().queued().isEmpty(), "the lapse clears queued_revision");
+            verify(boundary.follow(), boundary.decisions());
+        }
+
+        @Test
+        @DisplayName("lapsed wins where the revision would be refused as well")
+        void lapsedWinsOverRefused() {
+            var submit = amending();
+            var queued = queue(submit);
+            plan.infeasible("TASK-003");
+
+            assertInstanceOf(Lapsed.class, boundary(boundaryInput(submit, queued).inWindow(false).build(),
+                    ReplanFixtures.nicePorts(), untouched()), "the closed window comes before the guards");
         }
 
         @Test
@@ -556,7 +704,7 @@ class PlanChatApplyTest {
                     .queued();
             DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
             decisions.withdrawHeldTask(anyObject(ScopeTransaction.class), eq("TASK-003"));
-            decisions.closeWithdrawn(anyObject(ScopeTransaction.class), eq("D-0007"), eq("asking_task_removed"),
+            decisions.closeWithdrawn(anyObject(ScopeTransaction.class), eq("D-0007"), eq("removed_by_revision"),
                     eq("TASK-003"));
             replay(decisions);
 
@@ -591,6 +739,60 @@ class PlanChatApplyTest {
         }
 
         @Test
+        @DisplayName("a held task the revision keeps is withdrawn at the wait, and its decision stays open")
+        void heldTaskIsWithdrawnWhereItIsKept() {
+            var submit = amending();
+            var queued = assertInstanceOf(Queued.class, accept(acceptInput(submit).subject(decision())
+                    .boundaryTaskId("TASK-003").build(), ReplanFixtures.nicePorts()), "the revision is queued")
+                    .queued();
+            DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
+            decisions.withdrawHeldTask(anyObject(ScopeTransaction.class), eq("TASK-003"));
+            replay(decisions);
+
+            var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
+                            .waiting(new AskedDecision("D-0007", "TASK-003", true)).build(), ReplanFixtures.nicePorts(),
+                    new BoundaryPorts(anyFollow(), decisions)), "the revision is applied at the wait");
+
+            verify(decisions);
+            assertAll(
+                    () -> assertNull(applied.withdrawnDecision(), "the decision stays open"),
+                    () -> assertTrue(applied.revised().removedTaskIds().isEmpty(), "the asking task is kept"));
+        }
+
+        @Test
+        @DisplayName("a removed task that ended with its question holds nothing: only its decision is closed")
+        void endedAskingTaskIsNotWithdrawn() {
+            var submit = removingThird();
+            var queued = queue(submit);
+            DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
+            decisions.closeWithdrawn(anyObject(ScopeTransaction.class), eq("D-0007"), eq("removed_by_revision"),
+                    eq("TASK-003"));
+            replay(decisions);
+
+            var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
+                            .waiting(new AskedDecision("D-0007", "TASK-003", false)).build(), ReplanFixtures.nicePorts(),
+                    new BoundaryPorts(anyFollow(), decisions)), "the revision is applied at the wait");
+
+            verify(decisions);
+            assertEquals("D-0007", applied.withdrawnDecision(), "the decision is withdrawn");
+        }
+
+        @Test
+        @DisplayName("a revision refused at the wait withdraws no held task")
+        void refusedRevisionTouchesNoHeldTask() {
+            var submit = amending();
+            var queued = queue(submit);
+            plan.infeasible("TASK-003");
+            var untouched = untouched();
+
+            assertInstanceOf(Refused.class, boundary(boundaryInput(submit, queued)
+                            .waiting(new AskedDecision("D-0007", "TASK-003", true)).build(), ReplanFixtures.nicePorts(),
+                    untouched), "the revision is refused at the wait");
+
+            verify(untouched.follow(), untouched.decisions());
+        }
+
+        @Test
         @DisplayName("a decision a state asked is never withdrawn by a removed task")
         void stateAskedDecisionStaysOpen() {
             var submit = removingThird();
@@ -604,6 +806,24 @@ class PlanChatApplyTest {
 
             verify(decisions);
             assertNull(applied.withdrawnDecision(), "no task asked, none is withdrawn");
+        }
+
+        @ParameterizedTest(name = "the chat of a decision: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("the queued revision survives a restart: a new store reads it, and the boundary applies it")
+        void survivesARestart(boolean ofADecision) {
+            var submit = amending();
+            var subject = ofADecision ? decision() : new ChatSubject.Plan(PLAN);
+            var queued = assertInstanceOf(Queued.class,
+                    accept(acceptInput(submit).subject(subject).build(), ReplanFixtures.nicePorts()),
+                    "the revision is queued").queued();
+
+            var restarted = JournalScope.plan(base, ReplanFixtures.PROJECT, PLAN);
+            var read = new WorkflowStatusStore(restarted).read().orElseThrow();
+
+            assertEquals(queued, read.queued().orElseThrow(), "the restarted runtime reads the revision");
+            assertInstanceOf(Applied.class, boundary(boundaryInput(submit, read.queued().orElseThrow()).build(),
+                    ReplanFixtures.nicePorts(), told(anyFollow())), "the boundary after the restart applies it");
         }
 
         @Test
@@ -683,6 +903,61 @@ class PlanChatApplyTest {
                     () -> assertInstanceOf(IntentRevision.FollowUp.class, proposed, "a follow-up is proposed"),
                     () -> assertTrue(plan.status().replans().isEmpty(), "no record is written or charged"),
                     () -> assertEquals(1, plan.intentStore().current().revision(), "the intent is unchanged"));
+        }
+    }
+
+    @Nested
+    @DisplayName("an accept of a proposal made against an older plan")
+    class OlderPlan {
+
+        @BeforeEach
+        void composeThreeVersions() {
+            plan.committed(transaction -> {
+                new WorkflowStatusStore(plan.scope()).update(transaction,
+                        status -> status.toBuilder().instanceVersion(3).build());
+                return null;
+            });
+        }
+
+        private Refused refused(ProposalBase made) {
+            return assertInstanceOf(Refused.class, accept(acceptInput(amending()).base(made).build(),
+                    ReplanFixtures.nicePorts()), "the accept is refused");
+        }
+
+        @Test
+        @DisplayName("is refused conflict with the version in force, and queues nothing")
+        void olderInstanceVersion() {
+            var now = base();
+            var version = Objects.requireNonNull(now.instanceVersion());
+
+            var refused = refused(new ProposalBase(version - 1, now.outlineRevision()));
+
+            assertAll(
+                    () -> assertEquals("conflict", refused.code(), "the refusal is a conflict"),
+                    () -> assertEquals("plan_changed", refused.check(), "the check names the changed plan"),
+                    () -> assertEquals(new Finding(Finding.Key.CHANGED_SINCE, version.toString()), refused.finding(),
+                            "the finding names the version in force"),
+                    () -> assertEquals(Optional.empty(), plan.status().queued(), "the plan queues no revision"));
+        }
+
+        @Test
+        @DisplayName("is refused conflict also when only the outline was revised, without a new composition")
+        void olderOutlineRevision() {
+            var now = base();
+
+            var refused = refused(new ProposalBase(now.instanceVersion(), now.outlineRevision() - 1));
+
+            assertAll(
+                    () -> assertEquals("conflict", refused.code(), "the refusal is a conflict"),
+                    () -> assertEquals(Finding.Key.CHANGED_SINCE, refused.finding().key(),
+                            "the finding says the plan changed"));
+        }
+
+        @Test
+        @DisplayName("matched control: made against the plan as it is, the same revision is queued")
+        void currentPlanIsQueued() {
+            assertInstanceOf(Queued.class, accept(acceptInput(amending()).build(), ReplanFixtures.nicePorts()),
+                    "the revision is queued");
         }
     }
 }

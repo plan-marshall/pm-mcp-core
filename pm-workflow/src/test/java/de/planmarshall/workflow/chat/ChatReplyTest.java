@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -36,8 +35,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.id.TurnId;
 import de.planmarshall.core.queue.ActivityEntry;
@@ -62,8 +62,6 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @EnableGeneratorController
 @DisplayName("Chat reply")
 class ChatReplyTest {
-
-    private static final Instant AT = Instant.parse("2026-12-18T00:00:00Z");
 
     /** The acts the fixture subject offers; the act name is contract data. */
     private static final ChatActReference.OfferedActs OFFERED = offered();
@@ -106,9 +104,9 @@ class ChatReplyTest {
         var submitted = pieceOne + pieceTwo + pieceThree;
         var turn = reply.begin();
 
-        reply.accept(text(1, pieceOne));
-        reply.accept(text(2, pieceTwo));
-        reply.accept(text(3, pieceThree));
+        reply.text(pieceOne);
+        reply.text(pieceTwo);
+        reply.text(pieceThree);
         reply.submitted(submitted, "model-a");
 
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope());
@@ -142,9 +140,9 @@ class ChatReplyTest {
         var joined = first + second + tail;
         reply.begin();
 
-        reply.accept(text(1, first));
-        reply.accept(text(2, second));
-        reply.accept(text(3, tail));
+        reply.text(first);
+        reply.text(second);
+        reply.text(tail);
         reply.submitted(joined, "model-a");
 
         var streamed = String.join("", deltas);
@@ -174,8 +172,8 @@ class ChatReplyTest {
         var password = "s".repeat(600);
         reply.begin();
 
-        reply.accept(text(1, "see https://deploy:" + password.substring(0, 300)));
-        reply.accept(text(2, password.substring(300) + "@registry.example/pkg "));
+        reply.text("see https://deploy:" + password.substring(0, 300));
+        reply.text(password.substring(300) + "@registry.example/pkg ");
 
         var streamed = String.join("", deltas);
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
@@ -196,9 +194,9 @@ class ChatReplyTest {
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
 
-        reply.accept(text(1, "it's --password \"abc\n"));
-        reply.accept(text(2, "def "));
-        reply.accept(text(3, "ghi\" "));
+        reply.text("it's --password \"abc\n");
+        reply.text("def ");
+        reply.text("ghi\" ");
 
         var streamed = String.join("", deltas);
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
@@ -220,7 +218,7 @@ class ChatReplyTest {
         var piece = "It's ready. ";
         reply.begin();
 
-        reply.accept(text(1, piece));
+        reply.text(piece);
 
         assertEquals(List.of(piece), deltas, "an ordinary contraction should not hold the stream");
     }
@@ -233,8 +231,8 @@ class ChatReplyTest {
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
 
-        reply.accept(text(1, "https://deploy:secret\u001b]0;title "));
-        reply.accept(text(2, "\u0007@registry.example/pkg "));
+        reply.text("https://deploy:secret\u001b]0;title ");
+        reply.text("\u0007@registry.example/pkg ");
 
         var streamed = String.join("", deltas);
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
@@ -254,7 +252,7 @@ class ChatReplyTest {
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
 
-        reply.accept(text(1, "pass\u001b[0mword=hunter2 "));
+        reply.text("pass\u001b[0mword=hunter2 ");
 
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
         assertAll(
@@ -270,21 +268,12 @@ class ChatReplyTest {
         var progress = new ArrayList<String>();
         var events = capturingEvents(new ArrayList<>(), progress, new ArrayList<>());
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
-        var toolName = "tool-" + Generators.letterStrings(4, 8).next();
-        var toolTarget = "/some/path/" + Generators.letterStrings(4, 8).next();
         reply.begin();
 
-        reply.accept(ActivityEntry.builder().seq(1).attempt(1).source(ActivityEntry.Source.HARNESS)
-                .kind(ActivityEntry.Kind.TOOL_CALL).text(null).truncated(false)
-                .tool(new ActivityEntry.Tool(toolName, toolTarget)).result(null).path(null).stopReason(null)
-                .usage(null).at(AT).build());
-        reply.accept(ActivityEntry.builder().seq(2).attempt(1).source(ActivityEntry.Source.HARNESS)
-                .kind(ActivityEntry.Kind.TOOL_RESULT).text(null).truncated(false).tool(null)
-                .result(new ActivityEntry.Result(128, false)).path(null).stopReason(null).usage(null).at(AT)
-                .build());
-        reply.accept(ActivityEntry.builder().seq(3).attempt(1).source(ActivityEntry.Source.HARNESS)
-                .kind(ActivityEntry.Kind.FILE_CHANGED).text(null).truncated(false).tool(null).result(null)
-                .path("src/Main.java").stopReason(null).usage(null).at(AT).build());
+        reply.step(ActivityEntry.Kind.TOOL_CALL);
+        reply.step(ActivityEntry.Kind.TOOL_RESULT);
+        reply.step(ActivityEntry.Kind.FILE_CHANGED);
+        reply.step(ActivityEntry.Kind.TURN);
         reply.submitted("done", "model-a");
 
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
@@ -294,10 +283,7 @@ class ChatReplyTest {
                 () -> assertEquals(expected, progress, "the progress should announce the same message keys"),
                 () -> assertTrue(stored.steps().stream().allMatch(
                                 step -> ChatTurn.MESSAGE_KEY.matcher(step).matches()),
-                        "every step should be a message key"),
-                () -> assertTrue(stored.steps().stream().noneMatch(
-                                step -> step.contains(toolName) || step.contains(toolTarget)),
-                        "no step should carry the model or tool words"));
+                        "every step should be a message key"));
     }
 
     @Test
@@ -308,8 +294,8 @@ class ChatReplyTest {
         ChatReplyStopPort stopPort = createMock(ChatReplyStopPort.class);
         var reply = new ChatReply(store, chat, events, stopPort, false, OFFERED);
         var turn = reply.begin();
-        var piece = "x".repeat(300);
-        reply.accept(text(1, piece));
+        var piece = "word ".repeat(60);
+        reply.text(piece);
         expect(stopPort.stop(new StopRequest(chat.chatId(), chat.role(), turn.turnId())))
                 .andReturn(new StopResult.Stopped());
         replay(stopPort);
@@ -334,14 +320,14 @@ class ChatReplyTest {
                 new ArrayList<>()), createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         first.begin();
         var piece = "partial answer ".repeat(20);
-        first.accept(text(1, piece));
+        first.text(piece);
         first.failed("infeasible");
 
         var storedFirst = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
         var second = new ChatReply(store, chat, capturingEvents(new ArrayList<>(), new ArrayList<>(),
                 new ArrayList<>()), createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         second.begin();
-        second.accept(text(2, piece));
+        second.text(piece);
         second.failed("lost");
         var storedSecond = store.turns(chat.chatId(), chat.subject(), chat.scope()).getLast();
 
@@ -379,9 +365,9 @@ class ChatReplyTest {
                 .andReturn(new StopResult.Stopped());
         replay(stopPort);
         for (var index = 0; index < 33; index++) {
-            reply.accept(text(index + 1, "x".repeat(2000)));
+            reply.text("word ".repeat(400));
         }
-        reply.accept(text(40, "ignored after the end"));
+        reply.text("ignored after the end");
 
         verify(stopPort);
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
@@ -431,6 +417,113 @@ class ChatReplyTest {
                 () -> assertEquals(exact, stored.text(), "the exact bound should keep the whole reply"));
     }
 
+    @ParameterizedTest(name = "after {0}")
+    @EnumSource(value = Status.class, names = {"STOPPED", "FAILED", "ANSWERED"})
+    @DisplayName("a reply that ended takes nothing more, however it ended")
+    void anEndedReplyTakesNothingMore(Status end) {
+        var deltas = new ArrayList<String>();
+        var completed = new ArrayList<ChatTurn>();
+        var progress = new ArrayList<String>();
+        ChatReplyStopPort stopPort = createMock(ChatReplyStopPort.class);
+        if (end == Status.STOPPED) {
+            expect(stopPort.stop(anyObject())).andReturn(new StopResult.Stopped()).once();
+        }
+        replay(stopPort);
+        var reply = new ChatReply(store, chat, capturingEvents(deltas, progress, completed), stopPort, false, OFFERED);
+        reply.begin();
+        reply.text("before the end ");
+        switch (end) {
+            case STOPPED -> reply.stop();
+            case FAILED -> reply.failed("lost");
+            default -> reply.submitted("the answer", null);
+        }
+        var ended = store.turns(chat.chatId(), chat.subject(), chat.scope());
+
+        reply.text("after the end ");
+        reply.step(ActivityEntry.Kind.TOOL_CALL);
+        reply.referenced(new ChatTurn.Ref(ChatTurn.Ref.Kind.HOLD, null, null, "hold-1"));
+        var late = reply.submit("too late", null, List.of());
+        reply.failed("infeasible");
+        reply.stop();
+
+        verify(stopPort);
+        assertAll("a reply after its end",
+                () -> assertEquals(end, ended.getFirst().status(), "the reply ended as the case names"),
+                () -> assertEquals(ended, store.turns(chat.chatId(), chat.subject(), chat.scope()),
+                        "the stored turn is unchanged"),
+                () -> assertEquals(new ChatActReference.Verdict.NotAnswered(
+                        ChatActReference.Verdict.NotAnswered.TURN_ENDED), late, "a late submit names the ended turn"),
+                () -> assertEquals(List.of("before the end "), deltas, "no further piece is announced"),
+                () -> assertEquals(List.of(), progress, "no further step is announced"),
+                () -> assertEquals(1, completed.size(), "the end is announced once"));
+    }
+
+    @Test
+    @DisplayName("a refused stop leaves the turn streaming, and the reply goes on")
+    void refusedStopLeavesTheTurnStreaming() {
+        var deltas = new ArrayList<String>();
+        var completed = new ArrayList<ChatTurn>();
+        ChatReplyStopPort stopPort = createMock(ChatReplyStopPort.class);
+        var reason = CoreGenerators.lowerCaseWords(4, 8).next();
+        expect(stopPort.stop(anyObject())).andReturn(new StopResult.Refused(reason));
+        replay(stopPort);
+        var reply = new ChatReply(store, chat, capturingEvents(deltas, new ArrayList<>(), completed), stopPort, false,
+                OFFERED);
+        reply.begin();
+        reply.text("before the stop ");
+
+        var refusal = assertThrows(IllegalStateException.class, reply::stop, "a refused stop reaches the caller");
+        var afterTheStop = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        reply.text("and after it ");
+
+        assertAll("a refused stop",
+                () -> assertTrue(refusal.getMessage().contains(reason), "the refusal names the reason of the port"),
+                () -> assertEquals(Status.STREAMING, afterTheStop.status(), "the turn is still streaming"),
+                () -> assertEquals("before the stop ", afterTheStop.text(), "the text of the turn is unchanged"),
+                () -> assertEquals(List.of(), completed, "no end of the reply is announced"),
+                () -> assertEquals(List.of("before the stop ", "and after it "), deltas, "the reply is written on"));
+    }
+
+    @Test
+    @DisplayName("a reply over its bound whose stop is refused takes no further text and fails with the next stop")
+    void refusedStopAtTheBoundTakesNoFurtherText() {
+        var deltas = new ArrayList<String>();
+        ChatReplyStopPort stopPort = createMock(ChatReplyStopPort.class);
+        expect(stopPort.stop(anyObject()))
+                .andReturn(new StopResult.Refused(CoreGenerators.lowerCaseWords(4, 8).next()));
+        expect(stopPort.stop(anyObject())).andReturn(new StopResult.Stopped());
+        replay(stopPort);
+        var reply = new ChatReply(store, chat, capturingEvents(deltas, new ArrayList<>(), new ArrayList<>()), stopPort,
+                false, OFFERED);
+        reply.begin();
+        reply.text("before the bound ");
+        var overflow = "x".repeat(ChatReply.REPLY_BOUND_BYTES) + " password=\"";
+
+        assertThrows(IllegalStateException.class, () -> reply.text(overflow), "the refused stop reaches the caller");
+        reply.text("hunter2 behind the hole ");
+
+        verify(stopPort);
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll("a reply over its bound",
+                () -> assertEquals(Reason.TOO_LONG, stored.reason(), "the second stop ends it too long"),
+                () -> assertEquals("before the bound ", stored.text(), "the turn has no text behind a hole"),
+                () -> assertEquals(List.of("before the bound "), deltas, "nothing behind it is announced"));
+    }
+
+    @Test
+    @DisplayName("one piece longer than the activity's bound is kept whole")
+    void aPieceIsNotCutAtTheActivityBound() {
+        var deltas = new ArrayList<String>();
+        var reply = new ChatReply(store, chat, capturingEvents(deltas, new ArrayList<>(), new ArrayList<>()),
+                createNiceMock(ChatReplyStopPort.class), false, OFFERED);
+        var piece = "word ".repeat(ActivityEntry.TEXT_BOUND);
+        reply.begin();
+
+        reply.text(piece);
+
+        assertEquals(List.of(piece), deltas, "the piece is announced whole");
+    }
+
     @Test
     @DisplayName("a reference the role names is recorded on the reply turn")
     void referenceIsRecordedOnTheTurn() {
@@ -465,7 +558,7 @@ class ChatReplyTest {
         replay(events);
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
-        reply.accept(text(1, "first attempt ".repeat(30)));
+        reply.text("first attempt ".repeat(30));
         var beforeRestart = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst().text();
         reply.begin();
 
@@ -487,12 +580,6 @@ class ChatReplyTest {
 
         assertEquals(Format.PLAIN, turn.format(), "an untrusted reply should stay plain");
         assertTrue(turn.untrusted(), "an untrusted reply should be marked untrusted");
-    }
-
-    private static ActivityEntry text(int seq, String text) {
-        return ActivityEntry.builder().seq(seq).attempt(1).source(ActivityEntry.Source.HARNESS)
-                .kind(ActivityEntry.Kind.TEXT).text(text).truncated(false).tool(null).result(null).path(null)
-                .stopReason(null).usage(null).at(AT).build();
     }
 
     private static ChatReply.Events capturingEvents(List<String> deltas, List<String> progress,

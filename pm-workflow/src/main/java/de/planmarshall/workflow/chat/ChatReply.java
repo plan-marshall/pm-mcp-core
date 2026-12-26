@@ -12,10 +12,8 @@ package de.planmarshall.workflow.chat;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 
 import org.jspecify.annotations.Nullable;
@@ -38,10 +36,11 @@ import de.planmarshall.core.store.ChatTurn;
  * <p>
  * Each text entry of the worker's activity is a piece of the reply. The pieces are joined in memory; only complete
  * tokens (up to and including a whitespace delimiter) are masked like the activity over the joined text and released
- * to the turn and the {@code delta} announcement, and the trailing non-whitespace token is held back until a
- * delimiter closes it, so an unbounded credential-shaped token (a URL's user information, a token value, a quoted
- * credential) is masked before any part of it can be announced or stored. A secret split across two pieces is
- * therefore masked in both the stored turn and the announcement. Each step the reply derives from the activity (a
+ * to the turn and the {@code delta} announcement. The trailing token is held back until a delimiter closes it, and an
+ * open credential (a quoted value, an authorization header, a private-key block) until it ends
+ * ({@link SecretRedactor#redactGrowing(String)}), so no part of a secret is announced or stored, however the pieces cut
+ * it. What is still held when the reply is stopped, fails or passes its bound is left out of the turn, since it may be
+ * the start of a secret. Each step the reply derives from the activity (a
  * tool call, a tool result, a changed file) is a message key of the turn and never the model's words, announced as a
  * progress. A reference the role names is collected and, once the submit has checked every act against the acts its
  * subject offers ({@link ChatActReference}), stored on the answered turn; a submit naming an unoffered act is refused
@@ -71,11 +70,6 @@ public final class ChatReply implements ChatReplySink {
 
     /** The step of a changed worktree file the runtime derives from the activity. */
     public static final String STEP_FILE_CHANGED = "chat.step.file_changed";
-
-    /** The credential labels and flags right before a quote, so only credential quotes hold back the stream. */
-    private static final Set<String> CREDENTIAL_LABELS = Set.of(
-            "password", "passwd", "passphrase", "passcode", "passkey", "pass", "secret", "token", "apikey",
-            "accesskey", "privatekey", "auth", "authorization", "bearer");
 
     /**
      * The announcements of the reply's progress to the chat's clients. The assembly implements it; the reply emits
@@ -133,6 +127,9 @@ public final class ChatReply implements ChatReplySink {
     private @Nullable ChatTurn turn;
     private boolean finished;
 
+    /** Whether a piece passed the bound: the reply has a hole then and takes no text behind it. */
+    private boolean overflowed;
+
     /**
      * @param store     the transcript store the reply's turn is written to
      * @param chat      the chat record the reply belongs to
@@ -165,6 +162,7 @@ public final class ChatReply implements ChatReplySink {
         raw.setLength(0);
         emitted = "";
         finished = false;
+        overflowed = false;
         events.started(chat.chatId(), turn.turnId());
         return turn;
     }
@@ -175,14 +173,23 @@ public final class ChatReply implements ChatReplySink {
     }
 
     @Override
-    public synchronized void accept(ActivityEntry entry) {
-        Objects.requireNonNull(entry, "entry");
+    public synchronized void text(String piece) {
+        Objects.requireNonNull(piece, "piece");
         if (finished) {
             return;
         }
         ensureStarted();
-        switch (entry.kind()) {
-            case TEXT -> appendText(entry.text());
+        appendText(piece);
+    }
+
+    @Override
+    public synchronized void step(ActivityEntry.Kind kind) {
+        Objects.requireNonNull(kind, "kind");
+        if (finished) {
+            return;
+        }
+        ensureStarted();
+        switch (kind) {
             case TOOL_CALL -> deriveStep(STEP_TOOL_CALL);
             case TOOL_RESULT -> deriveStep(STEP_TOOL_RESULT);
             case FILE_CHANGED -> deriveStep(STEP_FILE_CHANGED);
@@ -272,7 +279,7 @@ public final class ChatReply implements ChatReplySink {
             default -> throw new IllegalArgumentException("Not a failure reason of a reply: " + reason);
         };
         ensureStarted();
-        var next = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(failure).text(flushMasked()).build();
+        var next = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(failure).build();
         persist(next);
         finished = true;
         events.completed(chat.chatId(), next.turnId(), next);
@@ -285,7 +292,7 @@ public final class ChatReply implements ChatReplySink {
         }
         ensureStarted();
         askStop();
-        var next = turn.toBuilder().status(ChatTurn.Status.STOPPED).reason(null).text(flushMasked()).build();
+        var next = turn.toBuilder().status(ChatTurn.Status.STOPPED).reason(null).build();
         persist(next);
         finished = true;
         events.completed(chat.chatId(), next.turnId(), next);
@@ -297,13 +304,14 @@ public final class ChatReply implements ChatReplySink {
         }
     }
 
-    private void appendText(@Nullable String piece) {
-        if (piece == null || piece.isEmpty()) {
+    private void appendText(String piece) {
+        if (piece.isEmpty()) {
             return;
         }
-        var prospective = raw.toString() + piece;
-        if (prospective.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
-                || mask(prospective).getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES) {
+        var prospective = raw + piece;
+        overflowed = overflowed || prospective.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
+                || mask(prospective).getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES;
+        if (overflowed) {
             failTooLong();
             return;
         }
@@ -319,36 +327,30 @@ public final class ChatReply implements ChatReplySink {
         events.progress(chat.chatId(), next.turnId(), messageKey);
     }
 
+    /**
+     * Writes and announces what no later piece can make a part of a secret any more. The redactor and the stripper say
+     * how far that is, so the reply holds back exactly what they may still change. A piece is appended to those before
+     * it and takes none back: should a longer text be masked differently all the same, the turn takes the new text and
+     * nothing is announced that does not go on from what was, until the end of the reply gives the whole text.
+     */
     private void emitStable() {
-        var rawText = raw.toString();
-        var incompleteEscape = incompleteEscapeStart(rawText);
-        var release = incompleteEscape < 0
-                ? rawText
-                : rawText.substring(0, lastWhitespace(rawText.substring(0, incompleteEscape)));
-        var normalized = BuildLogText.stripAnsi(release);
-        var boundary = normalized.length();
-        if (boundary > 0) {
-            boundary = Math.min(boundary, lastWhitespace(normalized));
-            boundary = Math.min(boundary, credentialQuoteStart(normalized));
-        }
-        if (boundary <= 0) {
+        var text = raw.toString();
+        var stable = SecretRedactor.redactGrowing(
+                BuildLogText.stripAnsi(text.substring(0, BuildLogText.incompleteEscapeStart(text))));
+        if (stable.equals(turn.text())) {
             return;
         }
-        var stable = mask(normalized.substring(0, boundary));
-        if (!stable.startsWith(emitted) || stable.length() <= emitted.length()) {
-            return;
+        persist(turn.toBuilder().text(stable).build());
+        if (stable.length() > emitted.length() && stable.startsWith(emitted)) {
+            var piece = stable.substring(emitted.length());
+            emitted = stable;
+            events.delta(chat.chatId(), turn.turnId(), piece);
         }
-        var piece = stable.substring(emitted.length());
-        var next = turn.toBuilder().text(stable).build();
-        persist(next);
-        emitted = stable;
-        events.delta(chat.chatId(), next.turnId(), piece);
     }
 
     private void failTooLong() {
         askStop();
-        var next = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(ChatTurn.Reason.TOO_LONG)
-                .text(flushMasked()).build();
+        var next = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(ChatTurn.Reason.TOO_LONG).build();
         persist(next);
         finished = true;
         events.completed(chat.chatId(), next.turnId(), next);
@@ -369,148 +371,8 @@ public final class ChatReply implements ChatReplySink {
         }
     }
 
-    private String flushMasked() {
-        if (raw.isEmpty()) {
-            return emitted;
-        }
-        var masked = mask(raw.toString());
-        return SecretRedactor.redactCutTokenTail(SecretRedactor.redactCutUrlHead(
-                SecretRedactor.redactKeyBlockTail(masked)));
-    }
-
     private static String mask(String value) {
         var normalized = Objects.requireNonNull(BuildLogText.stripAnsi(value), "value");
         return Objects.requireNonNull(SecretRedactor.redactText(normalized).orElse(normalized), "masked");
-    }
-
-    /** The length of the raw text up to and including its final whitespace delimiter; 0 when it holds none. */
-    private static int lastWhitespace(String rawText) {
-        for (var index = rawText.length() - 1; index >= 0; index--) {
-            if (SecretRedactor.isWhiteSpace(rawText.charAt(index))) {
-                return index + 1;
-            }
-        }
-        return 0;
-    }
-
-    private static boolean isCredentialOpener(String beforeQuote) {
-        var end = beforeQuote.length();
-        while (end > 0 && (Character.isWhitespace(beforeQuote.charAt(end - 1))
-                || beforeQuote.charAt(end - 1) == ':' || beforeQuote.charAt(end - 1) == '=')) {
-            end--;
-        }
-        var start = end;
-        while (start > 0 && !Character.isWhitespace(beforeQuote.charAt(start - 1))
-                && beforeQuote.charAt(start - 1) != ':' && beforeQuote.charAt(start - 1) != '=') {
-            start--;
-        }
-        var label = beforeQuote.substring(start, end).toLowerCase(Locale.ROOT)
-                .replace("-", "").replace("_", "");
-        while (label.startsWith("-")) {
-            label = label.substring(1);
-        }
-        return CREDENTIAL_LABELS.contains(label);
-    }
-
-    /**
-     * The index of the first ANSI escape sequence the text leaves incomplete, or {@code -1} when every escape is
-     * complete (or the text holds none), so a piece split inside an escape stays held and normalizing never removes a
-     * delimiter the release boundary relied on.
-     */
-    private static int incompleteEscapeStart(String text) {
-        var index = 0;
-        while (index < text.length()) {
-            if (text.charAt(index) == '\u001B') {
-                var end = escapeEnd(text, index);
-                if (end < 0) {
-                    return index;
-                }
-                index = end;
-            } else {
-                index++;
-            }
-        }
-        return -1;
-    }
-
-    private static int escapeEnd(String text, int index) {
-        var next = index + 1;
-        if (next >= text.length()) {
-            return -1;
-        }
-        var kind = text.charAt(next);
-        if (kind == ']') {
-            return oscEnd(text, next + 1);
-        }
-        if (kind == '[') {
-            return csiEnd(text, next + 1);
-        }
-        if (kind >= '@' && kind <= 'Z' || kind == '\\' || kind >= '^' && kind <= '_') {
-            return next + 1;
-        }
-        return -1;
-    }
-
-    private static int oscEnd(String text, int from) {
-        for (var scan = from; scan < text.length(); scan++) {
-            var candidate = text.charAt(scan);
-            if (candidate == '\u0007') {
-                return scan + 1;
-            }
-            if (candidate == '\u001B') {
-                if (scan + 1 < text.length() && text.charAt(scan + 1) == '\\') {
-                    return scan + 2;
-                }
-                return -1;
-            }
-        }
-        return -1;
-    }
-
-    private static int csiEnd(String text, int from) {
-        var scan = from;
-        while (scan < text.length() && text.charAt(scan) >= 0x30 && text.charAt(scan) <= 0x3F) {
-            scan++;
-        }
-        while (scan < text.length() && text.charAt(scan) >= 0x20 && text.charAt(scan) <= 0x2F) {
-            scan++;
-        }
-        if (scan >= text.length() || text.charAt(scan) < 0x40 || text.charAt(scan) > 0x7E) {
-            return -1;
-        }
-        return scan + 1;
-    }
-
-    /**
-     * The index of the last unclosed credential quote of the normalized text, so a quoted credential that spans a
-     * newline stays held back until its closing quote arrives; the length of the text when none is open. Only a quote
-     * that opens right after a credential label or flag is tracked, so prose apostrophes never hold the stream.
-     */
-    private static int credentialQuoteStart(String text) {
-        var open = 0;
-        var openedAt = -1;
-        var index = 0;
-        while (index < text.length()) {
-            var character = text.charAt(index);
-            if (character == '\\') {
-                index += 2;
-            } else if (open != 0) {
-                if (character == open) {
-                    open = 0;
-                    openedAt = -1;
-                }
-                index++;
-            } else if (character == '"' || character == '\'') {
-                var lineStart = Math.max(text.lastIndexOf('\n', index - 1) + 1, index - 128);
-                if (isCredentialOpener(text.substring(lineStart, index))) {
-                    open = character;
-                    openedAt = index;
-                }
-                index++;
-            } else {
-                index++;
-            }
-        }
-        return openedAt < 0 ? text.length() : openedAt;
     }
 }

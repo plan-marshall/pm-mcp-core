@@ -18,7 +18,7 @@ The specification sections named are the single statement of what each task buil
 . *The end of an entry's chat* at the creation of an epic (link:start-from-clients.adoc[`start-from-clients`]): § Chatting with the Planning Role, _A start_ and _Transcript_.
 . *The chat record of a start* consistent after its move with the entry, and the tests of the transcript's place: § Chatting with the Planning Role, _Transcript_.
 
-Left out: a plan's revision from a chat (link:chat-plan-revision.adoc[`chat-plan-revision`]); the chat's narrative (link:chat-narrative.adoc[`chat-narrative`]); the unit's call states, the routes and the wiring (link:owed-outside.adoc[`owed-outside`]).
+Left out: a plan's revision from a chat (`chat-plan-revision`); the chat's narrative (`chat-narrative`); the unit's call states, the routes and the wiring (link:owed-outside.adoc[`owed-outside`]).
 
 == Trace
 

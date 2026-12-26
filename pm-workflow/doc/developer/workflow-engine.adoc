@@ -1154,6 +1154,24 @@ re-planning. `check`: the same derivation without a write, answering the refusal
 |the report sink of `core.service`
 |===
 
+[#_the_window_of_a_revision]
+=== The Window of a Revision
+
+`RevisionWindow` says when a plan takes a revision from a chat
+(link:../adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR 042]): in
+`phase-5-execute` and `phase-6-finalize`, not in `finalize.hand-back`, and before a landing step
+(`default:branch-cleanup`, `default:land-files`) is done. `contains(status)` is the one test of it, for the proposal,
+the accept and the boundary.
+
+The engine and `PlanEndActs` clear the status member `queued_revision` in the write of the transition that leaves the
+window: the completed landing step, the hand-back, another phase and the plan's end. `lapsed(before, after)` answers
+the revision that was cleared so, for the caller that tells its chat, also where the same advance passed the hand-back
+and went on in finalize; a revision a re-planning record names (`applied`) did not lapse. The transition that lands the
+work also writes the record of its landing step, `done`, so the status alone tells afterwards that the window is closed;
+the records of other completed steps are not written by the engine yet. A caller that sees the merge at the provider
+before that transition says so with `inWindow`. `RevisionWindowEngineTest` checks each way out beside a transition that
+stays within, `RevisionWindowTest` the window itself.
+
 [#_re_planning_not_built]
 === What Is Not Built Here
 
@@ -1700,6 +1718,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
   the derivation dry-run is refused.
 * link:../adr/workflow-engine/040-a-decision-is-told-the-balance-as-a-value-it-cannot-act-on.adoc[ADR 040]: a decision
   is told the balance of the previous fix as a typed value that no offer, budget or trigger takes.
+* link:../adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR 042]: the
+  engine clears a queued revision in the write of the transition that leaves its window.
 * link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]: a wait for a prerequisite
   that closes a cycle of waiting plans is rejected `prerequisite_cycle`.
 

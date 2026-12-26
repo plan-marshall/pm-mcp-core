@@ -17,17 +17,24 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -54,6 +61,40 @@ class PhaseExitCompletenessTest {
 
     private static Instant instant() {
         return Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+    }
+
+    static Stream<Arguments> recordsBeforeTheLanding() {
+        var open = PhaseExitCompleteness.openFiring(null, instant(), Firing.Cause.FIRST, 0, null, List.of());
+        var failed = PhaseExitCompleteness.completeFiring(open, Firing.Outcome.FAILED, null);
+        var done = PhaseExitCompleteness.completeFiring(open, Firing.Outcome.DONE, null);
+        return Stream.of(arguments("no record", null, List.of(Firing.Cause.FIRST)),
+                arguments("an open firing", open, List.of(Firing.Cause.FIRST)),
+                arguments("a failed firing", failed, List.of(Firing.Cause.FIRST, Firing.Cause.FAILURE)),
+                arguments("a step marked for re-fire", PhaseExitCompleteness.refire(done),
+                        List.of(Firing.Cause.FIRST, Firing.Cause.LOOP_BACK)),
+                arguments("a completed firing", done, List.of(Firing.Cause.FIRST)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("recordsBeforeTheLanding")
+    @DisplayName("a landing completes its step as done in one closed firing, whatever the record held before")
+    void landedStep(String before, @Nullable StepRecord current, List<Firing.Cause> causes) {
+        var landed = PhaseExitCompleteness.landed(current, instant(), 1);
+
+        assertAll(
+                () -> assertEquals(StepRecord.Outcome.DONE, landed.outcome(), "the landing step is done"),
+                () -> assertEquals(Optional.of(Firing.Outcome.DONE), landed.currentFiring().map(Firing::outcome),
+                        "the firing of the landing is closed"),
+                () -> assertEquals(causes, landed.firings().stream().map(Firing::cause).toList(),
+                        "one firing holds the landing"),
+                () -> assertEquals(done(current) ? 0 : 1, landed.currentFiring().orElseThrow().loopBackIteration(),
+                        "the firing belongs to the round that landed"),
+                () -> assertEquals(landed, PhaseExitCompleteness.landed(landed, instant(), 2),
+                        "a repeated landing changes nothing"));
+    }
+
+    private static boolean done(@Nullable StepRecord stepRecord) {
+        return stepRecord != null && stepRecord.outcome() == StepRecord.Outcome.DONE;
     }
 
     private static String path() {

@@ -22,6 +22,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.ast.LandingSteps;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
@@ -78,7 +79,7 @@ final class FinalizeInvariants {
     static final String ARCHIVE_PLAN = "finalize.archive-plan";
 
     /** The step the merge completes. */
-    static final String BRANCH_CLEANUP = "default:branch-cleanup";
+    static final String BRANCH_CLEANUP = LandingSteps.BRANCH_CLEANUP;
 
     /** The landing step that runs for every plan. */
     static final String EMIT_LANDING = "default:emit-landing";

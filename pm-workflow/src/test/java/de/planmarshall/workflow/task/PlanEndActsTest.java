@@ -75,6 +75,7 @@ import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
@@ -459,6 +460,23 @@ class PlanEndActsTest {
                 "a device on the cli channel is refused");
 
         assertFalse(thrown.getMessage().isBlank(), "a cli act carrying a device is refused");
+    }
+
+    @Test
+    @DisplayName("the end lets a queued revision lapse: the ended plan's status carries none")
+    void endClearsTheQueuedRevision() {
+        var queued = QueuedRevision.builder().chatId(CoreGenerators.chatIds().next().value()).turnId("t-0001")
+                .subject(new QueuedRevision.Subject(QueuedRevision.SubjectKind.PLAN, PLAN))
+                .applies(QueuedRevision.Applies.onStart()).build();
+        writeStatus(status(RUNNING_PHASE, null, null, null).withQueuedRevision(queued));
+        expectReportOnce("cancelled", REASON);
+        replay(reports);
+
+        var ended = assertInstanceOf(Ended.Done.class, end(), "the running plan ends");
+
+        var file = ended.archiveDirectory().resolve("mcp/status.json");
+        assertTrue(WorkflowStatusCodec.read(file, readBytes(file)).queued().isEmpty(),
+                "the ended plan queues no revision");
     }
 
     @Test
