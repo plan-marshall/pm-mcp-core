@@ -328,7 +328,7 @@ class LessonClaimEndTest {
 
         @Test
         @DisplayName("the plan's own end retires as well when the record says that the plan was merged")
-        void endedCancelledAfterItsMerge() throws Exception {
+        void endedCancelledAfterItsMerge() {
             claimed(LESSON, plan);
             writeStatus("aborted", "cancelled", Map.of("merge_outcome", "\"merged\""));
             archive();

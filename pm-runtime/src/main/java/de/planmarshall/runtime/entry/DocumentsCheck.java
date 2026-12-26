@@ -360,6 +360,14 @@ public class DocumentsCheck {
             return false;
         }
 
+        private static Path realOrSelf(Path directory) {
+            try {
+                return directory.toRealPath();
+            } catch (IOException _) {
+                return directory;
+            }
+        }
+
         private boolean isGit(Path path) {
             var root = Stream.of(checkout, namedCheckout, home, namedHome).filter(path::startsWith).findFirst()
                     .orElse(home);
@@ -385,38 +393,6 @@ public class DocumentsCheck {
             }
             if (candidates.size() == before && refusals.isEmpty()) {
                 refuse(directory, NOT_FOUND);
-            }
-        }
-
-        /** Gathers one entry of the chosen directory's tree: a file, or a link that stays inside the directory. */
-        private void gatherEntry(Path entry, Path directory) throws IOException {
-            if (GitMetadata.isNamed(entry.getFileName())) {
-                gitMetadata.add(entry);
-            } else if (Files.isSymbolicLink(entry)) {
-                gatherLink(entry, directory);
-            } else {
-                candidates.add(new Candidate(entry, entry, entry.toString()));
-            }
-        }
-
-        private void gatherLink(Path link, Path directory) throws IOException {
-            Path target;
-            try {
-                target = link.toRealPath();
-            } catch (IOException e) {
-                if (fromNetwork) {
-                    // The answer for a link that leads out: a dangling one must not tell that its target is missing
-                    refuse(link, OUTSIDE_ALLOWED);
-                    return;
-                }
-                throw e;
-            }
-            if (!target.startsWith(directory)) {
-                refuse(link, OUTSIDE_ALLOWED);
-            } else if (isGit(target)) {
-                gitMetadata.add(link);
-            } else if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
-                candidates.add(new Candidate(target, link, link.toString()));
             }
         }
 
@@ -451,8 +427,40 @@ public class DocumentsCheck {
                 if (result == FileVisitResult.TERMINATE) {
                     return result;
                 }
-                gatherEntry(entry, directory);
+                gatherEntry(entry);
                 return candidates.size() - before > MAX_DOCUMENTS ? FileVisitResult.TERMINATE : result;
+            }
+
+            /** Gathers one entry of the chosen directory's tree: a file, or a link that stays inside the directory. */
+            private void gatherEntry(Path entry) throws IOException {
+                if (GitMetadata.isNamed(entry.getFileName())) {
+                    gitMetadata.add(entry);
+                } else if (Files.isSymbolicLink(entry)) {
+                    gatherLink(entry);
+                } else {
+                    candidates.add(new Candidate(entry, entry, entry.toString()));
+                }
+            }
+
+            private void gatherLink(Path link) throws IOException {
+                Path target;
+                try {
+                    target = link.toRealPath();
+                } catch (IOException e) {
+                    if (fromNetwork) {
+                        // The answer for a link that leads out: a dangling one must not tell that its target is missing
+                        refuse(link, OUTSIDE_ALLOWED);
+                        return;
+                    }
+                    throw e;
+                }
+                if (!target.startsWith(directory)) {
+                    refuse(link, OUTSIDE_ALLOWED);
+                } else if (isGit(target)) {
+                    gitMetadata.add(link);
+                } else if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+                    candidates.add(new Candidate(target, link, link.toString()));
+                }
             }
 
             private FileVisitResult visited() {
@@ -491,14 +499,6 @@ public class DocumentsCheck {
         }
         documents.add(new Document(file, slashPath(root, candidate.stored()), size,
                 file.startsWith(checkout) ? slashPath(checkout, file) : null));
-    }
-
-    private static Path realOrSelf(Path directory) {
-        try {
-            return directory.toRealPath();
-        } catch (IOException _) {
-            return directory;
-        }
     }
 
     /** @return the path of a file below a base directory, its names joined with {@code /} */

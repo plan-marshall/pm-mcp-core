@@ -274,12 +274,7 @@ public final class CreateScopeSequence {
         if (StartGate.recheck(request.recheck()) instanceof StartGate.Refused refusal) {
             return new Refused(refusal);
         }
-        var epicId = request.epicId();
-        if (epicId != null && queue(epicId).read(request.planId()).isEmpty()) {
-            // Before the first write: a plan of an epic without its row would be live and never recovered
-            throw new IllegalStateException("The epic '%s' holds no queue row of plan '%s'".formatted(epicId,
-                    request.planId()));
-        }
+        requireQueueRow(request);
         endChat(request.entryId());
         var moved = new AtomicReference<PendingEntryCreation.Moved>();
         var lessonRefusal = new AtomicReference<LessonResolution.Unavailable>();
@@ -291,6 +286,41 @@ public final class CreateScopeSequence {
         var steps = new ArrayList<WriteStep>();
         steps.add(new WriteStep(workspace.lockKey(),
                 transaction -> moved.set(createScope(transaction, workspace, plan, request, taken))));
+        steps.addAll(stepsOfRunningPlan(request, plan, lessonRefusal));
+        steps.add(new WriteStep(workspace.lockKey(),
+                transaction -> entryKept.set(!deleteEntry(transaction, workspace, request, taken.get()))));
+        // The very last: a move of documents becomes final only once the plan holds them and the entry is gone
+        steps.add(new WriteStep(workspace.lockKey(), transaction -> {
+            transaction.acquire(plan.lockKey());
+            documents.set(new MovedDocumentsCompletion(workspace, stores.auditSink(), stores.clock())
+                    .complete(transaction, plan, plan.resolve(PendingEntryStore.SOURCES)));
+        }));
+        new OrderedWrite(steps, hook).run(stores.lockManager());
+        if (!entryKept.get()) {
+            new PendingEntryCreation(workspace).finish(request.entryId());
+        }
+        report(request);
+        return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get(), entryKept.get(),
+                Objects.requireNonNull(documents.get(), "documents"));
+    }
+
+    /** Before the first write: a plan of an epic without its row would be live and never recovered. */
+    private void requireQueueRow(Request request) {
+        var epicId = request.epicId();
+        if (epicId != null && queue(epicId).read(request.planId()).isEmpty()) {
+            throw new IllegalStateException("The epic '%s' holds no queue row of plan '%s'".formatted(epicId,
+                    request.planId()));
+        }
+    }
+
+    /**
+     * The ref, the row and the claim are written under the plan lock, taken before the lock of their store (the order
+     * of the lock levels), and only while the plan still runs: a plan that ended since its scope was committed keeps
+     * them as its end left them, as the reconcilers leave them.
+     */
+    private List<WriteStep> stepsOfRunningPlan(Request request, JournalScope plan,
+            AtomicReference<LessonResolution.Unavailable> lessonRefusal) {
+        var steps = new ArrayList<WriteStep>();
         var captured = request.capturedChanges();
         if (captured != null) {
             steps.add(new WriteStep(plan.lockKey(), _ -> {
@@ -299,9 +329,7 @@ public final class CreateScopeSequence {
                 }
             }));
         }
-        // The ref, the row and the claim are written under the plan lock, taken before the lock of their store (the
-        // order of the lock levels), and only while the plan still runs: a plan that ended since its scope was
-        // committed keeps them as its end left them, as the reconcilers leave them
+        var epicId = request.epicId();
         if (epicId != null) {
             steps.add(new WriteStep(plan.lockKey(), transaction -> {
                 transaction.acquire(LockKey.epic(stores.base(), stores.projectId(), epicId));
@@ -320,21 +348,7 @@ public final class CreateScopeSequence {
                 }
             }));
         }
-        steps.add(new WriteStep(workspace.lockKey(),
-                transaction -> entryKept.set(!deleteEntry(transaction, workspace, request, taken.get()))));
-        // The very last: a move of documents becomes final only once the plan holds them and the entry is gone
-        steps.add(new WriteStep(workspace.lockKey(), transaction -> {
-            transaction.acquire(plan.lockKey());
-            documents.set(new MovedDocumentsCompletion(workspace, stores.auditSink(), stores.clock())
-                    .complete(transaction, plan, plan.resolve(PendingEntryStore.SOURCES)));
-        }));
-        new OrderedWrite(steps, hook).run(stores.lockManager());
-        if (!entryKept.get()) {
-            new PendingEntryCreation(workspace).finish(request.entryId());
-        }
-        report(request);
-        return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get(), entryKept.get(),
-                Objects.requireNonNull(documents.get(), "documents"));
+        return steps;
     }
 
     /** Ends a chat about the entry that is still open, before the entry's state is read and before any write. */

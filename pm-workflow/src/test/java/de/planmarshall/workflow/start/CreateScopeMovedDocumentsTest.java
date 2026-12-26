@@ -158,7 +158,7 @@ class CreateScopeMovedDocumentsTest {
 
     @Test
     @DisplayName("an entry kept because it gained a source keeps every original, also at the next start")
-    void entryKept() throws Exception {
+    void entryKept() {
         var gained = fixture.createLesson();
         var sequence = new CreateScopeSequence(stores(), step -> {
             if (step == 0) {
