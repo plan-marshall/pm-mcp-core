@@ -175,7 +175,8 @@ public class RemediationCommit {
      * @throws IllegalArgumentException if a commit for a deliverable names none, a dirty tree carries a fix round, or
      *                                  the message is blank
      * @throws IllegalStateException    if the plan has no status, or its remediation cause is absent or none of this
-     *                                  state, so nothing says whether the commit belongs to the deliverable
+     *                                  state, so nothing says whether the commit belongs to the deliverable; also if
+     *                                  the record of the fix's round names another commit already
      */
     public static Settled settle(JournalScope scope, ScopeTransaction transaction, Input input) {
         Objects.requireNonNull(scope, "scope");

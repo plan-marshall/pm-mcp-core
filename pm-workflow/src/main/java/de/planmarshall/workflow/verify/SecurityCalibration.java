@@ -40,9 +40,10 @@ import de.planmarshall.workflow.ast.CallValue;
  * plan's run that failed the named reproducing test AND one per-round record of the policy counter binds the finding to
  * that test and to its fix: the {@link RoundRecord} names this test for the finding's id and carries a fix commit. A
  * model-named {@code reproduced_test} that merely appears in a red job's failed tests is not bound to the finding and
- * records {@code reasoned}. A finding whose fix is not committed yet is therefore {@code reasoned}; its submission is
- * calibrated again once the commit stands in the round's record. The effective level then decides which caps of the
- * table hold.
+ * records {@code reasoned}. A finding whose fix is not committed yet is therefore {@code reasoned}. Once the commit
+ * stands in the round's record, the caller calibrates the finding again <em>as it was submitted</em>: the filed record
+ * no longer names the test, so calibrating that one leaves it {@code reasoned}. The effective level then decides which
+ * caps of the table hold.
  * <p>
  * The severity is the lowest of the submitted severity and every cap whose condition holds. Calibration runs on the
  * finding as submitted: the submitted value is {@code submitted_severity} when already set, and its {@code severity}
@@ -209,7 +210,7 @@ public class SecurityCalibration {
     /**
      * Calibrates one finding: the effective evidence level and the severity the cap table allows.
      *
-     * @param finding       the finding as submitted
+     * @param finding       the finding as submitted, also when it is calibrated again
      * @param caps          the cap table in declaration order
      * @param planBuildJobs the build jobs of the plan's run
      * @param rounds        the policy counter's per-round records; the reproduced test is bound to the finding only

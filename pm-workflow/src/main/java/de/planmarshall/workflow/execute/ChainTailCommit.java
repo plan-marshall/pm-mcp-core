@@ -166,7 +166,9 @@ public class ChainTailCommit {
 
     /**
      * The fix round a remediation commit belongs to. The caller counts it: a policy class in its policy counter, a
-     * self-review round and a loop-back iteration in the counter of its own.
+     * self-review round and a loop-back iteration in the counter of its own. A {@code loop_back} that a policy charged
+     * is a round of that policy's class; the class {@code loop-back} is for an iteration no policy charged, and no
+     * round record takes its commit.
      *
      * @param remediationClass the remediation class, for example {@code build-failure}
      * @param round            the round of the fix, from 1

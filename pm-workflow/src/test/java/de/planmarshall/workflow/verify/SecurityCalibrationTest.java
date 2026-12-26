@@ -236,7 +236,8 @@ class SecurityCalibrationTest {
             var charge = LoopBackBudget.policyFix(new ReplanFixtures(base).status(),
                     "review-findings", 3, LoopBackBudget.FixAttempt.FIXED, List.of(submitted.findingId()),
                     Map.of(submitted.findingId(), FAILED_TEST));
-            var charged = assertInstanceOf(LoopBackBudget.Charge.Granted.class, charge, "the fix charge is granted").status();
+            var charged = assertInstanceOf(LoopBackBudget.Charge.Granted.class, charge, "the fix charge is granted")
+                    .status();
             var committed = LoopBackBudget.attachFixCommit(charged,
                     new RemediationRound(RemediationClass.REVIEW_FINDINGS, 1), FIX_COMMIT);
 
@@ -248,7 +249,9 @@ class SecurityCalibrationTest {
                             "a round without its commit binds nothing"),
                     () -> assertEquals(Finding.Security.EvidenceLevel.TEST_REPRODUCED,
                             after.security().evidenceLevel(), "the attached commit completes the binding"),
-                    () -> assertEquals(Severity.BLOCKER, after.severity(), "the reproduced blocker is not capped"));
+                    () -> assertEquals(Severity.BLOCKER, after.severity(), "the reproduced blocker is not capped"),
+                    () -> assertEquals(before, calibrateOver(before, committed),
+                            "the filed record names no test and stays as it is"));
         }
 
         private static Finding calibrateOver(Finding submitted, WorkflowStatus status) {

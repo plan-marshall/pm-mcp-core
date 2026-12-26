@@ -77,6 +77,9 @@ class RemediationCommitTest {
     @TempDir
     Path base;
 
+    /** The failing test that reproduced the finding the round carries. */
+    private static final Map<String, String> TESTS = Map.of("F-1", "src/AppTest.java:rejects");
+
     private ReplanFixtures plan;
 
     private String commit;
@@ -117,20 +120,48 @@ class RemediationCommitTest {
         return ExecuteTestData.rows(new ChangeLedger(plan.scope()));
     }
 
+    /** Charges the first round of the class {@code build-failure}, as the transition that takes the fix does. */
+    private void chargedRound() {
+        plan.committed(transaction -> new WorkflowStatusStore(plan.scope()).update(transaction,
+                status -> assertInstanceOf(Charge.Granted.class, LoopBackBudget.policyFix(status, "build-failure", 3,
+                        LoopBackBudget.FixAttempt.FIXED, List.of("F-1"), TESTS), "the fix charge is granted")
+                        .status()));
+    }
+
+    private List<WorkflowStatus.RoundRecord> rounds() {
+        return new WorkflowStatusStore(plan.scope()).read().orElseThrow().policyCounters().get("build-failure")
+                .rounds();
+    }
+
     @Test
-    @DisplayName("the commit of a fix is written into the record of its round, which then binds the reproduced test")
+    @DisplayName("the commit of a fix is written into the record of its round, also when the state is repeated")
     void fixCommitEntersTheRoundRecord() {
         entered(RemediationCause.SWEEP);
-        var tests = Map.of("F-1", "src/AppTest.java:rejects");
-        plan.committed(transaction -> new WorkflowStatusStore(plan.scope()).update(transaction, status ->
-                assertInstanceOf(Charge.Granted.class, LoopBackBudget.policyFix(status, "build-failure", 3,
-                        LoopBackBudget.FixAttempt.FIXED, List.of("F-1"), tests), "the fix charge is granted").status()));
+        chargedRound();
+        var round = new FixRound("build-failure", 1);
+        var named = List.of(new WorkflowStatus.RoundRecord(1, List.of("F-1"), TESTS, commit));
 
-        settle(committing().fix(new FixRound("build-failure", 1)).build());
+        settle(committing().fix(round).build());
+        var once = rounds();
+        settle(repeating().fix(round).build());
 
-        assertEquals(List.of(new WorkflowStatus.RoundRecord(1, List.of("F-1"), tests, commit)),
-                new WorkflowStatusStore(plan.scope()).read().orElseThrow().policyCounters().get("build-failure").rounds(),
-                "the round names its commit after commit-fix");
+        assertAll("the record of the round",
+                () -> assertEquals(named, once, "the round names the commit of its fix"),
+                () -> assertEquals(named, rounds(), "a repeated state leaves the record as it is"));
+    }
+
+    @Test
+    @DisplayName("of an earlier commit of the round and a new one the new one is written into the round's record")
+    void laterCommitIsTheRounds() {
+        entered(RemediationCause.SWEEP);
+        chargedRound();
+        var commits = ExecuteTestData.commits(2);
+        commit = commits.getFirst();
+
+        settle(repeating().call(new CommitCall.Done(commits.getLast(), false, false, false))
+                .changedPaths(List.of(path)).fix(new FixRound("build-failure", 1)).build());
+
+        assertEquals(commits.getLast(), rounds().getFirst().fixCommit(), "the round names the later of two commits");
     }
 
     @ParameterizedTest(name = "a commit for the cause {0}")

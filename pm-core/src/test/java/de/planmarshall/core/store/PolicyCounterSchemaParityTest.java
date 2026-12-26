@@ -136,18 +136,22 @@ class PolicyCounterSchemaParityTest {
     @Test
     @DisplayName("the round record refuses a round below one, a blank finding and a malformed commit")
     void roundRecordValidation() {
+        var none = List.<String>of();
+        var noTest = Map.<String, String>of();
+        var foreignTest = Map.of("F-2", "a.Test");
+        var blankTest = Map.of("F-1", " ");
         assertAll("the round record validation",
                 () -> assertEquals(List.of(), new RoundRecord(1, List.of(), Map.of(), null).findings(),
                         "a round with no findings is explicit and empty"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(0, List.of(), Map.of(), null),
+                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(0, none, noTest, null),
                         "a round below one is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> roundWithBlankFinding(),
                         "a blank finding id is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(), Map.of(), "abc"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, none, noTest, "abc"),
                         "a malformed commit is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> roundWithTests(Map.of("F-2", "a.Test")),
+                () -> assertThrows(IllegalArgumentException.class, () -> roundWithTests(foreignTest),
                         "a test of a finding not carried is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> roundWithTests(Map.of("F-1", " ")),
+                () -> assertThrows(IllegalArgumentException.class, () -> roundWithTests(blankTest),
                         "a blank reproduced test is refused"));
     }
 

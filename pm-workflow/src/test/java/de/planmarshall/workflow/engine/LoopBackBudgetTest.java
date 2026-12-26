@@ -48,6 +48,7 @@ import de.planmarshall.workflow.engine.LoopBackBudget.Charge;
 class LoopBackBudgetTest {
 
     private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
+    private static final String OTHER_COMMIT = "f".repeat(40);
     private static final RemediationRound SECOND_ROUND = new RemediationRound(RemediationClass.CI_FAILURE, 2);
 
     private final WorkflowStatus plan = planStatus(EXECUTE, "execute.replan");
@@ -219,7 +220,7 @@ class LoopBackBudgetTest {
                     () -> assertSame(attached, LoopBackBudget.attachFixCommit(attached, SECOND_ROUND, COMMIT),
                             "the same commit again changes nothing"),
                     () -> assertThrows(IllegalStateException.class,
-                            () -> LoopBackBudget.attachFixCommit(attached, SECOND_ROUND, "f".repeat(40)),
+                            () -> LoopBackBudget.attachFixCommit(attached, SECOND_ROUND, OTHER_COMMIT),
                             "a second commit of the round is refused"));
         }
 

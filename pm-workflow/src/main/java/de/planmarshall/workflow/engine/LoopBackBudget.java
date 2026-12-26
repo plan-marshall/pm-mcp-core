@@ -320,8 +320,8 @@ public final class LoopBackBudget {
 
     /**
      * Charges one fix attempt and appends the round record of the charged fix with its findings and their reproducing
-     * tests, still without a commit ({@link #attachFixCommit}); a refused unchanged artifact appends none and leaves the
-     * status unchanged.
+     * tests, still without a commit ({@link #attachFixCommit}); a refused unchanged artifact appends none and leaves
+     * the status unchanged.
      *
      * @param status      the status of a plan
      * @param policyClass the remediation policy class
