@@ -293,7 +293,7 @@ class PlanInstanceComposerTest {
             var call = remediationCall(instance);
 
             assertAll(
-                    () -> assertEquals("remediation.qgate-findings", call.unit(),
+                    () -> assertEquals("remediation.ci-failure", call.unit(),
                             "the policy call names its unit"),
                     () -> assertNull(call.inUnit(), "the plan unit's call carries no unit"),
                     () -> assertEquals(BoundArgument.fromTemplate(new CallValue.EnumList(List.of("retry", "fix",
@@ -304,7 +304,7 @@ class PlanInstanceComposerTest {
                             "the call binds the fix budget from the template"),
                     () -> assertEquals(1, instance.header().policyCalls().size(),
                             "the version records one policy call"),
-                    () -> assertEquals(List.of("git.commit_and_push", "remediation.qgate-findings"),
+                    () -> assertEquals(List.of("git.commit_and_push", "remediation.ci-failure"),
                             instance.header().inputs().subUnits().stream().map(UnitReference::unit).toList(),
                             "the sub-units name the calls they serve"),
                     () -> assertEquals(List.of("plan", QUESTIONS_ONLY),
@@ -324,7 +324,7 @@ class PlanInstanceComposerTest {
             var line = Objects.requireNonNull(instance.unit().instance()).inputs().subUnits().getLast();
 
             assertAll(
-                    () -> assertEquals(List.of("git.commit_and_push", "remediation.qgate-findings",
+                    () -> assertEquals(List.of("git.commit_and_push", "remediation.ci-failure",
                                     DeclarationBounds.ADJUDICATION_UNIT), subUnits.stream().map(UnitReference::unit).toList(),
                             "the sub-units include the adjudication unit"),
                     () -> assertEquals(InvariantFixtures.ADJUDICATION_FILE, adjudication.file(),
@@ -819,7 +819,7 @@ class PlanInstanceComposerTest {
         void raise() {
             var raised = Generators.integers(4, 5).next();
             var instance = composed(composer().compose(request(CompositionEvent.WAIVER, facts().build(),
-                    version1(), List.of(Waiver.raise("W-1", "fix_budget:qgate-findings", raised)), AT_START)));
+                    version1(), List.of(Waiver.raise("W-1", "fix_budget:ci-failure", raised)), AT_START)));
 
             assertAll(
                     () -> assertEquals(BoundArgument.fromWaiver(new CallValue.IntValue(raised), "W-1"),
@@ -837,7 +837,7 @@ class PlanInstanceComposerTest {
         @DisplayName("a raise of another policy binds nothing at this call")
         void raiseOfAnotherPolicy() {
             var instance = composed(composer().compose(request(CompositionEvent.WAIVER, facts().build(),
-                    version1(), List.of(Waiver.raise("W-1", "fix_budget:ci-failure",
+                    version1(), List.of(Waiver.raise("W-1", "fix_budget:qgate-findings",
                             Generators.integers(4, 5).next())), AT_START)));
 
             assertEquals(BoundArgument.fromTemplate(new CallValue.IntValue(3), TEMPLATE_FILE),

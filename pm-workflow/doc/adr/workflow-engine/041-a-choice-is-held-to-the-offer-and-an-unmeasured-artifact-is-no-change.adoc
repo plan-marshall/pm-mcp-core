@@ -1,0 +1,44 @@
+= ADR 041: A Choice Is Held to the Offer, and an Unmeasured Artifact Is No Change
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+`RemediationChoice.validate` checked the text of a model's choice and not whether `decide` had offered the action, so a
+choice of a spent or unbound action was accepted when its text was valid. The comparison of the artifact with the one of
+the previous attempt was a boolean: a caller that could not compare had to say "changed" or "unchanged".
+
+== Decision
+
+* `AttemptContext` carries the offered actions. An action outside them is refused with the code `action_not_offered` on
+  the field `action`, before its text is looked at.
+* The comparison is `ArtifactComparison`: `CHANGED`, `UNCHANGED` or `NOT_COMPARED`. A `fix` and a `loop_back` need
+  `CHANGED`; both other values refuse with `fix_unchanged`, and the message says which of them it was. The first attempt
+  is `CHANGED`, because it has no previous one to equal.
+
+== Alternatives Considered
+
+1. *Compute the offer again inside the validation.*
+   _Rejected_: the budgets can have changed since the task was given; the choice is held to what the model was offered.
+2. *Accept a choice whose comparison could not be made.*
+   _Rejected_: a repeated fix that changed nothing would be charged and run again, which is what the refusal prevents.
+3. *A refusal code of its own for an artifact that was not compared.*
+   _Rejected_: the model's next step is the same in both cases, and the specification names one code.
+
+== Consequences
+
+* The caller of the submit keeps the offered set of the decision until the choice arrives. It is owed to
+  `plan-marshall-mcp` (link:../../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
+* While the comparison cannot be made, `retry` and `request_waiver` stay possible where they were offered.
+
+== Source
+
+* link:../../../../doc/specification/workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationChoice.java`

@@ -389,7 +389,8 @@ decision of `ChainTailCommit` and stages its rows in the transition's transactio
 `deliverable` names its deliverable: a row that named one for a fix of the sweep, of finalize or for a dirty tree would
 add foreign paths to that deliverable's build. The changes of a dirty tree carry no fix round. A path of the fix that the
 plan did not declare is recorded as an unplanned change with the class and round of the fix, in the same transaction; a
-references record that cannot be read is logged and does not hold the rows up. The cause stays set for `RouteCommitCause`.
+references record that cannot be read is logged and does not hold the rows up. The commit of a fix is also written into
+the record of its round (`LoopBackBudget.attachFixCommit`). The cause stays set for `RouteCommitCause`.
 
 Tests: `RemediationEntryTest` (with the exits of the call), `RouteBuildCauseTest`, `RouteCommitCauseTest`,
 `AllocateRemediationTest`, `RemediationCommitTest`.

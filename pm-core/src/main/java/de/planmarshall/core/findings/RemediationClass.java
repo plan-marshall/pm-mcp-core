@@ -34,7 +34,7 @@ public enum RemediationClass {
     MERGE_CONFLICT("merge-conflict"),
     /** A self-review remediation. */
     SELF_REVIEW("self-review"),
-    /** A loop-back iteration's fix. */
+    /** The fix of a loop-back iteration that no policy charged. */
     LOOP_BACK("loop-back");
 
     private final String wireName;

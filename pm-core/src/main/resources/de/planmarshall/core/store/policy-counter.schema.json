@@ -8,7 +8,7 @@
   "properties": {
     "retry_used": { "type": "integer", "minimum": 0 },
     "renewed_from": { "type": ["object", "null"], "required": ["retry_used", "fix_used", "replan_id"], "additionalProperties": false, "properties": { "retry_used": { "type": "integer", "minimum": 0 }, "fix_used": { "type": "integer", "minimum": 0 }, "replan_id": { "type": "string", "pattern": "^RP-[0-9]+$" } }, "description": "The counter values at the last re-planning that re-entered execution (Phase Workflows Specification, Dynamic Re-Planning); the effective ceiling is counted from them. null before any renewal." },
-    "fix_used": { "type": "integer", "minimum": 0, "description": "Charged when the fix's commit or artifact exists; an unchanged artifact or an empty commit is refused fix_unchanged and not charged; an uncommitted fix whose commit call stepped out is not charged." },
+    "fix_used": { "type": "integer", "minimum": 0, "description": "Charged when an in-branch fix task submits, a result that changed nothing included, or when the primitive that takes a loop_back or a fix in the caller requests it. The charge comes before the commit and stays when the commit call steps out; a choice refused fix_unchanged is not charged." },
     "last_retry": {
       "type": ["object", "null"],
       "description": "The last retry and the failure fingerprints it answered; a retry with the same reason over the same fingerprints is refused retry_not_applicable.",
@@ -21,14 +21,20 @@
     },
     "rounds": {
       "type": "array",
-      "description": "The per-round records of the charged fixes, append-only and kept across a renewal (renewed_from); one record per charged fix, carrying the round (the fix_used value the fix charged), the ids of the findings the round's fix task carried, and the fix commit where it exists.",
+      "description": "The per-round records of the charged fixes, append-only and kept across a renewal (renewed_from); one record per charged fix, carrying the round (the fix_used value the fix charged), the ids of the findings the round's fix task carried, the failing test that reproduced each of them where one did, and the fix commit, written once when it exists.",
       "items": {
         "type": "object",
-        "required": ["round", "findings", "fix_commit"],
+        "required": ["round", "findings", "reproduced_tests", "fix_commit"],
         "additionalProperties": false,
         "properties": {
           "round": { "type": "integer", "minimum": 1 },
           "findings": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
+          "reproduced_tests": {
+            "description": "The failing test per carried finding, by the finding's id. The codec refuses an id that findings does not name.",
+            "type": "object",
+            "propertyNames": { "minLength": 1, "pattern": "\\S" },
+            "additionalProperties": { "type": "string", "minLength": 1, "pattern": "\\S" }
+          },
           "fix_commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" }
         }
       }

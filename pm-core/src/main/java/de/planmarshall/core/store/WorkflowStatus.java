@@ -962,19 +962,24 @@ boolean outlineGatePassed,
     /**
      * The record of one remediation round carried by a charged fix (Store Schemas § Fix Attribution; PM-WF-7).
      *
-     * @param round     the round number: the value of {@code fix_used} the fix charged
-     * @param findings  the ids of the findings the round's fix task carried; empty when the round carried none
-     * @param fixCommit the commit of the round's fix, or {@code null} when the fix has no commit yet
+     * @param round           the round number: the value of {@code fix_used} the fix charged
+     * @param findings        the ids of the findings the round's fix task carried; empty when the round carried none
+     * @param reproducedTests the failing test each carried finding was reproduced by, by the finding's id; a finding
+     *                        no test reproduced has no entry
+     * @param fixCommit       the commit of the round's fix, written once when it exists, or {@code null} until then
      * @since 0.1
      */
-    public record RoundRecord(long round, List<String> findings, @Nullable String fixCommit) {
+    @Builder(toBuilder = true)
+    public record RoundRecord(long round, List<String> findings, Map<String, String> reproducedTests,
+    @Nullable String fixCommit) {
 
         private static final Pattern COMMIT = Pattern.compile("^[0-9a-f]{40}$");
 
         /**
-         * @throws NullPointerException     if the findings list or an element is {@code null}
-         * @throws IllegalArgumentException if the round is below 1, a finding id is blank, or a present commit is not
-         *                                  a full lowercase object name
+         * @throws NullPointerException     if the findings, the reproduced tests or an element is {@code null}
+         * @throws IllegalArgumentException if the round is below 1, a finding id or a test is blank, a reproduced test
+         *                                  names a finding the round does not carry, or a present commit is not a full
+         *                                  lowercase object name
          */
         public RoundRecord {
             if (round < 1) {
@@ -982,6 +987,17 @@ boolean outlineGatePassed,
             }
             findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
             findings.forEach(finding -> requireNonBlank(finding, "rounds.findings"));
+            reproducedTests = Collections.unmodifiableMap(new LinkedHashMap<>(
+                    Objects.requireNonNull(reproducedTests, "reproducedTests")));
+            for (var reproduced : reproducedTests.entrySet()) {
+                requireNonBlank(Objects.requireNonNull(reproduced.getValue(), "reproduced test"),
+                        "rounds.reproduced_tests");
+                if (!findings.contains(reproduced.getKey())) {
+                    throw new IllegalArgumentException(
+                            "'rounds.reproduced_tests' names a finding the round does not carry: "
+                                    + reproduced.getKey());
+                }
+            }
             if (fixCommit != null) {
                 requireMatch(COMMIT, fixCommit, "rounds.fix_commit");
             }

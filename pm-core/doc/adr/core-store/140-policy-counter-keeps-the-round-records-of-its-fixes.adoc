@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted
+Accepted. Amended on 2026-12-26 by ADR link:../../../../pm-workflow/doc/adr/workflow-verify/054-a-round-names-the-test-of-each-finding-and-takes-its-commit-once.adoc[workflow-verify/054]: a round also names the test of each
+finding, and its commit is attached once it exists.
 
 == Date
 
@@ -46,4 +47,4 @@ append-only.
 
 * link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#policy-counter[Store Schemas § Remediation Budget Accounting]
 * link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution]
-* `doc/plans/remediation-units.adoc` task 5; PLAN-CL-41 deliverable 5.
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/289177514/doc/plans/remediation-units.adoc[`remediation-units`]; PLAN-CL-41 deliverable 5.
