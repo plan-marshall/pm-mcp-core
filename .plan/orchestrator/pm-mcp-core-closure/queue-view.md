@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-26, late evening: PLAN-CL-85 is analyzed and shipped. Three plans are running: PLAN-CL-80 (#1274), PLAN-CL-112 (#1277) and PLAN-CL-13 (#1283, part 1 of 2); their open pull requests are green. One slot is free. NEXT: the operator picks PLAN-CL-111 (recommended, fewest shared files) or PLAN-CL-113 (full, eight deliverables; shares 13 files with PLAN-CL-108 and 8 with PLAN-CL-110); the ledger lands before the emit. PLAN-CL-110 follows PLAN-CL-80, PLAN-CL-108 follows PLAN-CL-13. The next leftover without a similar staged plan opens a new shared plan. Owed to the clients: the glyph set after PLAN-CL-13. Owed outside: the documentation pull requests named in the Watches.
+**Resume anchor**: 2026-12-26, night: PLAN-CL-85 is analyzed and shipped, the ledger is landed (#1286). PLAN-CL-111 is emitted (operator's choice) and waits for the word that it runs. Three plans are running: PLAN-CL-80 (#1274), PLAN-CL-112 (#1277) and PLAN-CL-13 (#1283, part 1 of 2). NEXT: set PLAN-CL-111 to running when the operator says so; then no slot is free; analyze the next landing. PLAN-CL-110 follows PLAN-CL-80, PLAN-CL-108 follows PLAN-CL-13. PLAN-CL-113 is full; it shares 13 files with PLAN-CL-108, 8 with PLAN-CL-110 and 5 with PLAN-CL-111. The next leftover without a similar staged plan opens a new shared plan. Owed to the clients: the glyph set after PLAN-CL-13. Owed outside: the documentation pull requests named in the Watches.
 **Phase**: orchestrating
 **Archived**: 106 rows in queue/archive/, 106 files in plans/archive/ and 7 charters in workstreams/archive/
 **Running**:
