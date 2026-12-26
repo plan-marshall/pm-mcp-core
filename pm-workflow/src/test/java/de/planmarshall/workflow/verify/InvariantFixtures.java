@@ -85,6 +85,9 @@ public final class InvariantFixtures {
     /** The file of the Q-Gate remediation unit. */
     public static final String REMEDIATION_FILE = "remediation-qgate-findings.pmwf";
 
+    /** The file of the CI-failure remediation unit, whose class admits every bindable action. */
+    public static final String CI_REMEDIATION_FILE = "remediation-ci-failure.pmwf";
+
     /** The files of the project-ownable sub-workflows. */
     public static final List<String> SUB_UNIT_FILES = List.of(ADJUDICATION_FILE, REPLAN_FILE, GIT_FILE,
             REMEDIATION_FILE);
