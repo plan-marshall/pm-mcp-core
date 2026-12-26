@@ -17,7 +17,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-32, all 32; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-33.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-32, all 32; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-33 (emitted, waits for the operator's start) and PLAN-AR-34.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -134,6 +134,10 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - A Jest `todo` test counts as skipped (80); the shipped ruff command asks for the `concise` format (80).
   - Gates without tests (ESLint, TypeScript, ruff, mypy): the scope of the command says what they examined (operator, 2026-12-26, "1: yes"). A module-less command covers every module of the footprint; test gates, Maven, Gradle and mixed footprints keep the log (orchestrator, 80).
   - Minors in code a staged plan changes anyway go into that plan (operator, 2026-12-26, "why not adding to the follow-up plan"); the others are put to the operator.
+- **Operator, 2026-12-26 ("yes"): the remaining minors.** The weak tests and the finding of the kit epic go into **PLAN-AR-34** (WS-06, four deliverables); the other minors are accepted, except five that nobody has checked (`closing-register.md`). PLAN-AR-34 does not hold PLAN-AR-33. Decided by the orchestrator, reversible before the start:
+  - A domain's file rule is looked up when `ArchitectureQueries` evaluates it, with the code and the limits of the crawl; the stored record and the drift report do not change (82). No shipped domain has such a rule today.
+  - Where the listing of the ignored paths is not complete and a rule asks for a file, the answer is `indeterminate` (74).
+  - Tests that only pin existing behaviour cannot fail at the base; the run breaks each rule once in the working tree and quotes the failure instead (85).
 
 ## Open Defects
 
@@ -150,11 +154,13 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   [keep: owed_outside — the rows are carried by `plan-marshall-mcp`; the epic closes with them as blocked outside]
 - **Closed and digested:** the findings of all landed plans, each with its own range: up to PLAN-AR-30 `history.md:1020-1032`, the two majors and four raised minors PLAN-AR-31 (#1230) carried `history.md:1181`, the two majors and two false claims PLAN-AR-32 (#1247) carried `history.md:1179-1180`.
   > ↪ Archived to history.md § "Open Defects" — settled: the plans that carried them have landed; condense of 2026-12-24, 2026-12-25 and 2026-12-26 (generations 5 to 7)
+- **A domain rule on a file never holds (`pm-mcp-core-kit-001`, from PLAN-KIT-10, 2026-12-26):** the rule reads the stored module record, which names only what the crawl reads for its descriptors. Placed in PLAN-AR-34 deliverable 1. Close when that plan lands.
+  [keep: open_item — PLAN-AR-34 is staged and has not landed]
 
 ## Watches
 
 - **PLAN-AR-05's feed and its neighbours** (armed for the closure epic, whose PLAN-CL-55 has landed as #1154 without the correction): the Javadoc of `SeededWaitBudget` (line 89) still gives `ci:checks` as an example of a wait key, which is an operation key. `TimingObservationStep.ignored()` clears the one-shot escalation for a killed or cancelled retry too, and a throwing residue or cold-start probe fails the step instead of reading as `poisoned`. The example is corrected by PLAN-AR-33 deliverable 7. (`history.md:863-866`)
-  [keep: open_item — PLAN-AR-33 has not landed; the other two points wait in `closing-register.md`]
+  [keep: open_item — PLAN-AR-33 has not landed; the other two points are accepted in `closing-register.md`]
 - **What the assembly must follow, from PLAN-AR-13, PLAN-AR-02 and PLAN-AR-14:** the start and wiring of the Maven and Gradle discovery jobs with one Gradle run per project (row "The Maven and Gradle discovery jobs" of `doc/plans/owed-outside.adoc`); until then both resolvers answer `NOT_RUN`. Two points have no row of their own: a real Gradle run of a root project with a description (the fixture is a composite), and that a producer of failure envelopes in `plan-marshall-mcp` follows the fingerprint kind table of `FailureFingerprint`. (`history.md:875-878`, `history.md:879-882`, `history.md:867-870`)
   [keep: owed_outside — `plan-marshall-mcp` starts the jobs and holds the producer]
 - **Closed and digested:** every other watch, each with its own range (`history.md:1040-1043`).
