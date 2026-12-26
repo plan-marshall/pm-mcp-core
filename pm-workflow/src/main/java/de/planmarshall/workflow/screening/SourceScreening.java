@@ -29,10 +29,12 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.IngestionValidationPort;
+import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.IdentifierCounters;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -320,11 +322,15 @@ public final class SourceScreening {
      * @param entryId  the entry
      * @param sourceId the source
      * @param reason   the operator's reason, 1 to {@link SourceManifest#MAX_VERDICT_REASON} characters
+     * @param channel  the client the operator acted through
+     * @param deviceId the paired device of the web app; {@code null} on the other channel
      * @return the verdict the source had; empty if it offers no acceptance, and then nothing was changed
-     * @throws IllegalArgumentException if the reason is blank or too long
+     * @throws IllegalArgumentException if the reason is blank or too long, or the device does not fit the channel
      */
-    public Optional<Verdict> accept(EntryId entryId, String sourceId, String reason) {
+    public Optional<Verdict> accept(EntryId entryId, String sourceId, String reason, ScopeEnd.Channel channel,
+            @Nullable String deviceId) {
         Objects.requireNonNull(reason, "reason");
+        PlanPauseRecord.requireSource(Objects.requireNonNull(channel, "channel").wireName(), deviceId);
         return write(entryId, sourceId, (transaction, manifest, source) -> {
             var before = source.verdict();
             if (before != Verdict.SUSPICIOUS && before != Verdict.UNSCREENED) {
@@ -332,8 +338,10 @@ public final class SourceScreening {
             }
             ports.entries().replaceSources(transaction, entryId,
                     manifest.withVerdict(sourceId, Verdict.ACCEPTED, reason));
-            transaction.owe(AuditEvent.screenAccepted(entryId.value(), sourceId, digest(source), before.wireName(),
-                    reason, transaction.recordId().value()));
+            var accepted = AuditEvent.AcceptedSource.builder().entryId(entryId.value()).sourceId(sourceId)
+                    .sha256(digest(source)).verdict(before.wireName()).build();
+            transaction.owe(AuditEvent.screenAccepted(accepted, reason, channel.wireName(), deviceId,
+                    transaction.recordId().value()));
             return Optional.of(before);
         });
     }
@@ -377,26 +385,22 @@ public final class SourceScreening {
     }
 
     /**
-     * Compares a later head of a pull request the operator did not author with what the operator accepted: before a
-     * worker runs on the head and before a plan adopts it.
+     * Compares the head of a pull request the operator did not author with what the operator accepted: before a worker
+     * runs on the head and before a plan adopts it. The accepted head itself is compared like any later one, because an
+     * acceptance covers the diffs that were shown and not the commit: a file whose diff the forge did not answer and a
+     * cut list of changed files stay with the operator.
      *
      * @param entryId  the entry
      * @param sourceId the pull request source
-     * @param headSha  the head to use
-     * @param change   the changed files of that head
+     * @param change   the changed files of the head to use
      * @param diffs    the diffs of {@link PullRequestFlags#pathsToShow} at that head, by path
-     * @return the changed files that wait for the operator; empty for the accepted head itself and for a head whose
-     *         flagged files all have exactly the accepted diff. It speaks of the changed files alone: whether the source
-     *         is released at all is the answer of {@link #read}
+     * @return the changed files that wait for the operator; empty for a head whose flagged files all have exactly the
+     *         accepted diff. It speaks of the changed files alone: whether the source is released at all is the answer
+     *         of {@link #read}
      */
-    public List<Flag> recheck(EntryId entryId, String sourceId, String headSha, PullRequestChange change,
-            Map<String, String> diffs) {
-        Objects.requireNonNull(headSha, "headSha");
+    public List<Flag> recheck(EntryId entryId, String sourceId, PullRequestChange change, Map<String, String> diffs) {
         var shown = source(entryId, sourceId).filter(source -> source.verdict() == Verdict.ACCEPTED)
                 .flatMap(source -> flaggedChanges(entryId, source));
-        if (shown.filter(changes -> changes.headSha().equals(headSha)).isPresent()) {
-            return List.of();
-        }
         return PullRequestFlags.flags(change, diffs, shown.map(FlaggedChanges::acceptances).orElse(List.of()));
     }
 
@@ -436,6 +440,10 @@ public final class SourceScreening {
         }
         if (suspicious || heldBack(source.get())) {
             return flag(entryId, sourceId);
+        }
+        if (texts(entryId, source.get()).isEmpty()) {
+            // The verdicts are of the texts the manifest names, and a file is not that text any more
+            return changed(entryId, source.get());
         }
         return decide(entryId, sourceId, Verdict.CLEAN) ? new Clean() : undisturbed(entryId, sourceId);
     }

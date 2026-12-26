@@ -26,13 +26,16 @@ landing began turned the move of a tracked file into a copy without a word.
   exists, or when the record was edited outside a transaction, it deletes nothing. It forces the directories of the
   stored copies and those above them to disk before the first deletion, and deletes an untracked original only while
   it is a regular file with the recorded digest and the stored copy is there.
-  A directory of the scope that cannot be forced holds the move, and so does a store that cannot be read or written; the
+  A directory that cannot be forced holds the move, up to the first one this process may not open and so did not create.
+  So does a store that cannot be read or written, and a scope with a write to recover; the
   creation succeeded by then, so neither is an exception.
 * *A tracked original is never deleted here.* What git tracks is recorded at the intake and not asked again: an original
   committed since then is deleted unchanged, and git and the scope both hold it. A tracked one stays in the record as the removal request of `git.land-removal` until
-  `removalEnded` takes it out, so a restart finds it.
-* *A kept original is final.* It is logged (`PM_CORE-105`) and leaves the record, so that no later start deletes a file
-  the operator went on working with. A move that is held as a whole keeps its record (`PM_CORE-106`).
+  `removalEnded` takes it out. A restart finds it by the same `complete`: the record alone proves neither that it is
+  unedited nor that the entry is gone.
+* *A kept original is final.* It leaves the record before the first deletion and before it is logged (`PM_CORE-105`), so
+  that no later start, also after a stop in between, deletes a file the operator went on working with. An original that
+  fails only at its deletion is logged after the record was written. A move that is held as a whole keeps its record (`PM_CORE-106`).
 * `createSourceParent` forces the whole new directory chain below `pending/` before the caller commits, because a
   store's commit forces only the directory of the store itself.
 
@@ -48,7 +51,8 @@ landing began turned the move of a tracked file into a copy without a word.
 
 Between the intake and the creation the operator sees the documents twice. The completion after the creation of an epic,
 the hand-over of the removal request and the call of `removalEnded` are owed to `plan-marshall-mcp`
-(`doc/plans/owed-outside.adoc`); for a plan `CreateScopeSequence` runs it and `MovedDocumentsReconciler` recovers it.
+(`doc/plans/owed-outside.adoc`); for a plan `CreateScopeSequence` runs it and `MovedDocumentsReconciler` recovers it, with the audit record of the
+reconciliation owed by the completing transaction.
 
 == Source
 

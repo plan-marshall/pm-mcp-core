@@ -10,7 +10,12 @@
 package de.planmarshall.core.store;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,19 +32,23 @@ import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +62,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.log.CoreLogMessages;
+import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.store.MovedDocumentsCompletion.Completed;
@@ -80,6 +90,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 class MovedDocumentsCompletionTest {
 
     private static final String PROJECT = "pm-mcp-core";
+    private static final CrossScopeReconciler.Reconciliation RECONCILIATION = new CrossScopeReconciler.Reconciliation(
+            "create_scope.moved_documents", MovedDocuments.FILE_NAME);
 
     @TempDir
     Path temp;
@@ -149,7 +161,7 @@ class MovedDocumentsCompletionTest {
                             .build()));
             entries.createSourceParent(entryId, stored);
             write.create(PendingEntryStore.entryPath(entryId, "sources/" + stored), content);
-            entries.recordMovedDocuments(write, entryId, List.of(document));
+            entries.recordMovedDocuments(write, entryId, List.of(document), List.of());
         });
         moved.add(document);
     }
@@ -256,6 +268,30 @@ class MovedDocumentsCompletionTest {
         }
 
         @Test
+        @DisplayName("an original that stays at a later pick leaves the record; the other one stays in it")
+        void keptAtALaterPick() throws Exception {
+            var kept = document(1, null);
+            var other = document(2, null);
+
+            in(workspace, write -> entries.recordMovedDocuments(write, entryId, List.of(), List.of(kept)));
+
+            assertEquals(List.of(other.toString()), entries.readMovedDocuments(entryId).orElseThrow().documents()
+                    .stream().map(MovedDocuments.Document::original).toList(), "Only the other one should be recorded");
+        }
+
+        @Test
+        @DisplayName("a record that names another entry is refused")
+        void foreignRecord() throws Exception {
+            document(1, null);
+            var file = workspace.resolve(PendingEntryStore.entryPath(entryId, MovedDocuments.FILE_NAME));
+            var other = "ent-" + (entryId.value().endsWith("0") ? "1" : "0").repeat(16);
+            Files.writeString(file, Files.readString(file).replace(entryId.value(), other));
+
+            assertThrows(StoreRefusal.class, () -> entries.readMovedDocuments(entryId),
+                    "The record of another entry should be refused");
+        }
+
+        @Test
         @DisplayName("the plan's completion deletes nothing while a kept entry of the move exists")
         void entryKept() throws Exception {
             var original = document(1, null);
@@ -356,7 +392,7 @@ class MovedDocumentsCompletionTest {
             var original = document(1, null);
             createPlan(true);
 
-            var outcome = complete(directory -> {
+            var outcome = complete(_ -> {
                 throw new IOException("no sync");
             });
 
@@ -388,13 +424,15 @@ class MovedDocumentsCompletionTest {
         }
 
         @Test
-        @DisplayName("deletes nothing while the directory that holds sources/, or the one above it, is not on disk")
+        @DisplayName("deletes nothing while the directory that holds sources/, or any one above it, is not on disk")
         void scopeDirectoryNotDurable() throws Exception {
             var original = document(1, null);
             createPlan(true);
             var planDirectory = plan.resolve("sources").getParent();
 
-            for (var failing : List.of(planDirectory, planDirectory.getParent())) {
+            var projectDirectory = planDirectory.getParent().getParent();
+            for (var failing : List.of(planDirectory, planDirectory.getParent(), projectDirectory,
+                    projectDirectory.getParent())) {
                 var outcome = complete(directory -> {
                     if (directory.equals(failing)) {
                         throw new IOException("not forced");
@@ -404,6 +442,109 @@ class MovedDocumentsCompletionTest {
                 assertEquals(new Held(Held.Cause.NOT_DURABLE), outcome, "The move should be held");
             }
             assertTrue(Files.exists(original), "The original should be kept while held");
+        }
+
+        @Test
+        @DisplayName("matched control: a directory above that this process may not open is not its own and holds nothing")
+        void directoryOfSomebodyElse() throws Exception {
+            var original = document(1, null);
+            createPlan(true);
+
+            var outcome = complete(directory -> {
+                if (directory.equals(temp)) {
+                    throw new AccessDeniedException(directory.toString());
+                }
+            });
+
+            assertInstanceOf(Completed.class, outcome, "The move should be completed");
+            assertFalse(Files.exists(original), "The original should be deleted");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a record that became a link holds the move, logged, and fails no caller")
+        void recordIsALink() throws Exception {
+            var original = document(1, null);
+            createPlan(true);
+            var file = plan.resolve(MovedDocuments.FILE_NAME);
+            Files.createSymbolicLink(file, Files.move(file, temp.resolve("elsewhere.json")));
+
+            var outcome = complete();
+
+            assertEquals(new Held(Held.Cause.FAILED), outcome, "The move should be held");
+            assertTrue(Files.exists(original), "The original should be kept while held");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
+        }
+
+        @Test
+        @DisplayName("a write of the plan whose audit record is still owed holds the move before the first deletion")
+        void journalNotClosed() throws Exception {
+            var original = document(1, null);
+            createPlan(true);
+            AuditSink refusing = createMock(AuditSink.class);
+            refusing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new UncheckedIOException(new IOException("no audit log"))).anyTimes();
+            replay(refusing);
+            var completion = new MovedDocumentsCompletion(workspace, refusing, clock);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                transaction.acquire(plan.lockKey());
+                var write = ScopeTransaction.open(transaction, plan, refusing, clock);
+                write.replace("note.json", "{}".getBytes(UTF_8));
+                OrderedWrite.oweReconciled(write, RECONCILIATION);
+                write.commit();
+
+                assertEquals(new Held(Held.Cause.FAILED), completion.complete(transaction, plan,
+                        plan.resolve("sources")), "The move should be held");
+            }
+            assertTrue(Files.exists(original), "The original should be kept while held");
+            assertInstanceOf(Completed.class, complete(), "The next start should complete the move");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
+        }
+
+        @Test
+        @DisplayName("a reconciliation is owed by the completing transaction, and the ordinary completion owes none")
+        void reconciliationIsOwed() throws Exception {
+            var original = document(1, null);
+            createPlan(true);
+            Capture<AuditEvent> audited = newCapture(CaptureType.ALL);
+            var refusedOnce = AuditSinkDoubles.refusing(audited);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                transaction.acquire(plan.lockKey());
+                new MovedDocumentsCompletion(workspace, refusedOnce, clock).complete(transaction, plan,
+                        plan.resolve("sources"), RECONCILIATION);
+                assertTrue(Files.exists(plan.journalFile()), "A refused record should stay owed");
+                JournalRecovery.recover(transaction, plan, refusedOnce);
+            }
+
+            assertFalse(Files.exists(original), "The original should be deleted");
+            assertEquals(1, audited.getValues().stream()
+                    .filter(event -> "cross_scope_reconciled".equals(event.event())).count(),
+                    "The recovery should hand the record over once");
+        }
+
+        @Test
+        @DisplayName("an ended removal leaves a record alone that was edited outside a transaction")
+        void removalEndedOverAnEdit() throws Exception {
+            document(1, "docs/tracked.md");
+            createPlan(true);
+            var file = plan.resolve(MovedDocuments.FILE_NAME);
+            Files.writeString(file, Files.readString(file).replace("docs/tracked.md", "docs/other.md"));
+            var edited = Files.readString(file);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(plan.lockKey());
+                new MovedDocumentsCompletion(workspace, audit, clock).removalEnded(transaction, plan);
+            }
+
+            assertEquals(edited, Files.readString(file), "The edited record should not be signed");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
         }
 
         @Test
@@ -478,6 +619,37 @@ class MovedDocumentsCompletionTest {
             } finally {
                 Files.setPosixFilePermissions(originals, writable);
             }
+        }
+
+        @Test
+        @DisplayName("leaves the record before the first deletion, so that no stop in between brings it back")
+        void leavesTheRecordFirst() throws Exception {
+            var changed = document(1, null);
+            var deletable = document(2, null);
+            createPlan(true);
+            Files.writeString(changed, "+", StandardOpenOption.APPEND);
+            // Every transaction reads the clock before it writes, so its reads show what was deleted by then
+            var deletedAtTheWrites = new LinkedHashSet<Boolean>();
+            Clock observed = createMock(Clock.class);
+            expect(observed.instant()).andAnswer(() -> {
+                deletedAtTheWrites.add(!Files.exists(deletable));
+                return at;
+            }).anyTimes();
+            expect(observed.millis()).andAnswer(() -> observed.instant().toEpochMilli()).anyTimes();
+            replay(observed);
+
+            final Outcome outcome;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                transaction.acquire(plan.lockKey());
+                outcome = new MovedDocumentsCompletion(workspace, audit, observed).complete(transaction, plan,
+                        plan.resolve("sources"));
+            }
+
+            assertEquals(List.of(false, true), List.copyOf(deletedAtTheWrites), "The kept one should be written out first");
+            assertEquals(new Completed(new RemovalRequest(List.of()), List.of(deletable.toString()),
+                    List.of(changed.toString())), outcome, "One should be gone and one kept");
+            assertKeptAndLogged(changed, assertInstanceOf(Completed.class, outcome, "The move should be completed"));
         }
 
         @Test

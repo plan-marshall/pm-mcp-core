@@ -460,6 +460,35 @@ class DocumentsCheckTest {
         }
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a chosen directory is taken although its .git cannot be opened; another closed directory refuses it")
+        void closedGitDirectory() throws Exception {
+            var directory = checkout.resolve(name("d"));
+            var file = write(directory.resolve(name("a")));
+            var git = write(directory.resolve(".git/config")).getParent();
+            var other = Files.createDirectory(checkout.resolve(name("o")));
+            var closed = Files.createDirectory(other.resolve(name("c")));
+            var open = Files.getPosixFilePermissions(git);
+            Files.setPosixFilePermissions(git, Set.of());
+            Files.setPosixFilePermissions(closed, Set.of());
+            try {
+                assumeFalse(Files.isReadable(git), "a superuser opens every directory");
+
+                var admitted = admitted(directory);
+
+                assertAll(
+                        () -> assertEquals(List.of(file), admitted.documents().stream().map(Document::file).toList(),
+                                "the ordinary file is a document"),
+                        () -> assertEquals(List.of(git), admitted.gitMetadata(), "the closed git entry is named"),
+                        () -> assertEquals(List.of(new Refusal(other.toString(), "not_readable")), refusals(other),
+                                "a closed directory of the pick refuses it"));
+            } finally {
+                Files.setPosixFilePermissions(git, open);
+                Files.setPosixFilePermissions(closed, open);
+            }
+        }
+
+        @Test
         @DisplayName("matched control: names that only resemble it are documents, and none is named")
         void lookalikes() throws Exception {
             var directory = checkout.resolve(name("d"));

@@ -141,6 +141,8 @@ class PullRequestFlagsTest {
                             .size(), "the project's hook should be flagged"),
                     () -> assertEquals(1, flags(new PullRequestChange(List.of(inTeamConfiguration), true,
                             ".marshall/hooks"), Map.of()).size(), "a hook in .marshall should be flagged"),
+                    () -> assertEquals(List.of(), flags(new PullRequestChange(List.of(".marshall/project.yml"), true,
+                            ".marshall/hooks"), Map.of()), "the configuration beside the hooks is no hook"),
                     () -> assertEquals(List.of(), flags(change(path), Map.of()),
                             "without the setting it is an ordinary file"));
         }

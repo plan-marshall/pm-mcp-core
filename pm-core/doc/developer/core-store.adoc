@@ -4635,16 +4635,21 @@ once the entry is gone:
 |The scope has no record.
 
 |`Held`
-|The entry still exists, the record was edited outside a transaction, the stored copies cannot be forced to disk up to
-the directory that holds the scope, or a store cannot be read or written. The record stays, and all but the first are
+|The entry still exists, the record was edited outside a transaction, a directory of the stored copies or above them
+cannot be forced to disk (one this process may not open is not its own and ends the walk), a store cannot be read or
+written or is a link, or an earlier write of the scope still waits for its audit record. The record stays, and all but the first are
 logged (`PM_CORE-106`). Nothing is deleted, unless it is the write of the record after the deletions that failed: the
 next run finds those originals gone. No outcome is an exception, because the new scope is committed by then.
 
 |`Completed`
 |The untracked originals are gone (`gone`), the changed, linked, unreachable and undeletable ones are kept, named and logged
-(`PM_CORE-105`), and `removal` names the tracked ones for `git.land-removal`, which stay recorded until `removalEnded`. What git tracks
+(`PM_CORE-105`); those that must be kept leave the record in a transaction of their own before the first deletion. `removal` names the tracked ones for `git.land-removal`, which stay recorded until `removalEnded`. What git tracks
 is what the intake recorded; an unchanged original committed since then is deleted, and git holds it.
 |===
+
+A caller that needs the removal request after a restart calls `complete` again and takes `Completed.removal`: it verifies
+the record and that the entry is gone, which `MovedDocuments.of(scope)` does not. `MovedDocumentsReconciler` hands in its
+reconciliation, which the completing transaction owes to the audit log. `removalEnded` leaves an edited record as it is.
 
 `createSourceParent` forces every directory from the new file's parent up to the workspace to disk before the caller
 commits. Tested by `MovedDocumentsCompletionTest`.

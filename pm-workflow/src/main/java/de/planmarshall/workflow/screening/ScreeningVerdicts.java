@@ -204,8 +204,9 @@ public final class ScreeningVerdicts {
         if (verdict.isEmpty()) {
             return withHeld(item, WITHHELD_MISSING, false);
         }
-        cache.put(digest, new Decision(verdict.get(), List.of()));
-        return delivered(item, verdict.get(), false);
+        // The first verdict stays, also against a call for the same text that runs beside this one
+        var earlier = cache.putIfAbsent(digest, new Decision(verdict.get(), List.of()));
+        return earlier == null ? delivered(item, verdict.get(), false) : delivered(item, earlier.verdict(), true);
     }
 
     /**

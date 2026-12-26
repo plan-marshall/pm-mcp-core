@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -36,8 +38,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -159,13 +164,12 @@ class LessonClaimEndTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"returned", "handed_back", "no_change", "cancelled", "abandoned", "released",
-                "aborted"})
+        @EnumSource(value = PlanOutcome.class, names = "MERGED", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("releases the lesson on every other end, which stays active")
-        void everyOtherEndReleases(String outcome) {
+        void everyOtherEndReleases(PlanOutcome outcome) {
             claimed(LESSON, plan);
 
-            var outcomes = claimEnd.ended(plan, outcome);
+            var outcomes = claimEnd.ended(plan, outcome.wireName());
 
             assertInstanceOf(LessonResolution.Released.class, outcomes.getFirst(), "the end should report a release");
             assertReleased(LESSON);
@@ -393,6 +397,26 @@ class LessonClaimEndTest {
 
             assertTrue(reconcile().isEmpty(), "nothing should be reconciled");
             assertNotNull(frontMatter(LESSON).claim(), "the claim should be left in place");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a tombstone that cannot be opened keeps its claim and holds up no other one")
+        void closedTombstone() throws Exception {
+            claimed(LESSON, plan);
+            claimed(SECOND, otherPlan);
+            var directory = new ProjectStore(base, project).directory(ProjectStore.Directory.ARCHIVE).resolve(plan);
+            Files.createDirectories(directory);
+            var tombstone = Files.write(directory.resolve("deleted.json"),
+                    ArchiveTombstone.write(ArchiveTombstone.plan(plan, null, "merged", NOW, NOW, "cln-0001")));
+            Files.setPosixFilePermissions(tombstone, Set.of());
+            assumeFalse(Files.isReadable(tombstone), "a superuser reads every file");
+
+            var applied = reconcile();
+
+            assertEquals(1, applied.size(), "the other claim should be ended");
+            assertNotNull(frontMatter(LESSON).claim(), "the claim should be left in place");
+            assertReleased(SECOND);
         }
     }
 }

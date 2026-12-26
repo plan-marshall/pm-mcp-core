@@ -28,7 +28,9 @@ a plan's end; `PlanEndActs` called the second.
 * Each is one transaction of the lesson store after the plan's own, never nested in it. A call that finds nothing to
   change commits nothing and answers the state of each lesson. A lesson another plan claimed since is left.
 * `reconcile` is the recovery: it ends the claim of every plan that is terminal, archived or no longer there. A plan
-  whose status cannot be read keeps its claim: unknown is not ended.
+  whose status or tombstone cannot be read keeps its claim: unknown is not ended.
+* The tombstone of a deleted plan keeps the outcome and not a merge that came before a cancel, so the cleanup deletes no
+  plan a lesson is still claimed by (`PlanDeletion`, `no_longer_due`); a later job does, once the claim ended.
 
 `ScopeTransaction.hasTarget()` answers whether anything was staged, because a commit without a target is refused.
 

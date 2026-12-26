@@ -17,12 +17,14 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -119,6 +121,18 @@ public record MovedDocuments(EntryId entryId, List<Document> documents) {
     }
 
     /**
+     * Takes originals out that stay where they are.
+     *
+     * @param kept the originals
+     * @return the record without them
+     */
+    public MovedDocuments without(Collection<Path> kept) {
+        var paths = kept.stream().map(Path::toString).collect(Collectors.toUnmodifiableSet());
+        return new MovedDocuments(entryId,
+                documents.stream().filter(document -> !paths.contains(document.original())).toList());
+    }
+
+    /**
      * Keeps the documents the manifest still holds: the original of a source the operator removed again is no moved
      * document any more.
      *
@@ -161,7 +175,17 @@ public record MovedDocuments(EntryId entryId, List<Document> documents) {
         return readFrom(Objects.requireNonNull(scope, "scope").resolve(FILE_NAME));
     }
 
-    static Optional<MovedDocuments> readFrom(Path file) {
+    /** Reads the record of a pending entry, which names the entry it lies in. */
+    static Optional<MovedDocuments> ofEntry(Path file, EntryId entryId) {
+        var moved = readFrom(file);
+        if (moved.isPresent() && !moved.get().entryId().equals(entryId)) {
+            throw StoreRefusal.unreadable(file, FORMAT_VERSION, "the moved documents of the entry %s name the entry %s"
+                    .formatted(entryId, moved.get().entryId()), null);
+        }
+        return moved;
+    }
+
+    private static Optional<MovedDocuments> readFrom(Path file) {
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }

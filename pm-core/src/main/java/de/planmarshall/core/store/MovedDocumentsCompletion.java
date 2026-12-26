@@ -23,6 +23,8 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.log.CoreLogMessages;
@@ -45,8 +47,8 @@ import de.planmarshall.core.spi.RemovalRequest;
  * deletion.
  * <p>
  * A stop before the record is written again leaves the originals, or some of them, and the record: the completion runs
- * again and finds the deleted ones gone. An original that is kept is logged and leaves the record as well, so that a
- * later start never deletes a file the operator went on working with.
+ * again and finds the deleted ones gone. An original that is kept leaves the record before it is logged and before the
+ * first deletion, so that no later start deletes a file the operator went on working with.
  *
  * @since 0.1
  */
@@ -111,7 +113,10 @@ public final class MovedDocumentsCompletion {
             RECORD_EDITED,
             /** The copies could not be forced to disk; it is logged. */
             NOT_DURABLE,
-            /** A store could not be read or written; it is logged, and the new scope exists all the same. */
+            /**
+             * A store could not be read or written, or an earlier write of the scope still waits for its audit record;
+             * it is logged, and the new scope exists all the same.
+             */
             FAILED
         }
 
@@ -142,6 +147,9 @@ public final class MovedDocumentsCompletion {
     /**
      * Completes the moves of one start. The caller holds the workspace lock, so that the entry cannot come back, and
      * the lock of the scope.
+     * <p>
+     * It is also how a caller finds the removal request again after a restart: the request of a {@link Completed} comes
+     * from a verified record whose entry is gone, which {@link MovedDocuments#of} does not check.
      *
      * @param transaction the lock transaction
      * @param scope       the plan or the epic the start created
@@ -151,27 +159,42 @@ public final class MovedDocumentsCompletion {
      *         scope is committed by then
      */
     public Outcome complete(LockTransaction transaction, JournalScope scope, Path sources) {
+        return complete(transaction, scope, sources, null);
+    }
+
+    /**
+     * Completes the moves of a start that a stop left open, as {@link #complete(LockTransaction, JournalScope, Path)}
+     * does, for a {@link CrossScopeReconciler}: the transaction that takes the untracked originals out of the record owes
+     * the record of the reconciliation, so the one is never on disk without the other.
+     *
+     * @param transaction    the lock transaction
+     * @param scope          the plan or the epic the start created
+     * @param sources        the directory that holds the scope's sources
+     * @param reconciliation the reconciliation to record; {@code null} for the completion of the creation itself
+     * @return what was done; nothing was recorded unless it is a {@link Completed} that names an untracked original
+     */
+    public Outcome complete(LockTransaction transaction, JournalScope scope, Path sources,
+            CrossScopeReconciler.@Nullable Reconciliation reconciliation) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(sources, "sources");
         try {
-            return completeRecorded(transaction, scope, sources);
-        } catch (StoreRefusal | UncheckedIOException e) {
+            return completeRecorded(transaction, scope, sources, reconciliation);
+        } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
             LOGGER.warn(e, CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
                     "a store could not be read or written");
             return new Held(Held.Cause.FAILED);
         }
     }
 
-    private Outcome completeRecorded(LockTransaction transaction, JournalScope scope, Path sources) {
+    private Outcome completeRecorded(LockTransaction transaction, JournalScope scope, Path sources,
+            CrossScopeReconciler.@Nullable Reconciliation reconciliation) {
         if (!Files.exists(scope.resolve(MovedDocuments.FILE_NAME), LinkOption.NOFOLLOW_LINKS)) {
             return new NothingMoved();
         }
-        if (!(ScopeIntegrity.verify(transaction, scope, MovedDocuments.FILE_NAME,
-                auditSink) instanceof ScopeIntegrity.Verified)) {
-            LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
-                    "their record was edited outside the runtime");
-            return new Held(Held.Cause.RECORD_EDITED);
+        var barred = barred(transaction, scope);
+        if (barred.isPresent()) {
+            return new Held(barred.get());
         }
         var moved = MovedDocuments.of(scope).orElseThrow();
         if (Files.exists(entries.store(moved.entryId()), LinkOption.NOFOLLOW_LINKS)) {
@@ -189,17 +212,59 @@ public final class MovedDocumentsCompletion {
             return new Held(Held.Cause.NOT_DURABLE);
         }
         var manifest = manifest(sources);
-        var gone = new ArrayList<String>();
-        var kept = new ArrayList<String>();
+        var kept = new ArrayList<Kept>();
+        var deletable = new ArrayList<MovedDocuments.Document>();
         for (var document : untracked) {
-            (delete(document, sources, manifest) ? gone : kept).add(document.original());
+            keeping(document, sources, manifest).ifPresentOrElse(kept::add, () -> deletable.add(document));
         }
-        rewrite(transaction, scope, new MovedDocuments(moved.entryId(), moved.tracked()));
-        return new Completed(moved.removal(), gone, kept);
+        if (!kept.isEmpty() && !deletable.isEmpty()) {
+            // The kept ones leave the record before the first deletion: a stop from here on brings none of them back
+            var left = Stream.concat(moved.tracked().stream(), deletable.stream()).toList();
+            rewrite(transaction, scope, new MovedDocuments(moved.entryId(), left), null);
+            kept.forEach(Kept::log);
+            if (journalPending(scope)) {
+                return new Held(Held.Cause.FAILED);
+            }
+        }
+        var gone = new ArrayList<String>();
+        var keptNow = new ArrayList<Kept>();
+        for (var document : deletable) {
+            delete(document, sources, manifest).ifPresentOrElse(keptNow::add, () -> gone.add(document.original()));
+        }
+        rewrite(transaction, scope, new MovedDocuments(moved.entryId(), moved.tracked()), reconciliation);
+        // Logged once its record says so; without a deletable one, no transaction before this one did
+        (deletable.isEmpty() ? kept : keptNow).forEach(Kept::log);
+        return new Completed(moved.removal(), gone,
+                Stream.concat(kept.stream(), keptNow.stream()).map(Kept::original).toList());
     }
 
     /**
-     * Takes the tracked originals out of the record, once the short landing that removes them ended, whatever it kept.
+     * Whether the record of a scope may not be acted on: it was edited outside a transaction, or an earlier write of the
+     * scope still waits for its audit record, and no further one is possible until the recovery closed it. Logged.
+     */
+    private Optional<Held.Cause> barred(LockTransaction transaction, JournalScope scope) {
+        if (!(ScopeIntegrity.verify(transaction, scope, MovedDocuments.FILE_NAME,
+                auditSink) instanceof ScopeIntegrity.Verified)) {
+            LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
+                    "their record was edited outside the runtime");
+            return Optional.of(Held.Cause.RECORD_EDITED);
+        }
+        return journalPending(scope) ? Optional.of(Held.Cause.FAILED) : Optional.empty();
+    }
+
+    private static boolean journalPending(JournalScope scope) {
+        if (!Files.exists(scope.journalFile(), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD, scope.scopeId(),
+                "an earlier write of the scope is not closed yet");
+        return true;
+    }
+
+    /**
+     * Takes the tracked originals out of the record, once the short landing that removes them ended, whatever it kept. A
+     * record that was edited outside a transaction, or whose scope has a write to recover, stays as it is and is logged:
+     * the next {@link #complete} answers for it.
      *
      * @param transaction the lock transaction, which holds the lock of the scope
      * @param scope       the plan or the epic
@@ -207,17 +272,21 @@ public final class MovedDocumentsCompletion {
     public void removalEnded(LockTransaction transaction, JournalScope scope) {
         Objects.requireNonNull(transaction, "transaction");
         var moved = MovedDocuments.of(scope);
-        if (moved.isPresent() && !moved.get().tracked().isEmpty()) {
-            rewrite(transaction, scope, new MovedDocuments(moved.get().entryId(), moved.get().untracked()));
+        if (moved.isPresent() && !moved.get().tracked().isEmpty() && barred(transaction, scope).isEmpty()) {
+            rewrite(transaction, scope, new MovedDocuments(moved.get().entryId(), moved.get().untracked()), null);
         }
     }
 
-    private void rewrite(LockTransaction transaction, JournalScope scope, MovedDocuments left) {
+    private void rewrite(LockTransaction transaction, JournalScope scope, MovedDocuments left,
+            CrossScopeReconciler.@Nullable Reconciliation reconciliation) {
         var write = ScopeTransaction.open(transaction, scope, auditSink, clock);
         if (left.documents().isEmpty()) {
             write.delete(MovedDocuments.FILE_NAME);
         } else {
             write.replace(MovedDocuments.FILE_NAME, left.write());
+        }
+        if (reconciliation != null) {
+            OrderedWrite.oweReconciled(write, reconciliation);
         }
         write.commit();
     }
@@ -255,27 +324,46 @@ public final class MovedDocumentsCompletion {
         }
     }
 
-    /** @return whether the original is gone: deleted now, or by someone else before; a kept one is logged */
-    private static boolean delete(MovedDocuments.Document document, Path sources, SourceManifest manifest) {
+    /** An original that stays where it is, with the reason and the failure to log. */
+    private record Kept(String original, String reason, @Nullable IOException failure) {
+
+        void log() {
+            if (failure == null) {
+                LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, original, reason);
+            } else {
+                LOGGER.warn(failure, CoreLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, original, reason);
+            }
+        }
+    }
+
+    /** Why the original must be kept; empty for one that may be deleted and for one that is gone already. */
+    private static Optional<Kept> keeping(MovedDocuments.Document document, Path sources, SourceManifest manifest) {
         var stored = MovedDocuments.storedFile(manifest, document);
         if (stored.isEmpty() || !holdsCopy(sources, stored.get())) {
-            LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, document.original(), NO_COPY);
-            return false;
+            return Optional.of(new Kept(document.original(), NO_COPY, null));
         }
-        var original = Path.of(document.original());
         try {
-            if (!holds(original, stored.get())) {
-                LOGGER.warn(CoreLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, original, CHANGED);
-                return false;
-            }
-            Files.deleteIfExists(original);
-            return true;
+            return holds(Path.of(document.original()), stored.get()) ? Optional.empty()
+                    : Optional.of(new Kept(document.original(), CHANGED, null));
         } catch (NoSuchFileException _) {
-            // Gone already: nothing is left where it was. An original that cannot be reached is logged below
-            return true;
+            // Gone already: nothing is left where it was
+            return Optional.empty();
         } catch (IOException e) {
-            LOGGER.warn(e, CoreLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, original, e.getMessage());
-            return false;
+            return Optional.of(new Kept(document.original(), String.valueOf(e.getMessage()), e));
+        }
+    }
+
+    /** Deletes the original after a last look at it; empty when it is gone, now or before, otherwise why it stays. */
+    private static Optional<Kept> delete(MovedDocuments.Document document, Path sources, SourceManifest manifest) {
+        var keeping = keeping(document, sources, manifest);
+        if (keeping.isPresent()) {
+            return keeping;
+        }
+        try {
+            Files.deleteIfExists(Path.of(document.original()));
+            return Optional.empty();
+        } catch (IOException e) {
+            return Optional.of(new Kept(document.original(), String.valueOf(e.getMessage()), e));
         }
     }
 

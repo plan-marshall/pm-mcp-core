@@ -353,7 +353,7 @@ final class CreateScopeFixture {
             write.create(PendingEntryStore.entryPath(entryId, "sources/" + stored), content);
             entries.recordMovedDocuments(write, entryId, List.of(MovedDocuments.Document.builder()
                     .original(original.toString()).storedPath(stored).sha256(digest.sha256())
-                    .trackedPath(trackedPath).build()));
+                    .trackedPath(trackedPath).build()), List.of());
         });
     }
 

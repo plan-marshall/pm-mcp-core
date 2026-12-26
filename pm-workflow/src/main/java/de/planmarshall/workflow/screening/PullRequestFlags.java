@@ -146,13 +146,13 @@ public class PullRequestFlags {
     private static List<String> protectedPaths(PullRequestChange change) {
         var inputs = new ProtectedPaths.MatchInputs(change.hooksDirectory(), List.of(), Map.of());
         return ProtectedPaths.of(change.changedPaths(), inputs).stream()
-                .filter(path -> hooksInTeamConfiguration(change) || !isTeamConfiguration(path)).toList();
+                .filter(path -> !isTeamConfiguration(path) || isHook(change, path)).toList();
     }
 
     /** A hook that git runs is protected wherever it lies, also in the directory of the team configuration. */
-    private static boolean hooksInTeamConfiguration(PullRequestChange change) {
+    private static boolean isHook(PullRequestChange change, String path) {
         var hooks = change.hooksDirectory();
-        return hooks != null && hooks.toLowerCase(Locale.ROOT).contains(TEAM_CONFIGURATION);
+        return hooks != null && ProtectedPaths.inHooksDirectory(path, hooks);
     }
 
     /** Only the plain spelling: a path that climbs or uses the other separator stays flagged. */

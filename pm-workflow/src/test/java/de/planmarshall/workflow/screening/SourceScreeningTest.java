@@ -66,6 +66,7 @@ import de.planmarshall.core.spi.IssueView;
 import de.planmarshall.core.spi.ProviderReadPort;
 import de.planmarshall.core.spi.ProviderReadResult;
 import de.planmarshall.core.spi.PullRequestView;
+import de.planmarshall.core.spi.ScopeEnd.Channel;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
@@ -278,7 +279,7 @@ class SourceScreeningTest {
                     () -> assertEquals(Verdict.CLEAN, source(ISSUE).verdict(), "the edit names another verdict"),
                     () -> assertEquals(new Withheld(SourceScreening.ENTRY_CHANGED), screening.read(ENTRY, ISSUE),
                             "no model reads the source"),
-                    () -> assertThrows(IllegalStateException.class, () -> screening.accept(ENTRY, ISSUE, "reason"),
+                    () -> assertThrows(IllegalStateException.class, () -> screening.accept(ENTRY, ISSUE, "reason", Channel.CLI, null),
                             "an acceptance does not cover the edit"),
                     () -> assertThrows(IllegalStateException.class, () -> screening.open(ENTRY, ISSUE),
                             "a screening does not start over the edit"),
@@ -340,7 +341,7 @@ class SourceScreeningTest {
             var again = screening.settle(ENTRY, ISSUE, batch, answers);
             var withheld = screening.read(ENTRY, ISSUE);
             var reason = Generators.letterStrings(5, 60).next();
-            var accepted = screening.accept(ENTRY, ISSUE, reason);
+            var accepted = screening.accept(ENTRY, ISSUE, reason, Channel.CLI, null);
 
             assertAll("a flagged source",
                     () -> assertEquals(List.of(new Span(0, 4, "override")),
@@ -401,13 +402,16 @@ class SourceScreeningTest {
             var file = entries.sourcesDirectory(ENTRY).resolve(source(ISSUE).files().getFirst().path());
             Files.writeString(file, body + "x");
             var opened = screening.open(ENTRY, ISSUE);
-            screening.settle(ENTRY, ISSUE, batch, batch.parts().stream()
+            var settled = screening.settle(ENTRY, ISSUE, batch, batch.parts().stream()
                     .<ScreenerAnswer>map(part -> answer(part, ScreeningVerdicts.Verdict.CLEAN)).toList());
 
             assertAll("a changed file",
+                    () -> assertEquals(new Unscreened("stored_file_changed", null, List.of()), settled,
+                            "the verdict on the old text clears nothing"),
+                    () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "the source stays unscreened"),
                     () -> assertEquals(new Unscreened("stored_file_changed", null, List.of()), opened,
                             "the change should be the cause"),
-                    () -> assertEquals(new Withheld("stored_file_changed"), screening.read(ENTRY, ISSUE),
+                    () -> assertEquals(new Withheld("unscreened"), screening.read(ENTRY, ISSUE),
                             "the changed text should not be delivered"));
         }
 
@@ -417,7 +421,7 @@ class SourceScreeningTest {
             assertAll("no such source",
                     () -> assertEquals(new Undisturbed(null), screening.open(ENTRY, ISSUE), "there is nothing to screen"),
                     () -> assertEquals(new Withheld("unknown_source"), screening.read(ENTRY, ISSUE), "there is nothing to read"),
-                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, "reason"),
+                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, "reason", Channel.CLI, null),
                             "nothing should be accepted"));
         }
     }
@@ -533,20 +537,38 @@ class SourceScreeningTest {
             storeIssue();
             var reason = Generators.letterStrings(5, 60).next();
 
-            var accepted = screening.accept(ENTRY, ISSUE, reason);
+            var accepted = screening.accept(ENTRY, ISSUE, reason, Channel.CLI, null);
 
             var event = acceptances().getFirst();
             assertAll("the acceptance",
                     () -> assertEquals(Optional.of(Verdict.UNSCREENED), accepted, "the acceptance should be taken"),
                     () -> assertEquals(1, acceptances().size(), "one record should be audited"),
                     () -> assertEquals("security", event.category(), "it is a security record"),
-                    () -> assertEquals(Set.of("entry_id", "source_id", "sha256", "verdict", "reason",
+                    () -> assertEquals(Set.of("entry_id", "source_id", "sha256", "verdict", "reason", "channel",
                             "transaction_id"), event.details().keySet(), "the details are the schema's"),
                     () -> assertEquals("unscreened", event.details().get("verdict"), "the verdict should be named"),
                     () -> assertEquals(reason, event.details().get("reason"), "the reason should be audited"),
                     () -> assertEquals(reason, source(ISSUE).verdictReason(), "the reason should be recorded"),
-                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, reason),
+                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, reason, Channel.CLI, null),
                             "a second acceptance changes nothing"));
+        }
+
+        @Test
+        @DisplayName("an acceptance names the paired device of the web app, and refuses one on the terminal client")
+        void acceptFromADevice() {
+            storeIssue();
+            var device = "dev-0123456789ab";
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> screening.accept(ENTRY, ISSUE, "reason", Channel.CLI, device), "the terminal has no device");
+            var untouched = source(ISSUE).verdict();
+            screening.accept(ENTRY, ISSUE, "reason", Channel.WEB, device);
+
+            assertAll("the identity of the act",
+                    () -> assertEquals(Verdict.UNSCREENED, untouched, "a refused act changes nothing"),
+                    () -> assertEquals("web", acceptances().getFirst().details().get("channel"), "the channel should be named"),
+                    () -> assertEquals(device, acceptances().getFirst().details().get("device_id"),
+                            "the device should be named"));
         }
 
         @Test
@@ -556,12 +578,12 @@ class SourceScreeningTest {
             var longest = "r".repeat(SourceManifest.MAX_VERDICT_REASON);
 
             assertAll("the reason",
-                    () -> assertThrows(IllegalArgumentException.class, () -> screening.accept(ENTRY, ISSUE, " "),
+                    () -> assertThrows(IllegalArgumentException.class, () -> screening.accept(ENTRY, ISSUE, " ", Channel.CLI, null),
                             "a blank reason should be refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> screening.accept(ENTRY, ISSUE, longest + "r"), "2001 characters are refused"),
+                            () -> screening.accept(ENTRY, ISSUE, longest + "r", Channel.CLI, null), "2001 characters are refused"),
                     () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "the verdict is unchanged"),
-                    () -> assertTrue(screening.accept(ENTRY, ISSUE, longest).isPresent(), "2000 characters are accepted"));
+                    () -> assertTrue(screening.accept(ENTRY, ISSUE, longest, Channel.CLI, null).isPresent(), "2000 characters are accepted"));
         }
 
         @Test
@@ -635,17 +657,35 @@ class SourceScreeningTest {
             storePullRequest("other", List.of(WORKFLOW), Map.of(WORKFLOW, diff));
             expectOneReport(PULL_REQUEST);
             settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
-            var beforeAcceptance = screening.recheck(ENTRY, PULL_REQUEST, "abc123", change, Map.of(WORKFLOW, diff));
-            screening.accept(ENTRY, PULL_REQUEST, "reviewed");
+            var beforeAcceptance = screening.recheck(ENTRY, PULL_REQUEST, change, Map.of(WORKFLOW, diff));
+            screening.accept(ENTRY, PULL_REQUEST, "reviewed", Channel.CLI, null);
 
             assertAll("the recheck",
                     () -> assertEquals(1, beforeAcceptance.size(), "nothing is covered before the acceptance"),
-                    () -> assertEquals(List.of(), screening.recheck(ENTRY, PULL_REQUEST, "abc123", change, Map.of()),
-                            "the accepted head itself is covered"),
-                    () -> assertEquals(List.of(), screening.recheck(ENTRY, PULL_REQUEST, "def456", change,
-                            Map.of(WORKFLOW, diff)), "a later head with the shown diff is covered"),
-                    () -> assertEquals(1, screening.recheck(ENTRY, PULL_REQUEST, "def456", change,
-                            Map.of(WORKFLOW, diff + "+")).size(), "a changed diff is flagged again"));
+                    () -> assertEquals(List.of(), screening.recheck(ENTRY, PULL_REQUEST, change,
+                            Map.of(WORKFLOW, diff)), "a head with the shown diff is covered"),
+                    () -> assertEquals(1, screening.recheck(ENTRY, PULL_REQUEST, change,
+                            Map.of(WORKFLOW, diff + "+")).size(), "a changed diff is flagged again"),
+                    () -> assertEquals(1, screening.recheck(ENTRY, PULL_REQUEST, change, Map.of()).size(),
+                            "a diff that was not read is not covered"));
+        }
+
+        @Test
+        @DisplayName("an acceptance covers neither a file without a diff nor a cut list, also at the accepted head")
+        void acceptanceCoversNothingUnshown() {
+            var diff = Generators.letterStrings(10, 40).next();
+            var changed = List.of("CLAUDE.md", WORKFLOW);
+            storePullRequest("other", changed, Map.of(WORKFLOW, diff));
+            expectOneReport(PULL_REQUEST);
+            settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
+            screening.accept(ENTRY, PULL_REQUEST, "reviewed", Channel.CLI, null);
+
+            var waiting = screening.recheck(ENTRY, PULL_REQUEST, new PullRequestChange(changed, false, null),
+                    Map.of(WORKFLOW, diff));
+
+            assertEquals(List.of(new PullRequestFlags.Flag(Reason.CHANGED_FILES_INCOMPLETE, null, null),
+                    new PullRequestFlags.Flag(Reason.INSTRUCTION_FILE, "CLAUDE.md", null)), waiting,
+                    "what was not shown should wait for the operator");
         }
 
         @Test

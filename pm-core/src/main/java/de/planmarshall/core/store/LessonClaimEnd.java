@@ -9,6 +9,9 @@
  */
 package de.planmarshall.core.store;
 
+import de.cuioss.tools.logging.CuiLogger;
+
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -42,6 +45,8 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
 
     /** The name of the reconciliation in its audit record. */
     public static final String RECONCILIATION = "plan.end.lesson-claim";
+
+    private static final CuiLogger LOGGER = new CuiLogger(LessonClaimEnd.class);
 
     private static final String PLAN_ID = "planId";
     private static final String STATUS = "mcp/status.json";
@@ -176,7 +181,7 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
         try (var transaction = lockManager.openTransaction()) {
             // The plan's lock first, the order of the lock levels: a plan that is created or ends now is seen whole
             transaction.acquire(JournalScope.plan(base, projectId, planId).lockKey());
-            var outcome = recordedEnd(planId);
+            var outcome = readableEnd(planId);
             return outcome.isEmpty() ? Optional.empty()
                     : reconcileUnderLock(transaction, auditSink, lessonId, planId, outcome.get());
         }
@@ -199,12 +204,24 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
         return Optional.of(reconciliation);
     }
 
+    /** The recorded end for the recovery: a record that cannot be read ends no claim and holds up no other one. */
+    private Optional<PlanOutcome> readableEnd(String planId) {
+        try {
+            return recordedEnd(planId);
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.debug(e, "The record of the plan %s cannot be read, its claims stay", planId);
+            return Optional.empty();
+        }
+    }
+
     /**
      * How the plan ended, as far as its lessons are concerned: read from its live or archived status, or from the
      * tombstone the cleanup left. A plan that is nowhere has no end anyone will write, so its claim is released.
      *
      * @return the outcome, {@link PlanOutcome#MERGED} also for a plan that was ended after its merge; empty for a plan
      *         that has not ended or whose record cannot be read
+     * @throws StoreRefusal         if its status or its tombstone is unreadable
+     * @throws UncheckedIOException if the one or the other cannot be read
      */
     private Optional<PlanOutcome> recordedEnd(String planId) {
         return switch (new PlanLocation(new ProjectStore(base, projectId)).locate(planId)) {
@@ -226,11 +243,7 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
     }
 
     private static Optional<PlanOutcome> tombstoneEnd(Path tombstone) {
-        try {
-            return StoreSnapshot.read(tombstone).content()
-                    .map(document -> ArchiveTombstone.read(tombstone, document).outcome()).flatMap(PlanOutcome::of);
-        } catch (StoreRefusal _) {
-            return Optional.empty();
-        }
+        return StoreSnapshot.read(tombstone).content()
+                .map(document -> ArchiveTombstone.read(tombstone, document).outcome()).flatMap(PlanOutcome::of);
     }
 }

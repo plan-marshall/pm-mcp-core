@@ -5972,8 +5972,13 @@ link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-
 Implementation (the share of a start's external sources: no model but the screener gets a source before its verdict is
 `clean` or the operator accepted it, a failed screening is never `clean`, the acceptance is audited, and a pull request
 of another author that changes an instruction file or a protected path waits for the operator whatever the screener
-says, with the shown diff as what an acceptance covers; a device on the network attaches documents by copy and learns
-nothing outside the checkout; the files an instruction file imports are not resolved):
+says, with the shown diff as what an acceptance covers; a change of `.marshall/**` is not flagged, unless git runs its
+hooks from there, because it is the open question
+link:../../plan-marshall-documentation/doc/discussions/open-questions.adoc#foreign-pr-team-configuration[A Foreign Pull Request That Changes the Team Configuration];
+that a later head waits before a worker is launched on it or a plan adopts it needs the call of
+`SourceScreening.recheck`, which is link:plans/owed-outside.adoc[owed to `plan-marshall-mcp`]; a device on the network
+attaches documents by copy and learns nothing outside the checkout; the files an instruction file imports are not
+resolved):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceScreening.java[SourceScreening],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/SourceBatch.java[SourceBatch],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/ScreenerAnswer.java[ScreenerAnswer],

@@ -1260,25 +1260,49 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     public static final String DETAIL_VERDICT = "verdict";
 
     /**
+     * What the operator accepts of a start: one source with exactly the files and the verdict it had.
+     *
+     * @param entryId  the pending entry the source belongs to
+     * @param sourceId the source
+     * @param sha256   the SHA-256 over the source's stored files, so the record names exactly what was accepted
+     * @param verdict  the verdict the source had, {@code suspicious} or {@code unscreened}
+     * @since 0.1
+     */
+    @Builder
+    public record AcceptedSource(String entryId, String sourceId, String sha256, String verdict) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public AcceptedSource {
+            Objects.requireNonNull(entryId, "entryId");
+            Objects.requireNonNull(sourceId, "sourceId");
+            Objects.requireNonNull(sha256, DETAIL_SHA256);
+            Objects.requireNonNull(verdict, DETAIL_VERDICT);
+        }
+    }
+
+    /**
      * The operator accepted a source of a start that the screening flagged, or that no screener could judge.
      *
-     * @param entryId       the pending entry the source belongs to
-     * @param sourceId      the source
-     * @param sha256        the SHA-256 over the source's stored files, so the record names exactly what was accepted
-     * @param verdict       the verdict the source had, {@code suspicious} or {@code unscreened}
+     * @param accepted      what was accepted
      * @param reason        the operator's reason
+     * @param channel       the channel of the act: {@code cli} or {@code web}
+     * @param deviceId      the paired device of a {@code web} act; {@code null} on the other channel
      * @param transactionId the record id of the transaction that wrote the acceptance
      * @return the event
      */
-    public static AuditEvent screenAccepted(String entryId, String sourceId, String sha256, String verdict,
-            String reason, String transactionId) {
-        return new AuditEvent(SCREEN_ACCEPTED, CATEGORY_SECURITY, OUTCOME_SUCCEEDED,
-                Map.of(DETAIL_ENTRY_ID, Objects.requireNonNull(entryId, "entryId"),
-                        DETAIL_SOURCE_ID, Objects.requireNonNull(sourceId, "sourceId"),
-                        DETAIL_SHA256, Objects.requireNonNull(sha256, DETAIL_SHA256),
-                        DETAIL_VERDICT, Objects.requireNonNull(verdict, DETAIL_VERDICT),
-                        DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON),
-                        DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
+    public static AuditEvent screenAccepted(AcceptedSource accepted, String reason, String channel,
+            @Nullable String deviceId, String transactionId) {
+        Objects.requireNonNull(accepted, "accepted");
+        var details = new HashMap<String, Object>();
+        details.put(DETAIL_ENTRY_ID, accepted.entryId());
+        details.put(DETAIL_SOURCE_ID, accepted.sourceId());
+        details.put(DETAIL_SHA256, accepted.sha256());
+        details.put(DETAIL_VERDICT, accepted.verdict());
+        details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
+        details.put(DETAIL_CHANNEL, Objects.requireNonNull(channel, DETAIL_CHANNEL));
+        putIfPresent(details, DETAIL_DEVICE_ID, deviceId);
+        details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+        return new AuditEvent(SCREEN_ACCEPTED, CATEGORY_SECURITY, OUTCOME_SUCCEEDED, details);
     }
 
     private static AuditEvent refusal(String event, String category, String projectId, String reason) {

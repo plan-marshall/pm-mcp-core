@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -411,21 +412,28 @@ public final class PendingEntryStore {
      * Records documents the start takes by move, in the transaction that stores their copies. Nothing is deleted here:
      * {@link MovedDocumentsCompletion} does, after the creation. The record is added to as it was committed, so it is
      * called once in a transaction, with every document of the source.
+     * <p>
+     * An original that was moved before and stays this time leaves the record: the later pick decides about it.
      *
      * @param transaction an open transaction of the workspace scope, which holds the workspace lock
      * @param entryId     the entry
      * @param documents   the moved documents
+     * @param kept        the originals of the same source that stay where they are
      * @throws IllegalArgumentException if the transaction belongs to another scope or the entry does not exist
      */
     public void recordMovedDocuments(ScopeTransaction transaction, EntryId entryId,
-            List<MovedDocuments.Document> documents) {
+            List<MovedDocuments.Document> documents, Collection<Path> kept) {
         requireOwnScope(transaction);
+        Objects.requireNonNull(kept, "kept");
         Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
         if (!exists(entryId)) {
             throw new IllegalArgumentException(ENTRY_MISSING.formatted(entryId));
         }
         var recorded = readMovedDocuments(entryId).orElseGet(() -> new MovedDocuments(entryId, List.of()));
-        writeMovedDocuments(transaction, recorded.with(documents));
+        var updated = recorded.without(kept).with(documents);
+        if (!updated.equals(recorded)) {
+            writeMovedDocuments(transaction, updated);
+        }
     }
 
     private static void writeMovedDocuments(ScopeTransaction transaction, MovedDocuments moved) {
@@ -440,11 +448,11 @@ public final class PendingEntryStore {
     /**
      * @param entryId an entry
      * @return the documents the start took by move; empty when it took none
-     * @throws StoreRefusal         if the record is unreadable
+     * @throws StoreRefusal         if the record is unreadable or names another entry
      * @throws UncheckedIOException if it cannot be read
      */
     public Optional<MovedDocuments> readMovedDocuments(EntryId entryId) {
-        return MovedDocuments.readFrom(scope.resolve(entryPath(entryId, MOVED_DOCUMENTS)));
+        return MovedDocuments.ofEntry(scope.resolve(entryPath(entryId, MOVED_DOCUMENTS)), entryId);
     }
 
     /**

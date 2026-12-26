@@ -246,7 +246,12 @@ public final class EpicSources {
         place(directory, SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest), written);
         force(written);
         // This copy or an earlier, cut-off one may have created any directory above the ledger
-        SyncedFiles.forceAbove(ledgerDirectory, SyncedFiles::forceDirectory);
+        try {
+            SyncedFiles.forceAbove(ledgerDirectory, SyncedFiles::forceDirectory);
+        } catch (IOException e) {
+            throw new UncheckedIOException("A directory above the epic ledger cannot be forced to disk: "
+                    + ledgerDirectory, e);
+        }
         return verified.size();
     }
 

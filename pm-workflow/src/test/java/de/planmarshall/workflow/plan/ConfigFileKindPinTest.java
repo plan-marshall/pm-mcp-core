@@ -63,8 +63,8 @@ class ConfigFileKindPinTest {
                 n("a question envelope is a type plus codec, not a versioned file kind",
                         "12cc451adb7b457324af0b0c14e978ec7f2d6677b9fd623c9c1de76bb0bffdc7"));
         pins.put("de/planmarshall/workflow/screening/batch-v1.schema.json",
-                n("a screening batch is a type plus codec, not a versioned file kind",
-                        "ea66a6a70d7e97c8f084d954b149b303ee95b5645550b1955266463498177ed0"));
+                new Pin(null, "ea66a6a70d7e97c8f084d954b149b303ee95b5645550b1955266463498177ed0",
+                        "a screening batch is a type plus codec, not a versioned file kind", "workflow-screening/003"));
         pins.put("de/planmarshall/workflow/screening/screen-verdict-v1.schema.json",
                 n("a screen verdict is a type plus codec, not a versioned file kind",
                         "37a00ae8f8026d46245778784fe24912a8203b23b1845a38a0b5a8200d90c8a7"));

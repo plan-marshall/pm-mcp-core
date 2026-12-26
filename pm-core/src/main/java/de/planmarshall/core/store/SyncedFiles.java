@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -100,16 +101,18 @@ class SyncedFiles {
 
     /**
      * Forces every directory above a directory, up to the root of the file system. Nothing here knows which of them was
-     * created just now; a directory this process cannot open it did not create, so the walk ends there.
+     * created just now, so one that cannot be forced fails the walk; a directory this process may not open it did not
+     * create, so the walk ends there.
      *
      * @param directory the directory, which is not forced itself
      * @param force     forces one directory
+     * @throws IOException if a directory this process may open cannot be forced
      */
-    static void forceAbove(Path directory, DirectoryForce force) {
+    static void forceAbove(Path directory, DirectoryForce force) throws IOException {
         for (var above = directory.toAbsolutePath().getParent(); above != null; above = above.getParent()) {
             try {
                 force.force(above);
-            } catch (IOException _) {
+            } catch (AccessDeniedException _) {
                 return;
             }
         }

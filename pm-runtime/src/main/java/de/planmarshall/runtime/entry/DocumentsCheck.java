@@ -431,6 +431,16 @@ public class DocumentsCheck {
                 return candidates.size() - before > MAX_DOCUMENTS ? FileVisitResult.TERMINATE : result;
             }
 
+            /** Git's metadata is named and never entered, so it is no failure either that it cannot be. */
+            @Override
+            public FileVisitResult visitFileFailed(Path entry, IOException failure) throws IOException {
+                if (entry.equals(directory) || !isGit(entry)) {
+                    throw failure;
+                }
+                gitMetadata.add(entry);
+                return visited();
+            }
+
             /** Gathers one entry of the chosen directory's tree: a file, or a link that stays inside the directory. */
             private void gatherEntry(Path entry) throws IOException {
                 if (GitMetadata.isNamed(entry.getFileName())) {

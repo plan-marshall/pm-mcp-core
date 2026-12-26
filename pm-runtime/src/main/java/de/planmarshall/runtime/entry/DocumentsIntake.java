@@ -293,8 +293,8 @@ public final class DocumentsIntake {
         }
         entries.replaceSources(transaction, entryId, updated);
         stage(transaction, entryId, files, read);
-        if (!originals.moved().isEmpty()) {
-            entries.recordMovedDocuments(transaction, entryId, originals.moved());
+        if (mode == DocumentsMode.MOVE) {
+            entries.recordMovedDocuments(transaction, entryId, originals.moved(), originals.kept());
         }
         return new Stored(source, updated, originals.kept());
     }

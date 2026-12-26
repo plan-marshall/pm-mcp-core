@@ -29,8 +29,9 @@ import de.planmarshall.core.store.PendingEntryStore;
  * archived before that is not completed: its originals stay where they are, beside the copies the archive holds. A record
  * that was edited or cannot be read is logged and holds up no other plan.
  * <p>
- * The originals git tracks are not this reconciler's: they stay in the plan's record, whose
- * {@link MovedDocuments#removal()} the caller of the short landing reads.
+ * The originals git tracks are not this reconciler's: they stay in the plan's record. After a restart the caller of the
+ * short landing asks {@link MovedDocumentsCompletion#complete} for their removal request, which verifies the record and
+ * that the entry is gone; {@link MovedDocuments#removal()} alone checks neither.
  *
  * @since 0.1
  */
@@ -63,12 +64,12 @@ public final class MovedDocumentsReconciler implements CrossScopeReconciler {
             try (var transaction = lockManager.openTransaction()) {
                 transaction.acquire(workspace.lockKey());
                 transaction.acquire(scope.lockKey());
-                var outcome = completion.complete(transaction, scope, scope.resolve(PendingEntryStore.SOURCES));
+                // The completing transaction owes the record of the reconciliation, so no stop comes between the two
+                var reconciliation = new Reconciliation(CreateScopeFacts.MOVED_DOCUMENTS, MovedDocuments.FILE_NAME);
+                var outcome = completion.complete(transaction, scope, scope.resolve(PendingEntryStore.SOURCES),
+                        reconciliation);
                 if (outcome instanceof MovedDocumentsCompletion.Completed completed
                         && !(completed.gone().isEmpty() && completed.kept().isEmpty())) {
-                    var reconciliation = new Reconciliation(CreateScopeFacts.MOVED_DOCUMENTS,
-                            MovedDocuments.FILE_NAME);
-                    CreateScopeFacts.appendRecord(auditSink, clock, reconciliation);
                     applied.add(reconciliation);
                 }
             }

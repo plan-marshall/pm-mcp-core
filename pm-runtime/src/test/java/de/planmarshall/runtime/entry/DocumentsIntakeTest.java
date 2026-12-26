@@ -814,6 +814,25 @@ class DocumentsIntakeTest {
         }
 
         @Test
+        @DisplayName("an original recorded before leaves the record when it is another repository's at a later move")
+        void anotherRepositorysByNow() throws Exception {
+            var directory = home.resolve(name("r"));
+            var file = write(directory.resolve(name("a")));
+            var other = write(home.resolve(name("b")));
+            replay(tracked);
+            storedSource(checked(false, file, other), DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+            write(directory.resolve(".git/config"));
+
+            var stored = storedSource(checked(false, file), DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+
+            assertAll(
+                    () -> assertEquals(List.of(file), stored.kept(), "the outcome names the kept original"),
+                    () -> assertEquals(List.of(other.toString()), recorded().stream()
+                            .map(MovedDocuments.Document::original).toList(), "the kept one is recorded no more"));
+            verify(tracked);
+        }
+
+        @Test
         @DisplayName("matched control: the checkout's own .git makes no file of it another repository's")
         void ownRepository() throws Exception {
             write(checkout.resolve(".git/config"));

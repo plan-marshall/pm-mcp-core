@@ -207,6 +207,27 @@ public final class ProtectedPaths {
         return !of(List.of(repositoryRelativePath), inputs).isEmpty();
     }
 
+    /**
+     * Decides for one path whether git runs it as a hook of the project, whatever else protects it.
+     *
+     * @param repositoryRelativePath a repository-relative path
+     * @param hooksDirectory         the effective hooks directory, repository-relative
+     * @return whether the path is the hooks directory or lies below it; also {@code true} where the path or the
+     *         directory leaves the repository root, because then nothing tells where git looks
+     */
+    public static boolean inHooksDirectory(String repositoryRelativePath, String hooksDirectory) {
+        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath"));
+        Objects.requireNonNull(hooksDirectory, "hooksDirectory");
+        if (hooksDirectory.isBlank()) {
+            return false;
+        }
+        if (resolveHooksDirectory(hooksDirectory).isEmpty()) {
+            return true;
+        }
+        return Stream.of(lower.replace('\\', '/'), lower).map(ProtectedPaths::lexicalPath)
+                .anyMatch(path -> path.isEmpty() || underHooksDirectory(path.get(), hooksDirectory));
+    }
+
     private static boolean matches(String originalPath, String lowerPath, MatchInputs inputs) {
         if (underHooksDirectory(lowerPath, inputs.hooksDirectory())) {
             return true;

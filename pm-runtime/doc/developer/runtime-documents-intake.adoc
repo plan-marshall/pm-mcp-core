@@ -159,7 +159,8 @@ here opens a connection.
   holds that content
   (link:../../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/019-a-removal-deletes-a-document-only-while-it-holds-the-stored-digest.adoc[ADR provider-git-primitive/019]).
   The request is read from the record `moved-documents.json` of the plan or the epic, so it survives a restart until the
-  landing ended (`MovedDocumentsCompletion.removalEnded`).
+  landing ended (`MovedDocumentsCompletion.removalEnded`). An original that a later move keeps where it is, because another
+  repository holds it by then, leaves the record of the earlier one in the same transaction.
 * The listing never leaves its root: a directory is listed where its real path lies inside it, and an entry whose real
   path leaves the root is not listed.
 * `store` throws for the mode `ask` and for an entry that does not exist; every refusal of the operator's input is an
