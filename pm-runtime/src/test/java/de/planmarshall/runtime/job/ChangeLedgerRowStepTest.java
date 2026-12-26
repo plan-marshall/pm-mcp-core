@@ -61,16 +61,20 @@ import de.planmarshall.core.build.Category;
 import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
+import de.planmarshall.core.build.EslintOutputParser;
 import de.planmarshall.core.build.ExaminedPopulation;
 import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.build.FootprintLabels.ModuleInput;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.GradleOutputParser;
+import de.planmarshall.core.build.JestOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
+import de.planmarshall.core.build.PyprojectOutputParser;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.TestScopeDivergence;
+import de.planmarshall.core.build.TypeScriptOutputParser;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.discovery.BuildMapEntry;
@@ -2289,6 +2293,255 @@ class ChangeLedgerRowStepTest {
         assertAll("the recorded compile failure on both sides",
                 () -> assertEquals(1, rows.size(), "one row is written for the red"),
                 () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    /** Contract: the lines Maven and surefire print for a module with one failing test, with its count line. */
+    private static String mavenFailingTest(String test, int testsRun) {
+        return """
+                [INFO] --- surefire:3.7.0:test (default-test) @ %3$s ---
+                [ERROR] probe.%1$s -- Time elapsed: 0.087 s <<< FAILURE!
+                org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
+                [ERROR] Tests run: %2$d, Failures: 1, Errors: 0, Skipped: 0
+                """.formatted(test, testsRun, test.substring(0, test.indexOf('.')));
+    }
+
+    /**
+     * Contract: the goal lines Maven printed under --fail-at-end for modules that fail in one goal, as recorded on
+     * 2026-12-23 (surefire) and 2026-12-25 (the compiler); they are equal in their first 100 characters.
+     */
+    private static ParsedBuild failingMavenModules(String goal, String ending, String failures, String... projects) {
+        var log = new StringBuilder("[INFO] Building Core Engine 1.0-SNAPSHOT\n").append(failures)
+                .append("[INFO] BUILD FAILURE\n");
+        for (var project : projects) {
+            log.append("[ERROR] Failed to execute goal org.apache.maven.plugins:").append(goal).append(" on project ")
+                    .append(project).append(": ").append(ending).append('\n');
+        }
+        return MavenOutputParser.parse(log.toString());
+    }
+
+    private static final String SUREFIRE_GOAL = "maven-surefire-plugin:3.7.0:test (default-test)";
+
+    private static final String TEST_FAILURES = "There are test failures.";
+
+    private void assertBaselineRedRow() {
+        var rows = rows();
+        assertAll("the row of a red the base explains",
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    @Test
+    @DisplayName("the same failing tests of two Maven modules on both sides get a baseline_red row")
+    void failingTestsOfTwoMavenModulesAreBaselineRed() {
+        var failures = mavenFailingTest("a.ATest.fails", 13) + mavenFailingTest("b.BTest.fails", 17);
+        var baseRun = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, failures, "a", "b");
+        var plan = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, failures, "a", "b");
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    @Test
+    @DisplayName("the same compile errors of two Maven modules on both sides get a baseline_red row")
+    void compileErrorsOfTwoMavenModulesAreBaselineRed() {
+        var goal = "maven-compiler-plugin:3.16.0:compile (default-compile)";
+        var failures = """
+                [ERROR] /w/a/src/main/java/p/A.java:[1,39] cannot find symbol
+                [ERROR] /w/b/src/main/java/p/B.java:[1,51] cannot find symbol
+                """;
+        var baseRun = failingMavenModules(goal, "Compilation failure", failures, "a", "b");
+        var plan = failingMavenModules(goal, "Compilation failure", failures, "a", "b");
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    @Test
+    @DisplayName("a second Maven module that fails on the plan side alone with a new test gets no baseline_red row")
+    void newFailingTestOfASecondMavenModuleIsNoBaselineRed() {
+        var old = mavenFailingTest("a.ATest.fails", 13);
+        var baseRun = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, old, "a");
+        var plan = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, old + mavenFailingTest("b.BTest.fails", 17), "a", "b");
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: ");
+    }
+
+    @Test
+    @DisplayName("a second Maven module whose test process crashed gets no baseline_red row")
+    void crashedTestProcessOfASecondMavenModuleIsNoBaselineRed() {
+        var crash = "The forked VM terminated without properly saying goodbye. VM crash or System.exit called?";
+        var old = mavenFailingTest("a.ATest.fails", 13);
+        var baseRun = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, old, "a");
+        var plan = failingMavenModules(SUREFIRE_GOAL, TEST_FAILURES, old
+                + "[ERROR] Failed to execute goal org.apache.maven.plugins:" + SUREFIRE_GOAL + " on project a: "
+                + TEST_FAILURES + "\n[ERROR] Failed to execute goal org.apache.maven.plugins:" + SUREFIRE_GOAL
+                + " on project b: " + crash + "\n");
+        var input = inputBuilder(plan).baseDiagnostics(baseRun.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: ");
+    }
+
+    /** Contract: the two failing tests recorded in {@code npm-jest-test-failure.log} of pm-core, without the source. */
+    private static final String JEST_FAILURES = """
+             FAIL  src/components/__tests__/Button.test.tsx
+              ● Button › should call onClick when clicked
+
+                expect(received).toHaveBeenCalledTimes(expected)
+                at Object.<anonymous> (src/components/__tests__/Button.test.tsx:17:25)
+
+             FAIL  src/utils/__tests__/validator.test.ts
+              ● validator › should validate email format
+
+                expect(received).toBe(expected) // Object.is equality
+                at Object.<anonymous> (src/utils/__tests__/validator.test.ts:13:43)
+
+             PASS  src/services/__tests__/api.test.ts
+
+            """;
+
+    /** Contract: the summary recorded in {@code npm-jest-test-failure.log} of pm-core. */
+    private static final String JEST_SUMMARY = """
+            Test Suites: 2 failed, 1 passed, 3 total
+            Tests:       2 failed, 5 passed, 7 total
+            """;
+
+    private ChangeLedgerRowStep.GateInput npmInput(ParsedBuild parsed, ParsedBuild base) {
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
+                .baseDiagnostics(base.diagnostics()).build();
+    }
+
+    @Test
+    @DisplayName("the recorded Jest failure on both sides gets a baseline_red row")
+    void recordedJestFailureIsBaselineRed() {
+        var baseRun = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
+        var plan = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
+        var input = npmInput(plan, baseRun);
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    // Contract: what Jest prints for a failure that leaves no block of its own.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "Jest: \"global\" coverage threshold for lines (80%) not met: 75%",
+            "Test Suites: 1 failed, 1 total",
+            "✖ 1 problem (1 error, 0 warnings)"})
+    @DisplayName("an old Jest failure beside one the parser does not file gets no baseline_red row")
+    void unfiledFailureBesideOldJestFailuresIsNoBaselineRed(String unfiled) {
+        var baseRun = JestOutputParser.parse(JEST_FAILURES + JEST_SUMMARY);
+        var plan = JestOutputParser.parse(JEST_FAILURES + unfiled + "\n\n" + JEST_SUMMARY);
+        var input = npmInput(plan, baseRun);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    static Stream<Arguments> npmLogsWithoutAPopulation() {
+        return Stream.of(
+                // Contract: the three errors and the count line recorded in npm-typescript-error-real.log of pm-core.
+                Arguments.of("TypeScript", TypeScriptOutputParser.parse("""
+                        packages/ui/src/components/Button.tsx(15,3): error TS2741: Property 'onClick' is missing.
+                        packages/core/src/utils/validator.ts(42,10): error TS2322: Type 'null' is not assignable.
+                        packages/core/src/index.ts(5,1): error TS2307: Cannot find module './missing'.
+
+                        Found 3 errors in 3 files.
+                        """)),
+                // Contract: a file and the summary as the stylish formatter prints them.
+                Arguments.of("ESLint", EslintOutputParser.parse("""
+                        /home/dev/sample-app/src/App.tsx
+                           8:1   error    'React' must be in scope when using JSX  react/react-in-jsx-scope
+                          45:10  error    img elements must have an alt prop       jsx-a11y/alt-text
+
+                        ✖ 2 problems (2 errors, 0 warnings)
+                        """).build()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("npmLogsWithoutAPopulation")
+    @DisplayName("a completely filed red of a tool that names no examined module stays a failed build row")
+    void redWithoutAnExaminedPopulationIsNoBaselineRed(String tool, ParsedBuild parsed) {
+        var input = npmInput(parsed, parsed);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertTrue(parsed.everyFailureFiled(), "the parser files every failure of the log");
+        assertFailedRowWithoutProof(outcome, "population UNKNOWN");
+    }
+
+    /** Contract: a failing test, its place and the summary as pytest prints them. */
+    private static final String PYTEST_RED = """
+            FAILED src/test_main.py::test_foo - assert False
+            ============ 1 failed, 5 passed in 2.10s ============
+            """;
+
+    /** Contract: the errors and the count line as mypy prints them. */
+    private static final String MYPY_RED = """
+            src/main.py:10: error: Incompatible types in assignment
+            src/utils.py:25: error: Missing return statement
+            Found 2 errors in 2 files (checked 5 source files)
+            """;
+
+    private ChangeLedgerRowStep.GateInput pythonInput(ParsedBuild parsed, ParsedBuild base) {
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.pytest("lib", "src/test_main.py")))
+                .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")))
+                .baseDiagnostics(base.diagnostics()).build();
+    }
+
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {PYTEST_RED, MYPY_RED + PYTEST_RED})
+    @DisplayName("the same red of pytest, alone and beside mypy, gets a baseline_red row")
+    void samePythonRedIsBaselineRed(String log) {
+        var baseRun = PyprojectOutputParser.parse(log);
+        var plan = PyprojectOutputParser.parse(log);
+        var input = pythonInput(plan, baseRun);
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    @Test
+    @DisplayName("a new failing test beside an old one gets no baseline_red row in a Python project")
+    void newFailingPytestTestIsNoBaselineRed() {
+        var baseRun = PyprojectOutputParser.parse(PYTEST_RED);
+        var plan = PyprojectOutputParser.parse("FAILED src/test_main.py::test_new - assert 1 == 2\n"
+                + PYTEST_RED.replace("1 failed", "2 failed"));
+        var input = pythonInput(plan, baseRun);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: 1");
+    }
+
+    // Contract: what ruff, mypy, pytest and pytest-cov print for a failure that is not filed.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "Found 1 error.",
+            "Found 1 error in 1 file (checked 5 source files)",
+            "INTERNALERROR> Traceback (most recent call last):",
+            "FAIL Required test coverage of 80% not reached. Total coverage: 75.00%"})
+    @DisplayName("an old pytest failure beside one the parser does not file gets no baseline_red row")
+    void unfiledFailureBesideAnOldPytestFailureIsNoBaselineRed(String unfiled) {
+        var baseRun = PyprojectOutputParser.parse(PYTEST_RED);
+        var plan = PyprojectOutputParser.parse(PYTEST_RED + unfiled + "\n");
+        var input = pythonInput(plan, baseRun);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
     }
 
     /** Contract: the module of the footprint, as the selection and the row name it. */

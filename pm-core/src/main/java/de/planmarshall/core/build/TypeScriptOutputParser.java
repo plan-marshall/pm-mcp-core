@@ -29,6 +29,9 @@ import org.jspecify.annotations.Nullable;
  * form only when the first yielded nothing, so a log that mixes the two forms silently loses every {@code path:line:col -
  * error ...} diagnostic. This port scans both forms over every line and deduplicates across them.
  * <p>
+ * The parse says that it filed every failure ({@link ParsedBuild#everyFailureFiled()}) where each error line is filed and
+ * each count line agrees, in a whole log that carries no marker of another tool of the npm family.
+ * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
  *
@@ -45,6 +48,10 @@ public class TypeScriptOutputParser {
     private static final Pattern COLON_SEPARATED =
             Pattern.compile("^(.+?):(\\d+):(\\d+)\\s*-\\s*(error)\\s+(TS\\d+):\\s*(.+)$");
 
+    private static final Pattern ERROR_CODE = Pattern.compile("\\berror TS\\d+\\b");
+
+    private static final Pattern ERROR_COUNT = Pattern.compile("\\bFound (\\d+) errors?\\b");
+
     /**
      * Parses a TypeScript build log.
      *
@@ -53,8 +60,22 @@ public class TypeScriptOutputParser {
      * @throws NullPointerException if the log text is null
      */
     public static ParsedBuild parse(String logText) {
+        return parse(logText, false);
+    }
+
+    /**
+     * Parses a TypeScript build log whose text may be the tail of a log a read cut. The diagnostics are the same as those
+     * of {@link #parse(String)}; a cut text never says that every failure is filed
+     * ({@link ParsedBuild#everyFailureFiled()}), because the lost head can hold another one.
+     *
+     * @param logText the log text as the caller holds it; ANSI escape sequences are stripped here
+     * @param cut     whether the text is the tail alone of a log the read cut
+     * @return the parsed build
+     * @throws NullPointerException if the log text is null
+     */
+    public static ParsedBuild parse(String logText, boolean cut) {
         Objects.requireNonNull(logText, "logText");
-        return parseStripped(BuildLogText.stripAnsi(logText));
+        return parseStripped(BuildLogText.stripAnsi(logText), cut);
     }
 
     /**
@@ -64,16 +85,43 @@ public class TypeScriptOutputParser {
      * @return the parsed build
      */
     public static ParsedBuild parse(Path logFile) {
-        return parseStripped(BuildLogText.read(logFile));
+        var read = BuildLogText.readLog(logFile);
+        return parseStripped(read.text(), read.cut());
     }
 
-    private static ParsedBuild parseStripped(String logText) {
+    private static ParsedBuild parseStripped(String logText, boolean cut) {
         List<String> lines = List.of(BuildLogText.boundLines(logText).split("\n", -1));
         List<Diagnostic> diagnostics = DiagnosticCollector.collect(lines, TypeScriptOutputParser::filedDiagnostic);
         BuildStatus status = diagnostics.isEmpty() ? BuildStatus.SUCCESS : BuildStatus.FAILURE;
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(false).testCounts(null)
                 .noTestsRan(ParsedBuild.noTestsRanFrom(status, false, null, false)).skippedTests(List.of())
-                .examinedPopulation(ExaminedPopulation.unknown()).build();
+                .examinedPopulation(ExaminedPopulation.unknown())
+                .everyFailureFiled(!cut && !NpmTool.TYPESCRIPT.isMarkedByAnother(logText)
+                        && isEveryErrorFiled(logText, diagnostics.size()))
+                .build();
+    }
+
+    /**
+     * Whether each line that holds an {@code error TSnnnn} left a diagnostic, with at least one, and each count line
+     * {@code Found N errors} states the errors printed since the count line before it. An error without a file, one in a
+     * form the parser does not know and two errors that leave one diagnostic are lines without a diagnostic of their own.
+     */
+    private static boolean isEveryErrorFiled(String logText, int filed) {
+        int errors = 0;
+        int sinceLastCount = 0;
+        for (String line : logText.split("\n", -1)) {
+            Matcher count = ERROR_COUNT.matcher(line);
+            if (ERROR_CODE.matcher(line).find()) {
+                errors++;
+                sinceLastCount++;
+            } else if (count.find()) {
+                if (!StatedCount.agrees(List.of(count.group(1)), sinceLastCount)) {
+                    return false;
+                }
+                sinceLastCount = 0;
+            }
+        }
+        return errors > 0 && errors == filed;
     }
 
     private static Optional<Diagnostic> filedDiagnostic(String rawLine) {

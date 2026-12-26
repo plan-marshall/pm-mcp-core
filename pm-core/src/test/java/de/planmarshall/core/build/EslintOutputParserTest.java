@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,9 +20,11 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -110,6 +113,72 @@ class EslintOutputParserTest {
         assertTrue(fixtures.size() >= FIXTURE_FLOOR, "the directory keeps its fixture population");
         assertTrue(fixtures.stream().anyMatch(BuildLogFixtures.Case::original), "an original-derived fixture exists");
         assertTrue(fixtures.stream().anyMatch(fixture -> !fixture.original()), "a deliberate fixture exists");
+    }
+
+    /** Contract: two files as the stylish formatter prints them, with three errors and a warning. */
+    private static final String ROWS = """
+
+            /w/src/a.ts
+               5:10  error    'x' is defined but never used  no-unused-vars
+              18:15  warning  Unexpected any                 @typescript-eslint/no-explicit-any
+
+            /w/src/b.ts
+               3:7   error  'y' is defined but never used  no-unused-vars
+               8:1   error  Missing return type            @typescript-eslint/explicit-function-return-type
+
+            """;
+
+    private static final String SUMMARY = "✖ 4 problems (3 errors, 1 warning)\n";
+
+    @Test
+    @DisplayName("says that every failure is filed where the filed errors are as many as the summary states")
+    void everyFailureIsFiledByCount() {
+        assertAll("the member of an ESLint parse",
+                () -> assertTrue(EslintOutputParser.parse(ROWS + SUMMARY).build().everyFailureFiled(),
+                        "three errors are stated and filed"),
+                () -> assertTrue(EslintOutputParser.parse(ROWS + SUMMARY + ROWS.replace("/w/", "/v/") + SUMMARY)
+                        .build().everyFailureFiled(), "the errors of two runs are added up"),
+                () -> assertFalse(EslintOutputParser.parse(ROWS + SUMMARY, true).build().everyFailureFiled(),
+                        "a cut log can have lost a failure"));
+    }
+
+    @Test
+    @DisplayName("the recorded log states an error whose row is not read, so not every failure is filed")
+    void recordedLogStatesAnUnfiledError() {
+        // The row 15:1 of the recorded log has one space before its last word, which is no rule column.
+        var recorded = BuildLogFixtures.read(DIRECTORY, "npm-eslint-errors.log");
+        var asEslintPrintsIt = recorded.replace("found 4 indent", "found 4  indent");
+
+        assertAll("the recorded log",
+                () -> assertFalse(EslintOutputParser.parse(recorded).build().everyFailureFiled(),
+                        "six errors are stated and five are filed"),
+                () -> assertTrue(EslintOutputParser.parse(asEslintPrintsIt).build().everyFailureFiled(),
+                        "with its rule column the sixth error is filed"));
+    }
+
+    // Contract: the lines ESLint and the other tools of the npm family print.
+    static Stream<Arguments> unprovenLogs() {
+        return Stream.of(
+                Arguments.of("no summary", ROWS),
+                Arguments.of("a summary without its parts", ROWS + SUMMARY + "✖ 2 problems\n"),
+                Arguments.of("a count too large to read", ROWS + "✖ 4 problems (99999999999999999999 errors, 1 warning)\n"),
+                Arguments.of("an error more than the rows", ROWS + "✖ 5 problems (4 errors, 1 warning)\n"),
+                Arguments.of("warnings alone", "✖ 1 problem (0 errors, 1 warning)\n"),
+                Arguments.of("a duplicate row", ROWS.replace("   3:7 ", "   3:7   error  'y' is defined but never used"
+                        + "  no-unused-vars\n   3:9 ") + "✖ 5 problems (4 errors, 1 warning)\n"),
+                Arguments.of("too many warnings", ROWS + SUMMARY + "ESLint found too many warnings (maximum: 0).\n"),
+                Arguments.of("a crash of ESLint", ROWS + SUMMARY + "Oops! Something went wrong! :(\n"),
+                Arguments.of("a TypeScript error", ROWS + SUMMARY + "src/c.ts(1,2): error TS2322: Type 'a'.\n"),
+                Arguments.of("a Jest suite", ROWS + SUMMARY + "FAIL src/c.test.ts\n"),
+                Arguments.of("a TAP plan", ROWS + SUMMARY + "1..4\n"),
+                Arguments.of("an npm error", ROWS + SUMMARY + "npm error code ELIFECYCLE\n"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unprovenLogs")
+    @DisplayName("does not say that every failure is filed where a count or another tool leaves it open")
+    void unprovenLogIsNotFiledCompletely(String name, String log) {
+        assertFalse(EslintOutputParser.parse(log).build().everyFailureFiled(), "a log with an open failure is not complete");
     }
 
     @Test

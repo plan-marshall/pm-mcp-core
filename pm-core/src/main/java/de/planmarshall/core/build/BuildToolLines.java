@@ -56,6 +56,17 @@ public class BuildToolLines {
 
     private static final String TIME_ELAPSED = "Time elapsed: ";
 
+    private static final String MAVEN_FAILED_GOAL = "Failed to execute goal ";
+
+    /** The end of the execution in brackets and the words before the project; the name of an execution can hold those. */
+    private static final String MAVEN_ON_PROJECT = ") on project ";
+
+    private static final String MAVEN_ENDING = ": ";
+
+    private static final String MAVEN_TEST_FAILURES = "There are test failures.";
+
+    private static final String MAVEN_COMPILATION_FAILURE = "Compilation failure";
+
     /** What a Maven line holds in the place of its run time in the fingerprint. */
     private static final String TIME_ELAPSED_WITHOUT_TIME = "Time elapsed:";
 
@@ -119,6 +130,66 @@ public class BuildToolLines {
     }
 
     /**
+     * Whether two lines are Maven's goal line of one plugin goal that failed in two projects, with an ending that says
+     * that the failures of the project have lines of their own: {@code Failed to execute goal <goal> on project <project>:
+     * There are test failures.}, or an ending that begins with {@code Compilation failure}. Maven prints each failing
+     * test and each compile error on an {@code [ERROR]} line, and the parser files those, so the second goal line names
+     * no failure that would be missing without it. A goal that reads the results of an earlier run prints no test;
+     * {@link MavenFailureEvidence} finds that in the log.
+     * <p>
+     * The two lines have to differ in the project alone. Every other ending (a rule of the enforcer, a crashed test
+     * process, a missed coverage check) is the only line of its failure.
+     *
+     * @param first  the message of one diagnostic
+     * @param second the message of the other one
+     * @return whether the messages are such a pair
+     */
+    static boolean isSameGoalOfAnotherProject(String first, String second) {
+        Optional<MavenGoalLine> goal = mavenGoalLine(first);
+        Optional<MavenGoalLine> other = mavenGoalLine(second);
+        return goal.filter(MavenGoalLine::hasLinesOfItsOwn).isPresent()
+                && goal.map(MavenGoalLine::withoutProject).equals(other.map(MavenGoalLine::withoutProject));
+    }
+
+    /**
+     * @param message the message of a log line
+     * @return Maven's goal line where it ends a goal with failing tests; empty for every other line
+     */
+    static Optional<MavenGoalLine> goalWithFailingTests(String message) {
+        return mavenGoalLine(message).filter(line -> MAVEN_TEST_FAILURES.equals(line.ending()));
+    }
+
+    private static Optional<MavenGoalLine> mavenGoalLine(String message) {
+        int project = message.indexOf(MAVEN_ON_PROJECT);
+        int ending = project < 0 ? -1 : message.indexOf(MAVEN_ENDING, project + MAVEN_ON_PROJECT.length());
+        if (ending < 0 || project <= MAVEN_FAILED_GOAL.length() || !message.startsWith(MAVEN_FAILED_GOAL)) {
+            return Optional.empty();
+        }
+        return Optional.of(new MavenGoalLine(message.substring(MAVEN_FAILED_GOAL.length(), project),
+                message.substring(project + MAVEN_ON_PROJECT.length(), ending),
+                message.substring(ending + MAVEN_ENDING.length())));
+    }
+
+    /**
+     * The parts of Maven's goal line.
+     *
+     * @param goal    the goal with its execution
+     * @param project the project it failed in
+     * @param ending  how it failed
+     */
+    record MavenGoalLine(String goal, String project, String ending) {
+
+        /** The parts that are equal for two projects that fail in one goal in one way. */
+        private List<String> withoutProject() {
+            return List.of(goal, ending);
+        }
+
+        private boolean hasLinesOfItsOwn() {
+            return MAVEN_TEST_FAILURES.equals(ending) || ending.startsWith(MAVEN_COMPILATION_FAILURE);
+        }
+    }
+
+    /**
      * Whether a diagnostic names what failed, so that it is evidence of one failure and not only of a failed build: it
      * has a file, it is the line that names a failing test ({@link #isFailingTest(Diagnostic)}), or it names the
      * artifact that could not be resolved. Every other diagnostic without a file names nothing, also in a form no
@@ -173,7 +244,8 @@ public class BuildToolLines {
      * A test that fails at two lines of its file, as a repeated test can, has two places and counts twice. No wrong
      * {@code baseline_red} row follows from it alone: the plan's lines are matched against the base's one by one
      * before anything is counted, so a new failing test whose own lines are filed is plan-caused whatever this number
-     * is, and a new one whose lines are not filed raises the failing count of the summary above the base's.
+     * is, and one whose lines are not filed is a failure the parser did not file, for which
+     * {@link ParsedBuild#everyFailureFiled()} withholds the row.
      * <p>
      * A count summary, a line that only says that the build failed and a test failure without a file that names no test
      * in a form {@link #isFailingTest(Diagnostic)} knows prove none: where the lines do not say which test they belong

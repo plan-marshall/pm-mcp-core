@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.EslintOutputParser;
@@ -26,6 +25,7 @@ import de.planmarshall.core.build.GradleOutputParser;
 import de.planmarshall.core.build.JestOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.NpmErrorParser;
+import de.planmarshall.core.build.NpmTool;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.PyprojectOutputParser;
 import de.planmarshall.core.build.Severity;
@@ -42,10 +42,11 @@ import de.planmarshall.core.build.TypeScriptOutputParser;
  * id that is not registered is answered as empty, and a caller refuses it naming the id; there is no default parser.
  * The {@code project-script} id names the operator's enrolled script and is no compiled parser of this registry.
  * <p>
- * A cut Maven log reports {@link TestCounts.Unmeasured} instead of a tail-only count, because the cut fact reaches
- * the Maven count scan alone: ADR {@code core-build/011} passes the flag to that scan and to no other parser — the
- * other parsers read the text alone — and a parser whose figure a cut can falsify takes it in the same way when a
- * plan touches it. The other parsers read their count lines from the tail too — Gradle, pyproject, Jest and TAP each
+ * A cut Maven log reports {@link TestCounts.Unmeasured} instead of a tail-only count; no other parser reads the cut fact
+ * for its counts (ADR {@code core-build/011}). The TypeScript, ESLint, Jest and pyproject parsers take the
+ * fact as well, for one member: a cut log never says that every failure is filed
+ * ({@link ParsedBuild#everyFailureFiled()}). Their counts, and everything Gradle and TAP report, come from the text
+ * alone. The other parsers read their count lines from the tail too — Gradle, pyproject, Jest and TAP each
  * build a {@link TestCounts} — and the population they derive from the tail is the one carried: measured, or
  * unmeasured by the rule of the parser that derived it. One rule is shared: every parser passes the counts of its
  * measured path to {@link TestCounts#from}, which reports a negative count, a count outside the {@code int} range, a
@@ -78,13 +79,6 @@ public final class BuildLogParsers {
 
     private static final String INSTALL_VERB = "install";
     private static final String CLEAN_INSTALL_VERB = "clean-install";
-    private static final Pattern TYPESCRIPT_MARKER = Pattern.compile("\\berror TS\\d+\\b");
-    private static final Pattern ESLINT_ROW = Pattern.compile("(?m)^[ \\t]*\\d+:\\d+[ \\t]+(?:error|warning)\\b");
-    private static final Pattern ESLINT_SUMMARY = Pattern.compile("[✖✗][ \\t]*\\d+[ \\t]+problems?");
-    private static final Pattern JEST_MARKER =
-            Pattern.compile("(?m)^[ \\t]*(?:PASS|FAIL)[ \\t]+\\S+|^[ \\t]*Tests:[ \\t]+");
-    private static final Pattern TAP_MARKER = Pattern.compile("(?m)^(?:TAP version \\d+|1\\.\\.\\d+|(?:not )?ok \\d+)");
-    private static final Pattern NPM_MARKER = Pattern.compile("(?m)^(?:npm ERR!|npm error) ");
 
     private final Map<String, Parser> parsers;
 
@@ -113,7 +107,7 @@ public final class BuildLogParsers {
                 parser("maven", (_, output, cut) -> Optional.of(result(MavenOutputParser.parse(output, cut)))),
                 parser("gradle", (_, output, _) -> Optional.of(result(GradleOutputParser.parse(output)))),
                 parser("npm", BuildLogParsers::npm),
-                parser("pyproject", (_, output, _) -> Optional.of(result(PyprojectOutputParser.parse(output))))));
+                parser("pyproject", (_, output, cut) -> Optional.of(result(PyprojectOutputParser.parse(output, cut))))));
     }
 
     private static Parser parser(String id, Parse parse) {
@@ -159,23 +153,17 @@ public final class BuildLogParsers {
     }
 
     private static Optional<JobEvidence.ParseResult> npm(String verb, String output, boolean outputCut) {
-        if (TYPESCRIPT_MARKER.matcher(output).find()) {
-            return Optional.of(result(TypeScriptOutputParser.parse(output)));
-        }
-        if (ESLINT_ROW.matcher(output).find() || ESLINT_SUMMARY.matcher(output).find()) {
-            EslintResult eslint = EslintOutputParser.parse(output);
-            return Optional.of(result(eslint.build(), eslint.problems() != null && eslint.problems().errors() > 0));
-        }
-        if (JEST_MARKER.matcher(output).find()) {
-            return Optional.of(result(JestOutputParser.parse(output)));
-        }
-        if (TAP_MARKER.matcher(output).find()) {
-            return Optional.of(result(TapOutputParser.parse(output)));
-        }
-        if (NPM_MARKER.matcher(output).find() || NpmErrorParser.INSTALL_SUMMARY.matcher(output).find()) {
-            return Optional.of(result(NpmErrorParser.parse(output), false, installVerb(verb)));
-        }
-        return Optional.empty();
+        return NpmTool.of(output).map(tool -> switch (tool) {
+            case TYPESCRIPT -> result(TypeScriptOutputParser.parse(output, outputCut));
+            case ESLINT -> eslint(EslintOutputParser.parse(output, outputCut));
+            case JEST -> result(JestOutputParser.parse(output, outputCut));
+            case TAP -> result(TapOutputParser.parse(output));
+            case NPM -> result(NpmErrorParser.parse(output), false, installVerb(verb));
+        });
+    }
+
+    private static JobEvidence.ParseResult eslint(EslintResult eslint) {
+        return result(eslint.build(), eslint.problems() != null && eslint.problems().errors() > 0);
     }
 
     private static boolean installVerb(String verb) {
