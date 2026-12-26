@@ -103,6 +103,32 @@ public final class PhaseExitCompleteness {
     }
 
     /**
+     * The record of a step that lands the plan's work, completed {@code done} by the transition that landed it: the
+     * open firing is closed, or one is opened and closed where none is open. A landing step is not head-dependent, so
+     * its completion needs no head. A record that says {@code done} already stays as it is.
+     *
+     * @param current           the current step record; {@code null} before the first firing
+     * @param at                the instant of the transition
+     * @param loopBackIteration the loop-back iteration, at least 0
+     * @return the record with the outcome {@code done}
+     */
+    public static StepRecord landed(@Nullable StepRecord current, Instant at, long loopBackIteration) {
+        if (current != null && current.outcome() == StepRecord.Outcome.DONE && !current.openFiring()) {
+            return current;
+        }
+        return completeFiring(openFiring(current, at, landingCause(current), loopBackIteration, null, List.of()),
+                Firing.Outcome.DONE, null);
+    }
+
+    /** Why a landing opens a firing of its own where none is open. */
+    private static Firing.Cause landingCause(@Nullable StepRecord current) {
+        if (current == null) {
+            return Firing.Cause.FIRST;
+        }
+        return current.outcome() == StepRecord.Outcome.FAILED ? Firing.Cause.FAILURE : Firing.Cause.LOOP_BACK;
+    }
+
+    /**
      * Writes the skip basis of one currency decision to the step record (Phase Workflows § Skip Basis: every
      * decision, skip or re-fire, is persisted on the step record as {@code skip_basis}).
      *

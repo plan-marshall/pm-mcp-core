@@ -9,6 +9,8 @@
  */
 package de.planmarshall.workflow.engine;
 
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -23,7 +25,9 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.LandingSteps;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.Phase;
+import de.planmarshall.workflow.ast.StepCompletion;
 import de.planmarshall.workflow.ast.StepCompletionStatus;
+import de.planmarshall.workflow.finalize.PhaseExitCompleteness;
 
 /**
  * The window in which a plan takes a revision from a chat (PM-WF-24; Phase Workflows § Revision from a Chat; State
@@ -88,10 +92,26 @@ public class RevisionWindow {
                 .anyMatch(chat -> chat.chatId().value().equals(chatId) && chat.turnId().value().equals(turnId));
     }
 
-    /** @return whether the transition lands the plan's work */
-    static boolean closedBy(OutcomeTransition transition) {
-        return transition.completions().stream().anyMatch(completion -> LandingSteps.ALL.contains(completion.stepId())
-                && completion.status() == StepCompletionStatus.DONE);
+    /**
+     * The status behind a transition: one that lands the plan's work records its landing step {@code done} and lets a
+     * queued revision lapse, in the same write, so the status alone tells from then on that the window is closed.
+     *
+     * @param status     the status the transition is taken in
+     * @param transition the transition
+     * @param at         the instant of the transition
+     * @return the status behind the transition; unchanged where it does not land the work
+     */
+    static WorkflowStatus passed(WorkflowStatus status, OutcomeTransition transition, Instant at) {
+        var landing = transition.completions().stream().filter(completion -> LandingSteps.ALL
+                .contains(completion.stepId()) && completion.status() == StepCompletionStatus.DONE)
+                .map(StepCompletion::stepId).toList();
+        if (landing.isEmpty()) {
+            return status;
+        }
+        var steps = new LinkedHashMap<>(status.steps());
+        landing.forEach(step -> steps.put(step,
+                PhaseExitCompleteness.landed(steps.get(step), at, status.loopBackIteration())));
+        return lapse(status.toBuilder().steps(steps).build());
     }
 
     /** @return the status as it is within the window or with nothing queued, else without its queued revision */

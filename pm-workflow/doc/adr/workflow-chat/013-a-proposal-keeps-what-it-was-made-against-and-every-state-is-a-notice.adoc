@@ -27,8 +27,8 @@ composed. A revision whose changes need no composition keeps the version althoug
   `settled` for what a boundary made of a queued revision, and `ProposalWindow` for `conflict` and `lapsed`. An event
   that does not fit the state changes nothing, so an applied, refused, rejected or lapsed proposal keeps its state, and
   the transcript takes no second outcome of its turn, also after a restart.
-* The accept takes `inWindow` from its caller, as the boundary does: the caller sees a merge before the record of the
-  landing step tells it.
+* The accept takes `inWindow` from its caller, as the boundary does: the caller can see a merge at the provider
+  before the plan takes the transition that records its landing step.
 * A proposal in `conflict` is still the chat's open one: it can be rejected, and accepted again where the queued
   revision was refused meanwhile. A later proposal of the chat replaces it like every open one.
 * Every other subject is told `applied` or `refused` with the finding of its own path. `conflict` has no method outside

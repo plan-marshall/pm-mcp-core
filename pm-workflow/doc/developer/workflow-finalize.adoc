@@ -315,6 +315,7 @@ completes the open firing exactly once; an outcome in `UNSETTLED_OUTCOMES` (`fix
 `reauthor`, `asked`) emits no completion; `refire` sets the outcome `unverified` so a prior `done` never survives; the
 public `complete` overloads apply the server-derived anchor obligation and carry the waiver id of a `waived`
 completion, and the public string overload makes the unsettled-outcome rule reachable from the workflow outcome name.
+`landed` completes the record of a landing step for the engine, which writes it with the transition that lands the work.
 `recordCurrencyDecision(stepRecord, decision)` writes `StepRecord.skipBasis` from a `VerdictCurrencyEvaluator.Decision`
 through the one converter (`VerdictCurrencyEvaluator.SkipBasis.toPersisted()`). A re-fire, a new open firing and a
 non-waived completion clear or move the step-level head with the last firing; a head-dependent `skipped` completion

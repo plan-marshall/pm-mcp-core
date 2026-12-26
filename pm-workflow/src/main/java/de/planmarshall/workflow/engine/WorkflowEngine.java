@@ -1583,15 +1583,13 @@ public final class WorkflowEngine {
         }
 
         /**
-         * Takes a transition: a queued revision lapses with the transition that lands the plan's work, before any task
-         * boundary could come (State Catalogue § A Proposal's States).
+         * Takes a transition: the one that lands the plan's work records its landing step {@code done} and lets a
+         * queued revision lapse, before any task boundary could come (State Catalogue § A Proposal's States).
          *
          * @return the target of the transition
          */
         private String taken(OutcomeTransition transition) {
-            if (RevisionWindow.closedBy(transition)) {
-                status = RevisionWindow.lapse(status);
-            }
+            status = RevisionWindow.passed(status, transition, clock.now());
             return transition.targetStateId();
         }
 

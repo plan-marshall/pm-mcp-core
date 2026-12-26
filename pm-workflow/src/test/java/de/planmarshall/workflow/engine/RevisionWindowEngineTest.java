@@ -14,6 +14,7 @@ import static de.planmarshall.workflow.engine.EngineFixtures.plan;
 import static de.planmarshall.workflow.engine.EngineFixtures.planStatus;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Optional;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.QueuedRevision;
+import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.core.store.WorkflowStatus;
 
 /**
@@ -70,7 +72,10 @@ class RevisionWindowEngineTest {
 
         assertAll(
                 () -> assertEquals("finalize.wait", status.state(), "the plan rests after the merge"),
-                () -> assertTrue(status.queued().isEmpty(), "the merge clears the queued revision"));
+                () -> assertTrue(status.queued().isEmpty(), "the merge clears the queued revision"),
+                () -> assertEquals(StepRecord.Outcome.DONE, status.steps().get("default:branch-cleanup").outcome(),
+                        "the landing step is recorded as done"),
+                () -> assertFalse(RevisionWindow.contains(status), "the status alone tells the window is closed"));
     }
 
     @Test
@@ -93,7 +98,8 @@ class RevisionWindowEngineTest {
 
         assertAll(
                 () -> assertEquals("finalize.wait", status.state(), "the plan rests before the merge"),
-                () -> assertEquals(queued, status.queued().orElse(null), "the queued revision is kept"));
+                () -> assertEquals(queued, status.queued().orElse(null), "the queued revision is kept"),
+                () -> assertTrue(RevisionWindow.contains(status), "the plan is still within the window"));
     }
 
     @Test

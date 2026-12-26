@@ -44,9 +44,13 @@ member then waited for an apply that never came, and refused every later accept 
 * The telling is not part of the transaction: the caller compares the status before and after and calls
   `ChatReadBack.settled` and `ProposalWindow.windowLeft`. After a stop between the two, `ChatReadBack.reconciled` tells
   what is owed.
-* The engine does not write the record of the step a transition completes, so the status after the merge still reads as
-  inside the window until that record is written. The accept and the boundary therefore take the caller's `inWindow` as
-  well.
+* The transition that lands the work writes the record of its landing step, `done`, in the same transaction
+  (`PhaseExitCompleteness.landed`), as the grammar asks of every `completes` clause. So the status alone tells, also
+  after a restart, that the window is closed. A landing step is not head-dependent, so its record needs no head.
+* The records of the other steps a transition completes are not written by the engine yet: a head-dependent step needs
+  the head the server derives, which the engine is not given.
+* The accept and the boundary also take the caller's `inWindow`, because the provider can show a merge before the plan
+  takes its transition.
 
 == Source
 

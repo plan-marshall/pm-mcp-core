@@ -140,8 +140,8 @@ public class PlanChatApply {
      *                       a paused plan, which applies the revision when it is started. A plan that is pausing
      *                       while the named task runs applies the revision after that task
      * @param inWindow       whether the caller still sees the plan within the window of a revision, as at the
-     *                       boundary ({@link BoundaryInput#inWindow}): the provider's observation of a merge, and the
-     *                       transition that landed the work before its step record is written
+     *                       boundary ({@link BoundaryInput#inWindow}): false once the provider shows the merge, which
+     *                       the status tells only with the transition that lands the work
      */
     @Builder
     public record AcceptInput(String chatId, String turnId, ChatSubject subject, ProposalBase base,
