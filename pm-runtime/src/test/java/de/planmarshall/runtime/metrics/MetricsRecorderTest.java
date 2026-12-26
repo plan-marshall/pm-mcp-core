@@ -16,7 +16,6 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -37,6 +36,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
@@ -357,28 +358,35 @@ class MetricsRecorderTest {
                             .measuredValue().getAsDouble(), "the lease figure should be the held leases"));
         }
 
-        @Test
-        @DisplayName("refuses the held and paused states of a scope, which other plans own")
-        void refusesTheReservedStates() {
+        @ParameterizedTest(name = "{0}")
+        // the states are the values of the figure's tag (Runtime Lifecycle § The Runtime's Metrics)
+        @ValueSource(strings = {"held", "paused"})
+        @DisplayName("records a held and a paused scope under its state and moves it to the next one")
+        void recordsTheStatesOfAScopeAtRest(String state) {
             var recorder = recorder();
+            var project = CoreGenerators.lowerCaseWords(2, 20).next();
+            var count = Generators.integers(1, 40).next();
 
-            var held = assertThrows(IllegalArgumentException.class,
-                    () -> recorder.recordScopes("project", "plan", "held", 1L),
-                    "the held state of a scope should be refused");
-            var paused = assertThrows(IllegalArgumentException.class,
-                    () -> recorder.recordScopes("project", "plan", "paused", 1L),
-                    "the paused state of a scope should be refused");
+            recorder.recordScopes(project, "plan", state, count);
+            var atRest = scopes(project, state);
+            recorder.recordScopes(project, "plan", state, 0L);
+            recorder.recordScopes(project, "plan", "running", count);
 
-            assertAll(
-                    () -> assertTrue(held.getMessage().contains("PLAN-CL-17"),
-                            "the refusal should name the owner of the hold"),
-                    () -> assertTrue(paused.getMessage().contains("PLAN-CL-14"),
-                            "the refusal should name the owner of the pause"));
+            assertAll("the scope at rest and after it",
+                    () -> assertEquals((double) count, atRest, "the scopes are counted under their state"),
+                    () -> assertEquals(0.0, scopes(project, state), "the state the scopes left holds none"),
+                    () -> assertEquals((double) count, scopes(project, "running"), "the next state counts them"));
+        }
+
+        private double scopes(String project, String state) {
+            return registry.figure(MetricCatalogue.WORK_SCOPES, List.of(new MetricTag("project", project),
+                    new MetricTag(MetricCatalogue.KIND, "plan"), new MetricTag(MetricCatalogue.STATE, state)))
+                    .measuredValue().getAsDouble();
         }
 
         @Test
-        @DisplayName("leaves the held and paused states unavailable after every owner recorded")
-        void ownerNotLanded() {
+        @DisplayName("leaves the held and paused states unavailable until one is recorded")
+        void unrecordedStatesAreUnavailable() {
             var recorder = recorder();
             var project = CoreGenerators.lowerCaseWords(2, 20).next();
             var role = CoreGenerators.lowerCaseWords(2, 20).next();

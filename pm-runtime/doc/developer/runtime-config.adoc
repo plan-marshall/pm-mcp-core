@@ -69,8 +69,8 @@ lies above its lock directory, is refused with an `IllegalArgumentException` tha
   default where the document records none — and the document's `revision`, or the defaults of an absent document at
   revision `0` when the file does not exist.
 * `writeProviders(defaults, revision)` reads the document again under the lock, checks the caller's revision, replaces
-  `providers` alone, writes the next revision and keeps every other member — `credentials`, the concurrency limits, the
-  languages, `project_defaults` — copied through untouched.
+  `providers` alone, writes the next revision and keeps every other member the schema names — `credentials`, the
+  concurrency limits, the languages, `project_defaults` — copied through untouched.
 * `writeDocumentsMode(mode, revision)` and `writeCleanupDurations(durations, revision)` write their one member the same
   way: the other members of the operator's document survive; a member the document did not hold yet is appended after the
   members it holds.
@@ -81,7 +81,8 @@ lies above its lock directory, is refused with an `IllegalArgumentException` tha
   their schema defaults (`max_build_slots` 2, `lsp_idle_timeout_seconds` 900).
 
 The codec reads `format_version` first, so a document of another version is refused as outdated or newer rather than as
-unreadable for a field that version changed. It refuses an unknown provider, an unknown variant, an unknown member of a
+unreadable for a field that version changed. It refuses a top-level member the schema does not name, by its name and on
+a write as on a read (`MachineConfigurationSchemaParityTest` holds the codec's set and the schema's together), an unknown provider, an unknown variant, an unknown member of a
 provider's object, a negative revision, and content after the root object (a second object, a number, any token). It
 validates the two settings it requires against the schema before it reads or preserves them — `max_build_slots` an
 integer 1 to 16, `lsp_idle_timeout_seconds` an integer of 60 to 2147483647, the schema's `maximum` and the codec's

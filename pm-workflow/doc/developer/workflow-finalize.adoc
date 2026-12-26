@@ -590,7 +590,7 @@ and the self-review facts are described below.
 
 == The Server-Owned Sections
 
-Three sections of the pull-request body are pure
+Four sections of the pull-request body are pure
 functions over the plan's records, without a model and without a store read of their own
 (link:../adr/workflow-finalize/025-a-server-owned-section-is-a-pure-renderer-the-composers-call.adoc[ADR
 workflow-finalize/025]). Each answers a `BodySection`: `Rendered` with its heading and text, `Omitted` when the
@@ -614,11 +614,15 @@ list may not be all, also where no change is recorded: only a measured footprint
 `withUnplannedChanges(envelope, changes, deliverables)` keeps the other members of the object as they stand and
 replaces an earlier list; a plan without a change states an empty list.
 
+`UnaskedChangesSection`:: `## Unasked Changes`. The behaviours of the self-review's accepted submission that no
+criterion claims and that are no finding (`SelfReviewSubmission.listedUnclaimed`), each with its file, severity and
+effect; `asFacts` is the same content as data.
+
 The completion report carries the own calls and the change map through its ports
 (link:workflow-report.adoc[Operator Reports]); the landing envelope carries the unplanned changes alone. No composer of
 the body or of the envelope exists here: both, with the send-time checks, are owed to `plan-marshall-mcp`
 (link:../../../doc/plans/owed-outside.adoc[owed outside]). `OwnCallsSectionTest`, `ChangeMapSectionTest`,
-`UnplannedChangesSectionTest` and `LandingGapsTest` call them directly.
+`UnplannedChangesSectionTest`, `UnaskedChangesSectionTest` and `LandingGapsTest` call them directly.
 
 == The Self-Review Facts
 

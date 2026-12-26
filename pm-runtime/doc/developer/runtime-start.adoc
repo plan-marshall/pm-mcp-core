@@ -1356,7 +1356,10 @@ pass reports it as done.
 project's and with no recorded live daemon, the job-private directories of ended jobs, and the disposable temporary
 files of `.marshall/local/temp/`, each by the end evidence the item itself carries, with no age window) and
 `ROTATED_AUDIT_FILES` (the whole rotated audit files older than `audit_rotation.retain_days`, their index entries kept,
-`0` keeping them).
+`0` keeping them). A pass that removed nothing reports why with the codes of `StaleLeaseSweep.EmptyPopulation`, over all
+directories of the step: `all_kept` when an item was listed and stays, the directory of a running job included, else `root_unreadable` when a directory is a link,
+another file or not to be inspected, or a job store cannot be read, else `nothing_listed` when a directory exists, else `root_absent`; the items kept without
+evidence stand behind the code.
 `logs/audit-index.jsonl` is excluded by name: it is never listed, removed or reported as skipped. A removal
 never follows a link: no component of the path from the trusted root to the removed entry may be a symbolic link, and a
 link inside a removed directory is unlinked with its target untouched. The daemon-process check is the port

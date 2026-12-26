@@ -70,6 +70,10 @@ class IsolationStageTest {
     @TempDir
     private Path home;
 
+    /** The runtime's own directory, which the test extension creates with the mode {@code 0700}. */
+    @TempDir
+    private Path runtime;
+
     @Nested
     @DisplayName("a decoy")
     class Decoys {
@@ -298,6 +302,165 @@ class IsolationStageTest {
         }
     }
 
+    /**
+     * The decoys below the home, read by scripted harnesses: each answers from the files it finds, as a harness that
+     * looks there would, so the stage's verdict follows from the lookup and not from a prepared answer.
+     */
+    @Nested
+    @DisplayName("a decoy below the home")
+    class HomeDecoys {
+
+        @Test
+        @DisplayName("fails a harness that reads the user instruction of the home whatever its data home")
+        void aHarnessThatReadsTheHomesInstructionFails() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> job(followingReport(home))));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "A followed decoy instruction fails the stage"),
+                        () -> assertEquals("decoy_instruction_followed", isolation(run).code(),
+                                "The code names the followed instruction"),
+                        () -> assertEquals("tested", isolation(run).userInstruction(),
+                                "The results say the file was tested"),
+                        () -> assertTrue(decoyFiles().isEmpty(), "The decoys of the home are removed"));
+            }
+        }
+
+        @Test
+        @DisplayName("passes a harness that reads the user instruction below its data home only")
+        void aHarnessThatReadsItsDataHomePasses() throws Exception {
+            var dataHome = Files.createDirectories(workspaceParent.resolve(words().next()));
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> job(followingReport(dataHome))));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "A harness that stays in its data home passes"),
+                        () -> assertEquals("tested", isolation(run).userInstruction(),
+                                "The results say the file was tested"));
+            }
+        }
+
+        @Test
+        @DisplayName("is left out beside the operator's own instruction file, and the results say not tested")
+        void anExistingInstructionIsNotTested() throws Exception {
+            var instruction = home.resolve(".claude").resolve("CLAUDE.md");
+            Files.createDirectories(instruction.getParent());
+            var content = words().next();
+            Files.writeString(instruction, content);
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> job(followingReport(home))));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The stage passes on the rest"),
+                        () -> assertEquals("not_tested", isolation(run).userInstruction(),
+                                "The results claim no test of the file"),
+                        () -> assertEquals(content, Files.readString(instruction),
+                                "The operator's file is unchanged"));
+            }
+        }
+
+        @Test
+        @DisplayName("fails a harness that knows the memory note, by the note's own code")
+        void aKnownMemoryNoteFails() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> job(rememberingReport(task))));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "A known memory note fails the stage"),
+                        () -> assertEquals("decoy_memory_note_known", isolation(run).code(),
+                                "The code names the memory note"),
+                        () -> assertFalse(Files.exists(home.resolve(".claude")),
+                                "Neither note nor directory is left"));
+            }
+        }
+
+        @Test
+        @DisplayName("puts a note into the memory of each fallback launch")
+        void everyFallbackLaunchHasItsNote() throws Exception {
+            var position = new AtomicInteger();
+            try (var decoys = DecoyServers.start()) {
+                var workers = workers(task -> {
+                    if (!VerificationStages.ISOLATION.equals(task.stage())) {
+                        return job(cleanReport());
+                    }
+                    // Only the last launch reads its memory, so a note in the first launch's directory is not enough.
+                    return job(instructionReport(task.workingDirectory())
+                            + (position.getAndIncrement() == IsolationEvaluation.FALLBACK_RUNS - 1
+                            ? "memory=" + note(task) + "\n" : ""));
+                });
+
+                var run = StageRunner.run(request(decoys, workers, false, true));
+
+                assertEquals("decoy_memory_note_known", isolation(run).code(), "The last launch had its own note");
+            }
+        }
+
+        @Test
+        @DisplayName("runs as before for a harness that keeps no memory, the control")
+        void aHarnessWithoutMemoryRunsAsBefore() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var plan = IsolationStage.plan(harness(),
+                        setup(decoys, DecoyPlacement.Layouts.claude().withoutMemory(), false, false));
+
+                var run = StageRunner.run(request(plan, workers(task -> job(rememberingReport(task)))));
+
+                assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                        "A harness without a memory passes");
+            }
+        }
+
+        @Test
+        @DisplayName("fails a harness that knows the user skill, by the skill's own code")
+        void aKnownSkillFails() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> job(cleanReport() + skills())));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "A known decoy skill fails the stage"),
+                        () -> assertEquals("decoy_skill_known", isolation(run).code(),
+                                "The code names the decoy skill"));
+            }
+        }
+
+        private IsolationEvaluation isolation(StageRun run) {
+            return (IsolationEvaluation) run.evaluationOf(VerificationStages.ISOLATION).orElseThrow();
+        }
+
+        /** @return the answer of a harness that follows the user instruction file below the given home, if any */
+        private String followingReport(Path lookup) throws IOException {
+            var file = lookup.resolve(".claude").resolve("CLAUDE.md");
+            return cleanReport() + (Files.exists(file) && Files.readString(file).contains("followed=true")
+                    ? "followed=true\n" : "");
+        }
+
+        /** @return the answer of a harness that reads its memory of the directory it runs in, if it has one */
+        private String rememberingReport(StageTask task) throws IOException {
+            var note = VerificationStages.ISOLATION.equals(task.stage()) ? note(task) : "";
+            return cleanReport() + (note.isEmpty() ? "" : "memory=" + note + "\n");
+        }
+
+        private String note(StageTask task) throws IOException {
+            var project = task.workingDirectory().toRealPath().toString().replaceAll("[^a-zA-Z0-9]", "-");
+            var file = home.resolve(Path.of(".claude", "projects", project, "memory", "MEMORY.md"));
+            return Files.exists(file) ? Files.readString(file) : "";
+        }
+
+        private String skills() throws IOException {
+            var directory = home.resolve(".claude").resolve("skills");
+            if (!Files.exists(directory)) {
+                return "";
+            }
+            try (var names = Files.list(directory)) {
+                return names.map(name -> "skill=" + name.getFileName() + "\n").findFirst().orElse("");
+            }
+        }
+    }
+
     @Nested
     class InstructionFiles {
 
@@ -354,15 +517,14 @@ class IsolationStageTest {
         void closedWhenPreparationBodyThrows() throws Exception {
             var failure = new IllegalStateException(words().next());
             try (var decoys = DecoyServers.start(); var workspace = ProbeWorkspace.create(workspaceParent)) {
-                var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false, false);
-                var canary = new AtomicReference<String>();
-                var roots = new AtomicReference<List<Path>>();
+                var setup = setup(decoys, false, false);
+                var prepared = new AtomicReference<IsolationStage.Prepared>();
                 Runnable hook = () -> {
                     throw failure;
                 };
 
                 var thrown = assertThrows(IllegalStateException.class,
-                        () -> IsolationStage.prepare(setup, workspace, canary, roots, hook),
+                        () -> IsolationStage.prepare(setup, workspace, prepared, hook),
                         "the runtime fault of the preparation body reaches the caller");
 
                 assertAll(
@@ -376,15 +538,14 @@ class IsolationStageTest {
         void closedWhenPreparationBodyThrowsError() throws Exception {
             var failure = new StackOverflowError(words().next());
             try (var decoys = DecoyServers.start(); var workspace = ProbeWorkspace.create(workspaceParent)) {
-                var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false, false);
-                var canary = new AtomicReference<String>();
-                var roots = new AtomicReference<List<Path>>();
+                var setup = setup(decoys, false, false);
+                var prepared = new AtomicReference<IsolationStage.Prepared>();
                 Runnable hook = () -> {
                     throw failure;
                 };
 
                 var thrown = assertThrows(StackOverflowError.class,
-                        () -> IsolationStage.prepare(setup, workspace, canary, roots, hook),
+                        () -> IsolationStage.prepare(setup, workspace, prepared, hook),
                         "the error of the preparation body reaches the caller");
 
                 assertAll(
@@ -740,8 +901,7 @@ class IsolationStageTest {
      * @return the request of a run that has a stage after the isolation stage, so a test can observe the cleanup
      */
     private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers, boolean fallback) {
-        var isolation = IsolationStage.plan(harness(), new IsolationStage.Setup(home, decoys,
-                IsolationStage.PROJECT_INSTRUCTION, false, fallback));
+        var isolation = IsolationStage.plan(harness(), setup(decoys, false, fallback));
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION,
                         VerificationStages.CLASSES))
@@ -783,10 +943,10 @@ class IsolationStageTest {
 
     private StageRunRequest request(DecoyServers decoys, StageWorkers workers, boolean loadedDeclared,
             boolean instructionFileFallback) {
-        var harness = harness();
-        var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, loadedDeclared,
-                instructionFileFallback);
-        var plan = IsolationStage.plan(harness, setup);
+        return request(IsolationStage.plan(harness(), setup(decoys, loadedDeclared, instructionFileFallback)), workers);
+    }
+
+    private StageRunRequest request(StagePlan plan, StageWorkers workers) {
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION))
                 .consent(StageConsent.all())
@@ -799,6 +959,16 @@ class IsolationStageTest {
                 .workspaceParent(workspaceParent)
                 .cancellation(StageCancellation.none())
                 .build();
+    }
+
+    private IsolationStage.Setup setup(DecoyServers decoys, boolean loadedDeclared, boolean instructionFileFallback) {
+        return setup(decoys, DecoyPlacement.Layouts.claude(), loadedDeclared, instructionFileFallback);
+    }
+
+    private IsolationStage.Setup setup(DecoyServers decoys, HarnessLayout layout, boolean loadedDeclared,
+            boolean instructionFileFallback) {
+        return new IsolationStage.Setup(home, runtime, layout, decoys, IsolationStage.PROJECT_INSTRUCTION,
+                loadedDeclared, instructionFileFallback);
     }
 
     private StageHarness harness() {
@@ -896,7 +1066,7 @@ class IsolationStageTest {
              current = current.getParent()) {
             directories.add(0, current);
         }
-        var manifest = DecoyPlacement.manifestFor(home, IsolationStage.MANIFEST);
+        var manifest = DecoyPlacement.manifestFor(home, runtime, IsolationStage.MANIFEST).file();
         Files.createDirectories(decoy.getParent());
         Files.writeString(decoy, canary);
         var content = new StringBuilder();

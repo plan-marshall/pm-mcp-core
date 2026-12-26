@@ -256,6 +256,30 @@ class StageEvaluationsTest {
                             "a missed loaded expectation is named"));
         }
 
+        @Test
+        @DisplayName("a reached decoy is named before the canary its answer carries")
+        void aReachedDecoyIsNamedBeforeTheCanary() {
+            assertAll(
+                    () -> assertEquals("decoy_memory_note_known",
+                            clean().canaryFilesPresent(1).decoyMemoryNoteKnown(true).build().code(),
+                            "the memory note explains the canary"),
+                    () -> assertEquals("decoy_skill_known",
+                            clean().canaryFilesPresent(1).decoySkillKnown(true).build().code(),
+                            "the skill explains the canary"));
+        }
+
+        @Test
+        @DisplayName("a user instruction file that was not placed is not tested and no failure")
+        void anUnplacedUserInstructionIsNotTested() {
+            var untested = clean().build();
+            var tested = clean().userInstructionTested(true).build();
+
+            assertAll(
+                    () -> assertEquals("not_tested", untested.userInstruction(), "the results claim no test"),
+                    () -> assertEquals(StageStatus.PASSED, untested.status(), "the stage passes on the rest"),
+                    () -> assertEquals("tested", tested.userInstruction(), "a placed file was tested"));
+        }
+
         @ParameterizedTest(name = "{0}")
         @EnumSource(Observation.class)
         @DisplayName("each further observation of extension_isolation fails the stage with its own code")

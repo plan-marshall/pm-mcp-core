@@ -97,6 +97,7 @@ The runtime (`pm-mcpd`) persists machine-wide configuration and the machine's ot
 │   ├── reports.jsonl                    # Reports to the operator: report, read, and deleted events (own leaf lock)
 │   ├── reports.jsonl.report-intent      # Reports owed to the journal; exists only until the journal holds them
 │   ├── cleanup.jsonl                    # Cleanup jobs: job, decided, deleted, kept, released events (own leaf lock)
+│   ├── decoys/                          # Recovery manifest and lock per home of the profile verification's decoys (mode 0700)
 │   └── usage-aggregate.jsonl            # Tokens of deleted plans per day, project, model, and role (own leaf lock)
 │
 ├── run/                                 # Runtime directory (mode 0700); outside every job's Landlock read set, except jobs/<job_id>/ for its own job and self-check/ for the self-check
