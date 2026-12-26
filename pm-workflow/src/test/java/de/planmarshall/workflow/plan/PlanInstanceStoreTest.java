@@ -543,7 +543,7 @@ class PlanInstanceStoreTest {
                 + "version 1, and an attempt without a version none")
         void diffSummaryLines() throws Exception {
             var first = version1();
-            var second = waiverVersion(first, List.of(Waiver.raise("W-1", "fix_budget:qgate-findings", 4)));
+            var second = waiverVersion(first, List.of(Waiver.raise("W-1", "fix_budget:ci-failure", 4)));
             recordComposed(first, texts());
             recordComposed(first, second, texts());
             committed(transaction -> store.recordAttempt(transaction, attempt(CompositionRecord.Result.KEPT,
@@ -566,7 +566,7 @@ class PlanInstanceStoreTest {
         void diffSummaryAgainstRecordedVersion() {
             var first = version1();
             recordComposed(first, texts());
-            var raised = waiverVersion(first, List.of(Waiver.raise("W-1", "fix_budget:qgate-findings", 4)));
+            var raised = waiverVersion(first, List.of(Waiver.raise("W-1", "fix_budget:ci-failure", 4)));
             var plain = waiverVersion(first, List.of());
             var foreign = CompositionRecord.composed(raised, first, COMPOSED_AT);
             var mismatched = new CompositionRecord(plain.header().event(), CompositionRecord.Result.COMPOSED,

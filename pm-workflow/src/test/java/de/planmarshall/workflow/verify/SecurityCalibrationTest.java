@@ -12,28 +12,38 @@ package de.planmarshall.workflow.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.RemediationClass;
+import de.planmarshall.core.findings.RemediationRound;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.engine.LoopBackBudget;
+import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.verify.SecurityCalibration.Cap;
 import de.planmarshall.workflow.verify.SecurityCalibration.PlanBuildJob;
 
@@ -48,6 +58,7 @@ class SecurityCalibrationTest {
 
     private static final String JOB_ID = "b-0123456789abcdef";
     private static final String FAILED_TEST = "src/AppTest.java:shouldReject";
+    private static final String FIX_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
     private static Finding baseFinding() {
         return CoreGenerators.findings().next();
@@ -81,6 +92,10 @@ class SecurityCalibrationTest {
         return List.of(new PlanBuildJob(JOB_ID, List.of(FAILED_TEST)));
     }
 
+    private static WorkflowStatus.RoundRecord round(String findingId, String test, String fixCommit) {
+        return new WorkflowStatus.RoundRecord(1, List.of(findingId), Map.of(findingId, test), fixCommit);
+    }
+
     /**
      * Calls the production calibration with a round record that binds the finding to its fix commit when
      * {@code bound} is true; an unbound call is the model copying a test name from the red job without a round record.
@@ -88,8 +103,7 @@ class SecurityCalibrationTest {
     private static Finding calibrate(Finding finding, List<SecurityCalibration.Cap> caps,
             List<PlanBuildJob> jobs, boolean bound) {
         var rounds = bound
-                ? List.of(new WorkflowStatus.RoundRecord(1, List.of(finding.findingId()),
-                "0123456789abcdef0123456789abcdef01234567"))
+                ? List.of(round(finding.findingId(), FAILED_TEST, FIX_COMMIT))
                 : List.<WorkflowStatus.RoundRecord>of();
         return SecurityCalibration.calibrate(finding, caps, jobs, rounds);
     }
@@ -171,6 +185,78 @@ class SecurityCalibrationTest {
                             calibrated.security().evidenceLevel(), "missing evidence records reasoned"),
                     () -> assertEquals(Severity.MINOR, calibrated.severity(),
                             "a submission below every cap stays unchanged"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"no commit", "another finding", "another test", "no test", "no round"})
+        @DisplayName("a round that binds less than this test to a committed fix of this finding records reasoned")
+        void weakerRoundRecordsReasoned(String weaker) {
+            var submitted = audit(security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                    Severity.BLOCKER);
+            var id = submitted.findingId();
+            var rounds = switch (weaker) {
+                case "no commit" -> List.of(round(id, FAILED_TEST, null));
+                case "another finding" -> List.of(round(id + "9", FAILED_TEST, FIX_COMMIT));
+                case "another test" -> List.of(round(id, "src/OtherTest.java:shouldPass", FIX_COMMIT));
+                case "no test" -> List.of(new WorkflowStatus.RoundRecord(1, List.of(id), Map.of(), FIX_COMMIT));
+                default -> List.<WorkflowStatus.RoundRecord>of();
+            };
+
+            var calibrated = SecurityCalibration.calibrate(submitted, shippedCaps(), reproducingJob(), rounds);
+
+            assertAll("the weaker binding",
+                    () -> assertEquals(Finding.Security.EvidenceLevel.REASONED,
+                            calibrated.security().evidenceLevel(), "the weaker round keeps the finding reasoned"),
+                    () -> assertEquals(Severity.MAJOR, calibrated.severity(),
+                            "the reasoned cap lowers the blocker"));
+        }
+
+        @Test
+        @DisplayName("a round split over two records binds nothing: one record names the test and the commit")
+        void bindingIsOneRecord() {
+            var submitted = audit(security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                    Severity.BLOCKER);
+            var id = submitted.findingId();
+
+            var calibrated = SecurityCalibration.calibrate(submitted, shippedCaps(), reproducingJob(),
+                    List.of(round(id, FAILED_TEST, null), round(id, "src/OtherTest.java:shouldPass", FIX_COMMIT)));
+
+            assertEquals(Finding.Security.EvidenceLevel.REASONED, calibrated.security().evidenceLevel(),
+                    "the test and the commit stand in different rounds");
+        }
+
+        @Test
+        @DisplayName("a finding of an in-branch round is reproduced once the fix commit is attached to the round")
+        void attachedCommitBindsTheTest(@TempDir Path base) {
+            var submitted = audit(security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                    Severity.BLOCKER);
+            var charge = LoopBackBudget.policyFix(new ReplanFixtures(base).status(),
+                    "review-findings", 3, LoopBackBudget.FixAttempt.FIXED, List.of(submitted.findingId()),
+                    Map.of(submitted.findingId(), FAILED_TEST));
+            var charged = assertInstanceOf(LoopBackBudget.Charge.Granted.class, charge, "the fix charge is granted")
+                    .status();
+            var committed = LoopBackBudget.attachFixCommit(charged,
+                    new RemediationRound(RemediationClass.REVIEW_FINDINGS, 1), FIX_COMMIT);
+
+            var before = calibrateOver(submitted, charged);
+            var after = calibrateOver(submitted, committed);
+
+            assertAll("the in-branch round",
+                    () -> assertEquals(Finding.Security.EvidenceLevel.REASONED, before.security().evidenceLevel(),
+                            "a round without its commit binds nothing"),
+                    () -> assertEquals(Finding.Security.EvidenceLevel.TEST_REPRODUCED,
+                            after.security().evidenceLevel(), "the attached commit completes the binding"),
+                    () -> assertEquals(Severity.BLOCKER, after.severity(), "the reproduced blocker is not capped"),
+                    () -> assertEquals(before, calibrateOver(before, committed),
+                            "the filed record names no test and stays as it is"));
+        }
+
+        private static Finding calibrateOver(Finding submitted, WorkflowStatus status) {
+            return SecurityCalibration.calibrate(submitted, shippedCaps(), reproducingJob(),
+                    status.policyCounters().get("review-findings").rounds());
         }
 
         @Test

@@ -32,6 +32,13 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-26 — **Inbox drained** (operator: "rebase your worktree on latest main and drain"). Three messages, each point re-read at `9d2fbb661`:
+  - `doc-review-2026-12-25-001`: the review proposals, the one source `review` and the lane signals were in PLAN-CL-113 already; the refused short landing (D4) and the three missing sanity tests, which close `finalize-pipeline-and-merge` (D7), are added there. The text on an archived project is PLAN-CL-13 D8.
+  - **The three stores with a lock of their own stay; the sentence on the one lock manager is corrected** (PLAN-CL-113 D3, ~85 %).
+  - `clients-input-2026-12-26-001`: `accept_remaining` goes to PLAN-CL-113 D1, the reading of a catalogue to its D5; `paired_by` was in PLAN-CL-108 D6 already; T-1 is answered and PLAN-CL-111 names its section and gives the runs per phase.
+  - **A catalogue level file has no writer in any repository.** Found while checking K-1; the writer is built here (PLAN-CL-113 D6, ~82 %) and the routes stay the daemon's.
+  - `pm-mcp-core-kit-003`: the two tests that fail by chance go to PLAN-CL-113 D7.
+  - PLAN-CL-113 has seven deliverables now and room for one more.
 - 2026-12-26 — **PLAN-CL-60 analyzed, both parts** (operator: "60 did land. analyze"; `landings/PLAN-CL-60.md`). No blocker; four of eight deliverables are met and four partly; eight majors, each re-read by the orchestrator.
   - **New plan PLAN-CL-112** (WS-10, five deliverables, no dependency) takes all eight. Decided there: an acceptance carries the digest of what was shown (~85 %); a rename counts with both paths (~90 %); a later diff can be accepted on the plan's record (~76 %); a claim nobody can decide is kept (~80 %); the pattern of `role_override` changes and finds the same texts (~88 %).
 - 2026-12-26 — **The operator's corpus review (#1267) is compared with the plans and the code.** The packages `phase-sub-workflows` and `re-planning` are rightly closed.
@@ -223,9 +230,12 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
 - **Settled:** the landings listed at history.md:1755-1756, what PLAN-CL-88, -106, -107 and -109 closed (history.md:2248-2249, history.md:2250-2251) and the minors in `closing-register.md`. (history.md:2266-2267)
   > ↪ Archived to history.md § "Open Defects" — settled on a positive account
 
+- **Carried by PLAN-CL-113** (seven deliverables; after PLAN-CL-85): the review proposals and `accept_remaining` (D1), the one source `review` (D2), the lane signals and three sentences (D3), the end of a refused short landing (D4), the reading and the writing of a catalogue level (D5, D6), the last tests of `finalize-pipeline-and-merge` and two tests that fail by chance (D7). In plan-marshall-mcp the catalogue routes wait for D5 and D6.
+  [keep: open_item — closes when PLAN-CL-113 lands]
+
 ## Watches
 
-- **Answers owed to the clients' epic `ui-improvements-2`** (in pm-mcp-clients; the operator passes them on): the glyph set (message `-006`), after PLAN-CL-13 has landed. The secret parameter, the call id and P-1 are answered. The shipped profiles in pm-mcp-clients still need the pointer `call_id`. The time of a plan (message `-009`): the eight answers are given (## Decisions, 2026-12-26) and the operator pasted them into the clients' session on 2026-12-26; the wire form is plan-marshall-documentation's (T-1) and the code is PLAN-CL-111. (history.md:2271-2272)
+- **Answers owed to the clients' epic `ui-improvements-2`** (in pm-mcp-clients; the operator passes them on): the glyph set (message `-006`), after PLAN-CL-13 has landed. The secret parameter, the call id and P-1 are answered. The shipped profiles in pm-mcp-clients still need the pointer `call_id`. The time of a plan (message `-009`): the eight answers are given (## Decisions, 2026-12-26) and the operator pasted them into the clients' session on 2026-12-26; the wire form is decided (T-1, plan-marshall-documentation #294) and the code is PLAN-CL-111. (history.md:2271-2272)
   [keep: open_item — closes when `-006` is answered, after PLAN-CL-13]
 - **Documentation owed in plan-marshall-documentation** (the operator's word, 2026-12-25): the pull requests that close the open question on unenforced egress and answer P-1; after PLAN-CL-110 the open question `config-reachability` and issue #71. The description of `paired_by` in `web-devices.schema.json` follows with PLAN-CL-108 D6. (history.md:2273-2274)
   [keep: owed_outside — plan-marshall-documentation]

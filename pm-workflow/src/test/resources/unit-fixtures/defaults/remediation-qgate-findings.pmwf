@@ -13,7 +13,7 @@ input_type: int[0..5]
 input: fix_budget
 input_type: int[0..5]
 input: actions
-input_type: list<enum[retry|fix|loop_back]>
+input_type: list<enum[fix]>
 modification_date: 2026-01-15
 version: 0.1.0
 author: plan-marshall
@@ -21,6 +21,8 @@ author: plan-marshall
 # The Q-Gate remediation unit with the full template, written for the invariant and unit-loader tests, never copied
 # from the product. The gather, the budget check, the decision and the remedies; the waived terminal only on
 # all_waived of the gather or waived of the waiver wait; a nested commit routes a commit-less exit to the budget check.
+# Its class admits fix and request_waiver, so fix is the one action a call binds. The decision task of these tests is one
+# entity kind for every unit, so choose routes the other outcomes too; no decision offers them.
 workflow remediation.qgate-findings version 1 format 1
 scope subworkflow
 entry main -> remediation-qgate.gather

@@ -882,19 +882,23 @@ link:../pm-workflow/doc/adr/workflow-execute/002-a-router-reads-the-persisted-ca
 
 Implementation (the per-round record of the findings a remediation round carried — the
 class's `PolicyCounter` gains `rounds`, one `RoundRecord` per charged fix with its round, the finding ids its fix task
-carried and the fix commit where it exists, written in the charging transaction and kept across a renewal; the schema,
-codec, specification and parity test change together in place at format version 1):
+carried, for each finding a test reproduced that failing test, and the fix commit; written in the charging transaction,
+given its commit once when the commit exists, and kept across a renewal; the schema, codec, specification and parity test
+change together in place at format version 1):
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
 link:../pm-core/src/main/resources/de/planmarshall/core/store/policy-counter.schema.json[policy-counter.schema.json],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/RemediationCommit.java[RemediationCommit]
 
 Verified by (the per-round record): link:../pm-core/src/test/java/de/planmarshall/core/store/PolicyCounterSchemaParityTest.java[PolicyCounterSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudgetTest.java[LoopBackBudgetTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudgetTest.java[LoopBackBudgetTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RemediationCommitTest.java[RemediationCommitTest]
 
 Documentation (the per-round record): link:../pm-core/doc/developer/core-store.adoc#_policy_counter_round_records[Scope Stores Developer Guide § Policy Counter Round Records],
-link:../pm-core/doc/adr/core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140]
+link:../pm-core/doc/adr/core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140],
+link:../pm-workflow/doc/adr/workflow-verify/054-a-round-names-the-test-of-each-finding-and-takes-its-commit-once.adoc[ADR workflow-verify/054]
 
 Implementation (the fixes of a plan — a fix commit names its class and round in the change ledger; a located finding is
 attributed at filing to the latest fix whose lines it stands on; the findings each round cleared and introduced and the
@@ -942,7 +946,7 @@ vocabulary in `RemediationAction`/`RemediationOutcome`, checked by `RemediationI
 server's offered remedies and conservative fallback in `RemediationOffer` with the `DecisionLog` port; the model choice
 validation in `RemediationChoice`; the call-site defaults, effective ceiling with its source, wait-region order and
 exhausted exits in `RemediationCallSites`; and the charging of every fix attempt including a no-change fix in
-`LoopBackBudget.policyFix`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationAction.java[RemediationAction],
+`LoopBackBudget.policyFix`; a choice is held to the offered actions, and a unit to the actions of its class): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationAction.java[RemediationAction],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOutcome.java[RemediationOutcome],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOffer.java[RemediationOffer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationChoice.java[RemediationChoice],
@@ -956,7 +960,9 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudget
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_remediation_runtime[Workflow Engine Developer Guide § Remediation Runtime],
 link:../pm-workflow/doc/adr/workflow-engine/031-the-offered-remedies-are-computed-by-the-server.adoc[ADR workflow-engine/031],
 link:../pm-workflow/doc/adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-port.adoc[ADR workflow-engine/032],
-link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR workflow-engine/033]
+link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR workflow-engine/033],
+link:../pm-workflow/doc/adr/workflow-engine/041-a-choice-is-held-to-the-offer-and-an-unmeasured-artifact-is-no-change.adoc[ADR workflow-engine/041],
+link:../pm-workflow/doc/adr/workflow-verify/055-a-remediation-unit-declares-only-actions-its-class-admits.adoc[ADR workflow-verify/055]
 
 Implementation (the renewal on re-planning and the route of a spent loop budget into it — a `reentered`
 re-planning the task decided renews the retry and fix budgets of every remediation policy once through
@@ -4083,8 +4089,8 @@ Implementation (the security audit calibration helper: the severity cap table as
 `security_severity_caps` of `phase-6-finalize` with its compiled bound, the calibration of a security-audit finding's
 evidence level and severity, the threat-model facts, the security history over the archive reader port, and the
 removed-guard rule that files a blocking `self_review` finding of type `security_guard_removed`; a
-reproduced test is bound to the finding through a policy counter round record carrying the finding's id
-and fix commit; the filing caller
+reproduced test is bound to the finding through a policy counter round record that names the test for the
+finding and has a fix commit; the filing caller
 that applies the calibration to a finding, the security-audit task's text and facts rendering, the shipped
 `security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter for the threat model, the blame
 adapter over `git.blame`, the round-record adapter where it lies outside `pm-core`, the assembly filing route's

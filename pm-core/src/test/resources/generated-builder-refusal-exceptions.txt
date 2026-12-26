@@ -201,6 +201,7 @@ de.planmarshall.core.store.WorkflowStatus$CallFrame=null
 de.planmarshall.core.store.WorkflowStatus$Integrity=validated
 de.planmarshall.core.store.WorkflowStatus$JobEntry=validated
 de.planmarshall.core.store.WorkflowStatus$PendingCondition=validated
+de.planmarshall.core.store.WorkflowStatus$RoundRecord=validated
 de.planmarshall.core.store.WorkflowStatus$Slot=validated
 de.planmarshall.core.store.WorkflowStatus$TaskEntry=validated
 de.planmarshall.core.store.WorkflowStatus=validated

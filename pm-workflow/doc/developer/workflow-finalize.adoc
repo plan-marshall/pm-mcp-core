@@ -231,9 +231,11 @@ content above the byte bound. The server parses nothing of the document, and `pm
 adapter that reads `.marshall/config/threat-model.adoc` at `HEAD` is owed to `plan-marshall-mcp`.
 
 `SecurityCalibration.calibrate(finding, caps, planBuildJobs, rounds)` lifts a `test_reproduced` claim only when the
-cited job failed the named test AND a `RoundRecord` of the policy counter's `rounds` carries the finding's id and a
-non-null fix commit (link:../adr/workflow-verify/053-the-reproduced-test-is-bound-to-the-finding-through-the-per-round-record.adoc[ADR
-workflow-verify/053]); a model-named test copied from the red job without such a record records `reasoned`.
+cited job failed the named test AND a `RoundRecord` of the policy counter's `rounds` names that test for the finding's id
+and has a fix commit
+(link:../adr/workflow-verify/054-a-round-names-the-test-of-each-finding-and-takes-its-commit-once.adoc[ADR
+workflow-verify/054]); a model-named test copied from the red job without such a record records `reasoned`, and so does a
+finding whose fix is not committed yet.
 
 `SecurityHistory.read(footprintFiles, archiveReader)` reads the project's archived plans through the
 `core.spi.ArchivedFindingsReader` port (link:../../../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[`core.spi`
