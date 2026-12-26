@@ -88,6 +88,9 @@ public class BuildLogText {
     /** The paragraph separator, a line terminator of the regular-expression dot (U+2029). */
     private static final char PARAGRAPH_SEPARATOR = 0x2029;
 
+    /** The escape character every ANSI sequence begins with. */
+    private static final char ESCAPE = 0x1B;
+
     /** ANSI escapes: OSC strings, two-character escapes and CSI sequences. */
     private static final Pattern ANSI_ESCAPE =
             Pattern.compile("\\u001B(?:\\][^\\u0007\\u001B]*(?:\\u0007|\\u001B\\\\)|[@-Z\\\\-_]|\\[[0-?]*[ -/]*[@-~])");
@@ -100,6 +103,27 @@ public class BuildLogText {
      */
     public static String stripAnsi(String text) {
         return ANSI_ESCAPE.matcher(text).replaceAll("");
+    }
+
+    /**
+     * Where the first ANSI escape sequence begins that more text could still complete, for a caller that strips a text
+     * while it is being written. The answer is the stripper's own: a sequence {@link #stripAnsi(String)} removes, and
+     * one it never removes whatever follows, is not incomplete.
+     *
+     * @param text the text so far
+     * @return the index of the escape character of that sequence; the length of the text where there is none
+     */
+    public static int incompleteEscapeStart(String text) {
+        var matcher = ANSI_ESCAPE.matcher(text);
+        var index = text.indexOf(ESCAPE);
+        while (index >= 0) {
+            var stripped = matcher.region(index, text.length()).lookingAt();
+            if (matcher.hitEnd()) {
+                return index;
+            }
+            index = text.indexOf(ESCAPE, stripped ? matcher.end() : index + 1);
+        }
+        return text.length();
     }
 
     /**

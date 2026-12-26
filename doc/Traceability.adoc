@@ -3652,7 +3652,10 @@ with no chat on a waiver request, a start's chat offered once the sources are st
 description stored as a new source, an entry's open chat ended through `EntryChatEndPort` before the entry is moved
 or deleted, a follow-up from ended work opening a start with its description while the archive stays byte-identical,
 one open chat per subject kind and id within its scope, and a chat's worker holding the reading tools of its harness
-alone, a turn its routing refuses being refused and priming nothing; the `chat.pmwf` unit text, the
+alone, a turn its routing refuses being refused and priming nothing; the subject's narrative: the closed catalogue of
+lines with one derivation per event, the notice turns between the replies, `since_last_turn` and the history read from a
+point on, the states of a proposal each told by a notice, the accept refused `conflict` for a proposal made against an
+older plan, and the queued revision that lapses where the plan leaves its window; the `chat.pmwf` unit text, the
 routes and operator endpoints, the wiring of the chat worker and its ports, the chat skill's
 content and the clients' chat views are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`):
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChatOrigin.java[ChatOrigin],
@@ -3684,6 +3687,12 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReply.java[C
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReadBack.java[ChatReadBack],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ProposalWindow.java[ProposalWindow],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/PlanChatApply.java[PlanChatApply],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ProposalBase.java[ProposalBase],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/NarrativeLines.java[NarrativeLines],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/SubjectHistory.java[SubjectHistory],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/SinceLastTurn.java[SinceLastTurn],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionWindow.java[RevisionWindow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/NarrativeLine.java[NarrativeLine],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/IntentRevision.java[IntentRevision],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QueuedRevision.java[QueuedRevision],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatUnitContract.java[ChatUnitContract],
@@ -3741,6 +3750,13 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyTest.ja
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReadBackTest.java[ChatReadBackTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ProposalWindowTest.java[ProposalWindowTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/PlanChatApplyTest.java[PlanChatApplyTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ProposalStatesTest.java[ProposalStatesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/NarrativeLinesTest.java[NarrativeLinesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/SubjectHistoryTest.java[SubjectHistoryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyMaskingTest.java[ChatReplyMaskingTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionWindowTest.java[RevisionWindowTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionWindowEngineTest.java[RevisionWindowEngineTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/NarrativeLineTest.java[NarrativeLineTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/IntentRevisionTest.java[IntentRevisionTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QueuedRevisionTest.java[QueuedRevisionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatUnitContractTest.java[ChatUnitContractTest],
@@ -3812,6 +3828,10 @@ link:../pm-runtime/doc/adr/runtime-launch/018-a-chats-worker-launches-read-only-
 link:../pm-workflow/doc/adr/workflow-chat/009-an-epics-chat-amends-staged-rows-through-the-re-cut-checks.adoc[ADR workflow-chat/009],
 link:../pm-workflow/doc/adr/workflow-chat/010-a-start-offers-its-chat-once-its-sources-are-stored-and-screened.adoc[ADR workflow-chat/010],
 link:../pm-workflow/doc/adr/workflow-chat/011-a-follow-up-from-ended-work-opens-a-start-and-leaves-the-archive-untouched.adoc[ADR workflow-chat/011],
+link:../pm-workflow/doc/adr/workflow-chat/012-a-narrative-line-is-derived-from-a-record-and-told-by-a-notice.adoc[ADR workflow-chat/012],
+link:../pm-workflow/doc/adr/workflow-chat/013-a-proposal-keeps-what-it-was-made-against-and-every-state-is-a-notice.adoc[ADR workflow-chat/013],
+link:../pm-workflow/doc/adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR workflow-engine/042],
+link:../pm-core/doc/adr/core-store/172-a-notice-turn-carries-narrative-lines-or-one-proposals-state.adoc[ADR core-store/172],
 link:../pm-workflow/doc/adr/workflow-decision/012-a-decisions-chat-proposes-an-answer-that-enters-the-interpretation-as-own-words.adoc[ADR workflow-decision/012],
 link:../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR core-spi/027],
 link:../pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc[ADR core-store/158],

@@ -19,26 +19,46 @@ implicit operator link `stop` withdraws the reply's task and stops its job, keep
 `stopped`; an `infeasible` or `lost` reply keeps its text so far with its reason. The transcript stays in
 `pm-core`, while the reply's streaming is `pm-workflow`'s and may not depend on `pm-runtime`.
 
-`SecretRedactor` has no streaming form: `redactText(String)` masks a complete text (SecretRedactor.java:513), so a
-secret split across two pieces is not masked by masking each piece alone. `JobStarter` has no cancel, so stopping a
-reply's job needs a port the assembly can wire to the worker stop.
+`SecretRedactor.redactText(String)` masks a complete text, so a secret split across two pieces is not masked by masking
+each piece alone. `JobStarter` has no cancel, so stopping a reply's job needs a port the assembly can wire to the worker
+stop.
 
 == Decision
 
-`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the worker's mapped activity. A `text`
-entry is appended to a raw in-memory tail; the stored turn only ever receives masked text. Only complete tokens (up
-to and including a whitespace delimiter) are masked and released, and the trailing non-whitespace token is held back
-until a delimiter closes it, so an unbounded credential-shaped token — a URL's user information, a long token value,
-a quoted credential — is masked before any prefix of it is stored or announced. The new masked prefix is appended to
-the turn and announced as a delta; a secret split across two pieces is masked in both the stored turn and the
-announcement. Each derived step (`tool_call`, `tool_result`, `file_changed`) is a message-key constant of the turn
-(`chat.step.*`), never the tool's or the model's words, and is announced as progress; a reference the role names is
-recorded on the turn through `referenced`. At the end the submitted reply, masked over the joined reply, replaces
-the pieces with the status `answered`.
+`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the worker's activity. The sink takes
+values, a text piece and the kind of a step, and no `ActivityEntry`: the text of an entry is cut to the activity's bound
+of 2000 characters, and a reply is kept whole.
+
+A piece is appended to a raw text in memory; the stored turn only ever receives masked text. How much of the raw text may
+be shown is the answer of the classes that change it:
+
+* `BuildLogText.incompleteEscapeStart` names where an escape sequence begins that a later piece can still complete. It
+  asks the pattern `stripAnsi` strips with, so a sequence the stripper never removes does not hold the reply.
+* `SecretRedactor.redactGrowing` masks the start of the text no continuation can change: up to the last whitespace, and
+  never into a credential that is still open. Open are a quoted value of a credential label or flag without its closing
+  quote, over any number of lines, an authorization header whose credential is still to come, and a private-key block
+  without its `END`, from its `BEGIN` line on: a line that starts like one is held up to its next dash, however long,
+  because the name of the key can still come. The labels and flags are the redactor's own, so a label it masks is a label the reply waits for.
+
+What that yields is stored as the turn's text, and what it adds to the text before is announced as a delta. A delta is
+appended by the clients and takes nothing back. Should a longer text be masked differently from its start all the same,
+the turn takes the new text and nothing is announced that does not go on from the pieces before; the end of the reply
+announces the whole text.
+
+The held rest is never stored. A `stop`, a failure and the overflow of the reply bound keep the turn's text as it was
+streamed and leave the rest out, because it may be the start of a secret that is too short to be recognised as one
+(`Bearer abcdefg`, `password=abc`, `sk-`). The cost is the last word of a reply that was cut, or more where a credential
+quote or the start of a `BEGIN` line was open: that one waits for its next dash, also on a later line, because the
+redactor reads the name of a key over line ends too.
+
+Each derived step (`tool_call`, `tool_result`, `file_changed`) is a message-key constant of the turn (`chat.step.*`),
+never the tool's or the model's words, and is announced as progress; a reference the role names is recorded on the turn
+through `referenced`. At the end the submitted reply, masked whole, replaces the pieces with the status `answered`.
 
 The reply is bounded to `64 * 1024` bytes of masked text and of raw text. A longer streamed or submitted reply stops
-the job through the new `core.spi.ChatReplyStopPort` and fails the turn with `too_long`, keeping the text written
-before the overflow. The implicit `stop` link asks the same port to stop the job and keeps the text with status
+the job through the new `core.spi.ChatReplyStopPort` and fails the turn with `too_long`, keeping the text streamed
+before the overflow. Where the port refuses that stop, the reply takes no text behind the piece it lost, and every
+later piece asks for the stop again. The implicit `stop` link asks the same port to stop the job and keeps the text with status
 `stopped`; an `infeasible` or `lost` task keeps the text with status `failed` and the reason. `begin` starts a new
 reply's turn or restarts its own streaming turn through `ChatTranscriptStore.restartReply`, clearing its text and
 attempt-derived steps; a later reply never reuses an abandoned streaming turn. The entry points are serialized and a
@@ -58,18 +78,25 @@ plans that build their states and notices on it.
   reply runs, against the specification's streamed reply and announcement.
 * *Adding a cancel to `JobStarter`.* Rejected: `JobStarter` starts jobs of the runtime's kinds and has no cancel; a
   stop of the reply's worker job is its own port and the assembly wires it.
+* *A list of credential labels in `ChatReply`.* Rejected (PLAN-CL-80): it was a second list beside the redactor's, and
+  a label the redactor matches as the end of a word (`client_secret`, `github_token`) was missing from it.
+* *Masking the held rest and storing it.* Rejected (PLAN-CL-80): the redactor's shapes have minimum lengths, so the
+  start of a secret passes them.
 * *Letting each state own the proposal replacement.* Rejected: the replacement and the conflict accept are one rule
   for every subject and later plans consume this owner rather than restate it.
 
 == Consequences
 
-* Two pieces forming a secret longer than the carry-over window's guarantee are masked in the stored turn; the
-  window is a compile-time constant and the carry-over rule is tested with a secret split across two pieces.
+* A secret is masked in the stored turn and in the announcement however the pieces cut it: `ChatReplyMaskingTest` writes
+  each shape character by character and compares what was announced with the text masked whole. No window has a length;
+  the held part ends where the credential ends.
+* A credential quote that never closes holds the rest of the reply until its end, when the submitted reply replaces it.
 * A `stop` or a too-long reply calls the stop port; a refusal of the port leaves the turn unchanged and surfaces the
   refusal rather than silently marking it stopped.
 * The transcript's turn text is never logged; `ChatReply` has no logger.
 
 == Source
 
-Plan `PLAN-CL-78-chat-reply-stream` deliverables 2, 3 and 4; state-catalogue.adoc § The Reply as It Is Written;
+Plan `PLAN-CL-78-chat-reply-stream` deliverables 2, 3 and 4; the held part, the redactor's growing form and the uncut
+piece: `PLAN-CL-80-chat-narrative` deliverables 5 and 6; state-catalogue.adoc § The Reply as It Is Written;
 state-catalogue.adoc § A Proposal's States; workflow-dsl/02-units-jobs-decisions.adoc § Implicit Links.

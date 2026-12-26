@@ -24,6 +24,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,31 @@ class BuildLogTextTest {
                         BuildLogText.stripAnsi(linked), "A BEL-terminated hyperlink is removed"),
                 () -> assertEquals("[ERROR] /p/Foo.java:[7,3] cannot find symbol",
                         BuildLogText.stripAnsi(linkedEsc), "An ESC-backslash hyperlink is removed"));
+    }
+
+    @Test
+    @DisplayName("names where an escape begins that more text can still complete (the sequences: contract)")
+    void namesTheIncompleteEscape() {
+        assertAll("an escape at the end of a text",
+                () -> assertEquals(2, BuildLogText.incompleteEscapeStart("ab\u001B"), "a bare escape is incomplete"),
+                () -> assertEquals(2, BuildLogText.incompleteEscapeStart("ab\u001B[1;3"),
+                        "a colour code without its end is incomplete"),
+                () -> assertEquals(2, BuildLogText.incompleteEscapeStart("ab\u001B]0;title"),
+                        "a title without its end is incomplete"),
+                () -> assertEquals(2, BuildLogText.incompleteEscapeStart("ab\u001B]0;title\u001B"),
+                        "a title before its backslash is incomplete"),
+                () -> assertEquals(6, BuildLogText.incompleteEscapeStart("\u001B[1mab\u001B["),
+                        "a complete escape before it is passed over"));
+    }
+
+    @Test
+    @DisplayName("a text without an escape more text can complete is read to its end (the sequences: contract)")
+    void namesNoIncompleteEscape() {
+        for (var text : List.of("", "plain", "\u001B[1mab", "\u001BMab", "\u001B(B", "\u001B7", "\u001Bc",
+                "\u001B\u00E4", "\u001B[1\u00E4", "\u001B]0;title\u0007", "\u001B]0;title\u001B\\",
+                "\u001B]0;title\u001B[0m")) {
+            assertEquals(text.length(), BuildLogText.incompleteEscapeStart(text), "the whole text can be read");
+        }
     }
 
     @Test

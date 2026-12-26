@@ -3,12 +3,12 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/chat-turn.json",
   "title": "ChatTurn",
   "type": "object",
-  "required": ["format_version", "turn_id", "kind", "status", "format", "untrusted", "model", "text", "reason", "steps", "refs", "client_turn_id"],
+  "required": ["format_version", "turn_id", "kind", "status", "format", "untrusted", "model", "text", "reason", "steps", "refs", "client_turn_id", "lines", "proposal"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
     "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32, "description": "identifiers.adoc, turn_id." },
-    "kind": { "type": "string", "enum": ["message", "reply"] },
+    "kind": { "type": "string", "enum": ["message", "reply", "notice"] },
     "status": { "type": "string", "enum": ["recorded", "streaming", "answered", "stopped", "failed"] },
     "format": { "type": "string", "enum": ["plain", "markdown"] },
     "untrusted": { "type": "boolean" },
@@ -43,9 +43,91 @@
         ]
       }
     },
-    "client_turn_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "pattern": "\\S", "description": "The idempotency key of the operator's message request; null on a reply." }
+    "client_turn_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "pattern": "\\S", "description": "The idempotency key of the operator's message request; null on a reply and a notice." },
+    "lines": {
+      "type": "array",
+      "description": "The narrative lines a notice tells, each a key of the closed catalogue with identifiers as its arguments; empty on every other turn.",
+      "items": {
+        "type": "object",
+        "required": ["key", "args", "refs", "at"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "enum": ["chat.line.phase_changed", "chat.line.task_ended", "chat.line.decision_opened", "chat.line.decision_answered", "chat.line.decision_closed", "chat.line.hold_opened", "chat.line.hold_cleared", "chat.line.plan_pausing", "chat.line.plan_paused", "chat.line.plan_started", "chat.line.version_changed", "chat.line.pr_opened", "chat.line.pr_merged", "chat.line.pr_closed", "chat.line.row_started", "chat.line.row_landed", "chat.line.row_failed", "chat.line.row_staged", "chat.line.row_cancelled", "chat.line.auto_changed", "chat.line.source_added", "chat.line.source_removed", "chat.line.source_flagged", "chat.line.waiver_granted", "chat.line.waiver_revoked", "chat.line.replan_triggered", "chat.line.register_added", "chat.line.item_disposed"] },
+          "args": { "type": "object", "propertyNames": { "pattern": "^[a-z][a-z_]*(?![\\s\\S])" }, "additionalProperties": { "type": "string", "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#@+-]*(?![\\s\\S])" } },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["kind", "id"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "type": "string", "enum": ["task", "decision", "plan", "hold"] },
+                "id": { "type": "string", "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#@+-]*(?![\\s\\S])" }
+              }
+            }
+          },
+          "at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "proposal": {
+      "type": ["object", "null"],
+      "description": "The state a proposal of the chat took, told by a notice; null on every other turn.",
+      "required": ["turn_id", "state", "finding", "detail", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32 },
+        "state": { "type": "string", "enum": ["accepted", "applied", "refused", "rejected", "lapsed", "conflict"] },
+        "finding": { "type": ["string", "null"], "enum": [null, "chat.finding.check_failed", "chat.finding.changed_since", "chat.finding.lapsed", "chat.finding.already_queued"] },
+        "detail": { "type": ["string", "null"], "minLength": 1, "maxLength": 2000, "pattern": "\\S", "description": "What the failed check said, or the plan's instance version now." },
+        "at": { "type": "string", "format": "date-time" }
+      },
+      "allOf": [
+        {
+          "if": { "type": "object", "properties": { "state": { "enum": ["accepted", "applied", "rejected"] } }, "required": ["state"] },
+          "then": { "properties": { "finding": { "type": "null" } } }
+        },
+        {
+          "if": { "type": "object", "properties": { "state": { "const": "refused" } }, "required": ["state"] },
+          "then": { "properties": { "finding": { "const": "chat.finding.check_failed" } } }
+        },
+        {
+          "if": { "type": "object", "properties": { "state": { "const": "lapsed" } }, "required": ["state"] },
+          "then": { "properties": { "finding": { "const": "chat.finding.lapsed" } } }
+        },
+        {
+          "if": { "type": "object", "properties": { "state": { "const": "conflict" } }, "required": ["state"] },
+          "then": { "properties": { "finding": { "enum": ["chat.finding.changed_since", "chat.finding.already_queued"] } } }
+        },
+        {
+          "if": { "type": "object", "properties": { "finding": { "enum": ["chat.finding.check_failed", "chat.finding.changed_since"] } }, "required": ["finding"] },
+          "then": { "properties": { "detail": { "type": "string" } } },
+          "else": { "properties": { "detail": { "type": "null" } } }
+        }
+      ]
+    }
   },
   "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "notice" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "format": { "const": "plain" },
+          "text": { "const": "" },
+          "untrusted": { "const": false },
+          "status": { "const": "recorded" },
+          "model": { "type": "null" },
+          "steps": { "maxItems": 0 },
+          "refs": { "maxItems": 0 },
+          "client_turn_id": { "type": "null" }
+        },
+        "oneOf": [
+          { "properties": { "lines": { "minItems": 1 }, "proposal": { "type": "null" } } },
+          { "properties": { "lines": { "maxItems": 0 }, "proposal": { "type": "object" } } }
+        ]
+      },
+      "else": { "properties": { "lines": { "maxItems": 0 }, "proposal": { "type": "null" } } }
+    },
     {
       "if": { "properties": { "kind": { "const": "message" } }, "required": ["kind"] },
       "then": {

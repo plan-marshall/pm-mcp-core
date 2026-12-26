@@ -627,12 +627,11 @@ public final class WorkflowEngine {
             case StateBehavior.JobStep job when job.composite() ->
                 chainOrRaise(status, run, run.runPrimitive(node, job.primitiveId(), job.transitions()));
             case StateBehavior.JobStep job when event instanceof EngineEvent.JobSettled(_, var fate) ->
-                run.chain(run.leftTo(node, transitionOf(node, job.transitions(), fate, Map.of()).targetStateId(),
-                        fate));
+                run.chain(run.leftTo(node, transitionOf(node, job.transitions(), fate, Map.of()), fate));
             case StateBehavior.ModelJob modelJob when event instanceof EngineEvent.TasksSettled(var outcomes, var submissions, var outcome) -> {
                 run.fillSlotFromTask(node, outcomes, submissions);
-                yield run.chain(run.leftTo(node, transitionOf(node, modelJob.transitions(), outcome, Map.of())
-                        .targetStateId(), outcome));
+                yield run.chain(run.leftTo(node, transitionOf(node, modelJob.transitions(), outcome, Map.of()),
+                        outcome));
             }
             case StateBehavior.QuestionWait question when event instanceof EngineEvent.QuestionResolved resolved ->
                 resolve(run, status, node, question, resolved);
@@ -928,8 +927,8 @@ public final class WorkflowEngine {
         var read = questions.read(new QuestionRecordReader.ReadRequest(status.scopeId(), resolved.questionId()));
         return switch (read) {
             case QuestionRead.Resolved(var outcome) when outcome.equals(resolved.outcome()) ->
-                run.chain(run.leftTo(node, transitionOf(node, question.transitions(), outcome, Map.of())
-                        .targetStateId(), outcome));
+                run.chain(run.leftTo(node, transitionOf(node, question.transitions(), outcome, Map.of()),
+                        outcome));
             case QuestionRead.Resolved(var outcome) -> throw new IllegalArgumentException(
                     "the question %s resolved with '%s', not with '%s'".formatted(resolved.questionId(), outcome,
                             resolved.outcome()));
@@ -1078,7 +1077,7 @@ public final class WorkflowEngine {
         var at = clock.now();
         var endedStatus = phase.equals(status.phase()) ? status
                 : status.toBuilder().phase(phase).phaseEnteredAt(at).updatedAt(at).build();
-        return new EngineStep.Ended(endedStatus, outcome.id(), outcome.outcomeClass(), settlements);
+        return new EngineStep.Ended(RevisionWindow.keptOrLapsed(endedStatus), outcome.id(), outcome.outcomeClass(), settlements);
     }
 
     /** The outcome a terminal state reports; a terminal state without one is a fault of the unit. */
@@ -1578,9 +1577,20 @@ public final class WorkflowEngine {
         }
 
         /** Records the state as left and returns the target its transition was chosen for. */
-        String leftTo(StateNode node, String target, String outcome) {
+        String leftTo(StateNode node, OutcomeTransition transition, String outcome) {
             leave(node, outcome, null);
-            return target;
+            return taken(transition);
+        }
+
+        /**
+         * Takes a transition: the one that lands the plan's work records its landing step {@code done} and lets a
+         * queued revision lapse, before any task boundary could come (State Catalogue § A Proposal's States).
+         *
+         * @return the target of the transition
+         */
+        private String taken(OutcomeTransition transition) {
+            status = RevisionWindow.passed(status, transition, clock.now());
+            return transition.targetStateId();
         }
 
         /** Writes the lines of the advance into the transaction, numbered after the history in force. */
@@ -1739,7 +1749,7 @@ public final class WorkflowEngine {
                         .build());
                 if (!(started instanceof JobStarter.StartResult.Started(var startedId))) {
                     leave(node, "refused", null);
-                    return Optional.of(transitionOf(node, job.transitions(), "refused", Map.of()).targetStateId());
+                    return Optional.of(taken(transitionOf(node, job.transitions(), "refused", Map.of())));
                 }
                 jobId = startedId;
             }
@@ -1787,7 +1797,10 @@ public final class WorkflowEngine {
                     .build();
         }
 
-        /** Makes the state current: its phase applies, and the bindings of the state left are cleared. */
+        /**
+         * Makes the state current: its phase applies, the bindings of the state left are cleared, and a queued revision
+         * lapses where the state lies outside the window of a revision.
+         */
         private @Nullable Map<String, String> enter(StateNode node) {
             var phase = phaseOf(unitOf(stack), node.id(), stack, status);
             var phaseEnteredAt = phase.equals(status.phase()) ? status.phaseEnteredAt() : clock.now();
@@ -1800,6 +1813,7 @@ public final class WorkflowEngine {
                     .activeJobs(Map.of())
                     .activeTasks(Map.of())
                     .build();
+            status = RevisionWindow.keptOrLapsed(status);
             record(PlanHistoryLine.Event.ENTERED, node.id(), null);
             return composeAtEntry(node);
         }
@@ -1998,7 +2012,7 @@ public final class WorkflowEngine {
             }
             spawnedJobId = result.spawnedJobId();
             leave(node, outcome, reason == null ? null : reason.wireName());
-            var targetStateId = transitionOf(node, transitions, outcome, Map.of()).targetStateId();
+            var targetStateId = taken(transitionOf(node, transitions, outcome, Map.of()));
             settle(command, result, null);
             return new PrimitiveRun.Routed(targetStateId);
         }
@@ -2366,7 +2380,7 @@ public final class WorkflowEngine {
                         caller.id());
             }
             leave(caller, outcome, null);
-            return transitionOf(caller, call.transitions(), outcome, result).targetStateId();
+            return taken(transitionOf(caller, call.transitions(), outcome, result));
         }
 
         /** Unwinds every frame and drops the retry counts of every unwound sub-workflow. */

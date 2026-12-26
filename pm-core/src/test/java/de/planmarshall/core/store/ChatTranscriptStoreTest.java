@@ -12,17 +12,22 @@ package de.planmarshall.core.store;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -34,6 +39,7 @@ import de.planmarshall.core.store.ChatRecord.Subject;
 import de.planmarshall.core.store.ChatRecord.SubjectKind;
 import de.planmarshall.core.store.ChatTurn.Format;
 import de.planmarshall.core.store.ChatTurn.Kind;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
 import de.planmarshall.core.store.ChatTurn.Ref;
 import de.planmarshall.core.store.ChatTurn.Status;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -104,7 +110,7 @@ class ChatTranscriptStoreTest {
         var message = store.recordMessage(chatId, subject, scope, "**bold** message", null);
         var markdown = ChatTurn.builder().turnId(TurnId.of(9)).kind(Kind.MESSAGE).status(Status.RECORDED)
                 .format(Format.MARKDOWN).untrusted(false).model(null).text("**bold**").reason(null)
-                .steps(List.of()).refs(List.of()).clientTurnId(null);
+                .steps(List.of()).refs(List.of()).clientTurnId(null).lines(List.of());
 
         assertAll(
                 () -> assertEquals(Format.PLAIN, message.format(),
@@ -239,5 +245,108 @@ class ChatTranscriptStoreTest {
         Files.writeString(path, Files.readString(path, UTF_8) + "\n", UTF_8);
         assertThrows(StoreRefusal.class, () -> store.turns(chatId, subject, scope),
                 "a blank transcript line should be refused");
+    }
+
+    @Nested
+    @DisplayName("writes a notice")
+    class Notices {
+
+        private final Instant at = Instant.ofEpochSecond(Generators.integers(1_700_000_000, 1_800_000_000).next());
+
+        private NarrativeLine line(int number) {
+            return NarrativeLine.of(NarrativeLine.Key.TASK_ENDED, at.plusSeconds(number),
+                    Map.of("task_id", "TASK-%03d".formatted(number), "outcome", "done"));
+        }
+
+        private ProposalOutcome rejected(int turn) {
+            return new ProposalOutcome(TurnId.of(turn), ProposalOutcome.State.REJECTED, null, at);
+        }
+
+        @Test
+        @DisplayName("of the lines that arose together as one turn, and of a told line none")
+        void linesAreOneNotice() {
+            var first = store.recordLines(chatId, subject, scope, List.of(line(1), line(2))).orElseThrow();
+            var again = store.recordLines(chatId, subject, scope, List.of(line(1), line(2)));
+            var second = store.recordLines(chatId, subject, scope, List.of(line(1), line(2), line(3))).orElseThrow();
+
+            assertAll(
+                    () -> assertEquals(Kind.NOTICE, first.kind(), "the lines should be a notice turn"),
+                    () -> assertEquals(List.of(line(1), line(2)), first.lines(), "the notice should hold both lines"),
+                    () -> assertEquals(Optional.empty(), again, "a told line should not be told again"),
+                    () -> assertEquals(List.of(line(3)), second.lines(), "only the new line should be told"),
+                    () -> assertEquals(List.of(first, second), store.turns(chatId, subject, scope),
+                            "the transcript should hold both notices"));
+        }
+
+        @Test
+        @DisplayName("only after the reply that is being written, whose turn it leaves as it is")
+        void heldDuringAReply() {
+            var reply = store.startReply(chatId, subject, scope, false);
+            var lines = store.recordLines(chatId, subject, scope, List.of(line(1)));
+            var told = store.recordProposal(chatId, subject, scope, rejected(1));
+            var during = store.turns(chatId, subject, scope);
+            store.writeTurn(chatId, subject, scope, reply.toBuilder().status(Status.ANSWERED).text("done").build());
+
+            var after = store.recordLines(chatId, subject, scope, List.of(line(1), line(2))).orElseThrow();
+
+            assertAll(
+                    () -> assertEquals(Optional.empty(), lines, "no line should be told during a reply"),
+                    () -> assertFalse(told, "no outcome should be told during a reply"),
+                    () -> assertEquals(List.of(reply), during, "the transcript should hold the reply alone"),
+                    () -> assertEquals(TurnId.of(2), after.turnId(), "the notice should follow the reply"),
+                    () -> assertEquals(List.of(line(1), line(2)), after.lines(), "the held line should be told"));
+        }
+
+        @Test
+        @DisplayName("after a later reply ended, also when an earlier one was abandoned while it was written")
+        void abandonedReplyHoldsNothingBack() {
+            store.startReply(chatId, subject, scope, false);
+            var later = store.startReply(chatId, subject, scope, false);
+            store.writeTurn(chatId, subject, scope, later.toBuilder().status(Status.ANSWERED).text("done").build());
+
+            assertTrue(store.recordLines(chatId, subject, scope, List.of(line(1))).isPresent(),
+                    "the line should be told after the later reply");
+        }
+
+        @Test
+        @DisplayName("of a proposal's state once, as a turn of its own")
+        void proposalIsToldOnce() {
+            var told = store.recordProposal(chatId, subject, scope, rejected(1));
+            var again = store.recordProposal(chatId, subject, scope, rejected(1));
+            var turns = store.turns(chatId, subject, scope);
+
+            assertAll(
+                    () -> assertTrue(told, "the outcome should be told"),
+                    () -> assertTrue(again, "a told outcome should answer as told"),
+                    () -> assertEquals(1, turns.size(), "the outcome should be one turn"),
+                    () -> assertEquals(rejected(1), turns.getFirst().proposal(), "the turn should hold the outcome"));
+        }
+    }
+
+    @Test
+    @DisplayName("turns out of the order of their ids are refused")
+    void turnsOutOfOrderAreRefused() throws Exception {
+        store.recordMessage(chatId, subject, scope, "first", null);
+        store.recordMessage(chatId, subject, scope, "second", null);
+        var path = store.transcriptPath(chatId, subject, scope);
+        var lines = Files.readAllLines(path, UTF_8);
+        Files.writeString(path, lines.getLast() + "\n" + lines.getFirst() + "\n", UTF_8);
+
+        assertThrows(StoreRefusal.class, () -> store.turns(chatId, subject, scope),
+                "turns out of order should be refused");
+    }
+
+    @Test
+    @DisplayName("a new turn is written after the last one, and refused before it")
+    void newTurnComesAfterTheLast() {
+        var message = store.recordMessage(chatId, subject, scope, "first", null);
+        var later = message.toBuilder().turnId(TurnId.of(7)).build();
+        var between = message.toBuilder().turnId(TurnId.of(5)).build();
+        store.writeTurn(chatId, subject, scope, later);
+
+        assertThrows(IllegalStateException.class, () -> store.writeTurn(chatId, subject, scope, between),
+                "a turn before the last should be refused");
+        assertEquals(List.of(message, later), store.turns(chatId, subject, scope),
+                "the transcript should stay as it was");
     }
 }

@@ -19,8 +19,9 @@ import de.planmarshall.core.store.ChatTurn;
  * into its turn (State Catalogue § The Reply as It Is Written; PM-IMPL-5): {@code pm-workflow}'s chat reply
  * implements it, and the assembly wires the worker's mapped activity (from the activity pump and event mapper) to it.
  * <p>
- * A reply's text is never logged; the sink appends a text entry's piece through the masking carry-over window and
- * derives a step from every other activity kind it reads. The reply's end arrives as {@link #submitted}, {@link
+ * The sink takes values and no {@link ActivityEntry}: the text of an entry is cut to the activity's bound
+ * ({@link ActivityEntry#TEXT_BOUND}), and a reply is kept whole. A reply's text is never logged; the sink appends a
+ * piece once no secret can span its end any more, and derives a step from an activity kind. The reply's end arrives as {@link #submitted}, {@link
  * #failed} or {@link #stop}; each keeps or replaces the turn's text as the specification states.
  *
  * @since 0.1
@@ -28,11 +29,18 @@ import de.planmarshall.core.store.ChatTurn;
 public interface ChatReplySink {
 
     /**
-     * Feeds one mapped activity entry of the chat-reply task to the reply being written.
+     * Feeds one piece of the text the model writes, whole as the harness reported it: neither cut nor masked.
      *
-     * @param entry the activity entry
+     * @param piece the piece; an empty one changes nothing
      */
-    void accept(ActivityEntry entry);
+    void text(String piece);
+
+    /**
+     * Feeds one activity of the worker that is no text of the reply.
+     *
+     * @param kind the kind of the activity; a kind that is no step of a reply changes nothing
+     */
+    void step(ActivityEntry.Kind kind);
 
     /**
      * Ends the reply as answered: the submitted reply replaces the streamed pieces and becomes the turn's text.

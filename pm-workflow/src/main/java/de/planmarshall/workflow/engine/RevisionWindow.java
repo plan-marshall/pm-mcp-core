@@ -1,0 +1,126 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.engine;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+
+import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.store.QueuedRevision;
+import de.planmarshall.core.store.ReplanRecord;
+import de.planmarshall.core.store.StepRecord;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.ast.LandingSteps;
+import de.planmarshall.workflow.ast.OutcomeTransition;
+import de.planmarshall.workflow.ast.Phase;
+import de.planmarshall.workflow.ast.StepCompletion;
+import de.planmarshall.workflow.ast.StepCompletionStatus;
+import de.planmarshall.workflow.finalize.PhaseExitCompleteness;
+
+/**
+ * The window in which a plan takes a revision from a chat (PM-WF-24; Phase Workflows § Revision from a Chat; State
+ * Catalogue § A Proposal's States): the plan runs in Phase 5, or in finalize before the merge and before a hand-back.
+ * <p>
+ * A plan that leaves the window lets its queued revision lapse. The engine clears {@code queued_revision} in the status
+ * write of the transition that leaves it, because no task boundary needs to come after it: the merge step is completed,
+ * the hand-back is entered, the phase is another one, or the plan ends. A revision that is not cleared would wait in the
+ * status for a boundary that never applies it, and refuse every later accept.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class RevisionWindow {
+
+    /** The state every plan enters that ends without its merge. */
+    static final String HAND_BACK = "finalize.hand-back";
+
+    private static final Set<String> PHASES = Set.of(Phase.EXECUTE.wireName(), Phase.FINALIZE.wireName());
+
+    /**
+     * @param status the status of a plan
+     * @return whether a revision of the plan may be proposed, accepted and applied
+     * @throws NullPointerException if the status is {@code null}
+     */
+    public static boolean contains(WorkflowStatus status) {
+        Objects.requireNonNull(status, "status");
+        return PHASES.contains(status.phase()) && !HAND_BACK.equals(status.state())
+                && LandingSteps.ALL.stream().map(status.steps()::get)
+                .noneMatch(step -> step != null && step.outcome() == StepRecord.Outcome.DONE);
+    }
+
+    /**
+     * The revision an advance of the plan let lapse, for the caller that tells the chats: the status before queued it,
+     * the status after queues none, and no re-planning record names it. The status after can lie within the window
+     * again, because one advance can pass the hand-back and go on. A revision refused at its boundary leaves the same
+     * two statuses: the caller tells the result of the boundary first, and a chat takes no second outcome.
+     *
+     * @param before the status before the advance
+     * @param after  the status the advance wrote
+     * @return the lapsed revision; empty when none was queued, or it was applied at its boundary
+     * @throws NullPointerException if a status is {@code null}
+     */
+    public static Optional<QueuedRevision> lapsed(WorkflowStatus before, WorkflowStatus after) {
+        Objects.requireNonNull(before, "before");
+        Objects.requireNonNull(after, "after");
+        return before.queued().filter(revision -> after.queued().isEmpty()
+                && !applied(after, revision.chatId(), revision.turnId()));
+    }
+
+    /**
+     * @param status the status of a plan
+     * @param chatId the chat a revision was accepted in
+     * @param turnId the turn of the accepted proposal
+     * @return whether a re-planning record of the plan says that this revision was applied
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static boolean applied(WorkflowStatus status, String chatId, String turnId) {
+        Objects.requireNonNull(chatId, "chatId");
+        Objects.requireNonNull(turnId, "turnId");
+        return status.replans().stream().map(ReplanRecord::chat).filter(Objects::nonNull)
+                .anyMatch(chat -> chat.chatId().value().equals(chatId) && chat.turnId().value().equals(turnId));
+    }
+
+    /**
+     * The status behind a transition: one that lands the plan's work records its landing step {@code done} and lets a
+     * queued revision lapse, in the same write, so the status alone tells from then on that the window is closed.
+     *
+     * @param status     the status the transition is taken in
+     * @param transition the transition
+     * @param at         the instant of the transition
+     * @return the status behind the transition; unchanged where it does not land the work
+     */
+    static WorkflowStatus passed(WorkflowStatus status, OutcomeTransition transition, Instant at) {
+        var landing = transition.completions().stream().filter(completion -> LandingSteps.ALL
+                .contains(completion.stepId()) && completion.status() == StepCompletionStatus.DONE)
+                .map(StepCompletion::stepId).toList();
+        if (landing.isEmpty()) {
+            return status;
+        }
+        var steps = new LinkedHashMap<>(status.steps());
+        landing.forEach(step -> steps.put(step,
+                PhaseExitCompleteness.landed(steps.get(step), at, status.loopBackIteration())));
+        return lapse(status.toBuilder().steps(steps).build());
+    }
+
+    /** @return the status as it is within the window or with nothing queued, else without its queued revision */
+    static WorkflowStatus keptOrLapsed(WorkflowStatus status) {
+        return contains(status) ? status : lapse(status);
+    }
+
+    /** @return the status without a queued revision */
+    static WorkflowStatus lapse(WorkflowStatus status) {
+        return status.queued().isEmpty() ? status : status.withQueuedRevision(null);
+    }
+}

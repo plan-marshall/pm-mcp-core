@@ -20,6 +20,9 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -397,16 +400,244 @@ class SecretRedactorTest {
                 () -> assertEquals(redacted, redactValue(redacted), "redacting the masked value changes nothing"));
     }
 
-    @Test
-    @DisplayName("a quoted assignment value that closes on the next line is read as unclosed (the accepted residue)")
-    void quotedAssignmentClosingOnTheNextLineIsUnclosed() {
-        // the assignment form closes on its own line only: a cross-line close is indistinguishable from the next label's quote
-        var redacted = redactValue("password=\"first line\nsecond line\" done");
+    @ParameterizedTest(name = "{0} line ends")
+    @ValueSource(ints = {1, 2, 3, 12})
+    @DisplayName("a quoted credential over several line ends is masked in every line, assignment and flag alike")
+    void quotedCredentialOverSeveralLines(int lineEnds) {
+        // longer than every letter run of the expected text, so a contains check cannot hit a label or the mask
+        var line = Generators.letterStrings(12, 20).next();
+        var value = String.join("\n", Collections.nCopies(lineEnds + 1, line));
 
-        assertAll("cross-line quoted assignment",
-                () -> assertEquals("password=\"" + SecretRedactor.REDACTED + "\nsecond line\" done", redacted,
-                        "the unclosed rule masks the rest of the first line"),
-                () -> assertEquals(redacted, redactValue(redacted), "redacting the masked value changes nothing"));
+        assertAll("a quoted credential over several lines",
+                () -> assertEquals("password=\"" + SecretRedactor.REDACTED + "\" done",
+                        redactValue("password=\"" + value + "\" done"), "every line of the assignment is masked"),
+                () -> assertEquals("client_secret: '" + SecretRedactor.REDACTED,
+                        redactValue("client_secret: '" + value + "'."),
+                        "a full stop after the quote masks the rest of its line"),
+                () -> assertEquals("--password \"" + SecretRedactor.REDACTED + "\" done",
+                        redactValue("--password \"" + value + "\" done"), "every line of the flag value is masked"));
+    }
+
+    @Test
+    @DisplayName("an unclosed quote stops at its line when the next quote is no close of it (the accepted residue)")
+    void unclosedQuoteBeforeAnotherQuote() {
+        var prose = redactValue("password=\"first line\nsecond line said \"hello\"");
+        var flag = redactValue("pass=\"abc\n--token \"s3cret value\" x");
+
+        assertAll("a quote that closes nothing",
+                () -> assertEquals("password=\"" + SecretRedactor.REDACTED + "\nsecond line said \"hello\"", prose,
+                        "an opening quote of prose is no close"),
+                () -> assertEquals("pass=\"" + SecretRedactor.REDACTED + "\n--token \"" + SecretRedactor.REDACTED
+                        + "\" x", flag, "the quote of a later flag is no close"),
+                () -> assertEquals("pass=\"" + SecretRedactor.REDACTED + "\ntoken=\"" + SecretRedactor.REDACTED + "\"",
+                        redactValue("pass=\"abc\ntoken=\"!s3cret\""), "the quote of a later label is no close"),
+                () -> assertEquals(prose, redactValue(prose), "redacting the masked value changes nothing"));
+    }
+
+    @ParameterizedTest(name = "{0} blanks before the separator")
+    @ValueSource(ints = {0, 1, 130, 4000})
+    @DisplayName("the quote of a later label closes nothing, however far its separator stands (specified shapes)")
+    void laterLabelWithAWideSeparator(int blanks) {
+        var secret = "!" + Generators.letterStrings(12, 20).next();
+        var token = "token" + " ".repeat(blanks) + "= ";
+
+        assertEquals("--password \"" + SecretRedactor.REDACTED + "\n" + token + "\"" + SecretRedactor.REDACTED + "\" done",
+                redactValue("--password \"abc\n" + token + "\"" + secret + "\" done"), "both credentials are masked");
+    }
+
+    @ParameterizedTest(name = "text {index}")
+    @ValueSource(strings = {"-----BEGIN a b c d e f g h i j k l m n o p q r s t u v w x y z a b c "
+            + "d e f g h i PRIVATE KEY----- x\ny -----END PRIVATE KEY----- tail end ", "-----BEGIN of a list - and more words ",
+            "--password \"abc\ntoken   = \"!hunter2secret\" done now ", "Authorization: Bearer abcdefghij and more ",
+            "token = \"a b\" secret: 'it''s\nlong' end ",
+            "password=\"a https://u:p\"w@h \nb c\" d ", "password=\"a authorization: https://u:p\"w@h \nb c\" d ",
+            "password=\"-----BEGIN PRIVATE KEY-----\nab\"c\n-----END PRIVATE KEY----- \nb c\" d "})
+    @DisplayName("what a growing text answered stays the start of every later answer (specified shapes)")
+    void growingTextIsStable(String text) {
+        assertGrowsStably(text);
+    }
+
+    @Test
+    @DisplayName("a text put together from parts of credentials in any order grows stably (the parts: specified shapes)")
+    void growingTextOfAnyPartsIsStable() {
+        var parts = Generators.fixedValues("\"", "\"", "'", "\\\"", "a", "a", " ", " ", "\n", "\r\n", "https://u:p",
+                "@h ", ",", "**", "token=", "--password ", "-----BEGIN ", "PRIVATE KEY-----", "-----END PRIVATE KEY-----",
+                "Authorization: ", "Bearer ", "abcdefgh");
+
+        for (var run = 0; run < 20_000; run++) {
+            assertGrowsStably(IntStream.range(0, 12).mapToObj(_ -> parts.next())
+                    .collect(Collectors.joining("", "password=\"", " ")));
+        }
+    }
+
+    private static void assertGrowsStably(String text) {
+        var answered = "";
+        for (var end = 1; end <= text.length(); end++) {
+            var next = SecretRedactor.redactGrowing(text.substring(0, end));
+            var before = answered;
+            assertAll("the text " + text.substring(0, end),
+                    () -> assertTrue(next.startsWith(before), "a later answer goes on from the one before"));
+            answered = next;
+        }
+
+        assertTrue(redactValue(text).startsWith(answered), "the whole text goes on from the answers");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"\"\"\"", "'''"})
+    @DisplayName("a value between tripled quotes is masked in every line (specified quotes)")
+    void tripledQuotes(String quote) {
+        var line = Generators.letterStrings(12, 20).next();
+        var one = quote.substring(0, 1);
+
+        assertAll("a value between tripled quotes",
+                () -> assertEquals("password = " + one + SecretRedactor.REDACTED + one + " done",
+                        redactValue("password = " + quote + "\n" + line + "\n" + line + "\n" + quote + " done"),
+                        "every line of the value is masked"),
+                () -> assertEquals("password = " + one + SecretRedactor.REDACTED + one + " done",
+                        redactValue("password = " + quote + line + " " + one + line + quote + " done"),
+                        "a single quote inside the value is no close"),
+                () -> assertEquals("--password " + one + SecretRedactor.REDACTED + one + " done",
+                        redactValue("--password " + quote + line + "\n" + line + quote + " done"),
+                        "the value of a flag is masked likewise"));
+    }
+
+    @Test
+    @DisplayName("a doubled quote is no close of a value, and an empty value ends at once (the matched control)")
+    void doubledQuotes() {
+        var line = Generators.letterStrings(12, 20).next();
+
+        assertAll("a value with a doubled quote",
+                () -> assertEquals("password='" + SecretRedactor.REDACTED + "' done",
+                        redactValue("password='it''s\n" + line + "' done"), "the lines behind it are masked"),
+                () -> assertEquals("password=\"" + SecretRedactor.REDACTED + "\"\n" + line,
+                        redactValue("password=\"\"\n" + line),
+                        "the text behind an empty value is kept"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"token=\" ", "-----BEGIN", "-----BEGIN ", "-----BEGIN authorization: bearer ",
+            "authorization: bearer token=\" "})
+    @DisplayName("a growing text of many open credentials is read in one pass (bound of the reply: contract)")
+    void growingTextOfOpeners(String opener) {
+        var openers = opener.repeat(64 * 1024 / opener.length()) + " ";
+
+        var certain = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> SecretRedactor.redactGrowing("said " + openers), "the cost of the openers stays bounded");
+
+        assertTrue("said authorization: ".startsWith(certain), "the text ends before the first open credential");
+        assertTrue(certain.startsWith("said "), "the text before the credentials is kept");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"sk-apiKey-----BEGIN\" ab ", "https://u:\"\"\"token='''apiKey@h "})
+    @DisplayName("a growing text ends before the word an open credential is glued to (specified shapes)")
+    void growingTextEndsBeforeTheWord(String glued) {
+        for (var end = 1; end <= glued.length(); end++) {
+            assertFalse(SecretRedactor.redactGrowing(glued.substring(0, end)).contains("apiKey"),
+                    "no part of the glued secret is answered");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"password=\"ab\"*hunter2secret\" next", "pass=\"abc token=\"`hunter2secret\" x",
+            "secret: \"\"*hunter2secret", "password: _\"hunter2\nhunter2secret line\"_ ok",
+            "--token \"\"hunter2secret\"\" next", "\"mvn --token \"\"hunter2secret\"\"\",x",
+            "API key: --token hunter2secret", "dbAccessToken = --password 'hunter2secret x'"})
+    @DisplayName("what follows a quote, a mark or a flag uncovers no credential (specified forms)")
+    void nothingBehindTheValueIsUncovered(String text) {
+        assertFalse(redactValue(text).contains("hunter2secret"), "the credential is not readable");
+    }
+
+    @Test
+    @DisplayName("a quoted value in emphasis ends at its quote (the matched control, specified marks)")
+    void quotedValueInEmphasis() {
+        for (var mark : new String[]{"*", "**", "_", "__", "`"}) {
+            assertEquals("password: " + mark + "\"" + SecretRedactor.REDACTED + "\"" + mark + " ok next",
+                    redactValue("password: " + mark + "\"x y\"" + mark + " ok next"), "the text behind the mark is kept");
+        }
+    }
+
+    @Test
+    @DisplayName("a doubled quote is no close of a flag's value on one line either (specified quotes)")
+    void doubledQuotesOfAFlag() {
+        var masked = "\"" + SecretRedactor.REDACTED;
+
+        assertAll("the value of a flag with quotes inside",
+                () -> assertEquals("--token '" + SecretRedactor.REDACTED + "' next",
+                        redactValue("--token 'it''s hunter2' next"), "a doubled quote closes nothing"),
+                () -> assertEquals("--password " + masked, redactValue("--password \"\"\"hunter2 xyz"),
+                        "open tripled quotes mask the rest of the line"),
+                () -> assertEquals("--password " + masked + "\nxyz abc",
+                        redactValue("--password \"\"\"hunter2\nxyz abc"),
+                        "open tripled quotes mask the first line"),
+                () -> assertEquals("--password " + masked + "\" next", redactValue("--password \"\" next"),
+                        "an empty value ends at once"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"**Password:** %s", "**API key**: %s", "`password`: %s", "**`token`** = %s",
+            "'password' => %s x", "password => \"%s x\"", "password: `\"%s xyz\"`", "**Password:** `\"%s xyz\"`",
+            "password: **\"%s\"**", "Password: *'%s'*", "__Password:__ %s", "_Password_: %s",
+            "__Authorization:__ Basic %s", "Authorization: **Basic** %s", "\"Authorization\": \"Basic %s\"", "**Authorization:** Basic %s",
+            "githubAccessToken: %s", "RefreshToken=%s", "dbClientSecret=\"%s x\""})
+    @DisplayName("a credential in Markdown emphasis, behind an arrow or under a longer camel-case label is masked (forms)")
+    void formsOfAReply(String form) {
+        var value = Generators.letterStrings(12, 20).next();
+
+        var masked = redactValue(form.formatted(value));
+
+        assertAll("a credential as a reply writes it",
+                () -> assertFalse(masked.contains(value), "the credential is not readable"),
+                () -> assertTrue(masked.contains(SecretRedactor.REDACTED), "the mask stands in its place"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"**Note:** the token is rotated", "a **password** protects it", "maxTokens=4096",
+            "tokenizer => wordpiece", "map(token => token.trim())",
+            "case token => println(token)", "incompatible types: token => String", "password_file=notes.txt",
+            "the `token` parameter, see below"})
+    @DisplayName("emphasis without a credential stays readable (the matched control, prose forms)")
+    void emphasisWithoutACredential(String text) {
+        assertEquals(text, redactValue(text), "the prose is kept as it is written");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"client_secret", "github_token", "accesstoken", "authtoken", "clientsecret", "otp"})
+    @DisplayName("a compound or joined credential label is masked (the specified names)")
+    void compoundLabels(String label) {
+        var value = Generators.letterStrings(12, 20).next();
+
+        assertAll("the forms of a compound label",
+                () -> assertEquals(label + "=" + SecretRedactor.REDACTED, redactValue(label + "=" + value),
+                        "the unquoted value is masked"),
+                () -> assertEquals(label + ": \"" + SecretRedactor.REDACTED + "\"",
+                        redactValue(label + ": \"" + value + " " + value + "\""), "the quoted value is masked"));
+    }
+
+    @Test
+    @DisplayName("a word that only ends like a joined label stays readable (the matched control)")
+    void wordsThatEndLikeAJoinedLabel() {
+        assertAll("words that are no credential label",
+                () -> assertEquals("laptop=closed", redactValue("laptop=closed"), "a word ending in top is kept"),
+                () -> assertEquals("option=enabled", redactValue("option=enabled"), "an option is no credential"),
+                () -> assertEquals("tokenizer=wordpiece", redactValue("tokenizer=wordpiece"),
+                        "a tokenizer is no credential"));
+    }
+
+    @Test
+    @DisplayName("white space is the Unicode property the shapes match, wider than Character.isWhitespace (code points)")
+    void whiteSpaceIsTheUnicodeProperty() {
+        // U+00A0 NO-BREAK SPACE, U+202F NARROW NO-BREAK SPACE, U+0085 NEXT LINE; U+001C is whitespace for Java only
+        assertAll("the white space of the redactor",
+                () -> assertTrue(SecretRedactor.isWhiteSpace(' '), "the space is white space"),
+                () -> assertTrue(SecretRedactor.isWhiteSpace('\n'), "the line end is white space"),
+                () -> assertTrue(SecretRedactor.isWhiteSpace('\u00A0'), "the no-break space is white space"),
+                () -> assertTrue(SecretRedactor.isWhiteSpace('\u202F'), "the narrow no-break space is white space"),
+                () -> assertTrue(SecretRedactor.isWhiteSpace('\u0085'), "the next-line control is white space"),
+                () -> assertFalse(SecretRedactor.isWhiteSpace('\u001C'), "the file separator is no white space"),
+                () -> assertFalse(SecretRedactor.isWhiteSpace('\u200B'), "the zero-width space is no white space"),
+                () -> assertFalse(SecretRedactor.isWhiteSpace('x'), "a letter is no white space"));
     }
 
     @Test
@@ -562,20 +793,16 @@ class SecretRedactorTest {
     }
 
     @Test
-    @DisplayName("a quoted flag value is never matched past its second escaped line end (backslash and LF: contract)")
+    @DisplayName("a quoted flag value is masked past its second escaped line end (backslash and LF: contract)")
     void quotedCredentialFlagTwoEscapedLineEnds() {
         // longer than every letter run of the expected text, so a contains check cannot hit the flag or the mask
-        var first = Generators.letterStrings(12, 20).next();
-        var second = Generators.letterStrings(12, 20).next();
-        var third = Generators.letterStrings(12, 20).next();
-        var log = "--password \"" + first + "\\\n" + second + "\\\n" + third + "\"";
+        var part = Generators.letterStrings(12, 20).next();
 
-        var redacted = redactValue(log);
+        var redacted = redactValue("--password \"" + part + "\\\n" + part + "\\\n" + part + "\"");
 
         assertAll("two escaped line ends inside a quoted value",
-                () -> assertEquals("--password \"" + SecretRedactor.REDACTED + "\n" + second + "\\\n" + third + "\"",
-                        redacted, "only the first line is masked as unclosed"),
-                () -> assertFalse(redacted.contains(first), "the first line of the value is gone"),
+                () -> assertEquals("--password \"" + SecretRedactor.REDACTED + "\"", redacted,
+                        "every line of the value is masked"),
                 () -> assertEquals(redacted, redactValue(redacted), "redacting the masked value changes nothing"));
     }
 
