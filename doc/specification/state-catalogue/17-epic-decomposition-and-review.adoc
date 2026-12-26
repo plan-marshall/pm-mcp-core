@@ -121,7 +121,7 @@ Declared in `review.pmwf` (`scope subworkflow`, compiled only), called by `epic.
 |`epic`
 |`operator_wait`
 |`review.open`; `review.propose`; `review.keep`, `review.drop`; `review.confirm-plan` (`staged`, `back`); `review.read-back` (`accept`, `discard`); `review.rewrite`, `review.draft-plan` (`infeasible`, `lost`); `review.chat`; `review.commit` (`stepped_out`).
-|Per item: `keep` (as a finding, or as a watch), `drop` (with the operator's reason), `promote`, `edit`, `chat` (with `decompose`, over the item or the whole register); `accept_remaining` (the proposal for every item that has one and is not decided yet, after one confirmation that lists them); `finish`.
+|Per item: `keep` (as a finding, or as a watch), `drop` (with the operator's reason), `promote`, `edit`, `chat` (with `decompose`, over the item or the whole register); `accept_remaining` (the proposal for every item that has one and is not decided yet, after one confirmation that lists them; an item proposed as `promote` or `move_to_watches` stays open, because it needs a drafted plan or a trigger, and the answer names it, link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#register-review[Runtime & Interaction Model Specification, The Review of a Register]); `finish`.
 |`keep` -> `review.keep`; `drop` -> `review.drop`; `promote` -> `review.draft-plan`; `edit` -> `review.instruct`; `chat` -> `review.chat`; `accept_remaining` -> this state; `finish` -> `review.commit`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/06-controlling-work.adoc#UC-CTL-3[UC-CTL-3]
 
