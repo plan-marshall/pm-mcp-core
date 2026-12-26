@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -29,11 +30,16 @@ import de.planmarshall.core.id.TurnId;
  * of the kind {@code reply}: its text is {@code markdown} unless it is untrusted, where it stays {@code plain}, and
  * its pieces are appended while the reply runs until the submitted reply replaces them.
  * <p>
+ * The runtime's own turn is a {@code notice} between the replies: it holds the {@link NarrativeLine lines} that arose
+ * since the last one, or the state a proposal of the chat took, and never a text, since its words are the message
+ * catalogue's.
+ * <p>
  * The turn's text is never logged. The record refuses a message that is not plain, an untrusted turn that is not
- * plain, a step that is no message key, a reason on a turn that did not fail and a failed turn without its reason.
+ * plain, a step that is no message key, a reason on a turn that did not fail, a failed turn without its reason, and a
+ * notice that says nothing, says two things or carries what only a message or a reply has.
  *
  * @param turnId       the turn id, monotonic within its chat
- * @param kind         whether the turn is the operator's message or the role's reply
+ * @param kind         whether the turn is the operator's message, the role's reply or the runtime's notice
  * @param status       the turn's status
  * @param format       the text format, plain or the role's reply's markdown
  * @param untrusted    whether the text is untrusted data that stays plain
@@ -43,12 +49,14 @@ import de.planmarshall.core.id.TurnId;
  * @param steps        the steps derived from the worker's activity, each a message key, in order
  * @param refs         the references the role named, in order
  * @param clientTurnId the operator's idempotency key of the request; {@code null} on a reply
+ * @param lines        the narrative lines a notice tells, in the order of their events; empty on every other turn
+ * @param proposal     the state of a proposal a notice tells; {@code null} on every other turn
  * @since 0.1
  */
 @Builder(toBuilder = true)
 public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, boolean untrusted,
 @Nullable String model, String text, @Nullable Reason reason, List<String> steps, List<Ref> refs,
-@Nullable String clientTurnId) {
+@Nullable String clientTurnId, List<NarrativeLine> lines, @Nullable ProposalOutcome proposal) {
 
     /** The format version of a turn record that is read and written. */
     public static final int FORMAT_VERSION = 1;
@@ -84,6 +92,15 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
         Objects.requireNonNull(text, "text");
         steps = List.copyOf(Objects.requireNonNull(steps, "steps"));
         refs = List.copyOf(Objects.requireNonNull(refs, "refs"));
+        lines = List.copyOf(Objects.requireNonNull(lines, "lines"));
+        if (kind == Kind.NOTICE) {
+            requireNotice(status, format, untrusted || model != null || !text.isEmpty() || !steps.isEmpty()
+                    || !refs.isEmpty());
+        }
+        var told = (lines.isEmpty() ? 0 : 1) + (proposal == null ? 0 : 1);
+        if (told != (kind == Kind.NOTICE ? 1 : 0)) {
+            throw new IllegalArgumentException("A notice, and only a notice, tells its lines or a proposal's state");
+        }
         if (kind == Kind.MESSAGE) {
             if (format != Format.PLAIN) {
                 throw new IllegalArgumentException("The operator's message is plain text, not " + format.wireName());
@@ -142,6 +159,23 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
         }
     }
 
+    private static void requireNotice(Status status, Format format, boolean foreignMember) {
+        if (status != Status.RECORDED || format != Format.PLAIN || foreignMember) {
+            throw new IllegalArgumentException("A notice is recorded and plain, and has no text of its own");
+        }
+    }
+
+    /**
+     * @param turnId   the id of the turn
+     * @param lines    the lines it tells
+     * @param proposal the proposal's state it tells
+     * @return the notice
+     */
+    static ChatTurn notice(TurnId turnId, List<NarrativeLine> lines, @Nullable ProposalOutcome proposal) {
+        return ChatTurn.builder().turnId(turnId).kind(Kind.NOTICE).status(Status.RECORDED).format(Format.PLAIN)
+                .untrusted(false).text("").steps(List.of()).refs(List.of()).lines(lines).proposal(proposal).build();
+    }
+
     /**
      * The kind of a turn.
      *
@@ -151,7 +185,9 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
         /** The operator's message, recorded as its own turn when the message is taken. */
         MESSAGE("message"),
         /** The role's reply, written into its turn while the reply runs. */
-        REPLY("reply");
+        REPLY("reply"),
+        /** The runtime's own turn between the replies: narrative lines, or the state of a proposal. */
+        NOTICE("notice");
 
         private final String wireName;
 
@@ -179,7 +215,7 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
      * @since 0.1
      */
     public enum Status {
-        /** The operator's message is recorded. */
+        /** The operator's message or the runtime's notice is recorded. */
         RECORDED("recorded"),
         /** The role's reply is being written into its turn. */
         STREAMING("streaming"),
@@ -271,6 +307,145 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
          */
         public static Optional<Reason> fromWireName(String wireName) {
             return Arrays.stream(values()).filter(reason -> reason.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * The state a proposal of the chat took (State Catalogue § A Proposal's States), as a notice tells it and
+     * {@code since_last_turn} gives it to the role.
+     *
+     * @param turnId  the turn that made the proposal
+     * @param state   the state the proposal took
+     * @param finding why a proposal was refused, lapsed or met a conflict; {@code null} for every other state
+     * @param at      the instant the proposal took the state
+     * @since 0.1
+     */
+    @Builder
+    public record ProposalOutcome(TurnId turnId, State state, @Nullable Finding finding, Instant at) {
+
+        /**
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if the finding is not one of the state
+         */
+        public ProposalOutcome {
+            Objects.requireNonNull(turnId, "turnId");
+            Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(at, "at");
+            if (finding == null ? !state.findings.isEmpty() : !state.findings.contains(finding.key())) {
+                throw new IllegalArgumentException(
+                        "The state '%s' carries the finding of its own cause".formatted(state.wireName()));
+            }
+        }
+
+        /**
+         * The state a proposal took.
+         *
+         * @since 0.1
+         */
+        public enum State {
+            /** The revision passed its guards and waits for the plan's next task boundary. */
+            ACCEPTED("accepted"),
+            /** The change was applied. */
+            APPLIED("applied"),
+            /** A check of the change's own path failed. */
+            REFUSED("refused", Finding.Key.CHECK_FAILED),
+            /** The operator rejected the proposal. */
+            REJECTED("rejected"),
+            /** The plan left the time for a revision. */
+            LAPSED("lapsed", Finding.Key.LAPSED),
+            /** An accept met a newer plan or a queued revision; the proposal stays and can be rejected. */
+            CONFLICT("conflict", Finding.Key.CHANGED_SINCE, Finding.Key.ALREADY_QUEUED);
+
+            private final String wireName;
+
+            private final List<Finding.Key> findings;
+
+            State(String wireName, Finding.Key... findings) {
+                this.wireName = wireName;
+                this.findings = List.of(findings);
+            }
+
+            /** @return the name of the state in a record */
+            public String wireName() {
+                return wireName;
+            }
+
+            /**
+             * @param wireName the name of a state in a record
+             * @return the state of that name; empty if no state has it
+             */
+            public static Optional<State> fromWireName(String wireName) {
+                return Arrays.stream(values()).filter(state -> state.wireName.equals(wireName)).findFirst();
+            }
+        }
+
+        /**
+         * Why a proposal took its state.
+         *
+         * @param key    the closed cause, a message key {@code chat.finding.*}
+         * @param detail what the failed check said, or the instance version in force of a plan that changed; {@code
+         *               null} for the causes that need no more
+         * @since 0.1
+         */
+        public record Finding(Key key, @Nullable String detail) {
+
+            /** The longest detail of a finding. */
+            public static final int DETAIL_BOUND = 2000;
+
+            /**
+             * @throws NullPointerException     if the key is {@code null}
+             * @throws IllegalArgumentException if the detail is missing, blank or too long, or the key takes none
+             */
+            public Finding {
+                Objects.requireNonNull(key, "key");
+                if ((detail != null) != key.detailed) {
+                    throw new IllegalArgumentException(
+                            "The detail of a finding is given exactly where its cause has one: " + key.wireName);
+                }
+                if (detail != null
+                        && (detail.isBlank() || detail.codePointCount(0, detail.length()) > DETAIL_BOUND)) {
+                    throw new IllegalArgumentException(
+                            "The detail of a finding has 1 to %d characters".formatted(DETAIL_BOUND));
+                }
+            }
+
+            /**
+             * The closed causes.
+             *
+             * @since 0.1
+             */
+            public enum Key {
+                /** A check of the change's path failed; the detail is what it said. */
+                CHECK_FAILED("chat.finding.check_failed", true),
+                /** The plan changed since the proposal was made; the detail is its instance version now. */
+                CHANGED_SINCE("chat.finding.changed_since", true),
+                /** The plan left the time for a revision. */
+                LAPSED("chat.finding.lapsed", false),
+                /** Another revision of the plan is queued. */
+                ALREADY_QUEUED("chat.finding.already_queued", false);
+
+                private final String wireName;
+
+                private final boolean detailed;
+
+                Key(String wireName, boolean detailed) {
+                    this.wireName = wireName;
+                    this.detailed = detailed;
+                }
+
+                /** @return the message key of the cause */
+                public String wireName() {
+                    return wireName;
+                }
+
+                /**
+                 * @param wireName a message key
+                 * @return the cause of that key; empty if no cause has it
+                 */
+                public static Optional<Key> fromWireName(String wireName) {
+                    return Arrays.stream(values()).filter(key -> key.wireName.equals(wireName)).findFirst();
+                }
+            }
         }
     }
 

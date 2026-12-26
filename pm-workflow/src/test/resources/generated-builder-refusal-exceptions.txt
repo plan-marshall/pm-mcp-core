@@ -91,6 +91,7 @@ de.planmarshall.workflow.engine.ReplanApply$Revised=null
 de.planmarshall.workflow.chat.IntentRevision$Change=null
 de.planmarshall.workflow.chat.PlanChatApply$AcceptInput=null
 de.planmarshall.workflow.chat.PlanChatApply$BoundaryInput=null
+de.planmarshall.workflow.chat.PlanChatApply$Refused=null
 de.planmarshall.workflow.envelope.OffTrackReport=validated
 de.planmarshall.workflow.envelope.TaskSubmitVerification$Completed=null
 de.planmarshall.workflow.envelope.TaskSubmitVerification$Submission=null

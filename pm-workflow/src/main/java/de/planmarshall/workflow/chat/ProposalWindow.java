@@ -20,6 +20,8 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.id.TurnId;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.workflow.chat.ChatReadBack.Answer;
@@ -35,8 +37,8 @@ import de.planmarshall.workflow.chat.ChatReadBack.Proposal;
  * <ul>
  * <li><b>One queued revision.</b> A proposal of another chat of the same plan replaces nothing, so open proposals of
  * different chats coexist. While a revision of the plan is queued, the accept of any other revision, from any chat,
- * the same chat included, is refused {@value #CONFLICT} ({@value #ALREADY_QUEUED}); the proposal stays open and can
- * be rejected. Whether a revision is queued is read from the plan's status through {@link QueuedPort}, never kept
+ * the same chat included, is refused {@value #CONFLICT} ({@value #ALREADY_QUEUED}); the proposal takes that state and
+ * stays the chat's open one, so it can be rejected or accepted again. Whether a revision is queued is read from the plan's status through {@link QueuedPort}, never kept
  * here.</li>
  * <li><b>The pause chosen with a proposal.</b> The operator may choose with a proposal that the plan holds at its
  * next task boundary. The window then asks {@link PausePort} for the pause, never on its own, and starts the plan
@@ -45,8 +47,8 @@ import de.planmarshall.workflow.chat.ChatReadBack.Proposal;
  * is the plan's way to its apply ({@code chat.applies.on_start}) and stays with the operator.</li>
  * </ul>
  * The window of a chat opens when the chat proposes a revision and closes on its accept, on its refusal (the
- * operator's reject, or a check of the apply path that failed at the accept), on the chat's end, and on the plan's
- * end. The windows are kept in memory, as the read-backs are; the queued revision is the only durable part and lives
+ * operator's reject, or a check of the apply path that failed at the accept), on the chat's end, and when the plan
+ * leaves the time for a revision or ends, which lets the open proposals lapse. The windows are kept in memory, as the read-backs are; the queued revision is the only durable part and lives
  * in the plan's status.
  *
  * @since 0.1
@@ -59,7 +61,12 @@ public final class ProposalWindow {
     /** The finding of that refusal, the text of the specification. */
     public static final String ALREADY_QUEUED = "a revision is already queued";
 
+    /** The finding of that refusal as the proposal keeps it. */
+    static final Finding QUEUED = new Finding(Finding.Key.ALREADY_QUEUED, null);
+
     private static final String CHAT_ID = "chatId";
+
+    private static final String APPLY_FAILED = "the revision could not be queued";
 
     private static final String READ_BACK = "readBack";
 
@@ -101,6 +108,7 @@ public final class ProposalWindow {
      * @param readBack the chat's read-back
      * @param turnId   the turn of the proposal
      * @param change   the proposed change in one sentence
+     * @param base     what the revision was made against, which its accept is checked with
      * @param holding  the operator's choice to hold the plan at its next task boundary while the proposal is open,
      *                 with the origin of that act; {@code null} where the operator chose no pause
      * @return the open proposal
@@ -108,13 +116,13 @@ public final class ProposalWindow {
      * @throws IllegalStateException if the plan has ended
      */
     public synchronized Proposal propose(ChatId chatId, ChatReadBack readBack, TurnId turnId, String change,
-            ReplanRecord.@Nullable Chat holding) {
+            ProposalBase base, ReplanRecord.@Nullable Chat holding) {
         Objects.requireNonNull(chatId, CHAT_ID);
         Objects.requireNonNull(readBack, READ_BACK);
         if (planEnded) {
             throw new IllegalStateException("the plan %s has ended and takes no proposal".formatted(planId));
         }
-        var proposal = readBack.propose(turnId, change);
+        var proposal = readBack.propose(turnId, change, Objects.requireNonNull(base, "base"));
         var before = open.get(chatId);
         var origin = before == null ? null : before.holding();
         if (holding != null && origin == null) {
@@ -125,16 +133,18 @@ public final class ProposalWindow {
             }
             origin = holding;
         }
-        open.put(chatId, new Open(proposal.proposalId(), origin));
+        open.put(chatId, new Open(proposal.proposalId(), readBack, origin));
         return proposal;
     }
 
     /**
      * Takes the operator's accept of a proposal. While a revision of the plan is queued the accept is refused
-     * {@value #CONFLICT} and the proposal stays open; otherwise the chat's read-back answers. The window of an
-     * accepted proposal closes when the caller tells what the apply path made of it, with
-     * {@link #queuedAfterAccept(ChatId, String)} or {@link #refusedAfterAccept(ChatId, String)}; a caller whose
-     * apply path failed with an exception calls {@link #refusedAfterAccept(ChatId, String)} as well.
+     * {@value #CONFLICT}: an open proposal takes that state, which a notice tells, and stays the chat's open one, to be
+     * rejected or accepted again. Otherwise the chat's read-back answers. The window of an accepted proposal closes
+     * when the caller tells what the apply path made of it, with
+     * {@link #queuedAfterAccept(ChatId, ChatReadBack, String)} or
+     * {@link #refusedAfterAccept(ChatId, ChatReadBack, String, PlanChatApply.Refused)}; a caller whose apply path
+     * failed with an exception calls {@link #failedAfterAccept(ChatId, ChatReadBack, String)}.
      *
      * @param chatId     the chat
      * @param readBack   the chat's read-back
@@ -146,7 +156,10 @@ public final class ProposalWindow {
         Objects.requireNonNull(chatId, CHAT_ID);
         Objects.requireNonNull(readBack, READ_BACK);
         Objects.requireNonNull(proposalId, PROPOSAL_ID);
-        if (queued.queued(planId).isPresent()) {
+        var named = readBack.openProposal().filter(proposal -> proposal.proposalId().equals(proposalId));
+        if (named.isPresent() && queued.queued(planId).isPresent()) {
+            readBack.settle(proposalId, ProposalOutcome.State.CONFLICT, QUEUED);
+            readBack.tellHeld();
             return new Answer.Refused(CONFLICT, ALREADY_QUEUED);
         }
         return readBack.accept(proposalId);
@@ -157,13 +170,15 @@ public final class ProposalWindow {
      * accepted apply, and a pause chosen with a proposal stays, since the plan applies the revision when the
      * operator starts it. The pause is the operator's from then on: no window that closes later releases it. A
      * call for a proposal that is no longer the chat's open one changes nothing, so a later proposal of the chat
-     * keeps its window.
+     * keeps its window. A notice tells the proposal {@code accepted}.
      *
      * @param chatId     the chat
+     * @param readBack   the chat's read-back
      * @param proposalId the accepted proposal
      * @throws NullPointerException if an argument is {@code null}
      */
-    public synchronized void queuedAfterAccept(ChatId chatId, String proposalId) {
+    public synchronized void queuedAfterAccept(ChatId chatId, ChatReadBack readBack, String proposalId) {
+        Objects.requireNonNull(readBack, READ_BACK);
         Objects.requireNonNull(proposalId, PROPOSAL_ID);
         var window = open.get(Objects.requireNonNull(chatId, CHAT_ID));
         if (window != null && window.proposalId().equals(proposalId)) {
@@ -171,20 +186,58 @@ public final class ProposalWindow {
             pauseSet = false;
             pendingRelease = null;
         }
+        readBack.queued(proposalId);
     }
 
     /**
-     * Records that the accepted revision of a chat was refused by a check of its apply path at the accept, or that
-     * the apply path failed: the chat's window closes without an accepted apply and a pause chosen with the
-     * proposal is released. A call for a proposal that is no longer the chat's open one closes nothing; like every
-     * closing call it tries again a release of the pause that is still owed.
+     * Records that the accepted revision of a chat was refused by its apply path at the accept. A {@code conflict}
+     * leaves the proposal the chat's open one, with its window and the pause chosen with it. For every other refusal
+     * the chat's window closes without an accepted apply and a pause chosen with the proposal is released. A notice
+     * tells the state the proposal took. A call for a proposal that is no longer the chat's open one closes nothing;
+     * like every closing call it tries again a release of the pause that is still owed.
      *
      * @param chatId     the chat
+     * @param readBack   the chat's read-back
+     * @param proposalId the accepted proposal
+     * @param refusal    the refusal of the apply path
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public synchronized void refusedAfterAccept(ChatId chatId, ChatReadBack readBack, String proposalId,
+            PlanChatApply.Refused refusal) {
+        Objects.requireNonNull(refusal, "refusal");
+        refusedAfterAccept(chatId, readBack, proposalId, refusal.state(), refusal.finding());
+    }
+
+    /**
+     * Records that the apply path of an accepted revision failed with an exception: the proposal is {@code refused},
+     * its window closes and a pause chosen with it is released.
+     *
+     * @param chatId     the chat
+     * @param readBack   the chat's read-back
      * @param proposalId the accepted proposal
      * @throws NullPointerException if an argument is {@code null}
      */
-    public synchronized void refusedAfterAccept(ChatId chatId, String proposalId) {
+    public synchronized void failedAfterAccept(ChatId chatId, ChatReadBack readBack, String proposalId) {
+        refusedAfterAccept(chatId, readBack, proposalId, ProposalOutcome.State.REFUSED,
+                ChatReadBack.checkFailed(APPLY_FAILED));
+    }
+
+    private void refusedAfterAccept(ChatId chatId, ChatReadBack readBack, String proposalId,
+            ProposalOutcome.State state, Finding finding) {
+        Objects.requireNonNull(readBack, READ_BACK);
         Objects.requireNonNull(proposalId, PROPOSAL_ID);
+        readBack.settle(proposalId, state, finding);
+        try {
+            if (state != ProposalOutcome.State.CONFLICT) {
+                closeIfOf(chatId, proposalId);
+            }
+        } finally {
+            readBack.tellHeld();
+        }
+    }
+
+    /** Closes the window of the chat where it is the proposal's, and tries again a release that is owed. */
+    private void closeIfOf(ChatId chatId, String proposalId) {
         var window = open.get(Objects.requireNonNull(chatId, CHAT_ID));
         if (window != null && window.proposalId().equals(proposalId)) {
             close(chatId);
@@ -206,12 +259,15 @@ public final class ProposalWindow {
     public synchronized Answer reject(ChatId chatId, ChatReadBack readBack, String proposalId) {
         Objects.requireNonNull(chatId, CHAT_ID);
         Objects.requireNonNull(readBack, READ_BACK);
-        var answer = readBack.reject(proposalId);
-        var window = open.get(chatId);
-        if (answer instanceof Answer.Rejected && window != null && window.proposalId().equals(proposalId)) {
-            close(chatId);
-        } else {
-            release();
+        var answer = readBack.rejected(proposalId);
+        try {
+            if (answer instanceof Answer.Rejected) {
+                closeIfOf(chatId, proposalId);
+            } else {
+                release();
+            }
+        } finally {
+            readBack.tellHeld();
         }
         return answer;
     }
@@ -233,18 +289,48 @@ public final class ProposalWindow {
     }
 
     /**
-     * Ends the plan: every window closes and no further proposal is taken. No pause is released, since an ended
-     * plan is not started.
+     * The plan left the time for a revision without its end: a merge, a hand-back, a return to the outline. Every open
+     * proposal is {@code lapsed}, which a notice of its chat tells, every window closes and a pause chosen with a
+     * proposal is released. The queued revision is no open proposal: the caller tells its lapse with
+     * {@link ChatReadBack#settled(de.planmarshall.core.store.QueuedRevision, PlanChatApply.AtBoundary)}. The plan takes
+     * proposals again once it is back in that time.
+     *
+     * @return the chats whose windows were open
+     */
+    public synchronized List<ChatId> windowLeft() {
+        var left = lapseAll();
+        try {
+            left.values().stream().map(Open::holding).filter(Objects::nonNull).findFirst()
+                    .filter(_ -> pauseSet).ifPresent(origin -> pendingRelease = origin);
+            release();
+        } finally {
+            left.values().forEach(window -> window.readBack().tellHeld());
+        }
+        return List.copyOf(left.keySet());
+    }
+
+    /**
+     * Ends the plan: every open proposal is {@code lapsed}, which a notice of its chat tells, every window closes and
+     * no further proposal is taken. No pause is released, since an ended plan is not started.
      *
      * @return the chats whose windows were open
      */
     public synchronized List<ChatId> planEnded() {
-        var chats = List.copyOf(open.keySet());
-        open.clear();
+        var left = lapseAll();
         pauseSet = false;
         pendingRelease = null;
         planEnded = true;
-        return chats;
+        left.values().forEach(window -> window.readBack().tellHeld());
+        return List.copyOf(left.keySet());
+    }
+
+    /** Lets the proposal of every window lapse and closes the windows; the notices are held. */
+    private Map<ChatId, Open> lapseAll() {
+        var left = new LinkedHashMap<>(open);
+        left.values().forEach(window -> window.readBack().settle(window.proposalId(), ProposalOutcome.State.LAPSED,
+                ChatReadBack.LAPSED));
+        open.clear();
+        return left;
     }
 
     /**
@@ -292,8 +378,8 @@ public final class ProposalWindow {
         release();
     }
 
-    /** One open window: the proposal, and the origin of the operator's choice to hold the plan with it. */
-    private record Open(String proposalId, ReplanRecord.@Nullable Chat holding) {
+    /** One open window: the proposal, its read-back, and the origin of the operator's choice to hold the plan with it. */
+    private record Open(String proposalId, ChatReadBack readBack, ReplanRecord.@Nullable Chat holding) {
     }
 
     /**

@@ -20,6 +20,8 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.IntentAcceptance;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -63,6 +65,9 @@ public class PlanChatApply {
 
     /** The reason of an accept that is refused while another revision of the plan is queued. */
     public static final String CONFLICT = ProposalWindow.CONFLICT;
+
+    /** The check of an accept whose proposal was made against an older plan. */
+    public static final String PLAN_CHANGED = "plan_changed";
 
     /** The check of an accept that meets a queued revision. */
     public static final String REVISION_QUEUED = "revision_queued";
@@ -126,6 +131,7 @@ public class PlanChatApply {
      * @param chatId         the chat
      * @param turnId         the turn of the accepted proposal
      * @param subject        the subject of the chat
+     * @param base           what the accepted proposal was made against
      * @param guards         what the guards read, with the plan as it is; an operator's revision
      * @param taskId         the chat's task, which a revision of the intent record names
      * @param intentContext  the context of the intent record's acceptance; needed when the revision carries an intent
@@ -135,8 +141,8 @@ public class PlanChatApply {
      *                       while the named task runs applies the revision after that task
      */
     @Builder
-    public record AcceptInput(String chatId, String turnId, ChatSubject subject, RevisionGuards.Input guards,
-    String taskId, IntentAcceptance.@Nullable Context intentContext, @Nullable String boundaryTaskId) {
+    public record AcceptInput(String chatId, String turnId, ChatSubject subject, ProposalBase base,
+    RevisionGuards.Input guards, String taskId, IntentAcceptance.@Nullable Context intentContext, @Nullable String boundaryTaskId) {
 
         /**
          * @throws NullPointerException     if a component other than the context and the boundary task is
@@ -147,6 +153,7 @@ public class PlanChatApply {
             Objects.requireNonNull(chatId, "chatId");
             Objects.requireNonNull(turnId, "turnId");
             Objects.requireNonNull(subject, SUBJECT);
+            Objects.requireNonNull(base, "base");
             Objects.requireNonNull(guards, "guards");
             Objects.requireNonNull(taskId, "taskId");
             if (!guards.operatorRevision()) {
@@ -177,11 +184,14 @@ public class PlanChatApply {
     /**
      * A check failed; nothing of the plan changed, except that a revision refused at its boundary left the queue.
      *
-     * @param code   the refusal code: {@code lapsed}, {@code conflict} or the code of the failed guard
-     * @param check  the failed check
-     * @param detail the finding shown to the operator
+     * @param code    the refusal code: {@code lapsed}, {@code conflict} or the code of the failed guard
+     * @param check   the failed check
+     * @param detail  the finding shown to the operator
+     * @param finding the finding the proposal keeps, whose cause gives the state it takes: {@code lapsed},
+     *                {@code conflict} or {@code refused}
      */
-    public record Refused(String code, String check, String detail) implements Accepted, AtBoundary {
+    @Builder
+    public record Refused(String code, String check, String detail, Finding finding) implements Accepted, AtBoundary {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -190,10 +200,21 @@ public class PlanChatApply {
             Objects.requireNonNull(code, "code");
             Objects.requireNonNull(check, "check");
             Objects.requireNonNull(detail, "detail");
+            Objects.requireNonNull(finding, "finding");
         }
 
         private static Refused of(ReplanApply.Refused refused) {
-            return new Refused(refused.code(), refused.check(), refused.detail());
+            return new Refused(refused.code(), refused.check(), refused.detail(),
+                    ChatReadBack.checkFailed(refused.detail()));
+        }
+
+        /** @return the state the finding gives the proposal of an accept */
+        ProposalOutcome.State state() {
+            return switch (finding.key()) {
+                case CHECK_FAILED -> ProposalOutcome.State.REFUSED;
+                case LAPSED -> ProposalOutcome.State.LAPSED;
+                case CHANGED_SINCE, ALREADY_QUEUED -> ProposalOutcome.State.CONFLICT;
+            };
         }
     }
 
@@ -219,10 +240,19 @@ public class PlanChatApply {
         var status = status(scope, transaction);
         if (!RevisionWindow.contains(status)) {
             return new Refused(LAPSED, REVISION_WINDOW,
-                    "the plan left the time for a revision (%s, %s)".formatted(status.phase(), status.state()));
+                    "the plan left the time for a revision (%s, %s)".formatted(status.phase(), status.state()),
+                    ChatReadBack.LAPSED);
         }
         if (status.queued().isPresent()) {
-            return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED);
+            return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED, ProposalWindow.QUEUED);
+        }
+        var now = ProposalBase.of(status, input.guards().outline());
+        if (!now.equals(input.base())) {
+            // The version alone names the plan now: a revision of the outline without a composition keeps the number.
+            var version = status.instanceVersionInForce().map(String::valueOf).orElse("none");
+            return new Refused(CONFLICT, PLAN_CHANGED,
+                    "the plan changed since the proposal was made; its version is %s".formatted(version),
+                    new Finding(Finding.Key.CHANGED_SINCE, version));
         }
         var paused = paused(status, input.boundaryTaskId());
         if (!paused && input.boundaryTaskId() == null) {
@@ -397,7 +427,7 @@ public class PlanChatApply {
         if (!status.queued().filter(queued::equals).isPresent()) {
             return new Refused(CONFLICT, ReplanApply.REVISION_NOT_QUEUED,
                     "the plan queues no revision of the chat %s and the turn %s".formatted(queued.chatId(),
-                            queued.turnId()));
+                            queued.turnId()), ProposalWindow.QUEUED);
         }
         if (!input.inWindow() || !RevisionWindow.contains(status)) {
             store.update(transaction, current -> current.withQueuedRevision(null));

@@ -39,6 +39,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -67,6 +68,7 @@ import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.MessageEvent;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.QueuedRevision;
@@ -174,7 +176,12 @@ class PlanChatApplyTest {
 
     private AcceptInput.AcceptInputBuilder acceptInput(Submit submit) {
         return AcceptInput.builder().chatId(chatId).turnId(turnId).subject(new ChatSubject.Plan(PLAN))
-                .guards(guards(submit)).taskId("TASK-001").intentContext(plan.context()).boundaryTaskId("TASK-001");
+                .base(base()).guards(guards(submit)).taskId("TASK-001").intentContext(plan.context()).boundaryTaskId("TASK-001");
+    }
+
+    /** What a proposal made now is made against. */
+    private ProposalBase base() {
+        return ProposalBase.of(plan.status(), plan.outlineStore());
     }
 
     private PlanChatApply.Accepted accept(AcceptInput input, ReplanPorts ports) {
@@ -883,6 +890,61 @@ class PlanChatApplyTest {
                     () -> assertInstanceOf(IntentRevision.FollowUp.class, proposed, "a follow-up is proposed"),
                     () -> assertTrue(plan.status().replans().isEmpty(), "no record is written or charged"),
                     () -> assertEquals(1, plan.intentStore().current().revision(), "the intent is unchanged"));
+        }
+    }
+
+    @Nested
+    @DisplayName("an accept of a proposal made against an older plan")
+    class OlderPlan {
+
+        @BeforeEach
+        void composeThreeVersions() {
+            plan.committed(transaction -> {
+                new WorkflowStatusStore(plan.scope()).update(transaction,
+                        status -> status.toBuilder().instanceVersion(3).build());
+                return null;
+            });
+        }
+
+        private Refused refused(ProposalBase made) {
+            return assertInstanceOf(Refused.class, accept(acceptInput(amending()).base(made).build(),
+                    ReplanFixtures.nicePorts()), "the accept is refused");
+        }
+
+        @Test
+        @DisplayName("is refused conflict with the version in force, and queues nothing")
+        void olderInstanceVersion() {
+            var now = base();
+            var version = Objects.requireNonNull(now.instanceVersion());
+
+            var refused = refused(new ProposalBase(version - 1, now.outlineRevision()));
+
+            assertAll(
+                    () -> assertEquals("conflict", refused.code(), "the refusal is a conflict"),
+                    () -> assertEquals("plan_changed", refused.check(), "the check names the changed plan"),
+                    () -> assertEquals(new Finding(Finding.Key.CHANGED_SINCE, version.toString()), refused.finding(),
+                            "the finding names the version in force"),
+                    () -> assertEquals(Optional.empty(), plan.status().queued(), "nothing is queued"));
+        }
+
+        @Test
+        @DisplayName("is refused conflict also when only the outline was revised, without a new composition")
+        void olderOutlineRevision() {
+            var now = base();
+
+            var refused = refused(new ProposalBase(now.instanceVersion(), now.outlineRevision() - 1));
+
+            assertAll(
+                    () -> assertEquals("conflict", refused.code(), "the refusal is a conflict"),
+                    () -> assertEquals(Finding.Key.CHANGED_SINCE, refused.finding().key(),
+                            "the finding says the plan changed"));
+        }
+
+        @Test
+        @DisplayName("matched control: made against the plan as it is, the same revision is queued")
+        void currentPlanIsQueued() {
+            assertInstanceOf(Queued.class, accept(acceptInput(amending()).build(), ReplanFixtures.nicePorts()),
+                    "the revision is queued");
         }
     }
 }

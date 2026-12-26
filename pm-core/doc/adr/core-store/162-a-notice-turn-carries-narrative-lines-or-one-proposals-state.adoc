@@ -1,0 +1,62 @@
+= ADR 162: A Notice Turn Carries Narrative Lines or One Proposal's State
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+A chat's transcript holds the operator's messages and the role's replies (ADR 126). The specification adds a third
+writer, the runtime: it tells between two replies what happened to the chat's subject
+(state-catalogue.adoc § The Subject's Narrative) and what became of a proposal of the chat (§ A Proposal's States).
+Such a turn must never carry a model's words or untrusted text, because the role reads it as a fact of the runtime.
+
+== Decision
+
+`chat-turn.schema.json` gains the kind `notice` and two members, `lines` and `proposal`, in place under
+`format_version` 1. A document without them reads as before.
+
+* A notice is `recorded`, `plain`, trusted and has an empty text. It carries either at least one line or one
+  proposal's state, never both; a message and a reply carry neither. The record, the codec and the schema refuse
+  everything else.
+* A line is `NarrativeLine` `{key, args, refs, at}`. `NarrativeLine.Key` is the closed catalogue `chat.line.*`: each key
+  declares its arguments, which of them are required and the closed set of values where there is one. Every other
+  argument and every reference is an identifier of at most 128 characters without white space, so no sentence fits
+  into a line, whoever builds it.
+* A proposal's state is `{turn_id, state, finding, at}`. The proposal is named by the turn of the reply that made it,
+  which is durable, where the id of a proposal lives in memory only. The `state` is `accepted`, `applied`, `refused`,
+  `rejected`, `lapsed` or `conflict`. The `finding` is a closed key; `check_failed` and `changed_since` carry a detail
+  of at most 2000 characters, which is written by the server's own checks.
+* `ChatTranscriptStore.recordLines` and `recordProposal` are the only writers of a notice. While the latest reply is
+  `streaming` they write nothing and say so. A line and an outcome the transcript tells already are not written again,
+  so both can be repeated after a crash.
+* A new turn is refused when its id does not come after the last one, because every reader takes the order of the file
+  as the order of the ids.
+
+== Alternatives Considered
+
+* *A rendered text on the notice.* Rejected: the clients word the lines in the operator's language, and a text is a
+  place where foreign words could stand.
+* *One kind of turn for each of the two contents.* Rejected: the specification names one kind `notice`, and the
+  readers treat both alike.
+* *Checking a line's content where it is derived.* Rejected: a later derivation could forget it; the record refuses it
+  for all of them.
+
+== Consequences
+
+* The digest pin of the schema in `ConfigFileKindPinTest` names this ADR, as an in-place change of a versioned schema
+  requires.
+* An event whose identifier does not fit the grammar of a line has no line of its own; the derivation leaves the
+  argument out where it is optional.
+* The titles of a decision, a task or a source are not in a line. A client that shows them reads them from the record
+  the line refers to.
+
+== Source
+
+Plan `PLAN-CL-80-chat-narrative` deliverables 1, 2 and 4; state-catalogue.adoc § The Subject's Narrative and § A
+Proposal's States; store-schemas/19-chat-records.adoc § Chat Turn.

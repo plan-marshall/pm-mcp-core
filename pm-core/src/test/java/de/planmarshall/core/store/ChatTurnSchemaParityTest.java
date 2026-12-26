@@ -13,10 +13,13 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -29,12 +32,18 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.id.TurnId;
 import de.planmarshall.core.store.ChatTurn.Format;
 import de.planmarshall.core.store.ChatTurn.Kind;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.ChatTurn.Reason;
 import de.planmarshall.core.store.ChatTurn.Ref;
 import de.planmarshall.core.store.ChatTurn.Status;
@@ -147,15 +156,15 @@ class ChatTurnSchemaParityTest {
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
         var message = ChatTurn.builder().turnId(TurnId.of(1)).kind(Kind.MESSAGE).status(Status.RECORDED)
                 .format(Format.PLAIN).untrusted(false).model(null).text("hello").reason(null)
-                .steps(List.of()).refs(List.of()).clientTurnId("client-1").build();
+                .steps(List.of()).refs(List.of()).clientTurnId("client-1").lines(List.of()).build();
         var reply = ChatTurn.builder().turnId(TurnId.of(2)).kind(Kind.REPLY).status(Status.ANSWERED)
                 .format(Format.MARKDOWN).untrusted(false).model("model-a").text("the reply").reason(null)
                 .steps(List.of("chat.step.tool_call"))
-                .refs(List.of(new Ref(Ref.Kind.ACT, "pause", "plan-x", null))).clientTurnId(null).build();
+                .refs(List.of(new Ref(Ref.Kind.ACT, "pause", "plan-x", null))).clientTurnId(null).lines(List.of()).build();
         var failed = ChatTurn.builder().turnId(TurnId.of(3)).kind(Kind.REPLY).status(Status.FAILED)
                 .format(Format.PLAIN).untrusted(true).model("model-a").text("so far").reason(Reason.TOO_LONG)
                 .steps(List.of()).refs(List.of(new Ref(Ref.Kind.HOLD, null, null, "hold-1")))
-                .clientTurnId(null).build();
+                .clientTurnId(null).lines(List.of()).build();
 
         assertAll(
                 () -> assertEquals(List.of(), violations(validator, message),
@@ -171,13 +180,13 @@ class ChatTurnSchemaParityTest {
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
         var message = new String(ChatTurnCodec.write(ChatTurn.builder().turnId(TurnId.of(1)).kind(Kind.MESSAGE)
                 .status(Status.RECORDED).format(Format.PLAIN).untrusted(false).model(null).text("hello")
-                .reason(null).steps(List.of()).refs(List.of()).clientTurnId(null).build()), UTF_8);
+                .reason(null).steps(List.of()).refs(List.of()).clientTurnId(null).lines(List.of()).build()), UTF_8);
         var reply = new String(ChatTurnCodec.write(ChatTurn.builder().turnId(TurnId.of(2)).kind(Kind.REPLY)
                 .status(Status.ANSWERED).format(Format.MARKDOWN).untrusted(false).model("model-a").text("a reply")
-                .reason(null).steps(List.of()).refs(List.of()).clientTurnId(null).build()), UTF_8);
+                .reason(null).steps(List.of()).refs(List.of()).clientTurnId(null).lines(List.of()).build()), UTF_8);
         var failed = new String(ChatTurnCodec.write(ChatTurn.builder().turnId(TurnId.of(3)).kind(Kind.REPLY)
                 .status(Status.FAILED).format(Format.MARKDOWN).untrusted(false).model("model-a").text("a reply")
-                .reason(Reason.LOST).steps(List.of()).refs(List.of()).clientTurnId(null).build()), UTF_8);
+                .reason(Reason.LOST).steps(List.of()).refs(List.of()).clientTurnId(null).lines(List.of()).build()), UTF_8);
         var messageMarkdown = message.replace("\"format\":\"plain\"", "\"format\":\"markdown\"");
         var untrustedMarkdown = reply.replace("\"untrusted\":false", "\"untrusted\":true");
         var replyWithClient = reply.replace("\"client_turn_id\":null", "\"client_turn_id\":\"client-1\"");
@@ -195,6 +204,118 @@ class ChatTurnSchemaParityTest {
                         "a failed reply without a reason should be refused"),
                 () -> assertFalse(SchemaValidation.validate(validator, trustedPlain).isEmpty(),
                         "a trusted plain reply should be refused by the schema"));
+    }
+
+    @Test
+    @DisplayName("the members and values of a line and of a proposal's state are those of the schema")
+    void noticeMembersEqualSchema() {
+        var line = SchemaResource.object(SchemaResource.object(properties.get("lines")).get("items"));
+        var lineProperties = SchemaResource.object(line.get("properties"));
+        var lineRef = SchemaResource.object(SchemaResource.object(
+                SchemaResource.object(lineProperties.get("refs")).get("items")).get("properties"));
+        var argument = SchemaResource.object(SchemaResource.object(lineProperties.get("args"))
+                .get("additionalProperties"));
+        var proposal = SchemaResource.object(properties.get("proposal"));
+        var proposalProperties = SchemaResource.object(proposal.get("properties"));
+
+        assertAll(
+                () -> assertEquals(ChatTurnCodec.LINE_MEMBERS, names(lineProperties.keySet()),
+                        "the line members should match the schema"),
+                () -> assertEquals(ChatTurnCodec.LINE_MEMBERS, names(SchemaResource.array(line.get("required"))),
+                        "every line member should be required"),
+                () -> assertEquals(Boolean.FALSE, line.get("additionalProperties"), "the line should be closed"),
+                () -> assertEquals(wireNames(NarrativeLine.Key.values(), NarrativeLine.Key::wireName),
+                        enumValues(lineProperties.get("key")), "the catalogue should be the schema enum"),
+                () -> assertEquals(wireNames(NarrativeLine.Ref.Kind.values(), NarrativeLine.Ref.Kind::wireName),
+                        enumValues(lineRef.get("kind")), "the line's ref kinds should be the schema enum"),
+                () -> assertEquals(NarrativeLine.VALUE_BOUND, ((Number) argument.get("maxLength")).intValue(),
+                        "the bound of a value should be the schema's"),
+                () -> assertEquals(ChatTurnCodec.PROPOSAL_MEMBERS, names(proposalProperties.keySet()),
+                        "the proposal members should match the schema"),
+                () -> assertEquals(ChatTurnCodec.PROPOSAL_MEMBERS,
+                        names(SchemaResource.array(proposal.get("required"))),
+                        "every proposal member should be required"),
+                () -> assertEquals(Boolean.FALSE, proposal.get("additionalProperties"),
+                        "the proposal should be closed"),
+                () -> assertEquals(wireNames(ProposalOutcome.State.values(), ProposalOutcome.State::wireName),
+                        enumValues(proposalProperties.get("state")), "the states should be the schema enum"),
+                () -> assertEquals(wireNames(Finding.Key.values(), Finding.Key::wireName),
+                        enumValues(proposalProperties.get("finding")).stream().filter(key -> !"null".equals(key))
+                                .collect(Collectors.toUnmodifiableSet()), "the findings should be the schema enum"),
+                () -> assertEquals(Finding.DETAIL_BOUND, ((Number) SchemaResource
+                                .object(proposalProperties.get("detail")).get("maxLength")).intValue(),
+                        "the bound of a detail should be the schema's"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TASK-001", "phase:plan", "a b", "", "line\nbreak", "-lead"})
+    @DisplayName("the schema and the record accept the same argument values")
+    void argumentValuesAgree(String value) {
+        var args = SchemaResource.object(SchemaResource.object(SchemaResource.object(SchemaResource.object(
+                properties.get("lines")).get("items")).get("properties")).get("args"));
+        var pattern = Pattern.compile((String) SchemaResource.object(args.get("additionalProperties")).get("pattern"));
+
+        assertEquals(NarrativeLine.isValue(value), pattern.matcher(value).find(),
+                "both should judge the value the same");
+    }
+
+    static Stream<ChatTurn> notices() {
+        var at = Instant.parse("2026-12-24T10:00:00Z");
+        var turnId = TurnId.of(4);
+        var line = NarrativeLine.of(NarrativeLine.Key.TASK_ENDED, at, Map.of("task_id", "TASK-001", "outcome", "done"),
+                new NarrativeLine.Ref(NarrativeLine.Ref.Kind.TASK, "TASK-001"));
+        return Stream.concat(Stream.of(ChatTurn.notice(turnId, List.of(line), null)),
+                Stream.of(new ProposalOutcome(turnId, ProposalOutcome.State.ACCEPTED, null, at),
+                        new ProposalOutcome(turnId, ProposalOutcome.State.APPLIED, null, at),
+                        new ProposalOutcome(turnId, ProposalOutcome.State.REJECTED, null, at),
+                        new ProposalOutcome(turnId, ProposalOutcome.State.REFUSED,
+                                new Finding(Finding.Key.CHECK_FAILED, "the check failed"), at),
+                        new ProposalOutcome(turnId, ProposalOutcome.State.LAPSED,
+                                new Finding(Finding.Key.LAPSED, null), at),
+                        new ProposalOutcome(turnId, ProposalOutcome.State.CONFLICT,
+                                new Finding(Finding.Key.CHANGED_SINCE, "3"), at),
+                        new ProposalOutcome(turnId, ProposalOutcome.State.CONFLICT,
+                                new Finding(Finding.Key.ALREADY_QUEUED, null), at))
+                        .map(outcome -> ChatTurn.notice(turnId, List.of(), outcome)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("notices")
+    @DisplayName("a written notice validates against the schema")
+    void writtenNoticeValidates(ChatTurn notice) {
+        assertEquals(List.of(), violations(SchemaValidation.compile(SchemaResource.text(SCHEMA)), notice),
+                "the written notice should validate");
+    }
+
+    static Stream<Arguments> brokenNotices() {
+        var lines = notices().findFirst().orElseThrow();
+        var lapsed = notices().filter(turn -> turn.proposal() != null
+                && turn.proposal().state() == ProposalOutcome.State.LAPSED).findFirst().orElseThrow();
+        return Stream.of(
+                Arguments.of("a text", lines, "\"text\":\"\"", "\"text\":\"words\""),
+                Arguments.of("a model", lines, "\"model\":null", "\"model\":\"model-a\""),
+                Arguments.of("neither lines nor a proposal", lapsed, "\"proposal\":\\{.*", "\"proposal\":null}"),
+                Arguments.of("lines of a reply", lines, "\"kind\":\"notice\"", "\"kind\":\"message\""),
+                Arguments.of("a sentence as an argument", lines, "\"outcome\":\"done\"",
+                        "\"outcome\":\"a sentence\""),
+                Arguments.of("a key outside the catalogue", lines, "chat.line.task_ended", "chat.line.task_started"),
+                Arguments.of("a finding of another state", lapsed, "\"state\":\"lapsed\"",
+                        "\"state\":\"applied\""));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("brokenNotices")
+    @DisplayName("the schema and the reader both refuse a notice with")
+    void brokenNoticeIsRefused(String name, ChatTurn notice, String pattern, String replacement) {
+        var broken = new String(ChatTurnCodec.write(notice), UTF_8).replaceFirst(pattern, replacement);
+        var bytes = broken.getBytes(UTF_8);
+        var file = Path.of("turns.jsonl");
+
+        assertAll(name,
+                () -> assertFalse(SchemaValidation.validate(SchemaValidation.compile(SchemaResource.text(SCHEMA)),
+                        broken).isEmpty(), "the schema should refuse the notice"),
+                () -> assertThrows(StoreRefusal.class, () -> ChatTurnCodec.read(file, bytes),
+                        "the reader should refuse the notice"));
     }
 
     private static List<String> violations(Schema validator, ChatTurn turn) {

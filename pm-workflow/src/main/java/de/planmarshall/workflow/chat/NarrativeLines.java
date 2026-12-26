@@ -1,0 +1,475 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.chat;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.spi.HoldIntervals.HoldInterval;
+import de.planmarshall.core.store.DecisionBlocks;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicRegisterItem;
+import de.planmarshall.core.store.EpicSettingsStore;
+import de.planmarshall.core.store.NarrativeLine;
+import de.planmarshall.core.store.NarrativeLine.Key;
+import de.planmarshall.core.store.NarrativeLine.Ref;
+import de.planmarshall.core.store.PlanHistoryLine;
+import de.planmarshall.core.store.PlanOutcome;
+import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.ReplanRecord;
+import de.planmarshall.core.store.ReplanTrigger;
+import de.planmarshall.core.store.ReviewDraft;
+import de.planmarshall.core.store.SourceManifest;
+import de.planmarshall.core.store.WaiverRecord;
+import de.planmarshall.workflow.ast.Phase;
+import de.planmarshall.workflow.finalize.PullRequestObservation;
+import de.planmarshall.workflow.plan.CompositionEvent;
+import de.planmarshall.workflow.plan.CompositionRecord;
+
+/**
+ * Derives the lines of a subject's narrative from its events (State Catalogue § The Subject's Narrative): every key of
+ * the closed catalogue has exactly one function here, and an event that is not in the catalogue yields no line.
+ * <p>
+ * The functions are pure, and read two kinds of events. A record that carries the instant of its event (a plan's
+ * history, its compositions, questions, waivers and triggers, a hold's interval, an epic's rows and register) gives the
+ * same lines whenever it is read. A change no record dates (a task's end, a pull request's state, the start of a paused
+ * plan, the automatic mode, a review's disposition, an entry's sources) is given as the state before and after it with
+ * its instant, and its caller keeps the line.
+ * <p>
+ * An argument is always an id, a number or a closed value. Where a record holds a text at that place (the reason of a
+ * waiver, the verdict on a source, the statement of a finding), the line names the id or the kind instead.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class NarrativeLines {
+
+    private static final String PLAN = "plan";
+
+    private static final String CHANNEL = "channel";
+
+    private static final String REASON = "reason";
+
+    private static final String OUTCOME = "outcome";
+
+    private static final String AT = "at";
+
+    private static final String AFTER = "after";
+
+    /**
+     * {@code phase_changed}: the plan entered a phase. A state entered within the phase, a state left, a call and a
+     * return tell nothing.
+     *
+     * @param history the plan's history, in its order
+     * @return the lines, in the order of the history
+     */
+    public static List<NarrativeLine> phases(List<PlanHistoryLine> history) {
+        var lines = new ArrayList<NarrativeLine>();
+        @Nullable Phase current = null;
+        for (var event : history) {
+            if (event.event() != PlanHistoryLine.Event.ENTERED) {
+                continue;
+            }
+            var entered = Arrays.stream(Phase.values()).filter(phase -> phase.wireName().equals(event.phase()))
+                    .findFirst();
+            if (entered.isPresent() && entered.get() != current) {
+                current = entered.get();
+                lines.add(NarrativeLine.of(Key.PHASE_CHANGED, event.at(),
+                        Map.of("phase", current.callStateId().substring(Phase.CALL_STATE_PREFIX.length()))));
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    /**
+     * {@code version_changed}: a composed instance version is in force, with what composed it: a revision from a chat,
+     * another re-planning, or any other composition. An attempt that composed no version tells nothing.
+     *
+     * @param compositions the plan's composition log
+     * @param replans      the plan's re-planning records, which name the chat a version came from
+     * @return the lines, in the order of the log
+     */
+    public static List<NarrativeLine> versions(List<CompositionRecord> compositions, List<ReplanRecord> replans) {
+        var lines = new ArrayList<NarrativeLine>();
+        for (var composition : compositions) {
+            var version = composition.version();
+            if (version != null) {
+                lines.add(NarrativeLine.of(Key.VERSION_CHANGED, composition.recordedAt(),
+                        Map.of("version", version.toString(), "cause", cause(composition, version, replans))));
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    private static String cause(CompositionRecord composition, Integer version, List<ReplanRecord> replans) {
+        if (composition.event() != CompositionEvent.REPLAN) {
+            return "other";
+        }
+        return replans.stream().anyMatch(replan -> version.equals(replan.instanceVersion()) && replan.chat() != null)
+                ? "chat" : "replan";
+    }
+
+    /**
+     * {@code task_ended}: a plan task is done or infeasible. A task that starts, waits or is removed tells nothing; the
+     * catalogue's outcome {@code failed} has no status of a plan task.
+     *
+     * @param before the task before the change
+     * @param after  the task after it
+     * @param at     the instant of the change
+     * @return the line; empty where the task did not end with this change
+     */
+    public static Optional<NarrativeLine> taskEnded(PlanTaskRecord before, PlanTaskRecord after, Instant at) {
+        Objects.requireNonNull(after, AFTER);
+        if (before.status() == after.status()) {
+            return Optional.empty();
+        }
+        var outcome = switch (after.status()) {
+            case COMPLETED -> "done";
+            case INFEASIBLE -> "infeasible";
+            case PENDING, IN_PROGRESS, REMOVED -> null;
+        };
+        return Optional.ofNullable(outcome).map(ended -> NarrativeLine.of(Key.TASK_ENDED, at,
+                Map.of("task_id", after.taskId(), OUTCOME, ended), new Ref(Ref.Kind.TASK, after.taskId())));
+    }
+
+    /**
+     * {@code decision_opened}, {@code decision_answered}, {@code decision_closed}: a decision of the subject, named by
+     * the first question of its set, which is its address. The revision, adjudication and delivery of a question tell
+     * nothing, nor do the further questions of the set.
+     *
+     * @param questions the subject's question log, in its order
+     * @param scope     the kind of the scope that asked: what a question of the scope itself blocks, while one of a
+     *                  plan task blocks that task
+     * @return the lines, in the order of the log
+     */
+    public static List<NarrativeLine> decisions(List<QuestionRecord> questions, DecisionBlocks.ScopeKind scope) {
+        Objects.requireNonNull(scope, "scope");
+        var addresses = new LinkedHashSet<String>();
+        var lines = new ArrayList<NarrativeLine>();
+        for (var question : questions) {
+            var id = question.questionId();
+            if (question.event() == QuestionEvent.ASKED
+                    && (question.questionSet() == null || id.equals(question.questionSet()))) {
+                addresses.add(id);
+            }
+            if (addresses.contains(id)) {
+                decision(question, scope).ifPresent(lines::add);
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    private static Optional<NarrativeLine> decision(QuestionRecord question, DecisionBlocks.ScopeKind scope) {
+        var id = question.questionId();
+        var args = new HashMap<>(Map.of("id", id));
+        var key = switch (question.event()) {
+            case ASKED -> {
+                args.put("blocks", question.planTaskId() == null
+                        ? scope.block().wireName() : DecisionBlocks.TASK.wireName());
+                yield Key.DECISION_OPENED;
+            }
+            case ANSWERED -> {
+                args.put(CHANNEL, Objects.requireNonNull(question.channel(), CHANNEL).wireName());
+                putDevice(args, question.deviceId());
+                yield Key.DECISION_ANSWERED;
+            }
+            case WITHDRAWN, CANCELLED -> {
+                args.put(REASON, valueOr(question.reason(), question.event().wireName()));
+                yield Key.DECISION_CLOSED;
+            }
+            case REVISED, ADJUDICATED, DELIVERED -> null;
+        };
+        return Optional.ofNullable(key).map(told -> NarrativeLine.of(told, question.at(), args,
+                new Ref(Ref.Kind.DECISION, id)));
+    }
+
+    /**
+     * {@code hold_opened}, {@code hold_cleared}: a hold or condition of the subject.
+     *
+     * @param holds the intervals of the subject's holds
+     * @return the opening of each and, where it has closed, its clearing
+     */
+    public static List<NarrativeLine> holds(List<HoldInterval> holds) {
+        var lines = new ArrayList<NarrativeLine>();
+        for (var hold : holds) {
+            var args = Map.of(REASON, valueOr(hold.reason(), hold.kind()));
+            var refs = NarrativeLine.isValue(hold.id()) ? new Ref[]{new Ref(Ref.Kind.HOLD, hold.id())} : new Ref[0];
+            lines.add(NarrativeLine.of(Key.HOLD_OPENED, hold.openedAt(), args, refs));
+            if (hold.closedAt() != null) {
+                lines.add(NarrativeLine.of(Key.HOLD_CLEARED, hold.closedAt(), args, refs));
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    /**
+     * {@code waiver_granted}, {@code waiver_revoked}: a waiver of the plan, named by its gate. A revocation names the
+     * gate of the waiver it revokes; the operator's reason is a text and is not told.
+     *
+     * @param waivers the plan's waiver log, in its order
+     * @return the lines, in the order of the log
+     */
+    public static List<NarrativeLine> waivers(List<WaiverRecord> waivers) {
+        var gates = new HashMap<String, String>();
+        var lines = new ArrayList<NarrativeLine>();
+        for (var waiver : waivers) {
+            var granted = waiver.event() == WaiverRecord.Event.WAIVED;
+            if (granted) {
+                gates.put(waiver.waiverId(), valueOr(waiver.gate(), waiver.waiverId()));
+            }
+            lines.add(NarrativeLine.of(granted ? Key.WAIVER_GRANTED : Key.WAIVER_REVOKED, waiver.at(),
+                    Map.of("gate", gates.getOrDefault(waiver.waiverId(), waiver.waiverId()))));
+        }
+        return List.copyOf(lines);
+    }
+
+    /**
+     * {@code plan_pausing}, {@code plan_paused}: the operator's pause of the plan. A pause that holds in the moment it
+     * was asked for is told as paused alone.
+     *
+     * @param planId the plan
+     * @param pause  the pause of its status
+     * @return the lines of what the pause has reached
+     */
+    public static List<NarrativeLine> paused(String planId, PlanPauseRecord pause) {
+        var plan = new Ref(Ref.Kind.PLAN, planId);
+        var lines = new ArrayList<NarrativeLine>();
+        var reached = pause.reachedAt();
+        if (!pause.requestedAt().equals(reached)) {
+            lines.add(NarrativeLine.of(Key.PLAN_PAUSING, pause.requestedAt(),
+                    Map.of(PLAN, planId, "point", pause.point()), plan));
+        }
+        if (reached != null) {
+            lines.add(NarrativeLine.of(Key.PLAN_PAUSED, reached, act(planId, pause.channel(), pause.deviceId()),
+                    plan));
+        }
+        return List.copyOf(lines);
+    }
+
+    /**
+     * {@code plan_started}: the operator started the paused or pausing plan again.
+     *
+     * @param planId   the plan
+     * @param channel  the operator's channel
+     * @param deviceId the paired device; {@code null} on the terminal
+     * @param at       the instant of the start
+     * @return the line
+     */
+    public static NarrativeLine started(String planId, String channel, @Nullable String deviceId, Instant at) {
+        return NarrativeLine.of(Key.PLAN_STARTED, at, act(planId, channel, deviceId),
+                new Ref(Ref.Kind.PLAN, planId));
+    }
+
+    private static Map<String, String> act(String planId, String channel, @Nullable String deviceId) {
+        var args = new HashMap<>(Map.of(PLAN, planId, CHANNEL, channel));
+        putDevice(args, deviceId);
+        return args;
+    }
+
+    /**
+     * {@code replan_triggered}: a re-planning trigger was raised for the plan.
+     *
+     * @param triggers the pending trigger of the plan's status and those of its re-planning records; a trigger given
+     *                 twice is one event
+     * @return a line per trigger, in the order given
+     */
+    public static List<NarrativeLine> triggers(Collection<ReplanTrigger> triggers) {
+        return new LinkedHashSet<>(triggers).stream().map(trigger -> NarrativeLine.of(Key.REPLAN_TRIGGERED,
+                trigger.raisedAt(), Map.of("trigger", trigger.kind().wireName()))).toList();
+    }
+
+    /**
+     * {@code pr_opened}, {@code pr_merged}, {@code pr_closed}: the state of the plan's pull request changed. A failed
+     * read is no state of the pull request and tells nothing.
+     *
+     * @param before the state before; {@code null} where the plan had no pull request
+     * @param after  the state after
+     * @param number the number of the pull request
+     * @param at     the instant of the change
+     * @return the line; empty where the state is the same or unknown
+     */
+    public static Optional<NarrativeLine> pullRequest(PullRequestObservation.@Nullable State before,
+            PullRequestObservation.State after, long number, Instant at) {
+        if (before == after) {
+            return Optional.empty();
+        }
+        var key = switch (after) {
+            case OPEN -> Key.PR_OPENED;
+            case MERGED -> Key.PR_MERGED;
+            case CLOSED -> Key.PR_CLOSED;
+            case UNAVAILABLE -> null;
+        };
+        return Optional.ofNullable(key)
+                .map(told -> NarrativeLine.of(told, at, Map.of("number", Long.toString(number))));
+    }
+
+    /**
+     * {@code row_staged}, {@code row_started}, {@code row_landed}, {@code row_failed}, {@code row_cancelled}: the rows
+     * of the epic. A row that ends after its start landed or failed, and a failed one names the outcome of its plan,
+     * never its own status; a row that ends before its start was cancelled. A row that pauses, is parked, superseded,
+     * split, retired, transferred or resolved tells nothing more.
+     *
+     * @param rows     the rows of the epic's queue
+     * @param outcomes the outcomes of the ended plans by their ids; a failed row without one is not told yet
+     * @return the lines, row by row
+     */
+    public static List<NarrativeLine> rows(List<EpicQueueRow> rows, Map<String, PlanOutcome> outcomes) {
+        var lines = new ArrayList<NarrativeLine>();
+        for (var row : rows) {
+            lines.add(row(Key.ROW_STAGED, row, row.stagedAt()));
+            var startedAt = row.startedAt();
+            if (startedAt != null) {
+                lines.add(row(Key.ROW_STARTED, row, startedAt));
+            }
+            switch (row.status()) {
+                case MERGED, COMPLETED -> lines.add(row(Key.ROW_LANDED, row, row.updatedAt()));
+                case CANCELLED, ABANDONED, RETURNED -> {
+                    if (startedAt != null) {
+                        failed(row, outcomes.get(row.planId())).ifPresent(lines::add);
+                    } else if (row.status() == EpicQueueRow.Status.CANCELLED) {
+                        lines.add(row(Key.ROW_CANCELLED, row, row.updatedAt()));
+                    }
+                }
+                case STAGED, RUNNING, PAUSING, PAUSED, HANDED_BACK, PARKED, SUPERSEDED, SPLIT, RETIRED, TRANSFERRED,
+                        RESOLVED -> {
+                    // no line of the catalogue
+                }
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    private static NarrativeLine row(Key key, EpicQueueRow row, Instant at) {
+        return NarrativeLine.of(key, at, Map.of(PLAN, row.planId()), new Ref(Ref.Kind.PLAN, row.planId()));
+    }
+
+    private static Optional<NarrativeLine> failed(EpicQueueRow row, @Nullable PlanOutcome outcome) {
+        if (outcome == null) {
+            return Optional.empty();
+        }
+        return switch (outcome) {
+            case CANCELLED, ABANDONED, ABORTED, RETURNED, HANDED_BACK -> Optional.of(NarrativeLine.of(Key.ROW_FAILED,
+                    row.updatedAt(), Map.of(PLAN, row.planId(), OUTCOME, outcome.wireName()),
+                    new Ref(Ref.Kind.PLAN, row.planId())));
+            case MERGED, NO_CHANGE, RELEASED -> Optional.empty();
+        };
+    }
+
+    /**
+     * {@code auto_changed}: the epic's automatic mode was switched. Another setting tells nothing.
+     *
+     * @param before the epic's settings before the change
+     * @param after  the settings after it
+     * @param at     the instant of the change
+     * @return the line; empty where the automatic mode is the same
+     */
+    public static Optional<NarrativeLine> autoChanged(EpicSettingsStore.Settings before,
+            EpicSettingsStore.Settings after, Instant at) {
+        return before.autoStart() == after.autoStart() ? Optional.empty()
+                : Optional.of(NarrativeLine.of(Key.AUTO_CHANGED, at,
+                        Map.of("state", after.autoStart() ? "on" : "off")));
+    }
+
+    /**
+     * {@code register_added}: a finding or a watch of the epic's register, named by its id and never by its statement.
+     *
+     * @param items the items of the register
+     * @return a line per item at its opening; the later changes of an item tell nothing
+     */
+    public static List<NarrativeLine> registered(List<EpicRegisterItem> items) {
+        return items.stream().map(item -> NarrativeLine.of(Key.REGISTER_ADDED, item.openedAt(),
+                Map.of("kind", item.register() == EpicRegisterItem.Register.WATCHES ? "watch" : "finding", "item",
+                        item.itemId()))).toList();
+    }
+
+    /**
+     * {@code item_disposed}: an item of the epic's review took a disposition outside a chat. A disposition a chat led
+     * to is the chat's own event and tells nothing, nor does the withdrawal of one.
+     *
+     * @param before the review before the change; {@code null} where there was none
+     * @param after  the review after it, whose instant is the line's
+     * @return the lines, in the order of the review
+     */
+    public static List<NarrativeLine> disposed(@Nullable ReviewDraft before, ReviewDraft after) {
+        Objects.requireNonNull(after, AFTER);
+        var lines = new ArrayList<NarrativeLine>();
+        for (var item : after.items()) {
+            var disposition = item.disposition();
+            var earlier = before == null ? null
+                    : before.item(item.itemId()).map(ReviewDraft.Item::disposition).orElse(null);
+            if (disposition != null && item.origin() == null && !disposition.equals(earlier)) {
+                lines.add(NarrativeLine.of(Key.ITEM_DISPOSED, after.updatedAt(),
+                        Map.of("item", item.itemId(), "disposition", disposition.kind().wireName())));
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    /**
+     * {@code source_added}, {@code source_removed}, {@code source_flagged}: the sources of an entry. A source is named
+     * by its id, a flagged one by its id and kind, since its reference and the verdict's reason are untrusted.
+     *
+     * @param before the entry's sources before the change; {@code null} where it had none
+     * @param after  the sources after it
+     * @param at     the instant of the change
+     * @return the lines: what was added and flagged in the order of the entry, then what was removed
+     */
+    public static List<NarrativeLine> sources(@Nullable SourceManifest before, SourceManifest after, Instant at) {
+        Objects.requireNonNull(at, AT);
+        var earlier = new HashMap<String, SourceManifest.Source>();
+        if (before != null) {
+            before.sources().forEach(source -> earlier.put(source.sourceId(), source));
+        }
+        var lines = new ArrayList<NarrativeLine>();
+        for (var source : after.sources()) {
+            var known = earlier.remove(source.sourceId());
+            if (known == null) {
+                lines.add(NarrativeLine.of(Key.SOURCE_ADDED, source.addedAt(), Map.of("source", source.sourceId())));
+            }
+            if (source.verdict() == SourceManifest.Verdict.SUSPICIOUS
+                    && (known == null || known.verdict() != SourceManifest.Verdict.SUSPICIOUS)) {
+                lines.add(NarrativeLine.of(Key.SOURCE_FLAGGED, at,
+                        Map.of("source", source.sourceId(), REASON, source.kind().wireName())));
+            }
+        }
+        if (before != null) {
+            before.sources().stream().filter(source -> earlier.containsKey(source.sourceId()))
+                    .forEach(source -> lines.add(NarrativeLine.of(Key.SOURCE_REMOVED, at,
+                            Map.of("source", source.sourceId()))));
+        }
+        return List.copyOf(lines);
+    }
+
+    private static void putDevice(Map<String, String> args, @Nullable String deviceId) {
+        if (deviceId != null) {
+            args.put("device", deviceId);
+        }
+    }
+
+    /** @return the value where a line can carry it, else what names the same event without a text */
+    private static String valueOr(@Nullable String value, String other) {
+        return value != null && NarrativeLine.isValue(value) ? value : other;
+    }
+}
