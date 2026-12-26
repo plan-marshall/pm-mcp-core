@@ -4447,9 +4447,9 @@ sanity-file admission. `CLAUDE.md` and `AGENTS.md` are not protected paths, and 
 `docs/lefthook.yml` or `.pre-commit-config.yaml.bak` is not protected either.
 
 `HarnessIntegrationTable` is the single compiled harness-integration table of the repository: per harness row of the
-Harness Integration Table of `pm-mcp-clients`, its protected project-configuration paths and its instruction files, with
-`HARNESSES`, `protectedProjectConfigurationPaths()`, `instructionFiles()` and `byProfile(profile)`. The table is
-compiled data and never read from the harness profile or the sibling checkout. `HarnessIntegrationTableTest` pins both
+Harness Integration Table of `pm-mcp-clients`, its project skill directory, its protected project-configuration paths and
+its instruction files, with `HARNESSES`, `protectedProjectConfigurationPaths()`, `instructionFiles()` and `byProfile(profile)`. The table is
+compiled data and never read from the harness profile or the sibling checkout. `HarnessIntegrationTableTest` pins the
 columns against the committed golden copy `harness-integration-table.golden.adoc` in the test resources, which names
 its source path and commit (F-10); re-pinning the copy when `pm-mcp-clients` changes the table is owed outside
 (`PLAN-CL-01`'s owed-outside register).

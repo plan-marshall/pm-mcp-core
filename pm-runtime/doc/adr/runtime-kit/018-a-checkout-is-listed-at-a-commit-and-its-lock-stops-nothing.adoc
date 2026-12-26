@@ -22,7 +22,7 @@ repository content and can hold links, broken files and a broken lock.
 checkout is at; the listing runs no git.
 
 * `.claude/skills/` belongs to `claude`, `.opencode/skills/` to `opencode`, `.agents/skills/` to `antigravity` and `codex`,
-  `.marshall/skills/` to no harness. That a harness also reads the directory of another one is not said.
+  `.marshall/skills/` to no harness. The directories of the harnesses are those of `HarnessIntegrationTable` in `pm-core`. That a harness also reads the directory of another one is not said.
 * A skill is a directory with a regular `SKILL.md`. A link is followed inside the checkout only. A directory that several
   harness directories reach is one skill, at its real path, with the harnesses of all of them. Its name is the one of its
   entry there: a link can differ from the directory it leads to, and harness and lock know the skill by the entry. Of several

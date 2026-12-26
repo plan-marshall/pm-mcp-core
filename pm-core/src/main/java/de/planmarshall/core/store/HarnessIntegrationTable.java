@@ -12,15 +12,17 @@ package de.planmarshall.core.store;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
 /**
  * The single compiled harness-integration table of the repository (Operator decisions 2026-12-11, G12 and H19): per
  * harness row of {@code doc/specification/harness-integration/01-harness-detection.adoc} of {@code pm-mcp-clients}, the
- * project-configuration paths protected in a plan and the instruction files the harness loads.
+ * project skill directory, the project-configuration paths protected in a plan and the instruction files the harness
+ * loads.
  * <p>
  * The table is compiled data, never read from the harness profile or from the sibling checkout at run time: the
- * generated profile schema carries no protected project-configuration paths, and a test pins both columns against a
+ * generated profile schema carries no protected project-configuration paths, and a test pins the columns against a
  * committed golden copy of the block that names its source path and commit (F-10). Re-pinning the golden copy when
  * {@code pm-mcp-clients} changes the table is owed outside this repository. {@link ProtectedPaths} reads the protected
  * project-configuration paths; a later plan reads the instruction files and compiles no table of its own.
@@ -36,19 +38,23 @@ import lombok.experimental.UtilityClass;
 public final class HarnessIntegrationTable {
 
     /**
-     * One harness row: the profile id, the project-configuration paths protected in a plan and the instruction files
-     * the harness loads.
+     * One harness row: the profile id, the project skill directory, the project-configuration paths protected in a plan
+     * and the instruction files the harness loads.
      *
      * @param profile                          the harness profile id
+     * @param projectSkillDirectory            the harness's own project skill directory, relative to the repository
+     *                                         and without a closing {@code /}
      * @param protectedProjectConfigurationPaths the repository-relative path patterns of the project configuration
      * @param instructionFiles                 the instruction file names and patterns, at any depth
      * @since 0.1
      */
-    public record Harness(String profile, List<String> protectedProjectConfigurationPaths,
-    List<String> instructionFiles) {
+    @Builder
+    public record Harness(String profile, String projectSkillDirectory,
+    List<String> protectedProjectConfigurationPaths, List<String> instructionFiles) {
 
         /**
          * @param profile                          the profile id
+         * @param projectSkillDirectory            the project skill directory
          * @param protectedProjectConfigurationPaths the protected project-configuration patterns, copied
          * @param instructionFiles                 the instruction files and patterns, copied
          * @throws NullPointerException     if a component is {@code null}
@@ -59,6 +65,7 @@ public final class HarnessIntegrationTable {
             if (profile.isBlank()) {
                 throw new IllegalArgumentException("profile must not be blank");
             }
+            Objects.requireNonNull(projectSkillDirectory, "projectSkillDirectory");
             protectedProjectConfigurationPaths = List
                     .copyOf(Objects.requireNonNull(protectedProjectConfigurationPaths, "protectedProjectConfigurationPaths"));
             instructionFiles = List.copyOf(Objects.requireNonNull(instructionFiles, "instructionFiles"));
@@ -71,12 +78,12 @@ public final class HarnessIntegrationTable {
 
     /** Every harness row of the table, in the table's order. */
     public static final List<Harness> HARNESSES = List.of(
-            new Harness("claude", List.of(".claude/**", ".mcp.json"),
+            new Harness("claude", ".claude/skills", List.of(".claude/**", ".mcp.json"),
                     List.of(CLAUDE_MD, "CLAUDE.local.md", AGENTS_MD, ".claude/rules/**/*.md")),
-            new Harness("opencode", List.of(".opencode/**", "opencode.json", "opencode.jsonc"),
+            new Harness("opencode", ".opencode/skills", List.of(".opencode/**", "opencode.json", "opencode.jsonc"),
                     List.of(AGENTS_MD, CLAUDE_MD)),
-            new Harness("antigravity", List.of(".agents/**"), List.of("GEMINI.md", AGENTS_MD)),
-            new Harness("codex", List.of(".codex/**", ".agents/**"),
+            new Harness("antigravity", ".agents/skills", List.of(".agents/**"), List.of("GEMINI.md", AGENTS_MD)),
+            new Harness("codex", ".agents/skills", List.of(".codex/**", ".agents/**"),
                     List.of(AGENTS_MD, "AGENTS.override.md")));
 
     /**

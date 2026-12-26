@@ -15,6 +15,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.HarnessIntegrationTable;
 
 /**
  * The skills of an enrolled checkout at its current commit (PM-SKILL-6; Kits § The Project's Own Skills): those of the
@@ -51,13 +54,14 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
     /** The lock of {@code npx skills} at the root of a checkout. */
     public static final String LOCK_FILE = "skills-lock.json";
 
+    /** The project's skills for {@code PM-MCP}, which no harness reads. */
+    private static final String MARSHALL_SKILLS = ".marshall/skills";
+
     /**
      * The skill directories of a checkout, each with the harnesses whose own project skill directory it is (Harness
      * Integration, Harness Integration Table). That a harness also reads the directory of another one is not said here.
      */
-    private static final Map<String, Set<String>> DIRECTORIES = Map.of(".claude/skills", Set.of("claude"),
-            ".opencode/skills", Set.of("opencode"), ".agents/skills", Set.of("antigravity", "codex"),
-            ".marshall/skills", Set.of());
+    private static final Map<String, Set<String>> DIRECTORIES = directories();
 
     /** One entry of a skill directory with the directory it leads to. */
     private record Entry(String name, Path real) {
@@ -90,6 +94,15 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
     /** @return why the {@code skills-lock.json} could not be read; empty where it was, or there is none */
     public Optional<String> lockDefectValue() {
         return Optional.ofNullable(lockDefect);
+    }
+
+    private static Map<String, Set<String>> directories() {
+        var directories = new TreeMap<String, Set<String>>();
+        for (var harness : HarnessIntegrationTable.HARNESSES) {
+            directories.computeIfAbsent(harness.projectSkillDirectory(), _ -> new TreeSet<>()).add(harness.profile());
+        }
+        directories.put(MARSHALL_SKILLS, Set.of());
+        return Collections.unmodifiableMap(directories);
     }
 
     /**
