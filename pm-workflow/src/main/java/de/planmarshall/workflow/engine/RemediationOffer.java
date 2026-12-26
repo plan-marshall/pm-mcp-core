@@ -143,8 +143,8 @@ public class RemediationOffer {
      * @param reason     the task's reason on the conservative fallback or the retry reason, or {@code null}
      * @param confidence the decision confidence of a choice, 0 to 100, or {@code null} where none applies
      * @param facts      the facts snapshot of a choice, empty when none
-     * @param fixBalance what the choice was told about the unit's previous fix, or {@code null} for the first choice of
-     *                   its class and at every other decision point
+     * @param fixBalance what the choice was told about the unit's previous fix, or {@code null} when no fix of the
+     *                   class landed before and at every other decision point
      * @since 0.1
      */
     @Builder

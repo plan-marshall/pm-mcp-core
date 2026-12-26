@@ -45,6 +45,10 @@ the policy counters, and the sizes in git.
 
 * An archived plan shows the figures its records and its repository still give. When the repository no longer holds the
   commits, the sizes are `unknown` and the counts remain.
+* A self-review round and a loop-back iteration have no policy counter and so no record of the findings they carried.
+  Their `findings_cleared` and `net_worse` are `unknown`, and a landing with such a fix has a missing fact.
+* When the merge base is the head itself, the sizes are `0` for a plan whose ledger holds no commit and `unknown` for
+  every other one, because the base was then read after the merge.
 * The balance is read, never consulted: no gate, budget or re-planning trigger takes it. `FixBalanceFactsTest` holds the
   closed list of the classes of `pm-workflow` that name it.
 

@@ -25,8 +25,8 @@ the same reason an unplanned change that a fix made could not name the round tha
   The member is set exactly for that origin, and the origin stands on a `commit` row alone, because a fix is read from
   the row that names its commit. The `change` row beside it records a footprint and stays a `plan_change`.
 * The round of a policy class is the fix charge in the plan's policy counter, counted from 1 and never reset
-  (`LoopBackBudget`). A self-review round and a loop-back iteration are counted by their callers. A class and a round
-  name one round of the plan.
+  (`LoopBackBudget`). A loop-back iteration has the plan's `loop_back_iteration`, and a self-review round is counted by its
+  caller. A class and a round name one round of the plan.
 * `ChainTailCommit` writes the member from the class and round its caller hands in, also on the row it owes for the
   commit of an earlier attempt, whether the repeated call ends `done` or `stepped_out`.
 * `FixCommits` reads the fixes (`RemediationFixes`): in ledger order, the latest row of a class and round, because the

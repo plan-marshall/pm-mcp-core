@@ -67,30 +67,28 @@ public final class PlanFixBalance {
         var file = planDirectory.resolve(ReferencesStore.STORE_PATH);
         var capture = document(file, bytes -> ReferencesCodec.read(file, bytes))
                 .map(ReferencesRecord::realizedState).orElse(null);
-        return capture == null ? derive(planDirectory, null, true, null)
-                : derive(planDirectory, capture.baseRef(), true, capture.head());
+        return capture == null ? read(planDirectory, null, null)
+                : read(planDirectory, capture.baseRef(), capture.head());
     }
 
     /**
      * Reads the balance against the given revisions, as the facts of a decision during the plan need it.
      *
      * @param planDirectory the plan's directory, live or archived
-     * @param base          the base revision of the plan; {@code null} when it is not known
+     * @param base          the base revision or the merge base of the plan; {@code null} when it is not known
      * @param head          the plan's head; {@code null} when it is not known
      * @return the balance
      */
     public FixBalance read(Path planDirectory, @Nullable String base, @Nullable String head) {
         Objects.requireNonNull(planDirectory, "planDirectory");
-        return derive(planDirectory, base, false, head);
-    }
-
-    private FixBalance derive(Path planDirectory, @Nullable String base, boolean mergeBase, @Nullable String head) {
         var ledger = planDirectory.resolve(ChangeLedger.FILE_NAME);
-        var fixes = FixCommits.of(lines(planDirectory, ledger, ChangeLedgerRecord.FORMAT_VERSION,
-                line -> ChangeLedgerCodec.read(ledger, line)), git);
-        return FixBalance.derive(FixBalance.Records.builder().fixes(fixes)
+        var rows = lines(planDirectory, ledger, ChangeLedgerRecord.FORMAT_VERSION,
+                line -> ChangeLedgerCodec.read(ledger, line));
+        var uncommitted = rows.stream().allMatch(row -> row instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord>(
+                var _, var accepted) && accepted.kind() != ChangeLedgerRecord.Kind.COMMIT);
+        return FixBalance.derive(FixBalance.Records.builder().fixes(FixCommits.of(rows, git))
                 .findings(findings(planDirectory).orElse(null)).carried(carried(planDirectory)).base(base)
-                .mergeBase(mergeBase).head(head).build(), git);
+                .uncommitted(uncommitted).head(head).build(), git);
     }
 
     /** @return the current record of every finding; empty when a line of the ledger could not be read */
@@ -117,7 +115,7 @@ public final class PlanFixBalance {
         var carried = new HashMap<RemediationRound, List<String>>();
         counters.forEach((policyClass, counter) -> RemediationClass.fromWireName(policyClass)
                 .ifPresent(remediationClass -> counter.rounds().stream()
-                        .filter(round -> round.round() >= 1 && round.round() <= Integer.MAX_VALUE).forEach(round -> carried.put(
+                        .filter(round -> round.round() <= Integer.MAX_VALUE).forEach(round -> carried.put(
                         new RemediationRound(remediationClass, Math.toIntExact(round.round())), round.findings()))));
         return carried;
     }

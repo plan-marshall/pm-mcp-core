@@ -22,12 +22,13 @@ import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
-
-
 import java.util.function.Function;
 import java.util.function.Predicate;
+
+
 import lombok.experimental.UtilityClass;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.Phase;
@@ -36,6 +37,7 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 import de.planmarshall.core.store.ReferencesStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
 
 /**
  * Records the unplanned changes of an accepted task submit and of a remediation fix with their provenance (PM-WF-11):
@@ -55,6 +57,8 @@ import de.planmarshall.core.store.StoreRefusal;
  */
 @UtilityClass
 public class UnplannedChanges {
+
+    private static final CuiLogger LOGGER = new CuiLogger(UnplannedChanges.class);
 
     /**
      * Derives the unplanned changes a Task Diff Record adds to a references record.
@@ -190,11 +194,15 @@ public class UnplannedChanges {
         return written instanceof ReferencesStore.Written ? Optional.of(added) : Optional.empty();
     }
 
-    /** The references record; empty when the plan has none or it cannot be read, which holds up no transition. */
+    /**
+     * The references record; empty when the plan has none, or when it cannot be read, which is logged and holds up no
+     * transition.
+     */
     private static Optional<ReferencesRecord> readable(ReferencesStore store) {
         try {
             return store.snapshot();
-        } catch (StoreRefusal | UncheckedIOException _) {
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.warn(e, WorkflowLogMessages.WARN.UNPLANNED_CHANGES_UNRECORDED, e.getMessage());
             return Optional.empty();
         }
     }

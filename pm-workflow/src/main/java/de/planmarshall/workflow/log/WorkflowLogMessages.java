@@ -247,6 +247,17 @@ public final class WorkflowLogMessages {
                 .identifier(112)
                 .template("The diffs of the flagged files of %s could not be read (%s), they are shown without one")
                 .build();
+
+        /**
+         * Logged with the refusal when the references record of a plan cannot be read while a transition records
+         * unplanned changes; the refusal names the file. The transition goes on and the changes are not recorded, also
+         * not later. The component is {@code UnplannedChanges}.
+         */
+        public static final LogRecord UNPLANNED_CHANGES_UNRECORDED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(113)
+                .template("The unplanned changes are not recorded, the references record cannot be read: %s")
+                .build();
     }
 
     /** ERROR level messages. */

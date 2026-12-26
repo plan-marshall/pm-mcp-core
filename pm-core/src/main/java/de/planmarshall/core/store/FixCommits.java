@@ -27,8 +27,8 @@ import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
  * Reads the commits of a plan's remediation fixes from the rows of its change ledger (Store Schemas § Fix Attribution,
  * PM-WF-7): the {@code commit} rows of the origin {@code remediation_fix}, in ledger order.
  * <p>
- * A rebase that replays a fix appends a new row for the new commit, so the latest row of a class and round is the fix
- * and stands at its own place in the order. A commit that does not resolve any more stays in the list with that state,
+ * For a fix that a rebase replayed, the assembly appends a row of the new commit, so the latest row of a class and round
+ * is the fix and stands at its own place in the order. A commit that does not resolve any more stays in the list with that state,
  * and so does one whose state could not be read; neither is dropped. A line of the ledger that cannot be read could be a
  * fix as well, so its number is reported.
  *

@@ -117,6 +117,8 @@ class PlanFixBalanceTest {
         expect(git.diff(REPLAYED + "^", REPLAYED, List.of())).andReturn(new Read<>(List.of(changed(landed))))
                 .anyTimes();
         expect(git.diff(BASE, REPLAYED + "^", List.of())).andReturn(new Read<>(List.of(changed(fixSize)))).anyTimes();
+        expect(git.mergeBase(HEAD, HEAD)).andReturn(new Read<>(HEAD)).anyTimes();
+        expect(git.diff(HEAD, HEAD, List.of())).andReturn(new Read<>(List.of())).anyTimes();
         expect(git.diff(BASE, HEAD, List.of())).andReturn(new Read<>(List.of(changed(landed)))).anyTimes();
         expect(git.diff(BASE, FIX + "^", List.of())).andReturn(new Read<>(List.of())).anyTimes();
         replay(git);
@@ -180,6 +182,30 @@ class PlanFixBalanceTest {
                         .toList(), "the row names the current commit"),
                 () -> assertEquals(landed, balance.rounds().getFirst().size(), "the current commit is measured"),
                 () -> assertEquals(fixSize, balance.sizeBeforeFix(), "the size before is read at its parent"));
+    }
+
+    @Test
+    @DisplayName("tells a plan that changed nothing from one whose capture was taken after the merge")
+    void baseThatHoldsTheHead() throws IOException {
+        writeReferences(RealizedState.builder().state(ReferencesRecord.State.MEASURED).baseRef(HEAD)
+                .baseCommitsBehind(0).capturedAt(Instant.EPOCH).head(HEAD).filesTotal(0).insertionsTotal(0)
+                .deletionsTotal(0).build());
+        var merged = balances.read(plan);
+        Files.delete(plan.resolve("change-ledger.jsonl"));
+        var unchanged = balances.read(plan);
+
+        assertAll("the two plans whose base is their head",
+                () -> assertNull(merged.sizeAtLanding(), "the committed change is not measured as empty"),
+                () -> assertNull(merged.sizeBeforeFix(), "the size before the fix is unknown as well"),
+                () -> assertEquals(new Size(0, 0), unchanged.sizeAtLanding(), "a plan without a commit is empty"));
+    }
+
+    @Test
+    @DisplayName("is read against the revisions it is given, as a decision during the plan needs it")
+    void readsAgainstGivenRevisions() throws IOException {
+        Files.delete(plan.resolve("references.json"));
+
+        assertEquals(landed, balances.read(plan, BASE, HEAD).sizeAtLanding(), "the given revisions are measured");
     }
 
     @Test

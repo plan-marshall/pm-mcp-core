@@ -148,16 +148,16 @@ List<String> binaryFiles, boolean complete) {
      *                       counters; a round without a readable record is left out
      * @param base           the base revision of the plan as it stood before the merge, or the merge base a capture
      *                       recorded; {@code null} when it is not known
-     * @param mergeBase      whether {@code base} is the recorded merge base. A head equal to it is a plan that changed
-     *                       nothing, while a base revision that holds the head was read after the merge and measures
-     *                       nothing
+     * @param uncommitted    whether the plan is known to have made no commit. Then a base that holds the head is a plan
+     *                       that changed nothing; for every other plan such a base was read after the merge, and a size
+     *                       against it is unknown
      * @param head           the plan's landed head, or its present one before the landing; {@code null} when it is not
      *                       known
      * @since 0.1
      */
     @Builder
     public record Records(RemediationFixes fixes, @Nullable List<Finding> findings,
-    Map<RemediationRound, List<String>> carried, @Nullable String base, boolean mergeBase, @Nullable String head) {
+    Map<RemediationRound, List<String>> carried, @Nullable String base, boolean uncommitted, @Nullable String head) {
 
         /** @throws NullPointerException if the fixes or the carried findings are {@code null} */
         public Records {
@@ -186,7 +186,7 @@ List<String> binaryFiles, boolean complete) {
                 .findingsCleared(cleared(fix.remediation(), records, carriers).orElse(null))
                 .findingsIntroduced(introduced(fix.remediation(), records.findings()).orElse(null))
                 .size(measure.ofFix(fix).orElse(null)).build()).toList();
-        var mergeBase = records.mergeBase() ? records.base() : measure.mergeBase(records.base()).orElse(null);
+        var mergeBase = measure.mergeBase(records.base(), records.uncommitted()).orElse(null);
         var atLanding = measure.between(mergeBase, records.head()).orElse(null);
         return FixBalance.builder().rounds(rounds).sizeAtLanding(atLanding)
                 .sizeBeforeFix(beforeFix(fixes, measure, mergeBase, atLanding).orElse(null))
@@ -255,12 +255,13 @@ List<String> binaryFiles, boolean complete) {
     private record Measure(FixDiffReader git, @Nullable String head, Set<String> binaryFiles) {
 
         /**
-         * @return the merge base of the plan; empty when it could not be read, and when it is the head itself, because
-         *         then the base holds the plan already and a size against it would read as an empty change
+         * @return the merge base of the plan; empty when it could not be read, and when it is the head of a plan that
+         *         made a commit, because then the base holds the plan already and a size against it would read as an
+         *         empty change
          */
-        Optional<String> mergeBase(@Nullable String base) {
+        Optional<String> mergeBase(@Nullable String base, boolean uncommitted) {
             return base != null && head != null && git.mergeBase(base, head) instanceof Read<String>(var found)
-                    && !found.equals(head) ? Optional.of(found) : Optional.empty();
+                    && (uncommitted || !found.equals(head)) ? Optional.of(found) : Optional.empty();
         }
 
         /** @return whether the plan's head holds the commit; {@code false} for one a rebase replaced */

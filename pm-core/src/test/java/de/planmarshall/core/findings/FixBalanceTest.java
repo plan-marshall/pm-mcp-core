@@ -309,11 +309,12 @@ class FixBalanceTest {
     }
 
     @Test
-    @DisplayName("measures a plan whose recorded merge base is its head as an empty change, not as unknown")
+    @DisplayName("measures a plan without a commit whose merge base is its head as an empty change, not as unknown")
     void planWithoutAChangeIsMeasured() {
+        mergeBase(HEAD, HEAD, HEAD);
         diff(HEAD, HEAD);
         var records = Records.builder().fixes(new RemediationFixes(List.of(), List.of())).findings(ledger)
-                .carried(Map.of()).base(HEAD).mergeBase(true).head(HEAD).build();
+                .carried(Map.of()).base(HEAD).uncommitted(true).head(HEAD).build();
 
         var balance = derive(records);
 

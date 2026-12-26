@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -179,17 +180,23 @@ class RemediationCommitTest {
                         changes.getFirst().remediation(), "The change names the class and round"));
     }
 
-    @Test
-    @DisplayName("a references record that cannot be read does not hold up the rows of the commit that was made")
-    void unreadableReferencesHoldNothingUp() throws IOException {
-        var store = new ReferencesStore(plan.scope());
-        plan.committed(transaction -> store.write(transaction, references("declared/" + path)));
-        Files.writeString(plan.scope().resolve(ReferencesStore.STORE_PATH), "{");
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("a references record that cannot be read is logged and does not hold up the rows of the commit")
+    void unreadableReferencesHoldNothingUp(boolean malformed) throws IOException {
+        var references = plan.scope().resolve(ReferencesStore.STORE_PATH);
+        if (malformed) {
+            Files.writeString(references, "{");
+        } else {
+            Files.createDirectory(references);
+        }
         entered(RemediationCause.SWEEP);
 
         settle(committing().fix(new FixRound("build-failure", 1)).changedPaths(List.of(path)).build());
 
         assertEquals(ChangeOrigin.REMEDIATION_FIX, rows().getLast().changeOrigin(), "The fix has its commit row");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.UNPLANNED_CHANGES_UNRECORDED.resolveIdentifierString());
     }
 
     @Test

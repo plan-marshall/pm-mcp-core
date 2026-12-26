@@ -19,6 +19,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -114,9 +115,25 @@ class FixBalanceFactsTest {
         var readable = round(RemediationClass.CI_FAILURE, 1, 1, 0, new Size(1, 1));
         var balance = FixBalance.builder().rounds(List.of(readable)).binaryFiles(List.of()).complete(false).build();
 
-        var facts = FixBalanceFacts.of(UNIT, balance).orElseThrow().asFacts();
+        var unread = FixBalance.builder().rounds(List.of()).binaryFiles(List.of()).complete(false).build();
 
-        assertEquals("false", facts.get("rounds_complete"), "the decision learns that a round may be missing");
+        var facts = FixBalanceFacts.of(UNIT, balance).orElseThrow().asFacts();
+        var withoutRound = FixBalanceFacts.of(UNIT, unread).orElseThrow().asFacts();
+
+        assertAll("the facts over a ledger with an unreadable line",
+                () -> assertEquals("1", facts.get("previous_fix_round"), "the readable round is named"),
+                () -> assertEquals("false", facts.get("rounds_complete"), "a later round may be missing"),
+                () -> assertEquals("unknown", withoutRound.get("previous_fix_round"), "no round could be read"),
+                () -> assertEquals("unknown", withoutRound.get("fix_size"), "no size of a fix is known"),
+                () -> assertEquals("false", withoutRound.get("rounds_complete"), "the only round may be missing"));
+    }
+
+    @Test
+    @DisplayName("name a round when the change ledger was read whole")
+    void completeFactsNameARound() {
+        var withoutRound = FixBalanceFacts.builder().complete(true);
+
+        assertThrows(IllegalArgumentException.class, withoutRound::build, "a complete balance names the round");
     }
 
     @Test
