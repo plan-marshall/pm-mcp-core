@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -949,7 +950,7 @@ public class DomainDescriptorValidator {
                             "'%s' declares no member '%s'".formatted(name, member));
                 }
             }
-            for (var member : required) {
+            for (var member : new TreeSet<>(required)) {
                 if (node.member(member).isEmpty()) {
                     throw DomainDescriptorRefusal.invalid(document, pointer(pointer, member),
                             "'%s' requires '%s'".formatted(name, member));
@@ -958,7 +959,7 @@ public class DomainDescriptorValidator {
         }
 
         private void requireMembers(JsonNode node, String pointer, Set<String> required) {
-            for (var member : required) {
+            for (var member : new TreeSet<>(required)) {
                 if (node.member(member).isEmpty()) {
                     throw DomainDescriptorRefusal.invalid(document, pointer(pointer, member),
                             "the document requires '%s'".formatted(member));

@@ -73,7 +73,7 @@ public final class ProviderCatalogue {
 
     private static final Set<String> MEMBERS = Set.of(KEY_MEMBER, IMPLEMENTATION_MEMBER, "cli_variant", "origins",
             "display_name", "enabled");
-    private static final Set<String> REQUIRED = Set.of(KEY_MEMBER, IMPLEMENTATION_MEMBER, "cli_variant", "origins",
+    private static final List<String> REQUIRED = List.of(KEY_MEMBER, IMPLEMENTATION_MEMBER, "cli_variant", "origins",
             "display_name");
     private static final Set<String> CLI_VARIANTS = Set.of("git", "gh", "glab");
     private static final Pattern PROVIDER_ID = Pattern
@@ -240,7 +240,7 @@ public final class ProviderCatalogue {
             findings.add(CatalogueFinding.builder()
                     .code(CatalogueFinding.Code.UNKNOWN_CATALOGUE_RECORD)
                     .catalogue(CATALOGUE).level(CatalogueLevel.PROJECT)
-                    .file("projects/<project>/local-config.json").pointer("/integrations/" + key)
+                    .file("projects/<project>/local-config.json").pointer("/integrations/" + key).key(key)
                     .reason("the key " + key + " names no provider record").build());
         }
         return findings;

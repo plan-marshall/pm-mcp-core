@@ -17,19 +17,22 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One finding of a catalogue load (Domain Extensions § Validation, § Owner Classes per Member): its code in the
- * specification's vocabulary, the catalogue, the level, the file and the JSON pointer of the value that broke the rule.
+ * specification's vocabulary, the catalogue, the level, the file, the JSON pointer of the value that broke the rule and
+ * the record key the refused entry names.
  *
  * @param code      the finding code
  * @param catalogue the catalogue's name
  * @param level     the level the finding belongs to
  * @param file      the file the finding names
  * @param pointer   the JSON pointer of the value, or {@code null} for a finding about the whole file
+ * @param key       the key the refused entry names, or {@code null} for an entry that names none and for a finding about
+ *                  the whole file; a reader that misses a key cannot rule out that such a finding is about it
  * @param reason    what is wrong
  * @since 0.1
  */
 @Builder
 public record CatalogueFinding(Code code, String catalogue, CatalogueLevel level, String file,
-@Nullable String pointer, String reason) {
+@Nullable String pointer, @Nullable String key, String reason) {
 
     /**
      * @throws NullPointerException if a required component is {@code null}

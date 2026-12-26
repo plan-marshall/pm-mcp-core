@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -471,7 +472,7 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
                             "the member '%s' is not declared by '%s'".formatted(member, name));
                 }
             }
-            for (var member : required) {
+            for (var member : new TreeSet<>(required)) {
                 if (!node.members().containsKey(member)) {
                     throw ProfileRefusal.recordInvalid(document, pointer + "/" + escape(member),
                             "the member '%s' of '%s' is missing".formatted(member, name));

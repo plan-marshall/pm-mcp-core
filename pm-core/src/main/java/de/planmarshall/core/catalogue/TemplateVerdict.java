@@ -22,8 +22,10 @@ import lombok.Builder;
  * {@code update_available} when it carries another version or another pin (the verdict then carries the effective
  * record's version and pin for the caller's refusal text), and {@code template_unknown} when the effective catalogue
  * holds no record for the template id. When the effective catalogue holds no record for the id and the loader refused
- * an entry, so the absence cannot be trusted, the result is the separate {@code catalogue_unreadable} verdict and is
- * never reported as {@code template_unknown}; a present effective record is judged against its own version and pin.
+ * an entry that could be the template's own, one that names its id or names no id, the absence cannot be trusted: the
+ * result is the separate {@code catalogue_unreadable} verdict and is never reported as {@code template_unknown}. The
+ * refusal of an entry that names another id says nothing about this template, and neither does a retired id, which the
+ * catalogue ignores on purpose. A present effective record is judged against its own version and pin.
  *
  * @param templateId the template_id the caller read
  * @param version    the effective record's version when the record exists, otherwise the reference's version
@@ -57,7 +59,9 @@ public record TemplateVerdict(String templateId, String version, String pin, Ver
         /** The effective catalogue holds no record for the template id. */
         TEMPLATE_UNKNOWN("template_unknown"),
 
-        /** The catalogue loader refused an entry, so the absence of the template cannot be claimed. */
+        /**
+         * The catalogue loader refused an entry that could be the template's own, so its absence cannot be claimed.
+         */
         CATALOGUE_UNREADABLE("catalogue_unreadable");
 
         private final String wireName;
@@ -87,8 +91,8 @@ public record TemplateVerdict(String templateId, String version, String pin, Ver
         Objects.requireNonNull(catalogue, "catalogue");
         var record = catalogue.record(reference.templateId());
         if (record.isEmpty()) {
-            var verdict = catalogue.refused().isEmpty() ? Verdict.TEMPLATE_UNKNOWN
-                    : Verdict.CATALOGUE_UNREADABLE;
+            var verdict = catalogue.refused().stream().anyMatch(finding -> couldBe(reference.templateId(), finding))
+                    ? Verdict.CATALOGUE_UNREADABLE : Verdict.TEMPLATE_UNKNOWN;
             return new TemplateVerdict(reference.templateId(), reference.version(), recordedPin, verdict);
         }
         var effective = record.get();
@@ -102,5 +106,11 @@ public record TemplateVerdict(String templateId, String version, String pin, Ver
         var current = effectiveVersion.equals(reference.version()) && effectivePin.equals(recordedPin);
         return new TemplateVerdict(reference.templateId(), effectiveVersion, effectivePin,
                 current ? Verdict.CURRENT : Verdict.UPDATE_AVAILABLE);
+    }
+
+    /** A refused entry could be the template's own when it names its id or no id; a retired id is ignored, not lost. */
+    private static boolean couldBe(String templateId, CatalogueFinding finding) {
+        return finding.code() != CatalogueFinding.Code.RETIRED_CATALOGUE_RECORD
+                && (finding.key() == null || templateId.equals(finding.key()));
     }
 }

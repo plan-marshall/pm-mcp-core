@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
@@ -425,7 +426,7 @@ public class BuildSystemRecordValidator {
                             "'%s' declares no member '%s'".formatted(name, member));
                 }
             }
-            for (var member : required) {
+            for (var member : new TreeSet<>(required)) {
                 if (node.member(member).isEmpty()) {
                     throw BuildSystemRecordRefusal.invalid(document, pointer(pointer, member),
                             "'%s' requires '%s'".formatted(name, member));
@@ -434,7 +435,7 @@ public class BuildSystemRecordValidator {
         }
 
         private void requireMembers(JsonNode node, String pointer, Set<String> required) {
-            for (var member : required) {
+            for (var member : new TreeSet<>(required)) {
                 if (node.member(member).isEmpty()) {
                     throw BuildSystemRecordRefusal.invalid(document, pointer(pointer, member),
                             "the record requires '%s'".formatted(member));

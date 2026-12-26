@@ -30,6 +30,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.profile.JsonNode;
+
 /**
  * The role artifact validator refuses every document that breaks the closed schema of
  * {@code model-work/01-roles-and-configuration.adoc#role-artifact} as a whole, with {@code schema_invalid}: an unknown
@@ -306,5 +308,16 @@ class RoleArtifactValidatorTest {
             map.put((String) entries[index], entries[index + 1]);
         }
         return map;
+    }
+
+    @Test
+    @DisplayName("an empty document is refused at the same member on every run")
+    void firstAbsentRequiredMemberIsTheSameOnEveryRun() {
+        var document = JsonNode.object(Map.of());
+
+        var refusal = assertThrows(RoleRefusal.class, () -> RoleArtifactValidator.validate(document, "empty"),
+                "an empty role artifact is refused");
+
+        assertEquals("/budget_floor_seconds", refusal.pointer(), "the first absent member in order is named");
     }
 }

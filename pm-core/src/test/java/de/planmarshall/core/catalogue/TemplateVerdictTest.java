@@ -21,16 +21,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.catalogue.CatalogueFinding.Code;
 import de.planmarshall.core.catalogue.TemplateVerdict.Verdict;
+import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
 
 /**
  * The kit item verdict against the effective server-template catalogue (Domain Extensions § Local MCP Server
@@ -145,6 +154,92 @@ class TemplateVerdictTest {
                         "the unreadable wire name is catalogue_unreadable"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusalsThatNameAnotherKey")
+    @DisplayName("a refusal that names another or a retired key leaves the absent template template_unknown")
+    void refusalOfAnotherKeyLeavesTemplateUnknown(String label, String level, Set<String> retired, Code code,
+            @TempDir Path base) throws Exception {
+        var key = secret();
+        writeSidecar(writeLevel(base, level), key);
+        var catalogue = ServerTemplateCatalogue.loadFrom(base, null,
+                new ServerTemplateCatalogue.Release(List.of(), retired), key, null, CatalogueAudit.NONE);
+
+        var verdict = TemplateVerdict.evaluate(TemplateRef.parse(TEMPLATE_ID + "@1.0.0"), RECORDED_PIN, catalogue);
+
+        assertAll("The refusal does not concern the template",
+                () -> assertEquals(List.of(code), catalogue.refused().stream().map(CatalogueFinding::code).toList(),
+                        "the loader refused exactly the one entry"),
+                () -> assertEquals(Verdict.TEMPLATE_UNKNOWN, verdict.verdict(), "the verdict is template_unknown"));
+    }
+
+    static Stream<Arguments> refusalsThatNameAnotherKey() {
+        return Stream.of(
+                Arguments.of("an incomplete record of another key", level("{\"template_id\":\"other-server\"}"),
+                        Set.of(), Code.UNKNOWN_CATALOGUE_RECORD),
+                Arguments.of("another retired key", level("{\"template_id\":\"other-server\"}"),
+                        Set.of("other-server"), Code.RETIRED_CATALOGUE_RECORD),
+                Arguments.of("the template's own retired key", level("{\"template_id\":\"sample-server\"}"),
+                        Set.of(TEMPLATE_ID), Code.RETIRED_CATALOGUE_RECORD));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusalsThatCouldBeTheTemplate")
+    @DisplayName("a refusal that names the template's key or no key makes the absence catalogue_unreadable")
+    void refusalThatCouldBeTheTemplateIsUnreadable(String label, String level, @TempDir Path base) throws Exception {
+        var key = secret();
+        writeSidecar(writeLevel(base, level), key);
+        var catalogue = ServerTemplateCatalogue.loadFrom(base, null,
+                new ServerTemplateCatalogue.Release(List.of(), Set.of()), key, null, CatalogueAudit.NONE);
+
+        var verdict = TemplateVerdict.evaluate(TemplateRef.parse(TEMPLATE_ID + "@1.0.0"), RECORDED_PIN, catalogue);
+
+        assertAll("The refusal can hide the template",
+                () -> assertEquals(1, catalogue.refused().size(), "the loader refused exactly the one entry"),
+                () -> assertEquals(Verdict.CATALOGUE_UNREADABLE, verdict.verdict(), "the verdict is unreadable"));
+    }
+
+    static Stream<Arguments> refusalsThatCouldBeTheTemplate() {
+        return Stream.of(
+                Arguments.of("an incomplete record of the template", level("{\"template_id\":\"sample-server\"}")),
+                Arguments.of("a record without its key member", level("{\"version\":\"1.0.0\"}")),
+                Arguments.of("a record whose key is no string", level("{\"template_id\":7}")),
+                Arguments.of("an entry that is no object", level("\"sample-server\"")),
+                Arguments.of("a level file of another format version",
+                        "{\"format_version\":2,\"revision\":1,\"records\":[]}"));
+    }
+
+    @Test
+    @DisplayName("a level file whose sidecar does not verify makes the absence catalogue_unreadable")
+    void tamperedLevelFileIsUnreadable(@TempDir Path base) throws Exception {
+        writeSidecar(writeLevel(base, level("{\"template_id\":\"other-server\"}")), secret());
+        var catalogue = ServerTemplateCatalogue.loadFrom(base, null,
+                new ServerTemplateCatalogue.Release(List.of(), Set.of()), secret(), null, CatalogueAudit.NONE);
+
+        var verdict = TemplateVerdict.evaluate(TemplateRef.parse(TEMPLATE_ID + "@1.0.0"), RECORDED_PIN, catalogue);
+
+        assertAll("The tampered file can hide the template",
+                () -> assertEquals(List.of(Code.CATALOGUE_TAMPERED),
+                        catalogue.refused().stream().map(CatalogueFinding::code).toList(),
+                        "the loader refused the whole level file"),
+                () -> assertEquals(Verdict.CATALOGUE_UNREADABLE, verdict.verdict(), "the verdict is unreadable"));
+    }
+
+    @Test
+    @DisplayName("the pin is the catalogue digest of the one record: 64 lowercase hex digits without a prefix")
+    void pinIsTheBareCatalogueDigest(@TempDir Path base) throws Exception {
+        var record = load(base, "valid-package.json").record(TEMPLATE_ID).orElseThrow();
+        var canonical = CanonicalJson.write(JsonNode.object(Map.of(TEMPLATE_ID, JsonNode.object(record.members()))));
+        var expected = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+
+        var pin = ServerTemplateCatalogue.pin(record);
+
+        assertAll("The form of the pin",
+                () -> assertTrue(pin.matches("[0-9a-f]{64}"), "the pin is 64 lowercase hex digits"),
+                () -> assertEquals(CatalogueLoader.digest(List.of(record)), pin, "the pin is the catalogue digest"),
+                () -> assertEquals(expected, pin, "the pin hashes the canonical keyed record"));
+    }
+
     @Test
     @DisplayName("two items naming one template_id at two versions read the effective record")
     void twoItemsAtTwoVersions(@TempDir Path base) throws Exception {
@@ -161,6 +256,10 @@ class TemplateVerdictTest {
                 () -> assertEquals(Verdict.UPDATE_AVAILABLE, outdated.verdict(), "the other version is an update"),
                 () -> assertEquals("1.0.0", outdated.version(), "the outdated item names effective version"),
                 () -> assertEquals(pin, outdated.pin(), "the outdated item names the effective pin"));
+    }
+
+    private static String level(String record) {
+        return "{\"format_version\":1,\"revision\":1,\"records\":[" + record + "]}";
     }
 
     private static Catalogue load(Path base, String fixture) throws IOException {
