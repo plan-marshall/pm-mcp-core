@@ -89,23 +89,23 @@ Eight deliverables, one pull request, one commit per concern, in this order.
 Read by the orchestrator at `752fcac1e` (2026-12-25); the plan re-grounds each claim at its start.
 
 - OBSERVED: `ChatRouting.route` checks the role, the qualification, the `read_only` class and the advisory tool set, and `ReadOnlyContract` has no question about resource tools.
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatRouting:85-93, :118; no question about resource tools
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatRouting:85-93, :118; no question about resource tools
 - OBSERVED: `ProfileValidator` accepts an empty `resource_tools` for a profile without a `tool_result_limit_chars`.
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProfileValidator:691-697, empty list allowed without the limit
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProfileValidator:691-697, empty list allowed without the limit
 - OBSERVED: `ChatTranscriptLocationTest.noLocationIsReadableAsASource` builds the transcript's path from its own expected text and uses neither its subject nor its scope.
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatTranscriptLocationTest:168
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatTranscriptLocationTest:168
 - OBSERVED: `ChatTranscriptInputTest` places the store and the checkout as sibling directories, so the relative path always leaves the checkout.
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatTranscriptInputTest:40, two sibling directories
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatTranscriptInputTest:40, two sibling directories
 - OBSERVED: `PendingEntryCreation` writes the copied chat files through `ScopeTransaction.create`, and `ChatRecordStore.open` replaces a closed entry record without a transaction.
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PendingEntryCreation:572; ChatRecordStore:294-311
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PendingEntryCreation:585; ChatRecordStore:294-311
 - OBSERVED: `EntryAbandonment.abandon` calls `discard` after the commit.
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EntryAbandonment:33, :122
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EntryAbandonment:33, :122
 - OBSERVED: `EpicNextWork.startFailed` removes the row from the planned starts and records nothing; the only writer of `held` is the reaction to an ended prerequisite.
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EpicNextWork:191-194; EpicEndedPlanReaction:371, lifted by PrerequisiteHolds:85-95
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EpicNextWork:191-194; EpicEndedPlanReaction:371, lifted by PrerequisiteHolds:85-95
 - OBSERVED: `EnvelopeReturn` answers `LOST` in two places with `handBack(!hasWork)`, and no production code reads `handBack()` (`402609c59`).
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EnvelopeReturn:204, :209; no caller in src/main
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EnvelopeReturn:204, :209; no caller in src/main
 - OBSERVED: `pm-mcp-parent` 0.1.4, the parent in use, pins the JGit version the root `pom.xml` overrides.
-  - verdict: corroborated | checked_at: d662d87ad | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: pm-mcp-parent 0.1.4 pom:92; root pom:67
+  - verdict: corroborated | checked_at: 6bb81fd8a | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: pm-mcp-parent 0.1.4 pom:92; root pom:67
 - HYPOTHESIS: no caller starts an epic's scope with a title; confirm at the callers of the engine's start.
   - verdict: unverifiable | checked_at: 402609c59 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: for the plan: the callers of the engine's start
 - HYPOTHESIS: `ScopeIntegrity.verifyAll` reports a mismatch after such a replacement; confirm with the first test of deliverable 3.
