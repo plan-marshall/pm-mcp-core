@@ -29,13 +29,15 @@ _Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
 
 [horizontal]
 link:{src}/ProjectRelease.java[`ProjectRelease`]:: The act and its resume: the order of the steps, the wait for a
-running short landing, the report. One instance serves one project for the life of the runtime.
-link:{src}/ReleaseEnds.java[`ReleaseEnds`]:: Ends the plans, then the epics.
-link:{src}/ReleaseEntries.java[`ReleaseEntries`]:: Ends and deletes the pending entries, then ends a running onboarding
-or setup.
+running short landing, the passes over the work, the report. One instance serves one project for the life of the runtime;
+a second call waits for the first.
+link:{src}/ReleaseEnds.java[`ReleaseEnds`]:: Lists the plans and epics that live, and ends one.
+link:{src}/ReleaseEntries.java[`ReleaseEntries`]:: Lists the pending entries, ends and deletes one, and ends a running
+onboarding or setup.
 link:{src}/NotEnded.java[`NotEnded`]:: A plan, epic, entry or run the release could not end, with the reason.
 link:{core}/store/ReleaseRecord.java[`ReleaseRecord`] (`pm-core`):: The record `release.json` of the project store: a
-release whose ends are not complete, with the operator's reason, channel and device.
+release whose ends are not complete, with the operator's reason, channel and device, and what it has begun to end
+(`ending`).
 link:{core}/store/LifecycleGate.java[`LifecycleGate`] (`pm-core`):: Holds the project _releasing_ while the act runs.
 
 [#_the_order_of_the_act]
@@ -55,15 +57,23 @@ _Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
 . *The release is recorded.* `Enrolments.release` writes `release.json`, then `released_at` into the enrolment, with
   the audit record `project_released` (link:runtime-enrolment.adoc#_the_release_of_a_project[Enrolments § The Release
   of a Project]). The project's grants end with it.
-. *The plans end, then the epics.* `ReleaseEnds` asks `ScopeEnd.endPlan` with the outcome `released` for each plan that
-  has not ended, whatever its state, and `EpicReleasePort.release` for each epic. The live work is listed again after
-  each pass, so a plan whose creation was under way at the record is ended too. Each item is asked once.
-. *The entries and the runs end.* For each entry `ReleaseEntries` ends an open chat (`EntryChatEndPort`, event
-  `RELEASE`) and withdraws the open tasks (`EntryTaskEndPort`) before it takes the workspace lock; under the lock it
-  verifies the entry, asks for the chat once more and deletes the entry with its sources. Then `SetupRunEndPort` ends a
-  running onboarding or setup.
+. *The work ends.* `ProjectRelease` lists the entries, then the plans and epics, and ends what it finds: the plans
+  (`ScopeEnd.endPlan` with the outcome `released`, whatever the state of the plan), the epics (`EpicReleasePort.release`),
+  the entries. It lists again until nothing new appears, and asks for each item once. Before a pass begins, its items are
+  written into `release.json`.
+** For an entry, `ReleaseEntries` ends an open chat (`EntryChatEndPort`, event `RELEASE`) and withdraws the open tasks
+   (`EntryTaskEndPort`) before it takes the workspace lock; under the lock it verifies the entry, asks for the chat once
+   more and deletes the entry with its sources.
+** Behind them, `SetupRunEndPort` ends a running onboarding or setup, and the listing is read once more.
 . *The report.* `project.released` is handed to `ReportSink` once, outside every transaction, and `release.json` is
   removed last.
+
+The passes are what catches a creation that was admitted just before the lifecycle closed. It commits its plan before its
+entry goes, and the entries are listed first: either its entry is listed, and another pass follows, or its plan is. A
+creation that finds its entry deleted is refused.
+
+An enrolment written while the ends run ends the release. It is looked for before each item; the release then stops, names
+`enrolled_again` and reports nothing, so nothing started under the new enrolment is ended.
 
 An item that cannot be ended keeps none of the others. It is a `NotEnded` of the answer, is logged as `PM_RUNTIME-180`
 and keeps the release open and unreported, so the next call takes it up again.
@@ -72,8 +82,9 @@ and keeps the release open and unreported, so the next call takes it up again.
 
 _Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
 
-`resume()` goes on with a release a stop of the runtime cut off. The assembly calls it at the start, before the runtime
-drives a plan of the project.
+`resume()` goes on with a release a stop of the runtime cut off. The assembly calls it at the start, after the recovery of
+the project, which rolls the journals of its scopes forward, and before the runtime drives a plan of the project. A write
+of the enrolment that stopped behind its staging is completed first, so the release in it is seen.
 
 [cols="1,1,3",options="header"]
 |===
@@ -90,7 +101,9 @@ operator asks again.
 
 |present
 |the same instant
-|Runs every end again. Each is idempotent: an ended plan or epic answers `already_ended`, a deleted entry is not listed.
+|Asks for everything in `ending` again, and for what lives. The engine repeats what follows the end of a scope that ended
+`released`: its tasks are withdrawn, its workers ended, the lessons of a plan released, and the end is reported when the
+journal has no report of it. A scope that ended otherwise is left alone.
 |===
 
 `release` of a project released already goes the same way: it keeps the first instant and the first reason, runs only
@@ -130,6 +143,8 @@ _Requirements:_ link:{req}/11-migration.adoc#PM-MIG-5[PM-MIG-5]
 * *Never add a repository, ledger or queue port to `ReleaseEnds`.* `ReleaseEndsTest` names its collaborators and proves
   that no other call is made; `EpicReleaseTest` of `pm-workflow` compares the ledger bytes and the queue rows, with
   `EpicArchiveLedger` as the control that changes them.
+* *Never end an item that `release.json` does not name.* An ended scope is listed by nothing, so a stop behind its end
+  would leave its open tasks and its report to nobody.
 * *Never delete an entry before its chat ended.* A reply still running would write into a directory that is gone.
 
 == Tests

@@ -976,11 +976,11 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when an enrolment cannot roll the open journal of the project's workspace forward before it begins;
-         * names the project and the cause. The enrolment is written all the same, because the start recovers enrolled
-         * projects only and a refusal would keep the project out for good; the journal is left in place. An enrolment that
-         * begins this way records no instant, so no grant of the project counts until the journal is settled and the
-         * project is enrolled again.
+         * Logged when an enrolment, or the release that writes into it, cannot roll the open journal of the project's
+         * workspace forward before it begins; names the project and the cause. The enrolment is written all the same,
+         * because the start recovers enrolled projects only and a refusal would keep the project out for good; the
+         * journal is left in place. An enrolment that begins this way records no instant, so no grant of the project
+         * counts until the journal is settled and the project is enrolled again.
          * <p>
          * The component is {@code Enrolments}.
          */

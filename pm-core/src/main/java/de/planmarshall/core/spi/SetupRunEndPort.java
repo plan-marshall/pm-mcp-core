@@ -13,8 +13,8 @@ import java.util.Objects;
 
 /**
  * The engine port through which the release of a project ends the project's running onboarding or setup run (PM-MIG-5;
- * State Catalogue § Project Onboarding). The runs belong to the engine ({@code pm-workflow}), which implements the
- * port; the runtime calls it, and the assembly binds the two.
+ * State Catalogue § Project Onboarding). The runs belong to the engine ({@code pm-workflow}); the
+ * runtime calls the port, and the assembly owes the adapter that ends the runs through it.
  * <p>
  * A run is ended where it stands: what it wrote stays, and nothing of the repository is touched. A project without a
  * running run is {@link EndResult.Ended} with none, so a repeated call changes nothing.

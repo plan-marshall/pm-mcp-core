@@ -6698,7 +6698,8 @@ link:../pm-core/doc/adr/core-profile/025-the-resident-surface-inputs-and-the-der
 
 Implementation (the release of a project: the lifecycle closed while the release runs and while `released_at` is set, for the
 starts and the short landings; the bounded wait for a running short landing and its refusal; the release recorded in the
-enrolment with its audit record; the plans and epics ended `released`, the pending entries deleted with their sources and a
+enrolment with its audit record; the plans and epics ended `released` with
+their open decisions cancelled, the pending entries deleted with their sources and a
 running onboarding or setup ended; the resume after a stop and the report `project.released`; the route, the clients' act and
 the wiring are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`, link:plans/owed-outside.adoc[`owed-outside`]):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/release/ProjectRelease.java[ProjectRelease],
@@ -6708,6 +6709,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/Enrolments.ja
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReleaseRecord.java[ReleaseRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java[ProjectStore],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LifecycleGate.java[LifecycleGate],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionLog.java[QuestionLog],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicReleasePort.java[EpicReleasePort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/EntryTaskEndPort.java[EntryTaskEndPort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/SetupRunEndPort.java[SetupRunEndPort],
@@ -6723,6 +6725,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/release/ReleaseEntriesT
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReleaseRecordTest.java[ReleaseRecordTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/LifecycleGateTest.java[LifecycleGateTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionLogStoreTest.java[QuestionLogStoreTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicReleaseTest.java[EpicReleaseTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],

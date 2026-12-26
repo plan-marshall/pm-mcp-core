@@ -29,8 +29,14 @@ left plans running in a released project, with nothing that says what is still o
 * *`release.json` holds what the ends need.* The enrolment has no member for the operator's reason, channel and device,
   and every end carries them. The record is written before `released_at`, in the same act, and removed last, after the
   report. It is in force only when its instant equals `released_at`; any other is discarded.
-* *Every end is idempotent, and the resume runs them all.* There is no progress list to keep in step with the stores. An
-  item that cannot be ended keeps the release open and unreported.
+* *The record names each item before its end begins* (`ending`: plans, epics, entries). An ended scope is live work no
+  more, so a stop between the commit of its end and what follows it would leave its queued tasks, its lessons and its
+  report to nobody. The resume asks for the named items again, and the engine repeats what follows for a scope that ended
+  `released`. An item that cannot be ended keeps the release open and unreported.
+* *The listing decides what is ended, and it is read until it names nothing new.* The entries are read before the plans and
+  epics, because a creation commits its plan before its entry goes.
+* *A new enrolment ends the release.* It is looked for before each item. The enrolment does not wait for the release: one
+  that can never finish would keep the project out.
 * *The release ends the project's grants* through `ProjectStore.startEnrolment` with the release instant
   (link:159-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 159]).
 * *The audit record names the act, not its result.* `project_released` is written with the record, before anything ended,
@@ -44,13 +50,13 @@ left plans running in a released project, with nothing that says what is still o
   reason is needed only until the ends are complete.
 * *Recording after the ends.* Rejected: a stop halfway would leave ended plans in a project that still offers the
   lifecycle.
-* *A list of the plans and epics to end in the record.* Rejected: a plan whose creation was under way at the record would
-  be missing from it. The live work is listed again until nothing new appears.
+* *A fixed list of the plans and epics to end, written with the record.* Rejected: a plan whose creation was under way at
+  the record would be missing from it. `ending` grows with each listing and says only what has to be asked for again.
 
 == Consequences
 
 * The gate that the starts, the landings and the release use must be one instance per process. The assembly owes that.
-* The assembly calls `ProjectRelease.resume()` at the start, before it drives a plan.
+* The assembly calls `ProjectRelease.resume()` at the start, after the recovery of the project and before it drives a plan.
 * A second release keeps the first instant and reason.
 
 == Source

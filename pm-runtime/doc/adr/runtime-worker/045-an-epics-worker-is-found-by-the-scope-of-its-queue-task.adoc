@@ -40,7 +40,8 @@ worker belongs to the project.
 == Consequences
 
 * `PlanWorkerEnding.ending` takes the project's `QueueStore`; the assembly passes it.
-* `Ended(0)` for an epic means that the lookup found none.
+* `Ended(0)` for an epic means that the lookup found none, unless `PM_RUNTIME-179` names a worker whose task could not be
+  read. That worker goes on until its task ends or the runtime stops.
 
 == Source
 

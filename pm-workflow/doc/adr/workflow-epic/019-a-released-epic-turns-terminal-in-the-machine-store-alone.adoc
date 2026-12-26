@@ -28,6 +28,13 @@ settle that failed left an epic reported as ended that was not.
 * *The report follows the commit, on every path.* `settleTerminal` takes the `ReportSink` and reports after its
   transaction committed. `EpicNextWork` selects the outcome and reports no end.
 * *An epic that has ended is left alone.* `settleTerminal` neither overwrites a terminal status nor reports it again.
+* *A release asked again makes up what a stop cut off.* An epic whose reason is `released` keeps its status; its tasks are
+  withdrawn and its workers ended once more, and its end is reported unless the journal has the report. `PlanEndActs`
+  does the same for a plan that ended `released`, its archive and its lessons included. The runtime asks again for each
+  scope it had begun to end (link:../../../../pm-core/doc/adr/core-store/162-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR
+  core-store/162]).
+* *Each end cancels the open decisions of its scope*, reason `scope_ended`, in the transaction that ends it. No end did so
+  before, although the specification asks for it.
 
 == Alternatives Considered
 
@@ -39,7 +46,8 @@ settle that failed left an epic reported as ended that was not.
 
 * The ledger of a released epic stays in `.marshall/epics/<epic_id>/` with its last status. The epic's end is read from
   its machine store.
-* A stop between the commit and the report loses the report, as on the integrity path; the end itself stands.
+* A stop between the commit and the report loses the report of a cancel, an integrity abort and an archive; the end itself
+  stands. Only a release is asked again.
 * The assembly passes a `ReportSink` to `settleTerminal`.
 
 == Source

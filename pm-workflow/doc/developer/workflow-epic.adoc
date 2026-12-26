@@ -183,8 +183,10 @@ non-terminal, unreported and resumable. An epic that is terminal already is neit
 `EpicRelease` ends an epic with the release of its project (PM-MIG-5), as the implementation of the port
 `EpicReleasePort`. It writes `epic.aborted` with the `terminal_reason` `released` into the epic-scope status, withdraws the
 open tasks, ends the workers and jobs with the kind `released` and reports `epic.ended`. It has no collaborator that
-reaches the ledger, the queue rows or Git, so the ledger stays in `.marshall/epics/<epic_id>/` as it is. An epic that has
-ended is refused `already_ended`
+reaches the ledger, the queue rows or Git, so the ledger stays in `.marshall/epics/<epic_id>/` as it is. An epic that
+ended otherwise is refused `already_ended`. One that ended `released` keeps its status, and what follows the commit is
+made again: a stop can have cut it off, and the report is written only when the journal has none. Every end of an epic
+cancels its open decisions in the transaction that ends it
 (link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]).
 Tests: `EpicReleaseTest`, `EpicArchiveLedgerTest`.
 
