@@ -96,4 +96,9 @@ public class RuntimeGenerators {
     public static TypedGenerator<Integer> failures() {
         return new FailingExitCodeGenerator();
     }
+
+    /** @return a generator of Markdown texts written to pass the cleaning of external text */
+    public static TypedGenerator<String> hostileMarkdown() {
+        return new HostileMarkdownGenerator();
+    }
 }

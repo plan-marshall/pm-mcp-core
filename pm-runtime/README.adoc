@@ -68,9 +68,9 @@ The architecture rules of the runtime (`OutboundCallsArchTest`: no class opens a
 The test scope is published as the `pm-runtime:tests` test JAR (the `tests` classifier, built by `verify` and
 deployed with the `SNAPSHOT`). It holds the fixtures the tests of the assembly share (`TestBases`, `FakeBus`,
 `FakeSecretService` and `FakePmExec`, the test launcher of the job runtime) and, beside them, the package
-`de.planmarshall.runtime.testing.generators` with the thirteen factory methods of `RuntimeGenerators`, each returning
-one `TypedGenerator<T>`: resolved skills, words, short words and canaries, versions, plan, project, job, queue-task and question
-ids, SHA-256 digests, HMAC keys and the exit codes of a failed process. Unlike the five generator
+`de.planmarshall.runtime.testing.generators`, whose factory is
+link:src/test/java/de/planmarshall/runtime/testing/generators/RuntimeGenerators.java[`RuntimeGenerators`]: each of its
+methods returns one `TypedGenerator<T>`. Unlike the five generator
 artifacts, this one keeps the whole test scope, because the assembly already consumes `TestBases` and the
 fakes there. The assembly `plan-marshall-mcp` is the only consumer of this artifact.
 
@@ -121,7 +121,8 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
 ** link:doc/adr/runtime-endpoint/004-context-budget-estimated-per-character.adoc[ADR 004] the context budget is estimated
    at four characters per token; the specification's target is its bytes-per-token rule.
 * link:doc/adr/runtime-enrolment/[`doc/adr/runtime-enrolment/`]: the integrity of the project enrolments.
-* link:doc/adr/runtime-ingest/[`doc/adr/runtime-ingest/`]: the validator cleans once, in its first stage.
+* link:doc/adr/runtime-ingest/[`doc/adr/runtime-ingest/`]: the hidden characters are removed once, in the first stage;
+  cleaning changes the parsed tree and renders it back.
 * link:doc/adr/runtime-job/[`doc/adr/runtime-job/`]: the verification of a job and the job runner:
 ** link:doc/adr/runtime-job/004-runner-implements-job-runner-and-job-starter.adoc[ADR 004] one runner class implements
    `JobRunner` and `JobStarter`;
