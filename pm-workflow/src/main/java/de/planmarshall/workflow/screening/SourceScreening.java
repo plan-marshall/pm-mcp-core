@@ -378,7 +378,8 @@ public final class SourceScreening {
             if (edited(lock, entryId)) {
                 return new Withheld(ENTRY_CHANGED);
             }
-            found = ports.entries().readSources(entryId).flatMap(manifest -> manifest.source(sourceId));
+            found = ports.entries().verifiedSources(lock, entryId, ports.audit())
+                    .flatMap(manifest -> manifest.source(sourceId));
         }
         if (found.isEmpty()) {
             return new Withheld("unknown_source");
@@ -553,7 +554,7 @@ public final class SourceScreening {
         if (edited(lock, entryId)) {
             throw new IllegalStateException("The pending entry %s does not verify".formatted(entryId));
         }
-        return ports.entries().readSources(entryId);
+        return ports.entries().verifiedSources(lock, entryId, ports.audit());
     }
 
     private Optional<Source> unscreened(EntryId entryId, String sourceId) {

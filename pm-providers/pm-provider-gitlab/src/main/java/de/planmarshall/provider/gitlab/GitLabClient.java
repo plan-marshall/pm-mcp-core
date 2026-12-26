@@ -606,11 +606,11 @@ public final class GitLabClient {
                 return Result.of(Result.Outcome.FAILED, "a merge-request diffs page is not a JSON array");
             }
             for (Object diff : diffs) {
-                Optional<String> path = text(diff, "new_path");
+                Optional<String> path = fileName(diff, "new_path");
                 if (path.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a merge-request diff carries no new path");
                 }
-                changed.add(new ChangedFile(path.get(), text(diff, "old_path").orElse(null),
+                changed.add(new ChangedFile(path.get(), fileName(diff, "old_path").orElse(null),
                         Json.bool(diff, "renamed_file")));
             }
         }
@@ -1299,6 +1299,11 @@ public final class GitLabClient {
             case "closed", "locked" -> Optional.of(PullRequest.State.CLOSED);
             default -> Optional.empty();
         };
+    }
+
+    /** The name of a file, which can be white space alone. */
+    private static Optional<String> fileName(@Nullable Object json, String key) {
+        return Json.string(json, key).filter(value -> !value.isEmpty());
     }
 
     private static Optional<String> text(@Nullable Object json, String... keys) {

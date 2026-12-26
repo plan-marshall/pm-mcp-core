@@ -1162,6 +1162,26 @@ class GitHubCiProviderTest {
     }
 
     @Test
+    @DisplayName("prView keeps a file name of white space alone, which git allows")
+    @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
+            stringContent = "{\"permissions\":{\"push\":true}}")
+    void blankFileNames(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, 2));
+        filesResponse.set(json(200, List.of(Map.of("filename", "docs/moved.txt", "status", "renamed",
+                "previous_filename", " "), Map.of("filename", "\t", "status", "added"))));
+
+        var read = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST);
+
+        assertAll("the blank names",
+                () -> assertEquals(Result.Outcome.OK, read.outcome(), "the list should be read"),
+                () -> assertEquals(List.of("docs/moved.txt", " ", "\t"), read.value().changedPaths(),
+                        "every path should be named"),
+                () -> assertEquals(PullRequest.PathCompleteness.COMPLETE, read.value().pathCompleteness(),
+                        "the list should be the whole one"));
+    }
+
+    @Test
     @DisplayName("prView never takes a list with a rename that names no old path for the whole one")
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"push\":true}}")

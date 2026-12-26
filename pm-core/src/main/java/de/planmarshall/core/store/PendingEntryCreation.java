@@ -24,6 +24,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import lombok.Builder;
@@ -143,6 +144,25 @@ public final class PendingEntryCreation {
      */
     public Moved move(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId,
             Instant createdAt) {
+        return move(workspaceTransaction, target, entryId, createdAt, null);
+    }
+
+    /**
+     * Moves an entry into the plan it creates, as {@link #move(ScopeTransaction, ScopeTransaction, EntryId, Instant)}
+     * does, with the manifest the caller judged: it is not read again, so the plan holds the sources the judgement was
+     * about, whatever became of the file since.
+     *
+     * @param workspaceTransaction an open transaction of the workspace scope
+     * @param target               an open transaction of the plan scope the entry creates
+     * @param entryId              the pending entry
+     * @param createdAt            the creation instant the plan's status carries
+     * @param judged               the manifest of the entry ({@link PendingEntryStore#verifiedSources}); {@code null} to
+     *                             read it here
+     * @return what the move carried
+     * @throws IllegalStateException as the move without a manifest
+     */
+    public Moved move(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId,
+            Instant createdAt, @Nullable SourceManifest judged) {
         Objects.requireNonNull(workspaceTransaction, "workspaceTransaction");
         Objects.requireNonNull(createdAt, "createdAt");
         requireOwnWorkspace(workspaceTransaction);
@@ -151,7 +171,7 @@ public final class PendingEntryCreation {
             throw new IllegalStateException(
                     "A grant of the start %s is not older than the creation of its plan".formatted(entryId));
         }
-        return moveInto(workspaceTransaction, target, entryId);
+        return moveInto(workspaceTransaction, target, entryId, judged);
     }
 
     /**
@@ -197,10 +217,11 @@ public final class PendingEntryCreation {
                     "The start %s holds grants: its move into a plan takes the plan's creation instant"
                             .formatted(entryId));
         }
-        return moveInto(workspaceTransaction, target, entryId);
+        return moveInto(workspaceTransaction, target, entryId, null);
     }
 
-    private Moved moveInto(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId) {
+    private Moved moveInto(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId,
+            @Nullable SourceManifest judged) {
         Objects.requireNonNull(workspaceTransaction, "workspaceTransaction");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(entryId, "entryId");
@@ -218,7 +239,7 @@ public final class PendingEntryCreation {
         if (entries.read(entryId).isEmpty()) {
             throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
         }
-        var manifest = entries.readSources(entryId)
+        var manifest = Optional.ofNullable(judged).or(() -> entries.readSources(entryId))
                 .orElseThrow(() -> new IllegalArgumentException(
                         "The pending entry %s has no source manifest".formatted(entryId)));
         var sourceDirectory = entries.sourcesDirectory(entryId);

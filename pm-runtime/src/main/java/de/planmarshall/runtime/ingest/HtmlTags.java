@@ -66,6 +66,9 @@ final class HtmlTags {
     /** The open sections and scopes, the innermost first. */
     private final Deque<String> nesting = new ArrayDeque<>();
     private int sections;
+
+    /** The number of {@code <select>} in the nesting, which is asked for at every markup of an element of text. */
+    private int selects;
     private @Nullable String textElement;
     private boolean unfinished;
 
@@ -151,6 +154,8 @@ final class HtmlTags {
         foreignSeen |= FOREIGN.contains(name);
         if (DETAILS.equals(name)) {
             sections++;
+        } else if (SELECT.equals(name)) {
+            selects++;
         } else if (!SCOPES.contains(name)) {
             return;
         }
@@ -162,6 +167,8 @@ final class HtmlTags {
             nesting.pop();
             if (DETAILS.equals(name)) {
                 sections--;
+            } else if (SELECT.equals(name)) {
+                selects--;
             }
         }
     }
@@ -193,7 +200,7 @@ final class HtmlTags {
 
     /** @return whether a browser can read the content of the open text element as markup */
     private boolean canBeOrdinary() {
-        return foreignSeen || NOSCRIPT.equals(textElement) || nesting.contains(SELECT);
+        return foreignSeen || NOSCRIPT.equals(textElement) || selects > 0;
     }
 
     private static boolean embedsForeign(String html, int index) {

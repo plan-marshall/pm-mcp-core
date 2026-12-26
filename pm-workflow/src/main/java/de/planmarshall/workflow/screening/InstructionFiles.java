@@ -26,9 +26,10 @@ import de.planmarshall.core.store.HarnessIntegrationTable;
  * holds no list of its own.
  * <p>
  * A path matches at any depth, ignoring case and after NFC normalisation, as a case-insensitive or normalising file
- * system would find the file. A path that is a directory of a pattern itself, or a directory above it that the pattern
- * names, matches too: a list of changed files names a file only, so what stands at that path is a link or a submodule,
- * and the harness finds behind it what it looks for. The files an instruction file imports are not resolved here.
+ * system would find the file. A path that is one of the directories a pattern names, such as {@code .claude} or
+ * {@code .claude/rules}, matches too: a list of changed files names a file only, so what stands at that path is a link or
+ * a submodule, and the harness finds behind it what it looks for. A link or a submodule of any other name does not match,
+ * although an instruction file can lie behind it, and the files an instruction file imports are not resolved here.
  *
  * @since 0.1
  */

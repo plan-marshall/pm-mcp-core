@@ -1133,11 +1133,11 @@ public final class GitHubClient {
                 return Result.of(Result.Outcome.FAILED, "a changed-files page is not a JSON array");
             }
             for (Object file : files) {
-                Optional<String> filename = text(file, "filename");
+                Optional<String> filename = fileName(file, "filename");
                 if (filename.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a changed-files entry carries no usable filename");
                 }
-                changed.add(new ChangedFile(filename.get(), text(file, "previous_filename").orElse(null),
+                changed.add(new ChangedFile(filename.get(), fileName(file, "previous_filename").orElse(null),
                         text(file, STATUS).filter("renamed"::equals).isPresent()));
             }
         }
@@ -2219,6 +2219,11 @@ public final class GitHubClient {
         } catch (NumberFormatException _) {
             return Optional.empty();
         }
+    }
+
+    /** The name of a file, which can be white space alone. */
+    private static Optional<String> fileName(@Nullable Object json, String key) {
+        return Json.string(json, key).filter(value -> !value.isEmpty());
     }
 
     private static Optional<String> text(@Nullable Object json, String... keys) {

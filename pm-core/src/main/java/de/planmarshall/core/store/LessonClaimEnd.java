@@ -43,7 +43,7 @@ import de.planmarshall.core.service.LockTransaction;
  * {@link #reconcile} is the recovery: it ends the claim of every plan that is terminal, archived or no longer there,
  * by the same reading of the status. Where the status of a plan that began to write its files does not say whether they
  * were written, also when the plan was cancelled then, neither call ends the claim: a release would offer work again that
- * may be done, a retirement would close work that may be open. It is logged once, and the operator ends the claim. A
+ * may be done, a retirement would close work that may be open. Each instance logs it once, and the operator ends the claim. A
  * record that cannot be read keeps the claim in the recovery; {@link #ended} then goes by the outcome it is given.
  *
  * @since 0.1

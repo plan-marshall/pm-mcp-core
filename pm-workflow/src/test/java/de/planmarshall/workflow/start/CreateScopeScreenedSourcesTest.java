@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -46,6 +47,7 @@ import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.SourceManifest.Verdict;
+import de.planmarshall.core.store.SourceManifestCodec;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.workflow.primitive.StartGate;
 import de.planmarshall.workflow.primitive.StartSources;
@@ -168,5 +170,37 @@ class CreateScopeScreenedSourcesTest {
                 () -> assertEquals(2, created.moved().sources(), "both sources should be carried"),
                 () -> assertTrue(Files.isRegularFile(fixture.planDirectory(planId).resolve("mcp/status.json")),
                         "the plan should be live"));
+    }
+
+    @Test
+    @DisplayName("a manifest edited outside the runtime after it was judged does not reach the plan")
+    void editedAfterTheJudgement() throws Exception {
+        inWorkspace(write -> store(write, Verdict.CLEAN));
+        var judged = fixture.entries.readSources(entryId).orElseThrow();
+        var edited = SourceManifestCodec.write(judged.withVerdict(LESSON_SOURCE, Verdict.SUSPICIOUS, null));
+        var writes = request.scopeWrites();
+        // The caller's own writes are staged after the judgement and before the sources are carried
+        request = fixture.request(entryId, fixture.status(planId, fixture.createdAt(),
+                CreateScopeFixture.RUNNING_PHASE, null), null).scopeWrites(target -> {
+                    writes.stage(target);
+                    overwrite(fixture.entries.sourcesStore(entryId), edited);
+                }).build();
+        expect(reports.report(anyObject(), anyObject(), anyObject(), anyObject(), anyObject())).andReturn(null).once();
+        replay(reports);
+
+        var outcome = runWhile(() -> { });
+
+        assertInstanceOf(Created.class, outcome, "the creation should be made");
+        var carried = fixture.planDirectory(planId).resolve("sources/sources.json");
+        assertEquals(judged, SourceManifestCodec.read(carried, Files.readAllBytes(carried)),
+                "the plan should hold the judged manifest");
+    }
+
+    private static void overwrite(Path file, byte[] content) {
+        try {
+            Files.write(file, content);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

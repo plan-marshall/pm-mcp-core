@@ -386,8 +386,8 @@ public final class CreateScopeSequence {
 
     /**
      * The authoritative write. The step holds the workspace lock, under which the entry is verified and read, and
-     * acquires the plan lock after it, the order of the lock levels. The sources that enter the plan are the ones read here,
-     * so they are judged here, before the plan's directory exists. The workspace transaction the move stages its
+     * acquires the plan lock after it, the order of the lock levels. The sources that enter the plan are the ones read here
+     * and handed to the move, so they are judged here, before the plan's directory exists. The workspace transaction the move stages its
      * deletions in is not committed, because the entry is deleted last.
      */
     private PendingEntryCreation.Moved createScope(LockTransaction transaction, JournalScope workspace,
@@ -401,10 +401,12 @@ public final class CreateScopeSequence {
         if (!(integrity instanceof PendingEntryStore.Integrity.Verified)) {
             throw new IllegalStateException("The pending entry %s does not verify".formatted(request.entryId()));
         }
-        entries.readSources(request.entryId()).flatMap(manifest -> StartGate.sourceRefusal(manifest, Set.of()))
-                .ifPresent(refusal -> {
-                    throw new SourcesRefused(refusal);
-                });
+        var judged = entries.verifiedSources(transaction, request.entryId(), stores.auditSink())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "The pending entry %s has no source manifest that verifies".formatted(request.entryId())));
+        StartGate.sourceRefusal(judged, Set.of()).ifPresent(refusal -> {
+            throw new SourcesRefused(refusal);
+        });
         taken.set(entryState(workspace, request.entryId()));
         try {
             Files.createDirectories(plan.journalFile().getParent());
@@ -416,7 +418,7 @@ public final class CreateScopeSequence {
         var staged = ScopeTransaction.open(transaction, workspace, stores.auditSink(), stores.clock());
         request.scopeWrites().stage(target);
         var moved = new PendingEntryCreation(workspace).move(staged, target, request.entryId(),
-                request.createdAt());
+                request.createdAt(), judged);
         var baseBranch = request.pullRequestBaseBranch();
         if (baseBranch != null) {
             StartSources.writePullRequestBaseBranch(new PlanOverridesStore(plan), target, baseBranch,

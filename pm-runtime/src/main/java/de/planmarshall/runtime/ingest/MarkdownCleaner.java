@@ -255,18 +255,18 @@ final class MarkdownCleaner {
         private void link(Link link) {
             var hidden = tags.hiding();
             children(link);
-            if (!hidden) {
-                link.setDestination(visible(link.getDestination()));
-            }
-            var target = target(link.getDestination(), link.getTitle());
-            var judgement = judge(link.getDestination());
             if (hidden && link.getFirstChild() == null) {
-                section.append(target);
+                judge(link.getDestination());
+                section.append(target(link.getDestination(), link.getTitle()));
                 unlink(link);
                 return;
             }
-            if (!judgement.sound()) {
-                neutralize(link, target);
+            link.setDestination(visible(link.getDestination()));
+            if (link.getTitle() != null) {
+                link.setTitle(visible(link.getTitle()));
+            }
+            if (!judge(link.getDestination()).sound()) {
+                neutralize(link, target(link.getDestination(), link.getTitle()));
             } else if (link.getTitle() != null) {
                 title(link, link.getTitle());
             }
@@ -274,11 +274,10 @@ final class MarkdownCleaner {
 
         /** A reader sees the title of a link only on the pointer, so the link stays and its title goes. */
         private void title(Link link, String title) {
-            var text = visible(title);
             if (tags.hiding()) {
-                section.append(text);
+                section.append(title);
             } else {
-                report(LINK_TITLE, text);
+                report(LINK_TITLE, title);
             }
             link.setTitle(null);
             changes++;

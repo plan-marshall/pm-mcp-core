@@ -6072,7 +6072,7 @@ link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-
 Implementation (the share of a start's external sources: no model but the screener gets a source before its verdict is
 `clean` or the operator accepted it, a failed screening is never `clean`, the acceptance is audited, and a pull request
 of another author that changes an instruction file or a protected path, renames one away, or puts a link or a submodule in the place of
-its directory or one above it waits for the operator whatever the screener says, with the shown diff as what an acceptance covers; a
+a directory these rules name or of one above a protected path waits for the operator whatever the screener says, with the shown diff as what an acceptance covers; a
 change of `.marshall/**` is not flagged, unless git runs its
 hooks from there, because it is the open question
 link:../../plan-marshall-documentation/doc/discussions/open-questions.adoc#foreign-pr-team-configuration[A Foreign Pull Request That Changes the Team Configuration];

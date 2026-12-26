@@ -557,6 +557,30 @@ class PendingEntryStoreTest {
         }
 
         @Test
+        @DisplayName("the verified manifest is the one the last transaction wrote, and none once it was edited")
+        void verifiedSources() throws Exception {
+            var id = enter(new ScriptedRandom(Generators.longs(0, Long.MAX_VALUE - 1).next()));
+            var written = store.readSources(id);
+            var verified = verifiedSources(id);
+            var absent = verifiedSources(otherId);
+            Files.writeString(store.sourcesStore(id), Files.readString(store.sourcesStore(id)) + " ");
+            var edited = verifiedSources(id);
+
+            assertAll(
+                    () -> assertTrue(verified.isPresent(), "the untouched manifest should be read"),
+                    () -> assertEquals(written, verified, "it should be the manifest of the entry"),
+                    () -> assertEquals(Optional.empty(), absent, "a missing entry should have no manifest"),
+                    () -> assertEquals(Optional.empty(), edited, "an edited manifest should not be read"));
+        }
+
+        private Optional<SourceManifest> verifiedSources(EntryId id) {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                return store.verifiedSources(transaction, id, audit);
+            }
+        }
+
+        @Test
         @DisplayName("a tampered record holds that entry alone, and its edit is accepted by a re-baseline")
         void tamperedEntryAlone() throws Exception {
             var first = enter(new ScriptedRandom(Generators.longs(0, Long.MAX_VALUE - 2).next()));

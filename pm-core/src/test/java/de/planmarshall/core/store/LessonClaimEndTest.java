@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import lombok.Builder;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.jspecify.annotations.Nullable;
@@ -268,7 +269,7 @@ class LessonClaimEndTest {
     class Recovery {
 
         private void writeStatus(String phase, @Nullable String outcome, Map<String, String> retained) {
-            write(status(phase, outcome == null ? null : PlanOutcome.of(outcome).orElseThrow(), retained).build());
+            write(status(phase, outcome == null ? null : PlanOutcome.of(outcome).orElseThrow(), retained));
         }
 
         private void write(WorkflowStatus status) {
@@ -281,13 +282,13 @@ class LessonClaimEndTest {
             inTransaction(scope, write -> new WorkflowStatusStore(scope).write(write, status));
         }
 
-        private WorkflowStatus.WorkflowStatusBuilder status(String phase, @Nullable PlanOutcome outcome,
+        private WorkflowStatus status(String phase, @Nullable PlanOutcome outcome,
                 Map<String, String> retained) {
             return WorkflowStatus.builder().scopeType(JournalScopeType.PLAN).scopeId(plan).phase(phase)
                     .state("finalize.done").callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
                     .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
                     .outcome(outcome)
-                    .createdAt(NOW).phaseEnteredAt(NOW).updatedAt(NOW).retained(retained);
+                    .createdAt(NOW).phaseEnteredAt(NOW).updatedAt(NOW).retained(retained).build();
         }
 
         /**
@@ -300,13 +301,9 @@ class LessonClaimEndTest {
          * @param workPerformed whether that step performed its work; {@code null} where it was not recorded
          * @param gap           the gap the plan recorded; {@code null} without one
          */
+        @Builder
         record End(String name, PlanOutcome outcome, @Nullable String mergeOutcome, StepRecord.@Nullable Outcome step,
         @Nullable Boolean workPerformed, GapRecord.@Nullable Cause gap) {
-
-            private static End handedBack(String name, StepRecord.@Nullable Outcome step,
-                    @Nullable Boolean workPerformed, GapRecord.@Nullable Cause gap) {
-                return new End(name, PlanOutcome.HANDED_BACK, "\"no_pr\"", step, workPerformed, gap);
-            }
 
             @Override
             public String toString() {
@@ -315,41 +312,53 @@ class LessonClaimEndTest {
         }
 
         static final List<End> WRITTEN = List.of(
-                End.handedBack("the files were written", StepRecord.Outcome.DONE, true, null),
-                new End("cancelled after the files were written", PlanOutcome.CANCELLED, "\"no_pr\"",
-                        StepRecord.Outcome.DONE, true, null));
+                End.builder().name("the files were written").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.DONE).workPerformed(true).build(),
+                End.builder().name("cancelled after the files were written").outcome(PlanOutcome.CANCELLED)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.DONE).workPerformed(true).build());
 
         static final List<End> NOT_WRITTEN = List.of(
-                End.handedBack("another landing without a pull request", null, null, null),
-                End.handedBack("a plan that ended on a local branch", null, null, GapRecord.Cause.LOCAL_ONLY),
-                End.handedBack("a file did not apply", StepRecord.Outcome.DONE, false,
-                        GapRecord.Cause.FILES_NOT_APPLICABLE),
-                End.handedBack("a file did not apply, the work not recorded", StepRecord.Outcome.DONE, null,
-                        GapRecord.Cause.FILES_NOT_APPLICABLE),
-                End.handedBack("the step did no work", StepRecord.Outcome.DONE, false, null),
-                End.handedBack("the step was skipped", StepRecord.Outcome.SKIPPED, null, null),
-                new End("a pull request left to the operator", PlanOutcome.HANDED_BACK, "\"awaiting_human_merge\"", null, null,
-                        GapRecord.Cause.MERGE_BY_OPERATOR),
-                new End("a file did not apply, on a local branch", PlanOutcome.HANDED_BACK, "\"local_only\"",
-                        StepRecord.Outcome.DONE, null, GapRecord.Cause.FILES_NOT_APPLICABLE),
-                new End("a pull request after the step began", PlanOutcome.HANDED_BACK, "\"handed_back\"",
-                        StepRecord.Outcome.RUNNING, null, null),
-                new End("cancelled before the landing", PlanOutcome.CANCELLED, null, null, null, null),
-                new End("cancelled after a step without work", PlanOutcome.CANCELLED, null, StepRecord.Outcome.DONE,
-                        false, null));
+                End.builder().name("another landing without a pull request").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").build(),
+                End.builder().name("a plan that ended on a local branch").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").gap(GapRecord.Cause.LOCAL_ONLY).build(),
+                End.builder().name("a file did not apply").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.DONE).workPerformed(false)
+                        .gap(GapRecord.Cause.FILES_NOT_APPLICABLE).build(),
+                End.builder().name("a file did not apply, the work not recorded").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.DONE)
+                        .gap(GapRecord.Cause.FILES_NOT_APPLICABLE).build(),
+                End.builder().name("the step did no work").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.DONE).workPerformed(false).build(),
+                End.builder().name("the step was skipped").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.SKIPPED).build(),
+                End.builder().name("a pull request left to the operator").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"awaiting_human_merge\"").gap(GapRecord.Cause.MERGE_BY_OPERATOR).build(),
+                End.builder().name("a file did not apply, on a local branch").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"local_only\"").step(StepRecord.Outcome.DONE)
+                        .gap(GapRecord.Cause.FILES_NOT_APPLICABLE).build(),
+                End.builder().name("a pull request after the step began").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"handed_back\"").step(StepRecord.Outcome.RUNNING).build(),
+                End.builder().name("cancelled before the landing").outcome(PlanOutcome.CANCELLED).build(),
+                End.builder().name("cancelled after a step without work").outcome(PlanOutcome.CANCELLED)
+                        .step(StepRecord.Outcome.DONE).workPerformed(false).build());
 
         static final List<End> UNDECIDED = List.of(
-                End.handedBack("the work of the step is not recorded", StepRecord.Outcome.DONE, null, null),
-                End.handedBack("the step never ended", StepRecord.Outcome.RUNNING, null, null),
-                End.handedBack("the step failed", StepRecord.Outcome.FAILED, null, null),
-                new End("cancelled while the step ran", PlanOutcome.CANCELLED, null, StepRecord.Outcome.RUNNING, null,
-                        null),
-                new End("cancelled after the step ended", PlanOutcome.CANCELLED, "\"no_pr\"", StepRecord.Outcome.DONE,
-                        null, null),
-                new End("cancelled with an explicit null", PlanOutcome.CANCELLED, "null", StepRecord.Outcome.RUNNING,
-                        null, null),
-                new End("the step failed, on a local branch", PlanOutcome.HANDED_BACK, "\"local_only\"",
-                        StepRecord.Outcome.FAILED, null, GapRecord.Cause.LOCAL_ONLY));
+                End.builder().name("the work of the step is not recorded").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.DONE).build(),
+                End.builder().name("the step never ended").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.RUNNING).build(),
+                End.builder().name("the step failed").outcome(PlanOutcome.HANDED_BACK).mergeOutcome("\"no_pr\"")
+                        .step(StepRecord.Outcome.FAILED).build(),
+                End.builder().name("cancelled while the step ran").outcome(PlanOutcome.CANCELLED)
+                        .step(StepRecord.Outcome.RUNNING).build(),
+                End.builder().name("cancelled after the step ended").outcome(PlanOutcome.CANCELLED)
+                        .mergeOutcome("\"no_pr\"").step(StepRecord.Outcome.DONE).build(),
+                End.builder().name("cancelled with an explicit null").outcome(PlanOutcome.CANCELLED)
+                        .mergeOutcome("null").step(StepRecord.Outcome.RUNNING).build(),
+                End.builder().name("the step failed, on a local branch").outcome(PlanOutcome.HANDED_BACK)
+                        .mergeOutcome("\"local_only\"").step(StepRecord.Outcome.FAILED)
+                        .gap(GapRecord.Cause.LOCAL_ONLY).build());
 
         /** Writes the status of a plan that ended this way, whose landing step stopped before it ended the claim. */
         private void writeEnd(End end) {
@@ -371,7 +380,7 @@ class LessonClaimEndTest {
             var phase = end.outcome() == PlanOutcome.CANCELLED ? "aborted" : "completed";
             var retained = end.mergeOutcome() == null ? Map.<String, String>of()
                     : Map.of("merge_outcome", end.mergeOutcome());
-            write(status(phase, end.outcome(), retained).steps(steps).gaps(gaps).build());
+            write(status(phase, end.outcome(), retained).toBuilder().steps(steps).gaps(gaps).build());
         }
 
         @ParameterizedTest(name = "{0}")

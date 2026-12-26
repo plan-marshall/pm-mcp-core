@@ -74,6 +74,21 @@ public class ScopeIntegrity {
             Objects.requireNonNull(store, STORE);
             Objects.requireNonNull(digest, "digest");
         }
+
+        /**
+         * Reads the store again. The verification compared other bytes than a later read gets, so a store that was edited
+         * outside a transaction in between answers nothing.
+         *
+         * @param scope the scope the store was verified in
+         * @return the bytes that have the verified digest; empty if the store changed since or is gone
+         * @throws JournalScope.SymbolicLinkRefusal if the path passes through a symbolic link below the path base
+         * @throws UncheckedIOException             if the store exists and cannot be read
+         */
+        public Optional<byte[]> content(JournalScope scope) {
+            return Optional.of(StoreSnapshot.read(scope.resolveWithoutLinks(store), digest.size(), digest.sha256()))
+                    .filter(snapshot -> snapshot.integrity() == StoreIntegrity.VERIFIED)
+                    .flatMap(StoreSnapshot::content);
+        }
     }
 
     /**

@@ -1411,6 +1411,24 @@ class GitLabCiProviderTest {
     }
 
     @Test
+    @DisplayName("prView keeps a file name of white space alone, which git allows")
+    void blankFileNames(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeSameProject(fixture, DEVELOPER);
+        prime(DIFFS_PATH, json(200, List.of(Map.of("new_path", "docs/moved.txt", "old_path", " ", "renamed_file", true),
+                Map.of("new_path", "\t", "old_path", "\t"))));
+
+        var read = provider(server).prView(MERGE_REQUEST);
+
+        assertAll("the blank names",
+                () -> assertEquals(Result.Outcome.OK, read.outcome(), "the list should be read"),
+                () -> assertEquals(List.of("docs/moved.txt", " ", "\t"), read.value().changedPaths(),
+                        "every path should be named"),
+                () -> assertEquals(PullRequest.PathCompleteness.COMPLETE, read.value().pathCompleteness(),
+                        "the list should be the whole one"));
+    }
+
+    @Test
     @DisplayName("prView never takes a list with a rename that names no old path for the whole one")
     void renameWithoutOldPath(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();

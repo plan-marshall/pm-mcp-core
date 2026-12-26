@@ -40,7 +40,6 @@ import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.SourceManifestCodec;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.workflow.screening.PullRequestFlags.Flag;
 
 /**
@@ -257,20 +256,17 @@ public final class PlanSourceScreening {
 
     /** The manifest and the later acceptances; empty if the one or the other is not what the plan's digests record. */
     private Optional<Held> held(LockTransaction lock, JournalScope scope) {
-        if (!(ScopeIntegrity.verify(lock, scope, MANIFEST, audit) instanceof ScopeIntegrity.Verified)) {
+        if (!(ScopeIntegrity.verify(lock, scope, MANIFEST, audit) instanceof ScopeIntegrity.Verified verified)) {
             return Optional.empty();
         }
-        var manifestFile = scope.resolve(MANIFEST);
-        var manifest = StoreSnapshot.read(manifestFile).content()
-                .map(content -> SourceManifestCodec.read(manifestFile, content));
+        var manifest = verified.content(scope)
+                .map(content -> SourceManifestCodec.read(scope.resolve(MANIFEST), content));
         return switch (ScopeIntegrity.verify(lock, scope, AcceptedChanges.FILE_NAME, audit)) {
             case ScopeIntegrity.Absent _ -> manifest.map(found -> new Held(scope, found,
                     new AcceptedChanges(List.of())));
-            case ScopeIntegrity.Verified _ -> {
-                var file = scope.resolve(AcceptedChanges.FILE_NAME);
-                yield manifest.flatMap(found -> StoreSnapshot.read(file).content()
-                        .map(content -> new Held(scope, found, AcceptedChanges.read(file, content))));
-            }
+            case ScopeIntegrity.Verified later -> manifest.flatMap(found -> later.content(scope)
+                    .map(content -> new Held(scope, found,
+                            AcceptedChanges.read(scope.resolve(AcceptedChanges.FILE_NAME), content))));
             case ScopeIntegrity.Mismatch _, ScopeIntegrity.Untracked _, JournalRecovery.InvariantViolation _ ->
                 Optional.empty();
         };
