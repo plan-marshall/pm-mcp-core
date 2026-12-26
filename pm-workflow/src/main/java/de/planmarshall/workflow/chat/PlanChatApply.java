@@ -425,9 +425,9 @@ public class PlanChatApply {
         var status = status(scope, transaction);
         var store = new WorkflowStatusStore(scope);
         if (!status.queued().filter(queued::equals).isPresent()) {
-            return new Refused(CONFLICT, ReplanApply.REVISION_NOT_QUEUED,
-                    "the plan queues no revision of the chat %s and the turn %s".formatted(queued.chatId(),
-                            queued.turnId()), ProposalWindow.QUEUED);
+            var detail = "the plan queues no revision of the chat %s and the turn %s".formatted(queued.chatId(),
+                    queued.turnId());
+            return new Refused(CONFLICT, ReplanApply.REVISION_NOT_QUEUED, detail, ChatReadBack.checkFailed(detail));
         }
         if (!input.inWindow() || !RevisionWindow.contains(status)) {
             store.update(transaction, current -> current.withQueuedRevision(null));

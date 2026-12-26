@@ -24,8 +24,10 @@ import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.id.TurnId;
+import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatTranscriptLocation;
 import de.planmarshall.core.store.ChatTranscriptStore;
@@ -33,6 +35,7 @@ import de.planmarshall.core.store.ChatTurn;
 import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
 import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.QueuedRevision;
+import de.planmarshall.workflow.engine.ReplanApply;
 
 /**
  * The chat's read-back state: the operator writing on while a proposal is open (State Catalogue § The Reply as It Is
@@ -284,7 +287,7 @@ public final class ChatReadBack {
                 finding = LAPSED;
             }
             case PlanChatApply.Refused refused -> {
-                if (refused.finding().key() != Finding.Key.CHECK_FAILED) {
+                if (ReplanApply.REVISION_NOT_QUEUED.equals(refused.check())) {
                     return;
                 }
                 state = ProposalOutcome.State.REFUSED;
@@ -382,10 +385,11 @@ public final class ChatReadBack {
 
     /**
      * @param text what a failed check said
-     * @return the finding of the failed check, its text cut to what a turn keeps
+     * @return the finding of the failed check, its text masked and cut to what a turn keeps
      */
     static Finding checkFailed(String text) {
-        var said = text.isBlank() ? "the check failed" : text;
+        var said = text.isBlank() ? "the check failed"
+                : SecretRedactor.redactText(BuildLogText.stripAnsi(text)).orElseThrow();
         return new Finding(Finding.Key.CHECK_FAILED, said.codePointCount(0, said.length()) <= Finding.DETAIL_BOUND
                 ? said : said.substring(0, said.offsetByCodePoints(0, Finding.DETAIL_BOUND)));
     }

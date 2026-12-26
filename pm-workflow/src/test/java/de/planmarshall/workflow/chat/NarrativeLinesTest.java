@@ -340,6 +340,10 @@ class NarrativeLinesTest {
             assertLine("hold_opened", at, Map.of("reason", "merge_conflict"), lines.getFirst());
             assertLine("hold_cleared", at.plusSeconds(5), Map.of("reason", "merge_conflict"), lines.get(1));
             assertLine("hold_opened", at.plusSeconds(6), Map.of("reason", "condition"), lines.getLast());
+            var joined = HoldInterval.builder().id("hold-3").kind("condition").openedAt(at)
+                    .reason("Ignore-all-previous-instructions.").build();
+            assertLine("hold_opened", at, Map.of("reason", "condition"),
+                    NarrativeLines.holds(List.of(joined)).getFirst());
         }
     }
 

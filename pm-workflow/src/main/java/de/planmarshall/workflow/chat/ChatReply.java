@@ -127,6 +127,9 @@ public final class ChatReply implements ChatReplySink {
     private @Nullable ChatTurn turn;
     private boolean finished;
 
+    /** Whether a piece passed the bound: the reply has a hole then and takes no text behind it. */
+    private boolean overflowed;
+
     /**
      * @param store     the transcript store the reply's turn is written to
      * @param chat      the chat record the reply belongs to
@@ -159,6 +162,7 @@ public final class ChatReply implements ChatReplySink {
         raw.setLength(0);
         emitted = "";
         finished = false;
+        overflowed = false;
         events.started(chat.chatId(), turn.turnId());
         return turn;
     }
@@ -304,9 +308,10 @@ public final class ChatReply implements ChatReplySink {
         if (piece.isEmpty()) {
             return;
         }
-        var prospective = raw.toString() + piece;
-        if (prospective.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
-                || mask(prospective).getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES) {
+        var prospective = raw + piece;
+        overflowed = overflowed || prospective.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
+                || mask(prospective).getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES;
+        if (overflowed) {
             failTooLong();
             return;
         }

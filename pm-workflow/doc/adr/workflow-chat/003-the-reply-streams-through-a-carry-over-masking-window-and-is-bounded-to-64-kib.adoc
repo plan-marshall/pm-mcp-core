@@ -54,7 +54,8 @@ through `referenced`. At the end the submitted reply, masked whole, replaces the
 
 The reply is bounded to `64 * 1024` bytes of masked text and of raw text. A longer streamed or submitted reply stops
 the job through the new `core.spi.ChatReplyStopPort` and fails the turn with `too_long`, keeping the text streamed
-before the overflow. The implicit `stop` link asks the same port to stop the job and keeps the text with status
+before the overflow. Where the port refuses that stop, the reply takes no text behind the piece it lost, and every
+later piece asks for the stop again. The implicit `stop` link asks the same port to stop the job and keeps the text with status
 `stopped`; an `infeasible` or `lost` task keeps the text with status `failed` and the reason. `begin` starts a new
 reply's turn or restarts its own streaming turn through `ChatTranscriptStore.restartReply`, clearing its text and
 attempt-derived steps; a later reply never reuses an abandoned streaming turn. The entry points are serialized and a

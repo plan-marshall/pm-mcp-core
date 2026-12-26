@@ -147,6 +147,19 @@ The false-positive cost: after a credential quote that was never closed, the tex
 phrase is masked. `redactGrowing` reads the same values for a text that is still being written: a credential quote
 without its close is open, and nothing behind it is answered.
 
+A value between tripled quotes (`"""`, `'''`, as Python, TOML and Kotlin write it) runs to the next three, and is
+masked as a value between single ones. A doubled quote inside a value (`'it''s'`) stands for the quote and closes
+nothing. `redactGrowing` reads the values once forward and once back, so a text of many unclosed credential quotes costs
+no pass per quote.
+
+=== The forms of a Markdown text
+
+A chat's reply is Markdown, so up to three marks of emphasis or code (`*`, `` ` ``) can stand on either side of the
+separator: `+**Password:** x+`, `` +`token` = x+ ``. The separator is also an arrow (`password => x`), the label
+`authorization` takes the quotes of a JSON key, `API key` is read as two words, and the camel-case label may stand behind
+up to four words (`githubAccessToken`, `RefreshToken`). The cost is the one of every label: the first word of a prose
+value behind such a label is masked.
+
 The labels gain the joined lower-case forms `accesstoken`, `authtoken` and `clientsecret` and the one-time password
 `otp`, which no word boundary separates from the label they end in. The cost: a line such as `OTP: 27.1` loses its value.
 

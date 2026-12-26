@@ -9,12 +9,14 @@
  */
 package de.planmarshall.core.queue;
 
+import java.util.ArrayDeque;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -91,11 +93,18 @@ public class SecretRedactor {
      */
     private static final Pattern INVISIBLE = Pattern.compile("[\\u00AD\\u200B\\u2060\\uFEFF]");
 
-    /** The separator head every assignment form shares: an optional quoted or backslash-quoted opening and the operator. */
-    private static final String SEPARATOR_HEAD = "(?:\\\\*[\"'])?\\s*[:=]\\s*";
+    /** The Markdown emphasis or code mark that can stand between a label, its separator and its value. */
+    private static final String MARK = "[*`]{0,3}";
+
+    /**
+     * The separator head every assignment form shares: an optional quoted or backslash-quoted opening and the operator,
+     * an arrow among them, each with the marks of a Markdown text ({@code **Password:** x}).
+     */
+    private static final String SEPARATOR_HEAD =
+            "(?:\\\\*[\"'])?" + MARK + "\\s*[:=]>?" + MARK + "\\s*";
 
     /** The shared separator head with its own capturing group and an optional closing quote. */
-    private static final String SEPARATOR = "(" + SEPARATOR_HEAD + "(?:\\\\?[\"'])?)";
+    private static final String SEPARATOR = "(" + SEPARATOR_HEAD + "(?:\\\\?[\"'`])?)";
 
     /** The head of every quoted assignment form: its label group closes, then the separator group opens. */
     private static final String QUOTED_ASSIGNMENT_HEAD = ")\\b(" + SEPARATOR_HEAD + ")";
@@ -109,7 +118,7 @@ public class SecretRedactor {
     private static final String VALUE = "([^\\s\"',;]{4,})";
 
     private static final Pattern AUTH_HEADER = Pattern.compile(
-            "(?iU)\\b(authorization)\\b(\\s*[:=]\\s*)((?i:bearer|basic|token)\\s+)?([^\\s\"',;]{4,})");
+            "(?iU)\\b(authorization)\\b" + SEPARATOR + "((?i:bearer|basic|token)\\s+)?" + VALUE);
 
     /**
      * The anchors every assignment form shares: the case-insensitive Unicode mode and the boundary before the label.
@@ -125,8 +134,8 @@ public class SecretRedactor {
     /** The label of a token-shaped assignment. */
     private static final String LABEL_TOKEN = "token";
 
-    /** The label of a key-shaped assignment. */
-    private static final String LABEL_KEY = "(?:api|access|private)[_-]?key";
+    /** The label of a key-shaped assignment, also written as two words. */
+    private static final String LABEL_KEY = "(?:api|access|private)[ _-]?key";
 
     /** The label of an auth-shaped assignment. */
     private static final String LABEL_AUTH = "auth";
@@ -137,8 +146,11 @@ public class SecretRedactor {
      */
     private static final String LABEL_JOINED = "(?:access|auth)token|clientsecret|otp";
 
-    /** The camelCase label suffix: a label that follows a letter only when it starts a camelCase word. */
-    private static final String LABEL_CAMEL_CASE = "(?-i:[a-z]+(?=[A-Z]))"
+    /**
+     * The camelCase label suffix: a label that follows a letter only when it starts a camelCase word, behind up to four
+     * words of a longer name ({@code githubAccessToken}, {@code RefreshToken}).
+     */
+    private static final String LABEL_CAMEL_CASE = "(?-i:[A-Z]?[a-z]++(?:[A-Z][a-z0-9]++){0,3}?(?=[A-Z]))"
             + "(?:Secret|Token|Password|Passwd|Passphrase|Passcode|Passkey|ApiKey|AccessKey|PrivateKey)";
 
     /** The credential labels, one entry each, shared by every assignment form so the three lists cannot drift apart. */
@@ -324,7 +336,7 @@ public class SecretRedactor {
 
     /** An authorization header whose credential is still to come: the scheme word would be taken for the value. */
     private static final Pattern OPEN_AUTH_HEADER = Pattern.compile(
-            "(?iU)\\bauthorization\\b\\s*[:=]\\s*((?:bearer|basic|token)\\s+)$");
+            "(?iU)\\bauthorization\\b" + SEPARATOR + "(?<scheme>(?:bearer|basic|token)\\s+)$");
 
     /** The start of a {@code BEGIN} line at the end of a text that can still name a private key. */
     private static final Pattern OPEN_PEM_BEGIN = Pattern.compile("-----BEGIN[^-]{0,64}$");
@@ -607,7 +619,7 @@ public class SecretRedactor {
     private static int openCredential(String text) {
         var open = Math.min(openQuotedValue(text), openKeyBlock(text));
         var header = OPEN_AUTH_HEADER.matcher(text);
-        return header.find() ? Math.min(open, header.start(1)) : open;
+        return header.find() ? Math.min(open, header.start("scheme")) : open;
     }
 
     private static int openKeyBlock(String text) {
@@ -624,22 +636,33 @@ public class SecretRedactor {
         return undecided.find(position) ? undecided.start() : text.length();
     }
 
+    /**
+     * The index of the first quoted value that is open once every later open one is cut off: a value whose next quote
+     * opens another credential has no close left when that credential is cut. The values are read once forward and once
+     * back, so a text of many openers costs no pass per opener.
+     */
     private static int openQuotedValue(String text) {
         var opener = QUOTED_VALUE_OPENER.matcher(text);
+        var values = new ArrayDeque<QuotedValue>();
         var position = 0;
         while (opener.find(position)) {
             var value = quotedValue(text, opener);
-            if (value.close() < 0) {
-                return value.open();
-            }
+            values.push(value);
             position = value.next();
         }
-        return text.length();
+        var open = text.length();
+        for (var value : values) {
+            if (value.close() < 0 || value.close() >= open) {
+                open = value.open();
+            }
+        }
+        return open;
     }
 
     /**
      * Masks every quoted credential value that closes on a later line than it opens, whatever number of line ends lies
-     * between. A value that closes on its own line and one that does not close are left to the forms that read one line.
+     * between, and every value between tripled quotes, which then stands between single ones. Another value that closes
+     * on its own line and one that does not close are left to the forms that read one line.
      */
     private static String redactValuesOverLines(String text) {
         var out = new StringBuilder(text.length());
@@ -648,9 +671,9 @@ public class SecretRedactor {
         var position = 0;
         while (opener.find(position)) {
             var value = quotedValue(text, opener);
-            if (value.closed() && value.lineEnds() > 0) {
+            if (value.closed() && (value.lineEnds() > 0 || value.width() > 1)) {
                 out.append(text, copied, value.open() + 1).append(REDACTED);
-                copied = value.close();
+                copied = value.close() + value.width() - 1;
             }
             position = value.next();
         }
@@ -661,38 +684,65 @@ public class SecretRedactor {
      * One quoted credential value.
      *
      * @param open     the index of the opening quote
-     * @param close    the index of the next unescaped quote of the same kind; {@code -1} where the text holds none
+     * @param width    the number of its opening quotes: three for a value between tripled quotes, else one
+     * @param close    the index of the next unescaped quotes of the same kind and number; {@code -1} where the text
+     *                 holds none
      * @param lineEnds the line ends between the two
-     * @param closed   whether that quote closes the value
+     * @param closed   whether those quotes close the value
      */
     @Builder
-    private record QuotedValue(int open, int close, int lineEnds, boolean closed) {
+    private record QuotedValue(int open, int width, int close, int lineEnds, boolean closed) {
 
         /** Where the search for the next opener goes on: behind the value, or right behind an opener left open. */
         private int next() {
-            return (closed ? close : open) + 1;
+            return closed ? close + width : open + 1;
         }
     }
 
     private static QuotedValue quotedValue(String text, Matcher opener) {
         var open = opener.end() - 1;
-        var close = open + 1;
-        var lineEnds = 0;
-        while (close < text.length() && text.charAt(close) != text.charAt(open)) {
-            if (text.charAt(close) == '\\') {
-                close++;
+        var width = quotesAt(text, open, 3) == 3 ? 3 : 1;
+        var close = closeOf(text, open, width);
+        var lineEnds = lineEnds(text, open, close < 0 ? text.length() : close);
+        var closed = close >= 0 && !opensValue(text, close) && (width > 1
+                || opener.group("flag") != null && lineEnds <= 1 || !isWordAt(text, close + 1));
+        return QuotedValue.builder().open(open).width(width).close(close).lineEnds(lineEnds).closed(closed).build();
+    }
+
+    /**
+     * The index of the quotes that end the value opened at {@code open}, {@code -1} where the text holds none. An
+     * escaped quote closes nothing, nor does a doubled one, which stands for the quote itself.
+     */
+    private static int closeOf(String text, int open, int width) {
+        var index = open + width;
+        while (index < text.length()) {
+            if (text.charAt(index) == '\\') {
+                index += 2;
+            } else if (text.charAt(index) == text.charAt(open)) {
+                var quotes = quotesAt(text, index, Math.max(width, 2));
+                if (quotes == width) {
+                    return index;
+                }
+                index += quotes;
+            } else {
+                index++;
             }
-            if (close < text.length() && isLineEnd(text, close)) {
-                lineEnds++;
-            }
-            close++;
         }
-        if (close >= text.length()) {
-            return QuotedValue.builder().open(open).close(-1).lineEnds(lineEnds).closed(false).build();
+        return -1;
+    }
+
+    /** The number of line ends between two indexes. */
+    private static int lineEnds(String text, int from, int to) {
+        return (int) IntStream.range(from, to).filter(index -> isLineEnd(text, index)).count();
+    }
+
+    /** The number of equal quotes that stand at the index one behind the other, counted up to {@code most}. */
+    private static int quotesAt(String text, int index, int most) {
+        var count = 1;
+        while (count < most && index + count < text.length() && text.charAt(index + count) == text.charAt(index)) {
+            count++;
         }
-        var closed = !opensValue(text, close)
-                && (opener.group("flag") != null && lineEnds <= 1 || !isWordAt(text, close + 1));
-        return QuotedValue.builder().open(open).close(close).lineEnds(lineEnds).closed(closed).build();
+        return count;
     }
 
     /** Whether a line end ends at the index: a line feed, or a carriage return no line feed follows. */

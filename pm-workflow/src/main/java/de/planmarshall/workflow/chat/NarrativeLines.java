@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 
 import lombok.experimental.UtilityClass;
@@ -77,6 +78,11 @@ public class NarrativeLines {
     private static final String AT = "at";
 
     private static final String AFTER = "after";
+
+    private static final String SOURCE = "source";
+
+    /** The form of a reason that is a code of the server. */
+    private static final Pattern REASON_CODE = Pattern.compile("[a-z][a-z0-9_]*+");
 
     /**
      * {@code phase_changed}: the plan entered a phase. A state entered within the phase, a state left, a call and a
@@ -196,7 +202,7 @@ public class NarrativeLines {
                 yield Key.DECISION_ANSWERED;
             }
             case WITHDRAWN, CANCELLED -> {
-                args.put(REASON, valueOr(question.reason(), question.event().wireName()));
+                args.put(REASON, codeOr(question.reason(), question.event().wireName()));
                 yield Key.DECISION_CLOSED;
             }
             case REVISED, ADJUDICATED, DELIVERED -> null;
@@ -214,7 +220,7 @@ public class NarrativeLines {
     public static List<NarrativeLine> holds(List<HoldInterval> holds) {
         var lines = new ArrayList<NarrativeLine>();
         for (var hold : holds) {
-            var args = Map.of(REASON, valueOr(hold.reason(), hold.kind()));
+            var args = Map.of(REASON, codeOr(hold.reason(), hold.kind()));
             var refs = NarrativeLine.isValue(hold.id()) ? new Ref[]{new Ref(Ref.Kind.HOLD, hold.id())} : new Ref[0];
             lines.add(NarrativeLine.of(Key.HOLD_OPENED, hold.openedAt(), args, refs));
             if (hold.closedAt() != null) {
@@ -446,18 +452,18 @@ public class NarrativeLines {
         for (var source : after.sources()) {
             var known = earlier.remove(source.sourceId());
             if (known == null) {
-                lines.add(NarrativeLine.of(Key.SOURCE_ADDED, source.addedAt(), Map.of("source", source.sourceId())));
+                lines.add(NarrativeLine.of(Key.SOURCE_ADDED, source.addedAt(), Map.of(SOURCE, source.sourceId())));
             }
             if (source.verdict() == SourceManifest.Verdict.SUSPICIOUS
                     && (known == null || known.verdict() != SourceManifest.Verdict.SUSPICIOUS)) {
                 lines.add(NarrativeLine.of(Key.SOURCE_FLAGGED, at,
-                        Map.of("source", source.sourceId(), REASON, source.kind().wireName())));
+                        Map.of(SOURCE, source.sourceId(), REASON, source.kind().wireName())));
             }
         }
         if (before != null) {
             before.sources().stream().filter(source -> earlier.containsKey(source.sourceId()))
                     .forEach(source -> lines.add(NarrativeLine.of(Key.SOURCE_REMOVED, at,
-                            Map.of("source", source.sourceId()))));
+                            Map.of(SOURCE, source.sourceId()))));
         }
         return List.copyOf(lines);
     }
@@ -466,6 +472,11 @@ public class NarrativeLines {
         if (deviceId != null) {
             args.put("device", deviceId);
         }
+    }
+
+    /** @return the reason where it is a code, else what names the same event: words joined by marks are no code */
+    private static String codeOr(@Nullable String reason, String other) {
+        return reason != null && REASON_CODE.matcher(reason).matches() ? valueOr(reason, other) : other;
     }
 
     /** @return the value where a line can carry it, else what names the same event without a text */

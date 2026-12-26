@@ -19,7 +19,8 @@ Such a turn must never carry a model's words or untrusted text, because the role
 == Decision
 
 `chat-turn.schema.json` gains the kind `notice` and two members, `lines` and `proposal`, in place under
-`format_version` 1. A document without them reads as before.
+`format_version` 1. The codec asks for both on every turn, as for every other member, so a transcript written before
+this change is refused as unreadable: before 1.0 there is no compatibility shim.
 
 * A notice is `recorded`, `plain`, trusted and has an empty text. It carries either at least one line or one
   proposal's state, never both; a message and a reply carry neither. The record, the codec and the schema refuse
@@ -27,11 +28,15 @@ Such a turn must never carry a model's words or untrusted text, because the role
 * A line is `NarrativeLine` `{key, args, refs, at}`. `NarrativeLine.Key` is the closed catalogue `chat.line.*`: each key
   declares its arguments, which of them are required and the closed set of values where there is one. Every other
   argument and every reference is an identifier of at most 128 characters without white space, so no sentence fits
-  into a line, whoever builds it.
-* A proposal's state is `{turn_id, state, finding, at}`. The proposal is named by the turn of the reply that made it,
+  into a line, whoever builds it. Which arguments a key takes is checked by the record, and so by the codec; the schema
+  checks the key and the form of the values alone. Words joined by marks have the form of an identifier, so the
+  derivation takes a reason only where it is a code (`[a-z][a-z0-9_]*`).
+* A proposal's state is `{turn_id, state, finding, detail, at}`. The proposal is named by the turn of the reply that made it,
   which is durable, where the id of a proposal lives in memory only. The `state` is `accepted`, `applied`, `refused`,
-  `rejected`, `lapsed` or `conflict`. The `finding` is a closed key; `check_failed` and `changed_since` carry a detail
-  of at most 2000 characters, which is written by the server's own checks.
+  `rejected`, `lapsed` or `conflict`. The `finding` is a closed key
+  `chat.finding.*`; `check_failed` and `changed_since` carry a `detail` of at most 2000 characters. The server's own
+  checks write it. A check can quote an identifier a role submitted, so the detail of a failed check is masked by
+  `SecretRedactor` before it is cut and stored.
 * `ChatTranscriptStore.recordLines` and `recordProposal` are the only writers of a notice. While the latest reply is
   `streaming` they write nothing and say so. A line and an outcome the transcript tells already are not written again,
   so both can be repeated after a crash.
@@ -51,8 +56,8 @@ Such a turn must never carry a model's words or untrusted text, because the role
 
 * The digest pin of the schema in `ConfigFileKindPinTest` names this ADR, as an in-place change of a versioned schema
   requires.
-* An event whose identifier does not fit the grammar of a line has no line of its own; the derivation leaves the
-  argument out where it is optional.
+* An identifier that does not fit the grammar of a line fails its derivation. None of the grammars of the stores
+  admits one today; a reason or a gate that is a text is replaced by the kind or the id of its record.
 * The titles of a decision, a task or a source are not in a line. A client that shows them reads them from the record
   the line refers to.
 

@@ -485,6 +485,32 @@ class ChatReplyTest {
     }
 
     @Test
+    @DisplayName("a reply over its bound whose stop is refused takes no further text and fails with the next stop")
+    void refusedStopAtTheBoundTakesNoFurtherText() {
+        var deltas = new ArrayList<String>();
+        ChatReplyStopPort stopPort = createMock(ChatReplyStopPort.class);
+        expect(stopPort.stop(anyObject()))
+                .andReturn(new StopResult.Refused(CoreGenerators.lowerCaseWords(4, 8).next()));
+        expect(stopPort.stop(anyObject())).andReturn(new StopResult.Stopped());
+        replay(stopPort);
+        var reply = new ChatReply(store, chat, capturingEvents(deltas, new ArrayList<>(), new ArrayList<>()), stopPort,
+                false, OFFERED);
+        reply.begin();
+        reply.text("before the bound ");
+        var overflow = "x".repeat(ChatReply.REPLY_BOUND_BYTES) + " password=\"";
+
+        assertThrows(IllegalStateException.class, () -> reply.text(overflow), "the refused stop reaches the caller");
+        reply.text("hunter2 behind the hole ");
+
+        verify(stopPort);
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll("a reply over its bound",
+                () -> assertEquals(Reason.TOO_LONG, stored.reason(), "the second stop ends it too long"),
+                () -> assertEquals("before the bound ", stored.text(), "the turn has no text behind a hole"),
+                () -> assertEquals(List.of("before the bound "), deltas, "nothing behind it is announced"));
+    }
+
+    @Test
     @DisplayName("one piece longer than the activity's bound is kept whole")
     void aPieceIsNotCutAtTheActivityBound() {
         var deltas = new ArrayList<String>();

@@ -347,6 +347,9 @@ class ProposalStatesTest {
                     () -> assertEquals(Finding.DETAIL_BOUND, Objects.requireNonNull(ChatReadBack
                             .checkFailed("x".repeat(Finding.DETAIL_BOUND + 5)).detail()).length(),
                             "the detail is cut at its bound"),
+                    () -> assertEquals("the task token=[redacted] is used twice", ChatReadBack
+                            .checkFailed("the task token=hunter2hunter2 is used twice").detail(),
+                            "a credential in the detail is masked"),
                     () -> assertFalse(Objects.requireNonNull(ChatReadBack.checkFailed(" ").detail()).isBlank(),
                             "a blank detail is replaced"));
         }

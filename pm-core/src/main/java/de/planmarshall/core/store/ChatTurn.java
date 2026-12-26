@@ -31,8 +31,8 @@ import de.planmarshall.core.id.TurnId;
  * its pieces are appended while the reply runs until the submitted reply replaces them.
  * <p>
  * The runtime's own turn is a {@code notice} between the replies: it holds the {@link NarrativeLine lines} that arose
- * since the last one, or the state a proposal of the chat took, and never a text, since its words are the message
- * catalogue's.
+ * since the last one, or the state a proposal of the chat took. Its text is empty, since its words are the message
+ * catalogue's; the one text it can carry is the detail of a proposal's finding, which the server's own check wrote.
  * <p>
  * The turn's text is never logged. The record refuses a message that is not plain, an untrusted turn that is not
  * plain, a step that is no message key, a reason on a turn that did not fail, a failed turn without its reason, and a

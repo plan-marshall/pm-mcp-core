@@ -444,6 +444,27 @@ class ProposalWindowTest {
         }
 
         @Test
+        @DisplayName("a proposal whose pause fails has its window all the same, so it lapses with the plan's window")
+        void failedPauseKeepsTheWindow() {
+            expect(pause.pause(planId, origin)).andThrow(new IllegalStateException("the plan's pause failed"));
+            replay(pause);
+            var turn = TurnId.of(1);
+            var change = change();
+            assertThrows(IllegalStateException.class,
+                    () -> window.propose(firstChat, first, turn, change, BASE, origin),
+                    "the failed pause is shown to the caller");
+            var proposal = first.openProposal().orElseThrow();
+
+            var left = window.windowLeft();
+
+            verify(pause);
+            assertAll("the proposal whose pause failed",
+                    () -> assertEquals(List.of(firstChat), left, "its window was still open"),
+                    () -> assertEquals(ChatReadBack.State.LAPSED,
+                            first.proposal(proposal.proposalId()).orElseThrow().state(), "the proposal has lapsed"));
+        }
+
+        @Test
         @DisplayName("an owed release is retried by a repeated closing call, without retryRelease")
         void repeatedClosingCallRetriesTheRelease() {
             expect(pause.pause(planId, origin)).andReturn(true);

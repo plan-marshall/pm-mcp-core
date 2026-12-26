@@ -125,15 +125,16 @@ public final class ProposalWindow {
         var proposal = readBack.propose(turnId, change, Objects.requireNonNull(base, "base"));
         var before = open.get(chatId);
         var origin = before == null ? null : before.holding();
+        // the window is there before the port is asked, so a pause that fails leaves no proposal without its window
+        open.put(chatId, new Open(proposal.proposalId(), readBack, origin));
         if (holding != null && origin == null) {
             if (pendingRelease != null) {
                 pendingRelease = null;
             } else if (!pauseSet && open.values().stream().noneMatch(window -> window.holding() != null)) {
                 pauseSet = pause.pause(planId, holding);
             }
-            origin = holding;
+            open.put(chatId, new Open(proposal.proposalId(), readBack, holding));
         }
-        open.put(chatId, new Open(proposal.proposalId(), readBack, origin));
         return proposal;
     }
 

@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.BuildLogText;
@@ -106,6 +107,10 @@ class ChatReplyMaskingTest {
             "see https://deploy:hunter2@registry.example/pkg then more ",
             "pass\u001b[0mword = hunter2 then more ",
             "pass\u200Bword=\"one\ntwo\nthree\" then more ",
+            "password = \"\"\"\nhunter2 x\nsecond \"line\n\"\"\" then more\nand more ",
+            "password='it''s\nhunter2 hunter2' then more ",
+            "**Password:** hunter2secret then more ",
+            "{\"Authorization\": \"Basic abcdefghijkl\"} then more ",
             "\u001b]0;title one\u0007 password: hunter2 then more "})
     @DisplayName("written character by character, the pieces join to the text masked whole")
     void piecesJoinToTheMaskedText(String text) {
@@ -157,18 +162,19 @@ class ChatReplyMaskingTest {
                 () -> assertEquals(stopped, failed, "a failure keeps what a stop keeps"));
     }
 
-    @Test
-    @DisplayName("the cut at the reply bound keeps no prefix of a secret")
-    void theCutAtTheBoundKeepsNoPrefix() {
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"Bearer abcdefg,'Bearer '", "token=abc,''", "sk-abcdefg,''"})
+    @DisplayName("the cut at the reply bound keeps no prefix of a secret (secrets with a minimum length)")
+    void theCutAtTheBoundKeepsNoPrefix(String cut, String kept) {
         var words = "word ".repeat(13_000);
         reply.text(words);
-        reply.text("Bearer abcdefg");
+        reply.text(cut);
 
         reply.text("h".repeat(ChatReply.REPLY_BOUND_BYTES));
 
         assertAll("a reply cut at its bound",
                 () -> assertEquals(ChatTurn.Reason.TOO_LONG, stored().reason(), "the reply failed too long"),
-                () -> assertEquals(words + "Bearer ", stored().text(), "the text ends before the cut value"));
+                () -> assertEquals(words + kept, stored().text(), "the text ends before the cut value"));
     }
 
     @Test

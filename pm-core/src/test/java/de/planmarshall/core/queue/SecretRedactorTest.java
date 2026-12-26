@@ -433,6 +433,72 @@ class SecretRedactorTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"\"\"\"", "'''"})
+    @DisplayName("a value between tripled quotes is masked in every line (specified quotes)")
+    void tripledQuotes(String quote) {
+        var line = Generators.letterStrings(12, 20).next();
+        var one = quote.substring(0, 1);
+
+        assertAll("a value between tripled quotes",
+                () -> assertEquals("password = " + one + SecretRedactor.REDACTED + one + " done",
+                        redactValue("password = " + quote + "\n" + line + "\n" + line + "\n" + quote + " done"),
+                        "every line of the value is masked"),
+                () -> assertEquals("password = " + one + SecretRedactor.REDACTED + one + " done",
+                        redactValue("password = " + quote + line + " " + one + line + quote + " done"),
+                        "a single quote inside the value is no close"),
+                () -> assertEquals("--password " + one + SecretRedactor.REDACTED + one + " done",
+                        redactValue("--password " + quote + line + "\n" + line + quote + " done"),
+                        "the value of a flag is masked likewise"));
+    }
+
+    @Test
+    @DisplayName("a doubled quote is no close of a value, and an empty value ends at once (the matched control)")
+    void doubledQuotes() {
+        var line = Generators.letterStrings(12, 20).next();
+
+        assertAll("a value with a doubled quote",
+                () -> assertEquals("password='" + SecretRedactor.REDACTED + "' done",
+                        redactValue("password='it''s\n" + line + "' done"), "the lines behind it are masked"),
+                () -> assertEquals("password=\"" + SecretRedactor.REDACTED + "\"\n" + line,
+                        redactValue("password=\"\"\n" + line),
+                        "the text behind an empty value is kept"));
+    }
+
+    @Test
+    @DisplayName("a growing text of many unclosed credential quotes is read in one pass (bound of the reply: contract)")
+    void growingTextOfOpeners() {
+        var openers = "token=\" ".repeat(64 * 1024 / 8);
+
+        var certain = assertTimeoutPreemptively(REDACTION_BOUND, () -> SecretRedactor.redactGrowing("said " + openers),
+                "the cost of the openers stays bounded");
+
+        assertEquals("said token=", certain, "the text ends before the first open credential");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"**Password:** %s", "**API key**: %s", "`password`: %s", "**`token`** = %s",
+            "password => %s", "\"Authorization\": \"Basic %s\"", "**Authorization:** Basic %s",
+            "githubAccessToken: %s", "RefreshToken=%s", "dbClientSecret=\"%s x\""})
+    @DisplayName("a credential in Markdown emphasis, behind an arrow or under a longer camel-case label is masked (forms)")
+    void formsOfAReply(String form) {
+        var value = Generators.letterStrings(12, 20).next();
+
+        var masked = redactValue(form.formatted(value));
+
+        assertAll("a credential as a reply writes it",
+                () -> assertFalse(masked.contains(value), "the credential is not readable"),
+                () -> assertTrue(masked.contains(SecretRedactor.REDACTED), "the mask stands in its place"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"**Note:** the token is rotated", "a **password** protects it", "maxTokens=4096",
+            "tokenizer => wordpiece", "the `token` parameter, see below"})
+    @DisplayName("emphasis without a credential stays readable (the matched control, prose forms)")
+    void emphasisWithoutACredential(String text) {
+        assertEquals(text, redactValue(text), "the prose is kept as it is written");
+    }
+
+    @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"client_secret", "github_token", "accesstoken", "authtoken", "clientsecret", "otp"})
     @DisplayName("a compound or joined credential label is masked (the specified names)")
     void compoundLabels(String label) {
