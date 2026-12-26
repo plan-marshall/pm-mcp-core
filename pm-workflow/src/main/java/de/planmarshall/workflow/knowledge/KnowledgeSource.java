@@ -73,7 +73,9 @@ interface KnowledgeSource {
      * What one unit holds.
      *
      * @param entries     the records that were read
-     * @param notSearched what of the unit was not read, or read only in part
+     * @param notSearched what of the unit was not read, or read only in part; {@code partial} states a damage in the
+     *                    content the stamp stands for, so such a reading is kept, and every other cause has the unit
+     *                    read again by the next query
      * @param sources     the number of sources the unit read: files or logs
      * @since 0.1
      */

@@ -48,6 +48,9 @@ and its evidence is a facts digest and `pm://` URIs, so it cannot hold `kind`, `
 == Consequences
 
 * A reader of the decision log alone sees a cut choice for a long call; the whole call is one lookup away.
+* `OwnCalls.read` also refuses a text with a hidden character (`PLAN-CL-106`): a stored one could never be rendered by
+  its section. The check is of the submit and not of the record's constructor, so a record written before it is read
+  unchanged.
 * `OwnCallsTest` proves each bound at its edge through the reader, and `TaskSubmitRecordTest` through the record.
 * A retry of a settlement writes no second record: the accepting transaction stages nothing when the durable task
   record is no longer the held one (`TaskSubmitVerificationTest.secondSettlementWritesNothing`).

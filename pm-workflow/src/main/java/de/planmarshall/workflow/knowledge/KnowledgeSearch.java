@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 
 import lombok.Builder;
@@ -42,8 +43,8 @@ import de.planmarshall.workflow.knowledge.KnowledgeIndex.Indexed;
  * its component; an ADR and a decision name the module ids of the project's discovery that their text holds. A hit
  * whose record was replaced names the last record of its chain, and that record is listed ahead of it, once,
  * also where it matches neither the query nor the module, inside the bound of {@value #MAX_HITS}; where a hit and its
- * record in force no longer fit both, the list ends. A chain that ends in a circle or in a record the index does not
- * hold names no successor.
+ * record in force no longer fit both, the list ends. A chain that ends in a circle, in a record the index does not
+ * hold or in a record that was replaced by something the project does not hold names no successor.
  * <p>
  * One instance serves one project and keeps its index; it is safe for concurrent queries.
  *
@@ -175,11 +176,12 @@ public final class KnowledgeSearch {
 
     private List<Hit> hits(List<Ranked> ranked, Map<String, Indexed> entries, Set<String> queryWords,
             List<String> modules) {
+        var matching = ranked.stream().map(match -> match.indexed().entry().key()).collect(Collectors.toSet());
         var hits = new ArrayList<Hit>();
         var listed = new LinkedHashSet<String>();
         for (var candidate : ranked) {
             var entry = candidate.indexed().entry();
-            if (!listed.contains(entry.key()) && !list(entry, entries, queryWords, modules, hits, listed)) {
+            if (!listed.contains(entry.key()) && !list(entry, entries, matching, queryWords, modules, hits, listed)) {
                 break;
             }
         }
@@ -191,16 +193,16 @@ public final class KnowledgeSearch {
      *
      * @return {@code false} when the match and what stands ahead of it no longer fit into the answer
      */
-    private boolean list(KnowledgeEntry entry, Map<String, Indexed> entries, Set<String> queryWords,
-            List<String> modules, List<Hit> hits, Set<String> listed) {
+    private boolean list(KnowledgeEntry entry, Map<String, Indexed> entries, Set<String> matching,
+            Set<String> queryWords, List<String> modules, List<Hit> hits, Set<String> listed) {
         var inForce = inForce(entry, entries);
         var ahead = inForce.filter(successor -> !listed.contains(successor.key()));
         if (hits.size() + 1 + (ahead.isPresent() ? 1 : 0) > MAX_HITS) {
             return false;
         }
         ahead.ifPresent(successor -> {
-            // A record in force that was pulled in is no match of the query: its excerpt is the start of its text.
-            hits.add(hit(successor, null, Set.of(), modules));
+            // A record in force that is no match of the query is pulled in: its excerpt is the start of its text.
+            hits.add(hit(successor, null, matching.contains(successor.key()) ? queryWords : Set.of(), modules));
             listed.add(successor.key());
         });
         hits.add(hit(entry, inForce.orElse(null), queryWords, modules));
@@ -208,7 +210,10 @@ public final class KnowledgeSearch {
         return true;
     }
 
-    /** The last record of the chain a replaced record starts; empty when it was not replaced or the chain breaks. */
+    /**
+     * The last record of the chain a replaced record starts; empty when it was not replaced, when the chain breaks, and
+     * when its last record was replaced by something the project does not hold.
+     */
     private static Optional<KnowledgeEntry> inForce(KnowledgeEntry entry, Map<String, Indexed> entries) {
         var seen = new HashSet<String>();
         seen.add(entry.key());
@@ -220,7 +225,7 @@ public final class KnowledgeSearch {
             }
             last = next.entry();
         }
-        return last == entry ? Optional.empty() : Optional.of(last);
+        return last == entry || last.successorUnknown() ? Optional.empty() : Optional.of(last);
     }
 
     private Hit hit(KnowledgeEntry entry, @Nullable KnowledgeEntry inForce, Set<String> queryWords,

@@ -56,7 +56,9 @@ situations in which a snapshot could not be taken.
 == Consequences
 
 * The snapshots separate the change intervals of two tasks in turn: a task's change set holds what differs between
-  its predecessor's end and its own, and nothing an earlier task left unchanged since, shown by
+  its own start and its own end, and nothing an earlier task left unchanged since; only a task without a start
+  snapshot is measured from its predecessor's end (ADR `core-store/154`; corrected by `PLAN-CL-106`: the sentence named
+  the predecessor's end for every task). Shown by
   `TaskSnapshotTest.twoTasksInTurnAreAttributedDisjointly` and
   `TaskSubmitVerificationTest.twoTasksInTurnAreAttributedDisjointly` for tasks that change different paths. The path
   sets are not disjoint in general: a path two tasks change in turn to different content is in both change sets.

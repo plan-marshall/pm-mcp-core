@@ -782,7 +782,7 @@ unchanged; open: unchanged), resumable from the row (`EpicReconciliationTest`); 
 row is not launchable (`EpicAdmissionTest`). What is left to watch is the caller, owed to `plan-marshall-mcp`:
 `epic.next-work` observes every `handed_back` row that has a pull request through `ci.pr-observe` before each pass,
 hands a row without a pull request in with an absent observation, and reads the head of the plan's last recorded push
-from `branch_pushed_at`.
+from `branch_pushed_at`, and hands the facts of the merge in, again for each plan the pass lists as owed them.
 Source:: design review.
 
 [#PM-WATCH-DISP-38]

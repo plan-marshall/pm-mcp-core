@@ -81,6 +81,20 @@ class OwnCallsTest {
         return item;
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"call", "options", "reason", "site", "limit", "ends_when"})
+    @DisplayName("refuses a hidden character in a member at the submit, naming the item, the member and the place")
+    void refusesAHiddenCharacter(String member) {
+        // A zero-width space, a hidden character of the class format.
+        var hidden = "src/Some\u200Btext.java:12";
+        var item = with(shortcut(), member, "options".equals(member) ? List.of(text(8), hidden) : hidden);
+
+        var detail = refusedDetail(item);
+
+        assertEquals("own_calls[1]: '%s' holds hidden_characters (format) at position 8".formatted(member), detail,
+                "The writer reads what to correct");
+    }
+
     private static String refusedDetail(Object item) {
         var refused = assertInstanceOf(Refused.class, OwnCalls.read(List.of(design(), item)),
                 "The item is refused by the reader");

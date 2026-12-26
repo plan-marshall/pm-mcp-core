@@ -176,6 +176,26 @@ class EpicAdmissionTest {
     class Admission {
 
         @Test
+        @DisplayName("a row a running plan relies on is admitted beside it, an unordered row on that surface waits")
+        void prerequisiteOfARunningPlanIsAdmitted() {
+            var followUp = staged(planId("follow"), 1, List.of(), List.of("shared.java"));
+            var source = row(planId("run"), 0, EpicQueueRow.Status.RUNNING, List.of(followUp.planId()),
+                    new EpicQueueRow.DeclaredSurface(List.of("shared.java"), List.of()));
+            var unordered = staged(planId("solo"), 2, List.of(), List.of("shared.java"));
+
+            var decision = EpicAdmission.admit(EpicAdmission.Request.builder().rows(List.of(source, followUp, unordered))
+                    .settings(new EpicSettings(4, true, 0)).launchFacts(emptyFacts())
+                    .footprints(Map.of(source.planId(), EpicAdmission.Footprint.resolved(Set.of("shared.java"))))
+                    .build());
+
+            assertAll("the admission beside the running source",
+                    () -> assertEquals(List.of(new EpicAdmission.Admitted(followUp.planId(), 1)),
+                            decision.admitted(), "the row the source waits for is admitted"),
+                    () -> assertEquals(List.of(unordered.planId()), decision.waiting().stream()
+                            .map(EpicAdmission.Waiting::planId).toList(), "the unordered row waits"));
+        }
+
+        @Test
         @DisplayName("a row over overlap_max_files waits overlap naming the running plan")
         void overlapWaitsAndEnds() {
             var running = row(planId("run"), 0, EpicQueueRow.Status.RUNNING, List.of(),

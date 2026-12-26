@@ -30,6 +30,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -152,6 +153,40 @@ class EpicQueueStoreTest {
     }
 
     @Test
+    @DisplayName("update reads and writes a row under one hold of the epic lock and answers the stored row")
+    void updateChangesOneRow() {
+        var created = create(row());
+        var before = locks.acquisitions().size();
+
+        var updated = store.update(created.planId(), stored -> stored.withPosition(5, stored.updatedAt()));
+
+        assertAll("the updated row",
+                () -> assertEquals(before + 1, locks.acquisitions().size(), "the lock is taken once"),
+                () -> assertEquals(5, updated.orElseThrow().position(), "the changed row is answered"),
+                () -> assertEquals(updated, store.read(created.planId()), "the changed row is stored"),
+                () -> assertEquals(Optional.empty(), store.update("plan-absent", stored -> stored),
+                        "an absent row is answered as empty"));
+    }
+
+    @Test
+    @DisplayName("update writes nothing for an equal row and refuses a change of the plan id")
+    void updateRefusesAnotherPlanId() throws Exception {
+        var created = create(row());
+        var written = Files.getLastModifiedTime(fileOf(created.planId()));
+
+        store.update(created.planId(), stored -> stored);
+        var planId = created.planId();
+        UnaryOperator<EpicQueueRow> renaming = stored -> copyOf(stored).planId("plan-other").build();
+        assertThrows(IllegalArgumentException.class, () -> store.update(planId, renaming),
+                "a change of the plan id is refused");
+
+        assertAll("the row after two updates without a change",
+                () -> assertEquals(written, Files.getLastModifiedTime(fileOf(created.planId())),
+                        "the file is not written again"),
+                () -> assertEquals(created, store.read(created.planId()).orElseThrow(), "the row is unchanged"));
+    }
+
+    @Test
     @DisplayName("a create past the greatest integer position is refused")
     void createRefusesAnExhaustedPosition() {
         var created = create(row());
@@ -214,6 +249,22 @@ class EpicQueueStoreTest {
                 () -> assertEquals(List.of(fileOf("plan-1")), store.list().unreadable(),
                         "the listing names the foreign file"),
                 () -> assertEquals(List.of(), store.list().rows(), "the foreign file is not a row"));
+    }
+
+    @Test
+    @DisplayName("a directory and a symbolic link under a row's name are listed as unreadable beside the other rows")
+    void listNamesARowPathThatIsNoFile() throws Exception {
+        var readable = create(copyOf(row()).planId("plan-3").build());
+        Files.createDirectory(fileOf("plan-1"));
+        SymbolicLinks.createOrSkip(fileOf("plan-2"), Path.of("missing-target.json"));
+        Files.createDirectory(ledgerDirectory.resolve("queue").resolve("no-row"));
+
+        var listing = store.list();
+
+        assertAll("the listing beside two paths that are no files",
+                () -> assertEquals(List.of(fileOf("plan-1"), fileOf("plan-2")), listing.unreadable(),
+                        "both row paths are named, the other entry is not"),
+                () -> assertEquals(List.of(readable), listing.rows(), "the readable row stays listed"));
     }
 
     @Test
