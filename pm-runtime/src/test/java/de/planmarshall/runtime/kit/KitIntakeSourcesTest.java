@@ -265,7 +265,7 @@ class KitIntakeSourcesTest {
 
         var same = refused(intake.update(asset));
         var step = intake.confirm(assertInstanceOf(KitIntakeStep.Proposed.class, intake.update(corrected),
-                        "the corrected address should reach the confirmation"),
+                "the corrected address should reach the confirmation"),
                 fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, provides));
 
         assertAll("the asset at its recorded pin",

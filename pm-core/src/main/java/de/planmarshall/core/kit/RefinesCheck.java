@@ -38,7 +38,7 @@ public class RefinesCheck {
             var refines = item.refines();
             if (refines != null) {
                 sorted.stream().filter(held -> refines.equals(held.provides()) && !held.id().equals(item.id())
-                                && held.layer().compareTo(item.layer()) >= 0)
+                        && held.layer().compareTo(item.layer()) >= 0)
                         .forEach(held -> found.add(new RefinesConflict(item.id(), held.id(), refines)));
             }
         }

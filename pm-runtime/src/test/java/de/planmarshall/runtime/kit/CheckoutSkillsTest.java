@@ -111,7 +111,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a checkout without a skill directory, and a directory without a SKILL.md, list nothing")
-        void nothingToList() throws IOException {
+        void nothingToList() throws Exception {
             var without = listed();
             Files.createDirectories(checkout.resolve(".claude/skills").resolve(name));
             Files.writeString(checkout.resolve(".claude/skills/README.md"), word());
@@ -123,7 +123,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a skill one harness directory links from another is one skill of both")
-        void linkedSkill() throws IOException {
+        void linkedSkill() throws Exception {
             var target = write(".agents/skills/" + name);
             Files.createDirectories(checkout.resolve(".claude/skills"));
             Files.createSymbolicLink(checkout.resolve(".claude/skills").resolve(name),
@@ -135,7 +135,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("nothing that a link leads to outside of the checkout is listed")
-        void linkOutOfTheCheckout() throws IOException {
+        void linkOutOfTheCheckout() throws Exception {
             var outside = KitIntakeFixture.write(temp.resolve("outside").resolve(name), KitIntakeFixture.skillFiles());
             Files.createDirectories(checkout.resolve(".claude/skills"));
             Files.createSymbolicLink(checkout.resolve(".claude/skills").resolve(name), outside);
@@ -151,7 +151,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a link to the checkout itself is no skill, although the checkout has a SKILL.md")
-        void linkToTheRoot() throws IOException {
+        void linkToTheRoot() throws Exception {
             Files.writeString(checkout.resolve("SKILL.md"), word());
             Files.createDirectories(checkout.resolve(".claude/skills"));
             Files.createSymbolicLink(checkout.resolve(".claude/skills").resolve(name), checkout);
@@ -179,7 +179,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a skill the lock names carries its source, and one it does not name carries none")
-        void namedByTheLock() throws IOException {
+        void namedByTheLock() throws Exception {
             var locked = commit();
             var other = id("other-");
             write(".agents/skills/" + name);
@@ -201,7 +201,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a skill linked under another name is listed and looked up in the lock by the name of its entry")
-        void linkedUnderAnotherName() throws IOException {
+        void linkedUnderAnotherName() throws Exception {
             var target = write("tools/" + id("own-"));
             Files.createDirectories(checkout.resolve(".claude/skills"));
             Files.createSymbolicLink(checkout.resolve(".claude/skills").resolve(name), target);
@@ -220,7 +220,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a skill of several names has its directory's own one, else the first, and the lock may name any")
-        void severalNames() throws IOException {
+        void severalNames() throws Exception {
             var target = write("tools/x-" + name);
             var first = "a-" + name;
             var last = "z-" + name;
@@ -242,7 +242,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a skill whose entry names no usable source carries the refusal of the entry")
-        void unusableEntry() throws IOException {
+        void unusableEntry() throws Exception {
             write(".agents/skills/" + name);
             lock("{\"version\": 2, \"skills\": {\"%s\": {\"sourceType\": \"github\"}}}".formatted(name));
 
@@ -255,7 +255,7 @@ class CheckoutSkillsTest {
         @ParameterizedTest
         @ValueSource(strings = {"", "{", "{\"version\": 1, \"skills\": {}}"})
         @DisplayName("a lock that cannot be read is reported beside the skills")
-        void malformedLock(String text) throws IOException {
+        void malformedLock(String text) throws Exception {
             write(".agents/skills/" + name);
             lock(text);
 
@@ -266,7 +266,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("no lock is no defect; one that links out of the checkout or is too large is one")
-        void lockOutOfBounds() throws IOException {
+        void lockOutOfBounds() throws Exception {
             var without = listed().lockDefectValue();
             var file = checkout.resolve("skills-lock.json");
             Files.createSymbolicLink(file, Files.writeString(temp.resolve("lock.json"),
@@ -298,8 +298,8 @@ class CheckoutSkillsTest {
             var request = listed.adoption(listed.skills().getFirst(), project);
 
             assertEquals(KitIntakeRequest.builder().itemId(name).kind(KitItemKind.SKILL)
-                    .origin(new KitOrigin("project:" + project)).sourceKind(KitSourceKind.CHECKOUT)
-                    .location(checkout.toString()).subpath(".claude/skills/" + name).pin(commit).build(), request,
+                            .origin(new KitOrigin("project:" + project)).sourceKind(KitSourceKind.CHECKOUT)
+                            .location(checkout.toString()).subpath(".claude/skills/" + name).pin(commit).build(), request,
                     "the request should state every member");
         }
 
@@ -375,7 +375,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a later commit that changes the skill marks it with its source at that commit")
-        void changedSkill() throws IOException {
+        void changedSkill() throws Exception {
             var path = ".claude/skills/" + name;
             var item = adopted(path);
             Files.writeString(checkout.resolve(path).resolve("SKILL.md"), word());
@@ -392,7 +392,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a file added in a directory below the skill or as a link is a change as well")
-        void changedStructure() throws IOException {
+        void changedStructure() throws Exception {
             var path = ".claude/skills/" + name;
             var item = adopted(path);
             Files.createDirectory(checkout.resolve(path).resolve(word()));
@@ -403,7 +403,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a later commit that leaves the skill as it is, and the recorded commit, change nothing")
-        void unchangedSkill() throws IOException {
+        void unchangedSkill() throws Exception {
             var path = ".agents/skills/" + name;
             var item = adopted(path);
             var same = statusAt(later, item);
@@ -428,7 +428,7 @@ class CheckoutSkillsTest {
 
         @Test
         @DisplayName("a removed skill, a refused item and an item from elsewhere keep their status")
-        void keptStatus() throws IOException {
+        void keptStatus() throws Exception {
             var path = ".claude/skills/" + name;
             var item = adopted(path);
             var refused = item.toBuilder().status(KitStatus.refused(word())).build();

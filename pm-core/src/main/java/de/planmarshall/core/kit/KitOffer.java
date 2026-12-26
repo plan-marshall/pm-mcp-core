@@ -52,7 +52,7 @@ Set<String> ecosystems) {
         shipped = Set.copyOf(Objects.requireNonNull(shipped, "shipped"));
         own = Set.copyOf(Objects.requireNonNull(own, "own"));
         ecosystems = Stream.concat(Stream.of(KitVocabulary.GENERAL),
-                        Objects.requireNonNull(ecosystems, "ecosystems").stream())
+                Objects.requireNonNull(ecosystems, "ecosystems").stream())
                 .collect(Collectors.toUnmodifiableSet());
     }
 

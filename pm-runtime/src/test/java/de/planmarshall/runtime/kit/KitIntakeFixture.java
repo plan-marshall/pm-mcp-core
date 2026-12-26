@@ -38,7 +38,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.kit.ItemLabels;
@@ -74,7 +73,8 @@ final class KitIntakeFixture {
     /** The writes that still succeed before the one that fails. */
     int storeWritesBeforeTheFailure;
     /** What another writer does right after a credential was deleted, once. */
-    @Nullable Runnable afterCredentialDelete;
+    @Nullable
+    Runnable afterCredentialDelete;
     /** What happens to the stores between the start of the failing write and its failure. */
     Runnable beforeStoreWriteFails = () -> {
     };

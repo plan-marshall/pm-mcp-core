@@ -230,7 +230,7 @@ class EpicSelectionStoreTest {
 
     @Test
     @DisplayName("a write is a transaction of the epic's scope, whose digest shows an edit made outside of it")
-    void coveredByTheScope() throws IOException {
+    void coveredByTheScope() throws Exception {
         written(ProjectKit.ofItems(List.of(chosen.id())), 0L);
         written(ProjectKit.ofItems(List.of(further.id())), 1L);
         var verified = verification();
@@ -271,7 +271,7 @@ class EpicSelectionStoreTest {
             "{\"format_version\":1,\"revision\":1,\"items\":[],\"tools\":{},\"switched_off\":[],\"replacements\":{}} {}"
     })
     @DisplayName("a malformed document is refused as unreadable and never read as no choice")
-    void malformed(String text) throws IOException {
+    void malformed(String text) throws Exception {
         document(text);
 
         var refusal = assertThrows(StoreRefusal.class, store::read, "the document should be refused");
@@ -281,7 +281,7 @@ class EpicSelectionStoreTest {
 
     @Test
     @DisplayName("a document of a later format version is refused as newer")
-    void newerFormat() throws IOException {
+    void newerFormat() throws Exception {
         document("{\"format_version\":2,\"revision\":1}");
 
         assertEquals(StoreRefusal.Outcome.FORMAT_NEWER,

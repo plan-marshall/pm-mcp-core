@@ -418,7 +418,7 @@ class ModuleFileRulesTest {
 
         @Test
         @DisplayName("a style sheet below a test root shows nothing, the same file below src/main/resources shows css")
-        void testRootFileIsNoFileOfTheProject(@TempDir Path test, @TempDir Path main) throws Exception {
+        void belowATestRootIsNoFileOfTheProject(@TempDir Path test, @TempDir Path main) throws Exception {
             DiscoveryFixtures.file(test, "pom.xml", POM);
             DiscoveryFixtures.file(test, "src/test/resources/site.css", "a {}\n");
             DiscoveryFixtures.file(main, "pom.xml", POM);
@@ -473,7 +473,7 @@ class ModuleFileRulesTest {
 
         @Test
         @DisplayName("the files of a test root do not use up the bound of their technology")
-        void testFilesDoNotUseUpTheBound(@TempDir Path root) throws Exception {
+        void boundIsNotUsedUpByATestRoot(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "pom.xml", POM);
             for (var index = 0; index <= ProjectFiles.MAX_PER_TECHNOLOGY; index++) {
                 DiscoveryFixtures.file(root, "src/test/n%04d.md".formatted(index), "");

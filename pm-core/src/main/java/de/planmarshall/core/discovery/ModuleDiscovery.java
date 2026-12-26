@@ -287,7 +287,7 @@ public final class ModuleDiscovery {
                 .map(facts -> detector.detect(facts, presentFiles(root, ignored, facts, detector.askedFiles(facts))))
                 .toList();
         return new DiscoveryOutcome.Discovered(new ModuleDiscoverySnapshot(
-                digest(treeDescriptors, refusedDescriptors), detected, diagnostics),
+                        digest(treeDescriptors, refusedDescriptors), detected, diagnostics),
                 projectFiles.values(reactorOnlyDirectories(root, descriptors, readable, reactor, catalog)));
     }
 

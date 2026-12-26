@@ -219,7 +219,7 @@ class KitLevelOperationsTest {
                     () -> assertEquals(on, changed(KitLevelOperations.allow(on, KitAllowance.of(second.id()), servers)),
                             "an allow of what is on changes nothing"),
                     () -> assertEquals(on, changed(KitLevelOperations.allow(on,
-                                    new KitAllowance(second.id(), null, first.id()), servers)),
+                            new KitAllowance(second.id(), null, first.id()), servers)),
                             "the same replacement again changes nothing"),
                     () -> assertEquals(firstDenied, changed(KitLevelOperations.allow(firstDenied,
                             KitAllowance.of(second.id()), servers)), "no replacement should be lost silently"));
