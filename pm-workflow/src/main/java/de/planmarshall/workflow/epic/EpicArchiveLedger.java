@@ -331,7 +331,7 @@ public final class EpicArchiveLedger {
         }
         var owed = !repeated || terminalReason.wireName().equals(settled.terminalReason())
                 && !EpicTerminal.reported(new ReportJournal(base, clock), locks, audit,
-                        ReportFrom.epic(projectId, epicId));
+                ReportFrom.epic(projectId, epicId));
         if (owed) {
             EpicTerminal.report(reports, projectId, epicId, terminalReason.wireName());
         }
