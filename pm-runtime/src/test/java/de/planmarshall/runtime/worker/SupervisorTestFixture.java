@@ -135,15 +135,19 @@ final class SupervisorTestFixture {
     RuntimeException refusalFailure;
 
     /** The failure the harness verifier raises while it reads the executable; a test drives a verification that throws. */
+    @Nullable
     RuntimeException verifyFailure;
 
     /** Called when the starter answers a started job, before the supervisor registers it; a test drains mid-batch. */
+    @Nullable
     Consumer<WorkerStart> startHook;
 
     /** The failure the clock raises on its next read; a test drives a registration that throws. */
+    @Nullable
     RuntimeException clockFailure;
 
     /** The failure the starter's cancel raises; a test drives an end path that throws. */
+    @Nullable
     RuntimeException cancelFailure;
 
     /** The model-slot leases the admission granted, in order. */
@@ -162,6 +166,7 @@ final class SupervisorTestFixture {
     boolean grant = true;
 
     /** The role of the head of the FIFO; {@code null} while no worker waits for a slot. */
+    @Nullable
     String waitingRole;
 
     /** The generations the protocol fenced, in order. */
