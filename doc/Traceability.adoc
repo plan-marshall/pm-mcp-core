@@ -2074,7 +2074,7 @@ link:../pm-workflow/doc/adr/workflow-envelope/003-the-budget-is-resolved-from-pl
 link:implementation-watch/model-work.adoc#PM-WATCH-DISP-90[Implementation Watch § PM-WATCH-DISP-90]
 
 Implementation (the plan-task record, the envelope entity unit, the early ends and the closed `yield_reason`, the
-return evaluation and the next-envelope allocation, as pure library functions; the plan-task record
+return evaluation, in which every lost task takes the exit `hand_back`, and the next-envelope allocation, as pure library functions; the plan-task record
 lives beside `task-record.schema.json` in `pm-core` `core.store`, the state machine, return evaluation and allocator in
 `pm-workflow` `workflow.envelope`):
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
