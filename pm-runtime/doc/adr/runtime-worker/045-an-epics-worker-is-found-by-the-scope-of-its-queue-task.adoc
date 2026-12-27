@@ -34,6 +34,26 @@ worker belongs to the project.
 * *Jobs* are found by their own scope, of the type `plan` or `epic`. A job record that cannot be read fails the call, but
   only after the scope's other jobs were cancelled.
 
+== Amendment of 2026-12-27: A Plan's Worker Is Found by Its Task Too
+
+"A plan's worker is found by the plan of its worktree, as before" left a gap. A plan has no worktree before it executes
+(Phase Workflows 03), so its worker in refine and outline and the worker of its chat run in the project checkout, and a
+generation names its plan only in a plan's worktree. A cancel or a release of such a plan answered `Ended(0)` while its
+worker ran on.
+
+* *A plan's worker is found by the scope of its task as an epic's is*: the task it holds, or the last one a chat's
+  generation served. A generation in the plan's worktree is found by that plan as well, as before.
+* *The pause at once uses the same rule* and still spares the generation of a chat. `SupervisorCalls.planPaused` calls the
+  same selection and reads the queue outside the monitor of the calls. It takes the monitor only to end the workers it
+  found, each read again from the registry first: a supervision pass registers a terminal generation and removes its end
+  request under that monitor, and an end forced on a stale reading would leave a request nothing removes (review of #1302,
+  2026-12-27). `SupervisorCalls` takes
+  the project's `QueueStore` in a second constructor; the one without it finds a plan's worker by its worktree alone.
+* An unreadable queue record and a task that changed while it was read are handled for a plan as for an epic.
+
+Source: plan `PLAN-CL-115-what-an-end-leaves-behind`, deliverable 1; `PlanWorkerEndingTest` (`CheckoutWorkers`),
+`SupervisorCallsTest`.
+
 == Alternatives Considered
 
 * *An epic id on `WorkerGeneration`.* Rejected: a generation serves tasks of several scopes one after the other, so the

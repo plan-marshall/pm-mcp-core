@@ -46,7 +46,9 @@ import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.Result;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.core.spi.ShortLandingKind;
+import de.planmarshall.core.store.LifecycleGate;
 import de.planmarshall.core.store.LifecycleGate.Decision;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.land.ShortLanding.Landed;
 import de.planmarshall.workflow.land.ShortLanding.Left;
 import de.planmarshall.workflow.land.ShortLanding.Outcome;
@@ -439,6 +441,29 @@ class ShortLandingTest {
             verify(git, epic);
 
             var refused = assertInstanceOf(Refused.class, outcome, "a closed lifecycle refuses the landing");
+            assertEquals("lifecycle_closed", refused.cause(), "the cause is lifecycle_closed");
+        }
+
+        @Test
+        @DisplayName("a landing whose enrolment was read before a release ended is refused and prepares nothing")
+        void aLandingBesideAReleaseThatEndsIsRefused() {
+            ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+            EpicLandingPort epic = createMock(EpicLandingPort.class);
+            replay(git, epic);
+            var gate = LifecycleGate.RELEASE;
+            var before = CoreGenerators.projectEnrolments().next().toBuilder().releasedAt(null).build();
+            var release = gate.startReleasing(before.projectId());
+
+            // the read answers the copy from before the release, which ends while the read is made
+            var outcome = ShortLanding.land(request(ShortLandingKind.SETUP, "landing.files"), git, epic,
+                    () -> gate.decideLanding(before.projectId(), () -> {
+                        release.close();
+                        return before;
+                    }));
+            release.close();
+            verify(git, epic);
+
+            var refused = assertInstanceOf(Refused.class, outcome, "the landing is refused");
             assertEquals("lifecycle_closed", refused.cause(), "the cause is lifecycle_closed");
         }
 
