@@ -215,15 +215,17 @@ class UpstreamServerConfinementTest {
 
     @Test
     @DisplayName("a system temporary directory that holds the runtime base is left out of the write set")
-    void aTemporaryDirectoryThatHoldsTheBaseIsNotWritable() {
-        var holdsBase = new JobConfinementComposer(base, base.getParent(), DEV, null);
+    void aTemporaryDirectoryThatHoldsTheBaseIsNotWritable() throws Exception {
+        // the base lies in a directory that holds neither the home nor the project, so only the base refuses it
+        var nested = Files.createDirectories(base.resolve(words().next()));
+        var holdsBase = new JobConfinementComposer(nested, base, DEV, null);
         var enrolment = enrolment(List.of(), List.of());
 
         var confined = holdsBase.forUpstreamServer(enrolment, scope(null, null), List.of(), home);
 
-        assertFalse(confined.writePaths().stream().anyMatch(base::startsWith),
+        assertFalse(confined.writePaths().stream().anyMatch(nested::startsWith),
                 "no write path holds the runtime base");
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, base.getParent().toString());
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, base.toString());
     }
 
     @Test
