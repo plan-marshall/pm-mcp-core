@@ -362,6 +362,24 @@ class ForgejoCiProviderTest {
                 () -> assertFalse(result.value().headWritable(), "a fork is not writable without the edit right"));
     }
 
+    @ParameterizedTest(name = "changed_files {0}")
+    @ValueSource(strings = {"", ",\"changed_files\":\"1\"", ",\"changed_files\":null"})
+    @DisplayName("ci.pr-view reports a provider result cap when the forge states no count of the changed files")
+    // the member is Forgejo's wire format: absent, a string and null are no count
+    void reportsAProviderResultCapWithoutACount(String member) {
+        int index = number();
+        String body = pullRequestBody(index, "open", false, "main", commit(), commit(), commit(), true, owner,
+                owner + "/" + name).replace(",\"changed_files\":0", member);
+        on("GET", pullRequestPath(index), json(200, body));
+        on("GET", filesPath(index), json(200, "[{\"filename\":\"a/One.java\"}]"));
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        Result<PullRequest> result = provider.prView(new PullRequestRef(repository, index));
+
+        assertEquals(PullRequest.PathCompleteness.PROVIDER_RESULT_CAP, result.value().pathCompleteness(),
+                "a list without a count is not whole");
+    }
+
     @Test
     @DisplayName("ci.pr-view reports a provider result cap when the forge lists fewer paths")
     void reportsAProviderResultCap() {

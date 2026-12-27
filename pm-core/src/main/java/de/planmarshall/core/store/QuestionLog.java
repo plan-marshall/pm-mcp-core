@@ -313,6 +313,33 @@ public final class QuestionLog {
     }
 
     /**
+     * Since when a question waits for the operator: the instant of the {@code delivered} line of its revision in
+     * force, which is the revision of its last {@code asked} or {@code revised} line. A question that was asked or
+     * revised and not delivered since does not wait for the operator yet.
+     *
+     * @param records    the readable records of one question log, in log order
+     * @param questionId the question; for a decision the first question of its set
+     * @return the instant of the last delivery of the revision in force; empty if the log holds no asked or revised
+     *         line of the question, or no delivered line of that revision
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Optional<Instant> deliveredAt(List<QuestionRecord> records, String questionId) {
+        Objects.requireNonNull(records, "records");
+        Objects.requireNonNull(questionId, "questionId");
+        var revision = records.stream()
+                .filter(line -> line.questionId().equals(questionId) && (line.event() == QuestionEvent.ASKED
+                        || line.event() == QuestionEvent.REVISED))
+                .map(QuestionRecord::revision).reduce((first, second) -> second);
+        if (revision.isEmpty()) {
+            return Optional.empty();
+        }
+        return records.stream()
+                .filter(line -> line.questionId().equals(questionId) && line.event() == QuestionEvent.DELIVERED
+                        && revision.get().equals(line.revision()))
+                .map(QuestionRecord::at).reduce((first, second) -> second);
+    }
+
+    /**
      * Records the answers to the parts of a decision.
      *
      * @param transaction an open transaction of this log's scope

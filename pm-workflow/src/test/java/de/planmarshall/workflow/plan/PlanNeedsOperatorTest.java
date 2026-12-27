@@ -103,6 +103,20 @@ class PlanNeedsOperatorTest {
                 .envelope("{}").at(at).build();
     }
 
+    private static QuestionRecord delivered(String questionId) {
+        return delivered(questionId, 1, AT);
+    }
+
+    private static QuestionRecord delivered(String questionId, int revision, Instant at) {
+        return QuestionRecord.builder().event(QuestionEvent.DELIVERED).questionId(questionId).revision(revision)
+                .at(at).build();
+    }
+
+    private static QuestionRecord revised(String questionId, int revision, Instant at) {
+        return QuestionRecord.builder().event(QuestionEvent.REVISED).questionId(questionId).revision(revision)
+                .envelope("{}").at(at).build();
+    }
+
     private static QuestionRecord answered(String questionId) {
         return QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId(questionId).revision(1)
                 .decisionId("D-0001")
@@ -132,7 +146,7 @@ class PlanNeedsOperatorTest {
     @DisplayName("open decision, waiver request, operator wait and setup each yield one item")
     void openItemsYieldOneItemEach() {
         var records = records(
-                List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK),
+                List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK), delivered("Q-001"),
                         asked("Q-002", QuestionRecord.QuestionClass.ASK)),
                 List.of(waiver("WR-0001", null)),
                 List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP)));
@@ -157,13 +171,13 @@ class PlanNeedsOperatorTest {
     }
 
     @Test
-    @DisplayName("each kind waits since its oldest open item was asked or filed")
+    @DisplayName("each kind waits since its oldest open item was delivered, asked or filed")
     void eachKindWaitsSinceItsOldestItem() {
         var early = AT.minusSeconds(60);
         var records = records(
                 List.of(asked("Q-000", QuestionRecord.QuestionClass.TASK, early.minusSeconds(60)), answered("Q-000"),
-                        asked("Q-001", QuestionRecord.QuestionClass.TASK),
-                        asked("Q-004", QuestionRecord.QuestionClass.TASK, early),
+                        asked("Q-001", QuestionRecord.QuestionClass.TASK), delivered("Q-001"),
+                        asked("Q-004", QuestionRecord.QuestionClass.TASK, early), delivered("Q-004", 1, early),
                         asked("Q-002", QuestionRecord.QuestionClass.ASK, early)),
                 List.of(WaiverRequest.builder().requestId("WR-0001").gate("gate").rationale("rationale")
                         .requestedAt(early).build()),
@@ -180,8 +194,8 @@ class PlanNeedsOperatorTest {
     void aQuestionWithoutItsAskedLineCannotTell() {
         var delivered = QuestionRecord.builder().event(QuestionEvent.DELIVERED).questionId("Q-002").revision(1).at(AT)
                 .build();
-        var records = records(List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK), delivered), List.of(),
-                List.of());
+        var records = records(List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK), delivered("Q-001"),
+                delivered), List.of(), List.of());
 
         var entries = new PlanNeedsOperator("plan-fixture", records).contributions();
 
@@ -197,7 +211,7 @@ class PlanNeedsOperatorTest {
         var planId = "plan-fixture";
         var planScope = JournalScope.plan(base, projectId, planId);
         var workspaceScope = JournalScope.workspace(base, projectId);
-        writeLines(planScope.resolve("questions.jsonl"), List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK)));
+        writeLines(planScope.resolve("questions.jsonl"), List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK), delivered("Q-001")));
         writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
                 List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP)));
         writeStatus(planScope, planId, List.of(waiver("WR-0001", null)), null);
@@ -351,7 +365,7 @@ class PlanNeedsOperatorTest {
         var planScope = JournalScope.plan(base, projectId, planId);
         var workspaceScope = JournalScope.workspace(base, projectId);
         writeLines(planScope.resolve("questions.jsonl"),
-                List.of(asked(decisionId, QuestionRecord.QuestionClass.TASK),
+                List.of(asked(decisionId, QuestionRecord.QuestionClass.TASK), delivered(decisionId),
                         asked(waitId, QuestionRecord.QuestionClass.ASK)));
         var waivers = List.of(waiver(newWaiverId(), null));
         writeStatus(planScope, planId, waivers, pausedRecord());
@@ -407,7 +421,7 @@ class PlanNeedsOperatorTest {
         var planScope = JournalScope.plan(base, projectId, planId);
         var workspaceScope = JournalScope.workspace(base, projectId);
         writeLines(planScope.resolve("questions.jsonl"),
-                List.of(asked(questionId, QuestionRecord.QuestionClass.TASK)));
+                List.of(asked(questionId, QuestionRecord.QuestionClass.TASK), delivered(questionId)));
         writeStatus(planScope, planId, List.of(),
                 PlanPauseRecord.builder().point(PlanPauseRecord.AFTER_TASK).requestedAt(AT)
                         .channel(PlanPauseRecord.CLI).build());
@@ -437,7 +451,7 @@ class PlanNeedsOperatorTest {
         expect(records.scopePath()).andReturn(scopePath).anyTimes();
         expect(records.workspacePath()).andReturn(workspacePath).anyTimes();
         expect(records.planQuestions())
-                .andReturn(List.of(asked(questionId, QuestionRecord.QuestionClass.TASK))).times(2);
+                .andReturn(List.of(asked(questionId, QuestionRecord.QuestionClass.TASK), delivered(questionId))).times(2);
         // status() is the only member of the seam that reads the status document, so each call is one read of it.
         expect(records.status()).andAnswer(() -> {
             statusReads.incrementAndGet();
@@ -469,7 +483,7 @@ class PlanNeedsOperatorTest {
         var planScope = JournalScope.plan(base, projectId, planId);
         var workspaceScope = JournalScope.workspace(base, projectId);
         writeLines(planScope.resolve("questions.jsonl"),
-                List.of(asked(questionId, QuestionRecord.QuestionClass.TASK)));
+                List.of(asked(questionId, QuestionRecord.QuestionClass.TASK), delivered(questionId)));
         var source = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
 
         var entries = source.contributions();
@@ -558,8 +572,8 @@ class PlanNeedsOperatorTest {
     @DisplayName("two open decisions yield one entry with count two")
     void twoOpenDecisionsCountTwo() {
         var records = records(
-                List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK),
-                        asked("Q-002", QuestionRecord.QuestionClass.REVIEW)),
+                List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK), delivered("Q-001"),
+                        asked("Q-002", QuestionRecord.QuestionClass.REVIEW), delivered("Q-002")),
                 List.of(), List.of());
         var source = new PlanNeedsOperator("plan-fixture", records);
 
@@ -572,5 +586,39 @@ class PlanNeedsOperatorTest {
                 () -> assertEquals(SCOPE + "/decisions/Q-001", entries.getFirst().address(),
                         "the address names the first of the two decisions"));
         verify(records);
+    }
+
+    @Test
+    @DisplayName("a decision waits since the delivery of its revision in force, and an undelivered one is no item")
+    void aDecisionWaitsSinceItsDelivery() {
+        // the instants are the case: asked at 10:00, delivered at 10:20
+        var askedAt = Instant.parse("2026-10-29T10:00:00Z");
+        var deliveredAt = Instant.parse("2026-10-29T10:20:00Z");
+        var revisedAt = deliveredAt.plusSeconds(Generators.integers(60, 600).next());
+        var deliveredAgain = revisedAt.plusSeconds(Generators.integers(60, 600).next());
+        var records = records(
+                List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK, askedAt),
+                        delivered("Q-001", 1, deliveredAt),
+                        asked("Q-002", QuestionRecord.QuestionClass.REVIEW, askedAt.minusSeconds(3600)),
+                        asked("Q-003", QuestionRecord.QuestionClass.TASK, askedAt.minusSeconds(7200)),
+                        delivered("Q-003", 1, askedAt.minusSeconds(7100)),
+                        revised("Q-003", 2, revisedAt)),
+                List.of(), List.of());
+
+        var first = new PlanNeedsOperator("plan-fixture", records).contributions();
+        var redelivered = new PlanNeedsOperator("plan-fixture", records(
+                List.of(asked("Q-003", QuestionRecord.QuestionClass.TASK, askedAt),
+                        delivered("Q-003", 1, deliveredAt), revised("Q-003", 2, revisedAt),
+                        delivered("Q-003", 2, deliveredAgain)),
+                List.of(), List.of())).contributions();
+
+        assertAll("the delivered decisions",
+                () -> assertEquals(1L, first.getFirst().count(), "an undelivered decision is no item"),
+                () -> assertEquals(SCOPE + "/decisions/Q-001", first.getFirst().address(),
+                        "the delivered decision is the item"),
+                () -> assertEquals(Optional.of(deliveredAt), first.getFirst().waitsSince(),
+                        "it waits since its delivery, not its asking"),
+                () -> assertEquals(Optional.of(deliveredAgain), redelivered.getFirst().waitsSince(),
+                        "a revised one waits since its last delivery"));
     }
 }

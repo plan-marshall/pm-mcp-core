@@ -117,6 +117,8 @@ public class StartSources {
     private static final String GITHUB = "github";
     private static final String GITLAB = "gitlab";
     private static final String FORGEJO = "forgejo";
+    /** The forges a start reads; a derived provider is one of them. */
+    private static final List<String> FORGES = List.of(GITHUB, GITLAB, FORGEJO);
     private static final String UNKNOWN_FORGE = "unknown_forge";
     private static final String MALFORMED_URL = "malformed_url";
     private static final String NOT_HTTPS = "not_https";
@@ -208,16 +210,21 @@ public class StartSources {
     /**
      * The project's own repository.
      *
-     * @param host  the forge host, for example {@code github.com}
-     * @param owner the owner or organisation
-     * @param name  the repository name
+     * @param host     the forge host, for example {@code github.com}
+     * @param owner    the owner or organisation
+     * @param name     the repository name
+     * @param provider the project's derived provider (the derived fact {@code ci_provider}: {@code github},
+     *                 {@code gitlab}, {@code forgejo}), which names the forge of the host whatever the host is called,
+     *                 so a self-hosted forge is read by its own rules; {@code null} where the caller knows none, and
+     *                 the forge is then read from the host name
      * @since 0.1
      */
-    public record Repository(String host, String owner, String name) {
+    @Builder
+    public record Repository(String host, String owner, String name, @Nullable String provider) {
 
         /**
-         * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if a component is blank
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if a component is blank, or the provider is none of the three forges
          */
         public Repository {
             Objects.requireNonNull(host, "host");
@@ -227,6 +234,20 @@ public class StartSources {
             if (host.isBlank() || owner.isBlank() || name.isBlank()) {
                 throw new IllegalArgumentException("A repository names its host, owner and name");
             }
+            if (provider != null && !FORGES.contains(provider)) {
+                throw new IllegalArgumentException("A derived provider is one of " + FORGES);
+            }
+        }
+
+        /**
+         * A repository whose forge is read from its host name.
+         *
+         * @param host  the forge host
+         * @param owner the owner or organisation
+         * @param name  the repository name
+         */
+        public Repository(String host, String owner, String name) {
+            this(host, owner, name, null);
         }
 
         /** @return the repository's web base, without a trailing slash */
@@ -234,9 +255,26 @@ public class StartSources {
             return HTTPS + host + "/" + owner + "/" + name;
         }
 
-        /** @return the forge key of the host */
+        /**
+         * @return the forge key: that of a host whose forge is fixed ({@code github.com}, {@code gitlab.com},
+         *         {@code codeberg.org}), which no provider overrides, else the derived provider, else the host name
+         */
         public String forge() {
-            return forgeOf(host);
+            return fixedForge(host).orElse(provider != null ? provider : hostName(host));
+        }
+
+        /**
+         * The forge of a host as this project reads it: the project's own host is its derived provider's, every other
+         * host is read from its name as before.
+         *
+         * <p>The hosts are compared by their names: a URL resolution asks with the name alone, so a port of the
+         * project's host does not make it another host here. The port stays part of the repository a grant covers.
+         *
+         * @param otherHost a host, with or without a port
+         * @return the forge key
+         */
+        String forgeOfHost(String otherHost) {
+            return hostName(otherHost).equals(hostName(host)) ? forge() : forgeOf(otherHost);
         }
     }
 
@@ -249,20 +287,22 @@ public class StartSources {
      * @param name            the repository name
      * @param number          the issue or pull-request number
      * @param otherRepository whether the reference names another repository than the project's own
+     * @param forge           the forge key the reference was resolved with: the project's derived provider for a
+     *                        reference on its own host, else the key of the host name
      * @since 0.1
      */
     @Builder
     public record ResolvedReference(String url, String host, String owner, String name, int number,
-    boolean otherRepository) {
+    boolean otherRepository, String forge) {
+
+        /** @throws NullPointerException if the forge is {@code null} */
+        public ResolvedReference {
+            Objects.requireNonNull(forge, "forge");
+        }
 
         /** @return the repository target the grant check names */
         public String target() {
             return HTTPS + host + "/" + owner + "/" + name;
-        }
-
-        /** @return the forge key of the host */
-        public String forge() {
-            return forgeOf(host);
         }
     }
 
@@ -380,7 +420,7 @@ public class StartSources {
                     .canonicalUrl();
             return resolved(url, host, own.owner(), own.name(), number, own);
         }
-        var resolution = SourceUrl.resolve(text, host -> Optional.of(forgeOf(host)));
+        var resolution = SourceUrl.resolve(text, host -> Optional.of(own.forgeOfHost(host)));
         if (resolution.outcome() != SourceUrl.Outcome.RESOLVED) {
             var cause = switch (resolution.failure()) {
                 case UNKNOWN_FORGE -> UNKNOWN_FORGE;
@@ -411,7 +451,7 @@ public class StartSources {
         }
         boolean other = !host.equalsIgnoreCase(own.host()) || !owner.equalsIgnoreCase(own.owner())
                 || !name.equalsIgnoreCase(own.name());
-        return new Resolved(new ResolvedReference(url, host, owner, name, number, other));
+        return new Resolved(new ResolvedReference(url, host, owner, name, number, other, own.forgeOfHost(host)));
     }
 
     /**
@@ -750,7 +790,9 @@ public class StartSources {
      * of a renamed or transferred repository, so its answer can be the content of one no grant covers.
      */
     private static boolean names(String answered, ResolvedReference ref, SourceUrl.Kind kind) {
-        return SourceUrl.resolve(answered, host -> Optional.of(forgeOf(host))).url()
+        return SourceUrl.resolve(answered,
+                host -> Optional.of(hostName(host).equals(hostName(ref.host())) ? ref.forge() : forgeOf(host)))
+                .url()
                 .filter(url -> url.kind() == kind && url.number() == ref.number()
                         && url.target().equalsIgnoreCase(ref.target()))
                 .isPresent();
@@ -1142,16 +1184,30 @@ public class StartSources {
     }
 
     private static String forgeOf(String host) {
+        return fixedForge(host).orElseGet(() -> hostName(host));
+    }
+
+    /** The name of a host in lower case, without its port; an IPv6 literal keeps its brackets. */
+    private static String hostName(String host) {
         var name = normalizeHost(host);
-        var colon = name.lastIndexOf(':');
-        if (colon > 0 && name.indexOf(':') == colon) {
-            name = name.substring(0, colon);
+        var bracket = name.indexOf(']');
+        if (name.startsWith("[") && bracket > 0) {
+            return name.substring(0, bracket + 1);
         }
-        return switch (name) {
-            case "github.com" -> GITHUB;
-            case "gitlab.com" -> GITLAB;
-            case "codeberg.org" -> FORGEJO;
-            default -> name;
+        var colon = name.lastIndexOf(':');
+        return colon > 0 && name.indexOf(':') == colon ? name.substring(0, colon) : name;
+    }
+
+    /**
+     * The forge of a host whose forge is fixed by its whole name; empty for every other host. Such a host takes the
+     * provider of its project, and without one it is its own key.
+     */
+    private static Optional<String> fixedForge(String host) {
+        return switch (hostName(host)) {
+            case "github.com" -> Optional.of(GITHUB);
+            case "gitlab.com" -> Optional.of(GITLAB);
+            case "codeberg.org" -> Optional.of(FORGEJO);
+            default -> Optional.empty();
         };
     }
 
