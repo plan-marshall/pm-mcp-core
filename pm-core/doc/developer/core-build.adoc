@@ -299,7 +299,9 @@ tool prints. The marker is the passing summary the tool itself prints: Jest's `T
 / `# fail` block are the marker when they report at least one passed test and no failed test, and the install family's
 completion line (`added 150 packages in 10s`, `up to date, audited 5 packages`) is the marker of a clean install. A clean
 `tsc` or ESLint run prints nothing at all, so `successMarker` stays `false` there and a zero exit stays `indeterminate`:
-there is no line to read, and the exit code alone is what row 8 of the outcome table is for. The pyproject parser has
+there is no line to read, and the exit code alone is what row 8 of the outcome table is for. For the shipped
+`quality-gate` of an npm project (`npm run lint`) that means that a clean run does not settle `succeeded` and so gets no
+fresh row; only a red of it is settled, by its findings. The pyproject parser has
 two markers. A pytest summary that reports a passed count is one. The line of a clean check is the other:
 `All checks passed!` of ruff and `Success: no issues found in N source files` of mypy (recorded with ruff 0.17.8 and mypy
 2.5.0 on 2026-12-27). It is no marker where the log files an error, where a tool prints a count of findings
@@ -311,7 +313,7 @@ in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by
 for an install verb alone; `noTestsRan` reads pytest's marker alone, as before. ADR
 link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-success-marker.adoc[`runtime-job/016`] records the decision.
 
-* *npm errors* — every `npm ERR! code` line (npm up to 11) or `npm error code` line (npm 12 on) opens a block. `ERESOLVE` is `NPM_DEPENDENCY`, and its
+* *npm errors* — every `npm ERR! code` line (the older npm, still 10.2) or `npm error code` line (npm 10.9, 11 and 12) opens a block. `ERESOLVE` is `NPM_DEPENDENCY`, and its
   `Could not resolve dependency:` trailer names the peer dependency and its origin when the trailer carries them; `E404`
   is `NPM_ERROR` and names the quoted package specification it could not find; every other code is `NPM_ERROR` with the
   block's first reportable line, which is the code line itself. Both named forms point into `package.json` without a line.
@@ -331,7 +333,9 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   `EslintResult.problems()`: it counts every problem the formatter reported, including a row the scanner cannot place,
   which is why the two counts legitimately disagree. The status is `FAILURE` only when a filed row has error severity.
 * *Jest* — a `FAIL` header names the file, a `●` marker opens a test block, and the block closes at the first blank line
-  after a stack frame. Each closed block is a `TEST_FAILURE` carrying the suite, the first stack frame's line and the
+  after a stack frame. The file is the path alone: Jest prints the run time of a slow suite behind it
+  (`FAIL src/a.test.js (5.213 s)`), and that is no part of the file, because a finding would then name a file that does
+  not exist and the same failure would have another fingerprint in each run. Each closed block is a `TEST_FAILURE` carrying the suite, the first stack frame's line and the
   collected frames. The `Tests:` summary blocks supply the counts, in the order Jest prints the parts: `failed`,
   `skipped`, `todo`, `passed` and `total` (`Tests: 2 failed, 1 todo, 2 passed, 5 total`). A `todo` test did not run, so it
   counts as a skipped one, and a run of `todo` tests alone has no passed test and so no success marker. A `Tests:` line
@@ -1112,7 +1116,8 @@ parser does not know can stand beside the old one the base explains. A builder t
   must name at least one failed task, and no block `What went wrong:` may be without one. A failed test task needs its
   count line, `N tests completed, M failed`, and as many filed lines that name a failing test; a failed compile task needs
   its `N errors` or `1 error` line and as many filed located compile errors. Any other failed task states no number and
-  has no evidence.
+  has no evidence. A log whose head the read cut is `false` as well (`parse(String, boolean cut)`, and `parse(Path)`
+  through `BuildLogText.readLog`); the counts and the diagnostics of a cut log are those of its text.
 * *TypeScript* sets it when every line that holds an `error TSnnnn` left a diagnostic, at least one did, and each count
   line `Found N errors` states the errors printed since the count line before it. An error without a file, such as an
   unknown compiler option, leaves it `false`.
@@ -1151,8 +1156,9 @@ parser does not know can stand beside the old one the base explains. A builder t
   (`!!! stopping after 1 failures !!!` of `-x` and `--maxfail`, and
   `!!! xdist.dsession.Interrupted: stopping after 1 failures !!!` of `pytest-xdist`), whose count line agrees with what
   is filed although the tests behind the stop did not run. `Fatal Python error:` follows the progress dots of a quiet
-  run or the file name of a verbose one, so it is looked for anywhere in a line: a test that prints such a line gives up
-  the evidence of its log, and its red stays a failed `build` row. An interrupted collection
+  run or the file name of a verbose one, so it is looked for anywhere in a line, and `: No module named pytest` at the
+  end of any line. A test that prints one of these lines gives up the evidence of its log, and its red stays a failed
+  `build` row. An interrupted collection
   (`!!! Interrupted: 1 error during collection !!!`) keeps the evidence, because pytest counts and files each file it
   could not collect and ran no test at all. That is the limit of this rule: the tests of the files that were collected
   did not run either, and the log names none of them.
@@ -1167,7 +1173,9 @@ parser does not know can stand beside the old one the base explains. A builder t
 Three rules hold for the parsers of TypeScript, ESLint, Jest and pyproject. Two failures that leave one diagnostic, because they agree in the
 file, the line and the first 100 characters of the message, are one filed failure too few, so the member is `false`. A log
 whose head the read cut is `false` (`parse(String, boolean cut)`, and `parse(Path)` through `BuildLogText.readLog`),
-because the lost head can hold another failure; `BuildLogParsers` of `pm-runtime` passes the fact on. And a log of the npm
+because the lost head can hold another failure; `BuildLogParsers` of `pm-runtime` passes the fact on, and the Maven and
+the Gradle parser hold the same rule. `parse(String)` answers as for a whole log, so a caller that read the log itself
+has to pass the cut; `CutLogFileTest` reads a file longer than the read takes through `parse(Path)` of each of the six. And a log of the npm
 family that carries the marker of a second tool is `false`: it is handed to one parser and the findings of the other tool
 are not read. The parser decides that itself (`NpmTool.isMarkedByAnother`), by the patterns `BuildLogParsers` dispatches
 with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
@@ -1200,10 +1208,27 @@ nothing by it: the shipped quality gate runs `npm run lint` at the root, and npm
 script there (recorded with npm 11.21.3). A lint script run in a workspace does print the block, and its red stays a
 failed `build` row.
 
-Two limits remain. A failure of a tool the parsers do not know, in words none of the forms above has, is not seen: a red
-that such a tool causes beside an old failure of a known one is the base's. And a compile error Maven prints without a
-file, as `warnings found and -Werror specified`, reads alike in every module, so the same error of a second module leaves
-no line of its own; the new warnings behind it do.
+Limits remain. These are the six known ways in which a failure stays unseen, so that a red it causes beside an old
+failure the base explains is taken for the base's.
+
+* *A tool without a known form.* A failure of a tool the parsers do not know, in words none of the forms above has, is
+  not seen. The block of npm after a failed script of a workspace does not stand in for it any more: where one script
+  runs Jest and then such a tool, one block follows one failing Jest run and the log keeps its evidence.
+* *A Maven compile error without a file.* `warnings found and -Werror specified` reads alike in every module, so the
+  same error of a second module leaves no line of its own; the new warnings behind it do.
+* *A parallel Maven build that hides the line about its threads.* A build with several threads (`-T`) is without
+  evidence for two projects with failing tests, because its lines interleave; the parser knows such a build by the line
+  Maven prints about its threads, and a logging configuration that hides that line hides the fact.
+* *Two goals of one project and one plugin.* The count line of a test run belongs to the goal header before it by
+  project and plugin; the execution takes no part. Two executions of one plugin in one project are therefore one, and
+  the failing count of the one can stand for the other.
+* *A run of mypy, ruff or pytest that was killed without a line of its own.* A tool the system ended (`SIGKILL`, the
+  memory limit of a container) prints nothing. What it printed before agrees with what is filed, and nothing says that
+  it did not finish: mypy and ruff print their count at the end, so a log without one is without evidence, but a pytest
+  session that never printed its banner, and a second tool of the command that never started, leave no trace.
+* *A collection that stopped at its error.* `Interrupted: N errors during collection` keeps the evidence, because each
+  file that was not collected is counted and filed. The tests of the files that were collected did not run either, and
+  the log names none of them: a test that would fail there is not seen.
 
 The member is one condition of the row and not the only one: the examined population is asked first (_The examined
 population_, _The scope of the command_). Under a gate that claims tests (`test`, `module-tests`, `verify`, `coverage`,

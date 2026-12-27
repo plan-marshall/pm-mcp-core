@@ -41,6 +41,10 @@ import lombok.experimental.UtilityClass;
  * most once, with no other line between them. Any other error line of npm ({@code npm error code ERESOLVE}), a block no
  * failing run stands for (a script that failed before Jest started, or a second script of another tool) and the summary
  * of an install are findings Jest's parser does not read.
+ * <p>
+ * One limit is accepted: the block names the script and not the tool. Where one script of a workspace runs Jest and then
+ * a second tool whose failure has no form the parsers know, one block follows one failing Jest run and the log keeps its
+ * evidence, as it would if npm printed nothing.
  *
  * @since 0.1
  */
@@ -48,6 +52,12 @@ import lombok.experimental.UtilityClass;
 class NpmScriptFailure {
 
     private static final Pattern NPM_LINE = Pattern.compile("^(?:npm ERR!|npm error) (.*)$");
+
+    /**
+     * Every line end the marker of npm knows ({@link NpmTool#NPM} reads the log in multi-line mode), so no error line
+     * of npm stands behind a carriage return or a Unicode line end where this class does not see it.
+     */
+    private static final Pattern LINE_END = Pattern.compile("\\r\\n|[\\n\\r\\u0085\\u2028\\u2029]");
 
     private static final Pattern FIRST_LINE = Pattern.compile("^Lifecycle script `[^`]++` failed with error:$");
 
@@ -78,7 +88,7 @@ class NpmScriptFailure {
         }
         boolean failingRun = false;
         Set<Pattern> seen = null;
-        for (var raw : log.split("\n", -1)) {
+        for (var raw : LINE_END.split(log, -1)) {
             var line = raw.stripTrailing();
             var npm = NPM_LINE.matcher(line);
             if (!npm.matches()) {

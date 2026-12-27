@@ -544,7 +544,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return scopeStated ? exclusion : exclusion.or(() -> Optional.of(scopeNotStated(moduleScope)));
     }
 
-    private static String scopeNotStated(@Nullable String moduleScope) {
+    private static String scopeNotStated(String moduleScope) {
         return "the run was scoped to " + moduleScope + " and the modules of its row do not state that scope";
     }
 

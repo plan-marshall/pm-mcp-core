@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -150,6 +151,17 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals("slow/s.test.js", build.diagnostics().getFirst().file(),
                         "The file is the path without the run time"),
                 () -> assertTrue(build.everyFailureFiled(), "The slow suite is counted as one failed suite"));
+    }
+
+    // Contract: the run time has the form Jest prints; any other text in parentheses belongs to the path.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"src/a.test.js (812 ms), src/a.test.js", "src/a (copy).test.js, src/a (copy).test.js",
+            "src/a.test.js (slow), src/a.test.js (slow)", "src/a.test.js (5.213 s) x, src/a.test.js (5.213 s) x"})
+    @DisplayName("takes only a run time at the end of a suite header off the file (Jest wire format)")
+    void onlyARunTimeIsTakenOffTheFile(String header, String file) {
+        ParsedBuild build = JestOutputParser.parse("FAIL " + header + "\n  ● fails\n\n      at Object.x (a.js:1:1)\n");
+
+        assertEquals(file, build.diagnostics().getFirst().file(), "The file is the header without a run time");
     }
 
     @Test

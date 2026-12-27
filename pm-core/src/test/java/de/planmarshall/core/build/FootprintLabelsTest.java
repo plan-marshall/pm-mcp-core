@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -291,5 +292,67 @@ class FootprintLabelsTest {
                                 ModuleInput.gradle("app", "app"),
                                 ModuleInput.gradle(" app", " app"))),
                         "whitespace-distinct Gradle paths collide as Unknown"));
+    }
+
+    private static String modulePath() {
+        return CoreGenerators.lowerCaseWords(3, 8).next();
+    }
+
+    // Contract: the families of a footprint; the paths only tell the modules apart.
+    static Stream<Arguments> footprints() {
+        return Stream.of(
+                Arguments.of("npm modules alone", List.of(ModuleInput.jest("web", null), ModuleInput.jest("api", null)),
+                        true),
+                Arguments.of("Python modules alone", List.of(ModuleInput.pytest("lib", "tests/test_a.py")), true),
+                Arguments.of("an npm and a Python module",
+                        List.of(ModuleInput.jest("web", null), ModuleInput.pytest("lib", null)), false),
+                Arguments.of("an npm and a Maven module",
+                        List.of(ModuleInput.jest("web", null), ModuleInput.maven("core", "Core")), false),
+                Arguments.of("a Maven module", List.of(ModuleInput.maven("core", "Core")), false),
+                Arguments.of("a Gradle module", List.of(ModuleInput.gradle("app")), false),
+                Arguments.of("an npm module with a blank path", List.of(ModuleInput.jest(" ", null)), false),
+                Arguments.of("no module", List.of(), false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("footprints")
+    @DisplayName("the scope of the command decides for npm modules alone or Python modules alone")
+    void commandScopeDecidesForOneScriptFamily(String name, List<ModuleInput> modules, boolean expected) {
+        assertEquals(expected, FootprintLabels.isCommandScoped(modules), "the footprint is decided as expected");
+    }
+
+    @Test
+    @DisplayName("a command without a module covers every module, and a scoped one its module alone")
+    void commandScopeCoversWhatTheCommandNames() {
+        var web = modulePath();
+        var api = web + "-api";
+        var modules = List.of(ModuleInput.jest(web, null), ModuleInput.jest(api, null));
+
+        var wholeTree = FootprintLabels.evaluateCommandScope(null, modules);
+        var scoped = FootprintLabels.evaluateCommandScope(web, modules);
+        var own = FootprintLabels.evaluateCommandScope(web, List.of(ModuleInput.jest(web, null)));
+        var other = FootprintLabels.evaluateCommandScope(api, List.of(ModuleInput.jest(web, null)));
+
+        assertAll(
+                () -> assertEquals(PopulationCheck.Verdict.PASS, wholeTree.verdict(),
+                        "a command over the tree covers every module"),
+                () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES, scoped.verdict(),
+                        "a scoped command leaves the other module out"),
+                () -> assertEquals(List.of(api), scoped.missingModules(), "the module outside the scope is named"),
+                () -> assertEquals(PopulationCheck.Verdict.PASS, own.verdict(), "a scoped command covers its module"),
+                () -> assertEquals(List.of(web), other.missingModules(), "another module's scope covers nothing here"));
+    }
+
+    @Test
+    @DisplayName("refuses a footprint the scope of a command does not decide, and a blank scope")
+    void commandScopeRefusesWhatItDoesNotDecide() {
+        var maven = List.of(ModuleInput.maven(modulePath(), "Core"));
+        var npm = List.of(ModuleInput.jest(modulePath(), null));
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> FootprintLabels.evaluateCommandScope(null, maven), "a Maven footprint is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> FootprintLabels.evaluateCommandScope(" ", npm), "a blank scope is refused"));
     }
 }

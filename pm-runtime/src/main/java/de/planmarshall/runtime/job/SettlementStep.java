@@ -101,6 +101,11 @@ public interface SettlementStep {
          * The step failed; a failed fate stops every later step, while after the fate is recorded the gate step
          * ({@code CHANGE_LEDGER_ROW}) and the cleanup steps ({@code SLOT_RELEASE}, {@code JOB_PRIVATE_DIRECTORY}) still
          * run and the report names every failed step.
+         * <p>
+         * The runner logs the cause with its whole cause chain and its suppressed faults ({@code PM_RUNTIME-207}), so
+         * whoever builds a failed outcome keeps every secret out of the messages of the cause and of every fault it
+         * wraps or carries as suppressed, as {@link ChangeLedgerRowStep.GateInputs} asks of its implementations. The
+         * reason is part of the report and holds no secret either.
          *
          * @param reason why the step failed
          * @param cause  the runtime fault that caused the failure, or {@code null} when reported as a value

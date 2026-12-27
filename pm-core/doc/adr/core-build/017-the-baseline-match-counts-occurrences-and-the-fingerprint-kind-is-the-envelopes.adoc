@@ -176,7 +176,9 @@ too permissive.
   among them until the amendment of 2026-12-27, which keeps the evidence of a Jest log there).
   They are failed `build` rows, which is the intended direction.
 * A red of TypeScript or ESLint is a failed `build` row although its parser can say that every failure is filed: their logs
-  name no examined module (ADR `core-build/019`), and the step asks for the population first.
+  name no examined module (ADR `core-build/019`), and the step asks for the population first. Since the amendment of
+  ADR `core-build/019` of 2026-12-27 that holds under a gate that claims tests alone; under a gate without tests the
+  scope of the command decides for a footprint of npm modules alone.
 * A tool the parsers have no form for is not seen: its failure beside an old one of a known tool is the base's. unittest,
   pylint, pyright and Prettier are known by a line of theirs and leave the member `false`.
 * A compile error Maven prints without a file (`warnings found and -Werror specified`) reads alike in every module, so the

@@ -32,6 +32,7 @@ import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TapOutputParser;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.TypeScriptOutputParser;
+import de.planmarshall.core.domain.CanonicalBuildVerb;
 
 /**
  * The compiled build-log parsers of the runtime, each found by its id (Domain Extensions § Catalogues as Data, Build
@@ -43,9 +44,9 @@ import de.planmarshall.core.build.TypeScriptOutputParser;
  * The {@code project-script} id names the operator's enrolled script and is no compiled parser of this registry.
  * <p>
  * A cut Maven log reports {@link TestCounts.Unmeasured} instead of a tail-only count; no other parser reads the cut fact
- * for its counts (ADR {@code core-build/011}). The TypeScript, ESLint, Jest and pyproject parsers take the
+ * for its counts (ADR {@code core-build/011}). The Gradle, TypeScript, ESLint, Jest and pyproject parsers take the
  * fact as well, for one member: a cut log never says that every failure is filed
- * ({@link ParsedBuild#everyFailureFiled()}). Their counts, and everything Gradle and TAP report, come from the text
+ * ({@link ParsedBuild#everyFailureFiled()}). Their counts, and everything TAP reports, come from the text
  * alone. The other parsers read their count lines from the tail too — Gradle, pyproject, Jest and TAP each
  * build a {@link TestCounts} — and the population they derive from the tail is the one carried: measured, or
  * unmeasured by the rule of the parser that derived it. One rule is shared: every parser passes the counts of its
@@ -113,7 +114,7 @@ public final class BuildLogParsers {
     public static BuildLogParsers compiled() {
         return new BuildLogParsers(List.of(
                 parser("maven", (_, output, cut) -> Optional.of(result(MavenOutputParser.parse(output, cut)))),
-                parser("gradle", (_, output, _) -> Optional.of(result(GradleOutputParser.parse(output)))),
+                parser("gradle", (_, output, cut) -> Optional.of(result(GradleOutputParser.parse(output, cut)))),
                 parser("npm", BuildLogParsers::npm),
                 parser("pyproject", (verb, output, cut) -> Optional.of(pyproject(verb, output, cut)))));
     }

@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * The native parse of a Jest test log, ported from {@code build-npm/_npm_parse_jest.py}.
  * <p>
  * The scanner follows Jest's report shape: a {@code FAIL <suite>} header names the file, a {@code ● <test name>} marker
- * opens a test block, the lines below it are its report, and a blank line after a stack frame closes the block. Each
+ * opens a test block, the lines below it are its report, and a blank line after a stack frame closes the block. The
+ * file is the path alone, without the run time Jest prints behind it for a slow suite ({@code (5.213 s)}). Each
  * closed block is a {@link Category#TEST_FAILURE} diagnostic carrying the suite, the line of the first stack frame and
  * the collected frames. The {@code Tests:} summary line supplies the counts, in the order Jest prints its parts: failed,
  * skipped, todo, passed and the total. A {@code todo} test did not run, so it counts as a skipped one.
@@ -82,6 +83,9 @@ public class JestOutputParser {
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern FAIL_HEADER = Pattern.compile("^\\s*FAIL\\s+(.+)$");
+
+    /** The run time Jest prints behind the path of a slow suite, without its parentheses: {@code 5.213 s}. */
+    private static final Pattern SUITE_RUN_TIME = Pattern.compile("^\\d++(?:\\.\\d++)?+ m?s$");
 
     private static final Pattern STACK_LOCATION = Pattern.compile(":(\\d+):\\d+\\)?$");
 
@@ -342,7 +346,7 @@ public class JestOutputParser {
         for (String line : lines) {
             Matcher fail = FAIL_HEADER.matcher(line);
             if (fail.matches()) {
-                String file = fail.group(1).strip();
+                String file = withoutRunTime(fail.group(1).strip());
                 currentFile = file.isBlank() ? null : file;
             } else if (line.strip().startsWith(TEST_MARKER)) {
                 blocks.add(currentFile, currentTest, stack);
@@ -364,6 +368,23 @@ public class JestOutputParser {
         }
         blocks.add(currentFile, currentTest, stack);
         return blocks;
+    }
+
+    /**
+     * The file of a suite header without the run time Jest prints behind the path of a slow suite,
+     * {@code FAIL src/a.test.js (5.213 s)}. The run time is no part of the file: two runs of one failing suite take
+     * another time. The end is read from the last opening parenthesis, so no pattern scans the header for it.
+     *
+     * @param header the stripped text behind {@code FAIL}
+     * @return the path alone
+     */
+    private static String withoutRunTime(String header) {
+        int open = header.lastIndexOf(" (");
+        if (open < 0 || !header.endsWith(")")
+                || !SUITE_RUN_TIME.matcher(header.substring(open + 2, header.length() - 1)).matches()) {
+            return header;
+        }
+        return header.substring(0, open).stripTrailing();
     }
 
     /** The name of a Jest failure whose test name is only whitespace or invisible characters: still a failure. */

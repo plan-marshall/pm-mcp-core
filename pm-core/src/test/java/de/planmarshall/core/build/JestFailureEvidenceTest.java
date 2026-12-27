@@ -200,6 +200,13 @@ class JestFailureEvidenceTest {
                         + SCRIPT_FAILED + "npm error code ERESOLVE\n"),
                 Arguments.of("a line of the block without its first line",
                         FAILING + ONE_FAILED + "npm error path /home/dev/probe/packages/web\n"),
+                // Contract: the marker of npm reads a carriage return and a Unicode line end as the end of a line.
+                Arguments.of("a dependency npm could not resolve behind a carriage return",
+                        FAILING + ONE_FAILED + "progress\rnpm error code ERESOLVE\n"),
+                Arguments.of("a dependency npm could not resolve behind a line of the block",
+                        FAILING + ONE_FAILED + SCRIPT_FAILED.stripTrailing() + "\rnpm error code ERESOLVE\n"),
+                Arguments.of("a dependency npm could not resolve behind a Unicode line end",
+                        FAILING + ONE_FAILED + "progress" + Character.toString(0x2028) + "npm error code ERESOLVE\n"),
                 Arguments.of("a line of the block printed twice",
                         FAILING + ONE_FAILED + SCRIPT_FAILED + "npm error code 1\n"),
                 Arguments.of("a failed script beside the summary of an install",

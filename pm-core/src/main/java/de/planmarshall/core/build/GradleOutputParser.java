@@ -100,8 +100,22 @@ public class GradleOutputParser {
      * @throws NullPointerException if the log text is null
      */
     public static ParsedBuild parse(String logText) {
+        return parse(logText, false);
+    }
+
+    /**
+     * Parses a Gradle build log whose text may be the tail of a log a read cut. The diagnostics and the counts are the
+     * same as those of {@link #parse(String)}; a cut text never says that every failure is filed
+     * ({@link ParsedBuild#everyFailureFiled()}), because the lost head can hold another one.
+     *
+     * @param logText the log text as the caller holds it; ANSI escape sequences are stripped here
+     * @param cut     whether the text is the tail alone of a log the read cut
+     * @return the parsed build
+     * @throws NullPointerException if the log text is null
+     */
+    public static ParsedBuild parse(String logText, boolean cut) {
         Objects.requireNonNull(logText, "logText");
-        return parseStripped(BuildLogText.stripAnsi(logText));
+        return parseStripped(BuildLogText.stripAnsi(logText), cut);
     }
 
     /**
@@ -111,10 +125,11 @@ public class GradleOutputParser {
      * @return the parsed build
      */
     public static ParsedBuild parse(Path logFile) {
-        return parseStripped(BuildLogText.read(logFile));
+        var read = BuildLogText.readLog(logFile);
+        return parseStripped(read.text(), read.cut());
     }
 
-    private static ParsedBuild parseStripped(String logText) {
+    private static ParsedBuild parseStripped(String logText, boolean cut) {
         String bounded = BuildLogText.boundLines(logText);
         List<String> lines = List.of(bounded.split("\n", -1));
         List<Diagnostic> diagnostics = StackTraceCollector.attach(lines, extractDiagnostics(lines));
@@ -125,7 +140,7 @@ public class GradleOutputParser {
                 hasNoTestsMarker(bounded));
         return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan,
                 skippedTests(lines), ExaminedPopulation.of(examinedModules(lines)),
-                GradleFailureEvidence.everyFailureFiled(lines));
+                !cut && GradleFailureEvidence.everyFailureFiled(lines));
     }
 
     /**
