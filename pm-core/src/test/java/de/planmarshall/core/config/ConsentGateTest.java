@@ -107,6 +107,25 @@ class ConsentGateTest {
     }
 
     @Test
+    @DisplayName("accept_unenforced_egress is offered with yes_remember and no only")
+    void acceptanceHasNoPlainYes() {
+        var request = ConsentGate.Request.machine(ConsentKind.ACCEPT_UNENFORCED_EGRESS);
+        var gate = empty();
+
+        var remembered = gate.answer(request, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null);
+        var declined = gate.answer(request, ConsentGate.Answer.NO, Consent.Channel.CLI, null);
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
+                        "a plain yes is no answer to a standing kind"),
+                () -> assertEquals(ConsentKind.ACCEPT_UNENFORCED_EGRESS, remembered.toRecord().kind(),
+                        "yes_remember records the acceptance"),
+                () -> assertFalse(declined.runs(), "a no leaves the worker or the job refused"),
+                () -> assertNull(declined.toRecord(), "a no records no acceptance"));
+    }
+
+    @Test
     @DisplayName("yes_remember records the entry the store keeps")
     void yesRemember() {
         var decision = empty().answer(ConsentGate.Request.machine(ConsentKind.VERIFY_PROVIDERS),

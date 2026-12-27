@@ -565,9 +565,14 @@ is decided per job by the launcher, and the gate reads it as its own condition. 
 system or architecture refuses, leaving the profile usable for detection and rendering but its harness ineligible for
 workers.
 
-The acceptance of unenforced egress is an input value of the gate:
+The acceptance of unenforced egress is asked by the gate, not handed to it once:
 `of(profile, platform, unenforcedEgressAccepted)` and `evaluate(profile, platform, facts, unenforcedEgressAccepted)`
-default to not accepted, and the gate builds neither the consent `accept_unenforced_egress` nor the record of it. The
+take a `BooleanSupplier` that defaults to not accepted, and every verdict that meets an `egress` stage recorded
+`unenforced` asks it, so a withdrawal refuses the next start; a record with enforced egress never asks. The daemon hands
+in `UnenforcedEgressAcceptance` of `pm-core`, which reads the consent `accept_unenforced_egress` from the consent store
+and counts an unreadable store as not accepted
+(link:../../../pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc[ADR
+core-config/019]). The gate builds neither the consent nor the record of it. The
 gate is ADR 006's; the five facts it checks are
 ADR 015's, and the controls its claims rest on are ADR 007's.
 
@@ -581,8 +586,9 @@ The gate is the library module's; nothing in this repository consults it:
   (link:../../../pm-core/src/main/java/de/planmarshall/core/profile/ProfileLoader.java[`ProfileLoader`,
   `readVerified`]), and `LoadedProfile.verificationRecord()` carries the record with its platform and its stages, so the
   gate reads them from the value it is handed.
-* *The acceptance of unenforced egress*: no consent kind `accept_unenforced_egress` and no record of the acceptance
-  exist; the gate takes the value as a boolean that defaults to not accepted.
+* *The acceptance of unenforced egress*: the consent kind `accept_unenforced_egress` and its reader
+  `UnenforcedEgressAcceptance` are `pm-core`'s; handing the reader to the gate, the consent state that asks for it and
+  its place in the runtime status are the assembly's.
 * *The stage runner*: no class of this repository writes the verification records this gate reads.
 
 The hazard of a profile believed eligible without its record is

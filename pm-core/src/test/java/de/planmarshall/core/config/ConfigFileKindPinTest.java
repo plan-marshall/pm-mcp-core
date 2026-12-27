@@ -198,7 +198,9 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/config-workflow.schema.json",
                 Pin.of("520a533714ae3262e6a55a1c748bb4c3717535bbf596e8860498c3510b47f9fc"));
         pins.put("de/planmarshall/core/config/consents.schema.json",
-                Pin.of("44de7f7f2f1f0275a02d105b01851b6208ab746da48ff8ae97eab9989ed43222"));
+                Pin.changed(
+                        "pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc",
+                        "65037e470995dbfe389649b2769a24a81161917742d4f64fc7e4373bbf24c71b"));
         pins.put("de/planmarshall/core/config/local-config.schema.json",
                 Pin.changed("pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc",
                         "1ebc9309af6921c31d9c2251c1556ceeb444e28c1a3fe3cc60a6f9f9b7904ff6"));

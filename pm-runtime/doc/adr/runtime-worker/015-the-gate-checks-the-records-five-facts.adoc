@@ -113,3 +113,15 @@ recorded stage in the order of its name.
 * `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`,
   `pm-runtime/src/main/java/de/planmarshall/runtime/worker/EligibilityRefusal.java`,
   `pm-runtime/src/test/java/de/planmarshall/runtime/worker/ProfileWorkerEligibilityTest.java`.
+
+== Amendment (PLAN-CL-108, 2026-12-27)
+
+The acceptance of unenforced egress is the consent `accept_unenforced_egress` of the consent store, as the operator
+answered the open question on 2026-12-25
+(link:../../../../pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc[ADR
+core-config/019]). Item 7 changes with it: the gate takes the acceptance as a `BooleanSupplier` in place of the boolean,
+`ProfileWorkerEligibility.of(profile, platform, unenforcedEgressAccepted)` and
+`evaluate(profile, platform, facts, unenforcedEgressAccepted)`, and asks it at every verdict that meets an `egress` stage
+recorded `unenforced`, and at no other. The default still refuses. A withdrawal of the consent therefore refuses the next
+start without a new gate, and a record with enforced egress never reads the consent. The gate still builds neither the
+consent nor its record; the daemon hands it `UnenforcedEgressAcceptance` of `pm-core`.

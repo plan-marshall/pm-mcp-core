@@ -153,7 +153,8 @@ public final class ConsentGate {
      * @param channel  the channel the answer came through
      * @param deviceId the paired device, for an answer through the web app; may be {@code null}
      * @return whether the action runs, and the consent to record
-     * @throws IllegalArgumentException if {@code yes_remember} is answered for a kind that is never remembered, if the
+     * @throws IllegalArgumentException if {@code yes_remember} is answered for a kind that is never remembered, if
+     *                                  {@code yes} is answered for a {@link ConsentKind#standing() standing} kind, if the
      *                                  request's project does not belong to its kind, or if the device is not a paired
      *                                  device of the web channel
      */
@@ -165,6 +166,11 @@ public final class ConsentGate {
         requireDevice(channel, deviceId);
         if (snapshot.isRemembered(request.kind(), request.projectId(), request.scripts())) {
             return Decision.pass();
+        }
+        if (answer == Answer.YES && request.kind().standing()) {
+            throw new IllegalArgumentException(
+                    "The consent kind '%s' is offered with yes_remember and no only, so no yes link exists for it"
+                            .formatted(request.kind().wireName()));
         }
         return switch (answer) {
             case YES -> Decision.pass();

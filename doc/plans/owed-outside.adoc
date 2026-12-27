@@ -2059,9 +2059,27 @@ Items only the operator can close, on their own host or in their own accounts.
 
 |The acceptance of unenforced egress
 |the `Blocked outside` section of `job-confinement-and-environment`, written by PLAN-CL-01 deliverable 2
-|The operator's acceptance of unenforced egress — where it is stored, the name and fields of its audit record, the command of each client and how it is withdrawn — and the admission gate that refuses a worker or build job until it is accepted. The question is open in the documentation repository.
-|the operator (the open question) and `pm-mcp-clients` (`exec-hardening`)
+|The operator answered the open question on 2026-12-25: the acceptance is the consent `accept_unenforced_egress` of the consent store, which PLAN-CL-108 deliverable 7 built here with its reader `UnenforcedEgressAcceptance` and the refusals of `ProfileWorkerEligibility` and `SelfCheckResult` that ask it. Owed: the self-check mode of `pm-exec` whose result those refusals read
+|`pm-mcp-clients` (`exec-hardening`)
 |`job-confinement-and-environment`
+
+|The consent state and the wiring of `accept_unenforced_egress`
+|PLAN-CL-108 deliverable 7 (ADR `core-config/019`)
+|The consent state that asks where the first worker would be refused `egress_unenforced`, offered with `yes_remember` and `no` only and never listed by an automatic onboarding run (`ConsentKind.listedByAutoRun()`); handing `UnenforcedEgressAcceptance` to `SupervisorEnvironment.EligibilityGate` and to the start of a `build` and a `project_script` job (`SelfCheckResult.buildEgressRefusal`); and the runtime status that shows `UnenforcedEgressAcceptance.current()` for as long as it holds
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The texts and the machine settings of `accept_unenforced_egress`
+|PLAN-CL-108 deliverable 7 (ADR `core-config/019`)
+|The question's text in both clients, which shows what the acceptance means (a worker's shell reaches every host), the entry in the machine settings that withdraws it, and the line of the runtime status that shows it
+|`pm-mcp-clients` and `plan-marshall-mcp` (the web client)
+|none
+
+|The open question `unenforced-egress-acceptance`
+|PLAN-CL-108 deliverable 7
+|The open question is closed by a pull request of the documentation, with the operator's answer of 2026-12-25 (the consent store); the specification here no longer links to it
+|`plan-marshall-documentation`
+|none
 
 |The live measurement of the worker activity
 |package `worker-activity`, closed by PLAN-CL-01 deliverable 1

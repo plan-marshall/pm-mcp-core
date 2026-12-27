@@ -44,7 +44,8 @@ predicate must not do, and it belongs to the verification that writes the record
 The egress-acceptance half of the specification is an input value of the gate, not a member of it: whether the operator
 accepts unenforced egress is a machine-level decision the egress owner holds, so the gate takes it as a boolean whose
 default is not accepted and honours an `egress` stage recorded `unenforced` only when it is true (ADR
-runtime-worker/015).
+runtime-worker/015). Since PLAN-CL-108 the value is asked at every verdict and is the consent
+`accept_unenforced_egress` (the amendment of ADR runtime-worker/015).
 
 == Alternatives Considered
 
