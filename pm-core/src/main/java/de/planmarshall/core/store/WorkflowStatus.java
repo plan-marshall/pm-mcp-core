@@ -333,7 +333,12 @@ boolean postRunOnly) {
         requirePlanOnlyWorktree(scopeType, worktreePath, remediationCause);
         outlineGatePassed = latchedOutlineGate(scopeType, outlineGatePassed,
                 behindOutlineGate(phase, state, callStack, outlineLoopBacks, outlineReviewRevisions));
-        postRunOnly = scopeType == JournalScopeType.PLAN && postRunOnly;
+        postRunOnly = planOnly(scopeType, postRunOnly);
+    }
+
+    /** A flag only a plan carries: it is dropped for every other scope. */
+    private static boolean planOnly(JournalScopeType scopeType, boolean flag) {
+        return scopeType == JournalScopeType.PLAN && flag;
     }
 
     private static void requirePlanOnlyWorktree(JournalScopeType scopeType, @Nullable String worktreePath,

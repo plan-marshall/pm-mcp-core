@@ -210,10 +210,6 @@ public final class WorkflowEngine {
     /** The states the plan unit declares itself that name no phase: they carry the phase the plan called last. */
     private static final Set<String> PLAN_UNIT_OWN_STATES = Set.of("plan.return", "plan.aborted");
 
-    /** The composition events whose version is a post-run-only form: the plan left its run without landing. */
-    private static final Set<CompositionEvent> POST_RUN_ONLY_EVENTS = Set.of(CompositionEvent.FALLBACK,
-            CompositionEvent.EMPTY_HARVEST);
-
     private final WorkflowDefinition unit;
     private final Map<String, WorkflowDefinition> units;
     private final PrimitiveRegistry registry;
@@ -1906,7 +1902,7 @@ public final class WorkflowEngine {
             justComposed = composition.unitsOf(composed);
             unitsInForce.clear();
             status = status.toBuilder().instanceVersion(version).build();
-            if (POST_RUN_ONLY_EVENTS.contains(composed.instance().header().event())) {
+            if (composed.instance().header().event().postRunOnly()) {
                 status = RevisionWindow.left(status);
             }
             record(PlanHistoryLine.Event.INSTANCE, PlanInstanceComposer.PLAN_UNIT, null);

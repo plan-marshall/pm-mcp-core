@@ -17,6 +17,7 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
@@ -25,6 +26,7 @@ import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.ActivityEventMapping;
 import de.planmarshall.core.queue.ActivityEventMapping.KindMapping;
+import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.store.UsagePointers;
 
 /**
@@ -155,7 +157,7 @@ public final class ActivityEventMapper {
     }
 
     private Optional<Mapped> text(JsonNode root, KindMapping declaration) {
-        var text = reportedText(root, declaration).orElse(null);
+        var text = reportedText(root, declaration).map(ActivityEventMapper::masked).orElse(null);
         if (text == null) {
             return Optional.empty();
         }
@@ -185,7 +187,7 @@ public final class ActivityEventMapper {
         for (var pointer : declaration.targetPointers()) {
             var found = resolve(root, pointer).flatMap(JsonNode::text).orElse(null);
             if (found != null) {
-                target = cutChars(found, 1000);
+                target = cutChars(masked(found), 1000);
                 break;
             }
         }
@@ -252,10 +254,19 @@ public final class ActivityEventMapper {
                 .truncated(false)
                 .tool(null)
                 .result(null)
-                .path(cutChars(path, 1000))
+                .path(cutChars(masked(path), 1000))
                 .stopReason(null)
                 .usage(null)
                 .build());
+    }
+
+    /**
+     * A value of a line with its escape sequences removed and its credentials masked. The mapper reads lines as the
+     * worker wrote them, and a cut can take from a credential what makes it recognisable (the {@code @} behind the
+     * password of a URL), so a value is masked whole, before it is cut to its bound.
+     */
+    private static String masked(String value) {
+        return SecretRedactor.redactText(BuildLogText.stripAnsi(value)).orElse(value);
     }
 
     /** Cuts by UTF-16 units, never splitting a surrogate pair: a target's or path's bound is its {@code length()}. */

@@ -389,11 +389,7 @@ public class WorkflowStatusCodec {
             case OUTLINE_REVIEW_REVISIONS -> generator.writeNumberField(member, status.outlineReviewRevisions());
             case OUTLINE_GATE_PASSED -> writeOutlineGatePassed(generator, status);
             case QUEUED_REVISION -> writeQueuedRevision(generator, status.queuedRevision());
-            case POST_RUN_ONLY -> {
-                if (status.postRunOnly()) {
-                    generator.writeBooleanField(member, true);
-                }
-            }
+            case POST_RUN_ONLY -> writeWhenTrue(generator, member, status.postRunOnly());
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
             case GAPS -> writeGaps(generator, status.gaps());
@@ -1069,6 +1065,12 @@ public class WorkflowStatusCodec {
     }
 
     /** Writes a member whose absence and whose {@code null} read alike only when it holds a value. */
+    private static void writeWhenTrue(JsonGenerator generator, String field, boolean value) throws IOException {
+        if (value) {
+            generator.writeBooleanField(field, true);
+        }
+    }
+
     private static void writePresentString(JsonGenerator generator, String field, @Nullable String value)
             throws IOException {
         if (value != null) {

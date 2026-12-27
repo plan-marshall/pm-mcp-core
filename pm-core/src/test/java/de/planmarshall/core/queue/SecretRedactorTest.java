@@ -733,6 +733,41 @@ class SecretRedactorTest {
                 "the masked lines keep their line ends");
     }
 
+    @Test
+    @DisplayName("a masked value between a carriage return and a line feed joins them to no single line end")
+    void maskedValueKeepsACarriageReturnApartFromALineFeed() {
+        var part = Generators.letterStrings(12, 20).next();
+        var text = "password=\"" + part + "\r" + part + "\n" + part + "\" done";
+
+        var masked = redactValue(text);
+
+        assertAll(
+                () -> assertFalse(masked.contains(part), "every line of the value is masked"),
+                () -> assertEquals(lineCount(text), lineCount(masked), "the masked text has as many lines"));
+    }
+
+    @Test
+    @DisplayName("the texts of one key block are masked one by one up to its end (the PEM markers: contract)")
+    void keyBlockContinuedOverSeveralTexts() {
+        var body = Generators.letterStrings(12, 20).next();
+        var after = Generators.letterStrings(21, 30).next();
+        var opening = "-----BEGIN PRIVATE KEY-----\n" + body;
+        var closing = body + "\n-----END PRIVATE KEY-----\n" + after;
+
+        assertAll(
+                () -> assertTrue(SecretRedactor.leavesKeyBlockOpen(opening, false), "a begin without an end opens"),
+                () -> assertTrue(SecretRedactor.leavesKeyBlockOpen(body, true), "a text without a marker keeps"),
+                () -> assertFalse(SecretRedactor.leavesKeyBlockOpen(body, false), "a text without a marker opens none"),
+                () -> assertFalse(SecretRedactor.leavesKeyBlockOpen(closing, true), "the end marker closes"),
+                () -> assertTrue(SecretRedactor.leavesKeyBlockOpen(closing + opening, true),
+                        "a begin behind the end opens again"),
+                () -> assertEquals(SecretRedactor.REDACTED + "\n", SecretRedactor.redactKeyBlockContinuation(body + "\n"),
+                        "a text without the end is masked whole"),
+                () -> assertEquals(SecretRedactor.REDACTED + "\n\n" + after,
+                        SecretRedactor.redactKeyBlockContinuation(closing),
+                        "the text behind the end marker stays"));
+    }
+
     /** The number of lines of a text as a reader counts them that splits at every line end. */
     private static int lineCount(String text) {
         return text.split("\r\n|\r|\n", -1).length;

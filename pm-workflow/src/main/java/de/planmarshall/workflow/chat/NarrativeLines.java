@@ -340,7 +340,7 @@ public class NarrativeLines {
      */
     public static List<NarrativeLine> triggered(WorkflowStatus before, WorkflowStatus after) {
         Objects.requireNonNull(before, "before");
-        Objects.requireNonNull(after, "after");
+        Objects.requireNonNull(after, AFTER);
         var pendingBefore = before.pendingReplan().orElse(null);
         var pendingAfter = after.pendingReplan().orElse(null);
         var lines = new ArrayList<NarrativeLine>();

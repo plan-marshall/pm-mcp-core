@@ -390,11 +390,11 @@ class SubjectHistoryTest {
     @Test
     @DisplayName("a decision's chat follows its decision's subject")
     void decisionFollowsItsSubject() {
-        var plan = new ChatSubject.Plan(planId);
-        var decision = ChatSubject.Decision.builder().decisionId("D-0007").subject(plan)
+        var followed = new ChatSubject.Plan(planId);
+        var decision = ChatSubject.Decision.builder().decisionId("D-0007").subject(followed)
                 .raiser(ChatSubject.Raiser.SERVER_RULE).build();
 
-        assertEquals(Optional.of(plan), SubjectHistory.followedBy(decision),
+        assertEquals(Optional.of(followed), SubjectHistory.followedBy(decision),
                 "the decision's chat tells the plan's narrative");
     }
 }

@@ -211,7 +211,9 @@ the next quote that closes it by the rules above is masked, whatever number of l
 place and lose their text; the log file under `<PM_MCP_BASE>` still holds it. The stream of a worker is not read that
 way, because there the cost would be whole events: each of its lines is one JSON document, so no value spans two lines,
 and the activity pump reads the lines unmasked inside `runtime.worker` (`JobLog.readRawLines`), maps each for itself, and
-the journal masks every value it writes. A quote that one event opens (`grep "password='"`) therefore ends with the value
+masks every value: the mapper before it cuts the value to its bound, since the cut can take from a credential what
+makes it recognisable, and the journal where it writes it. A key block is the one form that spans events, and the pump
+masks the texts of one read up to its end. A quote that one event opens (`grep "password='"`) therefore ends with the value
 it stands in and hides no later event
 (link:../../../../pm-runtime/doc/developer/runtime-worker.adoc[`runtime.worker` developer guide], _Activity and the
 Signals_).

@@ -515,6 +515,71 @@ class WorkerActivityPumpTest {
                         "no journal entry holds the credential"));
     }
 
+    // The padding fills a value up to its bound (2000 code points of a text, 1000 characters of a target and a path), so
+    // the cut falls behind the password and before the "@" that makes the URL recognisable: contract of the bounds.
+    @Test
+    @DisplayName("a credential the cut of a value would leave unrecognisable is masked before the cut")
+    void aValueIsMaskedBeforeItIsCut(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var secret = Generators.letterStrings(12, 20).next();
+        var url = " https://u:" + secret + "@host.example/x";
+        var head = " https://u:".length() + secret.length();
+        append(log, textLine("x".repeat(ActivityEntry.TEXT_BOUND - head) + url));
+        append(log, "{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{\"file_path\":\""
+                + "x".repeat(1000 - head) + url + "\"}}");
+        append(log, "{\"type\":\"file\",\"path\":\"" + "x".repeat(ActivityEntry.PATH_BOUND - head) + url + "\"}");
+        var pump = pump(journal, _ -> Optional.empty());
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        assertAll("the values of three lines that end behind their bound",
+                () -> assertEquals(3, entries.size(), "the journal holds an entry for each line"),
+                () -> assertFalse(String.valueOf(entries.getFirst().text()).contains(secret),
+                        "the text holds no credential"),
+                () -> assertFalse(String.valueOf(entries.get(1).tool()).contains(secret),
+                        "the tool target holds no credential"),
+                () -> assertFalse(String.valueOf(entries.getLast().path()).contains(secret),
+                        "the path holds no credential"));
+    }
+
+    @Test
+    @DisplayName("a key block spread over the texts of one read is masked in each of them (the PEM markers: contract)")
+    void aKeyBlockOverSeveralEventsIsMasked(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var first = Generators.letterStrings(12, 20).next();
+        var second = Generators.letterStrings(21, 30).next();
+        var third = Generators.letterStrings(31, 40).next();
+        var after = Generators.letterStrings(41, 50).next();
+        append(log, textLine("-----BEGIN PRIVATE KEY----- " + first));
+        append(log, textLine(second));
+        append(log, "{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{\"file_path\":\"" + file + "\"}}");
+        append(log, textLine(third + " -----END PRIVATE KEY----- " + after));
+        append(log, textLine(after));
+        var pump = pump(journal, _ -> Optional.empty());
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        var stored = String.valueOf(entries);
+        assertAll("a key block whose lines are events of their own",
+                () -> assertEquals(5, entries.size(), "the journal holds an entry for each line"),
+                () -> assertFalse(stored.contains(first), "the line of the marker is masked"),
+                () -> assertFalse(stored.contains(second), "the body between the markers is masked"),
+                () -> assertFalse(stored.contains(third), "the body before the end marker is masked"),
+                () -> assertEquals(SecretRedactor.REDACTED + " " + after, entries.get(3).text(),
+                        "the text behind the end marker stays"),
+                () -> assertEquals(after, entries.getLast().text(), "a text behind the block is unchanged"));
+    }
+
     @Test
     @DisplayName("a piece whose sink threw is fed once: the repeated pass goes on behind its line")
     void aPieceWhoseSinkThrewIsFedOnce(@TempDir Path base) {

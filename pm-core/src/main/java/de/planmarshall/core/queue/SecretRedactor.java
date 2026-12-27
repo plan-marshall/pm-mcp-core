@@ -128,6 +128,9 @@ public class SecretRedactor {
     /** The rest of a quoted assignment's line, its own capturing group. */
     private static final String REST_OF_LINE = "([^\\r\\n]*)";
 
+    /** The longest name of a tool the entry admits, as the schema bounds it. */
+    private static final int TOOL_NAME_BOUND = 128;
+
     /**
      * The anchors every assignment form shares: the case-insensitive Unicode mode and the boundary before the label.
      */
@@ -139,13 +142,10 @@ public class SecretRedactor {
      * part is optional and bounded, and the credential behind it is read by its own class, so a quote that opens no
      * credential ({@code "Bearer " + token}) is none.
      */
-    /** The longest name of a tool the entry admits, as the schema bounds it. */
-    private static final int TOOL_NAME_BOUND = 128;
-
     private static final String CREDENTIAL_OPENER = MARK + "(?:\\\\*[\"'])?" + MARK;
 
     /** The scheme of an authorization header with the white space behind it and what opens its credential. */
-    private static final String AUTH_SCHEME = "(?:bearer|basic|token)" + MARK + "\\s+" + CREDENTIAL_OPENER;
+    private static final String HEADER_SCHEME = "(?:bearer|basic|token)" + MARK + "\\s+" + CREDENTIAL_OPENER;
 
     /** The label of a password-shaped assignment, in the three forms the assignment lists apply. */
     private static final String LABEL_PASSWORD = "pass(?:[_-]?(?:word|wd|phrase|code|key))?";
@@ -224,7 +224,7 @@ public class SecretRedactor {
     private static final String VALUE = value(VALUE_CHARACTER, VALUE_MINIMUM);
 
     private static final Pattern AUTH_HEADER = Pattern.compile(
-            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(" + AUTH_SCHEME + ")?" + VALUE);
+            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(" + HEADER_SCHEME + ")?" + VALUE);
 
     private static final Pattern BEARER = Pattern.compile(
             "(?iU)\\b(bearer" + MARK + "\\s+" + CREDENTIAL_OPENER + ")" + value("[\\w.~+/=-]", 8));
@@ -385,7 +385,7 @@ public class SecretRedactor {
 
     /** An authorization header whose credential is still to come: the scheme word would be taken for the value. */
     private static final Pattern OPEN_AUTH_HEADER = Pattern.compile(
-            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(?<scheme>" + AUTH_SCHEME + ")");
+            ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(?<scheme>" + HEADER_SCHEME + ")");
 
     /**
      * The start of a {@code BEGIN} line up to its next dash, the text {@link #PEM_BEGIN} reads the name of a private key
@@ -804,7 +804,8 @@ public class SecretRedactor {
 
     /**
      * Appends the mask of a part of a text: the marker, then the line ends the part holds, each as it is written
-     * ({@code \n}, {@code \r} and the pair). A masked value therefore hides its characters and never a line: a reader
+     * ({@code \n}, {@code \r} and the pair); a carriage return and a line feed that the part held apart stay apart, with
+     * a mask between them. A masked value therefore hides its characters and never a line: a reader
      * that counts or splits the lines of the masked text finds as many as the text had.
      *
      * @param out  where the mask is appended
@@ -816,6 +817,10 @@ public class SecretRedactor {
         out.append(REDACTED);
         for (var index = from; index < to; index++) {
             var character = text.charAt(index);
+            if (character == '\n' && out.charAt(out.length() - 1) == '\r' && text.charAt(index - 1) != '\r') {
+                // What stood between the two is masked: without a mask of its own they would read as one line end.
+                out.append(REDACTED);
+            }
             if (character == '\n' || character == '\r') {
                 out.append(character);
             }
@@ -966,6 +971,46 @@ public class SecretRedactor {
         var out = new StringBuilder(normalized.length());
         appendMasked(out, normalized, 0, end.end());
         return out.append(normalized, end.end(), normalized.length()).toString();
+    }
+
+    /**
+     * Masks the head of a text that continues a key block an earlier text of the same read opened: everything up to and
+     * including the block's {@code END} line, or the whole text where it holds none. The line ends stay. A worker's
+     * stream gives the lines of one block as events of their own, and each of them alone shows no marker.
+     *
+     * @param text a text that follows one that left a key block open ({@link #leavesKeyBlockOpen})
+     * @return the text with the rest of the block masked
+     */
+    public static String redactKeyBlockContinuation(String text) {
+        var end = PEM_END.matcher(text);
+        var until = end.find() ? end.end() : text.length();
+        var out = new StringBuilder(text.length());
+        appendMasked(out, text, 0, until);
+        return out.append(text, until, text.length()).toString();
+    }
+
+    /**
+     * Whether a key block is open behind a text: the text's last {@code BEGIN} line lies behind its last {@code END}
+     * line, or it holds neither and a block was open before it.
+     *
+     * @param text the text as it was written, unmasked
+     * @param open whether a key block was open before the text
+     * @return whether the text that follows continues a key block
+     */
+    public static boolean leavesKeyBlockOpen(String text, boolean open) {
+        var normalized = INVISIBLE.matcher(text).replaceAll("");
+        var begin = lastStart(PEM_BEGIN, normalized);
+        var end = lastStart(PEM_END, normalized);
+        return begin < 0 && end < 0 ? open : begin > end;
+    }
+
+    private static int lastStart(Pattern pattern, String text) {
+        var matcher = pattern.matcher(text);
+        var last = -1;
+        while (matcher.find()) {
+            last = matcher.start();
+        }
+        return last;
     }
 
     /**

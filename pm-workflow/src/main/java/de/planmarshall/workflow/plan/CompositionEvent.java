@@ -77,6 +77,15 @@ public enum CompositionEvent {
     }
 
     /**
+     * Whether a version composed for the event is a post-run-only form: the plan left its run without landing.
+     *
+     * @return {@code true} for {@link #FALLBACK} and {@link #EMPTY_HARVEST}
+     */
+    public boolean postRunOnly() {
+        return this == FALLBACK || this == EMPTY_HARVEST;
+    }
+
+    /**
      * @return who triggers the event, which decides from when its version is in force
      */
     public Trigger trigger() {

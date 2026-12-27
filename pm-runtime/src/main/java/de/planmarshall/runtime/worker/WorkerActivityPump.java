@@ -84,6 +84,8 @@ public final class WorkerActivityPump {
     private long batchOffset = -1;
     private @Nullable Ended ended;
     private boolean baselineWarned;
+    /** Whether a text of the batch left a key block open, so the texts behind it are masked up to its end. */
+    private boolean keyBlockOpen;
 
     /** The tasks handed over since the tracked attempt could last be closed, in their order. */
     private final List<Handover> handovers = new ArrayList<>();
@@ -564,6 +566,7 @@ public final class WorkerActivityPump {
             batchOffset = offset;
             batchSkipped = 0;
             batchObserved = 0;
+            keyBlockOpen = false;
         }
         var appended = 0;
         // Register the batch's harness paths before the first take of the batch: a harness line that follows an earlier
@@ -608,11 +611,15 @@ public final class WorkerActivityPump {
             batchSkipped = index;
             return appended;
         }
+        var entry = entryOf(mapped.get());
+        var open = keyBlockOpenBehind(mapped.get(), line);
         if (closed) {
-            recorder.appendClosed(queueTaskId, attempt, builder(mapped.get()));
+            recorder.appendClosed(queueTaskId, attempt, entry);
         } else {
-            recorder.append(queueTaskId, generationId, builder(mapped.get()));
+            recorder.append(queueTaskId, generationId, entry);
         }
+        // Kept only behind the append, like the count: a pass repeated after a failed append reads the line again.
+        keyBlockOpen = open;
         appended++;
         batchSkipped = index;
         var observed = !closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT;
@@ -625,6 +632,29 @@ public final class WorkerActivityPump {
             batchObserved = 0;
         }
         return appended;
+    }
+
+    /**
+     * The entry of a mapped line. A text that follows one which left a key block open is masked up to the block's end:
+     * a worker's stream gives the lines of one block as events of their own, and the mask of each value alone finds
+     * no marker in them. The block is followed within one read of the log, as far as the mask of a read reached
+     * before the pump read the lines unmasked.
+     */
+    private ActivityEntry.ActivityEntryBuilder entryOf(ActivityEventMapper.Mapped mapped) {
+        var entry = builder(mapped);
+        var text = mapped.text();
+        return keyBlockOpen && mapped.kind() == ActivityEntry.Kind.TEXT && text != null
+                ? entry.text(SecretRedactor.redactKeyBlockContinuation(text))
+                : entry;
+    }
+
+    /** Whether a key block is open behind the line: only a text opens, continues or closes one. */
+    private boolean keyBlockOpenBehind(ActivityEventMapper.Mapped mapped, String line) {
+        if (mapped.kind() != ActivityEntry.Kind.TEXT) {
+            return keyBlockOpen;
+        }
+        return mapper.wholeText(line).map(text -> SecretRedactor.leavesKeyBlockOpen(text, keyBlockOpen))
+                .orElse(keyBlockOpen);
     }
 
     /**

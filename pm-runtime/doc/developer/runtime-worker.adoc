@@ -1175,8 +1175,10 @@ activity kinds through the profile's `headless.events` projection (`core.queue.A
 `launch.HeadlessBlock`). It reads only the declared pointers: the tool's name and its target, never its arguments, and
 the size and failure of a tool result, never its content. A line that matches no mapping is counted, never shown.
 The text of an entry is cut to `ActivityEntry.TEXT_BOUND`; `wholeText(line)` gives the text a line reports uncut, for the
-reply of a chat, which masks and bounds it itself. The mapper is given a line as the worker wrote it. It masks nothing:
-each value it maps is masked where it is written, for itself.
+reply of a chat, which masks and bounds it itself. The mapper is given a line as the worker wrote it. It masks the
+text, the target and the path it maps, whole and before it cuts them to their bound: a cut can take from a credential
+what makes it recognisable, as the `@` behind the password of a URL. The journal masks each value again where it is
+written.
 
 link:{src}/WorkerActivityPump.java[`WorkerActivityPump`] drives the reading while the worker runs: it keeps the byte
 offset of the worker's `JobLog`, maps the complete lines the log gained, appends each through the recorder, and appends
@@ -1186,7 +1188,9 @@ unmasked (`JobLog.readRawLines`), because the stream is one JSON document per li
 its document, and a mask over the read window let a quote that one event opened behind a credential label
 (`grep "password='"`) hide every event up to the next quote, uncounted. A raw line does not leave `runtime.worker`. What
 leaves is a value: the entry of a line, whose text, targets and model identifiers the recorder and the journal mask part
-by part (`SecretRedactor.redact(ActivityEntry)`); a path for the file-change observation, which
+by part (`SecretRedactor.redact(ActivityEntry)`), and whose text the pump masks up to the end of a key block that an
+earlier text of the same read left open (`SecretRedactor.leavesKeyBlockOpen`, `redactKeyBlockContinuation`), because a
+stream gives the lines of one block as events of their own; a path for the file-change observation, which
 compares it and writes nothing of it; a model identifier for the watch, which the pump masks before it hands it on; and the whole text of a line for the reply of a chat. A line that matches no mapping is counted, and its content
 is never logged. The feed of a reply is the pump's as well: the composition gives the pump a `ReplyFeed`, which names the
 `core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `text` with the whole text of each
