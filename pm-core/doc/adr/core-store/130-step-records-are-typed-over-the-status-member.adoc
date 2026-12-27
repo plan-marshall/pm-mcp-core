@@ -57,6 +57,6 @@ pins the updated schema digest.
 
 == Source
 
-* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 2.
+* Work package: `doc/plans/README.adoc` (package `finalize-pipeline-and-merge`), task 2.
 * Specification: link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_step_records_re_fire_loop_back_rules[Phase Workflows § Step Records, Re-Fire & Loop-Back Rules], link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store].
 * Developer guide: link:../../developer/core-store.adoc#_typed_step_records[Scope Stores Developer Guide § Typed Step Records].

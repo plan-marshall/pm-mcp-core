@@ -55,7 +55,7 @@ the start of a file). The two policies must not be mixed.
 
 == Source
 
-PLAN-CL-57, `doc/plans/finalize-pipeline-and-merge.adoc` task 5 deliverable 2 (I8);
+PLAN-CL-57, `doc/plans/README.adoc` (package `finalize-pipeline-and-merge`) task 5 deliverable 2 (I8);
 `doc/specification/model-work/08-epic-coordination.adoc#ledger-hidden-characters`;
 `doc/specification/phase-workflows/09-sanity-check.adoc#sanity-step-added-lines`;
 `doc/specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes`;
