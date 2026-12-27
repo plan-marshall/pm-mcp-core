@@ -466,7 +466,6 @@ class ChatRecordStoreTest {
     @Test
     @DisplayName("a chat directory that is no directory is refused, and only a missing one is an empty history")
     void chatDirectoryThatIsNoDirectoryIsRefused() throws Exception {
-        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
         var planScope = new Scope(ScopeType.PLAN, planId);
         var directory = store.chatDirectory(new Subject(SubjectKind.PLAN, planId), planScope);
         Files.createDirectories(directory.getParent());
