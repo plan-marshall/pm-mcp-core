@@ -79,6 +79,8 @@ public final class ProtectedPaths {
 
     private static final String DIRECTORY_PATTERN_SUFFIX = "/**";
 
+    private static final String PARAM_PATH = "repositoryRelativePath";
+
     /** The compiled harness table's protected project-configuration patterns, normalized once. */
     private static final List<String> HARNESS_PATTERNS = HarnessIntegrationTable.protectedProjectConfigurationPaths()
             .stream().map(ProtectedPaths::normalizeLower).toList();
@@ -203,7 +205,7 @@ public final class ProtectedPaths {
      * @return whether the path is protected
      */
     public static boolean isProtected(String repositoryRelativePath, MatchInputs inputs) {
-        Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath");
+        Objects.requireNonNull(repositoryRelativePath, PARAM_PATH);
         return !of(List.of(repositoryRelativePath), inputs).isEmpty();
     }
 
@@ -216,7 +218,7 @@ public final class ProtectedPaths {
      *         directory leaves the repository root, because then nothing tells where git looks
      */
     public static boolean inHooksDirectory(String repositoryRelativePath, String hooksDirectory) {
-        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath"));
+        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, PARAM_PATH));
         Objects.requireNonNull(hooksDirectory, "hooksDirectory");
         if (hooksDirectory.isBlank()) {
             return false;
@@ -226,6 +228,29 @@ public final class ProtectedPaths {
         }
         return Stream.of(lower.replace('\\', '/'), lower).map(ProtectedPaths::lexicalPath)
                 .anyMatch(path -> path.isEmpty() || underHooksDirectory(path.get(), hooksDirectory));
+    }
+
+    /**
+     * Decides for one path whether a protected path or the hooks directory lies below it. Such a path is an ordinary
+     * directory and no protected path, but a list of changed files names no directory: what a change puts there is a link
+     * or a submodule, and the protected path is then read behind it.
+     *
+     * @param repositoryRelativePath a changed path, repository-relative
+     * @param hooksDirectory         the effective hooks directory, repository-relative, or {@code null} when none is set
+     * @return whether the path is a directory above a protected path; {@code false} for a protected path that has none
+     *         below it
+     */
+    public static boolean isAboveProtected(String repositoryRelativePath, @Nullable String hooksDirectory) {
+        var lower = normalizeLower(Objects.requireNonNull(repositoryRelativePath, PARAM_PATH));
+        return Stream.of(lower.replace('\\', '/'), lower).map(ProtectedPaths::lexicalPath).flatMap(Optional::stream)
+                .filter(path -> !path.isEmpty()).map(path -> path + SEPARATOR)
+                .anyMatch(directory -> protectedPlaces(hooksDirectory).anyMatch(place -> place.startsWith(directory)));
+    }
+
+    private static Stream<String> protectedPlaces(@Nullable String hooksDirectory) {
+        var hooks = hooksDirectory == null ? Stream.<String>empty()
+                : readings(hooksDirectory).map(ProtectedPaths::resolveHooksDirectory).flatMap(Optional::stream);
+        return Stream.of(PROTECTED_DIRECTORIES.stream(), PROTECTED_FILES.stream(), hooks).flatMap(places -> places);
     }
 
     private static boolean matches(String originalPath, String lowerPath, MatchInputs inputs) {
@@ -361,7 +386,12 @@ public final class ProtectedPaths {
                         && file.contentDigest().equals(contentDigest));
     }
 
+    /**
+     * By way of the upper case, which unifies the letters that only a full case fold does, such as the long s; and lower
+     * case before it, because the capital sharp s has no upper case of its own.
+     */
     private static String normalizeLower(String value) {
-        return Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT)
+                .toLowerCase(Locale.ROOT);
     }
 }

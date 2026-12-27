@@ -12,6 +12,7 @@ package de.planmarshall.runtime.ingest;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -46,9 +47,9 @@ import de.planmarshall.runtime.ingest.IngestionValidator.UrlFlag;
  * text, so a construct that a pattern would read differently than the parser does cannot pass, and the renderer escapes
  * the characters of the remaining text that would start markup.
  * <p>
- * Removed are raw HTML, images, collapsed sections with everything between their tags, link reference definitions and
- * the disclosure footers the bot's catalogue record names; a link that {@link LinkRules} speak against becomes its
- * label. Each is one finding. A text whose tree needs no change is delivered as it came. The rendered text is parsed
+ * Removed are raw HTML, images, collapsed sections with everything between their tags, link reference definitions, the
+ * titles of links and the disclosure footers the bot's catalogue record names; a link that {@link LinkRules} speak
+ * against becomes its label. Each is one finding. A text whose tree needs no change is delivered as it came. The rendered text is parsed
  * again until nothing is left to change, because a block can mean something else beside its new neighbour and the renderer
  * leaves some marks unescaped, such as a tilde fence written as text; a text that does not settle within the passes is
  * withheld.
@@ -68,6 +69,9 @@ final class MarkdownCleaner {
 
     /** The finding of an image. */
     static final String IMAGE = "image";
+
+    /** The finding of the title of a link, which a reader sees only on the pointer. */
+    static final String LINK_TITLE = "link_title";
 
     /** The finding of a link reference definition, whose label and title a reader never sees. */
     static final String REFERENCE_DEFINITION = "reference_definition";
@@ -159,9 +163,11 @@ final class MarkdownCleaner {
             return Optional.of(text.endsWith("\n") ? rendered : rendered.stripTrailing());
         }
 
+        /** The hidden characters of what goes are reported as those of what stays are. */
         void report(String kind, String content) {
-            findings.add(new Finding(kind, content.strip()));
-            removed.append('\n').append(content);
+            var text = visible(content);
+            findings.add(new Finding(kind, text.strip()));
+            removed.append('\n').append(text);
         }
 
         private void children(Node parent) {
@@ -252,22 +258,32 @@ final class MarkdownCleaner {
         private void link(Link link) {
             var hidden = tags.hiding();
             children(link);
-            if (!hidden) {
-                link.setDestination(visible(link.getDestination()));
-                if (link.getTitle() != null) {
-                    link.setTitle(visible(link.getTitle()));
-                }
-            }
-            var target = target(link.getDestination(), link.getTitle());
-            var judgement = judge(link.getDestination());
             if (hidden && link.getFirstChild() == null) {
-                section.append(target);
+                judge(link.getDestination());
+                section.append(target(link.getDestination(), link.getTitle()));
                 unlink(link);
                 return;
             }
-            if (!judgement.sound()) {
-                neutralize(link, target);
+            link.setDestination(visible(link.getDestination()));
+            if (link.getTitle() != null) {
+                link.setTitle(visible(link.getTitle()));
             }
+            if (!judge(link.getDestination()).sound()) {
+                neutralize(link, target(link.getDestination(), link.getTitle()));
+            } else if (link.getTitle() != null) {
+                title(link, link.getTitle());
+            }
+        }
+
+        /** A reader sees the title of a link only on the pointer, so the link stays and its title goes. */
+        private void title(Link link, String title) {
+            if (tags.hiding()) {
+                section.append(title);
+            } else {
+                report(LINK_TITLE, title);
+            }
+            link.setTitle(null);
+            changes++;
         }
 
         /** The label stays as text, unless it repeats the destination, as the label of an autolink does. */
@@ -432,7 +448,7 @@ final class MarkdownCleaner {
         return switch (node) {
             case Text text -> text.getLiteral();
             case Code code -> code.getLiteral();
-            case FencedCodeBlock code -> code.getLiteral();
+            case FencedCodeBlock code -> Objects.toString(code.getInfo(), "") + "\n" + code.getLiteral();
             case IndentedCodeBlock code -> code.getLiteral();
             case SoftLineBreak _, HardLineBreak _ -> "\n";
             default -> "";

@@ -1,0 +1,48 @@
+= ADR 004: A Later Diff Is Accepted on a Record of the Plan
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+An acceptance of a foreign pull request covers the diff that was shown, and a later head with another diff waits again.
+The re-check read the pending entry, which the creation of the plan deletes. The plan holds the entry's `sources/`, so the
+first acceptance is there, but a source is never changed once it is stored: a later acceptance had no place.
+
+== Decision
+
+* *The re-check of a plan is a class of its own.* `PlanSourceScreening` reads the plan's `sources/`, in the live
+  directory or the archive, and applies `PullRequestFlags` as the form of the entry does.
+* *A later acceptance is a line in `accepted-changes.json` beside `sources/`.* The store names the source, the head, the
+  reason, the time and each path with the digest of its shown diff. It is a digest-covered store of the plan, so the
+  archive takes it along.
+* *The word is tied to what was shown.* The operator sends back the digest over the flagged paths, reasons and diffs. It
+  is compared with the flags the caller passes, and another one accepts nothing.
+* *The acceptance and its audit record are one transaction* of the plan. The event is `screen_accepted`, as for the first
+  acceptance, with `plan_id` and `head_sha` in the place of `entry_id`.
+* *What cannot be verified accepts nothing.* A store that fails its digest, or that the sidecar names and that is gone,
+  releases neither the first nor a later diff, and it takes no further word.
+
+== Alternatives Considered
+
+* *Changing `flagged-changes.json` or the verdict in the manifest.* Rejected: a source is written once, and the first
+  acceptance would no longer say what it covered.
+* *Reading the acceptances from the audit log.* Rejected: the log is evidence, not state, and the archive of a plan does
+  not carry it.
+
+== Consequences
+
+* The caller chooses the form by the time: the entry's until the creation, the plan's after it. Both calls and the route of
+  the acceptance are owed to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
+* An archived plan can be re-checked and takes no new acceptance.
+
+== Source
+
+PLAN-CL-112 deliverable 3;
+link:../../../../doc/specification/model-work/07-untrusted-text-screening.adoc#pr-protected-paths[Model Work § A Pull Request That Changes a Protected Path].

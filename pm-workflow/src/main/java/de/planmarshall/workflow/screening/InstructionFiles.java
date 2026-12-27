@@ -26,7 +26,10 @@ import de.planmarshall.core.store.HarnessIntegrationTable;
  * holds no list of its own.
  * <p>
  * A path matches at any depth, ignoring case and after NFC normalisation, as a case-insensitive or normalising file
- * system would find the file. The files an instruction file imports are not resolved here.
+ * system would find the file. A path that is one of the directories a pattern names, such as {@code .claude} or
+ * {@code .claude/rules}, matches too: a list of changed files names a file only, so what stands at that path is a link or
+ * a submodule, and the harness finds behind it what it looks for. A link or a submodule of any other name does not match,
+ * although an instruction file can lie behind it, and the files an instruction file imports are not resolved here.
  *
  * @since 0.1
  */
@@ -48,7 +51,17 @@ public class InstructionFiles {
     private record Pattern(String directory, String ending) {
 
         boolean matches(String path) {
-            return path.contains(directory) && path.endsWith(ending);
+            return path.contains(directory) && path.endsWith(ending) || isDirectory(path);
+        }
+
+        /** Whether the path ends with the directory or with a leading part of it, such as {@code /.claude}. */
+        private boolean isDirectory(String path) {
+            for (var end = directory.indexOf('/', 1); end > 0; end = directory.indexOf('/', end + 1)) {
+                if (path.endsWith(directory.substring(0, end))) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -63,11 +76,12 @@ public class InstructionFiles {
     /**
      * @param path a repository-relative path; a backslash is read as a separator too, because the forge may name a
      *             file as another platform would write it
-     * @return whether a harness loads the file as an instruction file
+     * @return whether a harness loads the file as an instruction file, or looks for such files below the path
      */
     public static boolean isInstructionFile(String path) {
         var folded = SEPARATOR + fold(Objects.requireNonNull(path, "path")).replace('\\', '/');
-        return PATTERNS.stream().anyMatch(pattern -> pattern.matches(folded));
+        var trimmed = folded.endsWith(SEPARATOR) ? folded.substring(0, folded.length() - 1) : folded;
+        return PATTERNS.stream().anyMatch(pattern -> pattern.matches(trimmed));
     }
 
     private static Pattern pattern(String entry) {

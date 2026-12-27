@@ -11,6 +11,7 @@ package de.planmarshall.workflow.screening;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -52,7 +53,7 @@ public class PullRequestFlags {
      * @since 0.1
      */
     public enum Reason {
-        /** A harness loads the file as the project's own instructions. */
+        /** A harness loads the file, or what a link in its place leads to, as the project's own instructions. */
         INSTRUCTION_FILE("instruction_file"),
         /** The file is CI, harness, editor or hook configuration. */
         PROTECTED_PATH("protected_path"),
@@ -145,8 +146,10 @@ public class PullRequestFlags {
 
     private static List<String> protectedPaths(PullRequestChange change) {
         var inputs = new ProtectedPaths.MatchInputs(change.hooksDirectory(), List.of(), Map.of());
-        return ProtectedPaths.of(change.changedPaths(), inputs).stream()
-                .filter(path -> !isTeamConfiguration(path) || isHook(change, path)).toList();
+        var matched = new HashSet<>(ProtectedPaths.of(change.changedPaths(), inputs));
+        return change.changedPaths().stream().distinct()
+                .filter(path -> matched.contains(path) && (!isTeamConfiguration(path) || isHook(change, path))
+                        || ProtectedPaths.isAboveProtected(path, change.hooksDirectory())).toList();
     }
 
     /** A hook that git runs is protected wherever it lies, also in the directory of the team configuration. */

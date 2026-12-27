@@ -46,7 +46,8 @@ public interface ProviderReadPort {
      * @param headSha the head commit the diffs belong to
      * @param paths   the changed paths whose diff is wanted
      * @return the unified diff of each path against the base, by path and uncut; a path the forge answers no diff for
-     *         (a binary file, a file it finds too large) is left out
+     *         (a binary file, a file it finds too large) is left out. A renamed file answers for its new and for its old
+     *         path alike with the diff that names both, also where its content is unchanged
      */
     ProviderReadResult<Map<String, String>> readPullRequestDiffs(String url, String headSha, List<String> paths);
 
