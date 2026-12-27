@@ -244,6 +244,7 @@ public class WorkflowStatusCodec {
     private static final String GAPS = "gaps";
     private static final String QUEUED_REVISION = "queued_revision";
     private static final String OUTLINE_GATE_PASSED = "outline_gate_passed";
+    private static final String POST_RUN_ONLY = "post_run_only";
     private static final String CHAT_ID = "chat_id";
     private static final String TURN_ID = "turn_id";
     private static final String SUBJECT = "subject";
@@ -260,7 +261,7 @@ public class WorkflowStatusCodec {
             WORKTREE_PATH, "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS,
             OUTLINE_REVIEW_REVISIONS, OUTLINE_GATE_PASSED, POLICY_COUNTERS, WAIVER_REQUESTS,
-            GAPS, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION, "settle_trigger", WATCH_RESTARTS, "loop_backs",
+            GAPS, REPLAN_PENDING, REPLANS, FOLLOW_UPS, POST_RUN_ONLY, QUEUED_REVISION, "settle_trigger", WATCH_RESTARTS, "loop_backs",
             REMEDIATION_CAUSE, "refine_relaunch_count", "outline_relaunch_count", "metadata",
             AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
@@ -268,7 +269,7 @@ public class WorkflowStatusCodec {
     /** The members that only the status of a plan scope carries. */
     private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS,
             POLICY_COUNTERS, WAIVER_REQUESTS, WATCH_RESTARTS, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION,
-            OUTLINE_GATE_PASSED, GAPS);
+            OUTLINE_GATE_PASSED, GAPS, POST_RUN_ONLY);
 
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
@@ -277,7 +278,7 @@ public class WorkflowStatusCodec {
             OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS,
             WAIVER_REQUESTS, AMENDMENTS, STEPS, WATCH_RESTARTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS,
             PENDING_CONDITION, UPDATED_AT, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION,
-            OUTLINE_GATE_PASSED, WORKTREE_PATH, REMEDIATION_CAUSE, GAPS);
+            OUTLINE_GATE_PASSED, WORKTREE_PATH, REMEDIATION_CAUSE, GAPS, POST_RUN_ONLY);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -388,6 +389,11 @@ public class WorkflowStatusCodec {
             case OUTLINE_REVIEW_REVISIONS -> generator.writeNumberField(member, status.outlineReviewRevisions());
             case OUTLINE_GATE_PASSED -> writeOutlineGatePassed(generator, status);
             case QUEUED_REVISION -> writeQueuedRevision(generator, status.queuedRevision());
+            case POST_RUN_ONLY -> {
+                if (status.postRunOnly()) {
+                    generator.writeBooleanField(member, true);
+                }
+            }
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
             case GAPS -> writeGaps(generator, status.gaps());
@@ -1134,6 +1140,7 @@ public class WorkflowStatusCodec {
                     case OUTLINE_REVIEW_REVISIONS -> status.outlineReviewRevisions(integer(parser, field));
                     case OUTLINE_GATE_PASSED -> status.outlineGatePassed(StrictJson.bool(parser, field));
                     case QUEUED_REVISION -> status.queuedRevision(isNull(parser) ? null : readQueuedRevision(parser));
+                    case POST_RUN_ONLY -> status.postRunOnly(StrictJson.bool(parser, field));
                     case POLICY_COUNTERS -> status.policyCounters(
                             StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
                     case WAIVER_REQUESTS -> status.waiverRequests(

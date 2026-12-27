@@ -1159,18 +1159,30 @@ re-planning. `check`: the same derivation without a write, answering the refusal
 
 `RevisionWindow` says when a plan takes a revision from a chat
 (link:../adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR 042]): in
-`phase-5-execute` and `phase-6-finalize`, not in `finalize.hand-back`, and before a landing step
-(`default:branch-cleanup`, `default:land-files`) is done. `contains(status)` is the one test of it, for the proposal,
-the accept and the boundary.
+`phase-5-execute` and `phase-6-finalize`, not in `finalize.hand-back`, before a landing step
+(`default:branch-cleanup`, `default:land-files`) is done, and not once the plan left its run without landing
+(`post_run_only`). `contains(status)` is the one test of it, for the proposal, the accept and the boundary.
+
+Behind a landing, a hand-back and a return the plan goes on in `phase-6-finalize`, through the post-run band, so the
+state it stands in does not tell that the window is closed. Two lasting facts of the status do. The landing step's
+record says `done`. The member `post_run_only` says that the plan was handed back or returned: the engine sets it in
+the transaction that enters `finalize.hand-back`, and in the one that puts a post-run-only instance version in force
+(the events `fallback` and `empty_harvest`), which is the only sign of a returned plan, since `plan.return` never
+enters the hand-back (`RevisionWindow.left`). Neither is taken back, so an accept in the post-run band is refused
+`lapsed`, the boundary there lets a queued revision lapse without reaching `ReplanApply.apply`, and
+`ChatReadBack.reconciled` tells a revision that lapsed at the hand-back as `lapsed` after a restart.
 
 The engine and `PlanEndActs` clear the status member `queued_revision` in the write of the transition that leaves the
 window: the completed landing step, the hand-back, another phase and the plan's end. `lapsed(before, after)` answers
 the revision that was cleared so, for the caller that tells its chat, also where the same advance passed the hand-back
 and went on in finalize; a revision a re-planning record names (`applied`) did not lapse. The transition that lands the
 work also writes the record of its landing step, `done`, so the status alone tells afterwards that the window is closed;
-the records of other completed steps are not written by the engine yet. A caller that sees the merge at the provider
+the records of other completed steps are not written by the engine yet. The record of `default:land-files` carries
+`work_performed` as well: `true` where the transition goes on (the exit `written`), `false` where it enters
+`finalize.hand-back` (the exit `not_applicable`), so `LessonClaimEnd` can retire or release a claimed lesson after a
+crash; the record of `default:branch-cleanup` says nothing about its work. The verifier refuses a `completes` clause on a transition into `finalize.hand-back` (Rule 9: the entry of that state records an open firing as failed), so a verified unit never takes the second form: there the step has no `done` record and the gap `files_not_applicable` says that nothing was written, which `LessonClaimEnd` reads as a release. The State Catalogue still gives the exit `not_applicable` that clause; the two are not reconciled here. A caller that sees the merge at the provider
 before that transition says so with `inWindow`. `RevisionWindowEngineTest` checks each way out beside a transition that
-stays within, `RevisionWindowTest` the window itself.
+stays within, `RevisionWindowTest` the window itself, and `InstanceVersionEngineTest` the returned plan.
 
 [#_re_planning_not_built]
 === What Is Not Built Here

@@ -3831,6 +3831,7 @@ link:../pm-workflow/doc/adr/workflow-chat/004-a-plans-proposal-window-refuses-a-
 link:../pm-workflow/doc/adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR workflow-chat/005],
 link:../pm-workflow/doc/adr/workflow-chat/006-a-changed-intent-is-a-revision-inside-the-surface-and-a-follow-up-outside.adoc[ADR workflow-chat/006],
 link:../pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR core-store/153],
+link:../pm-core/doc/adr/core-store/175-the-status-says-that-the-plan-left-its-run-without-landing.adoc[ADR core-store/175],
 link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
 link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112],
 link:../pm-core/doc/adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126],

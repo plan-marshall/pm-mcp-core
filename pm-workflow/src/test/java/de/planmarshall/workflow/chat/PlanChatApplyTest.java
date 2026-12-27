@@ -368,7 +368,13 @@ class PlanChatApplyTest {
                     .state("outline.deep").build();
             UnaryOperator<WorkflowStatus> ended = status -> status.toBuilder().phase("completed")
                     .state("completed").build();
+            UnaryOperator<WorkflowStatus> behindTheHandBack = status -> status.toBuilder()
+                    .phase(ReplanFixtures.FINALIZE).state("finalize.record-metrics").postRunOnly(true).build();
+            UnaryOperator<WorkflowStatus> returned = status -> status.toBuilder().phase(ReplanFixtures.FINALIZE)
+                    .state("finalize.next-step").postRunOnly(true).build();
             return Stream.of(arguments("the merge", merged), arguments("the hand-back", handedBack),
+                    arguments("the hand-back, in the post-run band", behindTheHandBack),
+                    arguments("its return, in the post-run band", returned),
                     arguments("the return to the outline", outline), arguments("the end", ended));
         }
 
@@ -539,6 +545,29 @@ class PlanChatApplyTest {
                     "the revision lapses with the plan's own status");
 
             assertTrue(plan.status().queued().isEmpty(), "the lapse clears queued_revision");
+            verify(boundary.follow(), boundary.decisions());
+        }
+
+        // The states are those of the post-run band in the State Catalogue.
+        @ParameterizedTest(name = "at {0}")
+        @ValueSource(strings = {"finalize.next-step", "finalize.record-metrics"})
+        @DisplayName("lapses for a plan that was handed back or returned and stands in the post-run band: the "
+                + "apply is not reached and nothing re-enters execute")
+        void lapsesInThePostRunBand(String state) {
+            var submit = amending();
+            var queued = queue(submit);
+            var input = boundaryInput(submit, queued).build();
+            plan.update(status -> status.toBuilder().phase(ReplanFixtures.FINALIZE).state(state).postRunOnly(true)
+                    .build());
+            var boundary = untouched();
+
+            assertInstanceOf(Lapsed.class, boundary(input, ReplanFixtures.strictPortsReplayed(), boundary),
+                    "the revision lapses behind the hand-back");
+
+            assertAll(
+                    () -> assertTrue(plan.status().queued().isEmpty(), "the lapse clears queued_revision"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no re-planning record is written"),
+                    () -> assertEquals(state, plan.status().state(), "the plan stays in the post-run band"));
             verify(boundary.follow(), boundary.decisions());
         }
 

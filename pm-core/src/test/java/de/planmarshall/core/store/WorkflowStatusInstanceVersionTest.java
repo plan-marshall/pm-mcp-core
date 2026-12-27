@@ -34,7 +34,7 @@ class WorkflowStatusInstanceVersionTest {
                 "phase-1-init", "init.begin", List.of(), instanceVersion, 0, 0, 0, Map.of(), List.of(),
                 RetryCounters.empty(), null, null, Map.of(), Map.of(), Map.of(), null, Map.of(), null, null, null, AT,
                 AT, null, AT, Map.of(), IdentifierCounters.empty(), List.of(), Map.of(), 0, null, List.of(), List.of(), List.of(),
-                null, false, null, null);
+                null, false, null, null, false);
     }
 
     @Test

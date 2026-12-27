@@ -136,7 +136,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * <li>{@code de/planmarshall/core/store/status.schema.json}: adds the optional members {@code outline_gate_passed} and
  * {@code queued_revision} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc},
- * for PLAN-CL-77 deliverables 2 and 7(b).</li>
+ * for PLAN-CL-77 deliverables 2 and 7(b); and adds the optional member {@code post_run_only} in place under
+ * {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/175-the-status-says-that-the-plan-left-its-run-without-landing.adoc}, for
+ * PLAN-CL-114 deliverable 1, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/decision-record.schema.json} ({@code after_chat} from a boolean to the chat and
  * the turn), {@code queue-row.schema.json} ({@code origin}, {@code promoted_from}), {@code register-item.schema.json}
  * ({@code disposition_origin}), {@code review-draft.schema.json} ({@code reviewed_version}, {@code origin}; the pin names
@@ -380,8 +383,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/screen-verdict.schema.json",
                 Pin.of("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
         pins.put("de/planmarshall/core/store/status.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc",
-                        "f448ddeb810e30484a666af651ec8b122e078e1ecf49237ff435ba6d7ca13a67"));
+                Pin.changed("pm-core/doc/adr/core-store/175-the-status-says-that-the-plan-left-its-run-without-landing.adoc",
+                        "96fd12f64c17f217bf2dd0f9051f7df8a9114b32329d2abda7c5fb4267e0d368"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 Pin.changed("pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc",
                         "dd8d993d9e4ec97de576c222252c1998ad97ec8cacf8f063152c13834b56153a"));
