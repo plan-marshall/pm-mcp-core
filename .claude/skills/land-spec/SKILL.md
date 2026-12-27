@@ -150,6 +150,10 @@ although every step succeeded, and the command after it is then not run: read th
   that looks at the same moment does not start a second. When another session is building, agree the order with it by
   message (`ListAgents`, `SendMessage`), wait for its answer, and write to it when you are done. Never stop a build you
   did not start.
+- An agreed order must not hang on one session: the one whose turn it was had been interrupted, and the machine stood
+  idle for seven hours. So do not wait for a message alone. Watch the build processes of the machine too, with a command
+  in the background that ends when none has run for ten minutes. Then ask the session whose turn it is once more; when
+  it has not answered after another ten minutes and still runs no build, take the turn and write that to all of them.
 - On a loaded machine, start `"verify -Ppre-commit"` with `--timeout 1800` at once, in-process as a background command
   of Bash (below): when an earlier build of this session was `queued`, when `uptime` shows a load above the number of
   cores (`getconf _NPROCESSORS_ONLN`), or when you know that other builds run. The learned bound comes from a quieter
@@ -178,8 +182,14 @@ although every step succeeded, and the command after it is then not run: read th
   `EpicWorktreeTest.deletedWorktreeRecreated` (`pm-provider-git`). The temporary directory lies behind the link `/var`
   to `/private/var` there. A plain build stops at the first of them and never reaches `pm-runtime`, which cost two runs.
   So on macOS give every full build `--fail-at-end` and, because the project has not measured that command, an explicit
-  bound: `--command-args "verify -Ppre-commit --fail-at-end" --timeout 3600` (32 minutes on a loaded machine). Its
-  status is then `error` also when nothing is wrong: read the log. A test that no longer fails is taken off this list.
+  bound: `--command-args "verify -Ppre-commit --fail-at-end" --timeout 5400`. Beside other sessions such a build took 35
+  to 62 minutes, and a bound of 3600 ended one that had no new failure. Its status is then `error` also when nothing is
+  wrong: read the log. A test that no longer fails is taken off this list.
+- That list is open: `main` can bring another test that fails on macOS only. A failure counts as one of them when all of
+  this holds: the change touches neither the test nor what it tests, the log shows a cause that lies in macOS, and the
+  test passes in the checks of the pull request. Name it with its cause in the body of the pull request and in the
+  landing, and tell the user, who decides on its repair. One without such a cause is a failure to look into. A fifth
+  test of this kind failed in about three of ten runs and kept a finished pull request from its gate.
 - Read `status`, `errors` and `log_file` of every result. The answer of `build_server wait` holds no test count: it is
   at the end of the log `log_file` names. There, `status: success` says only that the wait worked: the result of the
   build is `job_status`.
@@ -261,17 +271,19 @@ although every step succeeded, and the command after it is then not run: read th
    OpenRewrite runs after the compiler (phase `process-test-classes`), so the rewritten sources were not compiled or
    tested. Look at rewritten comparisons of floating-point numbers above all: `!(x > 0.0)` became `x <= 0.0`, which lets
    NaN through; a second class had the same hole. Write `Double.isNaN(x) || x <= 0.0`, which keeps the meaning of the
-   original, with a test for NaN. Where the rules ask for `verify -Pcoverage` anyway, that build is this one: the
-   profile adds JaCoCo to `verify` and nothing else. Commit your change before each run, so that `git status` shows only
+   original, with a test for NaN. Where the rules ask for `verify -Pcoverage` as well, make both one build from the
+   start, `"verify -Ppre-commit,coverage"`: the coverage profile adds JaCoCo to `verify` and nothing else, and a build
+   of its own costs 35 to 60 minutes a round. When that build rewrote a file, the `verify` after it is
+   `"verify -Pcoverage"`. Commit your change before each run, so that `git status` shows only
    what the gate rewrote. Whether it rewrote one is read from `git status` in the worktree, after every run of this gate
    and before the push: a green run has reindented a single wrapped line of a test, and a head pushed without that
    rewrite costs one more push and one more run of the checks. Add every build the spec or the standing rules it names
    require (R01, for a plan that works a package: `verify -Pcoverage` and `verify -Pintegration-tests`). Run the
    integration tests as `CLAUDE.md`, _Build Commands_ scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the
-   modules the change touches. All green at the head. On macOS a full build counts as green when the log names the four
-   tests listed under _Builds_ as its only failures and its reactor summary shows every module as run. In the two
+   modules the change touches. All green at the head. On macOS a full build counts as green when the log names only
+   tests that _Builds_ lists or admits as failing there, and its reactor summary shows every module as run. In the
    modules of those tests the phases after the tests did not run, the coverage check among them: for these the checks of
-   the pull request are the evidence. Name the four in the pull request body. Before every run of this gate,
+   the pull request are the evidence. Name those tests in the pull request body. Before every run of this gate,
    `git fetch origin main` and merge it when it moved as gate 6 says, so that one run of the builds covers your change
    and the merge. Read the answer before you submit the build, in a call of its own: a call that fetched, counted and
    built in one chain started a build of 11 minutes on a head already behind.
@@ -460,7 +472,15 @@ although every step succeeded, and the command after it is then not run: read th
    and each time the builds started again. So when the head before the merge had passed gate 1, push the merge as soon
    as the tests of the modules it touches are green, and run gate 1 beside the checks and the review. Enqueue only when
    gate 1, the checks and gate 5 are all met at that same head; a file gate 1 rewrites or a failure it finds is a new
-   head. A move confined to the orchestrator ledger needs no merge: it brings no source, and the merge queue builds
+   head.
+   - A merge of `main` that does not meet the plan's code needs no further local build, when the head before it had
+     passed gate 1: the checks of the pull request compile and test the merged head, and they are its gate 1. That is a
+     merge without a conflict that changed no file the plan changes, no main source of a module the plan's code calls,
+     no POM and no build configuration. Gates 3 to 5 stay as they are. Name in the landing the merges that went in this
+     way. Without this rule a pull request that was ready went through full local builds for 17 hours and never caught
+     up with `main`, until the user decided it so.
+
+   A move confined to the orchestrator ledger needs no merge: it brings no source, and the merge queue builds
    the merge. Then `ci pr merge-queue --pr-number <N>`
    and `ci pr wait-for-queue-settle --pr-number <N> --timeout 540`, until it settles `merged`. A `settle: timeout` with
    the pull request still in the queue is no failure, another pull request may be ahead of it: call it again. Confirm
