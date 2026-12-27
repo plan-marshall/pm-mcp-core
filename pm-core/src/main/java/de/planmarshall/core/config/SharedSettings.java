@@ -15,13 +15,13 @@ import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 /**
- * The names of the shared operator settings: the members {@code $defs/settings} of {@code local-config.schema.json}
+ * The names of the shared operator settings: the members {@code $defs/settings} of the local configuration's schema
  * declares, which {@code local-config.json} holds at its root and {@code machine-config.json} holds as the members of
  * {@code project_defaults} (Store Schemas § Operator Local Configuration, _Shared keys_).
  * <p>
  * This is the one list of the names: every reader of {@code project_defaults} that refuses an undeclared member takes
  * them from here, and {@code SharedSettingsSchemaParityTest} holds the list against the schema. The object is closed
- * in {@code machine-config.schema.json} ({@code unevaluatedProperties: false}), so a member that is not in the list,
+ * in the machine configuration's schema ({@code unevaluatedProperties: false}), so a member that is not in the list,
  * a misspelled one above all, makes the file invalid.
  *
  * @since 0.1

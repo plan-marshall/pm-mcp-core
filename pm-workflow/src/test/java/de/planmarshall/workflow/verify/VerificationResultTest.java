@@ -123,7 +123,8 @@ class VerificationResultTest {
         var advisory = new Violation(VerificationRule.REACHABILITY, WorkflowGenerators.identifiers(1, 8).next(),
                 location, WorkflowGenerators.identifiers(1, 8).next());
         var advisories = new ArrayList<>(List.of(advisory));
-        var result = new VerificationResult(List.of(), advisories);
+        List<Violation> none = List.of();
+        var result = new VerificationResult(none, advisories);
         advisories.clear();
 
         assertAll(() -> assertEquals(List.of("violations", "advisories"), components,
@@ -132,7 +133,7 @@ class VerificationResultTest {
                 () -> assertTrue(result.passed(), "an advisory alone refuses no unit"),
                 () -> assertEquals(List.of(), new VerificationResult(List.of()).advisories(),
                         "the short form carries no advisory"),
-                () -> assertThrows(NullPointerException.class, () -> new VerificationResult(List.of(), null),
+                () -> assertThrows(NullPointerException.class, () -> new VerificationResult(none, null),
                         "a result without advisories list is refused"));
     }
 

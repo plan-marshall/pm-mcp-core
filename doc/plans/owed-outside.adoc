@@ -1783,7 +1783,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |What still differs from the plan's base, for the build of a deliverable
 |PLAN-CL-107 deliverable 2 (ADR `workflow-plan/042`; the bypass: ADR `workflow-plan/044`)
-|The caller of `DeliverableBuildScope.of` hands in the paths that differ from the plan's base at `HEAD` (`git diff -z --name-only --no-renames <base> HEAD`), and `null` when git cannot answer. The `-z` is part of the command: without it git quotes a name outside ASCII, the comparison misses the path, and a stray file with such a name would hold no deliverable although it is there. Without them every unclaimed path counts, as before. The caller of `QgateBypass` hands in the expansion of a directory also for a path written without a trailing slash.
+|The caller of `DeliverableBuildScope.of` hands in the paths that differ from the plan's base at `HEAD` (`git diff -z --name-only --no-renames <base> HEAD`), and `null` when git cannot answer. The `-z` is part of the command, and the output is split at its NUL bytes, never at a line end: without it git quotes a name outside ASCII or with a quote, a backslash or a control character, the comparison misses the path, and a stray file with such a name would hold no deliverable although it is there. Without them every unclaimed path counts, as before. The caller of `QgateBypass` hands in the expansion of a directory also for a path written without a trailing slash.
 |`plan-marshall-mcp` (`pm-mcp-server`), the assembly
 |none
 
@@ -1976,6 +1976,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |PLAN-CL-110 deliverable 1 (`owner-register.md` E14, Wa16)
 |The operator answered issue #71 of the documentation repository: a clause entry names the value beside the key, and Rule 3 is checked here (ADR `workflow-verify/056`). Owed there: the issue is closed and the entry `config-reachability` of `doc/discussions/open-questions.adoc` is removed.
 |`plan-marshall-documentation` (the operator)
+|none
+
+|The advisories of Rule 3 shown to the author of a unit
+|PLAN-CL-110 deliverable 1 (review of 2026-12-28)
+|`VerificationResult.advisories()` holds what some combinations of the `depends_on_config` values do not reach, with those combinations (ADR `workflow-verify/056`). Nothing reads it: `UnitValidation` and the unit loaders in `pm-workflow` pass on violations only. Owed: the validation result of a unit carries the advisories, and the designer shows them beside the violations without refusing the unit.
+|`pm-workflow` (`UnitValidation`), then `plan-marshall-mcp` (the designer)
 |none
 
 |The concept `Job Confinement`

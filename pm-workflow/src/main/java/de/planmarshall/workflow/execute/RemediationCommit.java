@@ -161,8 +161,10 @@ public class RemediationCommit {
      * @param message   the handed-in message
      * @param changes   the changed paths of the tree
      * @param leftovers the paths of them the artifact review found to be build leftovers; empty without a review
-     * @return the call; empty when the tree holds leftovers alone: nothing is committed then, and the caller ends the
-     *         state with {@link #settleLeftovers}
+     * @return the call; empty when no path is left to commit. Where the tree still holds leftovers the review kept,
+     *         the caller ends the state with {@link #settleLeftovers}. Where the review deleted every leftover the
+     *         tree is clean: the caller ends the state with {@link #settle} and the clean end of a call
+     *         ({@code CommitCall.Done} with {@code clean}), which goes on to {@link RouteCommitCause}
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if the message is blank
      */
@@ -243,19 +245,27 @@ public class RemediationCommit {
      *
      * @param scope       the plan scope
      * @param transaction the scope transaction of the transition
+     * @param changes     the changed paths of the tree, as {@link #call} was given them
      * @param kept        the leftovers the artifact review kept, never empty
      * @return the step-out with the cause {@value #CAUSE_LEFTOVERS_KEPT}, the kept paths and the phase's exit
      * @throws NullPointerException     if an argument is {@code null}
-     * @throws IllegalArgumentException if no path is named
+     * @throws IllegalArgumentException if no path is named, or the tree holds a change that is no kept leftover: that
+     *                                  change is committed, never handed back
      * @throws IllegalStateException    if the plan has no status, or its remediation cause is absent or none of this
      *                                  state
      */
-    public static Settled settleLeftovers(JournalScope scope, ScopeTransaction transaction, List<String> kept) {
+    public static Settled settleLeftovers(JournalScope scope, ScopeTransaction transaction, List<String> changes,
+            List<String> kept) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(changes, "changes");
         var paths = List.copyOf(Objects.requireNonNull(kept, "kept"));
         if (paths.isEmpty()) {
             throw new IllegalArgumentException("A tree of kept leftovers names its paths");
+        }
+        var others = changes.stream().filter(path -> !paths.contains(path)).toList();
+        if (!others.isEmpty()) {
+            throw new IllegalArgumentException("A tree with changes that are no kept leftovers is committed: " + others);
         }
         enteredCause(new WorkflowStatusStore(scope).read(transaction).orElseThrow(NO_STATUS));
         var reason = "The tree holds only leftovers the artifact review kept: " + String.join(", ", paths);

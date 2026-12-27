@@ -233,8 +233,8 @@ Plans started from `local_changes` only. The land lane calls no refine, outline,
 |`phase-5-execute`
 |`call`
 |`land.exit-barrier` (`dirty`).
-|`call git.commit_and_push (message_mode=interactive, push_mode=never)`: its artifact review separates build leftovers from real changes, which are committed and recorded as unplanned changes. A tree that holds only leftovers the artifact review kept is not committed.
-|`done` -> `land.verify-sweep`; `stepped_out` -> `land.handed-back`; a tree of kept leftovers alone (the paths named) -> `land.handed-back`, never back through the sweep to `land.exit-barrier`.
+|`call git.commit_and_push (message_mode=interactive, push_mode=never)`: its artifact review separates build leftovers from real changes, which are committed and recorded as unplanned changes.
+|`done` -> `land.verify-sweep`; `stepped_out` -> `land.handed-back`.
 |link:../workflow-dsl/06-reusable-sub-workflows.adoc#_call_site_reuse_matrix_across_workflows[Workflow DSL Specification, Call-Site Reuse Matrix]
 
 |[[state-land.passed]][[state-land.handed-back]]`land.passed`, `land.handed-back`

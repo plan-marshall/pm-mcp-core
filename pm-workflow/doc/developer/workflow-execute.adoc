@@ -388,8 +388,10 @@ return the envelope, because its tasks are in one already.
 message handed in and without the paths the artifact review named as build leftovers. The caller binds the paths as the
 input `files`, whose absence means the whole staging set. A tree of leftovers alone gives no call and nothing is
 committed: these are the leftovers the artifact review kept (`keep_tracked`), since one it deleted leaves the tree
-clean. The caller ends the state with `RemediationCommit.settleLeftovers`, which writes no row and answers the phase's
-exit `hand_back` with the cause `leftovers_kept` and the kept paths. The state does not continue to the router for such
+clean, and the caller then ends the state with `settle` and the clean end of a call. For kept leftovers the caller ends
+the state with `RemediationCommit.settleLeftovers`, which takes the changed paths and the kept ones, refuses a tree
+that holds a change beside them, writes no row and answers the phase's exit `hand_back` with the cause
+`leftovers_kept` and the kept paths. The state does not continue to the router for such
 a tree: the sweep after it would find the same tree at `execute.exit-barrier`, which would enter the state again,
 without an end. Nothing in the phase removes a kept leftover; the operator does, after the hand-back.
 `RemediationCommit.settle` refuses an entry without a cause of its row. It takes the

@@ -17,7 +17,8 @@ import java.util.List;
  *
  * @param expr            the guard expression
  * @param dependsOnConfig the keys of the effective configuration the guard reads, each with the value under which the
- *                        guard is active, in source order; no key stands twice
+ *                        guard is active, in source order; the parser admits no key twice, and a link whose
+ *                        clause names one key with two values is never active
  * @since 0.1
  */
 public record GuardSpec(GuardExpr expr, List<ConfigCondition> dependsOnConfig) {

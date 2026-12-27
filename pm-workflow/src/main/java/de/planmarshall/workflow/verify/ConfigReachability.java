@@ -41,7 +41,13 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
  * a violation at its line, one that some combinations miss is an advisory that lists them. A clause that names a key
  * the closed configuration does not hold, a key whose domain is neither an enumeration nor a boolean, or a value
  * outside the domain is refused, and so is a unit whose keys span more than {@link #COMBINATION_CAP} combinations:
- * such a unit is never checked in part.
+ * such a unit is never checked in part. A key the configuration compiles no default for can be absent, and it is
+ * enumerated with that case as one more value, under which no clause on the key holds.
+ * <p>
+ * Three limits (ADR 056): a transition of a sub-workflow call counts as taken under every combination, the callee is
+ * not entered; the paths to an exit are judged on the unconditional graph, so a state whose every exit a combination
+ * switches off is reported as an advisory of its transitions and refuses nothing; and the clause is a declaration the
+ * check takes at its word, never held against the predicate of the guard.
  */
 final class ConfigReachability {
 
@@ -50,6 +56,11 @@ final class ConfigReachability {
      * is refused by name (ADR 056).
      */
     static final int COMBINATION_CAP = 1 << 8;
+
+    /**
+     * Stands for a key without a value in a combination. No clause can name it: the grammar's value is an identifier.
+     */
+    static final String UNSET = "(unset)";
 
     private final WorkflowDefinition definition;
 
@@ -134,13 +145,26 @@ final class ConfigReachability {
             defect = "with the value '%s', which its domain %s does not hold"
                     .formatted(condition.value(), key.get().guardValues());
         } else {
-            domains.putIfAbsent(condition.key(), key.get().guardValues());
+            domains.putIfAbsent(condition.key(), valuesOf(key.get()));
             return true;
         }
         violations.add(violation(VerificationRule.CONFIG_KEY_BINDING, state.id(), link.location(),
                 "the depends_on_config clause of the link '%s' names the key '%s', %s"
                         .formatted(link.idPattern(), condition.key(), defect)));
         return false;
+    }
+
+    /**
+     * The values a key is enumerated with: the ones a clause may name, and {@link #UNSET} for a key the configuration
+     * compiles no default for, because such a key can be absent and no clause on it holds then.
+     */
+    private static List<String> valuesOf(ConfigKeyRegistry.ConfigKey key) {
+        if (key.compiledDefault()) {
+            return key.guardValues();
+        }
+        var values = new ArrayList<>(key.guardValues());
+        values.add(UNSET);
+        return List.copyOf(values);
     }
 
     /**
@@ -205,13 +229,13 @@ final class ConfigReachability {
         var queue = new ArrayDeque<>(seen);
         while (!queue.isEmpty()) {
             var current = queue.poll();
-            reach.states().computeIfAbsent(current, id -> new BitSet()).set(index);
+            reach.states().computeIfAbsent(current, _ -> new BitSet()).set(index);
             var state = definition.states().get(current);
             if (state == null) {
                 continue;
             }
             for (var transition : activeTransitions(state, combination)) {
-                reach.transitions().computeIfAbsent(transition, taken -> new BitSet()).set(index);
+                reach.transitions().computeIfAbsent(transition, _ -> new BitSet()).set(index);
                 if (seen.add(transition.targetStateId())) {
                     queue.add(transition.targetStateId());
                 }
@@ -242,16 +266,21 @@ final class ConfigReachability {
             }
             var reached = reach.states().getOrDefault(state.id(), new BitSet());
             judge(reached, combinations, state.id(), state.location(), "the state '%s'".formatted(state.id()));
-            if (reached.isEmpty()) {
-                continue;
+            if (!reached.isEmpty()) {
+                reportTransitions(state, reached, reach, combinations);
             }
-            for (var transition : UnitGraph.allTransitions(state.behavior())) {
-                var taken = reach.transitions().getOrDefault(transition, new BitSet());
-                if (!taken.equals(reached)) {
-                    judge(taken, combinations, state.id(), transition.location(),
-                            "the transition '%s' -> '%s' of the state '%s'".formatted(transition.outcomeName(),
-                                    transition.targetStateId(), state.id()));
-                }
+        }
+    }
+
+    /** Judges every transition of a reached state that fewer combinations take than reach the state. */
+    private void reportTransitions(StateNode state, BitSet reached, Reach reach,
+            List<Map<String, String>> combinations) {
+        for (var transition : UnitGraph.allTransitions(state.behavior())) {
+            var taken = reach.transitions().getOrDefault(transition, new BitSet());
+            if (!taken.equals(reached)) {
+                judge(taken, combinations, state.id(), transition.location(),
+                        "the transition '%s' -> '%s' of the state '%s'".formatted(transition.outcomeName(),
+                                transition.targetStateId(), state.id()));
             }
         }
     }

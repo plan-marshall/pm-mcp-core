@@ -314,7 +314,7 @@ class RemediationCommitTest {
         var call = RemediationCommit.call("chore: " + ExecuteTestData.text(), kept, kept);
 
         var settled = plan.committed(transaction -> RemediationCommit.settleLeftovers(plan.scope(), transaction,
-                kept));
+                kept, kept));
 
         assertAll("The tree of kept leftovers",
                 () -> assertEquals(Optional.empty(), call, "Leftovers alone give no call"),
@@ -336,14 +336,18 @@ class RemediationCommitTest {
         var kept = List.of("target/" + ExecuteTestData.text());
         var scope = plan.scope();
         var uncaused = plan.open(AT);
-        assertThrows(IllegalStateException.class, () -> RemediationCommit.settleLeftovers(scope, uncaused, kept),
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settleLeftovers(scope, uncaused, kept, kept),
                 "An entry without a cause is refused");
         entered(RemediationCause.EXIT_BARRIER);
         var caused = plan.open(AT);
         var none = List.<String>of();
+        var withAChange = List.of(kept.getFirst(), "src/" + ExecuteTestData.text());
 
-        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none),
+        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none, none),
                 "An end without a kept path is refused");
+        assertThrows(IllegalArgumentException.class,
+                () -> RemediationCommit.settleLeftovers(scope, caused, withAChange, kept),
+                "A tree with a real change is not handed back");
     }
 
     @Test

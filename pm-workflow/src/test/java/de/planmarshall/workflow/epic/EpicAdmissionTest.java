@@ -345,6 +345,24 @@ class EpicAdmissionTest {
         }
 
         @Test
+        @DisplayName("of two follow-ups of one source at a scope of 1 the second waits for scope behind the first")
+        void secondFollowUpOfOneSourceWaits() {
+            var first = staged(planId("first"), 8, List.of(), List.of("first.java"));
+            var second = staged(planId("second"), 9, List.of(), List.of("second.java"));
+            var source = counting("source", 0, EpicQueueRow.Status.RUNNING,
+                    List.of(first.planId(), second.planId()));
+
+            var decision = EpicAdmission.admit(EpicAdmission.Request.builder().rows(List.of(source, first, second))
+                    .settings(new EpicSettings(1, true, 0)).launchFacts(emptyFacts()).build());
+
+            assertAll("the two follow-ups of one source",
+                    () -> assertEquals(List.of(new EpicAdmission.Admitted(first.planId(), 8)), decision.admitted(),
+                            "only the first follow-up is admitted"),
+                    () -> assertEquals(List.of(new EpicAdmission.Waiting(second.planId(), WaitReason.SCOPE, null,
+                            "scope_full")), decision.waiting(), "the second follow-up waits for scope"));
+        }
+
+        @Test
         @DisplayName("with the follow-up running, the other row waits for scope")
         void otherRowWaitsWhileTheFollowUpRuns() {
             var followUp = counting("follow", 9, EpicQueueRow.Status.RUNNING, List.of());

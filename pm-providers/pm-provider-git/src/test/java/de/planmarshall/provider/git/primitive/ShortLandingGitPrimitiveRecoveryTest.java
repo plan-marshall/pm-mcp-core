@@ -1639,6 +1639,30 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
                             "nothing is pushed to the remote"));
         }
+
+        @Test
+        @DisplayName("a lock somebody placed after the listing refuses at the removal and nothing is discarded")
+        void aLockPlacedAfterTheListingIsRefused() throws Exception {
+            var path = unitPath();
+            var edit = text();
+            var request = unit(MAIN, path, new UnitChange.Write(edit), null);
+            var leftover = leftoverOf(request);
+            Files.createDirectories(leftover.resolve(path).getParent());
+            Files.writeString(leftover.resolve(path), edit, StandardCharsets.UTF_8);
+            // the removal is the first call that sees a lock placed since the listing
+            var git = delegating(mock -> expect(mock.worktreeRemove(anyObject(), anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.WORKTREE_LOCKED, text())).once());
+
+            var result = over(git).prepare(request);
+
+            assertAll("the leftover somebody locked during the prepare",
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(GitOutcome.WORKTREE_LOCKED.name(), result.detail(),
+                            "the detail names the person's lock"),
+                    () -> assertEquals(edit, Files.readString(leftover.resolve(path), StandardCharsets.UTF_8),
+                            "the content of the locked worktree stays"));
+        }
     }
 
     @Nested

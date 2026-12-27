@@ -106,7 +106,8 @@ Several decisions were open, and three of them are corrections of what the work 
 * A running source that waits for its `prerequisite` follow-up does not count toward `parallelization_scope` for the
   follow-up, and the follow-up is admitted before the position order (`EpicAdmission.admit`, PLAN-CL-110): with a
   scope of 1 the follow-up starts, by the epic or by _next plan_ without a confirmation, and no other row takes the
-  place first. The source counts as before for every other row.
+  place first. The source counts as before for every other row, and every other running row counts for the follow-up:
+  a second follow-up of the same source waits with `scope` until the first has ended.
 
 == Source
 

@@ -29,6 +29,7 @@ import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -318,8 +319,9 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
      * A bare repository with linked worktrees at the given places, each with an ignored secret file: what
      * {@code git clone --bare} and {@code git worktree add} leave. It has no main worktree.
      */
-    private void bareWith(Path store, Path... worktrees) throws Exception {
+    private List<Path> bareWith(Path store, Path... worktrees) throws Exception {
         var seed = nested("seed");
+        var entries = new ArrayList<Path>();
         for (var worktree : worktrees) {
             var name = names.next();
             var added = seed.resolve("own").resolve(name);
@@ -333,16 +335,22 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                     worktree.resolve(".git") + "\n");
             Files.writeString(worktree.resolve(".git"), "gitdir: " + store.resolve("worktrees").resolve(name) + "\n");
             Files.writeString(worktree.resolve(".env"), text());
+            entries.add(store.resolve("worktrees").resolve(name));
         }
-        try (var opened = Git.open(seed.toFile())) {
-            var config = opened.getRepository().getConfig();
-            // git's own setting of a repository without a main worktree
-            config.setBoolean("core", null, "bare", true);
-            config.save();
-        }
+        markBare(seed);
         Files.createDirectories(store.getParent());
         Files.move(seed.resolve(".git"), store);
         delete(seed);
+        return entries;
+    }
+
+    /** Sets git's own mark of a repository without a main worktree. */
+    private static void markBare(Path checkout) throws Exception {
+        try (var opened = Git.open(checkout.toFile())) {
+            var config = opened.getRepository().getConfig();
+            config.setBoolean("core", null, "bare", true);
+            config.save();
+        }
     }
 
     @Test
@@ -376,19 +384,115 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a bare repository named .git in a directory of its own is listed, the directory holds no checkout")
+    void listsTheWorktreesOfABareRepositoryNamedGit() throws Exception {
+        var walked = repo.resolve("trees").resolve(names.next());
+        bareWith(repo.resolve("box").resolve(".git"), walked);
+
+        assertEquals(List.of("repo/trees/" + walked.getFileName() + "/.env"), listed(repo),
+                "the directory around the bare repository fails nothing");
+    }
+
+    @Test
+    @DisplayName("a repository marked bare keeps the checkout around it in the listing")
+    void keepsTheCheckoutOfARepositoryMarkedBare() throws Exception {
+        Files.createDirectories(repo.resolve("target"));
+        // the outer repository ignores /target/, so only the worktree in a walked place leads to the clone
+        var clone = nested("target/clone");
+        var name = names.next();
+        var added = clone.resolve("own").resolve(name);
+        Files.createDirectories(added.getParent());
+        assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(clone).path(added)
+                .branch(name).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+        // the operation adds below the clone only; git moves a worktree by its directory and the registered path
+        var worktree = repo.resolve("trees").resolve(name);
+        Files.createDirectories(worktree.getParent());
+        Files.move(added, worktree);
+        Files.writeString(clone.resolve(".git/worktrees").resolve(name).resolve("gitdir"), worktree.resolve(".git") + "\n");
+        Files.writeString(worktree.resolve(".env"), text());
+        var before = listed(repo);
+        markBare(clone);
+
+        assertAll(
+                () -> assertEquals(List.of("repo/target/clone/.env", "repo/trees/" + worktree.getFileName() + "/.env"),
+                        before, "both checkouts are listed before the mark"),
+                () -> assertEquals(before, listed(repo), "the mark takes no checkout out of the listing"));
+    }
+
+    @Test
+    @DisplayName("a main checkout marked bare is listed as before the mark, with its linked worktree")
+    void keepsAMainCheckoutMarkedBare() throws Exception {
+        write(".env", text());
+        var worktree = repo.resolve("worktrees").resolve(names.next());
+        Files.createDirectories(worktree.getParent());
+        assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(repo).path(worktree)
+                .branch(names.next()).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+        Files.writeString(worktree.resolve(".env"), text());
+        var before = listed(repo);
+        markBare(repo);
+
+        assertAll(
+                () -> assertEquals(List.of("repo/.env", "repo/worktrees/" + worktree.getFileName() + "/.env"), before,
+                        "both checkouts are listed before the mark"),
+                () -> assertEquals(before, listed(repo), "the mark takes no checkout out of the listing"));
+    }
+
+    /** Puts the registration of a worktree into a state git or a worker can leave it in. */
+    private static void damage(String state, Path entry, Path worktree) throws IOException {
+        var pointer = entry.resolve("gitdir");
+        switch (state) {
+            case "blank" -> Files.writeString(pointer, "\n");
+            case "gone" -> Files.delete(pointer);
+            case "stray-file" -> Files.writeString(entry.resolveSibling("stray"), "x");
+            case "crlf" -> Files.writeString(pointer, worktree.resolve(".git") + "\r\n");
+            case "relative" -> Files.writeString(pointer, entry.relativize(worktree.resolve(".git")) + "\n");
+            case "worktree-deleted" -> delete(worktree);
+            case "nul" -> Files.writeString(pointer, worktree + "\u0000/.git\n");
+            case "oversize" -> Files.writeString(pointer, "a".repeat(9000));
+            case "not-utf8" -> Files.write(pointer, new byte[] {(byte) 0xC3, (byte) 0x28});
+            case "directory" -> {
+                Files.delete(pointer);
+                Files.createDirectory(pointer);
+            }
+            case "unreadable" -> Files.setPosixFilePermissions(pointer, PosixFilePermissions.fromString("---------"));
+            default -> throw new IllegalArgumentException(state);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}: listed {1}")
+    @CsvSource({"blank,false", "gone,false", "worktree-deleted,false", "stray-file,true", "crlf,true",
+            "relative,true"})
+    @DisplayName("a registration of a bare repository that names no checkout is passed over and fails no listing")
+    void passesOverARegistrationWithoutACheckout(String state, boolean listed) throws Exception {
+        var walked = repo.resolve("trees").resolve(names.next());
+        // the outer repository ignores /worktrees/, so only the registration leads to this checkout
+        var hidden = repo.resolve("worktrees").resolve(names.next());
+        var entries = bareWith(repo.resolve("store.git"), walked, hidden);
+        damage(state, entries.get(1), hidden);
+        var expected = new ArrayList<>(List.of("repo/trees/" + walked.getFileName() + "/.env"));
+        if (listed) {
+            expected.add("repo/worktrees/" + hidden.getFileName() + "/.env");
+        }
+
+        assertEquals(expected, listed(repo), "the other checkout is listed all the same");
+    }
+
+    @ParameterizedTest(name = "{0}")
     @EnabledOnOs({OS.LINUX, OS.MAC})
-    @DisplayName("control: a worktree of a bare repository that cannot be read is a failure, never a shorter listing")
-    void failsOnAnUnreadableWorktreeOfABareRepository() throws Exception {
+    @ValueSource(strings = {"nul", "oversize", "not-utf8", "directory", "unreadable"})
+    @DisplayName("control: a registration of a bare repository that cannot be read is a failure, never a shorter listing")
+    void failsOnAnUnreadableRegistration(String state) throws Exception {
         var walked = repo.resolve("trees").resolve(names.next());
         var hidden = repo.resolve("worktrees").resolve(names.next());
-        var store = repo.resolve("store.git");
-        bareWith(store, walked, hidden);
-        var administration = store.resolve("worktrees");
-        Files.setPosixFilePermissions(administration, PosixFilePermissions.fromString("---------"));
+        var entries = bareWith(repo.resolve("store.git"), walked, hidden);
+        damage(state, entries.get(1), hidden);
         try {
-            assertThrows(IOException.class, () -> listed(repo), "an unreadable administration fails the listing");
+            assertThrows(IOException.class, () -> listed(repo), "an unreadable registration fails the listing");
         } finally {
-            Files.setPosixFilePermissions(administration, PosixFilePermissions.fromString("rwx------"));
+            if ("unreadable".equals(state)) {
+                Files.setPosixFilePermissions(entries.get(1).resolve("gitdir"),
+                        PosixFilePermissions.fromString("rw-------"));
+            }
         }
     }
 

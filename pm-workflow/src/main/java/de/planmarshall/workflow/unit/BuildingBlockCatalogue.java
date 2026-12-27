@@ -909,12 +909,12 @@ public class BuildingBlockCatalogue {
             List<DeclarationBlock> declarations) {
         var values = keywordValues(template, roles, declarations);
         var blocks = new ArrayList<KeywordBlock>();
+        var guardKey = guardKey(template.context());
         for (var clause : WorkflowParser.clauses()) {
             var clauseValues = new LinkedHashMap<>(values);
             if (clause == GrammarClause.WORKFLOW) {
                 clauseValues.put("unit", "catalogue");
             }
-            var guardKey = guardKey(template.context());
             guardKey.ifPresent(key -> {
                 clauseValues.put("configuration_key", key.key());
                 clauseValues.put("configuration_value", key.guardValues().getFirst());

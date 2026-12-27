@@ -27,7 +27,8 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.store.EpicQueueRow;
 
 /**
- * Admits launchable rows, those a running plan waits for first and the others in {@code position} order, breaking a tie of two rows sharing a position by {@code plan_id}
+ * Admits launchable rows, those a running plan waits for first and the others in {@code position} order, breaking a
+ * tie of two rows sharing a position by {@code plan_id}
  * (Model Work § Server-Started Plans, _Admission_). A duplicate position is tolerated and reported through the listing's
  * {@code duplicatePositions}, never refused (crash window of a row-by-row re-order).
  * <p>

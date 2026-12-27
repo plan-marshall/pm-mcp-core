@@ -46,11 +46,15 @@ class ConfigReachabilityTest {
             state verify.done terminal done success
             """;
 
+    /** A key the configuration compiles no default for, so it can be absent. */
+    private static final String OPTIONAL = "local-config.verify.optional";
+
     private static final ConfigKeyRegistry CONFIG = ConfigKeyRegistry.of(Stream.concat(
             Stream.of(new ConfigKeyRegistry.ConfigKey(MODE, new InputType.Enumeration(List.of("strict", "lenient")),
-                    true), ConfigKeyRegistry.ConfigKey.ofBoolean(SWITCH, true)),
+                    true), ConfigKeyRegistry.ConfigKey.ofBoolean(SWITCH, true),
+                    ConfigKeyRegistry.ConfigKey.ofBoolean(OPTIONAL, false)),
             IntStream.rangeClosed(1, 9).mapToObj(index -> ConfigKeyRegistry.ConfigKey
-                    .ofBoolean("local-config.verify.flag_" + index, false)))
+                    .ofBoolean("local-config.verify.flag_" + index, true)))
             .toList());
 
     private static final WorkflowValidator VALIDATOR = new WorkflowValidator(TestPrimitives.registry(), List.of(),
@@ -184,22 +188,46 @@ class ConfigReachabilityTest {
                 () -> assertEquals(List.of(), result.advisories(), "nothing is reported for the other clause"));
     }
 
-    @ParameterizedTest(name = "{0} switches")
-    @CsvSource({"8, 0", "9, 1"})
-    @DisplayName("Should check a unit of 256 combinations and refuse one of 512 by name")
-    void shouldRefuseAboveTheBound(int switches, int refusals) {
+    /** A unit whose one clause names that many boolean keys, each with a compiled default. */
+    private static VerificationResult verifySwitches(int switches) {
         var clause = IntStream.rangeClosed(1, switches).mapToObj(index -> "local-config.verify.flag_" + index + "=true")
                 .collect(Collectors.joining(", "));
-
-        var result = verify("state verify.entry\n" + link("next", "first", clause, "verify.done")
+        return verify("state verify.entry\n" + link("next", "first", clause, "verify.done")
                 + link("alt", "plain", "", "verify.done") + DONE);
+    }
 
-        assertAll(() -> assertEquals(refusals, result.violations().size(), "only a unit above the bound is refused"),
-                () -> assertEquals(refusals == 0 ? 1 : 0, result.advisories().size(),
-                        "a refused unit is not checked in part"),
-                () -> assertTrue(refusals == 0 || messages(result.violations()).getFirst().startsWith(
-                        "the unit 'verify.inline' spans 512 combinations"), "the refusal names the unit"),
+    @Test
+    @DisplayName("Should check a unit of 256 combinations, the bound (the number is the contract)")
+    void shouldCheckAUnitAtTheBound() {
+        var result = verifySwitches(8);
+
+        assertAll(() -> assertEquals(List.of(), result.violations(), "a unit at the bound is not refused"),
+                () -> assertEquals(1, result.advisories().size(), "the unit at the bound is checked"),
                 () -> assertEquals(256, ConfigReachability.COMBINATION_CAP, "the bound is 256 combinations"));
+    }
+
+    @Test
+    @DisplayName("Should refuse a unit of 512 combinations by name and check nothing of it")
+    void shouldRefuseAboveTheBound() {
+        var result = verifySwitches(9);
+
+        assertAll(() -> assertEquals(1, result.violations().size(), "the unit above the bound is refused once"),
+                () -> assertEquals(List.of(), result.advisories(), "a refused unit is not checked in part"),
+                () -> assertTrue(messages(result.violations()).getFirst().startsWith(
+                        "the unit 'verify.inline' spans 512 combinations"), "the refusal names the unit"));
+    }
+
+    @Test
+    @DisplayName("Should count the absence of a key without a compiled default as one more combination")
+    void shouldEnumerateAnAbsentKey() {
+        var result = verify("state verify.entry\n" + link("next", "on", OPTIONAL + "=true", "verify.mid")
+                + link("alt", "off", OPTIONAL + "=false", "verify.mid")
+                + "\nstate verify.mid\n" + link("next", "finish", "", "verify.done") + DONE);
+
+        assertAll(() -> assertEquals(List.of(), result.violations(), "a state some combination reaches passes"),
+                () -> assertTrue(messages(result.advisories()).stream().anyMatch(message -> message.startsWith(
+                        "the state 'verify.mid' is not reached under 1 of 3 combinations") && message.endsWith(
+                        OPTIONAL + "=" + ConfigReachability.UNSET)), "the absent key is the combination that misses"));
     }
 
     @Test

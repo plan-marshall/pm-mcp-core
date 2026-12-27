@@ -497,7 +497,8 @@ public final class ShortLandingGitPrimitive
         if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
             return Optional.empty();
         }
-        if (!Files.isDirectory(worktree)) {
+        if (!Files.isDirectory(worktree) || removed.outcome() == GitOutcome.WORKTREE_LOCKED) {
+            // a lock somebody placed since the listing: nothing of the worktree is discarded
             return Optional.of(removed.outcome().name());
         }
         var staged = removeStaged(worktree, request);
