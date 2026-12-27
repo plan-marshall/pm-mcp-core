@@ -38,24 +38,39 @@ public interface StateWaits {
     /**
      * What one state waits for.
      *
-     * @param waits  whether the plan rests in the state until something outside its own step happens
-     * @param reason the reason of the wait; {@code null} for a state that does not wait and for a wait whose reason
-     *               the state does not tell
+     * @param waits       whether the plan rests in the state until something outside its own step happens
+     * @param reason      the reason of the wait; {@code null} for a state that does not wait and for a wait whose
+     *                    reason the state does not tell
+     * @param severalJobs whether the state runs several jobs, one after the other: the engine records no row for
+     *                    such a state, and a row another writer adds covers one of its jobs
      * @since 0.1
      */
-    record StateWait(boolean waits, @Nullable WaitReason reason) {
+    record StateWait(boolean waits, @Nullable WaitReason reason, boolean severalJobs) {
 
         /** A state the runtime passes by its own work. */
-        public static final StateWait NONE = new StateWait(false, null);
+        public static final StateWait NONE = new StateWait(false, null, false);
 
         /** A state that waits, or may wait, for something it does not name. */
-        public static final StateWait UNKNOWN = new StateWait(true, null);
+        public static final StateWait UNKNOWN = new StateWait(true, null, false);
 
-        /** @throws IllegalArgumentException if a state that does not wait names a reason */
+        /**
+         * @throws IllegalArgumentException if a state that does not wait names a reason or is said to run several jobs
+         */
         public StateWait {
             if (!waits && reason != null) {
                 throw new IllegalArgumentException("a state that does not wait has no wait reason: " + reason);
             }
+            if (!waits && severalJobs) {
+                throw new IllegalArgumentException("a state that does not wait runs no jobs to wait for");
+            }
+        }
+
+        /**
+         * @param reason the reason the jobs of the state share; {@code null} when the job that runs tells it
+         * @return the state that runs several jobs and waits for each
+         */
+        public static StateWait ofSeveralJobs(@Nullable WaitReason reason) {
+            return new StateWait(true, reason, true);
         }
 
         /**
@@ -63,7 +78,7 @@ public interface StateWaits {
          * @return the state that waits for it
          */
         public static StateWait forReason(WaitReason reason) {
-            return new StateWait(true, Objects.requireNonNull(reason, "reason"));
+            return new StateWait(true, Objects.requireNonNull(reason, "reason"), false);
         }
     }
 

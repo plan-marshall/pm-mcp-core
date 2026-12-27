@@ -42,7 +42,9 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * and nothing is stored; the list is derived on read.
  * <p>
  * Ended plans are read from the archive through {@link PlanLocation} and their archived status; ended epics from the
- * epic scope's status ({@code terminal_reason}) and the epic header's {@code archived_at}, which the caller reads.
+ * epic scope's status ({@code terminal_reason}) and the epic header's {@code archived_at}, which the caller reads. An
+ * epic the release of its project ended, or an integrity abort, has no {@code archived_at}: its ledger is not touched,
+ * so its end instant is the one its machine status turned terminal at.
  *
  * @since 0.1
  */
@@ -73,12 +75,13 @@ public final class EndedWork {
      *
      * @param epicId         the epic id
      * @param terminalReason the epic's terminal reason; {@code null} while it has none
-     * @param archivedAt     when the epic was archived; {@code null} while it was not
+     * @param endedAt        when the epic ended: the header's {@code archived_at}, or where the header has none the
+     *                       instant its machine status turned terminal; {@code null} while it has not ended
      * @param deleted        whether the cleanup deleted it (its tombstone)
      * @since 0.1
      */
     @Builder
-    public record EpicEnd(String epicId, @Nullable String terminalReason, @Nullable Instant archivedAt,
+    public record EpicEnd(String epicId, @Nullable String terminalReason, @Nullable Instant endedAt,
     boolean deleted) {
 
         /** @throws NullPointerException if the epic id is {@code null} */
@@ -170,10 +173,10 @@ public final class EndedWork {
         }
         for (var epic : epics) {
             Objects.requireNonNull(epic, "epics[]");
-            if (epic.deleted() || epic.terminalReason() == null || epic.archivedAt() == null) {
+            if (epic.deleted() || epic.terminalReason() == null || epic.endedAt() == null) {
                 continue;
             }
-            items.add(new Item("epic", epic.epicId(), epic.terminalReason(), epic.archivedAt(),
+            items.add(new Item("epic", epic.epicId(), epic.terminalReason(), epic.endedAt(),
                     "/api/v1/epics/" + epic.epicId() + "/completion"));
         }
         items.sort(Comparator.comparing(Item::endedAt).reversed()
@@ -281,11 +284,14 @@ public final class EndedWork {
 
     /**
      * Reads the project's ended epics from their status ({@code terminal_reason}) and the header's {@code archived_at}.
+     * Where the header has none, as for a released epic and one aborted for a breach, the end instant is read from the
+     * status itself: the instant it entered its terminal state.
      *
      * @param base       the runtime base directory
      * @param projectId  the project id
-     * @param archivedAt looks up the epic header's {@code archived_at} for an epic id
-     * @return the ended epics
+     * @param archivedAt looks up the epic header's {@code archived_at} for an epic id; empty where the header has
+     *                   none
+     * @return the ended epics, each with its end instant
      */
     public static List<EpicEnd> endedEpics(Path base, String projectId,
             Function<String, Optional<Instant>> archivedAt) {
@@ -315,7 +321,9 @@ public final class EndedWork {
                 throw new UncheckedIOException(new IOException("The epic status cannot be read: " + id, e));
             }
             if (status.isPresent() && status.get().terminalReason() != null) {
-                ended.add(new EpicEnd(id, status.get().terminalReason(), archivedAt.apply(id).orElse(null), false));
+                var terminal = status.get();
+                ended.add(new EpicEnd(id, terminal.terminalReason(),
+                        archivedAt.apply(id).orElseGet(terminal::phaseEnteredAt), false));
             }
         }
         return List.copyOf(ended);

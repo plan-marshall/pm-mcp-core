@@ -340,7 +340,7 @@ class ProjectReleaseTest {
         var during = new ArrayList<Decision>();
         onPause = () -> {
             during.add(gate.decide(stored()));
-            during.add(gate.decideLanding(stored()));
+            during.add(gate.decideLanding(projectId, this::stored));
             during.add(gate.decide(other));
             assertNull(stored().releasedAt(), "nothing should be recorded while it waits");
             landings.removeFirst();
@@ -380,7 +380,7 @@ class ProjectReleaseTest {
                 () -> assertTrue(events.isEmpty(), "no audit record is written"),
                 () -> assertEquals(Decision.ADMITTED, gate.decide(stored()),
                         "the project admits starts again"),
-                () -> assertEquals(Decision.ADMITTED, gate.decideLanding(stored()),
+                () -> assertEquals(Decision.ADMITTED, gate.decideLanding(projectId, this::stored),
                         "it admits short landings again"));
         verify(plans, runs, reports);
     }

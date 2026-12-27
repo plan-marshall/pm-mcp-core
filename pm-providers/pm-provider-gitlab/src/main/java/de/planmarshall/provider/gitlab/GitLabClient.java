@@ -76,11 +76,8 @@ public final class GitLabClient {
     private static final String USERNAME = "username";
     /** The member name of an author object in GitLab's wire format. */
     private static final String AUTHOR = "author";
-    /**
-     * The {@code changes_count} with which GitLab states that its diff limit (1000 files by default) capped the
-     * changed files of a merge request.
-     */
-    static final String CHANGES_COUNT_CAPPED = "1000+";
+    /** The most digits of a {@code changes_count} that is read as a plain number. */
+    private static final int CHANGES_COUNT_DIGITS = 9;
     /** The status with which {@code personal_access_tokens/self} refuses a token of another type. */
     private static final int NOT_A_PERSONAL_ACCESS_TOKEN = 400;
     /** The statuses with which GitLab refuses a merge or a merge-train add for its own reason. */
@@ -160,15 +157,28 @@ public final class GitLabClient {
      * @param targetProjectId    the id of the target project
      * @param allowCollaboration whether the author allows the members of the target project to push to the source
      *                           branch
-     * @param providerResultCap  whether GitLab states that its diff limit capped the changed files: its
-     *                           {@code changes_count} is the string {@value GitLabClient#CHANGES_COUNT_CAPPED}, and
-     *                           its diff APIs list no file past the limit
+     * @param changesCount       GitLab's {@code changes_count} where it is a plain number; {@code null} for every
+     *                           other answer: {@code <n>+}, which GitLab writes when one of its diff limits (files,
+     *                           lines or bytes) cut the list, an empty one, which it writes while it still counts, and
+     *                           an absent one. Its diff APIs list no file past a limit
      */
     @Builder
     public record MergeRequestPayload(PullRequest.State state, String title, String body, String author,
     String baseBranch, String headBranch, String headSha, @Nullable String mergeStatus,
     @Nullable String mergeCommitSha, @Nullable String sourceProjectRef,
-    String targetProjectId, boolean allowCollaboration, boolean providerResultCap) {
+    String targetProjectId, boolean allowCollaboration, @Nullable Integer changesCount) {
+
+        /**
+         * Whether a list of that many changed files is the whole merge request: only where GitLab states a plain
+         * number of changes and the list holds at least as many entries. Every other answer leaves open what GitLab
+         * cut, so it is never read as complete.
+         *
+         * @param entriesRead the number of entries the diffs read returned
+         * @return whether GitLab states that the list is whole
+         */
+        public boolean listsEveryChange(int entriesRead) {
+            return changesCount != null && changesCount <= entriesRead;
+        }
 
         /**
          * @return the id of the source project; empty when GitLab no longer knows it (a deleted fork)
@@ -552,8 +562,18 @@ public final class GitLabClient {
                 .mergeCommitSha(text(json, "merge_commit_sha").orElse(null))
                 .sourceProjectRef(text(json, "source_project_id").orElse(null)).targetProjectId(targetProjectId.get())
                 .allowCollaboration(Json.bool(json, "allow_collaboration"))
-                .providerResultCap(Json.string(json, "changes_count").filter(CHANGES_COUNT_CAPPED::equals).isPresent())
+                .changesCount(Json.string(json, "changes_count").flatMap(GitLabClient::plainCount).orElse(null))
                 .build());
+    }
+
+    /**
+     * @param changesCount GitLab's {@code changes_count}
+     * @return the count where the text is digits alone; empty for {@code <n>+}, an empty text and anything else
+     */
+    private static Optional<Integer> plainCount(String changesCount) {
+        boolean digits = !changesCount.isEmpty() && changesCount.length() <= CHANGES_COUNT_DIGITS
+                && changesCount.chars().allMatch(character -> character >= '0' && character <= '9');
+        return digits ? Optional.of(Integer.valueOf(changesCount)) : Optional.empty();
     }
 
     /**

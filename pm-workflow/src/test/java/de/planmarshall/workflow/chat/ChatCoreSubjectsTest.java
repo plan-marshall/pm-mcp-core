@@ -48,14 +48,19 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.EpicRegisterItemCodec;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanTaskWriter;
 import de.planmarshall.core.store.QuestionChannel;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ReviewDraft;
 import de.planmarshall.core.store.SourceManifest;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.chat.ChatContextSummary.Knows;
 
@@ -685,6 +690,32 @@ class ChatCoreSubjectsTest {
                             "the completion review should be given"),
                     () -> assertEquals("Decisions (1):\n- " + DECISION_ID, listing(text, "Decisions"),
                             "the decisions of the epic should be listed"));
+        }
+
+        @ParameterizedTest(name = "the terminal reason {0}")
+        @ValueSource(strings = {"released", "cancelled"})
+        @DisplayName("that a release or an integrity abort ended gives the outcome and instant of its machine status")
+        void epicEndedWithoutAnArchiveGivesItsOutcome(String terminalReason) throws Exception {
+            // the header stays active and has no archived_at: neither end touches the ledger
+            var epicId = fixtures.epic(CoreGenerators.epicHeaders().next());
+            var store = new WorkflowStatusStore(fixtures.epicScope(epicId));
+            Files.createDirectories(store.store().getParent());
+            Files.write(store.store(), WorkflowStatusCodec.write(WorkflowStatus.builder()
+                    .scopeType(JournalScopeType.EPIC).scopeId(epicId).phase("aborted").state("epic.aborted")
+                    .terminalReason(terminalReason).callStack(List.of()).policyCounters(Map.of())
+                    .waiverRequests(List.of()).retryCounters(RetryCounters.empty()).activeJobs(Map.of())
+                    .activeTasks(Map.of()).createdAt(at).phaseEnteredAt(at).updatedAt(at).retained(Map.of())
+                    .build()));
+
+            var primed = core.prime(ChatCoreFixtures.chat(new ChatSubject.EndedEpic(epicId)));
+
+            assertAll(
+                    () -> assertTrue(primed.core().text().contains("Outcome: " + terminalReason),
+                            "the machine status gives the outcome"),
+                    () -> assertTrue(primed.core().text().contains("Ended: " + at),
+                            "the machine status gives the end instant"),
+                    () -> assertEquals(List.of(Knows.archived(terminalReason)), primed.context().knows(),
+                            "the summary should name the outcome"));
         }
 
         @Test
