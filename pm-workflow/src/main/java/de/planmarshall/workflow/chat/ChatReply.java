@@ -37,7 +37,8 @@ import de.planmarshall.core.store.ChatTurn;
  * Each text entry of the worker's activity is a piece of the reply. The pieces are joined in memory; only complete
  * tokens (up to and including a whitespace delimiter) are masked like the activity over the joined text and released
  * to the turn and the {@code delta} announcement. The trailing token is held back until a delimiter closes it, and an
- * open credential (a quoted value, an authorization header, a private-key block) until it ends
+ * open credential (a label or a flag before its value, a quoted value, an authorization header, a private-key block)
+ * until it ends
  * ({@link SecretRedactor#redactGrowing(String)}), so no part of a secret is announced or stored, however the pieces cut
  * it. What is still held when the reply is stopped, fails or passes its bound is left out of the turn, since it may be
  * the start of a secret. Each step the reply derives from the activity (a
