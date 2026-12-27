@@ -110,9 +110,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static final String BUILD_ROW = "; build row ";
     private static final String FOR = " for ";
     private static final String WITHOUT_BASELINE_RED_ROW = " recorded without a baseline_red row; ";
-    /** The gates that claim tests, by their notation; the last two are no canonical verb of a build system. */
-    private static final Set<String> TEST_GATES = Set.of(CanonicalBuildVerb.TEST.wire(),
-            CanonicalBuildVerb.MODULE_TESTS.wire(), CanonicalBuildVerb.VERIFY.wire(), "coverage", "integration-tests");
+    /** The gates that claim tests, by their notation: the verbs the adapter of the build logs knows as such. */
+    private static final Set<String> TEST_GATES = BuildLogParsers.TEST_VERBS;
     private static final BuildSystemRecords BUILD_SYSTEMS = BuildSystemRecords.compiled();
 
     private final JobRecordStore records;

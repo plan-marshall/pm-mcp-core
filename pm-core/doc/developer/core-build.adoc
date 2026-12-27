@@ -298,8 +298,17 @@ The six tools share the result model and the counts rules of the JVM parsers, an
 tool prints. The marker is the passing summary the tool itself prints: Jest's `Tests:` summary and TAP's `# tests` / `# pass`
 / `# fail` block are the marker when they report at least one passed test and no failed test, and the install family's
 completion line (`added 150 packages in 10s`, `up to date, audited 5 packages`) is the marker of a clean install. A clean
-`tsc` or ESLint run prints nothing at all, so `successMarker` stays `false` there and a zero exit stays `indeterminate`; a
-pytest summary that reports a passed count is the marker of the pyproject parser. ADR
+`tsc` or ESLint run prints nothing at all, so `successMarker` stays `false` there and a zero exit stays `indeterminate`:
+there is no line to read, and the exit code alone is what row 8 of the outcome table is for. The pyproject parser has
+two markers. A pytest summary that reports a passed count is one. The line of a clean check is the other:
+`All checks passed!` of ruff and `Success: no issues found in N source files` of mypy (recorded with ruff 0.17.8 and mypy
+2.5.0 on 2026-12-27). It is no marker where the log files an error, where a tool prints a count of findings
+(`Found N errors`, in the form of mypy, of ruff or of neither), or where ruff warns
+`warning: No Python files found under the given path(s)`: ruff then checked nothing and prints its passing line all the
+same. The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
+claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) only where pytest's passing summary is
+in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by which the install line is a marker
+for an install verb alone; `noTestsRan` reads pytest's marker alone, as before. ADR
 link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-success-marker.adoc[`runtime-job/016`] records the decision.
 
 * *npm errors* — every `npm ERR! code` line (npm up to 11) or `npm error code` line (npm 12 on) opens a block. `ERESOLVE` is `NPM_DEPENDENCY`, and its
