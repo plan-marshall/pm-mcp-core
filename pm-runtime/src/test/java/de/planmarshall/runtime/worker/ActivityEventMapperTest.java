@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.ActivityEventMapping;
+import de.planmarshall.core.queue.SecretRedactor;
 
 /**
  * The runtime maps a line of a worker's output stream onto the closed activity kinds through the harness's pointers and
@@ -169,6 +170,22 @@ class ActivityEventMapperTest {
                 () -> assertEquals(Optional.empty(), mapper().wholeText("no JSON"), "an unmapped line has no text"),
                 () -> assertEquals(Optional.empty(), new ActivityEventMapper(null, Map.of()).wholeText(line),
                         "a harness without events reports no text"));
+    }
+
+    // The label form is one the redactor masks; the event types are those of the profile of this test.
+    @Test
+    @DisplayName("the path of a changed file is read unmasked for the observation, and masked in the mapped entry")
+    void changedPath() {
+        var path = "conf/password=" + Generators.letterStrings(12, 20).next();
+        var line = "{\"type\":\"file\",\"path\":\"" + path + "\"}";
+        var toolLine = "{\"type\":\"tool_use\",\"name\":\"" + toolName + "\",\"input\":{}}";
+
+        assertAll("the path of a line",
+                () -> assertEquals(Optional.of(path), mapper().changedPath(line), "the observation takes it as written"),
+                () -> assertEquals("conf/password=" + SecretRedactor.REDACTED, mapper().map(line).orElseThrow().path(),
+                        "the mapped entry holds it masked"),
+                () -> assertEquals(Optional.empty(), mapper().changedPath(toolLine), "a tool call has no path"),
+                () -> assertEquals(Optional.empty(), mapper().changedPath("no JSON"), "an unmapped line has no path"));
     }
 
     @Test

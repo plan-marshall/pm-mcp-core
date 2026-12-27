@@ -164,16 +164,16 @@ List<String> verificationSteps, List<Step> finalizeSteps) {
      * and every other event composes no post-run-only form.
      */
     private static void checkPostRun(CompositionEvent event, @Nullable String postRun) {
-        var admitted = switch (event) {
-            case FALLBACK -> List.of(POST_RUN_RETURNED, POST_RUN_HANDED_BACK);
-            case EMPTY_HARVEST -> List.of(POST_RUN_EMPTY_HARVEST);
-            default -> List.<String>of();
-        };
-        if (admitted.isEmpty() && postRun != null) {
-            throw new IllegalArgumentException("the event '%s' has no %s fact, but it is '%s'"
-                    .formatted(event.wireName(), PlanFacts.POST_RUN_FACT, postRun));
+        if (!event.postRunOnly()) {
+            if (postRun != null) {
+                throw new IllegalArgumentException("the event '%s' has no %s fact, but it is '%s'"
+                        .formatted(event.wireName(), PlanFacts.POST_RUN_FACT, postRun));
+            }
+            return;
         }
-        if (!admitted.isEmpty() && (postRun == null || !admitted.contains(postRun))) {
+        var admitted = event == CompositionEvent.EMPTY_HARVEST ? List.of(POST_RUN_EMPTY_HARVEST)
+                : List.of(POST_RUN_RETURNED, POST_RUN_HANDED_BACK);
+        if (postRun == null || !admitted.contains(postRun)) {
             throw new IllegalArgumentException("the event '%s' needs the %s fact %s, but it is %s"
                     .formatted(event.wireName(), PlanFacts.POST_RUN_FACT, admitted,
                             postRun == null ? "unset" : "'%s'".formatted(postRun)));

@@ -33,6 +33,13 @@ import de.planmarshall.workflow.finalize.PhaseExitCompleteness;
  * The window in which a plan takes a revision from a chat (PM-WF-24; Phase Workflows § Revision from a Chat; State
  * Catalogue § A Proposal's States): the plan runs in Phase 5, or in finalize before the merge and before a hand-back.
  * <p>
+ * Two ways out are judged by a lasting fact of the status and not by the state the plan stands in, because the plan
+ * goes on in finalize behind each of them, through the post-run band: the landing by the record of its landing step,
+ * {@code done}, and the hand-back and the return by the member {@code post_run_only}, which the engine sets where the
+ * plan enters {@code finalize.hand-back} or a post-run-only instance version takes force ({@link #left}). So the
+ * window is closed in every state a plan passes afterwards, also after a restart, and also for a returned plan, which
+ * never enters {@code finalize.hand-back}.
+ * <p>
  * A plan that leaves the window lets its queued revision lapse. The engine clears {@code queued_revision} in the status
  * write of the transition that leaves it, because no task boundary needs to come after it: the merge step is completed,
  * the hand-back is entered, the phase is another one, or the plan ends. A revision that is not cleared would wait in the
@@ -55,15 +62,15 @@ public class RevisionWindow {
      */
     public static boolean contains(WorkflowStatus status) {
         Objects.requireNonNull(status, "status");
-        return PHASES.contains(status.phase()) && !HAND_BACK.equals(status.state())
+        return PHASES.contains(status.phase()) && !HAND_BACK.equals(status.state()) && !status.postRunOnly()
                 && LandingSteps.ALL.stream().map(status.steps()::get)
                 .noneMatch(step -> step != null && step.outcome() == StepRecord.Outcome.DONE);
     }
 
     /**
      * The revision an advance of the plan let lapse, for the caller that tells the chats: the status before queued it,
-     * the status after queues none, and no re-planning record names it. The status after can lie within the window
-     * again, because one advance can pass the hand-back and go on. A revision refused at its boundary leaves the same
+     * the status after queues none, and no re-planning record names it. The status after is not asked where it
+     * stands: one advance can pass the hand-back and go on to a state a running plan stands in too. A revision refused at its boundary leaves the same
      * two statuses: the caller tells the result of the boundary first, and a chat takes no second outcome.
      *
      * @param before the status before the advance
@@ -95,6 +102,15 @@ public class RevisionWindow {
     /**
      * The status behind a transition: one that lands the plan's work records its landing step {@code done} and lets a
      * queued revision lapse, in the same write, so the status alone tells from then on that the window is closed.
+     * <p>
+     * The record of the hand-over {@code default:land-files} also says whether the plan's files were written
+     * ({@code work_performed}), which the end of a claimed lesson reads after a crash: the transition that completes
+     * the step and goes on wrote them, and the one that completes it and enters {@code finalize.hand-back} wrote
+     * nothing (State Catalogue § {@code finalize.land-files}, the exits {@code written} and {@code not_applicable}).
+     * The record of {@code default:branch-cleanup} says nothing about its work. A verified unit never completes a step
+     * on a transition into {@code finalize.hand-back} (Rule 9 of the verifier), so there the second form does not
+     * occur: the step keeps no {@code done} record, and the gap {@code files_not_applicable} tells that nothing was
+     * written.
      *
      * @param status     the status the transition is taken in
      * @param transition the transition
@@ -109,9 +125,21 @@ public class RevisionWindow {
             return status;
         }
         var steps = new LinkedHashMap<>(status.steps());
-        landing.forEach(step -> steps.put(step,
-                PhaseExitCompleteness.landed(steps.get(step), at, status.loopBackIteration())));
+        var wrote = !HAND_BACK.equals(transition.targetStateId());
+        landing.forEach(step -> steps.put(step, PhaseExitCompleteness.landed(steps.get(step), at,
+                status.loopBackIteration(), LandingSteps.LAND_FILES.equals(step) ? wrote : null)));
         return lapse(status.toBuilder().steps(steps).build());
+    }
+
+    /**
+     * The status of a plan that left its run for the post-run band without landing: it says so from here on
+     * ({@code post_run_only}), and a queued revision lapses in the same write.
+     *
+     * @param status the status of the plan
+     * @return the status that says it; the same status where it says so already and queues nothing
+     */
+    static WorkflowStatus left(WorkflowStatus status) {
+        return lapse(status.postRunOnly() ? status : status.withPostRunOnly(true));
     }
 
     /** @return the status as it is within the window or with nothing queued, else without its queued revision */

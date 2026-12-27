@@ -208,47 +208,90 @@ class NarrativeLinesTest {
             assertLine("waiver_revoked", at.plusSeconds(1), Map.of("gate", "build-gate"), lines.getLast());
         }
 
-        @Test
-        @DisplayName("tells a pause on its request and when it holds, and the start after it")
-        void pauseAndStart() {
-            var pausing = PlanPauseRecord.builder().point("after_task").requestedAt(at).channel("web").deviceId(DEVICE)
+        private PlanPauseRecord pause(String point, int reachedAfter) {
+            return PlanPauseRecord.builder().point(point).requestedAt(at)
+                    .reachedAt(reachedAfter < 0 ? null : at.plusSeconds(reachedAfter)).channel("web").deviceId(DEVICE)
                     .build();
-            var paused = PlanPauseRecord.builder().point("after_task").requestedAt(at).reachedAt(at.plusSeconds(9))
-                    .channel("web").deviceId(DEVICE).build();
+        }
 
-            var requested = NarrativeLines.paused(planId, pausing);
-            var reached = NarrativeLines.paused(planId, paused);
+        @Test
+        @DisplayName("tells a pause on its request and when it holds, each with the change that made it")
+        void pauseAndStart() {
+            var pausing = pause("after_task", -1);
+            var paused = pause("after_task", 9);
+
+            var requested = NarrativeLines.paused(planId, null, pausing);
+            var reached = NarrativeLines.paused(planId, pausing, paused);
             var started = NarrativeLines.started(planId, "cli", null, at.plusSeconds(20));
 
             assertAll(
                     () -> assertEquals(List.of("plan_pausing"), keys(requested), "a request alone is pausing"),
-                    () -> assertEquals(List.of("plan_pausing", "plan_paused"), keys(reached),
-                            "a pause that holds is told after its request"));
-            assertLine("plan_pausing", at, Map.of("plan", planId, "point", "after_task"), reached.getFirst());
+                    () -> assertEquals(List.of("plan_paused"), keys(reached),
+                            "a pause that holds is told when it is reached"));
+            assertLine("plan_pausing", at, Map.of("plan", planId, "point", "after_task"), requested.getFirst());
             assertLine("plan_paused", at.plusSeconds(9), Map.of("plan", planId, "channel", "web", "device", DEVICE),
-                    reached.getLast());
+                    reached.getFirst());
             assertLine("plan_started", at.plusSeconds(20), Map.of("plan", planId, "channel", "cli"), started);
         }
 
         @Test
         @DisplayName("tells a pause that holds at once as paused alone")
         void pauseAtOnce() {
-            var now = PlanPauseRecord.builder().point("now").requestedAt(at).reachedAt(at).channel("cli").build();
-
-            assertEquals(List.of("plan_paused"), keys(NarrativeLines.paused(planId, now)),
+            assertEquals(List.of("plan_paused"), keys(NarrativeLines.paused(planId, null, pause("now", 0))),
                     "a pause that holds at once was never pausing");
+        }
+
+        @Test
+        @DisplayName("tells nothing of a pause that stands as it stood, and nothing where the plan runs")
+        void pauseUnchanged() {
+            var pausing = pause("after_task", -1);
+            var paused = pause("after_task", 9);
+
+            assertAll(
+                    () -> assertTrue(NarrativeLines.paused(planId, pausing, pausing).isEmpty(),
+                            "a request that stands is no event"),
+                    () -> assertTrue(NarrativeLines.paused(planId, paused, paused).isEmpty(),
+                            "a pause that stands is no event"),
+                    () -> assertTrue(NarrativeLines.paused(planId, paused, null).isEmpty(),
+                            "the cleared pause is the start's line"),
+                    () -> assertTrue(NarrativeLines.paused(planId, null, null).isEmpty(),
+                            "a running plan has no pause"));
+        }
+
+        @Test
+        @DisplayName("tells a pause whole where the change before it was not seen, and a new pause after another")
+        void pauseSeenLate() {
+            var earlier = PlanPauseRecord.builder().point("now").requestedAt(at.minusSeconds(30))
+                    .reachedAt(at.minusSeconds(30)).channel("cli").build();
+            var paused = pause("after_phase", 9);
+
+            assertAll(
+                    () -> assertEquals(List.of("plan_pausing", "plan_paused"),
+                            keys(NarrativeLines.paused(planId, null, paused)),
+                            "a pause first seen reached is told whole"),
+                    () -> assertEquals(List.of("plan_pausing", "plan_paused"),
+                            keys(NarrativeLines.paused(planId, earlier, paused)),
+                            "another pause than the one before is new"));
         }
 
         @ParameterizedTest
         @EnumSource(ReplanTrigger.Kind.class)
-        @DisplayName("tells a raised trigger once, also when the status and the record both hold it")
+        @DisplayName("tells a trigger with the change that raised it, and nothing while it stands or is cleared")
         void triggers(ReplanTrigger.Kind kind) {
             var trigger = CoreGenerators.replanTriggers().next(kind);
+            var later = trigger.toBuilder().raisedAt(trigger.raisedAt().plusSeconds(1)).build();
 
-            var lines = NarrativeLines.triggers(List.of(trigger, trigger));
+            var line = NarrativeLines.triggered(null, trigger).orElseThrow();
 
-            assertEquals(1, lines.size(), "one trigger is one event");
-            assertLine("replan_triggered", trigger.raisedAt(), Map.of("trigger", kind.wireName()), lines.getFirst());
+            assertLine("replan_triggered", trigger.raisedAt(), Map.of("trigger", kind.wireName()), line);
+            assertAll(
+                    () -> assertTrue(NarrativeLines.triggered(trigger, trigger).isEmpty(),
+                            "a trigger that stands is no event"),
+                    () -> assertTrue(NarrativeLines.triggered(trigger, null).isEmpty(),
+                            "a cleared trigger is no event"),
+                    () -> assertEquals(Optional.of(later.raisedAt()),
+                            NarrativeLines.triggered(trigger, later).map(NarrativeLine::at),
+                            "another trigger than the one before is told"));
         }
 
         static Stream<Arguments> pullRequests() {
@@ -371,9 +414,10 @@ class NarrativeLinesTest {
 
         @ParameterizedTest(name = "{0} by {1}: {2}")
         @MethodSource("endedRows")
-        @DisplayName("tells a row staged, started and ended, a failed one with the outcome of its plan")
+        @DisplayName("tells a row staged, started and ended, a failed one with the earlier outcome of its plan")
         void rowEnded(EpicQueueRow.Status status, PlanOutcome outcome, String key, String told) {
-            var lines = NarrativeLines.rows(List.of(row(status, true)), Map.of(planId, outcome));
+            var lines = NarrativeLines.rows(List.of(row(status, true)),
+                    Map.of(planId, new NarrativeLines.PlanEnd(outcome, at.plusSeconds(1))));
 
             assertEquals(List.of("row_staged", "row_started", key), keys(lines), "each step of the row is told");
             assertLine("row_staged", at, Map.of("plan", planId), lines.getFirst());
@@ -392,6 +436,20 @@ class NarrativeLinesTest {
                     () -> assertEquals(List.of("row_staged", "row_started"),
                             keys(NarrativeLines.rows(List.of(row(EpicQueueRow.Status.ABANDONED, true)), Map.of())),
                             "a failure waits for the plan's outcome"));
+        }
+
+        @Test
+        @DisplayName("dates a failed row at the outcome it waited for, so a reader past the row's end is told")
+        void rowFailedAtItsOutcome() {
+            var pastTheRow = at.plusSeconds(3);
+            var known = at.plusSeconds(5);
+
+            var lines = NarrativeLines.rows(List.of(row(EpicQueueRow.Status.ABANDONED, true)),
+                    Map.of(planId, new NarrativeLines.PlanEnd(PlanOutcome.HANDED_BACK, known)));
+
+            assertEquals(List.of("row_failed"), keys(new SubjectHistory(lines).since(pastTheRow)),
+                    "a reader past the row's end is told");
+            assertLine("row_failed", known, Map.of("plan", planId, "outcome", "handed_back"), lines.getLast());
         }
 
         @ParameterizedTest

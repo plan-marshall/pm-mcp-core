@@ -29,6 +29,20 @@ member then waited for an apply that never came, and refused every later accept 
   finalize. A revision a re-planning record names was applied and is no lapse. One refused at its boundary leaves the
   same two statuses: the caller tells the result of the boundary first, and the chat takes no second outcome.
 * The member has no other change: its shape, its codec and the schema stay, and it survives a restart with the status.
+* Amended 2026-12-27 (`PLAN-CL-114`): the window stays closed once the plan has left it. Behind a hand-back, and
+  for a returned plan, the plan goes on in `phase-6-finalize` through the post-run band, where the state no longer
+  tells what happened; the first form of this decision knew the state `finalize.hand-back` alone, so an accept in the
+  post-run band was queued and its boundary re-entered execute on a plan whose worktree is gone. `contains` now also
+  answers no for a status that says `post_run_only`
+  (link:../../../../pm-core/doc/adr/core-store/175-the-status-says-that-the-plan-left-its-run-without-landing.adoc[ADR core-store/175]).
+  The engine sets that member where the plan enters `finalize.hand-back` and where a post-run-only instance version
+  takes force (the events `fallback` and `empty_harvest`), and lets the queued revision lapse in the same write
+  (`RevisionWindow.left`). `ChatReadBack.reconciled` reads the same test, so a revision that lapsed at the hand-back is
+  told `lapsed` after a restart, never `refused`.
+* Amended 2026-12-27 (`PLAN-CL-114`): the landing record of `default:land-files` says whether the files were
+  written. The transition that completes the step and goes on wrote them (`work_performed: true`, the exit `written`);
+  the one that completes it and enters `finalize.hand-back` wrote nothing (`false`, the exit `not_applicable`). The
+  engine reads this from the target of the transition, because both exits complete the step `done`. The verifier refuses a `completes` clause on a transition into `finalize.hand-back` (Rule 9: the entry of that state records an open firing as failed), so a verified unit never takes the second form: there the step has no `done` record and the gap `files_not_applicable` says that nothing was written, which `LessonClaimEnd` reads as a release. The State Catalogue still gives the exit `not_applicable` that clause; the two are not reconciled here.
 
 == Alternatives Considered
 
@@ -54,5 +68,5 @@ member then waited for an apply that never came, and refused every later accept 
 
 == Source
 
-Plan `PLAN-CL-80-chat-narrative` deliverables 3 and 7; state-catalogue.adoc § A Proposal's States;
+Plan `PLAN-CL-80-chat-narrative` deliverables 3 and 7; plan `PLAN-CL-114` deliverable 1; state-catalogue.adoc § A Proposal's States;
 phase-workflows/08-dynamic-re-planning.adoc § Revision from a Chat.

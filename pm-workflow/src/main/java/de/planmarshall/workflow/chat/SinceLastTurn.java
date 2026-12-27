@@ -28,8 +28,13 @@ import de.planmarshall.core.store.NarrativeLine;
  * The offer fact {@code since_last_turn} of a chat's turn (Model Work § Since the Last Turn): the narrative lines of
  * the chat's subject and the outcomes of the chat's own proposals since the turn the generation served last.
  * <p>
- * It is read from the notices of the transcript, so the role is told what the operator sees and nothing else. The
- * caller writes the notices that are due before it composes the fact and starts the next reply.
+ * It is read from the notices of the transcript, so the role is told what the operator sees and nothing else.
+ * <p>
+ * The order is the caller's, and it is fixed: it writes the notices that are due, starts the reply turn, and only then
+ * composes the fact. While a reply is written no notice is written, so every notice of the transcript stands either
+ * before that reply turn, and is in the fact composed now, or behind it, and is in the next one. A fact composed
+ * before the reply is started would miss a notice written between the two, and the next fact, read from the reply turn
+ * on, would not hold it either.
  *
  * @param lines    the lines, in the order the transcript tells them
  * @param outcomes the outcomes of the chat's own proposals, in that order
@@ -44,7 +49,8 @@ public record SinceLastTurn(List<NarrativeLine> lines, List<ProposalOutcome> out
     }
 
     /**
-     * @param turns        the turns of the chat's transcript, in their order
+     * @param turns        the turns of the chat's transcript, in their order, read after the reply turn of the offer
+     *                     was started
      * @param previousTurn the reply turn the chat's generation served last; {@code null} on its first turn, which is
      *                     primed with the subject's core instead
      * @return what happened after that turn, with empty lists where nothing did; empty on a generation's first turn

@@ -368,7 +368,13 @@ class PlanChatApplyTest {
                     .state("outline.deep").build();
             UnaryOperator<WorkflowStatus> ended = status -> status.toBuilder().phase("completed")
                     .state("completed").build();
+            UnaryOperator<WorkflowStatus> behindTheHandBack = status -> status.toBuilder()
+                    .phase(ReplanFixtures.FINALIZE).state("finalize.record-metrics").postRunOnly(true).build();
+            UnaryOperator<WorkflowStatus> returned = status -> status.toBuilder().phase(ReplanFixtures.FINALIZE)
+                    .state("finalize.next-step").postRunOnly(true).build();
             return Stream.of(arguments("the merge", merged), arguments("the hand-back", handedBack),
+                    arguments("the hand-back, in the post-run band", behindTheHandBack),
+                    arguments("its return, in the post-run band", returned),
                     arguments("the return to the outline", outline), arguments("the end", ended));
         }
 
@@ -542,6 +548,29 @@ class PlanChatApplyTest {
             verify(boundary.follow(), boundary.decisions());
         }
 
+        // The states are those of the post-run band in the State Catalogue.
+        @ParameterizedTest(name = "at {0}")
+        @ValueSource(strings = {"finalize.next-step", "finalize.record-metrics"})
+        @DisplayName("lapses for a plan that was handed back or returned and stands in the post-run band: the "
+                + "apply is not reached and nothing re-enters execute")
+        void lapsesInThePostRunBand(String state) {
+            var submit = amending();
+            var queued = queue(submit);
+            var input = boundaryInput(submit, queued).build();
+            plan.update(status -> status.toBuilder().phase(ReplanFixtures.FINALIZE).state(state).postRunOnly(true)
+                    .build());
+            var boundary = untouched();
+
+            assertInstanceOf(Lapsed.class, boundary(input, ReplanFixtures.strictPortsReplayed(), boundary),
+                    "the revision lapses behind the hand-back");
+
+            assertAll(
+                    () -> assertTrue(plan.status().queued().isEmpty(), "the lapse clears queued_revision"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no re-planning record is written"),
+                    () -> assertEquals(state, plan.status().state(), "the plan stays in the post-run band"));
+            verify(boundary.follow(), boundary.decisions());
+        }
+
         @Test
         @DisplayName("lapsed wins where the revision would be refused as well")
         void lapsedWinsOverRefused() {
@@ -703,9 +732,9 @@ class PlanChatApplyTest {
                     .boundaryTaskId("TASK-003").build(), ReplanFixtures.nicePorts()), "the revision is queued")
                     .queued();
             DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
-            decisions.withdrawHeldTask(anyObject(ScopeTransaction.class), eq("TASK-003"));
             decisions.closeWithdrawn(anyObject(ScopeTransaction.class), eq("D-0007"), eq("removed_by_revision"),
                     eq("TASK-003"));
+            decisions.withdrawHeldTask("TASK-003");
             replay(decisions);
 
             var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
@@ -746,7 +775,7 @@ class PlanChatApplyTest {
                     .boundaryTaskId("TASK-003").build(), ReplanFixtures.nicePorts()), "the revision is queued")
                     .queued();
             DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
-            decisions.withdrawHeldTask(anyObject(ScopeTransaction.class), eq("TASK-003"));
+            decisions.withdrawHeldTask("TASK-003");
             replay(decisions);
 
             var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
@@ -843,21 +872,130 @@ class PlanChatApplyTest {
         }
     }
 
+    // The task and decision ids are the wire format of the plan fixture.
+    @Nested
+    @DisplayName("the withdrawal of a held task")
+    class HeldTaskWithdrawal {
+
+        private BoundaryInput waitingHeld(Submit submit, QueuedRevision queued) {
+            return boundaryInput(submit, queued).waiting(new AskedDecision("D-0007", "TASK-003", true)).build();
+        }
+
+        @Test
+        @DisplayName("a boundary that is rolled back withdraws no held task")
+        void rolledBackBoundaryWithdrawsNothing() {
+            var submit = amending();
+            var input = waitingHeld(submit, queue(submit));
+            DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
+            replay(decisions);
+
+            assertThrows(IllegalStateException.class, () -> plan.committed(transaction -> {
+                PlanChatApply.boundary(plan.scope(), transaction, input, ReplanFixtures.nicePorts(),
+                        new BoundaryPorts(anyFollow(), decisions));
+                throw new IllegalStateException("the call ends before its commit");
+            }), "the call ends without a commit");
+
+            verify(decisions);
+        }
+
+        @Test
+        @DisplayName("a commit that fails leaves the held task held, and the retried boundary withdraws it once")
+        void failedCommitLeavesTheTaskHeld() {
+            var submit = amending();
+            var input = waitingHeld(submit, queue(submit));
+            DecisionWaitPort untouched = createStrictMock(DecisionWaitPort.class);
+            replay(untouched);
+            StepHook hook = createMock(StepHook.class);
+            hook.after(eq(ScopeTransaction.Step.STAGE), anyInt());
+            expectLastCall().andThrow(new IllegalStateException("the commit fails"));
+            replay(hook);
+            var failing = ScopeTransaction.open(LockDoubles.holdingEverything(), plan.scope(), event -> {
+                // no audit record is owed by the apply
+            }, Clock.fixed(ReplanFixtures.AT, ZoneOffset.UTC), hook);
+            assertInstanceOf(Applied.class, PlanChatApply.boundary(plan.scope(), failing, input,
+                            ReplanFixtures.nicePorts(), new BoundaryPorts(anyFollow(), untouched)),
+                    "the boundary staged the revision");
+            assertThrows(IllegalStateException.class, failing::commit, "the commit of the boundary fails");
+            verify(untouched);
+            DecisionWaitPort retried = createStrictMock(DecisionWaitPort.class);
+            retried.withdrawHeldTask("TASK-003");
+            replay(retried);
+
+            assertInstanceOf(Applied.class, boundary(input, ReplanFixtures.nicePorts(),
+                    new BoundaryPorts(anyFollow(), retried)), "the retried boundary applies the revision");
+
+            verify(retried);
+        }
+
+        @Test
+        @DisplayName("the decision of a removed task is closed inside the transaction, its task withdrawn behind it")
+        void decisionClosedInsideAndTaskWithdrawnBehind() {
+            var submit = removingThird();
+            var input = waitingHeld(submit, queue(submit));
+            var order = new ArrayList<String>();
+            DecisionWaitPort decisions = createMock(DecisionWaitPort.class);
+            decisions.closeWithdrawn(anyObject(ScopeTransaction.class), eq("D-0007"), eq("removed_by_revision"),
+                    eq("TASK-003"));
+            expectLastCall().andAnswer(() -> {
+                order.add("closed");
+                return null;
+            });
+            decisions.withdrawHeldTask("TASK-003");
+            expectLastCall().andAnswer(() -> {
+                order.add("withdrawn");
+                return null;
+            });
+            replay(decisions);
+
+            plan.committed(transaction -> {
+                PlanChatApply.boundary(plan.scope(), transaction, input, ReplanFixtures.nicePorts(),
+                        new BoundaryPorts(anyFollow(), decisions));
+                order.add("staged");
+                return null;
+            });
+
+            verify(decisions);
+            assertEquals(List.of("closed", "staged", "withdrawn"), order, "the queue is written after the commit");
+        }
+
+        @Test
+        @DisplayName("the recovery reads the revision from the plan's own record: the last one the operator decided")
+        void lastRevisionIsThePlansOwnRecord() {
+            var before = PlanChatApply.lastRevision(plan.status());
+            var submit = amending();
+            var queued = queue(submit);
+            assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued).build(),
+                    ReplanFixtures.nicePorts(), told(anyFollow())), "the revision is applied");
+            var applied = plan.status();
+            var ofATask = CoreGenerators.replanRecords().next(DecidedBy.TASK);
+            var followed = applied.toBuilder().replans(List.of(applied.replans().getFirst(), ofATask)).build();
+
+            assertAll(
+                    () -> assertTrue(before.isEmpty(), "a plan no chat revised owes no withdrawal"),
+                    () -> assertEquals(Optional.of(applied.replans().getFirst().recordedAt()),
+                            PlanChatApply.lastRevision(applied), "the applied revision names its instant"),
+                    () -> assertEquals(Optional.of(applied.replans().getFirst().recordedAt()),
+                            PlanChatApply.lastRevision(followed), "a later record of a task is not a revision"),
+                    () -> assertTrue(PlanChatApply.lastRevision(applied.toBuilder().replans(List.of(ofATask))
+                            .build()).isEmpty(), "a re-planning of a task owes no withdrawal"));
+        }
+    }
+
     @Nested
     @DisplayName("the change of the plan's intent")
     class IntentChange {
 
-        private IntentRevision.Change.ChangeBuilder narrowed() {
+        private IntentRevision.Change narrowed() {
             return IntentRevision.Change.builder().judgment(ReplanFixtures.judgment())
                     .deliverables(allKeptBut(ReplanFixtures.changed(outline, 3, Change.REMOVED)))
                     .newTasks(List.of()).revisedIntent(intentWithout("AC-3")).followUpTitle("The third criterion")
-                    .followUpScope("What the narrowed intent leaves out");
+                    .followUpScope("What the narrowed intent leaves out").build();
         }
 
         @Test
         @DisplayName("accepted and applied, yields the next revision of the intent record, without a trigger or charge")
         void appliedAsTheNextIntentRevision() {
-            var proposed = assertInstanceOf(IntentRevision.Revised.class, IntentRevision.propose(narrowed().build()),
+            var proposed = assertInstanceOf(IntentRevision.Revised.class, IntentRevision.propose(narrowed()),
                     "a revision is proposed");
             var submit = proposed.submit();
             var queued = queue(submit);
@@ -879,7 +1017,8 @@ class PlanChatApplyTest {
         @Test
         @DisplayName("a revised intent whose Satisfies coverage the revised outline misses is refused at the accept")
         void coverageIsChecked() {
-            var keepsCriterion = narrowed().revisedIntent(plan.intentStore().current().intentRecord()).build();
+            var keepsCriterion = narrowed().toBuilder()
+                    .revisedIntent(plan.intentStore().current().intentRecord()).build();
             var proposed = assertInstanceOf(IntentRevision.Revised.class, IntentRevision.propose(keepsCriterion),
                     "a revision is proposed");
 
@@ -895,7 +1034,7 @@ class PlanChatApplyTest {
         @Test
         @DisplayName("a change outside the surface is a follow-up proposal and changes neither plan nor budget")
         void outsideTheSurfaceChangesNothing() {
-            var proposed = IntentRevision.propose(narrowed()
+            var proposed = IntentRevision.propose(narrowed().toBuilder()
                     .deliverables(allKeptBut(ReplanFixtures.changed(outline, 3, Change.AMENDED)))
                     .surface(path -> !path.endsWith("Fixture3.java")).build());
 
