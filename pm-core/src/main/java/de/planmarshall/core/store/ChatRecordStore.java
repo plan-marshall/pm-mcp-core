@@ -243,7 +243,7 @@ public final class ChatRecordStore {
             case ENTRY, WORKSPACE -> throw new IllegalArgumentException(
                     "A pending entry moves into a plan or an epic, not into the scope " + scope.type().wireName());
         };
-        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+        if (!isDirectory(directory)) {
             return List.of();
         }
         List<Path> files;
@@ -303,13 +303,13 @@ public final class ChatRecordStore {
         return List.copyOf(open);
     }
 
-    /** @return whether the entry's or its chat directory is there; only a confirmed absence is a {@code false} */
+    /** @return whether a scope's directory or its chat directory is there; only a confirmed absence is a {@code false} */
     private static boolean isDirectory(Path directory) {
         try {
             var attributes = Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!attributes.isDirectory()) {
                 throw StoreRefusal.unreadable(directory, ChatRecord.FORMAT_VERSION,
-                        "the directory of the entry's chats is a link or no directory", null);
+                        "the directory of the chats is a link or no directory", null);
             }
             return true;
         } catch (NoSuchFileException _) {

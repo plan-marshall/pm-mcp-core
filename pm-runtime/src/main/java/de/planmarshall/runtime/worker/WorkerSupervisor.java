@@ -253,7 +253,10 @@ public final class WorkerSupervisor implements GradingWorkers {
                     }
                 }
                 for (var request : startable(role, requests, endedGenerationIds)) {
-                    outcomes.add(startOne(request));
+                    // the gate is asked at each start: an acceptance withdrawn mid-batch declines the later requests
+                    outcomes.add(outcomes.isEmpty() || environment.eligibilityGate().admits(roleName, harness)
+                            ? startOne(request)
+                            : new StartOutcome.Declined(WorkerStartRefusal.HARNESS_INELIGIBLE, null));
                     if (environment.startGuard().holds(roleName, harness)) {
                         // the guard filled mid-batch: the remaining requests are not attempted and count nothing
                         break;

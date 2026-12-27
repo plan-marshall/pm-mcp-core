@@ -464,6 +464,22 @@ class ChatRecordStoreTest {
     }
 
     @Test
+    @DisplayName("a chat directory that is no directory is refused, and only a missing one is an empty history")
+    void chatDirectoryThatIsNoDirectoryIsRefused() throws Exception {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var planScope = new Scope(ScopeType.PLAN, planId);
+        var directory = store.chatDirectory(new Subject(SubjectKind.PLAN, planId), planScope);
+        Files.createDirectories(directory.getParent());
+        var missing = store.movedWithEntry(planScope);
+        Files.writeString(directory, "");
+
+        assertAll(
+                () -> assertEquals(List.of(), missing, "a missing chat directory should hold no history"),
+                () -> assertThrows(StoreRefusal.class, () -> store.movedWithEntry(planScope),
+                        "a file in the directory's place is refused"));
+    }
+
+    @Test
     @DisplayName("the records laid aside in a plan are read as the entry's history, and no chat of the plan is one")
     void recordsLaidAsideAreTheEntrysHistory() throws Exception {
         var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());

@@ -34,7 +34,7 @@ repository yet, and the status stays with the act that is specified for it.
 * A row file that carries one of the four is refused by the schema and by `EpicQueueRowCodec` like any unknown status.
   There is no migration: no act ever wrote one of them, so no ledger written by the product holds one.
 * The schema changes in place under `format_version: 1` (R13). Its digest is
-  `c0225de9e4fcfb511896162eaf9387f0f2668b112c743077aab1f8344571f606`, which `ConfigFileKindPinTest` pins with this ADR; no line of `schema-first-digests.txt` changes. ADR
+  `807c8404d87f5775ef7bfea947bfbe511f317b3e6c1ffe6447b1b2f5bc03f375`, which `ConfigFileKindPinTest` pins with this ADR; no line of `schema-first-digests.txt` changes. ADR
   core-store/158, which the pin named before, keeps its decision on the bound of `ordinal`.
 * The rule for the future: a status comes back together with the act that sets it. A plan that needs an operator's
   park verb, a successor row or a split of a row adds the status, its writer, its lift where it has one and the

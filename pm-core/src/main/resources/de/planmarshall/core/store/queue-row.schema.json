@@ -18,7 +18,7 @@
     },
     "held": {
       "type": ["object", "null"],
-      "description": "Set when the server could not start the row (row_unknown, row_not_launchable, spec_unreadable), a task serving it closed lost (role_undefined, class_mismatch, role_unqualified, role_unavailable, attempts_spent), or a row it depends on ended without landing (prerequisite_ended); shown as a hold of kind held with its acts (state-catalogue/01, Holds and Their Acts); epic.next-work skips a held row until the effective role set changes or the operator acts on the epic, which clears it. null otherwise.",
+      "description": "Set when the server could not start the row (row_unknown, row_not_launchable, spec_unreadable, or a reason of the start gate other than lifecycle_closed), a task serving it closed lost (role_undefined, class_mismatch, role_unqualified, role_unavailable, attempts_spent), or a row it depends on ended without landing (prerequisite_ended); shown as a hold of kind held with its acts (state-catalogue/01, Holds and Their Acts); epic.next-work skips a held row until the effective role set changes or the operator acts on the epic, which clears it; a hold for a refused start is also lifted by the run that finds its reason gone. null otherwise.",
       "required": ["reason", "at"],
       "additionalProperties": false,
       "properties": {

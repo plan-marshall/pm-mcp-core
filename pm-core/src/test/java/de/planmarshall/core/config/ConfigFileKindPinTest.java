@@ -358,7 +358,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
                 Pin.changed(
                         "pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc",
-                        "c0225de9e4fcfb511896162eaf9387f0f2668b112c743077aab1f8344571f606"));
+                        "807c8404d87f5775ef7bfea947bfbe511f317b3e6c1ffe6447b1b2f5bc03f375"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
                         "5c2fe307caf8a12e7ab8ca4f13048e0bff79e06ebd5e97fc34b06fd3f62ade69"));

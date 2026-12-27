@@ -164,13 +164,13 @@ public final class ConsentGate {
         Objects.requireNonNull(channel, "channel");
         requireScope(request);
         requireDevice(channel, deviceId);
-        if (snapshot.isRemembered(request.kind(), request.projectId(), request.scripts())) {
-            return Decision.pass();
-        }
         if (answer == Answer.YES && request.kind().standing()) {
             throw new IllegalArgumentException(
                     "The consent kind '%s' is offered with yes_remember and no only, so no yes link exists for it"
                             .formatted(request.kind().wireName()));
+        }
+        if (snapshot.isRemembered(request.kind(), request.projectId(), request.scripts())) {
+            return Decision.pass();
         }
         return switch (answer) {
             case YES -> Decision.pass();

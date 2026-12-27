@@ -568,7 +568,9 @@ workers.
 The acceptance of unenforced egress is asked by the gate, not handed to it once:
 `of(profile, platform, unenforcedEgressAccepted)` and `evaluate(profile, platform, facts, unenforcedEgressAccepted)`
 take a `BooleanSupplier` that defaults to not accepted, and every verdict that meets an `egress` stage recorded
-`unenforced` asks it, so a withdrawal refuses the next start; a record with enforced egress never asks. The daemon hands
+`unenforced` asks it, so a withdrawal refuses the next start; a record with enforced egress never asks. The supervisor
+asks the gate once for a batch and again before each further start of it, so a withdrawal while one worker of a batch
+starts declines the requests after it `harness_ineligible`. The daemon hands
 in `UnenforcedEgressAcceptance` of `pm-core`, which reads the consent `accept_unenforced_egress` from the consent store
 and counts an unreadable store as not accepted
 (link:../../../pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc[ADR

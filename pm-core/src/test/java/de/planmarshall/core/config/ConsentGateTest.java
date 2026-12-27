@@ -25,6 +25,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -123,6 +125,37 @@ class ConsentGateTest {
                         "yes_remember records the acceptance"),
                 () -> assertFalse(declined.runs(), "a no leaves the worker or the job refused"),
                 () -> assertNull(declined.toRecord(), "a no records no acceptance"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = ConsentKind.class,
+            names = {"TRANSCRIBE_BROWSER", "TRANSCRIBE_PROVIDER", "ACCEPT_UNENFORCED_EGRESS"})
+    @DisplayName("a standing kind has no plain yes")
+    void standingKindHasNoPlainYes(ConsentKind kind) {
+        var request = ConsentGate.Request.machine(kind);
+        var gate = empty();
+
+        assertAll(
+                () -> assertTrue(kind.standing(), "the kind should be a standing one"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
+                        "a plain yes is refused without the consent"));
+    }
+
+    // The provider's transcription consent is bound to its provider and is no machine entry, so it has no case here.
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = ConsentKind.class, names = {"TRANSCRIBE_BROWSER", "ACCEPT_UNENFORCED_EGRESS"})
+    @DisplayName("a remembered standing kind still has no plain yes")
+    void rememberedStandingKindHasNoPlainYes(ConsentKind kind) {
+        var request = ConsentGate.Request.machine(kind);
+        var gate = remembered(kind, "", List.of());
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
+                        "a plain yes is refused with the consent"),
+                () -> assertTrue(gate.answer(request, ConsentGate.Answer.YES_REMEMBER,
+                        Consent.Channel.CLI, null).runs(), "a remembered consent still passes"));
     }
 
     @Test

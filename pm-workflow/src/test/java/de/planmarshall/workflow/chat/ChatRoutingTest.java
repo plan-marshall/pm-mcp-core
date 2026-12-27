@@ -222,6 +222,11 @@ class ChatRoutingTest {
         return Stream.of(
                 Arguments.of("plan", plan, REPLAN),
                 Arguments.of("epic", new ChatSubject.Epic(epicId), DECOMPOSE),
+                Arguments.of("decomposition draft", new ChatSubject.DecompositionDraft(epicId), DECOMPOSE),
+                Arguments.of("register", new ChatSubject.Register(epicId, EpicRegisterItem.Register.FINDINGS),
+                        DECOMPOSE),
+                Arguments.of("register item", new ChatSubject.RegisterItem(epicId,
+                        CoreGenerators.epicRegisterItems().next().itemId()), DECOMPOSE),
                 Arguments.of("plan start", new ChatSubject.StartPlan(entryId), REFINE),
                 Arguments.of("epic start", new ChatSubject.StartEpic(entryId), DECOMPOSE),
                 Arguments.of("ended plan", new ChatSubject.EndedPlan(planId), REPLAN),
@@ -230,6 +235,16 @@ class ChatRoutingTest {
                         new ChatSubject.Decision(decisionId(), plan, ChatSubject.Raiser.SERVER_RULE, null), REPLAN),
                 Arguments.of("worker-asked decision",
                         new ChatSubject.Decision(decisionId(), plan, ChatSubject.Raiser.TASK, ASKING), ASKING));
+    }
+
+    @Test
+    @DisplayName("the subjects of the resource-tools rule are every kind the chat knows")
+    void subjectsOfEveryKindNameEveryPermittedSubject() {
+        var covered = subjectsOfEveryKind().map(arguments -> arguments.get()[1].getClass())
+                .collect(Collectors.toSet());
+
+        assertEquals(Set.of(ChatSubject.class.getPermittedSubclasses()), covered,
+                "every permitted subject should have a case");
     }
 
     @Test
