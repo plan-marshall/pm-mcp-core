@@ -21,6 +21,10 @@
  * That path is the intake driver {@link de.planmarshall.runtime.kit.KitIntake} (Kits § Intake): fetch, digests, level 1,
  * the unscreened storage, level 2, the labeller's proposal and the operator's confirmation, over the ports of
  * {@link de.planmarshall.runtime.kit.KitIntakePorts}.
+ * <p>
+ * For the levels below the machine, {@link de.planmarshall.runtime.kit.KitRegistry#offerTo} is what the machine offers a
+ * project, {@link de.planmarshall.runtime.kit.CheckoutSkills} lists the skills of a project's checkout for an adoption, and
+ * {@link de.planmarshall.runtime.kit.EpicSelectionStore} keeps an epic's selection.
  */
 @NullMarked
 package de.planmarshall.runtime.kit;

@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted.
+Accepted. ADR runtime-kit/017 changes which entry a take-back restores, the order of its steps and when the credential
+of another destination is deleted.
 
 == Date
 

@@ -57,7 +57,7 @@ public final class KitIntake {
     /** The update names an item the registry does not hold. */
     public static final String ITEM_UNKNOWN = KitStoreRefusal.Reason.ITEM_UNKNOWN.wire();
 
-    /** The update's source is at the recorded pin. */
+    /** The request states nothing that differs from what is recorded and installed. */
     public static final String PIN_UNCHANGED = "pin_unchanged";
 
     /** The files of an item that passed level 1 could not be stored in the intake area. */
@@ -211,6 +211,9 @@ public final class KitIntake {
             return refused(KitRefusal.Reason.SOURCE_INVALID.wire(),
                     "an update keeps the kind of the recorded source");
         }
+        if (recorded != null && !recorded.origin().equals(request.origin())) {
+            return refused(KitRefusal.Reason.SOURCE_INVALID.wire(), "an update keeps the recorded origin");
+        }
         var intakeId = ports.intakeIds().get();
         var area = KitIntakeRecorder.area(ports.base(), intakeId);
         var waiting = false;
@@ -273,9 +276,9 @@ public final class KitIntake {
             return refused(KitRefusal.Reason.PIN_INVALID.wire(), "the content is not the one the pin names");
         }
         var source = source(request, pin);
-        if (recorded != null && recorded.source().pin().equals(source.pin()) && recorded.digests().equals(digests)
+        if (recorded != null && recorded.digests().equals(digests) && statesNothingNew(request, source, recorded)
                 && installed(recorded)) {
-            return refused(PIN_UNCHANGED, "the source is at the recorded pin");
+            return refused(PIN_UNCHANGED, "the source is at the recorded pin, and the request states nothing new");
         }
         if (!storedUnscreened(area, content)) {
             return refused(INTAKE_AREA_UNWRITABLE, "the intake area could not be written");
@@ -310,6 +313,16 @@ public final class KitIntake {
         var problems = proposal.map(proposed -> KitLabelling.problems(proposed, ground)).orElse(List.of());
         return new KitIntakeStep.Proposed(intake.toBuilder()
                 .proposal(problems.isEmpty() ? proposal.orElse(null) : null).proposalProblems(problems).build(), null);
+    }
+
+    /**
+     * Whether the request states what is recorded: the source with every member, among them the location and the release
+     * URL, the licence, and no credential, because a stated credential is never compared with the stored one. A licence
+     * the request leaves out is the recorded one.
+     */
+    private static boolean statesNothingNew(KitIntakeRequest request, KitSource source, KitItemRecord recorded) {
+        return recorded.source().equals(source) && request.credential() == null
+                && (request.licence() == null || request.licence().equals(recorded.licence()));
     }
 
     /**

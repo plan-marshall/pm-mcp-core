@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import javax.crypto.SecretKey;
 import lombok.Builder;
@@ -33,9 +34,10 @@ import de.planmarshall.core.store.StoreSnapshot;
 /**
  * The writer and reader of the machine's settings of {@code machine-config.json} that this package owns (Store Schemas §
  * Machine Configuration Store): the provider defaults ({@code providers}), how a start takes its documents
- * ({@code sources.documents_mode}), the durations of the one cleanup ({@code cleanup}) and the machine's default of each
- * plan behaviour axis ({@code plan_defaults}). The provider step of the machine's onboarding and its later runs write the
- * defaults, the machine's settings write the other three, all under {@code locks/machine-config.lock}.
+ * ({@code sources.documents_mode}), the durations of the one cleanup ({@code cleanup}), the machine's default of each
+ * plan behaviour axis ({@code plan_defaults}), its speech transcription ({@code transcribe}) and its ecosystems
+ * ({@code ecosystems}). The provider step of the machine's onboarding and its later runs write the
+ * defaults, the machine's settings write the others, all under {@code locks/machine-config.lock}.
  * <p>
  * A write is one short transaction on the lock: it reads the document again, checks the caller's revision, replaces that
  * one member — every other member of the operator's document survives, among them {@code credentials.store}, which only
@@ -301,6 +303,56 @@ public final class MachineConfigurationStore {
                 bytes -> bytes == null ? MachineConfigurationCodec.createTranscribe(transcribe)
                         : MachineConfigurationCodec.writeTranscribe(storeFile.store(), bytes, transcribe,
                         revision + 1, integrityKey, audit));
+    }
+
+    /**
+     * Reads the machine's ecosystems without a lock. A document in which only this member is invalid is answered with
+     * the defect and its revision, so that the operator sees what is wrong and {@link #writeEcosystems(Set, long)} can
+     * replace the member. The member stays invalid for {@link #read()} and for every other write, which refuse the
+     * document.
+     *
+     * @return the ecosystems, or {@code general} alone with the defect of the member; the revision is
+     *         {@value #NO_DOCUMENT} if the document does not exist
+     * @throws StoreRefusal         if the document is in another format version or unreadable in another member
+     * @throws UncheckedIOException if the document exists and cannot be read
+     */
+    public MachineEcosystems readEcosystems() {
+        return ecosystems(StoreSnapshot.read(storeFile.store()).content().orElse(null));
+    }
+
+    /**
+     * Records the machine's {@code ecosystems}, {@code general} always among them, and increments the revision. The
+     * member the document holds is replaced unread, so this write repairs an invalid one.
+     *
+     * @param ecosystems the ecosystems the operator chose
+     * @param revision   the revision {@link #readEcosystems()} answered
+     * @throws IllegalArgumentException if the set holds a value that is no ecosystem id; the document is not read then
+     * @throws SettingsConflict         if the document holds another revision than {@code revision}, with the current
+     *                                  {@link MachineEcosystems}
+     * @throws StoreRefusal             if the document is in another format version or unreadable in another member
+     * @throws UncheckedIOException     if the document cannot be read or written
+     * @throws InternalFaultException   if the lock of the document must not be acquired by the transaction
+     */
+    public void writeEcosystems(Set<String> ecosystems, long revision) {
+        var normalized = MachineConfigurationCodec.normalizedEcosystems(
+                Objects.requireNonNull(ecosystems, "ecosystems"));
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(storeFile.lockKey());
+            var document = storeFile.read(transaction).orElse(null);
+            var current = ecosystems(document);
+            if (current.revision() != revision) {
+                throw new SettingsConflict(storeFile.store(), revision, current.revision(), current);
+            }
+            storeFile.write(transaction, document == null ? MachineConfigurationCodec.createEcosystems(normalized)
+                    : MachineConfigurationCodec.writeEcosystems(storeFile.store(), document, normalized, revision + 1,
+                    integrityKey, audit));
+        }
+    }
+
+    private MachineEcosystems ecosystems(byte @Nullable [] document) {
+        return document == null
+                ? new MachineEcosystems(Set.of(MachineConfigurationCodec.GENERAL_ECOSYSTEM), null, NO_DOCUMENT)
+                : MachineConfigurationCodec.readEcosystems(storeFile.store(), document, integrityKey, audit);
     }
 
     /**

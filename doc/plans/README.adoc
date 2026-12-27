@@ -543,9 +543,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |Milestone 13
 
 |`kit-levels-engine`
-|The levels of the kit's selection: the default whitelist of a project without `kit`, the level operations with their refusals and the `provides` check at every level, checkout skill discovery and adoption, and the epic's selection store
-|`open`
-|`kit-selection-data`
+|The levels of the kit's selection: the default whitelist of a project without `kit`, the level operations with their refusals and the `provides` check at every level, checkout skill discovery and adoption, and the epic's selection store; the operator's acts and the forms are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`
+|`done`
+|nothing
 |Milestone 13
 
 |`kit-task-selection`

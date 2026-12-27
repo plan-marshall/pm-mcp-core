@@ -253,6 +253,35 @@ class ProviderCatalogueTest {
                         "the refusal reports catalogue_tampered"));
     }
 
+    @ParameterizedTest(name = "invalid ecosystems before the providers: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("a tampered catalogue is audited once although an invalid ecosystems member is read around")
+    void tamperedCatalogueBesideInvalidEcosystems(boolean before, @TempDir Path base) throws Exception {
+        writeMachineLevel(base, KeyGenerator.getInstance("HmacSHA256").generateKey(), """
+                {"format_version":1,"revision":1,"records":[
+                  {"provider_id":"gitlab-work","implementation":"gitlab","cli_variant":"glab",
+                   "origins":["gitlab.example.com"],"display_name":"GitLab Work"}
+                ]}""");
+        var head = "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900,";
+        var providers = "\"providers\":{\"gitlab-work\":{\"available\":false,\"variant\":\"native\"}}";
+        var ecosystems = "\"ecosystems\":\"java\"";
+        var document = head + (before ? ecosystems + "," + providers : providers + "," + ecosystems) + "}";
+        var file = base.resolve("machine-config.json");
+        var expected = new ArrayList<CatalogueFinding>();
+        MachineConfigurationCodec.read(file, (head + providers + "}").getBytes(StandardCharsets.UTF_8), null,
+                expected::add);
+        var audited = new ArrayList<CatalogueFinding>();
+
+        var read = MachineConfigurationCodec.readEcosystems(file, document.getBytes(StandardCharsets.UTF_8), null,
+                audited::add);
+
+        assertAll("The tampered catalogue beside the invalid member",
+                () -> assertTrue(read.defectValue().isPresent(), "the defect of the member is reported"),
+                () -> assertEquals(List.of(CatalogueFinding.Code.CATALOGUE_TAMPERED),
+                        audited.stream().map(CatalogueFinding::code).toList(), "the tampering is audited once"),
+                () -> assertEquals(expected, audited, "the events are those of a valid document"));
+    }
+
     @Test
     @DisplayName("the shipped provider catalogue is registered for the native image")
     void nativeImageRegistration() throws Exception {
