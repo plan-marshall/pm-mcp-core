@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-27: PLAN-CL-114 is analyzed (#1301); PLAN-CL-108 (#1303), -110 and -113 (#1304, a second pull request follows) run, one slot is free. NEXT: land the ledger, drain the message the operator expects on main, emit PLAN-CL-116 (seven deliverables), then analyze each landing when its message arrives; new leftovers open the next shared plan. Owed through the operator: the documentation pull requests named in the Watches, and the answer to message ui-improvements-orchestrator-010 if it was not pasted yet.
+**Resume anchor**: 2026-12-27: the ledger is landed (#1312) and PLAN-CL-116 is emitted; its row turns to running on the operator's word. PLAN-CL-108 (#1303), -110 and -113 (#1304, a second pull request follows) run; nothing else is staged. NEXT: analyze each landing when its message arrives; new leftovers open the next shared plan. OWED BY THE OPERATOR: two words on PM-1 (the dependency on de.cuioss:workflow-core, an epic of its own; Decisions 2026-12-27). Owed through the operator: the documentation pull requests named in the Watches, and the answer to message ui-improvements-orchestrator-010 if it was not pasted yet.
 **Phase**: orchestrating
 **Archived**: 112 rows in queue/archive/, 112 files in plans/archive/ and 9 charters in workstreams/archive/
 **Running**:
