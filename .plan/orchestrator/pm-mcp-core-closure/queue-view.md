@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-27: PLAN-CL-13, -80, -111 and -112 are landed, analyzed and archived; the epic is condensed (generation 12). Nothing runs; all four slots are free. Staged and unblocked: PLAN-CL-108, -110, -113, -114, -115. NEXT: when the operator asks for an emit, PLAN-CL-114 and PLAN-CL-115 first, then PLAN-CL-113 and PLAN-CL-108, PLAN-CL-110 last (## Decisions, 2026-12-27). PLAN-CL-114 and -115 hold four deliverables each and take later leftovers on a similar location, up to eight. Owed to the clients: the operator passes on the glyph set (Watches, message -006). Owed outside: the documentation pull requests named in the Watches.
+**Resume anchor**: 2026-12-27: PLAN-CL-13, -80, -111 and -112 are landed, analyzed and archived; the epic is condensed (generation 12). Nothing runs; all four slots are free. Staged and unblocked: PLAN-CL-108, -110, -113, -114, -115. NEXT: when the operator asks for an emit, PLAN-CL-114 and PLAN-CL-115 first, then PLAN-CL-113 and PLAN-CL-108, PLAN-CL-110 last (## Decisions, 2026-12-27). PLAN-CL-114 and -115 hold four deliverables each and take later leftovers on a similar location, up to eight. Owed outside: the documentation pull requests named in the Watches.
 **Phase**: orchestrating
 **Archived**: 110 rows in queue/archive/, 110 files in plans/archive/ and 9 charters in workstreams/archive/
 **Queue** (staged, in order):
