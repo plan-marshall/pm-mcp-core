@@ -464,7 +464,7 @@ The operator opens the start of an epic in either client with `POST /api/v1/proj
 |— (`entry`)
 |`auto`
 |`start-epic.ready` (`create`).
-|`auto start.create-scope` for an epic: re-checks the identifier, the lifecycle gate or the project's pilot enrolment, the configuration state, every source stored and screened, and that no ledger changes are stranded in the primary checkout (`ledger_changes_stranded`, naming the paths); writes the ledger, the machine store (with the epic's `kit.json` where a selection was set and the epic's identity mark on `epics/<epic_id>/identity.json`), and the deletion of the entry in the fixed order above.
+|`auto start.create-scope` for an epic: re-checks the identifier, the lifecycle gate or the project's pilot enrolment, the configuration state, every source stored and screened, and that no ledger changes are stranded in the primary checkout (`ledger_changes_stranded`, naming the paths), and, under the workspace lock of the project, that the letters of the epic's identity mark are still free among the active epics read under that lock (`identity_mark_in_use` with the free alternatives, as the act `set_identity_mark` refuses it: two starts do not see each other's letters at `start-epic.ready`, so the second creation is refused and writes nothing); writes the ledger, the machine store (with the epic's `kit.json` where a selection was set and the epic's identity mark on `epics/<epic_id>/identity.json`), and the deletion of the entry in the fixed order above.
 |`created` (the epic exists at `epic.decompose`) -> `start-epic.committed`; `refused{reason}` -> `start-epic.ready`.
 |link:../model-work/08-epic-coordination.adoc#epic-workflow[Model Work Specification, Epic Workflow]
 

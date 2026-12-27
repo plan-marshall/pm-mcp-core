@@ -1013,6 +1013,11 @@ project's active plans, active epics, onboarding state and summary
 a tombstoned plan or epic is left out before the list is ordered so it never shifts a delivered key.
 `archivedPlans` reads the archive through `PlanLocation` and the archived status; `endedEpics` reads the epic status's
 `terminal_reason` and the header's `archived_at` (link:../adr/workflow-plan/039-ended-work-leaves-out-deleted-plans-and-epics.adoc[ADR 039]).
+An epic the release of its project ended, and one an integrity abort ended, has no `archived_at`: neither touches the
+ledger (link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]).
+Where the lookup of the header answers none, `endedEpics` takes the end instant from the status itself, the instant it
+entered its terminal state (`phase_entered_at`), as `EpicTime.endOf` does, so `EpicEnd.endedAt` is set for every ended
+epic and the list holds it with its outcome. Tests: `EndedWorkTest`.
 
 == The Timeline's Stable Sequence
 

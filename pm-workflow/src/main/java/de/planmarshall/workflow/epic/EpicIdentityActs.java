@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 
 import lombok.experimental.UtilityClass;
@@ -24,6 +25,7 @@ import de.planmarshall.core.config.IdentityMarkRules;
 import de.planmarshall.core.service.AnnouncedMark;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.EpicColour;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeaderStore;
@@ -31,6 +33,8 @@ import de.planmarshall.core.store.EpicIdentity;
 import de.planmarshall.core.store.EpicIdentityStore;
 import de.planmarshall.core.store.EpicMark;
 import de.planmarshall.core.store.IdentityMarkRefusal;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.core.store.StoreRefusal;
 
 /**
@@ -46,6 +50,12 @@ import de.planmarshall.core.store.StoreRefusal;
  * each whether it is active, so the pair of an ended epic is free again whatever list a caller hands in; an ended epic
  * keeps its stored pair. Every act announces only after the owning write returned: at the start the write the caller
  * hands in, in the settings the act's own write of the record.
+ * <p>
+ * The check at {@code start-epic.ready} is made over the epics that exist then, and an epic being started is none of
+ * them: two starts see neither each other nor each other's letters. So the creation checks the pair once more
+ * ({@link #writeAtCreation}), under the workspace lock of the project, over the epics it reads under that lock, and
+ * writes the record only when the pair is still free. The workspace lock stands before every epic lock in the lock
+ * order, so the record's own write on the epic lock is taken inside it.
  *
  * @since 0.1
  */
@@ -76,6 +86,22 @@ public final class EpicIdentityActs {
 
         private boolean isActive() {
             return !EpicActGuard.ended(header, machineTerminalReason);
+        }
+    }
+
+    /**
+     * The epic a creation writes the mark of.
+     *
+     * @param epicId the id of the epic being created
+     * @param title  its title, which the refusal names the alternatives for
+     * @since 0.1
+     */
+    public record Created(String epicId, String title) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Created {
+            Objects.requireNonNull(epicId, "epicId");
+            Objects.requireNonNull(title, "title");
         }
     }
 
@@ -178,6 +204,49 @@ public final class EpicIdentityActs {
         write.accept(requested);
         events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, null, AnnouncedMark.of(requested));
         return new Applied(requested, null);
+    }
+
+    /**
+     * Writes the mark of an epic that is being created ({@code start.create-scope}) to its machine-side record, and
+     * checks the pair once more before: under the workspace lock of the project it reads the epics of the project
+     * and refuses a pair another active epic took since {@link #setAtStart} accepted it, with the refusal that act
+     * gives. A refused creation writes nothing. Two creations of one project run one after the other on that lock, so
+     * the second reads the record the first wrote. The change was announced when the start accepted it; the creation
+     * announces nothing.
+     *
+     * @param locks       the lock manager of the runtime
+     * @param projectLock the workspace lock of the project, {@link LockKey#workspace}
+     * @param store       the store of the new epic's machine-side record
+     * @param created     the id and the title of the epic being created
+     * @param requested   the mark the start accepted
+     * @param epics       reads the epics of the project, ended ones included; called under the lock
+     * @return the applied mark, or the refusal naming the holder and the free alternatives
+     * @throws NullPointerException     if an argument, the list read or an element of it is {@code null}
+     * @throws IllegalArgumentException if the lock is not a workspace lock
+     */
+    public static Result writeAtCreation(LockManager locks, LockKey projectLock, EpicIdentityStore store,
+            Created created, EpicMark requested, Supplier<List<ProjectEpic>> epics) {
+        Objects.requireNonNull(locks, "locks");
+        Objects.requireNonNull(projectLock, "projectLock");
+        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(created, "created");
+        Objects.requireNonNull(requested, "requested");
+        Objects.requireNonNull(epics, EPICS);
+        if (projectLock.level() != LockLevel.WORKSPACE) {
+            throw new IllegalArgumentException("The creation of an epic checks its letters under the workspace lock"
+                    + " of the project, not under " + projectLock.level());
+        }
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(projectLock);
+            var others = Objects.requireNonNull(epics.get(), EPICS).stream()
+                    .filter(epic -> !created.epicId().equals(epic.header().epicId())).toList();
+            var refusal = IdentityMarkRules.pairInUse(created.title(), requested.letters(), identities(others));
+            if (refusal.isPresent()) {
+                return new Refused(refusal.get());
+            }
+            store.write(new EpicIdentity(requested));
+            return new Applied(requested, null);
+        }
     }
 
     /**

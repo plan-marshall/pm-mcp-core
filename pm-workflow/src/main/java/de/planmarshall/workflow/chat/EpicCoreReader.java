@@ -33,6 +33,7 @@ import de.planmarshall.core.store.ReviewDraft;
 import de.planmarshall.core.store.ReviewDraftCodec;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.core.store.StoreSnapshot;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.chat.ChatContextSummary.Knows;
 
 /**
@@ -116,6 +117,10 @@ final class EpicCoreReader {
     }
 
     /**
+     * The record of an ended epic. The outcome and the end instant come from the header where it has them; an epic the
+     * release of its project ended, or an integrity abort, has neither there, because its ledger is not touched, so
+     * both are read from the epic's machine status.
+     *
      * @param epicId the ended epic
      * @return the reading of the epic's record; one line if no ledger, archived or active, holds its header
      */
@@ -130,11 +135,15 @@ final class EpicCoreReader {
             return missing(epicId);
         }
         var uri = EPIC_URI.formatted(epicId) + "/record";
-        var reason = header.get().terminalReason();
-        var outcome = reason != null ? reason.wireName() : header.get().lifecycle().wireName();
+        var machine = new WorkflowStatusStore(stores.epicScope(epicId)).read().orElse(null);
+        var machineReason = machine == null ? null : machine.terminalReason();
+        var outcome = outcome(header.get(), machineReason);
         var draft = ChatCoreReading.draft().line("Ended epic " + epicId).member("Title", header.get().title())
                 .member("Outcome", outcome).member("Created", header.get().createdAt())
                 .member("Archived", header.get().archivedAt());
+        if (header.get().archivedAt() == null && machine != null && machineReason != null) {
+            draft.member("Ended", machine.phaseEnteredAt());
+        }
         var review = header.get().completionReview();
         if (review != null) {
             draft.line("Completion review: %s at %s".formatted(review.verdict().wireName(), review.at()));
@@ -142,6 +151,15 @@ final class EpicCoreReader {
         return draft.list("Decisions", uri, new DecisionLog(stores.epicScope(epicId)).read().records().stream()
                 .map(DecisionRecord::decisionId).distinct().toList())
                 .line("Read by URI: the archived record " + uri).knows(Knows.archived(outcome)).build();
+    }
+
+    /** The header's terminal reason, else the machine status's, else the lifecycle of an epic that did not end. */
+    private static String outcome(EpicHeader header, @Nullable String machineReason) {
+        var reason = header.terminalReason();
+        if (reason != null) {
+            return reason.wireName();
+        }
+        return machineReason != null ? machineReason : header.lifecycle().wireName();
     }
 
     private ChatCoreReading.Draft shared(EpicHeader header, List<EpicQueueRow> rows, List<EpicRegisterItem> items) {

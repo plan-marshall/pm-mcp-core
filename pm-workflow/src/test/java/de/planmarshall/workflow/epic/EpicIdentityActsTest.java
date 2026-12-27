@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.epic;
 
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.createStrictControl;
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.nio.file.Files;
@@ -29,12 +31,16 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -43,6 +49,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.EpicColour;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeaderStore;
@@ -332,5 +339,117 @@ class EpicIdentityActsTest {
 
         assertEquals(EpicColour.OCEAN, applied.mark().colour(), "The colour change is accepted");
         verify(events);
+    }
+
+    @Nested
+    @DisplayName("The creation of an epic checks its letters once more")
+    class Creation {
+
+        private final List<String> steps = new ArrayList<>();
+        private LockManager locks;
+        private LockKey projectLock;
+        private AuditSink auditSink;
+
+        @BeforeEach
+        void locks() {
+            projectLock = LockKey.workspace(base, projectId);
+            LockTransaction lock = createNiceMock(LockTransaction.class);
+            expect(lock.holds(anyObject(LockKey.class))).andStubReturn(true);
+            lock.acquire(projectLock);
+            expectLastCall().andAnswer(() -> {
+                steps.add("project lock");
+                return null;
+            }).anyTimes();
+            locks = createMock(LockManager.class);
+            expect(locks.openTransaction()).andReturn(lock).anyTimes();
+            auditSink = createNiceMock(AuditSink.class);
+            replay(lock, locks, auditSink);
+        }
+
+        private EpicIdentityStore storeOf(String id) {
+            return new EpicIdentityStore(JournalScope.epic(base, projectId, id), locks, auditSink, CLOCK);
+        }
+
+        /** The epics as a creation reads them under the lock: each with the mark its record holds by then. */
+        private List<ProjectEpic> read(String... ids) {
+            steps.add("read");
+            return Stream.of(ids).map(id -> new ProjectEpic(header(id, "Identity marks " + id,
+                    EpicHeader.Lifecycle.ACTIVE), null, storeOf(id).read().map(EpicIdentity::mark).orElse(null)))
+                    .toList();
+        }
+
+        @Test
+        @DisplayName("of two starts with the same letters the second creation is refused and writes nothing")
+        void theSecondCreationWithTheSameLettersIsRefused() {
+            var letters = mark("IM", EpicColour.TONE_1);
+
+            var first = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"),
+                    new EpicIdentityActs.Created("epic-first", "Identity marks"), letters,
+                    () -> read("epic-first", "epic-second"));
+            var second = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-second"),
+                    new EpicIdentityActs.Created("epic-second", "Identity marks"),
+                    mark("IM", EpicColour.TONE_2), () -> read("epic-first", "epic-second"));
+
+            assertAll(
+                    () -> assertEquals(new EpicIdentityActs.Applied(letters, null), first,
+                            "the first creation takes the letters"),
+                    () -> assertInstanceOf(EpicIdentityActs.Refused.class, second,
+                            "the second creation is refused"),
+                    () -> assertEquals("Identity marks epic-first",
+                            ((EpicIdentityActs.Refused) second).refusal().owner(),
+                            "the refusal names the holder of the pair"),
+                    () -> assertTrue(storeOf("epic-second").read().isEmpty(),
+                            "a refused creation writes no record"),
+                    () -> assertEquals(Optional.of(new EpicIdentity(letters)), storeOf("epic-first").read(),
+                            "the first epic keeps its mark"),
+                    () -> assertEquals(List.of("project lock", "read", "project lock", "read"), steps,
+                            "the epics are read under the project lock"));
+        }
+
+        @Test
+        @DisplayName("control: a creation with other letters passes beside the first")
+        void aCreationWithOtherLettersPasses() {
+            EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"),
+                    new EpicIdentityActs.Created("epic-first", "Identity marks"), mark("IM", EpicColour.TONE_1),
+                    () -> read("epic-first", "epic-second"));
+            var other = mark("IP", EpicColour.TONE_2);
+
+            var second = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-second"),
+                    new EpicIdentityActs.Created("epic-second", "Identity payments"), other,
+                    () -> read("epic-first", "epic-second"));
+
+            assertAll(
+                    () -> assertEquals(new EpicIdentityActs.Applied(other, null), second,
+                            "other letters pass the check of the creation"),
+                    () -> assertEquals(Optional.of(new EpicIdentity(other)), storeOf("epic-second").read(),
+                            "the creation writes the record"));
+        }
+
+        @Test
+        @DisplayName("a repeated creation is no conflict with its own record")
+        void aRepeatedCreationKeepsItsOwnPair() {
+            var letters = mark("IM", EpicColour.TONE_1);
+            var created = new EpicIdentityActs.Created("epic-first", "Identity marks");
+            EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"), created, letters,
+                    () -> read("epic-first"));
+
+            var repeated = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"), created,
+                    letters, () -> read("epic-first"));
+
+            assertEquals(new EpicIdentityActs.Applied(letters, null), repeated,
+                    "the epic's own pair is no conflict");
+        }
+
+        @Test
+        @DisplayName("refuses a lock that is not the workspace lock of the project")
+        void anotherLockIsRefused() {
+            var epicLock = LockKey.epic(base, projectId, "epic-first");
+            var store = storeOf("epic-first");
+            var created = new EpicIdentityActs.Created("epic-first", "Identity marks");
+            var letters = mark("IM", EpicColour.TONE_1);
+
+            assertThrows(IllegalArgumentException.class, () -> EpicIdentityActs.writeAtCreation(locks, epicLock,
+                    store, created, letters, List::of), "an epic lock is not one lock of the project");
+        }
     }
 }
