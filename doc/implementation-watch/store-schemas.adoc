@@ -394,7 +394,7 @@ Source:: design review.
 === PM-WATCH-STORE-39: Remediation counters never reset and raises stay under the hard cap
 
 Anchor:: link:../specification/store-schemas/14-plan-instance-waivers-questions.adoc#policy-counter[Store Schemas § Remediation Budget Accounting],
-link:../specification/timeouts/01-job-budgets-and-waits.adoc#remediation-budgets[Timeouts & Budgets § Remediation Budgets],
+link:../specification/timeouts/04-supervision-and-remediation.adoc#remediation-budgets[Timeouts & Budgets § Remediation Budgets],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
 Hazard:: A counter reset by re-entering a unit, a new `HEAD`, a loop-back, or a re-composition lets a class loop
 without bound; a raise above the compiled hard cap, or a binding above it in a project unit, removes the bound.
@@ -408,7 +408,7 @@ Source:: design review.
 
 Anchor:: link:../specification/store-schemas/14-plan-instance-waivers-questions.adoc#waiver-request-record[Store Schemas § Waiver Request Record],
 link:../specification/store-schemas/14-plan-instance-waivers-questions.adoc#question-record[Store Schemas § Question Record],
-link:../specification/timeouts/01-job-budgets-and-waits.adoc#waiver-wait[Timeouts & Budgets § Waiver Request]
+link:../specification/timeouts/04-supervision-and-remediation.adoc#waiver-wait[Timeouts & Budgets § Waiver Request]
 Hazard:: A timer left on a decision or a waiver request decides it on the operator's behalf after a restart or a
 pause; two answers racing in one instant (from both clients, or an answer and a withdrawal) both apply.
 Guard:: Tests on a test clock: a decision and a waiver request advanced by any span, across a runtime restart and an

@@ -17,7 +17,8 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-32, all 32; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-33 (emitted, waits for the operator's start) and PLAN-AR-34 (waits for the landing of PLAN-KIT-12, with which it shares `ModuleDiscovery`, its test and guide).
+- **Shipped:** PLAN-AR-01 to PLAN-AR-32, all 32; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-33 and PLAN-AR-34, both emitted on 2026-12-27 and startable side by side: they share two documents and no Java file (weight 1.5). PLAN-KIT-12 has landed (#1285), so PLAN-AR-34 waits for nothing.
+- **Against the kit epic (weights read on 2026-12-27):** PLAN-KIT-14 shares nine files with PLAN-AR-33 (8.5, three of them test classes) and one test class with PLAN-AR-34 (2.5); PLAN-KIT-16 shares many test classes with both (13.5 and 26.5); PLAN-KIT-18 rewrites nearly every file of both and runs alone. None of them runs. Whichever starts second reads the head of `main` first; the cheaper order is this epic's two plans before PLAN-KIT-14 and PLAN-KIT-16.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -139,6 +140,11 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - Where the listing of the ignored paths is not complete and a rule asks for a file, the answer is `indeterminate` (74).
   - Tests that only pin existing behaviour cannot fail at the base; the run breaks each rule once in the working tree and quotes the failure instead (85).
   - PLAN-AR-34 waits for PLAN-KIT-12 (running since 2026-12-26, weight 5.5): both change the file lookup of `ModuleDiscovery`, though neither builds what the other does (85). PLAN-AR-33 does not wait; with PLAN-KIT-12 it shares three documents only.
+- **Orchestrator, 2026-12-27, analyze, cleanup, condense, land and emit** (operator's word of the same day), at `03507fc10` (#1300). No landing and no message was waiting.
+  - PLAN-KIT-12 has landed (#1285). It leaves files below a test root out of the list of the project's files (ADR `core-discovery/015`) and does not touch the lookup of a module's file, so deliverable 1 of PLAN-AR-34 stays as written, with one sentence that keeps the two apart (90).
+  - All 22 claims of both specs were read again: 18 hold, four need a run and stay open for the runs. The code of PLAN-AR-33 has not changed since it was grounded.
+  - `JobConfinementComposerTest.aCyclicLinkEndsTheResolution` is repaired (#1288, #1298) and is no longer named in the specs. How a build is started and waited for is said by `land-spec` alone, which changed with #1300.
+  - No new generation of `history.md`: generation 7 is current and only this entry and one annotation were added since.
 
 ## Open Defects
 

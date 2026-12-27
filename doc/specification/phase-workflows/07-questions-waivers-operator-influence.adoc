@@ -61,7 +61,7 @@ A *waiver* declares a waivable gate met or raises a budget. It is written only b
 |Blocking Q-Gate findings of the phase; they are dispositioned accepted-by-waiver.
 
 |`--raise fix_budget:<policy>=N`, `--raise retry_budget:<policy>=N`, `--raise fix_budget:outline-loop-back=N`
-|Raises a policy budget, or the outline loop-back budget (link:../timeouts/01-job-budgets-and-waits.adoc#loop-back-outline-budget[Timeouts & Budgets Specification, Outline Loop-Back Budget]).
+|Raises a policy budget, or the outline loop-back budget (link:../timeouts/04-supervision-and-remediation.adoc#loop-back-outline-budget[Timeouts & Budgets Specification, Outline Loop-Back Budget]).
 |===
 
 Never waivable: every gate on the non-waivable list of the waiver record (link:../store-schemas/14-plan-instance-waivers-questions.adoc#waiver-record[Store Schemas Specification, Waiver Record, Refusals]), among them integrity breaches, credential handling, the security audit's findings, a build failure, a merge conflict, and a provider refusal of the merge action. No plan is held to a limit of the tokens it uses, so no gate measures them.

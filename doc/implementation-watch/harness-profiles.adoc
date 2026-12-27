@@ -89,8 +89,8 @@ Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.
 [#PM-WATCH-CLIENT-13]
 === PM-WATCH-CLIENT-13: A profile that says eligible is believed without its record, on another platform, or for another document
 
-Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification] (Runtime check on load),
-link:../specification/harness-profiles/01-profile-schema.adoc#profile-hardening[Harness Profiles § A Profile Is Untrusted Input] (Claims),
+Anchor:: link:../specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles § Profile Verification] (Runtime check on load),
+link:../specification/harness-profiles/04-profile-verification.adoc#profile-hardening[Harness Profiles § A Profile Is Untrusted Input] (Claims),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-8[PM-SEC-8]
 Hazard:: A profile that says `worker.eligible: true` is believed because it says so: the gate reads the record's stages
 without the `paths` stage the claim names, without the ten trials of the fault matrix and the confinement the platform
@@ -162,7 +162,7 @@ loaded plugins, MCP servers, and tools; managed settings add plugins and hooks n
 === PM-WATCH-CLIENT-16: A worker's isolation covers the operator's own instruction files and skills
 
 Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#user-level-files[Harness Profiles § Nothing of the Operator's Own],
-link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[§ Profile Verification],
+link:../specification/harness-profiles/04-profile-verification.adoc#profile-verification[§ Profile Verification],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
 Hazard:: A harness reads user-level instruction files and skills from several places (its own home directory, a shared
 `~/.agents/skills/`, another harness's skill directory it also supports), and some of these lookups use the home
@@ -243,7 +243,7 @@ the increment of the last turn, and Symphony's own accounting notes warn against
 [#PM-WATCH-CLIENT-22]
 === PM-WATCH-CLIENT-22: A stage verdict credits only what the runtime measured, never the model's own report
 
-Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile
+Anchor:: link:../specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles § Profile
 Verification] (rows `resumability` and `faults`),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TEST-4]
 
@@ -265,7 +265,7 @@ measured refusal; a harness whose own session limit is longer continues the sess
 and a refused missing session (ADR `pm-runtime/doc/adr/runtime-worker/038`). A hold is credited only by a measured run on an
 operator host that asks a question, delivers an answer and sees the same generation continue; until then a profile
 that declares `hold: true` is reported `not_measured`. The observables the specification leaves a worker's statement
-(link:../specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
+(link:../specification/harness-profiles/04-profile-verification.adoc#stage-measurement[Harness Profiles § What a Stage
 Measures]), among them the `classes` stage's evidence of an absent outside tool, are measured the same way once an
 adapter can.
 
@@ -276,7 +276,7 @@ Source:: The landing analysis of PLAN-V2-276 (findings L3-1 and L3-2).
 
 Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#user-level-files[Harness Profiles § Nothing of the
 Operator's Own],
-link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[§ Profile Verification] (rows
+link:../specification/harness-profiles/04-profile-verification.adoc#profile-verification[§ Profile Verification] (rows
 `isolation` and `paths`), link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
 
 Hazard:: A stage cleanup that checks each component below its job root and then deletes leaves a window: a worker

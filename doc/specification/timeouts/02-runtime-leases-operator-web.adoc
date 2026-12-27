@@ -104,7 +104,7 @@ of divergence over one observation interval between the monotonic clock that cou
 |[[periodic-sweep-interval]]Periodic runtime sweep interval
 |
 include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/start/self-watch.properties[tag=sweep-multiple]
-times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the runtime's periodic sweep over all enrolled projects. The run is due at the first tick at least one period after the previous run's tick, so the start-to-start period is nominally the period plus up to one tick (3600 to 3630 s at the sweep multiple of 60) while ticks are punctual and the previous run finishes within the period; a run longer than the period, or scheduler delay, pushes the next start later.
+times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the runtime's periodic sweep over all enrolled projects. The run is due at the first tick at least one period after the previous run's tick, so the start-to-start period is nominally the period plus up to one tick while ticks are punctual and the previous run finishes within the period; a run longer than the period, or scheduler delay, pushes the next start later.
 |fixed (a value of the module's properties resource; the period is derived from the heartbeat threshold)
 |—
 |the removal of technical residue, the measurement of the machine store's disk use, and the cleanup's check (its first pass after the start and the first of each new UTC day)
@@ -115,9 +115,9 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |The last `1000` events of each event stream are held for a reconnecting client.
 |fixed (compiled constant)
 |—
-|the event streams of the local API (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#event-streams[Runtime Model, Events per Scope])
+|the event streams of the local API (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#event-streams[Runtime Model, Events per Scope])
 |A client whose `Last-Event-ID` is older than the buffer receives `reset` and reads the scope's resources again; every runtime start begins with an empty buffer.
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#event-streams[Runtime Model, Events per Scope]
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#event-streams[Runtime Model, Events per Scope]
 
 |[[metrics-event-interval]]Metrics event interval
 |At most one `system.metrics` event per second, and one `tokens.changed` event per scope per second, each carrying what changed since the last.
@@ -224,7 +224,7 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |link:../store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas, Machine Lease Stores]
 
 |[[model-slot-lease]]Model slot lease
-|No time expiry (`lease_expires_at: null`): a running worker holds its slot from the transaction that turns it `running` until its fate, a warm worker for its whole generation, idle or not; the supervisor's bounds (xref:01-job-budgets-and-waits.adoc#model-job-budget[Worker budget], xref:01-job-budgets-and-waits.adoc#worker-supervision[Worker Supervision & Recycling]) end every worker. The machine cap is `model_slots` (compiled default `2`), at most one writer worker per plan.
+|No time expiry (`lease_expires_at: null`): a running worker holds its slot from the transaction that turns it `running` until its fate, a warm worker for its whole generation, idle or not; the supervisor's bounds (xref:01-job-budgets-and-waits.adoc#model-job-budget[Worker budget], xref:04-supervision-and-remediation.adoc#worker-supervision[Worker Supervision & Recycling]) end every worker. The machine cap is `model_slots` (compiled default `2`), at most one writer worker per plan.
 |cap: `model_slots` in `machine-config.json`
 |cap `1`..`16`
 |`state/model-slots.json`
@@ -232,11 +232,11 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |link:../store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas, Machine Lease Stores]
 
 |[[task-lease]]Task lease
-|No time expiry of its own: from the offer to the attempt's outcome or the fence of the holding generation. The acknowledgement deadline, the silence limit, and the worker budget end a worker that keeps a lease without progress (xref:01-job-budgets-and-waits.adoc#worker-supervision[Worker Supervision & Recycling]).
+|No time expiry of its own: from the offer to the attempt's outcome or the fence of the holding generation. The acknowledgement deadline, the silence limit, and the worker budget end a worker that keeps a lease without progress (xref:04-supervision-and-remediation.adoc#worker-supervision[Worker Supervision & Recycling]).
 |—
 |—
 |`lease` of a queue task record
-|Released at once in the fence transaction; the task is offered to the successor exactly once within the xref:01-job-budgets-and-waits.adoc#task-reoffer-budget[Re-offer budget].
+|Released at once in the fence transaction; the task is offered to the successor exactly once within the xref:04-supervision-and-remediation.adoc#task-reoffer-budget[Re-offer budget].
 |link:../store-schemas/16-task-queue.adoc#queue-task-record[Store Schemas, Queue Task Record]
 
 |[[job-token-lifetime]]Job token and worker generation lifetime
@@ -289,7 +289,7 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |link:../store-schemas/14-plan-instance-waivers-questions.adoc#waiver-record[Store Schemas, Waiver Record]
 
 |[[waiver-request-expiry]]Waiver request
-|No expiry: an open waiver request is an operator wait (xref:01-job-budgets-and-waits.adoc#waiver-wait[Waiver request]) until `waive` or `decline`.
+|No expiry: an open waiver request is an operator wait (xref:04-supervision-and-remediation.adoc#waiver-wait[Waiver request]) until `waive` or `decline`.
 |—
 |—
 |`waiver_requests[]`
@@ -377,7 +377,7 @@ The runtime owns every value of this section: it serves web access itself, on it
 |—
 |`POST /api/v1/transcriptions`; the `speech` job and the provider's call
 |A larger recording is refused `invalid_arguments`; an expired transcription ends the job (`timed_out`) or the call and answers `transcription_failed`; a silent recording is answered with an empty text and transcribed by nothing (link:../model-work/01-roles-and-configuration.adoc#transcribe-nothing-heard[Model Work, nothing heard]); nothing is kept.
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#transcriptions[Runtime Model, Transcriptions]; link:../model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work, Speech Transcription (`transcribe`)]
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#transcriptions[Runtime Model, Transcriptions]; link:../model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work, Speech Transcription (`transcribe`)]
 
 |[[chat-message-limit]]Chat message limit
 |`8000` characters per message of the operator (`text[1..8000]`)
@@ -385,7 +385,7 @@ The runtime owns every value of this section: it serves web access itself, on it
 |—
 |a message the operator sends into a chat (`POST …/chat/turns`, the link `message` of `chat.turn`)
 |A message outside the bound is refused `invalid_arguments` and records no turn.
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#chat-routes[Runtime Model, The Chat's Routes]; link:../state-catalogue.adoc#state-chat.turn[State Catalogue, `chat.turn`]
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#chat-routes[Runtime Model, The Chat's Routes]; link:../state-catalogue.adoc#state-chat.turn[State Catalogue, `chat.turn`]
 
 |[[chat-page]]Chat transcript page and chat context
 |`50` turns per page of `GET …/chat`; a role's reply of at most `64` KiB (the chat reply bound). The chat core budget `chat_core_budget_tokens` `6000` tokens; the chat transcript window `chat_transcript_window_tokens` `12000` tokens; the chat core text start `chat_core_text_chars` `1500` characters; the chat idle release `chat_idle_release_seconds` `600` s.
@@ -393,7 +393,7 @@ The runtime owns every value of this section: it serves web access itself, on it
 |—
 |the transcript of a chat read by a client; the reply `chat.reply` writes; the core and the transcript window a chat's generation is primed with; the chat's warm worker between turns
 |A longer reply ends its job; the turn ends `failed` with the reason `too_long`. A long text of the core (a description, an epic's intent) is given whole up to the chat core text start, else as its start of that length with its URI, and over the core budget a list of the core becomes its count with its URI, so nothing is lost; turns beyond the window are read by URI. A chat worker idle for the release is recycled, and at once where queued work waits for a slot; the chat never ends by time.
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#chat-routes[Runtime Model, The Chat's Routes]; link:../state-catalogue.adoc#chat-context[State Catalogue, What a Chat Knows]; link:../model-work/03-supervision-and-recycling.adoc#chat-worker[Model Work, The Chat Worker]
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#chat-routes[Runtime Model, The Chat's Routes]; link:../state-catalogue.adoc#chat-context[State Catalogue, What a Chat Knows]; link:../model-work/03-supervision-and-recycling.adoc#chat-worker[Model Work, The Chat Worker]
 
 |[[plan-changes-bounds]]Plan changes bounds
 |`2000` lines per file answer (`plan_changes_file_lines`); `1000` files per list answer (`plan_changes_files`).
@@ -401,5 +401,5 @@ The runtime owns every value of this section: it serves web access itself, on it
 |—
 |the plan's changes read by a client: the list `GET /api/v1/plans/{plan_id}/changes` and the file `GET /api/v1/plans/{plan_id}/changes/file`
 |A longer file answers its hunks up to the bound, a longer list its files in path order up to the bound; either answer carries `truncated` with the count left out (lines of the file, files of the list).
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#plan-changes[Runtime Model, The Plan's Changes]
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#plan-changes[Runtime Model, The Plan's Changes]
 |===

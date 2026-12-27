@@ -885,7 +885,7 @@ link:../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].
 
 == Specification Tracing
 
-* Specification: link:{docs}/specification/module-structure.adoc#module-pm-provider-ci[Module Structure §
+* Specification: link:{docs}/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-ci[Module Structure §
   `pm-provider-ci` and § Provider registries],
   link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc[Credentials &
   Enrolment § Two-Lane Provider Architecture], link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[§
