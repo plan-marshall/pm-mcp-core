@@ -27,13 +27,15 @@ import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.engine.LoopBackBudget;
 import de.planmarshall.workflow.finalize.CompositeWaitEvaluator;
 import de.planmarshall.workflow.sanity.SanityRun;
+import de.planmarshall.workflow.task.WaitRequest;
 
 /**
  * The plan's counters with their caps and sources (Runtime &amp; Interaction Model § Local API; State Catalogue §
  * Running Work): the retry counters, the remediation policy counters, the watch restarts, the re-offers of a running
  * task, the outline loop-backs and the re-planning budget. Every counter is derived on read from the plan's status and
  * records; a counter with no cap in the store names the compiled cap its owner declares or is reported {@code
- * uncapped} with its reason, never with a zero cap.
+ * uncapped} with its reason, never with a zero cap. The re-offers of a running task carry the fixed budget of every
+ * task, {@link WaitRequest#RE_OFFER_BUDGET}.
  *
  * @param counters the counters, in a deterministic order
  * @since 0.1
@@ -144,8 +146,8 @@ public record PlanCounters(List<Counter> counters) {
                     .findFirst()
                     .map(QueueTaskRecord::spentReOffers)
                     .orElse(0L);
-            counters.add(new Counter("re_offers." + active.queueTaskId(), spent, null, null,
-                    "the re-offer budget is a runtime call argument and is not stored in the plan's status"));
+            counters.add(new Counter("re_offers." + active.queueTaskId(), spent, (long) WaitRequest.RE_OFFER_BUDGET,
+                    "compiled re-offer budget", null));
         }
         counters.add(cappedOrUncapped("outline_loop_backs", status.outlineLoopBacks(),
                 Optional.of(LoopBackBudget.OUTLINE_LOOP_BACK_BUDGET), "compiled outline loop-back budget",

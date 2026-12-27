@@ -95,7 +95,8 @@ public class EnvelopeReturn {
      * @param yieldReason    the exit taken, or {@code null} when the task completed normally
      * @param endedTaskId    the plan task that ended in this envelope, or {@code null} when unknown
      * @param countedAttempts the counted attempt ends, this one included
-     * @param reOfferBudget  the compiled re-offer budget of the state
+     * @param reOfferBudget  the compiled re-offer budget of the state,
+     *                       {@link de.planmarshall.workflow.task.WaitRequest#RE_OFFER_BUDGET}
      * @param remediationTasks whether the finished plan tasks are remediation tasks
      * @since 0.1
      */

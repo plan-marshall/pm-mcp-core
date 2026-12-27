@@ -16,12 +16,18 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +54,7 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.plan.PlanCounters.Counter;
+import de.planmarshall.workflow.task.WaitRequest;
 
 /**
  * The plan's counters with their caps and the progress of running work (Runtime &amp; Interaction Model § Local API,
@@ -209,14 +216,33 @@ class PlanCountersTest {
                         "the outline loop-backs show the compiled cap"),
                 () -> assertEquals(1L, counter(counters, "re_offers." + TASK_ID).value(),
                         "the running task re-offers show their value"),
-                () -> assertNull(counter(counters, "re_offers." + TASK_ID).cap(),
-                        "an uncapped re-offer does not show a zero cap"),
-                () -> assertNotNull(counter(counters, "re_offers." + TASK_ID).uncappedReason(),
-                        "an uncapped re-offer names its reason"),
+                () -> assertEquals(3L, counter(counters, "re_offers." + TASK_ID).cap(),
+                        "the re-offers carry the fixed cap of every task"),
+                () -> assertNotNull(counter(counters, "re_offers." + TASK_ID).capSource(),
+                        "the capped re-offers name their source"),
+                () -> assertNull(counter(counters, "re_offers." + TASK_ID).uncappedReason(),
+                        "the re-offers name no reason for a missing cap"),
                 () -> assertEquals(2L, counter(counters, "replan_budget").value(),
                         "the re-planning budget counts its charged records"),
                 () -> assertEquals(3L, counter(counters, "replan_budget").cap(),
                         "the re-planning budget shows the declaration value"));
+    }
+
+    @Test
+    @DisplayName("the compiled re-offer budget is the value Timeouts 04 fixes for every task")
+    void reOfferBudgetIsTheValueOfTheSpecification() throws IOException {
+        // the row "Re-offer budget" of the specification is the contract: "`3` re-offers per task", "fixed"
+        var lines = Files.readAllLines(Path.of("../doc/specification/timeouts/04-supervision-and-remediation.adoc"),
+                StandardCharsets.UTF_8);
+        var anchor = IntStream.range(0, lines.size())
+                .filter(index -> lines.get(index).contains("[[task-reoffer-budget]]")).findFirst().orElseThrow();
+        var value = Pattern.compile("^\\|`(\\d+)` re-offers per task").matcher(lines.get(anchor + 1));
+
+        assertAll(
+                () -> assertTrue(value.find(), "the specification states the re-offers per task"),
+                () -> assertEquals(Integer.toString(WaitRequest.RE_OFFER_BUDGET), value.group(1),
+                        "the constant is the value of the specification"),
+                () -> assertEquals("|fixed", lines.get(anchor + 2), "the specification makes the budget fixed"));
     }
 
     @Test
