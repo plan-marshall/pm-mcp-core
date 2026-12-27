@@ -230,9 +230,10 @@ public final class ChatRecordStore {
      *
      * @param scope the plan's or the epic's scope
      * @return the records laid aside in the scope's chat directory, ordered by their file names; empty when the scope
-     *         was created from no entry with a chat
+     *         was created from no entry with a chat, or has no directory
      * @throws IllegalArgumentException if the scope is neither a plan's nor an epic's
-     * @throws StoreRefusal             if a record is a link, no regular file or unreadable
+     * @throws StoreRefusal             if the scope's or its chat directory is a link or no directory, or a record is a
+     *                                  link, no regular file or unreadable
      * @throws UncheckedIOException     if the directory or a record cannot be read
      */
     public List<ChatRecord> movedWithEntry(Scope scope) {
@@ -243,7 +244,7 @@ public final class ChatRecordStore {
             case ENTRY, WORKSPACE -> throw new IllegalArgumentException(
                     "A pending entry moves into a plan or an epic, not into the scope " + scope.type().wireName());
         };
-        if (!isDirectory(directory)) {
+        if (!isDirectory(directory.getParent()) || !isDirectory(directory)) {
             return List.of();
         }
         List<Path> files;

@@ -175,7 +175,8 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @param requests the starts one caller asks for, all of one role
      * @return one outcome per request the role's bounds and the guard admitted, in request order; the requests beyond
      *         the role's count, and the requests left after the guard began to hold mid-batch, are not attempted and
-     *         have no outcome. A call that begins after the drain, and a call with no request, return an empty list.
+     *         have no outcome; a request the gate no longer admits mid-batch is declined {@code harness_ineligible}.
+     *         A call that begins after the drain, and a call with no request, return an empty list.
      * @throws NullPointerException     if the list or an element is {@code null}
      * @throws IllegalArgumentException if the requests name different roles
      * @throws RuntimeException         whatever a start raises — the eligibility gate, the verification, the

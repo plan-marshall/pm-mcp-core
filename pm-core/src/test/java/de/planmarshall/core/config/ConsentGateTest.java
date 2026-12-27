@@ -156,12 +156,14 @@ class ConsentGateTest {
                 NOW, Consent.Channel.CLI, null))
                 : remembered(kind, "", List.of());
 
+        var again = gate.answer(request, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null);
+
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
                         "a plain yes is refused with the consent"),
-                () -> assertTrue(gate.answer(request, ConsentGate.Answer.YES_REMEMBER,
-                        Consent.Channel.CLI, null).runs(), "a remembered consent still passes"));
+                () -> assertTrue(again.runs(), "a remembered consent still passes"),
+                () -> assertNull(again.toRecord(), "a remembered consent is not recorded again"));
     }
 
     @Test

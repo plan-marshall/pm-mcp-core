@@ -26,9 +26,9 @@ import de.planmarshall.core.store.LockKey;
 /**
  * The hold of a row whose start was refused (State Catalogue § Holds, kind {@code held}; Model Work § Server-Started
  * Plans): the report of the refusal writes {@code held {reason, at}} with the refusal's reason, every reconciliation
- * pass of {@code epic.next-work} asks whether the start is still refused for that reason and lifts the hold when it is
- * not, and the operator's act {@code retry} lifts it as well. A row that is held is not admitted, so a refused start is
- * not attempted again on every pass and never stalls without a recorded reason.
+ * pass of {@code epic.next-work} that is given a start check asks whether the start is still refused for that reason
+ * and lifts the hold when it is not, and the operator's act {@code retry} lifts it as well. A row that is held is not
+ * admitted, so a refused start is not attempted again on every pass and never stalls without a recorded reason.
  * <p>
  * A refusal is one of {@link #REASONS}: the reasons of the start gate and of the row read. {@value #LIFECYCLE_CLOSED}
  * is not among them: a start refused because the project is being released is not held, since the release can still be
