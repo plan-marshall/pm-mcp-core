@@ -19,6 +19,11 @@
  * plan or of a start to another enrolled project, an organisation or a repository, and with none answers the condition
  * {@code precondition_unmet} with the reason {@code grant_missing}.
  * <p>
+ * The package also holds the seam through which a worktree removal is reported (PM-SVC-3):
+ * {@link de.planmarshall.runtime.workspace.WorktreeRemovals} tells each
+ * {@link de.planmarshall.runtime.workspace.WorktreeRemovalListener} the path of a removed worktree, so what served that
+ * worktree, a local upstream MCP server of a {@code shared} template, ends with it.
+ * <p>
  * Specification:
  * <ul>
  * <li>{@code doc/specification/filesystem-layout.adoc}</li>

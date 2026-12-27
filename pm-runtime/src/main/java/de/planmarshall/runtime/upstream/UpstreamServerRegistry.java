@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.upstream;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -18,29 +19,41 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SequencedSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.start.DrainParticipant;
 
 /**
  * The registry of the live local upstream MCP server instances (Job Runtime § Local Upstream MCP Servers) and the
  * runtime's drain participant for them.
  * <p>
- * Every instance has one owner: its worker for a {@code per_worker} template, its worktree for a {@code shared} one.
- * The registry's listener seam {@link #workerEnded(String)} and {@link #worktreeRemoved(Path)} — at the head neither
- * {@code runtime.worker} nor {@code runtime.workspace} publishes an event, so these are the narrowest seam the assembly
- * wires to the worker end and the worktree removal — ends every live instance of that owner with
+ * Every instance has one owner: its worker generation for a {@code per_worker} template, its worktree for a
+ * {@code shared} one. The registry's listener seam {@link #workerEnded(String)} and {@link #worktreeRemoved(Path)} —
+ * the assembly registers them with the end listener of {@code runtime.worker}
+ * ({@link de.planmarshall.runtime.worker.WorkerEndListener}) and with the removal seam of {@code runtime.workspace}
+ * ({@link de.planmarshall.runtime.workspace.WorktreeRemovals}) — ends every live instance of that owner with
  * {@link UpstreamServerInstance#end()} ({@code SIGTERM}, the grace period, then {@code SIGKILL}). An owner that ends
  * while an instance is still starting is remembered on the start's reservation, and the instance ends once it has
  * started. A second end of an ended instance is a no-op.
+ * <p>
+ * A worker owner that ended is remembered beyond its starts, so a start that begins after the end is refused instead
+ * of running unowned ({@link #beginStart}). Only worker owners are remembered: a generation id is never used again,
+ * while a worktree path is, and a remembered path would refuse the legitimate start of a worktree created again at
+ * the same place. The memory is bounded: it holds the last {@value #ENDED_WORKER_MEMORY} ended generation ids in the
+ * order they ended and forgets the oldest for each one beyond that, so it never grows with the life of the runtime. A
+ * start for a generation forgotten that way would run unowned again; by then its job token is revoked and more than
+ * {@value #ENDED_WORKER_MEMORY} later generations have ended.
  * <p>
  * A {@code shared} instance is reused by a start of the same template and owner while it lives; a {@code per_worker}
  * start for another worker starts another instance. On the drain ({@link #stopAdmitting()} and {@link #endIdle()}) every
@@ -51,6 +64,8 @@ import de.planmarshall.runtime.start.DrainParticipant;
  * @since 0.1
  */
 public final class UpstreamServerRegistry implements DrainParticipant {
+
+    private static final CuiLogger LOGGER = new CuiLogger(UpstreamServerRegistry.class);
 
     /** The name of the pool as a drain participant. */
     public static final String PARTICIPANT_NAME = "upstream-servers";
@@ -68,7 +83,12 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     private static final long FORCE_WAIT_SECONDS = 5;
 
+    /** How many ended worker owners the registry remembers; the oldest is forgotten for each one beyond it. */
+    static final int ENDED_WORKER_MEMORY = 8192;
+
     private final InstantSource clock;
+    private final int endedWorkerMemory;
+    private final SequencedSet<String> endedWorkers = new LinkedHashSet<>();
     private final Map<String, UpstreamServerInstance> tracked = new LinkedHashMap<>();
     private final Map<Key, String> activeByKey = new HashMap<>();
     private final Map<String, Key> keyById = new HashMap<>();
@@ -82,7 +102,26 @@ public final class UpstreamServerRegistry implements DrainParticipant {
      * @throws NullPointerException if the clock is {@code null}
      */
     public UpstreamServerRegistry(InstantSource clock) {
+        this(clock, ENDED_WORKER_MEMORY);
+    }
+
+    /**
+     * @param clock             the clock the drain's wait deadline is measured on
+     * @param endedWorkerMemory how many ended worker owners are remembered
+     * @throws NullPointerException     if the clock is {@code null}
+     * @throws IllegalArgumentException if the memory holds no owner
+     */
+    UpstreamServerRegistry(InstantSource clock, int endedWorkerMemory) {
         this.clock = Objects.requireNonNull(clock, "clock");
+        if (endedWorkerMemory < 1) {
+            throw new IllegalArgumentException("The memory of ended workers holds at least one owner");
+        }
+        this.endedWorkerMemory = endedWorkerMemory;
+    }
+
+    /** @return how many ended worker owners are remembered at this moment */
+    synchronized int rememberedWorkerEnds() {
+        return endedWorkers.size();
     }
 
     @Override
@@ -112,13 +151,18 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /**
      * Records the beginning of a start before its catalogue is loaded, so an owner end during that load is seen by
-     * the claim and the owner's bookkeeping lives only while a start still needs it.
+     * the claim and the owner's bookkeeping lives only while a start still needs it. A worker owner that ended before
+     * this call is refused here, before anything is loaded or reserved.
      *
      * @param owner the owner the start belongs to
      * @return the start's mark, passed to {@link #claim} and released by {@link #endStart}
+     * @throws IllegalStateException if the owner is a worker that ended already
      */
     synchronized StartMark beginStart(UpstreamServerOwner owner) {
         Objects.requireNonNull(owner, ARG_OWNER);
+        if (owner.type() == UpstreamServerOwner.Type.WORKER && endedWorkers.contains(owner.id())) {
+            throw new IllegalStateException("The upstream server owner ended before the start began");
+        }
         var tracking = owners.computeIfAbsent(owner, _ -> new OwnerTracking());
         tracking.starts++;
         return new StartMark(owner, tracking.ends);
@@ -143,7 +187,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /**
      * Ends every live instance of an owner and marks the starting reservations of that owner ended, so they end the
-     * moment they have started.
+     * moment they have started. A worker owner is remembered as ended, so a later start for it is refused. An instance
+     * whose termination signal was refused keeps running and is named in a WARN record; the drain ends it.
      *
      * @param owner the owner that ended
      * @return how many live instances this call ended
@@ -156,6 +201,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             if (tracking != null) {
                 tracking.ends++;
             }
+            rememberEnded(owner);
             for (var reservation : reservations) {
                 if (reservation.owner.equals(owner)) {
                     reservation.ended = true;
@@ -167,7 +213,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         }
         var ended = 0;
         for (var instance : toEnd) {
-            if (instance.end()) {
+            if (endForOwner(instance)) {
                 ended++;
             }
         }
@@ -175,9 +221,41 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     }
 
     /**
-     * The listener seam for the worker end of {@code runtime.worker}: ends every instance owned by that worker.
+     * Ends an instance because its owner ended. A refused signal is said in a WARN record, because nothing ends this
+     * owner's instance again before the drain; an end another caller has in progress is not a refusal and is not
+     * said.
      *
-     * @param workerId the worker id
+     * @return whether this call ended the instance
+     */
+    private static boolean endForOwner(UpstreamServerInstance instance) {
+        if (instance.end()) {
+            return true;
+        }
+        if (!instance.endInProgress() && instance.state() == UpstreamServerInstance.State.RUNNING) {
+            var owner = instance.owner();
+            LOGGER.warn(WARN.UPSTREAM_SERVER_OUTLIVES_OWNER, instance.id(), owner.type().wireName(), owner.id());
+        }
+        return false;
+    }
+
+    /**
+     * Remembers an ended worker owner, the newest last, and forgets the oldest beyond the bound. A worktree owner is
+     * not remembered: its path is used again by a worktree created at the same place.
+     */
+    private void rememberEnded(UpstreamServerOwner owner) {
+        if (owner.type() != UpstreamServerOwner.Type.WORKER) {
+            return;
+        }
+        if (endedWorkers.add(owner.id()) && endedWorkers.size() > endedWorkerMemory) {
+            endedWorkers.removeFirst();
+        }
+    }
+
+    /**
+     * The listener seam for the worker end of {@code runtime.worker}: ends every instance owned by that worker
+     * generation and remembers the generation, so a later start for it is refused.
+     *
+     * @param workerId the generation id of the worker, which equals its job id
      */
     public void workerEnded(String workerId) {
         Objects.requireNonNull(workerId, "workerId");
@@ -186,7 +264,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /**
      * The listener seam for the worktree removal of {@code runtime.workspace}: ends every instance owned by that
-     * worktree.
+     * worktree. The path is not remembered, so a worktree created again at the same place starts its server.
      *
      * @param worktree the removed worktree path
      */
@@ -351,7 +429,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         instance.markRunning();
         instance.startWatching();
         if (endedDuringStart) {
-            instance.end();
+            endForOwner(instance);
         }
         reservation.started().complete(instance);
     }

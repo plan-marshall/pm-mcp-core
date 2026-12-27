@@ -1,0 +1,61 @@
+= ADR runtime-workspace/002: A worktree removal is reported through one seam of the workspace package
+:nofooter:
+
+== Status
+
+Accepted. Supersedes the rejected alternative "add a worktree removal event in `runtime.workspace`" of
+link:../runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001].
+
+== Date
+
+2026-12-27
+
+== Context
+
+An instance of a `shared` template of the local upstream MCP server pool ends when the worktree it serves is removed
+(link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]). Worktrees are removed in several modules: in `pm-runtime` by `WorkerGradingHarness.release`, and outside it by
+`BaselineWorktrees`, `PlanWorktrees.removeDetached`, `JGitOperations.worktreeRemove`, `ShortLandingGitPrimitive`
+and `EpicWorktree`. The modules of the latter may not depend on `pm-runtime` (`CLAUDE.md`, Dependency Rules), so no
+single removal method exists that could carry the report, and ADR `runtime-upstream/001` left every call to the
+assembly.
+
+== Decision
+
+`runtime.workspace` owns the seam: `WorktreeRemovals` holds a fixed list of `WorktreeRemovalListener` and its one
+method `removed(Path)` tells each of them the absolute, normalized path of a worktree that was removed.
+
+* *The runtime's own site calls it.* `WorkerGradingHarness` takes a `WorktreeRemovals` (a new constructor; the
+  existing one reports to `WorktreeRemovals.none()`) and calls it after `ItemWorktrees.release` returned. A release
+  that threw is no removal and is not reported.
+* *The assembly calls it for the other modules.* A removal in a module that cannot see `pm-runtime` is reported by the
+  assembly, which calls that module and then the seam. The row of `doc/plans/owed-outside.adoc` lists the sites.
+* *A fault stays inside.* A runtime exception of a listener is logged as `PM_RUNTIME-183`
+  (`WARN.WORKTREE_REMOVAL_LISTENER_FAILED`); the next listener is still told and the removing site never sees it.
+* *A report, not a removal.* The seam removes nothing and checks nothing on disk: a path removed and created again is a
+  new worktree, and the listener decides what the report ends.
+
+== Alternatives Considered
+
+An event type in `pm-core` that every removing module publishes:: Not taken. `pm-core` would gain a publisher with
+one consumer in `pm-runtime`, and the git provider modules a dependency on a runtime concern; the plan's surface is
+`pm-runtime`.
+
+Watch the file system for a vanished worktree:: Not taken. It reports late, costs a watcher per project and cannot tell
+a removal from a move.
+
+== Consequences
+
+A removing site added later reports through the seam or leaves a `shared` server running until its idle timeout
+ends it. That is no bound in time: the timeout needs `900` seconds without a read, a write or a flush on the server's
+streams and a termination signal that is not refused, so a server that is still used after a missed report runs until
+the drain. The registry knows a worktree by its path: a server whose signal was refused at the removal is found again
+by a start for a worktree created at the same path, and a report that arrives after such a worktree started its server
+ends that server. `pm-runtime` reports synchronously after the release; the order of reports across the assembly's
+removing sites, or an identity of the checkout beside its path, is owed with their wiring. The upstream registry is wired
+as a listener by the assembly (`registry::worktreeRemoved`), owed outside.
+
+== Source
+
+* PLAN-KIT-14 deliverable 2
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `WorktreeRemovals.java`, `WorktreeRemovalListener.java`, `WorkerGradingHarness.java`, `WorktreeRemovalsTest.java`

@@ -32,7 +32,9 @@ rendering it would end every worker start with the usage exit `64`.
   `doc/plans/owed-outside.adoc` names it.
 * *No port, no listing, and it is said.* A runner built without the port starts its workers and logs `PM_RUNTIME-174` at
   each start, because the assembly does not wire the port yet and nothing is refused by the launcher either.
-* *Workers only.* `JobConfinementComposer` sets the paths for a worker and leaves them empty for every other job.
+* *Workers only.* `JobConfinementComposer` sets the paths for a worker and leaves them empty for every other job. A
+  local upstream MCP server, which is no job, has them too since
+  link:041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR 041].
 
 == Alternatives Considered
 
