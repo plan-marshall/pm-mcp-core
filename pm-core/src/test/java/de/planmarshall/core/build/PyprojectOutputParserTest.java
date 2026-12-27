@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -295,5 +296,49 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
     @Override
     int rosterCases() {
         return ROSTER_CASES;
+    }
+
+    /**
+     * Recorded: what ruff 0.17.8 printed on 2026-12-27 for {@code python -m ruff check . --output-format=concise}, the
+     * shipped arguments of the quality gate.
+     */
+    private static final String RUFF_CONCISE = """
+            src/main.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+            src/main.py:1:8: F401 [*] `os` imported but unused
+            src/main.py:2:8: F401 [*] `sys` imported but unused
+            tests/test_x.py:8:12: PLR0133 Two constants compared in a comparison, consider replacing `1 == 2`
+            Found 4 errors.
+            [*] 3 fixable with `--fix`.
+            """;
+
+    /** Recorded: the first finding and the count of the same run in ruff's default format. */
+    private static final String RUFF_DEFAULT = """
+            F401 [*] `os` imported but unused
+             --> src/main.py:1:8
+              |
+            1 | import os
+              |        ^^
+            2 | import sys
+              |
+            help: Remove unused import: `os`
+
+            Found 1 error.
+            [*] 1 fixable with `--fix`.
+            """;
+
+    @Test
+    @DisplayName("the log of the shipped ruff arguments leaves a located diagnostic for each finding")
+    void shippedRuffArgumentsLeaveLocatedFindings() {
+        ParsedBuild concise = PyprojectOutputParser.parse(RUFF_CONCISE);
+        ParsedBuild byDefault = PyprojectOutputParser.parse(RUFF_DEFAULT);
+
+        assertAll(
+                () -> assertEquals(List.of("src/main.py:1", "src/main.py:1", "src/main.py:2", "tests/test_x.py:8"),
+                        concise.diagnostics().stream().map(diagnostic -> diagnostic.file() + ":" + diagnostic.line())
+                                .toList(),
+                        "Each finding names its file and its line"),
+                () -> assertTrue(concise.everyFailureFiled(), "The count agrees with the located findings"),
+                () -> assertTrue(byDefault.diagnostics().isEmpty(), "The default format leaves no located finding"),
+                () -> assertFalse(byDefault.everyFailureFiled(), "A count without findings is no evidence"));
     }
 }

@@ -99,13 +99,57 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
     @Test
     @DisplayName("reports a Tests summary the pattern cannot read as unmeasured")
     void reportsAnUnreadSummaryAsUnmeasured() {
-        ParsedBuild build = JestOutputParser.parse("PASS src/a.test.ts\nTests:       1 failed, 1 todo, 2 total\n");
+        // Contract: a part Jest does not print; the parts it prints are failed, skipped, todo and passed.
+        ParsedBuild build = JestOutputParser.parse("PASS src/a.test.ts\nTests:       1 failed, 1 flaky, 2 total\n");
 
         assertAll(
                 () -> assertInstanceOf(TestCounts.Unmeasured.class, build.testCounts(),
                         "A summary the pattern cannot read is no measurement"),
                 () -> assertEquals(BuildStatus.FAILURE, build.status(), "Its printed failure count is red"),
                 () -> assertFalse(build.noTestsRan(), "An unmeasured population is no no-tests verdict"));
+    }
+
+    // Recorded: the Tests: lines of Jest 30.5.2 on 2026-12-27; the todo part stands between skipped and passed.
+    @Test
+    @DisplayName("counts the todo tests of a Tests summary as skipped (Jest wire format)")
+    void todoTestsCountAsSkipped() {
+        ParsedBuild red = JestOutputParser.parse("FAIL src/a.test.js\nTests:       2 failed, 1 todo, 2 passed, 5 total\n");
+        ParsedBuild passing = JestOutputParser.parse("PASS src/a.test.js\nTests:       1 todo, 2 passed, 3 total\n");
+        ParsedBuild both = JestOutputParser
+                .parse("PASS src/a.test.js\nTests:       1 skipped, 2 todo, 3 passed, 6 total\n");
+        ParsedBuild alone = JestOutputParser.parse("PASS src/a.test.js\nTests:       1 todo, 1 total\n");
+
+        assertAll(
+                () -> assertEquals(TestCounts.from(2, 2, 1, null), red.testCounts(), "A red run with a todo is measured"),
+                () -> assertEquals(TestCounts.from(2, 0, 1, null), passing.testCounts(),
+                        "A passing run with a todo is measured"),
+                () -> assertTrue(passing.successMarker(), "A passing run with a todo has its marker"),
+                () -> assertEquals(TestCounts.from(3, 0, 3, null), both.testCounts(),
+                        "Skipped and todo tests are added up"),
+                () -> assertEquals(TestCounts.from(0, 0, 1, null), alone.testCounts(), "A todo alone is measured"),
+                () -> assertFalse(alone.successMarker(), "A run of todo tests alone has no marker"));
+    }
+
+    // Recorded: the header Jest 30.5.2 printed on 2026-12-27 for a suite that ran longer than five seconds.
+    @Test
+    @DisplayName("names the file of a slow suite without the run time behind it (Jest wire format)")
+    void fileOfASlowSuiteIsThePathAlone() {
+        ParsedBuild build = JestOutputParser.parse("""
+                FAIL slow/s.test.js (5.444 s)
+                  ● slow fail
+
+                    expect(received).toBe(expected) // Object.is equality
+                      at Object.toBe (slow/s.test.js:1:95)
+
+                Test Suites: 1 failed, 1 total
+                Tests:       1 failed, 1 total
+                """);
+
+        assertAll(
+                () -> assertEquals(1, build.diagnostics().size(), "The failing test is filed"),
+                () -> assertEquals("slow/s.test.js", build.diagnostics().getFirst().file(),
+                        "The file is the path without the run time"),
+                () -> assertTrue(build.everyFailureFiled(), "The slow suite is counted as one failed suite"));
     }
 
     @Test

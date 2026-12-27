@@ -139,7 +139,9 @@ class EslintOutputParserTest {
                 () -> assertTrue(EslintOutputParser.parse(ROWS + SUMMARY + ROWS.replace("/w/", "/v/") + SUMMARY)
                         .build().everyFailureFiled(), "the errors of two runs are added up"),
                 () -> assertFalse(EslintOutputParser.parse(ROWS + SUMMARY, true).build().everyFailureFiled(),
-                        "a cut log can have lost a failure"));
+                        "a cut log can have lost a failure"),
+                () -> assertFalse(EslintOutputParser.parse(ROWS + SUMMARY + ROWS.replace("/w/", "/v/") + SUMMARY, true)
+                        .build().everyFailureFiled(), "two runs do not prove a cut log complete"));
     }
 
     @Test
@@ -153,7 +155,9 @@ class EslintOutputParserTest {
                 () -> assertFalse(EslintOutputParser.parse(recorded).build().everyFailureFiled(),
                         "six errors are stated and five are filed"),
                 () -> assertTrue(EslintOutputParser.parse(asEslintPrintsIt).build().everyFailureFiled(),
-                        "with its rule column the sixth error is filed"));
+                        "with its rule column the sixth error is filed"),
+                () -> assertFalse(EslintOutputParser.parse(asEslintPrintsIt, true).build().everyFailureFiled(),
+                        "the recorded log can have lost one when cut"));
     }
 
     // Contract: the lines ESLint and the other tools of the npm family print.

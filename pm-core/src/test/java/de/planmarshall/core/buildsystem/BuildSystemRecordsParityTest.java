@@ -143,6 +143,17 @@ class BuildSystemRecordsParityTest {
                 "Gradle omits the integration-tests default");
     }
 
+    // Contract: the arguments of the shipped Python quality gate; the parser reads the concise format of ruff alone.
+    @Test
+    @DisplayName("the pyproject quality gate asks ruff for the format the parser reads")
+    void pyprojectQualityGateAsksForTheConciseFormat() {
+        var template = RECORDS.require("pyproject").canonicalTemplates().get("quality-gate");
+
+        assertEquals(List.of("-m", "ruff", "check", ".", "--output-format=concise"),
+                template.elements().stream().map(Argv.Literal.class::cast).map(Argv.Literal::value).toList(),
+                "The quality gate asks for the concise format");
+    }
+
     @Test
     @DisplayName("a disabled record is switched off in the catalogue")
     void disabledRecordIsSwitchedOff() {
