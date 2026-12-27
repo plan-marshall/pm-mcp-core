@@ -288,6 +288,70 @@ class ModuleFileRulesTest {
         }
     }
 
+    /**
+     * The entry point other callers of the lookup use ({@link ModuleFiles}): the queries of this module and the
+     * renderer of the assembly. The file names are the contract of the fixture.
+     */
+    @Nested
+    @DisplayName("The lookup's entry point")
+    class Lookup {
+
+        private static DiscoveredModuleFacts facts(String path) {
+            return DiscoveredModuleFacts.builder().moduleId(CoreGenerators.lowerCaseWords(4, 10).next()).path(path)
+                    .declaredDependencies(List.of()).buildSystems(Set.of()).testDirectoryPresent(false)
+                    .files(Set.of()).coordinates(Map.of()).componentRefs(List.of()).descriptorHash("a".repeat(64))
+                    .build();
+        }
+
+        @Test
+        @DisplayName("answers the asked names that are files of the module, and nothing for no name")
+        void answersTheAskedFiles(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "service/Dockerfile", FROM);
+            DiscoveryFixtures.file(root, "service/conf/app.cfg", "");
+            var files = ModuleFiles.of(root, Set.of());
+
+            assertAll("the asked names",
+                    () -> assertEquals(Set.of(DOCKERFILE, "conf/app.cfg"), files.present(facts("service"),
+                            Set.of(DOCKERFILE, "conf/app.cfg", "absent.cfg")), "the files of the module are found"),
+                    () -> assertEquals(Set.of(), files.present(facts("service"), Set.of()),
+                            "no name is asked, so none is found"),
+                    () -> assertEquals(Set.of(), files.present(facts("other"), Set.of(DOCKERFILE)),
+                            "a module without the directory holds no file"));
+        }
+
+        @Test
+        @DisplayName("a root given through a link is resolved, so the limits hold for it as for the canonical one")
+        void rootThroughALink(@TempDir Path root, @TempDir Path elsewhere) throws Exception {
+            DiscoveryFixtures.file(root, "service/Dockerfile", FROM);
+            DiscoveryFixtures.file(root, "service/node_modules/marker.cfg", "");
+            var linked = DiscoveryFixtures.symlink(elsewhere, "project", root);
+
+            assertEquals(Set.of(DOCKERFILE), ModuleFiles.of(linked, Set.of()).present(facts("service"),
+                    Set.of(DOCKERFILE, "node_modules/marker.cfg")), "the linked root finds the module's file alone");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"service/gen/", "./service/gen", "service\\gen", "service/gen"})
+        @DisplayName("an ignored path counts in every spelling a listing gives it")
+        void ignoredPathSpellings(String ignored, @TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "service/gen/marker.cfg", "");
+            DiscoveryFixtures.file(root, "service/kept.cfg", "");
+
+            assertEquals(Set.of("kept.cfg"), ModuleFiles.of(root, List.of(ignored)).present(facts("service"),
+                    Set.of("gen/marker.cfg", "kept.cfg")), "the file of the ignored directory does not count");
+        }
+
+        @Test
+        @DisplayName("a module path that leaves the project holds no file, though the file exists there")
+        void modulePathLeavingTheProject(@TempDir Path parent) throws Exception {
+            DiscoveryFixtures.file(parent, "project/pom.xml", POM);
+            DiscoveryFixtures.file(parent, "sibling/Dockerfile", FROM);
+
+            assertEquals(Set.of(), ModuleFiles.of(parent.resolve("project"), Set.of())
+                    .present(facts("../sibling"), Set.of(DOCKERFILE)), "a directory outside the project is not read");
+        }
+    }
+
     static Stream<Arguments> pathsTheCrawlDoesNotRead() {
         return Stream.of(
                 Arguments.of("an ignored file", "marker.cfg", List.of("service/marker.cfg")),

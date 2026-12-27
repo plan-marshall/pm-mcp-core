@@ -263,6 +263,7 @@ public final class ArchitectureQueries {
     private final Inputs inputs;
     private final ModuleGraph moduleGraph;
     private final Supplier<List<EdgeDerivationAxis>> resolverSource;
+    private final Set<String> askedFiles;
 
     /**
      * @param inputs the service inputs
@@ -276,6 +277,7 @@ public final class ArchitectureQueries {
         this.inputs = Objects.requireNonNull(inputs);
         this.resolverSource = Objects.requireNonNull(resolverSource, "resolverSource");
         this.moduleGraph = ModuleGraph.of(inputs.modules(), inputs.derivation());
+        this.askedFiles = inputs.domainCatalog().askedFiles();
     }
 
     /**
@@ -326,13 +328,18 @@ public final class ArchitectureQueries {
 
     /**
      * Answers the project-wide overview: module inventory, active domains, resolver status reports and enrichment
-     * completion status.
+     * completion status. A domain rule on a file is answered from the module's directory ({@link ModuleFiles}), with
+     * the ignored paths of the file listing.
      *
-     * @return the overview, or the refusal of a read of an unenrolled project
+     * @return the overview, the indeterminate answer where a domain rule asks for a file and the file listing is not
+     *         complete, or the refusal of a read of an unenrolled project
      */
     public QueryResult<Overview> overview() {
         if (!enrolled()) {
             return notEnrolled();
+        }
+        if (fileRulesUnanswerable()) {
+            return listingIncomplete();
         }
         var summaries = inputs.modules().stream()
                 .sorted((left, right) -> left.moduleId().compareTo(right.moduleId()))
@@ -361,10 +368,12 @@ public final class ArchitectureQueries {
 
     /**
      * Answers the facts of one module with its profiles, its resolved {@code skill://} URIs and its persisted
-     * enrichment.
+     * enrichment. A domain rule on a file is answered from the module's directory ({@link ModuleFiles}), with the
+     * ignored paths of the file listing; the answered facts are the stored ones and do not gain the file.
      *
      * @param moduleId the module id
-     * @return the module answer, the closed not-found outcome, or the refusal of an unenrolled project
+     * @return the module answer, the closed not-found outcome, the indeterminate answer where a domain rule asks for a
+     *         file and the file listing is not complete, or the refusal of an unenrolled project
      */
     public QueryResult<ModuleAnswer> module(String moduleId) {
         Objects.requireNonNull(moduleId);
@@ -375,11 +384,15 @@ public final class ArchitectureQueries {
         if (found.isEmpty()) {
             return new QueryResult.NotFound<>(moduleId, provenance(MODULES_FACT, MODULE_DISCOVERY));
         }
+        if (fileRulesUnanswerable()) {
+            return listingIncomplete();
+        }
         var module = found.get();
+        var evaluated = withAskedFiles(List.of(module)).getFirst();
         var profiles = new TreeMap<String, List<String>>();
         var skillUris = new TreeSet<String>();
         for (var axis : inputs.domainCatalog().domains()) {
-            var match = inputs.domainCatalog().applies(axis.domainId(), module);
+            var match = inputs.domainCatalog().applies(axis.domainId(), evaluated);
             if (!match.applicable()) {
                 continue;
             }
@@ -387,7 +400,7 @@ public final class ArchitectureQueries {
                     .toList());
             addSkills(skillUris, axis.coreProfile());
             for (var profile : match.activatedProfiles()) {
-                addSkills(skillUris, inputs.domainCatalog().resolveProfile(axis.domainId(), profile, module));
+                addSkills(skillUris, inputs.domainCatalog().resolveProfile(axis.domainId(), profile, evaluated));
             }
         }
         JsonValue enrichment = null;
@@ -661,11 +674,29 @@ public final class ArchitectureQueries {
                 List.of(new QueryResult.Provenance("enrolment", "assembly_port")));
     }
 
+    /** A rule on a file needs the ignored paths, which an incomplete listing does not name completely. */
+    private boolean fileRulesUnanswerable() {
+        return !askedFiles.isEmpty() && !inputs.fileInventorySource().complete();
+    }
+
+    /**
+     * The facts the domain rules are evaluated against: the stored ones with the asked files the module's directory
+     * holds. A catalogue that asks for no file causes no lookup, and the stored facts are evaluated as they are.
+     */
+    private List<DiscoveredModuleFacts> withAskedFiles(List<DiscoveredModuleFacts> modules) {
+        if (askedFiles.isEmpty()) {
+            return modules;
+        }
+        var files = ModuleFiles.of(inputs.projectRoot(), inputs.fileInventorySource().ignored());
+        return modules.stream().map(module -> module.withFiles(files.present(module, askedFiles))).toList();
+    }
+
     private List<String> activeDomains() {
         var active = new ArrayList<String>();
+        var evaluated = withAskedFiles(inputs.modules());
         for (var axis : inputs.domainCatalog().domains()) {
             var domainId = axis.domainId();
-            var applies = axis.alwaysOn() || inputs.modules().stream()
+            var applies = axis.alwaysOn() || evaluated.stream()
                     .anyMatch(module -> inputs.domainCatalog().applies(domainId, module).applicable());
             if (applies) {
                 active.add(domainId);

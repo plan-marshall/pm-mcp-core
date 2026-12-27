@@ -25,6 +25,11 @@ import org.jspecify.annotations.Nullable;
  * declared dependency coordinates; {@code file_exists} tests a module-relative path; {@code path_matches} matches the
  * module path in the domain-detection glob dialect; and {@code build_system} holds when its value is a member of the
  * module's build systems, the value {@code none} holding for a module with none.
+ * <p>
+ * {@code file_exists} is answered from the facts handed over and reads no working tree. The stored module record names
+ * only the paths the crawl keeps, so the two places that evaluate rules look the asked file up in the module's
+ * directory when they evaluate and hand over the facts with what they found: the crawl for the detection rules of the
+ * kit, and the architecture queries for the applicability rules of the domains.
  *
  * @param buildSystem          the build-system fact; {@code null} where the rule names none
  * @param packagingEquals      the packaging a module must have; {@code null} where the rule does not ask

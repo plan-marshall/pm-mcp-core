@@ -53,9 +53,8 @@ answered which files a project has.
 == Consequences
 
 * Adding or removing a `Dockerfile` changes a fresh crawl and leaves the stored record (ADR core-discovery/013).
-* An applicability rule of a domain (Axis A) that asks for a file reads the stored `files` of the module record
-  (`DeclarativeDomainAxisA`) and keeps the gap: it holds for a file the crawl reads for a descriptor only. The shipped
-  rules are owned by `plan-marshall-mcp`; an answer for them needs a place in the record, which this decision avoids.
+* An applicability rule of a domain (Axis A) that asks for a file is answered from the module's directory when the rule
+  is evaluated, by the lookup of the crawl (amendment of 2026-12-27 below).
 * The bound is applied before a module's path claims, which the crawl does not know. A project with more than 256 files of
   one technology, all claimed and all nearer to the root than an unclaimed one, does not show that technology.
 * Where the ignored paths cannot be read, the crawl walks every path and says so in a diagnostic, as it does for the
@@ -66,6 +65,44 @@ answered which files a project has.
   ignored paths below the root are not known there.
 * `files` of the crawl's answer is not stored. A caller that needs the detected kit of a project crawls.
 
+== Amendment of 2026-12-27: A Domain Rule on a File Is Answered When It Is Evaluated
+
+This amendment replaces the consequence that an applicability rule of a domain "keeps the gap". That consequence read:
+such a rule reads the stored `files` of the module record and holds for a file the crawl reads for a descriptor only,
+because an answer needs a place in the record.
+
+The answer needs no place in the record. It is looked up when the rule is evaluated:
+
+* The lookup of the crawl is the class `ModuleFiles`, which the crawl and the queries both call, so the limits of the
+  decision above hold for both: the same names are refused, and the same files do not count. The rule for build
+  outputs, test roots and fixture directories (ADR core-discovery/015) holds for the list of the project's files alone;
+  the lookup never asked it, and it does not ask it now.
+* `ArchitectureQueries.overview` and `module` are the one place of this repository that evaluates the rules of the
+  domains. They ask `DomainCatalog.askedFiles` for the names the `file_exists` predicates of the held domains name, the
+  parents of an additive domain included, look those names alone up in each module's directory, and evaluate the rules
+  against the stored facts with what was found (`DiscoveredModuleFacts.withFiles`). A catalogue without such a rule
+  causes no lookup. A stored path meets a rule as before, and a rule with several predicates still needs all of them.
+* The ignored paths are those of `Inputs.fileInventorySource`. Where a rule asks for a file and that listing is not
+  complete, the ignored paths are not known, so `overview` and `module` answer `indeterminate` with the reason
+  `file_listing_incomplete`, as the neighbouring queries do. Without such a rule their answers are as they were.
+* The stored record, the descriptor tree hash and the drift report do not change: the facts with the found files are a
+  view for one evaluation, and `ModuleAnswer.facts` are the stored ones.
+* `ModuleFiles.of` and `present` are public: the renderer of `plan-marshall-mcp` that evaluates
+  `technique_preconditions` uses the same lookup (`doc/plans/owed-outside.adoc`).
+
+Alternatives considered for the amendment: storing the found files in the record, which the decision above refuses for
+the drift report; a second lookup with its own limits in `core.domain`, which could answer differently from the crawl,
+and which the package may not hold, because `core.domain` reads no working tree; and answering a rule on a file from an
+incomplete listing as if no path were ignored, which would let a file of an ignored tree activate a domain without a
+word.
+
+Consequences of the amendment: the answer of `overview` and `module` follows the working tree, so adding or removing a
+`Dockerfile` changes the active domains and a module's profiles without a new crawl. No shipped descriptor of
+`plan-marshall-mcp` has a rule on a file, so no shipped domain changes its answer. A caller that evaluates the rules
+elsewhere (`DomainCatalog.applies` with stored facts alone) still sees only the stored paths and looks the asked files
+up itself.
+
 == Source
 
-PLAN-KIT-10 deliverables 7 and 8; link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-ecosystems-first[Kits § Ecosystems First].
+PLAN-KIT-10 deliverables 7 and 8; the amendment: PLAN-AR-34 deliverable 1 (orchestrator's decisions of 2026-12-26);
+link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-ecosystems-first[Kits § Ecosystems First].

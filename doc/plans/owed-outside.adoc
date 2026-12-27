@@ -1816,6 +1816,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The loader that turns the own items of `pm-corpus` into the items `RoleGrader` and `RoleTopics` take runs `CorpusValidator` first and loads no item with a violation, `kit_item_role` among them. It also needs a form for the items of `corpus/kit-labelling/`: their `target.answer` is an object, and `ImportedItem.Target.answer` is a string.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The renderer's lookup of a file a technique precondition asks for
+|PLAN-AR-34 deliverable 1 (ADR `core-discovery/014`, amendment of 2026-12-27)
+|The renderer that evaluates `technique_preconditions` against the project's discovered modules answers a `file_exists` predicate from the module's directory, as `ArchitectureQueries` does for the applicability rules: it looks the asked names up with `ModuleFiles.of(projectRoot, ignoredPaths).present(facts, asked)`, whose entry point is public for it, and evaluates the predicate against `DiscoveredModuleFacts.withFiles(found)`. The stored `files` alone do not name such a file, and a second lookup with other limits could answer differently from the crawl.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

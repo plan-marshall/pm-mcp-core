@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.architecture.DerivationMerge;
@@ -167,6 +168,17 @@ class ArchitectureQueriesOverviewTest {
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             FileInventorySource source, ArchitectureQueries.EnrolmentCheck enrolment,
             BuildMapReader.Reading buildMapReading) {
+        return queries(root, modules, source, enrolment, buildMapReading, catalog());
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            FileInventorySource source, DomainCatalog catalog) {
+        return queries(root, modules, source, () -> true, reading(), catalog);
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            FileInventorySource source, ArchitectureQueries.EnrolmentCheck enrolment,
+            BuildMapReader.Reading buildMapReading, DomainCatalog catalog) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var roots = new LinkedHashMap<String, String>();
         for (var module : modules) {
@@ -181,10 +193,59 @@ class ArchitectureQueriesOverviewTest {
                 .owningModule(owning)
                 .buildMapReading(buildMapReading)
                 .fileInventorySource(source)
-                .domainCatalog(catalog())
+                .domainCatalog(catalog)
                 .snapshotValue(new JsonValue.JsonObject(Map.of()))
                 .enrolment(enrolment)
                 .build());
+    }
+
+    private static String skill() {
+        return "skill://pm/domain/" + moduleId() + "/" + moduleId();
+    }
+
+    private static ApplicabilityRule rule(WhenPredicate when, ActivatableProfile profile, Set<String> promoted) {
+        return ApplicabilityRule.builder()
+                .ruleId(moduleId())
+                .when(when)
+                .activateProfiles(Set.of(profile))
+                .promoteOptionalSkillsToDefault(promoted)
+                .build();
+    }
+
+    private static ApplicabilityRule fileRule(String file) {
+        return rule(WhenPredicate.builder().fileExists(file).build(), ActivatableProfile.IMPLEMENTATION, Set.of());
+    }
+
+    /** A domain that is not always on, so that it is active only where one of its rules holds. */
+    private static DomainDescriptor domain(String id, String parent, Map<String, ProfileSkills> skills,
+            ApplicabilityRule... rules) {
+        return DomainDescriptor.builder()
+                .formatVersion(1)
+                .domainId(id)
+                .displayName(id)
+                .additiveTo(parent)
+                .alwaysOn(false)
+                .providesFileGlobs(List.of())
+                .skillsByProfile(skills)
+                .minimalProfiles(Set.of())
+                .triageSkill(null)
+                .archGate(null)
+                .applicabilityRules(List.of(rules))
+                .techniquePreconditions(List.of())
+                .edgeResolvers(Set.of())
+                .claimPaths(List.of())
+                .domainVerbs(Set.of())
+                .build();
+    }
+
+    private static DomainCatalog fileCatalog(String id, String file) {
+        return DomainCatalog.of(List.of(domain(id, null, Map.of(), fileRule(file))));
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Indeterminate<T> indeterminate(QueryResult<T> result) {
+        return (QueryResult.Indeterminate<T>) assertInstanceOf(QueryResult.Indeterminate.class, result,
+                "The query answers indeterminate");
     }
 
     private static QueryResult<?> query(ArchitectureQueries queries, String name, String moduleId) {
@@ -669,5 +730,243 @@ class ArchitectureQueriesOverviewTest {
             assertThrows(NullPointerException.class, () -> new ArchitectureQueries(null),
                     "Null inputs are refused");
         }
+    }
+
+    /**
+     * A domain rule on a file (PM-SKILL-6): the stored module record does not name the file, so the queries look it
+     * up in the module's directory when they evaluate the rule. {@code Dockerfile}, {@code compose.yaml} and the
+     * directory names of the trees the crawl leaves out are the contract of these fixtures.
+     */
+    @Nested
+    @DisplayName("of a domain rule on a file")
+    class FileRule {
+
+        private static final String DOCKERFILE = "Dockerfile";
+
+        private static final String FROM = "FROM scratch\n";
+
+        private static final FileInventorySource COMPLETE = FileInventorySource.of(Set.of(), Set.of());
+
+        @Test
+        @DisplayName("overview sees the domain apply by a Dockerfile the stored files do not name")
+        void overviewSeesTheFile(@TempDir Path root) throws Exception {
+            var domain = moduleId();
+            var holding = moduleId();
+            var plain = moduleId();
+            DiscoveryFixtures.file(root, holding + "/" + DOCKERFILE, FROM);
+            var modules = List.of(module(holding, holding, Set.of("maven"), Set.of("pom.xml")),
+                    module(plain, plain, Set.of("maven"), Set.of("pom.xml")));
+            var without = List.of(modules.getLast());
+
+            var withFile = answered(queries(root, modules, COMPLETE, fileCatalog(domain, DOCKERFILE)).overview());
+            var withoutFile = answered(queries(root, without, COMPLETE, fileCatalog(domain, DOCKERFILE)).overview());
+
+            assertAll("the active domains of the overview",
+                    () -> assertEquals(List.of(domain), withFile.value().activeDomains(),
+                            "The file of the module makes the domain active"),
+                    () -> assertEquals(List.of(), withoutFile.value().activeDomains(),
+                            "A project without the file leaves it inactive"));
+        }
+
+        @Test
+        @DisplayName("module shows the activated profile and the promoted skill of the rule, and keeps the stored facts")
+        void moduleSeesTheFile(@TempDir Path root) throws Exception {
+            var domain = moduleId();
+            var id = moduleId();
+            var defaultSkill = skill();
+            var promoted = skill();
+            DiscoveryFixtures.file(root, id + "/" + DOCKERFILE, FROM);
+            var stored = module(id, id, Set.of("maven"), Set.of("pom.xml"));
+            var catalog = DomainCatalog.of(List.of(domain(domain, null,
+                    Map.of("module_testing", new ProfileSkills(List.of(defaultSkill), List.of(promoted))),
+                    rule(WhenPredicate.builder().fileExists(DOCKERFILE).build(), ActivatableProfile.MODULE_TESTING,
+                            Set.of(promoted)))));
+            var lookedUp = stored.withFiles(ModuleFiles.of(root, Set.of()).present(stored, catalog.askedFiles()));
+
+            var answer = answered(queries(root, List.of(stored), COMPLETE, catalog).module(id)).value();
+
+            assertAll("the module answer of a rule on a file",
+                    () -> assertEquals(Map.of(domain, List.of("module_testing")), answer.profiles(),
+                            "The rule's profile is activated"),
+                    () -> assertEquals(Stream.of(defaultSkill, promoted).sorted().toList(), answer.skillUris(),
+                            "The skills of the rule's profile are resolved"),
+                    () -> assertEquals(List.of(defaultSkill, promoted), catalog
+                                    .resolveProfile(domain, ActivatableProfile.MODULE_TESTING, lookedUp).defaults(),
+                            "The lookup's facts promote the optional skill"),
+                    () -> assertEquals(stored, answer.facts(), "The stored facts are answered unchanged"),
+                    () -> assertEquals(Set.of("pom.xml"), answer.facts().files(),
+                            "The stored files do not gain the file"));
+        }
+
+        @Test
+        @DisplayName("the names of an additive domain's parents are asked too, and the child needs both files")
+        void parentsOfAnAdditiveDomainAreAsked(@TempDir Path root) throws Exception {
+            var parent = "a" + moduleId();
+            var child = "b" + moduleId();
+            var both = moduleId();
+            var parentOnly = moduleId();
+            DiscoveryFixtures.file(root, both + "/" + DOCKERFILE, FROM);
+            DiscoveryFixtures.file(root, both + "/compose.yaml", "services: {}\n");
+            DiscoveryFixtures.file(root, parentOnly + "/" + DOCKERFILE, FROM);
+            var catalog = DomainCatalog.of(List.of(domain(parent, null, Map.of(), fileRule(DOCKERFILE)),
+                    domain(child, parent, Map.of(), fileRule("compose.yaml"))));
+            var queries = queries(root, List.of(module(both, both, Set.of(), Set.of()),
+                    module(parentOnly, parentOnly, Set.of(), Set.of())), COMPLETE, catalog);
+
+            assertAll("the additive chain on files",
+                    () -> assertEquals(Set.of(DOCKERFILE, "compose.yaml"), catalog.askedFiles(),
+                            "The catalogue asks for the names of both links"),
+                    () -> assertEquals(Set.of(parent, child), answered(queries.module(both)).value().profiles()
+                            .keySet(), "The module with both files gets both domains"),
+                    () -> assertEquals(Set.of(parent), answered(queries.module(parentOnly)).value().profiles()
+                            .keySet(), "The child needs its own file as well"));
+        }
+
+        @Test
+        @DisplayName("a rule with several members needs all of them, and a stored path meets a rule without a file")
+        void severalMembersAndStoredPaths(@TempDir Path root) throws Exception {
+            var domain = moduleId();
+            var maven = moduleId();
+            var gradle = moduleId();
+            var storedOnly = moduleId();
+            DiscoveryFixtures.file(root, maven + "/" + DOCKERFILE, FROM);
+            DiscoveryFixtures.file(root, gradle + "/" + DOCKERFILE, FROM);
+            var catalog = DomainCatalog.of(List.of(domain(domain, null, Map.of(), rule(
+                    WhenPredicate.builder().fileExists(DOCKERFILE).buildSystem("maven").build(),
+                    ActivatableProfile.IMPLEMENTATION, Set.of()))));
+            var queries = queries(root, List.of(module(maven, maven, Set.of("maven"), Set.of()),
+                    module(gradle, gradle, Set.of("gradle"), Set.of()),
+                    module(storedOnly, storedOnly, Set.of("maven"), Set.of(DOCKERFILE))), COMPLETE, catalog);
+
+            assertAll("the members of one rule",
+                    () -> assertEquals(Set.of(domain), answered(queries.module(maven)).value().profiles().keySet(),
+                            "The file and the build system hold together"),
+                    () -> assertEquals(Set.of(), answered(queries.module(gradle)).value().profiles().keySet(),
+                            "The file alone does not meet the rule"),
+                    () -> assertEquals(Set.of(domain), answered(queries.module(storedOnly)).value().profiles()
+                            .keySet(), "A stored path meets the rule as before"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.core.discovery.ArchitectureQueriesOverviewTest#filesThatDoNotCount")
+        @DisplayName("a file beyond a limit of the crawl's lookup does not meet the rule, the file beside it does")
+        void limitsOfTheLookupHold(String label, String asked, String written, List<String> ignored,
+                @TempDir Path root) throws Exception {
+            var domain = moduleId();
+            var control = moduleId();
+            var controlFile = moduleId() + ".cfg";
+            DiscoveryFixtures.file(root, "service/" + written, "");
+            DiscoveryFixtures.file(root, "service/venv/pyvenv.cfg", "");
+            DiscoveryFixtures.file(root, "shared/marker.cfg", "");
+            DiscoveryFixtures.file(root, "service/" + controlFile, "");
+            var catalog = DomainCatalog.of(List.of(domain(domain, null, Map.of(), fileRule(asked)),
+                    domain(control, null, Map.of(), fileRule(controlFile))));
+            var source = FileInventorySource.of(Set.of(), Set.copyOf(ignored));
+
+            var profiles = answered(queries(root, List.of(module("service", "service", Set.of(), Set.of())),
+                    source, catalog).module("service")).value().profiles();
+
+            assertEquals(Set.of(control), profiles.keySet(), "Only the file within the limits meets its rule");
+        }
+
+        @Test
+        @DisplayName("an absolute name, a directory and a link that leaves the project do not meet the rule")
+        void absoluteDirectoryAndLeavingLink(@TempDir Path root, @TempDir Path outside) throws Exception {
+            var absolute = moduleId();
+            var directory = moduleId();
+            var leaving = moduleId();
+            var staying = moduleId();
+            var marker = DiscoveryFixtures.file(root, "service/marker.cfg", "").toRealPath();
+            DiscoveryFixtures.directory(root, "service/" + DOCKERFILE);
+            DiscoveryFixtures.symlink(root, "service/leaving.cfg", DiscoveryFixtures.file(outside, "a.cfg", ""));
+            DiscoveryFixtures.symlink(root, "service/staying.cfg",
+                    DiscoveryFixtures.file(root, "shared/b.cfg", ""));
+            var catalog = DomainCatalog.of(List.of(domain(absolute, null, Map.of(), fileRule(marker.toString())),
+                    domain(directory, null, Map.of(), fileRule(DOCKERFILE)),
+                    domain(leaving, null, Map.of(), fileRule("leaving.cfg")),
+                    domain(staying, null, Map.of(), fileRule("staying.cfg"))));
+
+            var profiles = answered(queries(root, List.of(module("service", "service", Set.of(), Set.of())),
+                    COMPLETE, catalog).module("service")).value().profiles();
+
+            assertEquals(Set.of(staying), profiles.keySet(), "Only the link that stays in the project counts");
+        }
+
+        @Test
+        @DisplayName("a rule on a file and an incomplete listing answer indeterminate with the listing's reason")
+        void incompleteListingIsIndeterminate(@TempDir Path root) throws Exception {
+            var domain = moduleId();
+            var id = moduleId();
+            DiscoveryFixtures.file(root, id + "/" + DOCKERFILE, FROM);
+            var modules = List.of(module(id, id, Set.of("maven"), Set.of()));
+            var incomplete = new FileInventorySource(Set.of(), Set.of(), false);
+            var queries = queries(root, modules, incomplete, fileCatalog(domain, DOCKERFILE));
+
+            var overview = indeterminate(queries.overview());
+            var module = indeterminate(queries.module(id));
+
+            assertAll("the answers over a listing that is not complete",
+                    () -> assertEquals(ArchitectureQueries.FILE_LISTING_INCOMPLETE_REASON, overview.reason(),
+                            "The overview names the incomplete listing"),
+                    () -> assertEquals(ArchitectureQueries.FILE_LISTING_INCOMPLETE_REASON, module.reason(),
+                            "The module answer names the incomplete listing"),
+                    () -> assertEquals(List.of(new QueryResult.Provenance("file_listing", "file_listing")),
+                            module.provenance(), "The reason comes from the file listing"),
+                    () -> assertInstanceOf(QueryResult.NotFound.class, queries.module(moduleId()),
+                            "An unknown module is still not found"));
+        }
+
+        @Test
+        @DisplayName("without a rule on a file an incomplete listing changes no answer, and nothing is looked up")
+        void withoutAFileRuleNothingChanges(@TempDir Path root) {
+            var id = moduleId();
+            var modules = List.of(module(id, id, Set.of("maven"), Set.of()));
+            var incomplete = new FileInventorySource(Set.of(), Set.of(), false);
+            var absentRoot = root.resolve(moduleId());
+
+            var queries = queries(absentRoot, modules, incomplete, catalog());
+
+            assertAll("the answers of a catalogue that asks for no file",
+                    () -> assertEquals(Set.of(), catalog().askedFiles(), "The catalogue asks for no file"),
+                    () -> assertEquals(List.of("java"), answered(queries.overview()).value().activeDomains(),
+                            "The overview is answered as before"),
+                    () -> assertEquals(List.of("implementation"),
+                            answered(queries.module(id)).value().profiles().get("java"),
+                            "The module is answered as before"));
+        }
+
+        @Test
+        @DisplayName("an added Dockerfile changes the domains and leaves the drift answer as it was")
+        void addedFileIsNoDrift(@TempDir Path root) throws Exception {
+            var domain = moduleId();
+            var id = moduleId();
+            var modules = List.of(module(id, id, Set.of("maven"), Set.of("pom.xml")));
+            var queries = queries(root, modules, COMPLETE, fileCatalog(domain, DOCKERFILE));
+            var driftBefore = answered(queries.drift()).value();
+            var domainsBefore = answered(queries.overview()).value().activeDomains();
+            DiscoveryFixtures.file(root, id + "/" + DOCKERFILE, FROM);
+
+            var driftAfter = answered(queries.drift()).value();
+            var domainsAfter = answered(queries.overview()).value().activeDomains();
+
+            assertAll("the record around an added file",
+                    () -> assertEquals(List.of(), domainsBefore, "The domain is inactive before the file exists"),
+                    () -> assertEquals(List.of(domain), domainsAfter, "The added file activates the domain"),
+                    () -> assertEquals(driftBefore, driftAfter, "The drift answer does not know the file"));
+        }
+    }
+
+    static Stream<Arguments> filesThatDoNotCount() {
+        return Stream.of(
+                Arguments.of("a name that is not in its shortest form", "./marker.cfg", "marker.cfg", List.of()),
+                Arguments.of("a name with a parent step inside", "conf/../marker.cfg", "marker.cfg", List.of()),
+                Arguments.of("a file outside the module", "../shared/marker.cfg", "other.cfg", List.of()),
+                Arguments.of("a git-ignored file", "marker.cfg", "marker.cfg", List.of("service/marker.cfg")),
+                Arguments.of("a file of an ignored directory", "gen/marker.cfg", "gen/marker.cfg",
+                        List.of("service/gen/")),
+                Arguments.of("a file of an npm tree", "node_modules/marker.cfg", "node_modules/marker.cfg",
+                        List.of()),
+                Arguments.of("a file of a virtual environment", "venv/marker.cfg", "venv/marker.cfg", List.of()),
+                Arguments.of("a file of the version control", ".git/marker.cfg", ".git/marker.cfg", List.of()));
     }
 }

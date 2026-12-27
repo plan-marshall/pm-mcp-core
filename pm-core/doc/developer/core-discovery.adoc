@@ -197,6 +197,15 @@ A `file_exists` rule is answered by the module's directory: the crawl looks up t
 project only, and ignored paths, third-party trees, version control and plan state left out. A file that exists is the
 evidence of its technology and enters neither `files` nor the descriptor tree hash, so the drift report does not see it.
 
+The lookup is `ModuleFiles`: `ModuleFiles.of(projectRoot, ignoredPaths)` takes the project root, canonical or not, and
+the git-ignored paths relative to it in any spelling a listing gives them (a trailing separator, a leading `./`), and
+`present(facts, asked)` answers which of the asked module-relative names are files of the module. A name that is
+absolute or not in its shortest form names no file, and no name asked means no read. The crawl calls it for the
+detection rules of the kit, and `ArchitectureQueries` for the applicability rules of the domains (_The Architecture
+Queries_ below); both are public, because the renderer of the assembly that evaluates `technique_preconditions` uses the
+same lookup. Add a further limit there, never in a caller: two lookups with different limits would let a file count for
+one rule and not for another.
+
 `DiscoveryOutcome.Discovered.files()` lists the project's files a technology claims by a glob, at most 256 per
 technology and the nearest to the root first (`ProjectFiles`): the input of `DetectedKit.of`. The paths are relative to the
 crawled project root, as the module paths are, and the path claims of the `FileAttributor` are given alike. The walk for the
@@ -396,13 +405,22 @@ constructor refuses any other string. The repository-wide test selection of `Imp
 without path claims.
 
 * `overview()` — the project-wide module inventory (id, path, build systems), the active domains (always-on or
-  applicable to a discovered module), the resolver status reports and the enrichment completion status. A resolver that
+  applicable to a discovered module), the resolver status reports and the enrichment completion status. A domain rule
+  on a file (`file_exists`) is answered from the module's directory when the query runs: the names
+  `DomainCatalog.askedFiles` gives are looked up through `ModuleFiles` with the ignored paths of the
+  `FileInventorySource`, and the rules are evaluated against the stored facts with what was found. Where the catalogue
+  has such a rule and the listing is not complete, the answer is `Indeterminate` with `file_listing_incomplete`; a
+  catalogue without one causes no lookup and answers as before
+  (link:../adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR
+  core-discovery/014], amendment of 2026-12-27). A resolver that
   did not run reports its `NOT_RUN` reason here, for example the `lsp` resolver's reason. The module build systems and
   the refused enrichment files are ordered collections, so two runs over the same modules in any input order render the
   same bytes.
 * `module(moduleId)` — the discovered facts of one module with its activated profiles per applicable domain, its
   resolved `skill://` URIs (the union of the core and activated-profile skills of the applicable domains) and its
-  persisted enrichment read as an opaque `JsonValue`; an unknown module id answers `NotFound`.
+  persisted enrichment read as an opaque `JsonValue`; an unknown module id answers `NotFound`. A domain rule on a file
+  is answered as in `overview()`, with the same `Indeterminate` answer; the facts of the answer are the stored ones and
+  do not gain the file, so the drift report is the same before and after a `Dockerfile` is added.
 * `files()` — the tier-0 file inventory through the `FileInventorySource` seam (the tracked and ignored paths and the
   measured exclusions the assembly supplies). It carries the content-class and file-type counts and the coverage block
   `{files_scanned, excluded{reason: n}, complete}` with the exclusion reasons `git-ignored`, `binary`, `size-capped`

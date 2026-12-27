@@ -161,7 +161,7 @@ public final class ModuleDiscovery {
     }
 
     /** The directories a crawl never descends into: version control and plan state. */
-    private static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan");
+    static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan");
 
     /** The build-output directories whose descriptors are only modules when a reactor names them. */
     private static final Set<String> BUILD_OUTPUT_DIRECTORIES = Set.of("build", "out", "target");
@@ -283,8 +283,9 @@ public final class ModuleDiscovery {
         }
         documentation(root, ignored, modules, diagnostics);
         marshallPlugins(root, ignored, treeDescriptors, refusedDescriptors, modules, diagnostics);
+        var moduleFiles = ModuleFiles.of(root, ignored);
         var detected = values(modules).stream()
-                .map(facts -> detector.detect(facts, presentFiles(root, ignored, facts, detector.askedFiles(facts))))
+                .map(facts -> detector.detect(facts, moduleFiles.present(facts, detector.askedFiles(facts))))
                 .toList();
         return new DiscoveryOutcome.Discovered(new ModuleDiscoverySnapshot(
                         digest(treeDescriptors, refusedDescriptors), detected, diagnostics),
@@ -359,7 +360,7 @@ public final class ModuleDiscovery {
         return rebased.isEmpty() ? Optional.empty() : Optional.of(rebased);
     }
 
-    private static Optional<String> normalizeIgnored(@Nullable String path) {
+    static Optional<String> normalizeIgnored(@Nullable String path) {
         if (path == null || path.isBlank()) {
             return Optional.empty();
         }
@@ -393,44 +394,6 @@ public final class ModuleDiscovery {
             }
         }
         return false;
-    }
-
-    /** The asked files that exist in the module's directory: what its detection rules ask for beyond its facts. */
-    private static Set<String> presentFiles(Path root, Set<String> ignored, DiscoveredModuleFacts facts,
-            Set<String> asked) {
-        var directory = root.resolve(facts.path()).normalize();
-        return asked.stream().filter(name -> isModuleFile(root, ignored, directory, name))
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    /**
-     * A name of a rule is untrusted text: it names a file when it is relative and in its shortest form, so that the
-     * evidence is the file's one path. The file counts when its path stays in the module's directory, and it and the
-     * file a link leads to lie in the project and in no tree the crawl leaves out.
-     */
-    private static boolean isModuleFile(Path root, Set<String> ignored, Path directory, String name) {
-        Path relative;
-        try {
-            relative = Path.of(name);
-        } catch (InvalidPathException _) {
-            return false;
-        }
-        if (relative.isAbsolute() || !relative.normalize().toString().equals(name)) {
-            return false;
-        }
-        var file = directory.resolve(relative).normalize();
-        return file.startsWith(directory) && !isLeftOut(root, ignored, file)
-                && ConfinedFiles.canonicalUnder(root, file).filter(Files::isRegularFile)
-                .filter(canonical -> !isLeftOut(root, ignored, canonical)).isPresent();
-    }
-
-    private static boolean isLeftOut(Path root, Set<String> ignored, Path file) {
-        for (var segment : root.relativize(file)) {
-            if (SKIPPED_DIRECTORIES.contains(segment.toString())) {
-                return true;
-            }
-        }
-        return isIgnored(root, ignored, file) || ThirdPartyTrees.contains(root, file);
     }
 
     private static Map<String, Descriptor> descriptors(Path root, Set<String> ignored,
