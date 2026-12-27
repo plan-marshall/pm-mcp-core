@@ -1816,6 +1816,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The loader that turns the own items of `pm-corpus` into the items `RoleGrader` and `RoleTopics` take runs `CorpusValidator` first and loads no item with a violation, `kit_item_role` among them. It also needs a form for the items of `corpus/kit-labelling/`: their `target.answer` is an object, and `ImportedItem.Target.answer` is a string.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The job that opens a review with the planning role's proposals
+|PLAN-CL-113 deliverable 1 (State Catalogue 17, `review.open` and `review.propose`)
+|The states `review.open` and `review.propose` of `review.pmwf` with the job `job llm review-proposals role decompose`, its unit text and its prompt: the guard of `review.open` is `ReviewProposals.proposalMissing` over the register's current records and the stored draft; the job is handed the items `ReviewProposals.withoutProposal` names, as data, an item from outside the machine still marked untrusted; its submit is `ReviewProposals.submit`, whose refusal is answered to the role with the code and the item; `infeasible` and `lost` go on to `review.item` with the reason shown and submit nothing. The act `accept_remaining` answers the items `ReviewDraft.acceptRemaining` left open (`Remaining.leftOpen`) and writes the draft only when one item was decided.
+|`plan-marshall-mcp` (`pm-mcp-server`, `default-units-and-drift-tests`)
+|none
 |===
 
 == To `pm-mcp-clients`

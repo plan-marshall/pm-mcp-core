@@ -376,12 +376,14 @@ class ReviewDraftStoreTest {
         var changedRefusal = assertThrows(IllegalArgumentException.class,
                 () -> changed.acceptRemaining(List.of(first, second), reviewed, at),
                 "a changed proposal since shown is refused");
-        var accepted = draft.acceptRemaining(List.of(second, first), reviewed, at);
+        var answer = draft.acceptRemaining(List.of(second, first), reviewed, at);
+        var accepted = answer.draft();
         var unreviewedRefusal = assertThrows(IllegalArgumentException.class,
                 () -> draft.acceptRemaining(List.of(second, first), Map.of(first.itemId(), firstReviewed), at),
                 "a confirmed item without a version is refused");
 
         assertAll("the accept-remaining act",
+                () -> assertEquals(List.of(), answer.leftOpen(), "keep and drop proposals leave no item open"),
                 () -> assertTrue(missingRefusal.getMessage().contains("remaining"),
                         "the refusal names the remaining proposals"),
                 () -> assertTrue(changedRefusal.getMessage().contains("changed"),
@@ -399,5 +401,92 @@ class ReviewDraftStoreTest {
                 () -> assertEquals(at, accepted.updatedAt(), "the act stamps the draft's update"),
                 () -> assertEquals(first.proposal(), accepted.item(first.itemId()).orElseThrow().proposal(),
                         "the proposals remain on the items"));
+    }
+
+    private static ReviewDraft fourKindsDraft() {
+        var suffix = Generators.integers(1_000, 999_000).next();
+        return ReviewDraft.builder()
+                .formatVersion(ReviewDraft.FORMAT_VERSION)
+                .register(Register.FINDINGS)
+                .items(List.of(Item.undecided("EI-" + suffix, new Proposal(Kind.KEEP, text(5, 50))),
+                        Item.undecided("EI-" + (suffix + 1), new Proposal(Kind.PROMOTE, text(5, 50))),
+                        Item.undecided("EI-" + (suffix + 2), new Proposal(Kind.DROP, text(5, 50))),
+                        Item.undecided("EI-" + (suffix + 3), new Proposal(Kind.MOVE_TO_WATCHES, text(5, 50)))))
+                .updatedAt(instant())
+                .build();
+    }
+
+    @Test
+    @DisplayName("accept_remaining decides keep and drop and names promote and move_to_watches as left open")
+    void acceptRemainingLeavesPromoteAndMoveToWatchesOpen() {
+        var draft = fourKindsDraft();
+        var keep = draft.items().get(0);
+        var promote = draft.items().get(1);
+        var drop = draft.items().get(2);
+        var move = draft.items().get(3);
+        var at = draft.updatedAt().plusSeconds(Generators.integers(1, 1_000).next());
+        var reviewed = Map.of(keep.itemId(), version(), drop.itemId(), version());
+
+        var answer = draft.acceptRemaining(draft.items(), reviewed, at);
+
+        assertAll("the four proposal kinds",
+                () -> assertEquals(List.of(promote.itemId(), move.itemId()), answer.leftOpen(),
+                        "promote and move_to_watches are named as open"),
+                () -> assertEquals(ReviewDraft.Disposition.keep(),
+                        answer.draft().item(keep.itemId()).orElseThrow().disposition(),
+                        "the keep proposal is decided as keep"),
+                () -> assertEquals(ReviewDraft.Disposition.drop(drop.proposal().rationale()),
+                        answer.draft().item(drop.itemId()).orElseThrow().disposition(),
+                        "the drop proposal is decided as drop"),
+                () -> assertEquals(promote, answer.draft().item(promote.itemId()).orElseThrow(),
+                        "the promote item stays as it was"),
+                () -> assertEquals(move, answer.draft().item(move.itemId()).orElseThrow(),
+                        "the move_to_watches item stays as it was"),
+                () -> assertEquals(at, answer.draft().updatedAt(), "the act stamps the draft's update"));
+    }
+
+    @Test
+    @DisplayName("accept_remaining refuses a list that leaves one of the four out, and a changed proposal")
+    void acceptRemainingStillBindsToTheWholeShownList() {
+        var draft = fourKindsDraft();
+        var promote = draft.items().get(1);
+        var at = instant();
+        var reviewed = Map.of(draft.items().get(0).itemId(), version(), draft.items().get(2).itemId(), version());
+        var withoutPromote = draft.items().stream().filter(item -> !item.equals(promote)).toList();
+        var changed = draft.withProposal(promote.itemId(), new Proposal(Kind.PROMOTE, text(51, 60)), at);
+
+        var missing = assertThrows(IllegalArgumentException.class,
+                () -> draft.acceptRemaining(withoutPromote, reviewed, at),
+                "a list without the promote item is refused");
+        var stale = assertThrows(IllegalArgumentException.class,
+                () -> changed.acceptRemaining(draft.items(), reviewed, at),
+                "a changed promote proposal refuses the act");
+
+        assertAll("the refusals",
+                () -> assertTrue(missing.getMessage().contains(promote.itemId()),
+                        "the refusal names the item left out"),
+                () -> assertTrue(stale.getMessage().contains(promote.itemId()),
+                        "the refusal names the changed proposal's item"));
+    }
+
+    @Test
+    @DisplayName("accept_remaining writes nothing where every item stays open, and names them all")
+    void acceptRemainingWritesNothingWhereEveryItemStaysOpen() {
+        var suffix = Generators.integers(1_000, 999_000).next();
+        var draft = ReviewDraft.builder()
+                .formatVersion(ReviewDraft.FORMAT_VERSION)
+                .register(Register.FINDINGS)
+                .items(List.of(Item.undecided("EI-" + suffix, new Proposal(Kind.PROMOTE, text(5, 50))),
+                        Item.undecided("EI-" + (suffix + 1), new Proposal(Kind.MOVE_TO_WATCHES, text(5, 50)))))
+                .updatedAt(instant())
+                .build();
+        var at = draft.updatedAt().plusSeconds(Generators.integers(1, 1_000).next());
+
+        var answer = draft.acceptRemaining(draft.items(), Map.of(), at);
+
+        assertAll("nothing is decided",
+                () -> assertEquals(draft, answer.draft(), "the draft is the one before the act"),
+                () -> assertEquals(draft.items().stream().map(Item::itemId).toList(), answer.leftOpen(),
+                        "every item is named as left open"));
     }
 }

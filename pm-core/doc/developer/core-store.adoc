@@ -5050,11 +5050,16 @@ I/O failure.
 The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
 workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
 unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
-return the draft unchanged; `acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided
-items only as one act that lists exactly them with the proposals shown to the operator, refusing a proposal that changed
-since it was shown (a keep proposal becomes a keep disposition, a drop proposal a drop with its rationale as reason,
-while promote and move_to_watches need their drafted row or trigger). Leaving and resuming the review keeps
-the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
+return the draft unchanged; `acceptRemaining(confirmed, reviewed, at)` accepts the planning proposals of the remaining
+undecided items only as one act that lists exactly the undecided items that have a proposal, with the proposals shown
+to the operator, and a proposal that changed since it was shown refuses the whole act. A keep proposal becomes a keep
+disposition and a drop proposal a drop with its rationale as reason. An item proposed as promote or move_to_watches
+needs its drafted row or trigger: it stays undecided, and the answer (`ReviewDraft.Remaining`) names it in `leftOpen`
+beside the changed draft (State Catalogue § Review, `review.item`). Where every listed item stays open, the answer
+holds the draft as it was and names them all, so nothing is written. The proposals themselves enter the draft through
+`ReviewProposals` of `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_proposals[Epic Package Developer Guide § The
+Review Proposals]). Leaving and resuming the review keeps the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
 decisions are in
 link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR
 core-store/121].
