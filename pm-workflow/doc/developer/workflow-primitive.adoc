@@ -49,8 +49,9 @@ injected port or a caller-held transaction.
   (`Repository.provider`, the derived fact `ci_provider`) and not its host name, so a project on a self-hosted GitLab
   or Forgejo starts from its own issue, merge request or pull request by number and by URL, with the URL grammar and
   the credential of that forge; the answered reference is compared with the same forge, so an answer that names
-  another repository is still refused. A repository without a provider, and every other host, is read from its host
-  name as before (`github.com`, `gitlab.com`, `codeberg.org`; any other host is its own key with the path grammar).
+  another repository is still refused. The provider is one of `github`, `gitlab` and `forgejo`, any other value is
+  refused, and it never overrides a host whose forge is fixed. A repository without a provider, and every other host,
+  is read from its host name as before (`github.com`, `gitlab.com`, `codeberg.org`; any other host is its own key with the path grammar).
   They ask `GrantCheckPort` for another repository (`grant_missing`), read through `ProviderReadPort`
   and store untrusted, unscreened sources whose texts passed the level-1 validator (`IngestionValidationPort`; its
   reports are `Stored.cleaning`; an identifier such as a login, a branch or a path is stored as the forge names it),

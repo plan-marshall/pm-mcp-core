@@ -958,6 +958,22 @@ class PlanEndActsTest {
     }
 
     @Test
+    @DisplayName("a repeated end behind an archive that stays refused still makes the lost report good")
+    void aRepeatedEndBehindARefusedArchiveReports() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().phase(ENDED_PHASE).state("plan.aborted")
+                .outcome(PlanOutcome.CANCELLED).build());
+        Files.createDirectories(new ProjectStore(base, PROJECT).directory(ProjectStore.Directory.ARCHIVE)
+                .resolve(PLAN));
+        expectJournalledReportOnce("cancelled");
+        replay(reports);
+
+        assertThrows(IllegalStateException.class, this::end, "the plan cannot be archived");
+
+        assertEquals(1, new ReportJournal(base, CLOCK).fold().reports().size(), "the report is made all the same");
+        verify(reports);
+    }
+
+    @Test
     @DisplayName("a report of the end that a stopped writer left owed is written, and not a second time")
     void owedReportIsNotRepeated() throws Exception {
         writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().phase(ENDED_PHASE).state("plan.aborted")

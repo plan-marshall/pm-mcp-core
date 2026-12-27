@@ -135,7 +135,9 @@ final class EpicCoreReader {
             return missing(epicId);
         }
         var uri = EPIC_URI.formatted(epicId) + "/record";
-        var machine = new WorkflowStatusStore(stores.epicScope(epicId)).read().orElse(null);
+        // An archived epic is told by its header alone, as before; the machine status is read only where it is needed
+        var told = header.get().terminalReason() != null && header.get().archivedAt() != null;
+        var machine = told ? null : new WorkflowStatusStore(stores.epicScope(epicId)).read().orElse(null);
         var machineReason = machine == null ? null : machine.terminalReason();
         var outcome = outcome(header.get(), machineReason);
         var draft = ChatCoreReading.draft().line("Ended epic " + epicId).member("Title", header.get().title())

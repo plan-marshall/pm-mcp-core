@@ -18,7 +18,9 @@ instant in its own record. A summary is announced when it changes, and a client 
 == Decision
 
 * `NeedsOperatorSource.Entry` carries `since`, the instant from which the oldest of the counted items waits. Each source
-  takes it from its own record: the `asked` line of a question, `requested_at` of a waiver request, the beginning of a
+  takes it from its own record: the `asked` line of a question (amended 2026-12-27, `PLAN-CL-115`, deliverable 3: for a
+  decision the `delivered` line of its revision in force, as the list of open decisions names it, and a decision that
+  is not delivered is no item), `requested_at` of a waiver request, the beginning of a
   hold, the last write of an open finding, the `job` event of a cleanup job.
 * A source that cannot tell leaves it `null`, and `waitsSince()` is then empty. `NeedsOperatorSource.oldest` answers nothing
   as soon as one item cannot tell, and `NeedsOperator` merges the sources by the same rule.

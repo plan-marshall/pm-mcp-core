@@ -117,6 +117,8 @@ public class StartSources {
     private static final String GITHUB = "github";
     private static final String GITLAB = "gitlab";
     private static final String FORGEJO = "forgejo";
+    /** The forges a start reads; a derived provider is one of them. */
+    private static final List<String> FORGES = List.of(GITHUB, GITLAB, FORGEJO);
     private static final String UNKNOWN_FORGE = "unknown_forge";
     private static final String MALFORMED_URL = "malformed_url";
     private static final String NOT_HTTPS = "not_https";
@@ -222,7 +224,7 @@ public class StartSources {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if a component is blank
+         * @throws IllegalArgumentException if a component is blank, or the provider is none of the three forges
          */
         public Repository {
             Objects.requireNonNull(host, "host");
@@ -232,11 +234,8 @@ public class StartSources {
             if (host.isBlank() || owner.isBlank() || name.isBlank()) {
                 throw new IllegalArgumentException("A repository names its host, owner and name");
             }
-            if (provider != null) {
-                provider = provider.toLowerCase(Locale.ROOT);
-                if (provider.isBlank()) {
-                    throw new IllegalArgumentException("A derived provider is not blank");
-                }
+            if (provider != null && !FORGES.contains(provider)) {
+                throw new IllegalArgumentException("A derived provider is one of " + FORGES);
             }
         }
 
@@ -256,9 +255,13 @@ public class StartSources {
             return HTTPS + host + "/" + owner + "/" + name;
         }
 
-        /** @return the forge key: the derived provider, or that of the host name where none is known */
+        /**
+         * @return the forge key: that of a host whose forge is fixed ({@code github.com}, {@code gitlab.com},
+         *         {@code codeberg.org}), which no provider overrides, else the derived provider, else the host name
+         */
         public String forge() {
-            return provider != null ? provider : forgeOf(host);
+            var byHost = forgeOf(host);
+            return provider != null && !FORGES.contains(byHost) ? provider : byHost;
         }
 
         /**

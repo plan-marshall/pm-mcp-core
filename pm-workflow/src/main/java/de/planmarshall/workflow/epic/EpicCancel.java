@@ -232,8 +232,10 @@ public final class EpicCancel {
             if (current == null) {
                 return new Refused(UNKNOWN_SCOPE);
             }
+            // An ordinary cancel writes the same status, but only behind the move of the ledger into the archive
             var repeated = TERMINAL_REASON.equals(current.terminalReason())
-                    && EpicTerminal.ABORTED_STATE.equals(current.state());
+                    && EpicTerminal.ABORTED_STATE.equals(current.state())
+                    && !archiveLedger.isArchived();
             if (current.terminalReason() != null && !repeated) {
                 return new Refused(ALREADY_ENDED);
             }

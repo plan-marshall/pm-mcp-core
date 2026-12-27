@@ -65,6 +65,7 @@ public final class EpicIdentityActs {
     /** The wire name of the act that sets an epic's identity mark. */
     public static final String ACT_NAME = "set_identity_mark";
 
+    private static final String PARAM_REQUESTED = "requested";
     private static final String EPICS = "epics";
 
     /**
@@ -193,7 +194,7 @@ public final class EpicIdentityActs {
             Consumer<EpicMark> write, IdentityMarkAnnouncer events) {
         Objects.requireNonNull(epicId, "epicId");
         Objects.requireNonNull(title, "title");
-        Objects.requireNonNull(requested, "requested");
+        Objects.requireNonNull(requested, PARAM_REQUESTED);
         Objects.requireNonNull(epics, EPICS);
         Objects.requireNonNull(write, "write");
         Objects.requireNonNull(events, "events");
@@ -230,7 +231,7 @@ public final class EpicIdentityActs {
         Objects.requireNonNull(projectLock, "projectLock");
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(created, "created");
-        Objects.requireNonNull(requested, "requested");
+        Objects.requireNonNull(requested, PARAM_REQUESTED);
         Objects.requireNonNull(epics, EPICS);
         if (projectLock.level() != LockLevel.WORKSPACE) {
             throw new IllegalArgumentException("The creation of an epic checks its letters under the workspace lock"
@@ -271,7 +272,7 @@ public final class EpicIdentityActs {
             IdentityMarkAnnouncer events) {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(headers, "headers");
-        Objects.requireNonNull(requested, "requested");
+        Objects.requireNonNull(requested, PARAM_REQUESTED);
         Objects.requireNonNull(epics, EPICS);
         Objects.requireNonNull(events, "events");
         return store.underLock(

@@ -44,7 +44,8 @@ import de.planmarshall.core.store.WorkerState;
  * table does not have from the generation's current state leaves that state as it is, so a call that arrives while the
  * generation is already ending never throws at the transport.
  * <p>
- * Every method holds this instance's monitor. {@link SupervisionPass} takes the same monitor only to claim a
+ * Every method holds this instance's monitor, but {@code planPaused}, which reads the queue and hands each worker to
+ * the same end as a pass does. {@link SupervisionPass} takes the same monitor only to claim a
  * generation's end and to record its result; the end work itself — the fence, the token revoke, the slot release and
  * the read of the terminal state — runs outside it, so a call or a deadline is dispatched while an end is written. The
  * terminal lifecycle is registered onto the generation the registry holds when the result is recorded, so a call that

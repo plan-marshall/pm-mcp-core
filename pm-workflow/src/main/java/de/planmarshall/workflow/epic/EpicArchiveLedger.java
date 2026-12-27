@@ -122,6 +122,13 @@ public final class EpicArchiveLedger {
     }
 
     /**
+     * @return whether the ledger of the epic stands in the archive: the move an archive ends with has been made
+     */
+    public boolean isArchived() {
+        return resolver.existingArchivedDirectory(epicId).filter(Files::isDirectory).isPresent();
+    }
+
+    /**
      * @return the active ledger's header, empty when it is absent
      */
     public Optional<EpicHeader> readHeader() {

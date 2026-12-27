@@ -248,8 +248,9 @@ public final class PlanEndActs implements ScopeEnd {
      * Makes up what follows the end of a plan whose end is asked for again, because a failure or a stop can have cut
      * it off behind the commit (an unreadable queue record fails the withdrawal): the withdrawal of the plan's tasks,
      * the end of its workers, the end of its lesson claims by the outcome the end wrote, the move into the archive,
-     * and the report {@code plan.ended}, unless the journal has it. Each may be made twice. The archive comes behind
-     * the ends, so one that refuses keeps no worker of the plan. The refusal the caller gets stays the one of an ended
+     * and the report {@code plan.ended}, unless the journal has it. Each may be made twice. The archive comes last,
+     * behind the ends and the report, as in the first call, so one that refuses keeps no worker of the plan and loses
+     * no report. The refusal the caller gets stays the one of an ended
      * plan.
      *
      * @param refused the refusal of the repeated end
@@ -272,14 +273,14 @@ public final class PlanEndActs implements ScopeEnd {
             return false;
         }
         endWork(planId, outcome, clock.instant());
+        if (!reported(planId)) {
+            report(planId, outcome, reason);
+        }
         if (live.isPresent()) {
             try (var lock = locks.openTransaction()) {
                 lock.acquire(scope.lockKey());
                 archived(PlanArchive.archive(lock, new ProjectStore(base, projectId), planId), planId);
             }
-        }
-        if (!reported(planId)) {
-            report(planId, outcome, reason);
         }
         return true;
     }

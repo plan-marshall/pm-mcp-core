@@ -444,12 +444,12 @@ class EpicIdentityActsTest {
         @DisplayName("refuses a lock that is not the workspace lock of the project")
         void anotherLockIsRefused() {
             var epicLock = LockKey.epic(base, projectId, "epic-first");
-            var store = storeOf("epic-first");
+            var firstStore = storeOf("epic-first");
             var created = new EpicIdentityActs.Created("epic-first", "Identity marks");
             var letters = mark("IM", EpicColour.TONE_1);
 
             assertThrows(IllegalArgumentException.class, () -> EpicIdentityActs.writeAtCreation(locks, epicLock,
-                    store, created, letters, List::of), "an epic lock is not one lock of the project");
+                    firstStore, created, letters, List::of), "an epic lock is not one lock of the project");
         }
     }
 }

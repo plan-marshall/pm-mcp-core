@@ -609,6 +609,25 @@ class StartSourceNetworkTest {
     }
 
     @Test
+    @DisplayName("Should let no provider override a host whose forge is fixed, and take none outside the three forges")
+    void keepsTheForgeOfAKnownHost() {
+        // the hosts and the provider ids are the contract
+        var mislabelled = new Repository("github.com", "team", "repo", "gitlab");
+
+        var number = StartSources.resolveIssueReference("7", mislabelled);
+
+        assertAll("a provider that contradicts the host",
+                () -> assertEquals(new Resolved(new ResolvedReference("https://github.com/team/repo/issues/7",
+                        "github.com", "team", "repo", 7, false, "github")), number, "github.com stays GitHub"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Repository("git.example.org", "team", "repo", "other.example.net"),
+                        "a provider outside the three is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Repository("git.example.org", "team", "repo", "GitLab"),
+                        "a provider in another case is refused"));
+    }
+
+    @Test
     @DisplayName("Should start a project on a self-hosted GitLab from its own issue, and Forgejo from its own pull")
     void storesTheOwnSourcesOfSelfHostedForges() {
         // the hosts, the provider ids and the URL grammars of the forges are the contract

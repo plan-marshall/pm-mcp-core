@@ -562,6 +562,21 @@ class EpicCancelTest {
         }
 
         @Test
+        @DisplayName("an integrity abort of an epic the operator cancelled is refused and ends nothing again")
+        void anAbortOfACancelledEpicIsRefused() throws Exception {
+            // an ordinary cancel leaves the status of an integrity abort and the ledger in the archive
+            writeStatus(status().toBuilder().phase("aborted").state("epic.aborted").terminalReason("cancelled")
+                    .build());
+            Files.createDirectories(archived);
+            replay(workers, reports);
+
+            var result = cancel(idlePlanEnds(), null).integrityAbort("breach");
+
+            assertEquals(new Refused(EpicCancel.ALREADY_ENDED), result, "a cancelled epic is not aborted again");
+            verify(workers, reports);
+        }
+
+        @Test
         @DisplayName("a cancel after an integrity abort is refused on the same instance")
         void cancelAfterIntegrityAbortRefused() {
             ScopeEnd planEnds = idlePlanEnds();
