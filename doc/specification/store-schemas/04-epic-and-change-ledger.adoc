@@ -71,7 +71,6 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/epic-int
 
 [#epic-queue-row]
 === Queue Row (`queue/<plan_id>.json`)
-_Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-53[PM-WATCH-STORE-53]_
 
 One file per staged plan, created by an absent check under the epic lock and updated row-locally; the closed status vocabulary, the mapping of plan outcomes onto it, and the transfer rules are defined in link:../model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work Specification, Git-Distributed Epic Ledger]. The row follows its plan's state: `pausing` and `paused` while the operator pauses it, `cancelled` when the operator cancels it, `abandoned` when the operator abandons it paused; a plan's outcome `released` changes no row (link:../model-work/08-epic-coordination.adoc#epic-informed[Model Work Specification, The Epic Is Told]).
 

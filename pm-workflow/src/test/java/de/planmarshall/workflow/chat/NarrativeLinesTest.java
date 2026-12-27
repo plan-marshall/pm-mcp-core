@@ -396,7 +396,7 @@ class NarrativeLinesTest {
 
         @ParameterizedTest
         @EnumSource(value = EpicQueueRow.Status.class, names = {"STAGED", "RUNNING", "PAUSING", "PAUSED", "HANDED_BACK",
-                "PARKED", "SUPERSEDED", "SPLIT", "RETIRED", "TRANSFERRED", "RESOLVED"})
+                "RETIRED", "TRANSFERRED"})
         @DisplayName("tells nothing more for a status the catalogue leaves out")
         void rowLeftOut(EpicQueueRow.Status status) {
             assertEquals(List.of("row_staged"), keys(NarrativeLines.rows(List.of(row(status, false)), Map.of())),

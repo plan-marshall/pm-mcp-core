@@ -356,8 +356,9 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
                 Pin.of("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc",
-                        "4757f23b54f5a987048851e0b12faa02ade5f5af0357c9c154542417d75c7b39"));
+                Pin.changed(
+                        "pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc",
+                        "c0225de9e4fcfb511896162eaf9387f0f2668b112c743077aab1f8344571f606"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
                         "5c2fe307caf8a12e7ab8ca4f13048e0bff79e06ebd5e97fc34b06fd3f62ade69"));

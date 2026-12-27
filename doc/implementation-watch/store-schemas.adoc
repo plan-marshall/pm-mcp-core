@@ -287,19 +287,6 @@ keeps `origin.epic_id`, and the assembly's reads resolve its `epic_linkage` thro
 `detached`, never `not_orchestrated`; the machine-side end of a released epic leaves the same linkage.
 Source:: plan-marshall orchestrator-refactor PLAN-03 D6.
 
-[#PM-WATCH-STORE-53]
-=== PM-WATCH-STORE-53: Open: epic row states that nothing writes
-
-Anchor:: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[Store Schemas § Queue Row] (`status`)
-Hazard:: Undecided: the row statuses `parked`, `superseded`, `retired`, `resolved`, and `split` have no transition, submit or
-operator verb that writes them. A vocabulary member without a writer is dead code that every consumer must still
-handle, and a reader expecting it (an operator hold, a successor row) waits for a state that never comes.
-Options: (1) add writers (coordinate or re-cut submits, a park verb, `split` from `replan.apply`); (2) drop the
-members without a writer. Recommendation: 2, unless the epic slice needs one of them.
-Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records
-the result in the specification and the requirement it touches, and deletes this item.
-Source:: `store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row`, `model-work/08-epic-coordination.adoc#git-distributed-epic-ledger`.
-
 == Change Ledger Record (`change-ledger.jsonl`)
 
 [#PM-WATCH-STORE-9]

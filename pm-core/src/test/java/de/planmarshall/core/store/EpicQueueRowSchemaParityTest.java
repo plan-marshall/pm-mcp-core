@@ -28,6 +28,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -168,11 +170,11 @@ class EpicQueueRowSchemaParityTest {
 
         assertAll("the enumerations",
                 () -> assertEquals(SchemaParity.wireNames(Status.values(), Status::wireName),
-                        SchemaParity.enumOf(schema, "status"), "the statuses are the file's sixteen"),
-                () -> assertEquals(16, SchemaParity.enumOf(schema, "status").size(),
-                        "the file declares sixteen statuses"),
-                () -> assertTrue(SchemaParity.enumOf(schema, "status").containsAll(List.of("parked", "split")),
-                        "parked and split stay in the file's set"),
+                        SchemaParity.enumOf(schema, "status"), "the statuses are the file's twelve"),
+                () -> assertEquals(12, SchemaParity.enumOf(schema, "status").size(),
+                        "the file declares twelve statuses"),
+                () -> assertTrue(SchemaParity.enumOf(schema, "status").containsAll(List.of("retired", "transferred")),
+                        "retired and transferred stay in the set"),
                 () -> assertEquals(SchemaParity.wireNames(FollowUp.Kind.values(), FollowUp.Kind::wireName),
                         SchemaParity.enumOf(itemSchema("follow_up"), "kind"), "the follow-up kinds are the file's"),
                 () -> assertEquals(SchemaParity.wireNames(Disposition.Kind.values(), Disposition.Kind::wireName),
@@ -183,7 +185,7 @@ class EpicQueueRowSchemaParityTest {
     @Test
     @DisplayName("the status partition is the specification's and the derived fact is its three")
     void statusPartition() {
-        var live = Set.of("staged", "running", "pausing", "paused", "handed_back", "parked");
+        var live = Set.of("staged", "running", "pausing", "paused", "handed_back");
 
         assertAll("the status partition",
                 () -> assertEquals(Set.of(Partition.LIVE, Partition.TERMINAL_SHIPPED,
@@ -319,7 +321,69 @@ class EpicQueueRowSchemaParityTest {
                 () -> assertValid(validator, EpicQueueRowCodec.write(row)),
                 () -> assertValid(validator, EpicQueueRowCodec.write(withoutOptional)),
                 () -> assertValid(validator, EpicQueueRowCodec.write(bare)),
-                () -> assertValid(validator, EpicQueueRowCodec.write(row.withStatus(Status.PARKED, row.updatedAt()))));
+                () -> assertValid(validator,
+                        EpicQueueRowCodec.write(row.withStatus(Status.RETIRED, row.updatedAt()))));
+    }
+
+    private static String withStatus(String status) {
+        return new String(EpicQueueRowCodec.write(row()), UTF_8)
+                .replaceFirst("\"status\":\"[a-z_]+\"", "\"status\":\"" + status + "\"");
+    }
+
+    @ParameterizedTest(name = "status {0}")
+    // the four statuses no act sets, which left the closed vocabulary; their names are the contract
+    @ValueSource(strings = {"parked", "superseded", "split", "resolved"})
+    @DisplayName("a row with a status no act sets is refused by the schema and by the codec")
+    void statusWithoutAnActIsRefused(String status) {
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+        var document = withStatus(status);
+
+        var refusal = assertThrows(StoreRefusal.class,
+                () -> EpicQueueRowCodec.read(Path.of("plan-1.json"), document.getBytes(UTF_8)),
+                "the codec refuses the removed status");
+        assertAll("the removed status",
+                () -> assertTrue(document.contains("\"status\":\"" + status + "\""),
+                        "the document carries the removed status"),
+                () -> assertFalse(SchemaValidation.validate(validator, document).isEmpty(),
+                        "the schema refuses the removed status"),
+                () -> assertTrue(refusal.getMessage().contains(status), "the refusal names the status it met"));
+    }
+
+    @ParameterizedTest(name = "status {0}")
+    // the two closed statuses that stay, set by the cross-epic transfer and the withdrawal of a row
+    @ValueSource(strings = {"retired", "transferred"})
+    @DisplayName("control: a row that is retired or transferred is still read")
+    void retiredAndTransferredAreStillRead(String status) {
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+        var document = withStatus(status);
+
+        var read = EpicQueueRowCodec.read(Path.of("plan-1.json"), document.getBytes(UTF_8));
+
+        assertAll("a status that stays",
+                () -> assertEquals(List.of(), SchemaValidation.validate(validator, document),
+                        "the schema accepts the kept status"),
+                () -> assertEquals(status, read.status().wireName(), "the codec reads the kept status"),
+                () -> assertEquals(Partition.TERMINAL_CLOSED_UNSHIPPED, read.status().partition(),
+                        "the kept status is closed unshipped"));
+    }
+
+    @Test
+    @DisplayName("control: a follow-up of kind split is still written and read")
+    void followUpOfKindSplitIsStillWritten() {
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+        // the plan id, the follow-up id and the ref are fixture values of the row grammar
+        var row = copyOf(row()).followUp(new FollowUp("plan-1", "FU-1", FollowUp.Kind.SPLIT,
+                "refs/heads/feature/x")).build();
+
+        var document = EpicQueueRowCodec.write(row);
+
+        assertAll("the follow-up kind split",
+                () -> assertValid(validator, document),
+                () -> assertTrue(new String(document, UTF_8).contains("\"kind\":\"split\""),
+                        "the document carries the kind split"),
+                () -> assertEquals(FollowUp.Kind.SPLIT,
+                        EpicQueueRowCodec.read(Path.of("plan-1.json"), document).followUp().kind(),
+                        "the codec reads the kind split back"));
     }
 
     @Test

@@ -334,8 +334,8 @@ public class NarrativeLines {
     /**
      * {@code row_staged}, {@code row_started}, {@code row_landed}, {@code row_failed}, {@code row_cancelled}: the rows
      * of the epic. A row that ends after its start landed or failed, and a failed one names the outcome of its plan,
-     * never its own status; a row that ends before its start was cancelled. A row that pauses, is parked, superseded,
-     * split, retired, transferred or resolved tells nothing more.
+     * never its own status; a row that ends before its start was cancelled. A row that pauses, is retired or is
+     * transferred tells nothing more.
      *
      * @param rows     the rows of the epic's queue
      * @param outcomes the outcomes of the ended plans by their ids; a failed row without one is not told yet
@@ -358,8 +358,7 @@ public class NarrativeLines {
                         lines.add(row(Key.ROW_CANCELLED, row, row.updatedAt()));
                     }
                 }
-                case STAGED, RUNNING, PAUSING, PAUSED, HANDED_BACK, PARKED, SUPERSEDED, SPLIT, RETIRED, TRANSFERRED,
-                    RESOLVED -> {
+                case STAGED, RUNNING, PAUSING, PAUSED, HANDED_BACK, RETIRED, TRANSFERRED -> {
                     // no line of the catalogue
                 }
             }
