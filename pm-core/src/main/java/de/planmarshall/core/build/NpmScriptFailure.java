@@ -1,0 +1,104 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import lombok.experimental.UtilityClass;
+
+/**
+ * Whether the error lines npm prints in a Jest log say only that the test script failed.
+ * <p>
+ * npm ends the failed script of a workspace ({@code npm test --workspace <name>}) with a block of its own lines, which
+ * holds no finding: the failure is the one Jest printed above it. npm 10.9, 11 and 12 print
+ * <pre>
+ * npm error Lifecycle script `test` failed with error:
+ * npm error code 1
+ * npm error path /work/packages/web
+ * npm error workspace web@1.0.0
+ * npm error location /work/packages/web
+ * npm error command failed
+ * npm error command sh -c jest
+ * </pre>
+ * and npm 8, 9 and 10.2 print, each line with a blank at its end,
+ * <pre>
+ * npm ERR! Lifecycle script `test` failed with error:
+ * npm ERR! Error: command failed
+ * npm ERR!   in workspace: web@1.0.0
+ * npm ERR!   at location: /work/packages/web
+ * </pre>
+ * Such lines are no finding of a second tool where each error line of npm belongs to such a block and a failing Jest run
+ * stands before each block, after the block before it. A block starts with its first line and holds each further line at
+ * most once, with no other line between them. Any other error line of npm ({@code npm error code ERESOLVE}), a block no
+ * failing run stands for (a script that failed before Jest started, or a second script of another tool) and the summary
+ * of an install are findings Jest's parser does not read.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+class NpmScriptFailure {
+
+    private static final Pattern NPM_LINE = Pattern.compile("^(?:npm ERR!|npm error) (.*)$");
+
+    private static final Pattern FIRST_LINE = Pattern.compile("^Lifecycle script `[^`]++` failed with error:$");
+
+    /** The further lines of a block, in the forms of both generations of npm; a block holds each at most once. */
+    private static final List<Pattern> FURTHER_LINES = List.of(
+            Pattern.compile("^code \\d++$"),
+            Pattern.compile("^path \\S.*$"),
+            Pattern.compile("^workspace \\S.*$"),
+            Pattern.compile("^location \\S.*$"),
+            Pattern.compile("^command failed$"),
+            Pattern.compile("^command (?!failed$)\\S.*$"),
+            Pattern.compile("^Error: command failed$"),
+            Pattern.compile("^ {2}in workspace: \\S.*$"),
+            Pattern.compile("^ {2}at location: \\S.*$"));
+
+    /** A summary line of Jest that states at least one failed test or suite. */
+    private static final Pattern FAILING_RUN =
+            Pattern.compile("^\\s*+(?:Tests|Test Suites):.*\\b0*+[1-9]\\d*+ failed\\b");
+
+    /**
+     * @param log the log text without ANSI escape sequences
+     * @return whether the log holds no summary of an install and every error line of npm belongs to the block of a
+     *         failed script that a failing Jest run stands for; also {@code true} for a log without such a line
+     */
+    static boolean explainsEveryNpmLine(String log) {
+        if (NpmErrorParser.INSTALL_SUMMARY.matcher(log).find()) {
+            return false;
+        }
+        boolean failingRun = false;
+        Set<Pattern> seen = null;
+        for (var raw : log.split("\n", -1)) {
+            var line = raw.stripTrailing();
+            var npm = NPM_LINE.matcher(line);
+            if (!npm.matches()) {
+                seen = null;
+                failingRun |= FAILING_RUN.matcher(line).find();
+            } else if (FIRST_LINE.matcher(npm.group(1)).matches()) {
+                if (!failingRun) {
+                    return false;
+                }
+                failingRun = false;
+                seen = new HashSet<>();
+            } else if (seen == null || !isNewLineOfTheBlock(npm.group(1), seen)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isNewLineOfTheBlock(String content, Set<Pattern> seen) {
+        return FURTHER_LINES.stream().filter(form -> form.matcher(content).matches()).findFirst()
+                .filter(seen::add).isPresent();
+    }
+}

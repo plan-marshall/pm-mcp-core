@@ -101,6 +101,10 @@ line, column and the code prefixed to the message.
 |The tools of the npm family with the marker each leaves in a log: the dispatch of a log to one parser, and the question
 whether a log carries the marker of a second tool.
 
+|link:{src}/NpmScriptFailure.java[`NpmScriptFailure`]
+|Whether the error lines of npm in a Jest log say only that the test script of a workspace failed: each of them in the
+block of a failed script, and a failing Jest run before each block.
+
 |link:{src}/TapOutputParser.java[`TapOutputParser`]
 |The `not ok` lines with their YAML `error`, `location` and `stack`, and the `# tests` summary block.
 
@@ -319,7 +323,10 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   which is why the two counts legitimately disagree. The status is `FAILURE` only when a filed row has error severity.
 * *Jest* — a `FAIL` header names the file, a `●` marker opens a test block, and the block closes at the first blank line
   after a stack frame. Each closed block is a `TEST_FAILURE` carrying the suite, the first stack frame's line and the
-  collected frames. The `Tests:` summary blocks supply the counts.
+  collected frames. The `Tests:` summary blocks supply the counts, in the order Jest prints the parts: `failed`,
+  `skipped`, `todo`, `passed` and `total` (`Tests: 2 failed, 1 todo, 2 passed, 5 total`). A `todo` test did not run, so it
+  counts as a skipped one, and a run of `todo` tests alone has no passed test and so no success marker. A `Tests:` line
+  with any other part is not read and leaves the population `Unmeasured`.
 * *TAP* — each `not ok N - <name>` line is a `TEST_FAILURE`; the YAML block that follows supplies `error`, `location` and
   `stack`, and without a block the test's own name is the message. The `# tests` / `# pass` / `# fail` / `# skipped`
   block supplies the counts. The plan is checked per run: a run starts at every line that starts with `TAP version`, and
@@ -1086,8 +1093,9 @@ parser does not know can stand beside the old one the base explains. A builder t
   has to be filed too. A `●` block of a failure that left no diagnostic, and a message of Jest itself (`Jest: "global"
   coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`, and so does a run
   that found no test (`No tests found, exiting with code 1`). So does an obsolete
-  snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console` and a
-  `● Validation Warning:` block are filed, but they are no failures and count for neither number.
+  snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console`, a
+  `● Validation Warning:` and a `● Deprecation Warning:` block are filed, but they are no failures and count for neither
+  number.
   A run that ended before its last suite leaves it `false` as well: the failed, the skipped and the passed suites of each
   `Test Suites:` line have to be as many as its total, so `Test Suites: 1 failed, 1 of 3 total`, which `--bail` prints,
   names two suites whose tests are stated nowhere. Jest leaves the skipped suites out of the number before `of`, so
@@ -1130,6 +1138,33 @@ family that carries the marker of a second tool is `false`: it is handed to one 
 are not read. The parser decides that itself (`NpmTool.isMarkedByAnother`), by the patterns `BuildLogParsers` dispatches
 with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
 or with the summary of an install is `false` as well, and so is one with the lines of a Prettier check.
+
+One kind of `npm error` lines is no finding of a second tool, for the Jest parser alone (`NpmScriptFailure`). The shipped
+module test of an npm project is `npm test --workspace <module>`, and after a failed script of a workspace npm prints a
+block that says only that the script failed:
+
+----
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path /work/packages/web
+npm error workspace web@1.0.0
+npm error location /work/packages/web
+npm error command failed
+npm error command sh -c jest
+----
+
+That is the form of npm 10.9, 11 and 12 (recorded with 10.9.11, 11.21.3 and 12.2.3 on 2026-12-27). npm 8, 9 and 10.2
+print `npm ERR! Lifecycle script `test` failed with error:`, `npm ERR! Error: command failed`,
+`npm ERR!   in workspace: web@1.0.0` and `npm ERR!   at location: <path>` (recorded with 8.19.4, 9.9.4 and 10.2.0). A Jest
+log keeps its evidence where every error line of npm belongs to such a block, a block being its first line and each
+further line at most once with no other line between them, and a failing Jest run (a `Tests:` or a `Test Suites:` line
+with a failed count) stands before each block and after the block before it. Any other error line of npm
+(`npm error code ERESOLVE`), a block without a failing run of its own (two blocks after one failing run, a script that
+failed before Jest started) and the summary of an install leave the member `false` as before. The dispatch of a log to
+its parser does not change by this (`NpmTool.of`). The parsers of TypeScript and ESLint keep the strict rule, and lose
+nothing by it: the shipped quality gate runs `npm run lint` at the root, and npm prints no error line after a failed
+script there (recorded with npm 11.21.3). A lint script run in a workspace does print the block, and its red stays a
+failed `build` row.
 
 Two limits remain. A failure of a tool the parsers do not know, in words none of the forms above has, is not seen: a red
 that such a tool causes beside an old failure of a known one is the base's. And a compile error Maven prints without a

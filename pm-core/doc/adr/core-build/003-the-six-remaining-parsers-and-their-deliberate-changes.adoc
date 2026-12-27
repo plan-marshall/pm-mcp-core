@@ -91,7 +91,8 @@ requires.
 |`TapOutputParserTest.ignoresABlankTestName`, `TapOutputParserTest.readsABareNotOkLineAsFailure`,
 `JestOutputParserTest.readsAFailedSummaryAsFailure`
 
-|A Jest `Tests:` line the summary pattern cannot read — a `todo` component, for example — is `TestCounts.Unmeasured`. The
+|A Jest `Tests:` line the summary pattern cannot read — a part Jest does not print, for example — is
+`TestCounts.Unmeasured` (the `todo` part is read since the amendment of 2026-12-27). The
 original returns no count at all, which the model reads as "the log carried no count line".
 |`JestOutputParserTest.reportsAnUnreadSummaryAsUnmeasured`
 |===
@@ -147,6 +148,17 @@ The counts rules are now implemented for all nine parsers, so PM-WATCH-JOB-11's 
 parser (the item is kept, because the requirement documentation links to it) and PM-WATCH-JOB-12 has a named test and is
 deleted from the implementation watch; the specification's table of the six parsers is replaced by the
 "Implemented by" paragraph that points at the developer guide.
+
+== Amendment of 2026-12-27
+
+The `Tests:` line of Jest is read with its `todo` part (PLAN-AR-33). Jest prints the parts in the order failed, skipped,
+todo, passed and total (`Tests: 2 failed, 1 todo, 2 passed, 5 total`, recorded with Jest 30.5.2), and the original's
+pattern, which the port kept, knew no `todo`: one `test.todo` in a project left the population of every run
+`Unmeasured`, so a passing run had no success marker and a red one no evidence that every failure is filed. A `todo`
+test did not run, so it counts as a skipped one, and the parts are still held against the total. A run of `todo` tests
+alone stays without a marker, because it has no passed test. This is a sixteenth deliberate difference against the
+original, which returns no count for such a line. `JestOutputParserTest.todoTestsCountAsSkipped` holds it, and
+`reportsAnUnreadSummaryAsUnmeasured` now uses a part Jest does not print.
 
 == Source
 

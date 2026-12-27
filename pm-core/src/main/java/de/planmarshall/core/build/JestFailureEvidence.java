@@ -24,8 +24,8 @@ import org.jspecify.annotations.Nullable;
  * Jest states the failing tests in its {@code Tests:} lines and the failing suites in its {@code Test Suites:} lines. The
  * parser files a block per failing test and one per suite that failed to run, so both numbers are compared with what was
  * filed: the tests with the blocks that name a test, the suites with the files that hold a filed failure. A block of
- * console output and one that warns about the configuration are filed as well and are no failures, so they count for
- * neither.
+ * console output and one that warns about the configuration ({@code ● Validation Warning:},
+ * {@code ● Deprecation Warning:}) are filed as well and are no failures, so they count for neither.
  * <p>
  * Two failing tests that leave one diagnostic are one filed test too few. A failure Jest prints in a line of its own, as
  * a missed coverage threshold ({@code Jest: "global" coverage threshold for lines (80%) not met: 75%}) or a global
@@ -47,8 +47,11 @@ class JestFailureEvidence {
     /** The title of the block of a suite that failed before it ran a test. */
     static final String SUITE_FAILED_TO_RUN = "Test suite failed to run";
 
-    /** The titles of the blocks that hold no failure: what a suite wrote to the console, and an unknown option. */
-    private static final Set<String> NO_FAILURE = Set.of("Console", "Validation Warning:");
+    /**
+     * The titles of the blocks that hold no failure: what a suite wrote to the console, an unknown option and a
+     * deprecated one.
+     */
+    private static final Set<String> NO_FAILURE = Set.of("Console", "Validation Warning:", "Deprecation Warning:");
 
     private static final Pattern JEST_MESSAGE = Pattern.compile("^\\s*+(?:Error: )?Jest: ");
 

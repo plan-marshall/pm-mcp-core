@@ -23,6 +23,11 @@ import java.util.regex.Pattern;
  * ({@link ParsedBuild#everyFailureFiled()}) only of a log that carries no marker of another tool
  * ({@link #isMarkedByAnother(String)}). The dispatch and that question read the same patterns, so they cannot disagree.
  * That question also knows Prettier, which has no parser here; any other tool without a parser is not seen.
+ * <p>
+ * One marker is no finding of a second tool: the lines npm prints after the failed script of a workspace, in a log of
+ * Jest. They say only that the script failed, which the failing run above them already states, so they do not mark the
+ * log for Jest where {@link NpmScriptFailure} finds a failing run for each such block and no other error line of npm.
+ * The dispatch does not change by that, and the parsers of TypeScript and ESLint keep the strict rule.
  *
  * @since 0.1
  */
@@ -67,8 +72,13 @@ public enum NpmTool {
      * @return whether the log carries the marker of a tool of the family that is not this one, or of Prettier
      */
     boolean isMarkedByAnother(String log) {
-        return Arrays.stream(values()).anyMatch(tool -> tool != this && tool.marks(log))
+        return Arrays.stream(values()).anyMatch(tool -> tool != this && tool.marks(log) && !isExplainedFor(tool, log))
                 || PRETTIER.matcher(log).find();
+    }
+
+    /** Whether the marker of {@code other} in the log is no finding this tool's parser leaves unread. */
+    private boolean isExplainedFor(NpmTool other, String log) {
+        return this == JEST && other == NPM && NpmScriptFailure.explainsEveryNpmLine(log);
     }
 
     private boolean marks(String log) {
