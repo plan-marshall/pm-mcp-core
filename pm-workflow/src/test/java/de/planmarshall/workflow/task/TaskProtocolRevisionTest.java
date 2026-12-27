@@ -176,31 +176,46 @@ class TaskProtocolRevisionTest {
     }
 
     @Test
-    @DisplayName("the recovery withdraws a held task the restart sweep returned to the queue before it")
-    void recoveryWithdrawsATaskTheRestartSweepReturned() {
+    @DisplayName("the recovery before the restart sweep withdraws the held task, and the sweep leaves it closed")
+    void recoveryBeforeTheRestartSweep() {
+        held(TASK);
+
+        var recovery = protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT, RECOVERED_AT);
+        var sweep = protocol.restartSweep(_ -> false, _ -> Optional.empty(), _ -> Optional.empty(),
+                RECOVERED_AT.plusSeconds(1));
+
+        var closed = stored(TASK);
+        assertAll(
+                () -> assertEquals(1, recovery.withdrawn().size(), "the recovery withdraws the held task"),
+                () -> assertTrue(sweep.releasedLeases().isEmpty(), "the sweep releases no lease of it"),
+                () -> assertEquals(Status.CLOSED, closed.status(), "the task stays closed behind the sweep"),
+                () -> assertEquals(FallbackReason.PLAN_REVISED, closed.continuation().fallbackReason(),
+                        "the reason names the revision"));
+    }
+
+    @Test
+    @DisplayName("behind the restart sweep the recovery closes no task: one that took its answer reads like a holder")
+    void recoveryBehindTheRestartSweepClosesNothing() {
         held(TASK);
         protocol.restartSweep(_ -> false, _ -> Optional.empty(), _ -> Optional.empty(), REVISED_AT.plusSeconds(30));
         var swept = stored(TASK);
+        var before = files();
 
-        protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT, RECOVERED_AT);
+        var recovery = protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT, RECOVERED_AT);
 
-        var closed = stored(TASK);
         assertAll(
                 () -> assertEquals(Status.QUEUED, swept.status(), "control: the sweep returned the task to the queue"),
                 () -> assertEquals(AttemptEnd.RESTART, swept.currentAttempt().orElseThrow().end(),
                         "control: the sweep ended the attempt as restart"),
-                () -> assertEquals(Status.CLOSED, closed.status(), "the swept holder is closed by the recovery"),
-                () -> assertEquals(Outcome.ASKED, closed.outcome(), "the task ends with its question"),
-                () -> assertEquals(FallbackReason.PLAN_REVISED, closed.continuation().fallbackReason(),
-                        "the reason names the revision"),
-                () -> assertEquals(AttemptEnd.RESTART, closed.currentAttempt().orElseThrow().end(),
-                        "the ended attempt keeps its end"));
+                () -> assertTrue(recovery.withdrawn().isEmpty(), "the recovery withdraws no swept task"),
+                () -> assertTrue(recovery.complete(), "it names no unreadable record either"),
+                () -> assertEquals(before, files(), "no queue record is written"));
     }
 
     // The content is no JSON document: the record of the delivered answer cannot be read (contract of the store).
     @Test
     @DisplayName("the recovery names a held task whose answer record is unreadable, leaves it held and is not complete")
-    void recoveryNamesWhatItCouldNotWithdraw() throws IOException {
+    void recoveryNamesWhatItCouldNotWithdraw() throws Exception {
         held(TASK);
         Files.createDirectories(queue.directory());
         Files.writeString(queue.deliveredAnswerPath(TASK), "{ not a record");

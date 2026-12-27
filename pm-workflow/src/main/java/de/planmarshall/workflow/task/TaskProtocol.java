@@ -1224,7 +1224,7 @@ public final class TaskProtocol implements EntryTaskEndPort {
     public Optional<QueueTaskRecord> withdrawForRevision(String queueTaskId, Instant at) {
         Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID);
         Objects.requireNonNull(at, "at");
-        return withdrawHeld(task -> task.queueTaskId().equals(queueTaskId), false, new ArrayList<>(), at).stream()
+        return withdrawHeld(task -> task.queueTaskId().equals(queueTaskId), new ArrayList<>(), at).stream()
                 .findFirst();
     }
 
@@ -1262,11 +1262,12 @@ public final class TaskProtocol implements EntryTaskEndPort {
      * envelope and not the instant of the question: an envelope made before the revision is stale whenever its task
      * asked, so a task of the plan that was offered before the revision and asked behind it is withdrawn as well.
      * <p>
-     * A holder that {@link #restartSweep} returned to the queue is withdrawn too: after a stop the sweep ends the
-     * attempt of a dead generation as {@code restart} and leaves the task {@code queued} with its question, and the
-     * next offer would hand on the continuation of the plan before its revision. The recovery therefore does not
-     * depend on running before the sweep. A task whose delivered-answer record cannot be read is not withdrawn, since
-     * its answer could not be handed on; the result names it.
+     * The recovery runs before {@link #restartSweep} and before a wait of the plan's tasks is served. The sweep ends
+     * the attempt of a dead generation as {@code restart} and returns the task to {@code queued} with its question,
+     * and behind it the record no longer says whether the task held its envelope or had taken its answer and gone back
+     * to its work, which keeps the continuation as well: the recovery cannot withdraw the one without closing the
+     * other, so it withdraws neither. A task whose delivered-answer record cannot be read is not withdrawn, since its
+     * answer could not be handed on; the result names it.
      *
      * @param scope     the plan's scope
      * @param revisedAt the instant the plan's last applied revision was recorded
@@ -1279,7 +1280,7 @@ public final class TaskProtocol implements EntryTaskEndPort {
         Objects.requireNonNull(at, "at");
         var unreadable = new ArrayList<String>();
         var withdrawn = withdrawHeld(task -> task.scope().equals(scope) && task.currentAttempt()
-                .filter(attempt -> attempt.offeredAt().isBefore(revisedAt)).isPresent(), true, unreadable, at);
+                .filter(attempt -> attempt.offeredAt().isBefore(revisedAt)).isPresent(), unreadable, at);
         withdrawn.forEach(task -> LOGGER.info(WorkflowLogMessages.INFO.HELD_TASK_WITHDRAWN_FOR_REVISION,
                 task.queueTaskId(), scope.id(), revisedAt));
         return new RevisionRecovery(withdrawn, unreadable);
@@ -1288,18 +1289,19 @@ public final class TaskProtocol implements EntryTaskEndPort {
     /**
      * Closes every task the filter names that holds its envelope for an answer, and writes no other record.
      *
-     * @param swept      whether a holder the restart sweep returned to the queue is withdrawn as well
+     * @param named      names the tasks to withdraw
      * @param unreadable takes the ids of the named holders whose delivered-answer record cannot be read
+     * @param at         the instant of the withdrawal
+     * @return the tasks withdrawn, in the order of the queue
      */
-    private List<QueueTaskRecord> withdrawHeld(Predicate<QueueTaskRecord> named, boolean swept, List<String> unreadable,
-            Instant at) {
+    private List<QueueTaskRecord> withdrawHeld(Predicate<QueueTaskRecord> named, List<String> unreadable, Instant at) {
         var withdrawn = new ArrayList<QueueTaskRecord>();
         queue.updateAll(records -> {
             withdrawn.clear();
             unreadable.clear();
             var after = new ArrayList<QueueTaskRecord>(records.size());
             for (var task : records) {
-                after.add(withdrawnOrKept(task, holds(task, swept) && named.test(task), unreadable, withdrawn, at));
+                after.add(withdrawnOrKept(task, holds(task) && named.test(task), unreadable, withdrawn, at));
             }
             return after;
         });
@@ -1320,23 +1322,11 @@ public final class TaskProtocol implements EntryTaskEndPort {
         return settled;
     }
 
-    /**
-     * Whether a task holds a continuation a revision can make stale: it waits for its answer, or, for the recovery,
-     * the restart sweep ended its attempt and returned it to the queue with its question.
-     */
-    private static boolean holds(QueueTaskRecord task, boolean swept) {
+    /** Whether a task holds its envelope for an answer with a continuation that has not fallen back. */
+    private static boolean holds(QueueTaskRecord task) {
         var continuation = task.continuation();
-        if (continuation == null || continuation.fallbackReason() != null) {
-            return false;
-        }
-        if (task.status() == Status.AWAITING_ANSWER) {
-            return true;
-        }
-        return swept && task.status() == Status.QUEUED && task.lease() == null && endedByRestart(task);
-    }
-
-    private static boolean endedByRestart(QueueTaskRecord task) {
-        return task.currentAttempt().map(QueueTaskRecord.Attempt::end).filter(AttemptEnd.RESTART::equals).isPresent();
+        return task.status() == Status.AWAITING_ANSWER && continuation != null
+                && continuation.fallbackReason() == null;
     }
 
     private static boolean canFallBack(QueueTaskRecord task) {

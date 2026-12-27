@@ -815,7 +815,8 @@ commit.
 After a stop between the commit and the withdrawal the recovery makes it good once:
 `PlanChatApply.lastRevision(status)` answers the instant of the plan's last re-planning record the operator decided,
 and `TaskProtocol.withdrawRevised(scope, revisedAt, at)` withdraws what the queue still holds from before it. A second
-recovery changes nothing. The recovery reaches a holder the restart sweep returned to the queue as well, and its result
+recovery changes nothing. The recovery runs before the restart sweep and before a wait of the plan's tasks is served,
+since a holder the sweep returned to the queue can no longer be told from a task that took its answer, and its result
 names a task it could not withdraw because its delivered-answer record is unreadable; the adapter keeps answers and
 acknowledgements from such a task until a later recovery withdrew it. The adapter also serializes, per plan, the
 commit of a revision with its withdrawal against the recovery and against the delivery of an answer and its
