@@ -23,6 +23,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -302,6 +304,76 @@ class EpicAdmissionTest {
                             "the second tied row follows"),
                     () -> assertEquals(List.of(1), decision.duplicatePositions(),
                             "the duplicate position is reported"));
+        }
+
+        private static EpicQueueRow counting(String marker, int position, EpicQueueRow.Status status,
+                List<String> prereqs) {
+            return row(planId(marker), position, status, prereqs,
+                    new EpicQueueRow.DeclaredSurface(List.of(marker + ".java"), List.of()));
+        }
+
+        @Test
+        @DisplayName("at a scope of 1 the follow-up a running source waits for is admitted before a row ahead of it")
+        void followUpOfARunningSourceGetsItsPlace() {
+            var followUp = staged(planId("follow"), 9, List.of(), List.of("follow.java"));
+            var source = counting("source", 0, EpicQueueRow.Status.RUNNING, List.of(followUp.planId()));
+            var other = staged(planId("other"), 1, List.of(), List.of("other.java"));
+
+            var decision = EpicAdmission.admit(EpicAdmission.Request.builder().rows(List.of(source, other, followUp))
+                    .settings(new EpicSettings(1, true, 0)).launchFacts(emptyFacts()).build());
+
+            assertAll("the admission of the follow-up",
+                    () -> assertEquals(List.of(new EpicAdmission.Admitted(followUp.planId(), 9)),
+                            decision.admitted(), "only the follow-up is admitted"),
+                    () -> assertEquals(List.of(new EpicAdmission.Waiting(other.planId(), WaitReason.SCOPE, null,
+                            "scope_full")), decision.waiting(), "the other row waits for scope"));
+        }
+
+        @Test
+        @DisplayName("a source that relies on the follow-up through another row does not count for it either")
+        void followUpThroughAnotherRowGetsItsPlace() {
+            var followUp = staged(planId("follow"), 9, List.of(), List.of("follow.java"));
+            var between = staged(planId("between"), 8, List.of(followUp.planId()), List.of("between.java"));
+            var source = counting("source", 0, EpicQueueRow.Status.RUNNING, List.of(between.planId()));
+
+            var decision = EpicAdmission.admit(EpicAdmission.Request.builder()
+                    .rows(List.of(source, between, followUp)).settings(new EpicSettings(1, true, 0))
+                    .launchFacts(emptyFacts()).build());
+
+            assertEquals(List.of(followUp.planId()), decision.admitted().stream()
+                    .map(EpicAdmission.Admitted::planId).toList(), "the follow-up of the chain is admitted");
+        }
+
+        @Test
+        @DisplayName("with the follow-up running, the other row waits for scope")
+        void otherRowWaitsWhileTheFollowUpRuns() {
+            var followUp = counting("follow", 9, EpicQueueRow.Status.RUNNING, List.of());
+            var source = counting("source", 0, EpicQueueRow.Status.RUNNING, List.of(followUp.planId()));
+            var other = staged(planId("other"), 1, List.of(), List.of("other.java"));
+
+            var decision = EpicAdmission.admit(EpicAdmission.Request.builder().rows(List.of(source, other, followUp))
+                    .settings(new EpicSettings(1, true, 0)).launchFacts(emptyFacts()).build());
+
+            assertAll("the scope beside the running follow-up",
+                    () -> assertTrue(decision.admitted().isEmpty(), "nothing is admitted over the scope"),
+                    () -> assertEquals(WaitReason.SCOPE, decision.waiting().getFirst().reason(),
+                            "the other row waits for scope"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = EpicQueueRow.Status.class, names = {"RUNNING", "PAUSING", "PAUSED"})
+        @DisplayName("a counted row that relies on no candidate still fills the scope (a control)")
+        void rowThatReliesOnNoCandidateFillsTheScope(EpicQueueRow.Status status) {
+            var unrelated = counting("busy", 0, status, List.of());
+            var candidate = staged(planId("cand"), 1, List.of(), List.of("c.java"));
+
+            var decision = EpicAdmission.admit(EpicAdmission.Request.builder().rows(List.of(unrelated, candidate))
+                    .settings(new EpicSettings(1, true, 0)).launchFacts(emptyFacts()).build());
+
+            assertAll("the scope count",
+                    () -> assertTrue(decision.admitted().isEmpty(), "the counted row fills the scope"),
+                    () -> assertEquals(WaitReason.SCOPE, decision.waiting().getFirst().reason(),
+                            "the candidate waits for scope"));
         }
 
         @Test

@@ -237,8 +237,11 @@ exist and its lock is not held. `EpicAdmission.admit` takes the launchable rows 
 `plan_id` and reporting duplicate positions through the listing, admits while fewer than `parallelization_scope` rows
 are running, pausing or paused, and refuses a row whose declared surface shares more than `overlap_max_files` paths
 with a running plan's realized footprint (falling back to the running plan's declared surface when the footprint is
-unresolved). A running plan that depends on the row holds it for no overlap. The slot of that plan still counts: with a
-`parallelization_scope` of 1 the row waits with the reason `scope`. The wait reasons `dependency`, `lock`, `scope`, `overlap` and `held` are derived on read.
+unresolved). A running, pausing or paused plan that depends on the row, directly or through other rows, holds it for no overlap
+and does not count toward the scope for it: that plan waits for the row (a `prerequisite` follow-up), so neither would
+ever go on. Such a row is taken before the position order, so with a `parallelization_scope` of 1 the follow-up of a
+running source is admitted, also by _next plan_ without a confirmation, and a row ahead of it waits with the reason
+`scope`. The plan counts as before for every other row. The wait reasons `dependency`, `lock`, `scope`, `overlap` and `held` are derived on read.
 
 == The decision of next work and the epic told
 

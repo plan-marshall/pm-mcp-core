@@ -78,6 +78,11 @@ class EpicNextWorkTest {
 
     private static EpicQueueRow rowOn(String planId, int position, EpicQueueRow.Status status,
             EpicQueueRow.@Nullable Held held, String path) {
+        return relying(planId, position, status, held, path, List.of());
+    }
+
+    private static EpicQueueRow relying(String planId, int position, EpicQueueRow.Status status,
+            EpicQueueRow.@Nullable Held held, String path, List<String> prerequisites) {
         return EpicQueueRow.builder()
                 .formatVersion(EpicQueueRow.FORMAT_VERSION)
                 .planId(planId)
@@ -85,7 +90,7 @@ class EpicNextWorkTest {
                 .position(position)
                 .status(status)
                 .held(held)
-                .prerequisites(List.of())
+                .prerequisites(prerequisites)
                 .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(path), List.of()))
                 .specSection("surface-check")
                 .doneWhen("the row reaches its launchable end")
@@ -737,6 +742,36 @@ class EpicNextWorkTest {
                     () -> assertTrue(waiting.waiting().contains(new EpicAdmission.Waiting(second.planId(),
                                     EpicLaunchability.WaitReason.OVERLAP, first.planId(), "overlap_over_limit")),
                             "the second waits overlap naming the first"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("at a full scope next plan starts the follow-up a running source waits for, unconfirmed")
+        void nextPlanStartsTheFollowUpOfARunningSource() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var settings = new EpicSettings(1, false, 0);
+            var followUp = staged(id("follow-"), 9);
+            var sourceId = id("source-");
+            var source = relying(sourceId, 0, EpicQueueRow.Status.RUNNING, null, sourceId + ".java",
+                    List.of(followUp.planId()));
+            var other = staged(id("other-"), 1);
+            var rows = List.of(source, other, followUp);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var started = assertInstanceOf(EpicNextWork.Started.class,
+                    next.nextPlan(nextPlanRequest(header, null, settings, rows, false)),
+                    "next plan starts a row without a confirmation");
+            var afterwards = next.nextPlan(nextPlanRequest(header, null, settings, rows, false));
+
+            assertAll("next plan beside a waiting source",
+                    () -> assertEquals(followUp.planId(), started.planId(), "the follow-up is started"),
+                    () -> assertFalse(started.overScope(), "the start is no over-scope start"),
+                    () -> assertEquals(other.planId(), assertInstanceOf(EpicNextWork.NeedsConfirmation.class,
+                            afterwards, "the other row needs a confirmation").planId(),
+                            "the other row is the over-scope candidate"));
             verify(sink);
         }
 
