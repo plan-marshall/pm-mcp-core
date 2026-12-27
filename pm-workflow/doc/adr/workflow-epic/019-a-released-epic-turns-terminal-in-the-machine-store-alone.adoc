@@ -54,8 +54,13 @@ settle that failed left an epic reported as ended that was not.
 
 * The ledger of a released epic stays in `.marshall/epics/<epic_id>/` with its last status. The epic's end is read from
   its machine store.
-* A stop between the commit and the report loses the report of an integrity abort; the end itself stands. That of an
-  archive and a cancel is made up when the landed outcome is settled again, that of a release when it is asked again.
+* A stop or a failure between the commit and the report loses no report. That of an archive and a cancel is made up when
+  the landed outcome is settled again, that of a release when it is asked again, and that of an integrity abort when the
+  abort is repeated (amended 2026-12-27, `PLAN-CL-115` deliverable 1: `EpicCancel.integrityAbort` on an epic that ended
+  `cancelled` in `epic.aborted` withdraws, ends the workers and reports once; before, the repeated abort was refused
+  `already_ended` and the report was lost). `PlanEndActs` does the same for every end it wrote, not only for
+  `released`: the repeated end is still refused, and makes good the withdrawal, the end of the lesson claims, the archive
+  and `plan.ended`.
 * The assembly passes a `ReportSink` to `settleTerminal`.
 
 == Source

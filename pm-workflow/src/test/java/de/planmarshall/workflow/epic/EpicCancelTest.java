@@ -71,6 +71,8 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.StoreRefusal;
@@ -500,6 +502,124 @@ class EpicCancelTest {
             assertThrows(StoreRefusal.class, () -> cancel.integrityAbort("breach"),
                     "the withdrawal of the tasks fails");
 
+            verify(workers, reports);
+        }
+
+        @Test
+        @DisplayName("an abort repeated behind a repaired queue record reports epic.ended once, a third call nothing")
+        void aRepeatedIntegrityAbortMakesTheReportGood() throws Exception {
+            var damaged = Files.writeString(queue.directory().resolve("qt-00000000000000ff.json"), "{");
+            var journal = new ReportJournal(base, Clock.fixed(at, ZoneOffset.UTC));
+            expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(0))
+                    .times(3);
+            expect(reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
+                    Map.of("epic_id", epicId), Map.of("terminal_reason", "cancelled"), "/api/v1/epics/" + epicId))
+                    .andAnswer(() -> {
+                        try (var transaction = locks.openTransaction()) {
+                            transaction.acquire(journal.lockKey());
+                            journal.append(transaction, events::add, ReportKind.EPIC_ENDED,
+                                    ReportFrom.epic(projectId, epicId), Map.of("epic_id", epicId),
+                                    Map.of("terminal_reason", "cancelled"), "/api/v1/epics/" + epicId);
+                        }
+                        return null;
+                    }).once();
+            replay(workers, reports);
+            var cancel = cancel(idlePlanEnds(), null);
+            assertThrows(StoreRefusal.class, () -> cancel.integrityAbort("breach"),
+                    "the withdrawal of the tasks fails");
+            var ended = readStatus();
+            Files.delete(damaged);
+
+            var repeated = cancel.integrityAbort("breach");
+            var third = cancel.integrityAbort("breach");
+
+            var madeGood = assertInstanceOf(EpicCancel.IntegrityEnded.class, repeated,
+                    "the repeated abort counts as the end");
+            assertAll("the abort made good",
+                    () -> assertEquals(1, madeGood.withdrawnTasks(), "the open task is withdrawn now"),
+                    () -> assertNull(madeGood.audit(), "the repeated call writes no audit record"),
+                    () -> assertEquals(ended, readStatus(), "the status stays as the first call wrote it"),
+                    () -> assertEquals(1, journal.fold().reports().size(), "the end is reported once"),
+                    () -> assertEquals(1, events.stream()
+                                    .filter(event -> EpicCancel.AUDIT_EVENT.equals(event.event())).count(),
+                            "the abort is audited once"),
+                    () -> assertInstanceOf(EpicCancel.IntegrityEnded.class, third,
+                            "a third call answers the same"));
+            verify(workers, reports);
+        }
+
+        @Test
+        @DisplayName("an integrity abort of an epic that ended otherwise is refused and reports nothing")
+        void anAbortOfAnEpicEndedOtherwiseIsRefused() {
+            writeStatus(status().toBuilder().phase("aborted").state("epic.aborted").terminalReason("released")
+                    .build());
+            replay(workers, reports);
+
+            var result = cancel(idlePlanEnds(), null).integrityAbort("breach");
+
+            assertEquals(new Refused(EpicCancel.ALREADY_ENDED), result, "a released epic is not aborted again");
+            verify(workers, reports);
+        }
+
+        @Test
+        @DisplayName("an integrity abort of an epic the operator cancelled is refused and ends nothing again")
+        void anAbortOfACancelledEpicIsRefused() throws Exception {
+            // an ordinary cancel leaves the status of an integrity abort and has moved the ledger into the archive
+            writeStatus(status().toBuilder().phase("aborted").state("epic.aborted").terminalReason("cancelled")
+                    .build());
+            Files.createDirectories(archived.getParent());
+            Files.move(active, archived);
+            replay(workers, reports);
+
+            var result = cancel(idlePlanEnds(), null).integrityAbort("breach");
+
+            assertEquals(new Refused(EpicCancel.ALREADY_ENDED), result, "a cancelled epic is not aborted again");
+            verify(workers, reports);
+        }
+
+        @Test
+        @DisplayName("an abort without an active ledger is repeated beside an archive that cannot be searched")
+        void aRepeatedAbortBesideAnIndeterminateArchive() throws Exception {
+            // the status of an abort; the active ledger is gone and the archive tells nothing
+            writeStatus(status().toBuilder().phase("aborted").state("epic.aborted").terminalReason("cancelled")
+                    .build());
+            Files.delete(active.resolve("epic.json"));
+            Files.delete(active);
+            resolver = createMock(EpicLedgerResolverPort.class);
+            expect(resolver.ledgerDirectory(epicId)).andReturn(active).anyTimes();
+            expect(resolver.existingArchivedDirectory(epicId))
+                    .andThrow(new IllegalStateException("An archived ledger header is unreadable")).anyTimes();
+            replay(resolver);
+            expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(0));
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null);
+            replay(workers, reports);
+
+            var result = cancel(idlePlanEnds(), null).integrityAbort("breach");
+
+            assertInstanceOf(EpicCancel.IntegrityEnded.class, result, "the abort is made good all the same");
+            verify(workers, reports);
+        }
+
+        @Test
+        @DisplayName("an abort is repeated beside an archived header of another epic that cannot be read")
+        void aRepeatedAbortReadsNoArchive() {
+            // the status of an abort whose ledger still stands in its active place
+            writeStatus(status().toBuilder().phase("aborted").state("epic.aborted").terminalReason("cancelled")
+                    .build());
+            resolver = createMock(EpicLedgerResolverPort.class);
+            expect(resolver.ledgerDirectory(epicId)).andReturn(active).anyTimes();
+            expect(resolver.existingArchivedDirectory(epicId))
+                    .andThrow(new IllegalStateException("An archived ledger header is unreadable")).anyTimes();
+            replay(resolver);
+            expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(0));
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null);
+            replay(workers, reports);
+
+            var result = cancel(idlePlanEnds(), null).integrityAbort("breach");
+
+            assertInstanceOf(EpicCancel.IntegrityEnded.class, result, "the abort is made good beside it");
             verify(workers, reports);
         }
 

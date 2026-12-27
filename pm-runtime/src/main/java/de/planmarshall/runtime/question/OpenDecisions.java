@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -38,6 +37,7 @@ import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.WorkspaceRoots;
 import de.planmarshall.runtime.workspace.WorkspaceConfinement;
@@ -225,7 +225,7 @@ public final class OpenDecisions {
         if (first.decision() == null || closes(records, first.questionId())) {
             return Optional.empty();
         }
-        var since = deliveredAt(records, first.questionId());
+        var since = QuestionLog.deliveredAt(records, first.questionId());
         if (since.isEmpty()) {
             return Optional.empty();
         }
@@ -249,21 +249,6 @@ public final class OpenDecisions {
     /** Whether the first question of a decision has a readable closing line. */
     private static boolean closes(List<QuestionRecord> records, String questionId) {
         return records.stream().anyMatch(line -> line.questionId().equals(questionId) && line.closes());
-    }
-
-    /** When the revision in force of the first question was delivered; empty if no delivered line is readable. */
-    private static Optional<Instant> deliveredAt(List<QuestionRecord> records, String questionId) {
-        var revision = records.stream()
-                .filter(line -> line.questionId().equals(questionId) && (line.event() == QuestionEvent.ASKED
-                        || line.event() == QuestionEvent.REVISED))
-                .map(QuestionRecord::revision).reduce((first, second) -> second);
-        if (revision.isEmpty()) {
-            return Optional.empty();
-        }
-        return records.stream()
-                .filter(line -> line.questionId().equals(questionId) && line.event() == QuestionEvent.DELIVERED
-                        && revision.get().equals(line.revision()))
-                .map(QuestionRecord::at).reduce((first, second) -> second);
     }
 
     private static ScopeKind kind(QuestionScope scope) {

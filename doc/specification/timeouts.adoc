@@ -16,7 +16,7 @@ JSON Schemas of configuration stores (`machine-config.json`, the per-project enr
 
 Every duration is stated in seconds unless the table says otherwise. Deadlines are measured on the monotonic clock of the process that enforces them; persisted instants (`lease_expires_at`, `reset_at`, next-allowed timestamps) follow the one wire shape of link:store-schemas.adoc[Store Schemas Specification] (RFC 3339 UTC).
 
-Not in scope: the startup and memory bounds of `PM-TECH-3` (performance bounds, not timeouts, defined there) and the token budget of a role, which is a context size, not a time (its effect is listed in link:timeouts/01-job-budgets-and-waits.adoc#worker-supervision[Worker Supervision & Recycling]). No value here limits what the operator waits for: an operator wait has no time limit, and nothing is decided by the passing of time (link:workflow-dsl/02-units-jobs-decisions.adoc#operator-wait[Workflow DSL Specification, Waiting for the Operator]); the rows that name an operator wait state exactly that.
+Not in scope: the startup and memory bounds of `PM-TECH-3` (performance bounds, not timeouts, defined there) and the token budget of a role, which is a context size, not a time (its effect is listed in link:timeouts/04-supervision-and-remediation.adoc#worker-supervision[Worker Supervision & Recycling]). No value here limits what the operator waits for: an operator wait has no time limit, and nothing is decided by the passing of time (link:workflow-dsl/02-units-jobs-decisions.adoc#operator-wait[Workflow DSL Specification, Waiting for the Operator]); the rows that name an operator wait state exactly that.
 
 == Traceability
 _See Requirements:_
@@ -57,10 +57,10 @@ _See Requirements:_
 
 Implemented in (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]):
 
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[`pm-core`]: configuration keys, job budgets, retention of residue, and the cleanup's durations
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-workflow[`pm-workflow`]: waits and remediation budgets
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-runtime[`pm-runtime`]: runtime lifecycle, leases and worker supervision
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-mcp-server[`pm-mcp-server`]: web access
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-core[`pm-core`]: configuration keys, job budgets, retention of residue, and the cleanup's durations
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-workflow[`pm-workflow`]: waits and remediation budgets
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-runtime[`pm-runtime`]: runtime lifecycle, leases and worker supervision
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-mcp-server[`pm-mcp-server`]: web access
 
 == Table Conventions
 
@@ -78,6 +78,7 @@ A value marked _open_ is not yet defined; it belongs to the named open design to
 
 == Parts
 
-* link:timeouts/01-job-budgets-and-waits.adoc[Job Budgets & Waits] — job budgets and escalation (workers and probes included), no-verdict outcomes, waits and long-polls (the release's landing wait included), the bounds of the awaiting primitives, worker supervision and recycling (acknowledgement deadline, silence limit, idle recycle, token budget, start-failure guard, re-offer budget, the thresholds of the off-track signals), and the remediation budgets with the vote wait and the commit attempt caps
+* link:timeouts/01-job-budgets-and-waits.adoc[Job Budgets & Waits] — job budgets and escalation (workers and probes included), no-verdict outcomes, waits and long-polls (the release's landing wait included)
+* link:timeouts/04-supervision-and-remediation.adoc[Awaiting Primitives, Worker Supervision & Remediation] — the bounds of the awaiting primitives, worker supervision and recycling (acknowledgement deadline, silence limit, idle recycle, token budget, start-failure guard, re-offer budget, the thresholds of the off-track signals), and the remediation budgets with the vote wait and the commit attempt caps
 * link:timeouts/02-runtime-leases-operator-web.adoc[Runtime Lifecycle, Leases, Operator & Web] — runtime lifecycle timeouts (the runtime HTTP idle timeout, the event buffer, the metrics event interval, the update check, the overdue factor, the heartbeat and clock gap thresholds, and the language server restart cap included), leases and heartbeats (the merge-mutex admission wait, model slots, task leases, job tokens, and generations included), the operator wait and the waiver, waiver-request, access-grant, and integrity-hold lifetimes, and web access
 * link:timeouts/03-retention-harness-config.adoc[Retention, Harness Integration & Configuration] — retention and rotation of residue, the one cleanup of work history, harness integration, derived fact validity, the worker input size limits, the bounds of activity and views, and configuration keys

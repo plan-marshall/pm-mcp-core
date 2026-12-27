@@ -45,7 +45,16 @@ injected port or a caller-held transaction.
   `description-<n>.md` and its manifest entry (trusted, never screened, the chat origin carried as JSON), never
   rewriting a stored description; `removeSource` deletes the source's files and manifest entry; `storeIssue` and
   `storePullRequest` resolve their reference to the issue or pull request URL (a number becomes the project's own
-  repository's URL), ask `GrantCheckPort` for another repository (`grant_missing`), read through `ProviderReadPort`
+  repository's URL). The forge of the project's own host is the project's derived provider
+  (`Repository.provider`, the derived fact `ci_provider`) and not its host name, so a project on a self-hosted GitLab
+  or Forgejo starts from its own issue, merge request or pull request by number and by URL, with the URL grammar and
+  the credential of that forge; the answered reference is compared with the same forge, so an answer that names
+  another repository is still refused. The provider is one of `github`, `gitlab` and `forgejo`, any other value is
+  refused, and it never overrides a host whose forge is fixed. A fixed host is told by its whole name, so a host that
+  is only called `gitlab` takes its provider (without one it is its own key, as before); the own host is told by its name without the port, because a URL
+  resolution asks with the name alone, while the port stays part of the repository a grant covers. A repository without a provider, and every other host,
+  is read from its host name as before (`github.com`, `gitlab.com`, `codeberg.org`; any other host is its own key with the path grammar).
+  They ask `GrantCheckPort` for another repository (`grant_missing`), read through `ProviderReadPort`
   and store untrusted, unscreened sources whose texts passed the level-1 validator (`IngestionValidationPort`; its
   reports are `Stored.cleaning`; an identifier such as a login, a branch or a path is stored as the forge names it),
   answer a rate limit as the cause `rate_limited` with its reset instant, logged and never fetched again by itself,

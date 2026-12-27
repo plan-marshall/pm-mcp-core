@@ -328,7 +328,9 @@ public final class SourceScreening {
      * Records the operator's word that a flagged or an unscreened source is used although it is untrusted. The text
      * stays marked untrusted, and the acceptance is audited with its reason. Of a pull request it covers the diffs that
      * were shown: a changed file flagged without a diff and a cut list of changed files are covered by none, so
-     * {@link #recheck} keeps answering them and the removal of the source is the operator's one way out.
+     * {@link #recheck} keeps answering them and the removal of the source is the operator's one way out. A held pull
+     * request whose {@code flagged-changes.json} is gone or damaged has no diffs to show, so nothing of it is accepted:
+     * it is answered {@link Unscreened} with {@link #STORED_FILE_CHANGED}, and the operator removes it and adds it again.
      * <p>
      * The word is about the source the operator was shown. Where one with other files stands under the id by now, because
      * it was removed and added again, nothing is accepted and nothing is audited: the caller shows the source again.
@@ -338,8 +340,8 @@ public final class SourceScreening {
      * @param digest   the digest the operator was shown, {@link Flagged#digest()} or {@link Unscreened#digest()}
      * @param reason   the operator's reason, 1 to {@link SourceManifest#MAX_VERDICT_REASON} characters
      * @param operator who accepts it: the channel, the paired device of the web app, and the principal
-     * @return the verdict the source had; empty if it offers no acceptance or is not the one that was shown, and then
-     *         nothing was changed
+     * @return the verdict the source had; empty if it offers no acceptance, is not the one that was shown or has lost
+     *         the diffs that hold it, and then nothing was changed
      * @throws IllegalArgumentException if the reason is blank or too long, or the device does not fit the channel
      */
     public Optional<Verdict> accept(EntryId entryId, String sourceId, String digest, String reason,
@@ -349,7 +351,8 @@ public final class SourceScreening {
         PlanPauseRecord.requireSource(Objects.requireNonNull(operator, "operator").channel(), operator.deviceId());
         return write(entryId, sourceId, (transaction, manifest, source) -> {
             var before = source.verdict();
-            if (before != Verdict.SUSPICIOUS && before != Verdict.UNSCREENED || !digest.equals(digest(source))) {
+            if (before != Verdict.SUSPICIOUS && before != Verdict.UNSCREENED || !digest.equals(digest(source))
+                    || diffsLost(entryId, source)) {
                 return Optional.empty();
             }
             ports.entries().replaceSources(transaction, entryId,
@@ -456,7 +459,7 @@ public final class SourceScreening {
             }
             suspicious |= decision.get().verdict() == ScreeningVerdicts.Verdict.SUSPICIOUS;
         }
-        if (FlaggedChanges.heldBack(source.get()) && flaggedChanges(entryId, source.get()).isEmpty()) {
+        if (diffsLost(entryId, source.get())) {
             return changed(entryId, source.get());
         }
         if (suspicious || FlaggedChanges.heldBack(source.get())) {
@@ -518,8 +521,18 @@ public final class SourceScreening {
     /** Where a source stands that waits for no verdict: a flagged one is shown again, as often as it is asked for. */
     private Settled standing(EntryId entryId, String sourceId) {
         var source = source(entryId, sourceId);
-        return source.filter(found -> found.verdict() == Verdict.SUSPICIOUS).<Settled>map(found -> shown(entryId, found))
+        return source.filter(found -> found.verdict() == Verdict.SUSPICIOUS)
+                .<Settled>map(found -> diffsLost(entryId, found) ? changed(entryId, found) : shown(entryId, found))
                 .orElseGet(() -> new Undisturbed(source.map(Source::verdict).orElse(null)));
+    }
+
+    /**
+     * Whether a held pull request has lost the diffs an acceptance covers: its {@code flagged-changes.json} is gone or
+     * is not the file the manifest records. Such a source has nothing to show, so it is answered as a changed file and
+     * is never accepted: an acceptance would cover diffs nobody saw.
+     */
+    private boolean diffsLost(EntryId entryId, Source source) {
+        return FlaggedChanges.heldBack(source) && flaggedChanges(entryId, source).isEmpty();
     }
 
     private Flagged shown(EntryId entryId, Source source) {

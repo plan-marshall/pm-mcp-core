@@ -93,7 +93,7 @@ following REST reads, each with the project path or id URL-encoded:
 . `GET /projects/{id}/merge_requests/{iid}` (`GitLabClient.mergeRequest`): the state, title, description, the author's
   username (`author.username`), `target_branch`, `source_branch`, `sha`, `detailed_merge_status`, `merge_commit_sha`,
   `source_project_id`, `target_project_id`, `allow_collaboration` and
-  whether `changes_count` is the string `1000+` (GitLab's diff limit capped the changed files). A body
+  `changes_count` where it is a plain number (every other answer leaves open what GitLab cut from the changed files). A body
   without the state, title, author, branches, `sha` or target project is `FAILED`. GitLab numbers issues and merge requests
   apart, so an issue iid without a merge request of the same iid is `NOT_FOUND`.
 . `GET /projects/{id}/merge_requests/{iid}/diffs?per_page=100` (`GitLabClient.mergeRequestDiffs`): the `new_path` of each
@@ -112,11 +112,17 @@ for that passage
 (link:../../../pm-provider-ci/doc/adr/provider-ci/008-a-non-open-pull-request-is-a-value.adoc[`provider.ci` ADR 008]).
 
 *The two caps of the changed paths.* The diffs read stops after `MAX_PAGES` (50) pages of 100 diffs; a list the page
-cap (or a next link outside the origin) cut is `PAGE_CAP`. GitLab itself lists no file past its diff limit (1000 files
-by default) and does not paginate beyond it; it states the condition in the merge request's `changes_count`, which is
-then the string `1000+` instead of a number. A list read to its last page of a merge request with `changes_count`
-`1000+` is `PROVIDER_RESULT_CAP`. `PAGE_CAP` comes first: a read the local cap stopped ended before GitLab's limit
-could be seen. Every other list is `COMPLETE`.
+cap (or a next link outside the origin) cut is `PAGE_CAP`. GitLab itself lists no file past its diff limits and does
+not paginate beyond them ("Merge requests that exceed the diff limits return limited results"). The limits are three,
+of files, of lines and of bytes (1000 files, 50,000 lines and 5 MB by default, each a setting of the instance), so a
+list can be cut far below 1000 files. GitLab states the condition in the merge request's `changes_count`, which is then
+`<n>+` instead of a number (`87+` for a list cut at 87 files by its lines), and it leaves the member empty while it
+still counts. So a list is whole only where GitLab says so: `changes_count` is a plain number and the list holds at
+least as many entries (`MergeRequestPayload.listsEveryChange`). Every other answer, `<n>+` of any number, an empty or
+absent member, anything that is no plain number, and a number greater than the entries read, is
+`PROVIDER_RESULT_CAP`, so that a changed instruction file behind the cut is never taken for absent: the start flags
+such a source instead of screening an incomplete list as clean. `PAGE_CAP` comes first: a read the local cap stopped
+ended before GitLab's limit could be seen. Only a list with a reached plain count is `COMPLETE`.
 
 *`headWritable` for a same-project and a fork merge request.*
 
@@ -386,8 +392,8 @@ comment with its derived URL; and the merge-request read: the four GitLab states
 author's username, a response without the author, a
 same-project merge request with and without Developer access, a fork with and without collaboration, a source project
 GitLab no longer knows, a failing source-project read of a fork, a failing target-project read with collaboration, a
-diff without a `new_path`, a renamed file with both paths and one without its old path, the page cap of the diffs, GitLab's diff limit (`changes_count` `1000+`) as
-`PROVIDER_RESULT_CAP` and behind the page cap, a missing merge request, a rate limit with its reset instant, a
+diff without a `new_path`, a renamed file with both paths and one without its old path, the page cap of the diffs, every `changes_count` that does not state a whole list (`87+`, `3000+`, empty, absent, a number above the entries read) as
+`PROVIDER_RESULT_CAP`, the reached plain count as the control, and the cap behind the page cap, a missing merge request, a rate limit with its reset instant, a
 `403`, a malformed body and a merge request on another origin; and the observation: every row of the shared observation
 table (`PullRequestObservationRows`, with the author column), the re-read on every call, a response without the author,
 a merge request GitLab does not know and one of another origin; and the merge path: the accepted merge with the head on
@@ -410,7 +416,7 @@ operation set.
 
 == Specification Tracing
 
-* Specification: link:{docs}/specification/module-structure.adoc#module-pm-provider-gitlab[Module Structure §
+* Specification: link:{docs}/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-gitlab[Module Structure §
   `pm-provider-gitlab`], link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials
   & Enrolment § Agent Credentials of the Native Variant],
   link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc[Phase Workflows § Finalize Re-Entry and Merge]

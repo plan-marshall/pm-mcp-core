@@ -43,7 +43,7 @@ reads live (the reader never decides the edit), and a project id that is no iden
 == Entries Addressed like Plans and Epics
 
 `PendingEntryIndex` is the framework-free logic behind the two entry addresses
-(link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#event-streams[Runtime Model § Events per Scope];
+(link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#event-streams[Runtime Model § Events per Scope];
 link:../adr/runtime-entry/004-an-entry-id-two-projects-hold-is-ambiguous-at-the-top-level.adoc[ADR runtime-entry/004]):
 
 * `entries(projectId)` lists the entries of one project's workspace, each with what the reader answers (`Live` with the

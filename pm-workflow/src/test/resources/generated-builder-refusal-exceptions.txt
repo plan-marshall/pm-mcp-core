@@ -102,3 +102,5 @@ de.planmarshall.workflow.execute.AllocateRemediation$Input=null
 de.planmarshall.workflow.knowledge.KnowledgeSearch$Sources=null
 de.planmarshall.workflow.screening.EvidenceGathering$MergeConflictInput=validated
 de.planmarshall.workflow.knowledge.AdrRecord=validated
+de.planmarshall.workflow.primitive.StartSources$Repository=validated
+de.planmarshall.workflow.primitive.StartSources$SourceRequest=null

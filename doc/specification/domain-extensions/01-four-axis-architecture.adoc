@@ -76,8 +76,14 @@ All constant domain metadata — the profile skill lists, the parent domain of a
 inclusion flag, the Axis-A applicability rules with their `when` predicates and `promote_optional_skills_to_default`,
 the technique preconditions and the domain verbs — is expressed in the domain descriptor JSON Schema, the file
 `domain-descriptor-v1.schema.json` in `pm-core/src/main/resources/de/planmarshall/core/domain/`, beside the descriptor
-codec of that package (`de.planmarshall.core.domain`). The descriptor's closed validation and its profile and
-applicability semantics are implemented by that package
+codec of that package (`de.planmarshall.core.domain`):
+
+[source,json]
+----
+include::../../../pm-core/src/main/resources/de/planmarshall/core/domain/domain-descriptor-v1.schema.json[]
+----
+
+The descriptor's closed validation and its profile and applicability semantics are implemented by that package
 (link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide]).
 
 [#domain-records]

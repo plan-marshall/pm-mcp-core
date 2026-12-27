@@ -2118,17 +2118,25 @@ link:../pm-core/doc/adr/core-store/048-token-split-derived-on-read-and-the-cover
 link:../pm-workflow/doc/adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR workflow-plan/018]
 
 Implementation (where the time of a plan and of an epic went: the groups of the wait reasons, the split of the span with
-its unmeasured part, the open waits of a running plan, and the epic's union of the operator's time; the wire form, the
-event `plan.wait_changed` and the writers of six reasons are owed to the assembly):
+its unmeasured part, the open waits of a running plan, the entry of a row of running work that carries the state's
+instant and its first wait, the rows of a pause and of an integrity hold that the end of a plan closes, the instant of a
+decision's delivery in what needs the operator, and the epic's union of the operator's time; the wire form, the
+event `plan.wait_changed` and the writers of six reasons and of the composite builds are owed to the assembly):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TimeGroup.java[TimeGroup],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTime.java[PlanTime],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/StateWaits.java[StateWaits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/RunningWork.java[RunningWork],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanNeedsOperator.java[PlanNeedsOperator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java[PlanEndActs],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicTime.java[EpicTime],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/TimeSources.java[TimeSources]
 
 Verified by (where the time went): link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimeTest.java[PlanTimeTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/CatalogueWaitsTest.java[CatalogueWaitsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TimeGroupSpecificationTest.java[TimeGroupSpecificationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RunningWorkTest.java[RunningWorkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanNeedsOperatorTest.java[PlanNeedsOperatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicTimeTest.java[EpicTimeTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest]
 
@@ -6703,7 +6711,7 @@ link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/g
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest]
 (the diffs of a merge request cut by the page cap, and a rate limit with its reset instant)
 
-Documentation: link:../pm-providers/pm-provider-http/doc/developer/provider-http.adoc[Developer Guide § The Shared HTTP Base (`provider.http`)], link:../pm-providers/pm-provider-http/doc/adr/provider-http/001-neutral-class-names.adoc[ADR provider-http/001], link:../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-http[Module Structure § `pm-provider-http`]
+Documentation: link:../pm-providers/pm-provider-http/doc/developer/provider-http.adoc[Developer Guide § The Shared HTTP Base (`provider.http`)], link:../pm-providers/pm-provider-http/doc/adr/provider-http/001-neutral-class-names.adoc[ADR provider-http/001], link:../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-http[Module Structure § `pm-provider-http`]
 
 Implementation (the Forgejo module's outbound calls over `cui-http`, both through the shared HTTP base: the
 authenticated client of the CI operations, pinned to the forge's origin and carrying the bearer token only there, and
@@ -7263,7 +7271,7 @@ link:../pm-runtime/doc/adr/runtime-worker/037-the-isolation-cleanup-is-anchored-
 runtime-worker/037],
 link:../pm-runtime/doc/adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
 runtime-worker/034],
-link:specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
+link:specification/harness-profiles/04-profile-verification.adoc#stage-measurement[Harness Profiles § What a Stage
 Measures]
 
 Implementation (the value classes of the harness scan and of the harness list, and the precondition of the verification

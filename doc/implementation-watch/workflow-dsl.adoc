@@ -320,7 +320,7 @@ Source:: design review (PLAN-V2-19).
 === PM-WATCH-DSL-49: Every awaiting primitive has a listed bound
 
 Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee],
-link:../specification/timeouts/01-job-budgets-and-waits.adoc#awaiting-bounds[Timeouts & Budgets § Bounds of Awaiting Primitives],
+link:../specification/timeouts/04-supervision-and-remediation.adoc#awaiting-bounds[Timeouts & Budgets § Bounds of Awaiting Primitives],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-8[PM-WF-8]
 Hazard:: A primitive that declares an awaited event but has no bound of its own, or whose bound is a figure nobody
 enforces, holds its scope in a bounded-wait position for ever: the scope is neither `stalled` (it awaits an event) nor
@@ -450,11 +450,12 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-3[PM-TES
 Hazard:: The drift test compares every concrete state against a catalogue row, so the generic rows
 (`remediation-<class>.x`, `<phase>.remediate-qgate`) and the bare delivery terminals either fail it spuriously or
 are exempted wholesale, and a real divergence of one unit goes unnoticed.
-Guard:: `StateCatalogueDriftTest` expands each generic row into the concrete states of every unit that declares it
+Guard:: `StateCatalogueDriftTest` (in `plan-marshall-mcp`) expands each generic row into the concrete states of every unit that declares it
 and compares kind, phase value, and exits per concrete state; a fixture unit whose `remediation-ci.waiver-wait`
 lacks the `cancelled` route fails naming the state; the terminals `completed`, `handed_back`, and `returned` (phase
 value `completed`) are matched by id; a removed state still listed in the catalogue fails.
 Source:: design review.
+Remaining:: `StateCatalogueDriftTest` over the shipped default units is owed to `plan-marshall-mcp`.
 
 [#PM-WATCH-DSL-24]
 === PM-WATCH-DSL-24: A landed branch is never pushed
@@ -488,7 +489,7 @@ Source:: design review.
 [#PM-WATCH-DSL-28]
 === PM-WATCH-DSL-28: The commit-fix loop ends after three tasks per call even when every fix changes the staged set
 
-Anchor:: link:../specification/timeouts/01-job-budgets-and-waits.adoc#commit-attempt-caps[Timeouts § Commit Sub-Process Attempt Caps],
+Anchor:: link:../specification/timeouts/04-supervision-and-remediation.adoc#commit-attempt-caps[Timeouts § Commit Sub-Process Attempt Caps],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
 Hazard:: The identical-attempt counter of `git.commit-fix` resets whenever a fix changes the staged tree, so a hook
 that a different change trips every time keeps the loop alive without bound.
@@ -533,7 +534,7 @@ grader on a broken sandbox, the `saw-red` false positive).
 
 Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract] (Stage 4),
 link:../specification/workflow-dsl/01-grammar.adoc#unit-frontmatter[Workflow DSL § Unit Frontmatter],
-link:../../../plan-marshall-documentation/doc/requirements/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-5[PM-EXEC-5]
 Hazard:: A bound text or path concatenated into a shell command or into the argument list of a tool: a path that starts
 with `:` is read by git as pathspec magic (`:(exclude)x` names everything but `x`), a path or a message that starts with
 `-` is read as an option (`-rf`), a message with a newline becomes a second command, and no quoting rule survives a value

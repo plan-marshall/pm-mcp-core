@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -23,9 +24,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 
 import org.jspecify.annotations.Nullable;
@@ -34,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.store.PlanHistoryLine;
@@ -113,6 +117,33 @@ class CatalogueWaitsTest {
         assertEquals(StateWait.forReason(reason), job(SOME_STATE, primitiveId), "the primitive's group is the reason");
     }
 
+    static Stream<String> buildStatesOfTheCatalogue() {
+        return CatalogueWaits.STATES.entrySet().stream().filter(state -> state.getValue() == WaitReason.BUILD)
+                .map(Map.Entry::getKey).sorted();
+    }
+
+    @Test
+    @DisplayName("the catalogue names the three composite build states; the ids are the contract")
+    void theCatalogueNamesItsBuildStates() {
+        assertEquals(List.of("execute.verify-sweep", "finalize.pre-push-quality-gate", "land.verify-sweep"),
+                buildStatesOfTheCatalogue().toList(), "the build states of the catalogue");
+    }
+
+    @ParameterizedTest
+    @MethodSource("buildStatesOfTheCatalogue")
+    @DisplayName("a composite state of the catalogue that runs several builds says so")
+    void theCompositeBuildStatesRunSeveralJobs(String stateId) {
+        assertEquals(StateWait.ofSeveralJobs(WaitReason.BUILD), composite(stateId, AwaitedEvent.JOB_SETTLED),
+                "the state runs several builds and has no writer");
+    }
+
+    @Test
+    @DisplayName("a state that does not wait runs no jobs to wait for")
+    void aStateThatDoesNotWaitRunsNoJobs() {
+        assertThrows(IllegalArgumentException.class, () -> new StateWait(false, null, true),
+                "a passing state with jobs is refused");
+    }
+
     @Test
     @DisplayName("a job nothing names waits for an unknown reason, never for none")
     void anUnnamedJobIsUnknown() {
@@ -132,7 +163,8 @@ class CatalogueWaitsTest {
             case TIME -> StateWait.forReason(WaitReason.SERVER_RETRY);
             case OPERATOR_WAIVER, OPERATOR_ACT, QUESTION_ANSWER -> StateWait.forReason(WaitReason.OPERATOR_WAIT);
             case TASK_SETTLED, MODEL_SUBMIT -> StateWait.forReason(WaitReason.MODEL_JOB);
-            case JOB_SETTLED, EXTERNAL_STATE -> StateWait.UNKNOWN;
+            case JOB_SETTLED -> StateWait.ofSeveralJobs(null);
+            case EXTERNAL_STATE -> StateWait.UNKNOWN;
         };
 
         assertEquals(expected, composite(SOME_STATE, event), "the awaited event tells the reason");
