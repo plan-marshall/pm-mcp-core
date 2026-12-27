@@ -225,9 +225,14 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         if (around != null && Path.of(GIT_DIRECTORY).equals(common.getFileName())) {
             worktrees.add(around);
         }
-        try (var entries = Files.newDirectoryStream(common.resolve(WORKTREES_DIRECTORY))) {
+        var administration = common.resolve(WORKTREES_DIRECTORY);
+        if (!exists(administration)) {
+            // a repository that never had a linked worktree
+            return Optional.of(List.copyOf(worktrees));
+        }
+        try (var entries = Files.newDirectoryStream(administration)) {
             for (var entry : entries) {
-                if (Files.isDirectory(entry)) {
+                if (Files.readAttributes(entry, BasicFileAttributes.class).isDirectory()) {
                     registered(entry).ifPresent(worktrees::add);
                 }
             }
@@ -244,7 +249,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
      */
     private static Optional<Path> registered(Path entry) throws IOException {
         var file = entry.resolve(POINTER_FILE);
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+        if (!exists(file)) {
             return Optional.empty();
         }
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -254,14 +259,29 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         if (pointer.isBlank()) {
             return Optional.empty();
         }
-        Path gitFile;
         try {
-            gitFile = entry.resolve(pointer).normalize();
+            var exact = entry.resolve(pointer).normalize();
+            // git and the library cut blanks at the end too; the exact name counts first, since a name may end with one
+            var named = isGone(exact) ? entry.resolve(pointer.stripTrailing()).normalize() : exact;
+            return isGone(named) ? Optional.empty() : Optional.ofNullable(named.getParent());
         } catch (InvalidPathException e) {
             throw new IOException("The worktree pointer '%s' names no path: %s".formatted(file, e.getMessage()), e);
         }
-        return Files.exists(gitFile, LinkOption.NOFOLLOW_LINKS) ? Optional.ofNullable(gitFile.getParent())
-                : Optional.empty();
+    }
+
+    /**
+     * Whether the {@code .git} a pointer names is known to be gone. One that cannot be reached is not: its worktree
+     * stays a candidate, and the caller fails for it where it lies below a project root.
+     */
+    private static boolean isGone(Path gitFile) {
+        try {
+            Files.readAttributes(gitFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return false;
+        } catch (NoSuchFileException _) {
+            return true;
+        } catch (IOException _) {
+            return false;
+        }
     }
 
     /** The text of a pointer file without its line end; git writes the path and one line feed. */

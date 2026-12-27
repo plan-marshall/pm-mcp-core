@@ -437,6 +437,40 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                 () -> assertEquals(before, listed(repo), "the mark takes no checkout out of the listing"));
     }
 
+    @Test
+    @DisplayName("a main checkout marked bare that never had a linked worktree is listed as before the mark")
+    void keepsAMainCheckoutMarkedBareWithoutWorktrees() throws Exception {
+        write(".env", text());
+        markBare(repo);
+
+        assertEquals(List.of("repo/.env"), listed(repo), "a missing administration names no worktree");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @ValueSource(strings = {"entry-unreadable", "administration-unsearchable"})
+    @DisplayName("control: an administration of a repository marked bare that cannot be entered is a failure")
+    void failsOnAnAdministrationThatCannotBeEntered(String state) throws Exception {
+        // the outer rules ignore /worktrees/, so only the registration leads to this checkout
+        var worktree = repo.resolve("worktrees").resolve(names.next());
+        Files.createDirectories(worktree.getParent());
+        assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(repo).path(worktree)
+                .branch(names.next()).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+        Files.writeString(worktree.resolve(".env"), text());
+        markBare(repo);
+        Path entry;
+        try (var entries = Files.list(repo.resolve(".git/worktrees"))) {
+            entry = entries.findFirst().orElseThrow();
+        }
+        damage(state, entry, worktree);
+        try {
+            assertThrows(IOException.class, () -> listed(repo), "an unreachable registration fails the listing");
+        } finally {
+            Files.setPosixFilePermissions(entry.getParent(), PosixFilePermissions.fromString("rwx------"));
+            Files.setPosixFilePermissions(entry, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
     /** Puts the registration of a worktree into a state git or a worker can leave it in. */
     private static void damage(String state, Path entry, Path worktree) throws IOException {
         var pointer = entry.resolve("gitdir");
@@ -447,6 +481,16 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
             case "crlf" -> Files.writeString(pointer, worktree.resolve(".git") + "\r\n");
             case "relative" -> Files.writeString(pointer, entry.relativize(worktree.resolve(".git")) + "\n");
             case "worktree-deleted" -> delete(worktree);
+            case "git-file-gone" -> Files.delete(worktree.resolve(".git"));
+            case "trailing-space" -> Files.writeString(pointer, worktree.resolve(".git") + " \t\n");
+            case "symlink" -> {
+                var target = entry.resolve("pointer-" + pointer.getFileName());
+                Files.move(pointer, target);
+                Files.createSymbolicLink(pointer, target);
+            }
+            case "entry-unreadable" -> Files.setPosixFilePermissions(entry, PosixFilePermissions.fromString("---------"));
+            case "administration-unsearchable" -> Files.setPosixFilePermissions(entry.getParent(),
+                    PosixFilePermissions.fromString("r--------"));
             case "nul" -> Files.writeString(pointer, worktree + "\u0000/.git\n");
             case "oversize" -> Files.writeString(pointer, "a".repeat(9000));
             case "not-utf8" -> Files.write(pointer, new byte[] {(byte) 0xC3, (byte) 0x28});
@@ -460,8 +504,8 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
     }
 
     @ParameterizedTest(name = "{0}: listed {1}")
-    @CsvSource({"blank,false", "gone,false", "worktree-deleted,false", "stray-file,true", "crlf,true",
-            "relative,true"})
+    @CsvSource({"blank,false", "gone,false", "worktree-deleted,false", "git-file-gone,false", "stray-file,true",
+            "crlf,true", "relative,true", "trailing-space,true"})
     @DisplayName("a registration of a bare repository that names no checkout is passed over and fails no listing")
     void passesOverARegistrationWithoutACheckout(String state, boolean listed) throws Exception {
         var walked = repo.resolve("trees").resolve(names.next());
@@ -479,7 +523,7 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
 
     @ParameterizedTest(name = "{0}")
     @EnabledOnOs({OS.LINUX, OS.MAC})
-    @ValueSource(strings = {"nul", "oversize", "not-utf8", "directory", "unreadable"})
+    @ValueSource(strings = {"nul", "oversize", "not-utf8", "directory", "unreadable", "symlink"})
     @DisplayName("control: a registration of a bare repository that cannot be read is a failure, never a shorter listing")
     void failsOnAnUnreadableRegistration(String state) throws Exception {
         var walked = repo.resolve("trees").resolve(names.next());

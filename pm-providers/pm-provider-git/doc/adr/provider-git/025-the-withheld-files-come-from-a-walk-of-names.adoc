@@ -54,7 +54,8 @@ configuration file a worker may be able to write, so it takes no checkout out of
 common directory named `.git`, the main worktree before the mark, is a candidate like a registered one, and a root or a
 nested repository that is itself marked bare is read as before, with its registered worktrees. As for the library, an
 entry that is no directory, one whose `gitdir` is gone or blank, and one whose `.git` is no longer there name no
-directory. A pointer that is there and is no regular file, is longer than 8192 bytes, is no UTF-8 text or names no path
+directory, and a repository without the directory `worktrees` registers none. What cannot be reached is never taken
+for gone: an entry or a pointer that cannot be read fails the listing. A pointer that is there and is no regular file, is longer than 8192 bytes, is no UTF-8 text or names no path
 fails the listing, as does an administration that cannot be read and a failed listing of any repository that is not
 marked bare. Two forms are not covered and fail as before: a bare repository whose configuration has no `core.bare`
 line, and a linked worktree of a repository that is not bare and whose main worktree is gone. A change of `git-core` that leaves out the missing main entry
