@@ -573,15 +573,18 @@ class BuildSystemEdgeResolversTest {
         private void writeFixture(Path root, String appId, String libId, String libCoordinate) throws IOException {
             var app = root.resolve(appId);
             Files.createDirectories(app.resolve("src/main/java"));
-            Files.writeString(app.resolve("src/main/java/Example.java"),
-                    "import %s.Lib;\nclass Example { String s = \"%s\"; }\n"
-                            .formatted(libCoordinate.replace(':', '.'), libCoordinate),
-                    StandardCharsets.UTF_8);
-            Files.writeString(app.resolve("main.py"),
-                    "import %s\nname = \"%s-dist\"\n".formatted(libId, libId), StandardCharsets.UTF_8);
-            Files.writeString(app.resolve("index.js"),
-                    "import x from '@sample/%s';\nconst y = \"%s-pkg\";\n".formatted(libId, libId),
-                    StandardCharsets.UTF_8);
+            Files.writeString(app.resolve("src/main/java/Example.java"), """
+                    import %s.Lib;
+                    class Example { String s = "%s"; }
+                    """.formatted(libCoordinate.replace(':', '.'), libCoordinate), StandardCharsets.UTF_8);
+            Files.writeString(app.resolve("main.py"), """
+                    import %s
+                    name = "%s-dist"
+                    """.formatted(libId, libId), StandardCharsets.UTF_8);
+            Files.writeString(app.resolve("index.js"), """
+                    import x from '@sample/%s';
+                    const y = "%s-pkg";
+                    """.formatted(libId, libId), StandardCharsets.UTF_8);
             var lib = root.resolve(libId);
             Files.createDirectories(lib);
             Files.writeString(lib.resolve("main.py"), "value = 1\n", StandardCharsets.UTF_8);
