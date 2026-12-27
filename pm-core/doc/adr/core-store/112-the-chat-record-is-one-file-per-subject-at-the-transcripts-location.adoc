@@ -77,7 +77,7 @@ that reads it; the turn-record section is the later turn plan's.
 * A chat record that moves with its pending entry into the plan or epic it creates is laid aside there under the name
   `entry-<record name>` and read by `ChatRecordStore.movedWithEntry`; `current` no longer answers a closed record of the
   scope `entry` as no chat of a plan or an epic
-  (link:175-the-chat-record-of-an-entry-is-laid-aside-in-the-scope-it-created.adoc[ADR core-store/175]).
+  (link:177-the-chat-record-of-an-entry-is-laid-aside-in-the-scope-it-created.adoc[ADR core-store/177]).
 * A repeated `closeChat` answers what the first close wrote: a chat closed in the state asked is answered as it is, and
   the retry of a close whose directory could not be forced answers the remembered record in either closed state, without
   a second write. Only a chat closed in another state with no such unforced close is refused.

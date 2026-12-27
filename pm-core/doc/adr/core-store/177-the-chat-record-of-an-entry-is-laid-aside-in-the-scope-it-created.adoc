@@ -1,4 +1,4 @@
-= ADR core-store/175: The Chat Record of an Entry Is Laid Aside in the Scope It Created
+= ADR core-store/177: The Chat Record of an Entry Is Laid Aside in the Scope It Created
 :toc: left
 :nofooter:
 
