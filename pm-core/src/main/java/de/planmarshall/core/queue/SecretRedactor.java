@@ -34,7 +34,8 @@ import de.planmarshall.core.build.BuildLogText;
  * <ul>
  * <li>the value of an explicit credential-shaped assignment: a password, token, secret, API key or authorization
  * header;</li>
- * <li>a bearer value;</li>
+ * <li>a bearer value, and the credential behind the scheme of an authorization header, also where it stands in quotes,
+ * back quotes or the marks of a Markdown text;</li>
  * <li>a provider token shape, and the npm access token {@code npm_} followed by exactly 36 alphanumeric
  * characters;</li>
  * <li>the user-information form of a URL ({@code scheme://user:secret@host});</li>
@@ -62,7 +63,9 @@ import de.planmarshall.core.build.BuildLogText;
  * <p>
  * The replacement keeps the label so the reader knows what was removed: {@code "Authorization: Bearer …"} becomes
  * {@code "Authorization: Bearer [redacted]"}, {@code "https://user:secret@host"} keeps its scheme and user, and a key
- * block is replaced whole (an unclosed block masks from its {@code BEGIN} line to the end of the text). The key-block
+ * block is masked whole (an unclosed block masks from its {@code BEGIN} line to the end of the text). A masked value
+ * that spans line ends, a quoted value over several lines or a key block, keeps them behind its mask: the redactor hides
+ * values and never a line, so the masked text has as many lines as the text and each stands at its place. The key-block
  * scan runs before the label passes, so a block that is itself the value of a labelled assignment
  * ({@code PRIVATE_KEY="-----BEGIN …"} or {@code secret: -----BEGIN …}) is masked whole instead of losing its
  * {@code BEGIN} marker to the label pass, which would leave the body and the {@code END} line readable.
@@ -130,8 +133,16 @@ public class SecretRedactor {
      */
     private static final String ASSIGNMENT_PREFIX = "(?iU)(?<![a-z0-9])(";
 
-    /** The scheme of an authorization header with the white space behind it. */
-    private static final String AUTH_SCHEME = "(?:bearer|basic|token)" + MARK + "\\s+";
+    /**
+     * What can stand between the white space behind a scheme and its credential: the marks of a Markdown text around an
+     * opening quote, which backslashes may precede ({@code Bearer "x"}, {@code Bearer `x`}, {@code Bearer **x**}). Each
+     * part is optional and bounded, and the credential behind it is read by its own class, so a quote that opens no
+     * credential ({@code "Bearer " + token}) is none.
+     */
+    private static final String CREDENTIAL_OPENER = MARK + "(?:\\\\*[\"'])?" + MARK;
+
+    /** The scheme of an authorization header with the white space behind it and what opens its credential. */
+    private static final String AUTH_SCHEME = "(?:bearer|basic|token)" + MARK + "\\s+" + CREDENTIAL_OPENER;
 
     /** The label of a password-shaped assignment, in the three forms the assignment lists apply. */
     private static final String LABEL_PASSWORD = "pass(?:[_-]?(?:word|wd|phrase|code|key))?";
@@ -213,7 +224,7 @@ public class SecretRedactor {
             ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(" + AUTH_SCHEME + ")?" + VALUE);
 
     private static final Pattern BEARER = Pattern.compile(
-            "(?iU)\\b(bearer" + MARK + "\\s+)" + value("[\\w.~+/=-]", 8));
+            "(?iU)\\b(bearer" + MARK + "\\s+" + CREDENTIAL_OPENER + ")" + value("[\\w.~+/=-]", 8));
 
     /**
      * The credential labels as one pattern each: a label's own alternation stays small, so neither the regex nor the
@@ -743,8 +754,9 @@ public class SecretRedactor {
 
     /**
      * Masks every quoted credential value that closes on a later line than it opens, whatever number of line ends lies
-     * between, and every value between tripled quotes, which then stands between single ones. Another value that closes
-     * on its own line and one that does not close are left to the forms that read one line.
+     * between, and every value between tripled quotes, which then stands between single ones. The line ends of the value
+     * stay behind its mask, so the text keeps its number of lines. Another value that closes on its own line and one
+     * that does not close are left to the forms that read one line.
      */
     private static String redactValuesOverLines(String text) {
         var out = new StringBuilder(text.length());
@@ -755,7 +767,8 @@ public class SecretRedactor {
         while (opener.find(position)) {
             var value = quotedValue(text, opener, openingQuotes);
             if (value.closed() && (value.lineEnds() > 0 || value.width() > 1)) {
-                out.append(text, copied, value.open() + 1).append(REDACTED);
+                out.append(text, copied, value.open() + 1);
+                appendMasked(out, text, value.open() + 1, value.close());
                 copied = value.close() + value.width() - 1;
             }
             position = value.next();
@@ -784,6 +797,26 @@ public class SecretRedactor {
             }
         }
         return out.append(text, copied, text.length()).toString();
+    }
+
+    /**
+     * Appends the mask of a part of a text: the marker, then the line ends the part holds, each as it is written
+     * ({@code \n}, {@code \r} and the pair). A masked value therefore hides its characters and never a line: a reader
+     * that counts or splits the lines of the masked text finds as many as the text had.
+     *
+     * @param out  where the mask is appended
+     * @param text the text the part is taken from
+     * @param from the first index of the part
+     * @param to   the index behind the part
+     */
+    private static void appendMasked(StringBuilder out, String text, int from, int to) {
+        out.append(REDACTED);
+        for (var index = from; index < to; index++) {
+            var character = text.charAt(index);
+            if (character == '\n' || character == '\r') {
+                out.append(character);
+            }
+        }
     }
 
     /** The index of the first line end at or behind the index, the length of the text where none follows. */
@@ -915,7 +948,7 @@ public class SecretRedactor {
      * first, so a marker split by one is still found.
      *
      * @param text a windowed read of a text, as a job-log read hands it on
-     * @return the text with an interior block prefix masked, or the text unchanged
+     * @return the text with an interior block prefix masked behind its line ends, or the text unchanged
      */
     public static String redactKeyBlockTail(String text) {
         var normalized = INVISIBLE.matcher(text).replaceAll("");
@@ -927,7 +960,9 @@ public class SecretRedactor {
         if (begin.find() && begin.start() <= end.start()) {
             return normalized;
         }
-        return REDACTED + normalized.substring(end.end());
+        var out = new StringBuilder(normalized.length());
+        appendMasked(out, normalized, 0, end.end());
+        return out.append(normalized, end.end(), normalized.length()).toString();
     }
 
     /**
@@ -946,8 +981,9 @@ public class SecretRedactor {
      * A block runs from its {@code BEGIN} marker to the next {@code END} marker after it; the scan resumes after that
      * {@code END}, so a marker already passed is never revisited and the cost stays linear in the length of the text. A
      * {@code BEGIN} without a later {@code END} masks the rest of the text: the over-masking is kept deliberately,
-     * because masking too much costs evidence while leaving a key body readable costs the credential. The masked text's
-     * line ends are kept, so a line-based reader still sees the text's line structure.
+     * because masking too much costs evidence while leaving a key body readable costs the credential. The line ends of
+     * a masked block, closed or not, are kept behind its mask, so a line-based reader — the {@code OutputParser}, a read
+     * of a job log by its lines — still sees the text's line structure.
      */
     private static String redactPrivateKeyBlocks(String value) {
         var out = new StringBuilder(value.length());
@@ -955,19 +991,10 @@ public class SecretRedactor {
         var end = PEM_END.matcher(value);
         var position = 0;
         while (begin.find(position)) {
-            out.append(value, position, begin.start()).append(REDACTED);
-            if (!end.find(begin.end())) {
-                // an unclosed block masks the rest of the text; its line ends (\n, \r and a CRLF pair) are kept, so a
-                // line-based reader — the OutputParser, the activity pump — still sees the text's line structure
-                for (var index = begin.start(); index < value.length(); index++) {
-                    var lineEnd = value.charAt(index);
-                    if (lineEnd == '\n' || lineEnd == '\r') {
-                        out.append(lineEnd);
-                    }
-                }
-                return out.toString();
-            }
-            position = end.end();
+            out.append(value, position, begin.start());
+            // an unclosed block masks the rest of the text
+            position = end.find(begin.end()) ? end.end() : value.length();
+            appendMasked(out, value, begin.start(), position);
         }
         return out.append(value, position, value.length()).toString();
     }

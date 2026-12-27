@@ -278,9 +278,10 @@ workflow-chat/011]).
 
 == The Reply as It Is Written
 
-`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the `chat-reply` task's activity: `text`
-with each piece whole, as `ActivityEventMapper.wholeText` reads it and not cut to the activity's bound, and `step` with
-the kind of any other activity. The pieces are joined in memory. `SecretRedactor.redactGrowing` masks the part of the
+`ChatReply` implements the `core.spi.ChatReplySink` the activity pump of the `chat-reply` task's worker feeds
+(`WorkerActivityPump.ReplyFeed` of `pm-runtime`, which the assembly gives the sink of a task): `text` with each piece
+whole and unmasked, as `ActivityEventMapper.wholeText` reads it from the worker's own line and not cut to the activity's
+bound, and `step` with the kind of any other activity. The pieces are joined in memory. `SecretRedactor.redactGrowing` masks the part of the
 joined text that no later piece can change any more, and that part is written to the reply's turn through
 `ChatTranscriptStore`; the trailing token, a credential label or flag before its value, an open quoted credential, an
 authorization header before its credential and an

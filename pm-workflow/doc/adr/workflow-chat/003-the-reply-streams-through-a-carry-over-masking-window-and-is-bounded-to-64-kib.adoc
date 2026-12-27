@@ -25,7 +25,8 @@ stop.
 
 == Decision
 
-`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the worker's activity. The sink takes
+`ChatReply` implements the `core.spi.ChatReplySink` that is fed from the worker's activity (since PLAN-CL-114 by the
+worker's activity pump itself, which alone holds a line unmasked; the assembly names the sink of a task to it). The sink takes
 values, a text piece and the kind of a step, and no `ActivityEntry`: the text of an entry is cut to the activity's bound
 of 2000 characters, and a reply is kept whole.
 

@@ -1175,12 +1175,25 @@ activity kinds through the profile's `headless.events` projection (`core.queue.A
 `launch.HeadlessBlock`). It reads only the declared pointers: the tool's name and its target, never its arguments, and
 the size and failure of a tool result, never its content. A line that matches no mapping is counted, never shown.
 The text of an entry is cut to `ActivityEntry.TEXT_BOUND`; `wholeText(line)` gives the text a line reports uncut, for the
-reply of a chat, which masks and bounds it itself.
+reply of a chat, which masks and bounds it itself. The mapper is given a line as the worker wrote it. It masks nothing:
+each value it maps is masked where it is written, for itself.
 
 link:{src}/WorkerActivityPump.java[`WorkerActivityPump`] drives the reading while the worker runs: it keeps the byte
 offset of the worker's `JobLog`, maps the complete lines the log gained, appends each through the recorder, and appends
 the `attempt_end` entry with the count of unmatched lines when the attempt ends
-(link:../adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011]). The offset belongs to the
+(link:../adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011]). The pump reads the lines
+unmasked (`JobLog.readRawLines`), because the stream is one JSON document per line: a mask laid over a line can break
+its document, and a mask over the read window let a quote that one event opened behind a credential label
+(`grep "password='"`) hide every event up to the next quote, uncounted. A raw line does not leave `runtime.worker`. What
+leaves is a value: the entry of a line, whose text, targets and model identifiers the recorder and the journal mask part
+by part (`SecretRedactor.redact(ActivityEntry)`); a path for the file-change observation, which
+compares it and writes nothing of it; a model identifier for the watch, which the pump masks before it hands it on; and the whole text of a line for the reply of a chat. A line that matches no mapping is counted, and its content
+is never logged. The feed of a reply is the pump's as well: the composition gives the pump a `ReplyFeed`, which names the
+`core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `text` with the whole text of each
+line of the kind `text`, neither cut nor masked, and `step` with the kind of every other mapped line, in the order of the
+lines and after the journal's entry of the line. The reply masks its own text; a piece masked before it reached the reply
+could lose its line, and with it a part of the reply. A line is fed once: it counts as appended before the sink is
+called, so a pass repeated after a sink threw goes on behind it. The offset belongs to the
 attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task. The
 hand-over of the next task is noted with the length of the log, and the attempt before is closed up to it: a tail the
 log cannot serve for a reason that may heal keeps that attempt open, and once it can be read the lines before the

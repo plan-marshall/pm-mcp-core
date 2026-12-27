@@ -46,6 +46,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.ToIntFunction;
+import org.easymock.CaptureType;
 import org.easymock.EasyMock;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,9 +60,11 @@ import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.ActivityEventMapping;
 import de.planmarshall.core.queue.ActivityJournal;
 import de.planmarshall.core.queue.QueueTaskRecord;
+import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.spi.ChatReplySink;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.runtime.job.JobLog;
@@ -153,10 +156,13 @@ class WorkerActivityPumpTest {
     private static WorkerActivityPump pump(ActivityJournal journal, ActivityEventMapper mapper, ServedModelWatch watch,
             WorkerProtocol protocol, RoleArtifact role, @Nullable FileChangeObserver observer,
             ToIntFunction<String> attempts) {
+        return new WorkerActivityPump(mapper, recorder(journal, protocol, role, attempts), watch, observer);
+    }
+
+    private static ActivityRecorder recorder(ActivityJournal journal, WorkerProtocol protocol, RoleArtifact role,
+            ToIntFunction<String> attempts) {
         WorkerTaskActivity tasks = queueTaskId -> facts(attempts.applyAsInt(queueTaskId), role);
-        var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(),
-                InstantSource.fixed(AT));
-        return new WorkerActivityPump(mapper, recorder, watch, observer);
+        return new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(), InstantSource.fixed(AT));
     }
 
     private static Optional<WorkerTaskActivity.TaskActivity> facts(int attempt, RoleArtifact role) {
@@ -343,6 +349,176 @@ class WorkerActivityPumpTest {
     private static String line(String model) {
         return "{\"type\":\"assistant\",\"message\":{\"content\":\""
                 + Generators.letterStrings(1, 30).next() + "\",\"model\":\"" + model + "\"}}";
+    }
+
+    /** @param replies the reply of a chat the pump feeds */
+    private static WorkerActivityPump pump(ActivityJournal journal, WorkerActivityPump.ReplyFeed replies) {
+        var mapper = new ActivityEventMapper(ActivityEventMapping.of(
+                JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), Map.of());
+        var recorder = recorder(journal, noSignals(), OffTrackDetectorTest.role(Map.of()), _ -> 1);
+        return new WorkerActivityPump(mapper, recorder, ServedModelWatch.recordingNothing(), null, replies);
+    }
+
+    private static String textLine(String content) {
+        return "{\"type\":\"assistant\",\"message\":{\"content\":\"" + content.replace("\"", "\\\"") + "\"}}";
+    }
+
+    @Test
+    @DisplayName("a credential in the place of a model identifier reaches the watch masked (the label: contract)")
+    void aModelIdentifierReachesTheWatchMasked(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var secret = Generators.letterStrings(8, 16).next();
+        var watch = new ServedModelWatch("launch-" + Generators.letterStrings(3, 12).next());
+        append(log, line("password=" + secret));
+        var pump = pump(journal, Map.of("model", "/message/model"), watch);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var models = journal.entries(task).stream()
+                .filter(entry -> entry.kind() == ActivityEntry.Kind.MODEL_DIFFERS).toList();
+        assertAll("a credential where the model identifier stands",
+                () -> assertEquals(ServedModels.of(List.of("password=" + SecretRedactor.REDACTED)), watch.served(),
+                        "the watch holds the masked identifier"),
+                () -> assertEquals(1, models.size(), "the change writes its one entry"),
+                () -> assertEquals("password=" + SecretRedactor.REDACTED, models.getFirst().servedModel(),
+                        "the journal holds the masked identifier"));
+    }
+
+    @Test
+    @DisplayName("an open quote behind a credential label in one event swallows no later event (the label: contract)")
+    void anOpenQuoteSwallowsNoLaterEvent(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var second = Generators.letterStrings(12, 30).next();
+        var third = Generators.letterStrings(12, 30).next();
+        // The command of the first event opens a quote behind a credential label; the last event holds the next quote.
+        append(log, "{\"type\":\"tool_use\",\"name\":\"bash\",\"input\":{\"file_path\":"
+                + "\"grep \\\"password='\\\" config.txt\"}}");
+        append(log, textLine(second));
+        append(log, textLine(third));
+        append(log, textLine("it is done' and more"));
+        var pump = pump(journal);
+
+        var appended = pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        assertAll("a stream with an open quote behind a credential label",
+                () -> assertEquals(4, appended, "every event of the stream is appended"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_CALL, ActivityEntry.Kind.TEXT,
+                        ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TEXT),
+                        entries.stream().map(ActivityEntry::kind).toList(), "each event keeps its own kind"),
+                () -> assertEquals(List.of(second, third, "it is done' and more"),
+                        entries.stream().skip(1).map(ActivityEntry::text).toList(),
+                        "the events behind the quote keep their text"),
+                () -> assertEquals("grep \"password='" + SecretRedactor.REDACTED, entries.getFirst().tool().target(),
+                        "the open value is masked in its own event"),
+                () -> assertEquals(0, pump.unmappedLines(), "no event is counted as unmapped"));
+    }
+
+    @Test
+    @DisplayName("the END line of a key block in one event masks no event before it (the PEM marker: contract)")
+    void anEndMarkerMasksNoEarlierEvent(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var second = Generators.letterStrings(12, 30).next();
+        append(log, textLine(text));
+        var pump = pump(journal);
+        pump.pump(task, generation, 1, new JobLog(log));
+        append(log, textLine(second));
+        append(log, textLine("the file ends with -----END PRIVATE KEY----- and no more"));
+
+        var appended = pump.pump(task, generation, 1, new JobLog(log));
+
+        assertAll("a later pass whose last event names an END line",
+                () -> assertEquals(2, appended, "both events of the pass are appended"),
+                () -> assertEquals(second, journal.entries(task).get(1).text(), "the event before it keeps its text"),
+                () -> assertEquals(0, pump.unmappedLines(), "no event is counted as unmapped"));
+    }
+
+    @Test
+    @DisplayName("a reply piece with a quoted credential reaches the sink whole, the journal holds it masked (contract)")
+    void aReplyPieceReachesTheSinkWhole(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var secret = Generators.letterStrings(12, 20).next();
+        // The quotes of the credential are escaped in the line: a mask laid on the line would cut its JSON document.
+        var piece = "use password=\"" + secret + " " + secret + "\" for it ";
+        append(log, textLine(piece));
+        append(log, "{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{\"file_path\":\"" + file + "\"}}");
+        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        var steps = EasyMock.<ActivityEntry.Kind>newCapture(CaptureType.ALL);
+        ChatReplySink reply = createMock(ChatReplySink.class);
+        reply.text(EasyMock.capture(pieces));
+        expectLastCall().anyTimes();
+        reply.step(EasyMock.capture(steps));
+        expectLastCall().anyTimes();
+        replay(reply);
+        var asked = new AtomicReference<String>();
+        var pump = pump(journal, queueTaskId -> {
+            asked.set(queueTaskId);
+            return Optional.of(reply);
+        });
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        assertAll("a reply piece that holds a quoted credential",
+                () -> assertEquals(List.of(piece), pieces.getValues(), "the sink takes the piece as it was written"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_CALL), steps.getValues(),
+                        "the sink takes the kind of the other line"),
+                () -> assertEquals(task, asked.get(), "the reply is asked for by the task of the lines"),
+                () -> assertEquals(2, entries.size(), "the journal holds an entry for each line"),
+                () -> assertEquals("use password=\"" + SecretRedactor.REDACTED + "\" for it ", entries.getFirst().text(),
+                        "the journal entry holds the masked text"),
+                () -> assertTrue(entries.stream().noneMatch(entry -> String.valueOf(entry).contains(secret)),
+                        "no journal entry holds the credential"));
+    }
+
+    @Test
+    @DisplayName("a piece whose sink threw is fed once: the repeated pass goes on behind its line")
+    void aPieceWhoseSinkThrewIsFedOnce(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var next = Generators.letterStrings(12, 30).next();
+        append(log, textLine(text));
+        append(log, textLine(next));
+        var refusal = Generators.letterStrings(12, 30).next();
+        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        ChatReplySink reply = createMock(ChatReplySink.class);
+        reply.text(EasyMock.capture(pieces));
+        expectLastCall().andThrow(new IllegalStateException(refusal)).once();
+        reply.text(EasyMock.capture(pieces));
+        expectLastCall().anyTimes();
+        replay(reply);
+        var pump = pump(journal, _ -> Optional.of(reply));
+        var jobLog = new JobLog(log);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the failure of the sink reaches the caller");
+        var repeated = pump.pump(task, generation, 1, jobLog);
+
+        assertAll("a pass repeated after the sink threw",
+                () -> assertEquals(refusal, thrown.getMessage(), "the failure is the sink's own"),
+                () -> assertEquals(1, repeated, "the repeated pass appends the line behind it"),
+                () -> assertEquals(List.of(text, next), pieces.getValues(), "each piece is fed once, in its order"),
+                () -> assertEquals(List.of(text, next), journal.entries(task).stream().map(ActivityEntry::text).toList(),
+                        "the journal holds each line once"));
     }
 
     @Test

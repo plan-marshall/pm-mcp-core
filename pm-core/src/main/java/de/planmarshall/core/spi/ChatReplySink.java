@@ -15,14 +15,18 @@ import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.store.ChatTurn;
 
 /**
- * The port through which the assembly feeds a running {@code chat.reply} task's worker activity to the reply written
- * into its turn (State Catalogue § The Reply as It Is Written; PM-IMPL-5): {@code pm-workflow}'s chat reply
- * implements it, and the assembly wires the worker's mapped activity (from the activity pump and event mapper) to it.
+ * The port through which a running {@code chat.reply} task's worker activity is fed to the reply written into its turn
+ * (State Catalogue § The Reply as It Is Written; PM-IMPL-5): {@code pm-workflow}'s chat reply implements it, and the
+ * activity pump of the task's worker ({@code pm-runtime}, {@code WorkerActivityPump}) calls {@link #text} and
+ * {@link #step} for the lines it reads, in their order; the assembly names the sink of a task to the pump.
  * <p>
  * The sink takes values and no {@link ActivityEntry}: the text of an entry is cut to the activity's bound
- * ({@link ActivityEntry#TEXT_BOUND}), and a reply is kept whole. A reply's text is never logged; the sink appends a
- * piece once no secret can span its end any more, and derives a step from an activity kind. The reply's end arrives as {@link #submitted}, {@link
- * #failed} or {@link #stop}; each keeps or replaces the turn's text as the specification states.
+ * ({@link ActivityEntry#TEXT_BOUND}) and masked, and a reply is kept whole and masks its own text. So the caller of
+ * {@link #text} is the one that holds the line of the worker as it was written: a mask laid on the line first can break
+ * the line's document, and the piece would be lost. A reply's text is never logged; the sink appends a piece once no
+ * secret can span its end any more, and derives a step from an activity kind. The reply's end arrives as
+ * {@link #submitted}, {@link #failed} or {@link #stop}; each keeps or replaces the turn's text as the specification
+ * states.
  *
  * @since 0.1
  */

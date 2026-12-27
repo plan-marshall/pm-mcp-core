@@ -882,19 +882,19 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`chat`
 
 |The chat revision's routes and unit text
-|staged `PLAN-CL-77` (chat-plan-revision)
+|landed `PLAN-CL-77` (chat-plan-revision)
 |The routes and events of a plan's chat and the status line of a queued revision; `replan.pmwf` and `chat.pmwf`; the clients' proposal view.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`chat-plan-revision`
 
 |The chat reply's routes and wiring
-|staged `PLAN-CL-78` (chat-reply-stream)
-|The routes `message`, `stop`, `end`, the transcript read and the chat events; the wiring of the worker pump to the chat reply's sink and of the worker stop to its stop port; the client contract, the mock runtime and the views; the registration of the `chat-reply` task kind.
+|landed `PLAN-CL-78` (chat-reply-stream); PLAN-CL-80 deliverable 6; PLAN-CL-114 deliverable 4
+|The routes `message`, `stop`, `end`, the transcript read and the chat events; the wiring of the worker stop to the reply's stop port; the client contract, the mock runtime and the views; the registration of the `chat-reply` task kind. The pump's feed of a chat's reply: the composition builds the `WorkerActivityPump` of each generation with a `WorkerActivityPump.ReplyFeed` that answers, for the queue task of a `chat-reply` turn, the `ChatReplySink` of that turn's reply (`ChatReply`), and nothing for any other task and for a reply that is gone. The pump then calls `ChatReplySink.text` with the whole text of each line of the kind `text` and `ChatReplySink.step` with the kind of every other mapped line, in the order of the lines. Nothing else calls the two: the pump alone reads a worker's lines unmasked (`JobLog.readRawLines`), so no adapter reads the worker's log or calls `ActivityEventMapper.wholeText`, since a line read through `JobLog.readLines` is masked and may no longer be a JSON document. The text of an `ActivityEntry` is cut to its bound and masked and is never the reply's text.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`chat-reply-stream`
 
 |The chat context's resources
-|staged `PLAN-CL-79` (chat-context)
+|landed `PLAN-CL-79` (chat-context)
 |The resources `pm://chat/{chat_id}/turns{?before}`, `pm://entry/{entry_id}/sources[/{source_id}]`, `pm://archive/{plan_id}/record` and `pm://epic/{epic_id}/record`, their routes and the `context` on the wire; the content of `skill://pm/chat/SKILL.md`; the wiring of the pushed-core port to the engine's implementation; the clients' line of what the role knows; the live run on a harness (an operator host).
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`chat-context`
@@ -1665,12 +1665,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |PLAN-CL-80 deliverable 6 (the `PLAN-CL-78` landing)
 |The recovery of a write that failed after the rename: `ChatTranscriptStore` throws although the file was replaced, so the route that wrote reads the page again before it answers a refusal. An operator's message is found by its `client_turn_id` and a retry adds none; a reply's final turn is found by its id, already in its final status.
 |`plan-marshall-mcp` (`pm-mcp-server`, the chat routes)
-|`chat-reply-stream`
-
-|The uncut text of a reply
-|PLAN-CL-80 deliverable 6
-|The pump's feed of a chat's reply: for a line of the worker's output the adapter passes `ActivityEventMapper.wholeText(line)` to `ChatReplySink.text` and the kind of the mapped entry to `ChatReplySink.step`, in the order of the lines. The text of an `ActivityEntry` is cut to its bound and is never the reply's text.
-|`plan-marshall-mcp` (`pm-mcp-server`, the worker adapters)
 |`chat-reply-stream`
 
 |The proposals of a chat after a restart

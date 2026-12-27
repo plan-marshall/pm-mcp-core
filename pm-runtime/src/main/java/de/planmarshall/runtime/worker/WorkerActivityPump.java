@@ -19,6 +19,8 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.QueueTaskRecord;
+import de.planmarshall.core.queue.SecretRedactor;
+import de.planmarshall.core.spi.ChatReplySink;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
 import de.planmarshall.runtime.job.JobLog;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
@@ -40,6 +42,15 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * there and reads the new task from there on (ADR {@code runtime-worker/044}). Where the length cannot be had either,
  * the lines up to the first length the pump learns afterwards are in doubt: they are given to neither task and are
  * named, by their number alone, in the runtime's log.
+ * <p>
+ * The stream of a worker is one JSON document per line, so the pump reads the lines as the worker wrote them
+ * ({@link JobLog#readRawLines(long, long)}) and never a masked window: a mask laid over a line can break its document,
+ * and a quote that one event opens behind a credential label would hide every event up to the next quote. A raw line
+ * does not leave this package. It is mapped here, and what leaves is a value: an entry for the journal, which the
+ * recorder and the journal mask part by part, a path for the file-change observation, which only compares it, a model
+ * identifier for the watch, which the pump masks, and, for a task that writes the reply of a chat ({@link ReplyFeed}),
+ * the whole text of a line for the reply's sink, which masks its own text. A line that matches no mapping is counted
+ * and its content is never logged.
  * <p>
  * A take of the file-change observation that keeps failing does not leave the log unread (PLAN-V2-270 D6): the pump
  * reads the lines regardless, and a missing baseline switches off only the file-change signals, logged once per attempt
@@ -63,6 +74,7 @@ public final class WorkerActivityPump {
     private final ActivityRecorder recorder;
     private final ServedModelWatch watch;
     private final @Nullable FileChangeObserver observer;
+    private final ReplyFeed replies;
     private @Nullable String task;
     private int attempt;
     private long offset;
@@ -108,10 +120,42 @@ public final class WorkerActivityPump {
      */
     public WorkerActivityPump(ActivityEventMapper mapper, ActivityRecorder recorder, ServedModelWatch watch,
             @Nullable FileChangeObserver observer) {
+        this(mapper, recorder, watch, observer, _ -> Optional.empty());
+    }
+
+    /**
+     * @param mapper   the harness's line mapper
+     * @param recorder where a mapped entry is written
+     * @param watch    the attempt's watch of the model that answered its turns
+     * @param observer the runtime's own observation of the worker's worktree; {@code null} when the role or the
+     *                 working directory is not observed
+     * @param replies  the reply of a chat a task writes, which is fed the whole text of its lines
+     */
+    public WorkerActivityPump(ActivityEventMapper mapper, ActivityRecorder recorder, ServedModelWatch watch,
+            @Nullable FileChangeObserver observer, ReplyFeed replies) {
         this.mapper = Objects.requireNonNull(mapper, "mapper");
         this.recorder = Objects.requireNonNull(recorder, "recorder");
         this.watch = Objects.requireNonNull(watch, "watch");
         this.observer = observer;
+        this.replies = Objects.requireNonNull(replies, "replies");
+    }
+
+    /**
+     * Names the reply of a chat that a task writes ({@code chat-reply}), so the pump can feed it. The pump is the one
+     * place that holds a line of the worker as the worker wrote it, so it is the one place that can hand a reply the
+     * whole text of a line: the journal's entry of the same line is cut to its bound and masked.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface ReplyFeed {
+
+        /**
+         * @param queueTaskId the task whose lines the pump reads
+         * @return the sink of the reply the task writes; empty for a task that writes none and for a reply that is
+         *         gone
+         */
+        Optional<ChatReplySink> replyOf(String queueTaskId);
     }
 
     /**
@@ -207,7 +251,7 @@ public final class WorkerActivityPump {
             LOGGER.warn(RuntimeLogMessages.WARN.OBSERVATION_WITHOUT_BASELINE, queueTaskId);
             baselineWarned = true;
         }
-        var read = log.readLines(offset);
+        var read = log.readRawLines(offset, Long.MAX_VALUE);
         return read instanceof JobLog.Lines lines ? appendLines(queueTaskId, generationId, attempt, lines, false) : 0;
     }
 
@@ -269,7 +313,7 @@ public final class WorkerActivityPump {
      * @param log the worker's job log
      */
     synchronized void leaveUnopened(JobLog log) {
-        if (unopened != null && log.readLines(offset) instanceof JobLog.Lines lines) {
+        if (unopened != null && log.readRawLines(offset, Long.MAX_VALUE) instanceof JobLog.Lines lines) {
             passOver(unopened, null, lines);
         }
     }
@@ -424,7 +468,7 @@ public final class WorkerActivityPump {
      */
     private boolean readTail(@Nullable String closed, String generationId, JobLog log, @Nullable Handover handover) {
         var until = handover == null ? Long.valueOf(Long.MAX_VALUE) : handover.length();
-        var read = until == null ? log.readLines(offset) : log.readLines(offset, until);
+        var read = log.readRawLines(offset, until == null ? Long.MAX_VALUE : until);
         var state = read instanceof JobLog.Unavailable unavailable ? unavailable.state() : LogState.READABLE;
         if (state == LogState.UNREADABLE || (until == null && state != LogState.MISSING)) {
             // Without the length of a log that is there the close waits too: the next call learns it.
@@ -490,8 +534,8 @@ public final class WorkerActivityPump {
      * Passes over lines that are given to no task. Those between the last line read and the first length known after a
      * hand-over nobody can attribute, and those of a task whose attempt was never begun have no attempt to lie under:
      * their number is named, their content is never logged. Those a worker wrote while it held no task are known to
-     * belong to none, and nothing is named. The number counts the lines as the pump reads them, after the redaction,
-     * which makes one line of a whole key block; so does the count of the lines that matched no mapping.
+     * belong to none, and nothing is named. The number counts the lines as the worker wrote them; so does the count of
+     * the lines that matched no mapping.
      */
     private void passOver(@Nullable String closed, @Nullable Handover handover, JobLog.Lines lines) {
         var count = lines.lines().size() - (batchOffset == offset ? batchSkipped : 0);
@@ -567,12 +611,35 @@ public final class WorkerActivityPump {
         }
         appended++;
         batchSkipped = index;
-        if (!closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
+        var observed = !closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT;
+        if (observed) {
             batchObserved = index;
+        }
+        feedReply(queueTaskId, line, mapped.get().kind());
+        if (observed) {
             appended += observe(queueTaskId, generationId);
             batchObserved = 0;
         }
         return appended;
+    }
+
+    /**
+     * Feeds the reply of a chat the line of its task: the whole text of a line of the kind {@code text}, neither cut nor
+     * masked, since the reply masks its own text and a mask laid on a piece first can hide what a later piece completes;
+     * the kind of every other line, from which the reply derives a step. The feed follows the journal's entry of the
+     * line and is made once: the line counts as appended before the sink is called, so a pass that is repeated after a
+     * sink threw goes on behind the line, and no piece is fed twice.
+     */
+    private void feedReply(String queueTaskId, String line, ActivityEntry.Kind kind) {
+        var reply = replies.replyOf(queueTaskId).orElse(null);
+        if (reply == null) {
+            return;
+        }
+        if (kind == ActivityEntry.Kind.TEXT) {
+            mapper.wholeText(line).ifPresent(reply::text);
+        } else {
+            reply.step(kind);
+        }
     }
 
     /**
@@ -620,7 +687,8 @@ public final class WorkerActivityPump {
      */
     private boolean appendModelChange(String queueTaskId, String generationId, int attempt, @Nullable String line,
             boolean closed) {
-        var model = mapper.servedModel(line).orElse(null);
+        // the watch keeps the identifier for the metrics of the attempt, so it is masked before it leaves the line
+        var model = mapper.servedModel(line).flatMap(SecretRedactor::redactText).orElse(null);
         if (model == null) {
             // A line that reported no model offers no decision, so it commits none: committing here would advance the
             // watch past the pending change of an earlier line whose entry write failed.

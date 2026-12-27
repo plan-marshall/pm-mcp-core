@@ -134,14 +134,24 @@ link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-
 The replacement keeps the label, so a reader still sees what was removed, and redacting redacted text
 uncovers nothing: a second pass changes no text, or masks more of one with an unclosed quote.
 
+The redactor hides values and never a line. A masked value that spans line ends, a quoted value over several lines or
+a key block, is replaced by the marker and the line ends it held, each as it was written (`\n`, `\r` and the pair). So
+the masked text has as many lines as the text, a read of a job log by its lines answers each line at its place, and a
+line number in a build log names the same line before and after
+(link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR `core-build/009`],
+_A masked value keeps its line ends_).
+
 [cols="2,3,3",options="header"]
 |===
 |Shape |Masked |Stays readable, and why
 
 |Credential assignment (`password=`, `token:`, `api_key=`, `accesstoken=`, `otp=`, a camelCase `fooSecret=`) and an `Authorization:` header with
 `Bearer`, `Basic` or `Token`
-|the value after the separator; a quoted value runs to its closing quote, over any number of line ends, so a first word
-shorter than four characters (`token="ab cd ef"`) is masked whole. A value between tripled quotes runs to the next three,
+|the value after the separator; a quoted value runs to its closing quote, over any number of line ends, which stay
+behind the mask, so a first word shorter than four characters (`token="ab cd ef"`) is masked whole. Behind the scheme of
+an `Authorization:` header the credential is masked also where it stands in quotes, back quotes or up to three marks
+(`Authorization: Bearer "x"`, `+Authorization: Basic `x`+`), and the scheme word stays readable. An unquoted value ends at
+a comma, a semicolon or a quote. A value between tripled quotes runs to the next three,
 and a doubled quote closes nothing. Up to three marks of Markdown (`+*+`, `+_+`, `` ` ``) can stand around the separator and
 before the value, `API key` is a label of two words, a camelCase label can stand behind up to four words
 (`githubAccessToken`), and `\=>` separates where the label or the value is quoted. A quote that a word character
@@ -157,9 +167,11 @@ arrow between a bare label and a bare value (`token \=> token.trim()`) is code a
 follows it.
 
 |Bearer value
-|the value after `Bearer`
+|the value after `Bearer`, also in quotes (with a backslash before them or without), in back quotes or behind up to
+three marks of Markdown: `Bearer "x"`, `+Bearer `x`+`, `+Bearer **x**+`
 |a bare JSON Web Token without `Bearer` and an AWS access-key id: no label and no anchored shape marks them; a bearer
-value under eight characters stays readable, the deliberate minimum.
+value under eight characters stays readable, the deliberate minimum, quoted or not (`the bearer "token" is sent`). A
+quote behind the word that opens no credential stays as it is (`"Bearer " + token`, `Bearer "$TOKEN"`).
 
 |Provider tokens (`sk-`, `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `xox[abprs]-`)
 |the whole token
@@ -186,12 +198,14 @@ because the secret runs to the last `@` of the token.
 |Spaced credential flag of the closed list `--password`, `--passwd`, `--passphrase`, `--token`, `--secret`,
 `--auth-token`, `--api-key`, `--apikey`, `--access-token`, `--client-secret`, `--otp`, in any case
 |an unquoted value to the next whitespace (a `,`, `;` or quote included); a quoted value to its closing quote, over
-any number of line ends; an unclosed quote masks the rest of its line, and an escaped quote (`\"`) is no close
+any number of line ends, which stay behind the mask; an unclosed quote masks the rest of its line, and an escaped quote
+(`\"`) is no close
 |a flag outside the list (`--key value`, an operator decision) and `--password-file notes.txt`, a different flag. The
 false-positive cost: usage text such as `--token <token>` masks the placeholder.
 
 |PEM private-key block and PGP private-key block (`-----BEGIN PGP PRIVATE KEY BLOCK-----`)
-|the block from its `BEGIN` line to its `END` line; a block without its `END` line is masked to the end of the text (the
+|the block from its `BEGIN` line to its `END` line, behind one marker and the line ends of the block; a block without
+its `END` line is masked to the end of the text (the
 over-masking is kept: masking too much costs evidence, a readable key body costs the credential). The block scan runs
 before the label passes, so a block that is the value of a labelled assignment (`PRIVATE_KEY="-----BEGIN …"`,
 `secret: -----BEGIN …`) is masked whole instead of losing its marker to the label pass

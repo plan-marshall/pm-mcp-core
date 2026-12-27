@@ -38,7 +38,8 @@ import de.planmarshall.core.store.UsagePointers;
  * <p>
  * The mapper reads only the pointers the profile declares: the tool's name and its target, never the whole argument
  * list, and the size and failure flag of a tool result, never its content. The journal masks what it writes; the mapper
- * never copies an undeclared value.
+ * never copies an undeclared value. The mapper is given the line as the worker wrote it: a value it maps is masked
+ * where it is written, each for itself, so a credential in one line never costs another line its entry.
  *
  * @since 0.1
  */
@@ -137,9 +138,11 @@ public final class ActivityEventMapper {
 
     /**
      * Reads the whole text of a line of the kind {@code text}, for the reply of a chat: a reply is not cut to the
-     * activity's bound (State Catalogue, The Reply as It Is Written), while {@link #map(String)} cuts it.
+     * activity's bound (State Catalogue, The Reply as It Is Written), while {@link #map(String)} cuts it. The answer
+     * is whole only for a line as the worker wrote it, which the activity pump alone holds
+     * ({@code WorkerActivityPump.ReplyFeed}): a line that was masked before may no longer be a document.
      *
-     * @param line the line of the output stream
+     * @param line the line of the output stream, unmasked
      * @return the text as the harness reported it, neither cut nor masked; empty for a line of any other kind
      */
     public Optional<String> wholeText(@Nullable String line) {
