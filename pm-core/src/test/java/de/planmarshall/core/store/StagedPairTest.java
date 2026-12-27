@@ -251,6 +251,23 @@ class StagedPairTest {
         }
 
         @Test
+        @DisplayName("discards a companion that matches a file in place above the bound, which no write put there")
+        void companionOfAFileAboveTheBoundIsDiscarded() throws Exception {
+            var large = new byte[BOUND + 1];
+            Files.write(file, large);
+            var id = id();
+            Files.write(staged(sidecar, id), sidecarOf(large));
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(id, false)), settled, "the write is not completed"),
+                    () -> assertArrayEquals(sidecarOf(old), Files.readAllBytes(sidecar), "the sidecar is as it was"),
+                    () -> assertEquals(List.of("level.json", "level.json.hmac"), names(), "no staged name is left"));
+        }
+
+        @Test
+        // control: a companion of that size was no sidecar before the bound either; the bound keeps it from being read
         @DisplayName("discards a companion above the bound, with its staged file and when it is left alone")
         void companionAboveTheBoundIsDiscarded() throws Exception {
             var first = id();

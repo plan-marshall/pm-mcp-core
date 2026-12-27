@@ -390,7 +390,8 @@ public class CatalogueChange {
 
     /**
      * The revision a refused file still shows, so that the file written in its place does not go back; 0 where it
-     * shows none, and also where it leaves no room for a next one, so that the re-baseline can be written at all.
+     * shows none, and also where it shows the last one there is, so that the re-baseline can be written at all. A
+     * file written at the last revision takes no further change ({@link Refusal#CONFLICT}).
      */
     private static long readableRevision(Path file) throws IOException {
         if (Files.size(file) > JsonDocument.MAX_BYTES) {
@@ -421,12 +422,15 @@ public class CatalogueChange {
         var entry = new LinkedHashMap<String, JsonNode>();
         var position = -1;
         var joined = false;
+        var refusedMembers = new TreeSet<String>();
         for (var index = records.size() - 1; index >= 0; index--) {
             var stored = records.get(index);
             if (stored.isObject() && stored.member(descriptor.keyMember()).flatMap(JsonNode::text)
                     .filter(request.key()::equals).isPresent()) {
                 // an entry the loader refused was not in force: it goes, and nothing of it is joined
-                if (!refusedEntries.contains(index)) {
+                if (refusedEntries.contains(index)) {
+                    refusedMembers.addAll(stored.members().keySet());
+                } else {
                     join(descriptor, entry, stored, joined);
                     joined = true;
                 }
@@ -436,6 +440,8 @@ public class CatalogueChange {
         }
         var notSet = new TreeSet<>(request.unset());
         notSet.removeAll(entry.keySet());
+        // a member of a refused entry is in the file and goes with its entry: to unset it is no error
+        notSet.removeAll(refusedMembers);
         if (!notSet.isEmpty()) {
             return notSet;
         }
@@ -477,15 +483,17 @@ public class CatalogueChange {
 
     /**
      * The findings of the candidate that the load before the change did not have. A finding on the entry the change
-     * writes is always new: that the entry was refused before, for the same reason, admits no value that is refused
-     * again.
+     * writes, or on the file as a whole, is always new: that it was refused before, for the same reason, admits
+     * nothing that is refused again.
      */
     private static List<CatalogueFinding> newFindings(Request request, List<CatalogueFinding> before,
             List<CatalogueFinding> after) {
         var known = new ArrayList<>(before.stream().map(CatalogueChange::identity).toList());
         var added = new ArrayList<CatalogueFinding>();
         for (var finding : after) {
-            var written = finding.level() == request.level() && request.key().equals(finding.key());
+            // a finding without a key is one on the file as a whole, which the change writes too
+            var written = finding.level() == request.level()
+                    && (finding.key() == null || request.key().equals(finding.key()));
             if (!known.remove(identity(finding)) || written) {
                 added.add(finding);
             }

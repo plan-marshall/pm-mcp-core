@@ -590,6 +590,21 @@ class CatalogueChangeTest {
     class LoaderRules {
 
         @Test
+        @DisplayName("a member of an entry the loader refuses is unset, and the entry goes with it")
+        void unsetsAMemberOfARefusedEntry() throws Exception {
+            Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
+            Files.writeString(file(CatalogueLevel.MACHINE), """
+                    {"format_version":1,"revision":1,"records":[{"bot_kind":"%s","count":"bad"}]}""".formatted(key));
+
+            applied(CatalogueLevel.MACHINE, 1L, Map.of(), Set.of(COUNT), Set.of());
+
+            var loaded = load();
+            assertAll(
+                    () -> assertTrue(loaded.refused().isEmpty(), "the refused entry is gone"),
+                    () -> assertEquals(JsonNode.integer(1), member(loaded, COUNT), "the release value is in force"));
+        }
+
+        @Test
         @DisplayName("a value the loader refuses is not written over one it refused for the same reason")
         void refusedValueIsNotReplacedByAnother() throws Exception {
             Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
@@ -860,6 +875,27 @@ class CatalogueChangeTest {
             var applied = assertInstanceOf(Applied.class, CatalogueChange.apply(request), "the change is written");
 
             assertEquals(Long.MAX_VALUE, applied.revision(), "the revision does not go back");
+        }
+
+        @Test
+        @DisplayName("above the reader bound is not written again by a change that is above the bound as well")
+        void isNotWrittenAgainAboveTheBound() throws Exception {
+            Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
+            Files.write(file(CatalogueLevel.MACHINE), new byte[JsonDocument.MAX_BYTES + 1]);
+            var before = Files.readAllBytes(file(CatalogueLevel.MACHINE));
+            // two strings within the bound of one string, together above the bound of the file
+            var half = JsonNode.string("x".repeat(JsonDocument.MAX_BYTES * 3 / 5));
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(CatalogueAudit.NONE))
+                    .level(CatalogueLevel.MACHINE).key(key).set(Map.of(NAME, half, "extra", half))
+                    .rewritesRefusedFile(true).clock(Clock.systemUTC()).build();
+
+            var refused = refused(request);
+
+            assertAll(
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, refused.reason(), "the change is refused"),
+                    () -> assertEquals(1, refused.findings().size(), "the loader's finding is handed out"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
+                            "the level file is as it was"));
         }
 
         @Test
