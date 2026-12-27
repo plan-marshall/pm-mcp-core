@@ -47,5 +47,5 @@ is not offered to that successor. No field is added to the schema and no rule is
 == Source
 
 Work package `consultation`; link:../../../../doc/specification/model-work/05-consultation.adoc#consult-link[Model Work §
-The `consult:<role>` Link], link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#consultation-bound[Timeouts
+The `consult:<role>` Link], link:../../../../doc/specification/timeouts/04-supervision-and-remediation.adoc#consultation-bound[Timeouts
 & Budgets § Consultation Bound].

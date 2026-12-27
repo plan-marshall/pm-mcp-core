@@ -19,7 +19,7 @@ implements these contracts, and the store and the workflow own recording what is
 The package holds declarations, validation, lookup and the strict JSON codecs `FindingCodec` and
 `ReviewParticipationCodec`: it makes no HTTP call, writes no file or store and depends on no store class. Why the contract lives in the foundation and not in a provider
 module is stated in
-link:{docs}/specification/module-structure.adoc#findings-analysis-contracts[Module Structure § Findings &
+link:{docs}/specification/module-structure/04-rules-contracts-and-binaries.adoc#findings-analysis-contracts[Module Structure § Findings &
 Code-Analysis Contracts].
 
 == Main Types
@@ -316,7 +316,7 @@ reading optional members as absent, the strict refusals and the record's grammar
 
 == Specification Tracing
 
-* Specification: link:{docs}/specification/module-structure.adoc#findings-analysis-contracts[Module Structure §
+* Specification: link:{docs}/specification/module-structure/04-rules-contracts-and-binaries.adoc#findings-analysis-contracts[Module Structure §
   Findings & Code-Analysis Contracts],
   link:{spec}/store-schemas/03-findings-and-review-records.adoc[Store Schemas § Findings and Review Records], link:{spec}/phase-workflows/05-finalize-review-metrics-descriptor.adoc[Phase Workflows § Finalize Review
   Metrics Descriptor]

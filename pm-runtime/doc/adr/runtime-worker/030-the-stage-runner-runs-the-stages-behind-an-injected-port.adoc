@@ -11,7 +11,7 @@ Accepted.
 
 == Context
 
-The profile verification's stages run as jobs of the runtime (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness
+The profile verification's stages run as jobs of the runtime (link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness
 Profiles § Profile Verification]): a probe of the serving program or a worker of the harness. PLAN-V2-147 delivered
 the pure stage model — `VerificationStages`, the evaluators and the writer — and PLAN-V2-146 the probe jobs. What was
 missing is the class that produces the observations those evaluators read, and it has to be provable without a real
@@ -72,5 +72,5 @@ worker task on this adapter starts nothing and answers `FAILED`. Every verdict r
 
 PLAN-V2-148 Deliverable 1; PLAN-V2-147's stage model (`VerificationStages`, `StageEvaluation`); PLAN-V2-146's probe
 contract (`ProbeBudget`, `ProbeCandidate`, `ProbeVerification`); `StageRunner`, `StageWorkers`, `StageJob`,
-`ProbeWorkspace`; link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness
+`ProbeWorkspace`; link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness
 Profiles § Profile Verification].

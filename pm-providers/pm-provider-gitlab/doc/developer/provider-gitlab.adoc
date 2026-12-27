@@ -410,7 +410,7 @@ operation set.
 
 == Specification Tracing
 
-* Specification: link:{docs}/specification/module-structure.adoc#module-pm-provider-gitlab[Module Structure §
+* Specification: link:{docs}/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-gitlab[Module Structure §
   `pm-provider-gitlab`], link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials
   & Enrolment § Agent Credentials of the Native Variant],
   link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc[Phase Workflows § Finalize Re-Entry and Merge]

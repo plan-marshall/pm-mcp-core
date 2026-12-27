@@ -6703,7 +6703,7 @@ link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/g
 link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiProviderTest.java[GitLabCiProviderTest]
 (the diffs of a merge request cut by the page cap, and a rate limit with its reset instant)
 
-Documentation: link:../pm-providers/pm-provider-http/doc/developer/provider-http.adoc[Developer Guide § The Shared HTTP Base (`provider.http`)], link:../pm-providers/pm-provider-http/doc/adr/provider-http/001-neutral-class-names.adoc[ADR provider-http/001], link:../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-http[Module Structure § `pm-provider-http`]
+Documentation: link:../pm-providers/pm-provider-http/doc/developer/provider-http.adoc[Developer Guide § The Shared HTTP Base (`provider.http`)], link:../pm-providers/pm-provider-http/doc/adr/provider-http/001-neutral-class-names.adoc[ADR provider-http/001], link:../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-http[Module Structure § `pm-provider-http`]
 
 Implementation (the Forgejo module's outbound calls over `cui-http`, both through the shared HTTP base: the
 authenticated client of the CI operations, pinned to the forge's origin and carrying the bearer token only there, and
@@ -7263,7 +7263,7 @@ link:../pm-runtime/doc/adr/runtime-worker/037-the-isolation-cleanup-is-anchored-
 runtime-worker/037],
 link:../pm-runtime/doc/adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
 runtime-worker/034],
-link:specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
+link:specification/harness-profiles/04-profile-verification.adoc#stage-measurement[Harness Profiles § What a Stage
 Measures]
 
 Implementation (the value classes of the harness scan and of the harness list, and the precondition of the verification
