@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-80",
+  "slug": "chat-narrative",
+  "workstream": "WS-12",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-80-chat-narrative",
+  "pr": "#1274, #1287",
+  "landing": "landings/PLAN-CL-80.md",
+  "seq": 80
+}

@@ -4,7 +4,7 @@ epic: pm-mcp-core-closure
 
 > This file is hand-written narrative only. START HERE and the Ordered Queue are generated into `queue-view.md` and nothing generated is pasted here. The ledger files (`status.json`, `queue/*.json`, `resume_anchor.md`) are the machine authority.
 
-> Condensed three times on 2026-12-26 at the operator's word: the full narrative up to then is preserved verbatim in `history.md` (generations 1 to 11, generation 11 the latest); each digest below cites the range it stands in for. `## Decisions` is carried unchanged.
+> Condensed last on 2026-12-27 at the operator's word: the full narrative up to then is preserved verbatim in `history.md` (generations 1 to 12, generation 12 the latest); each digest below cites the range it stands in for. `## Decisions` is carried unchanged.
 
 ## Vision
 
@@ -25,13 +25,16 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Queue annotations
 
-- **Runner and land.** Every emit is `/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the operator sets the effort. The queue row keeps `lane: runbook` (the vocabulary has no `land-spec`), so `next` must not print the runbook form. The ledger is landed before an emit, because the skill reads the spec from the main checkout; `parallelization_scope` is 4. (history.md:2307-2307)
-- **Edge policy:** a plan that only calls a later plan's seam declares a port and tests it with EasyMock; `Depends on:` names only plans whose real behaviour is needed. (history.md:2308-2308)
-- **Wait policy:** a wait on a sibling epic's plan holds an emit only where the plan's own code must call the operation or compile against it. No such wait holds an emit now. (history.md:2309-2309)
-- No plan is parked; the unit text of `git.land-unit` stays owed to plan-marshall-mcp. The predecessor's plans are all closed. (history.md:2310-2310)
+- **Runner and land.** Every emit is `/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the operator sets the effort. The queue row keeps `lane: runbook` (the vocabulary has no `land-spec`), so `next` must not print the runbook form. The ledger is landed before an emit, because the skill reads the spec from the main checkout; `parallelization_scope` is 4. (history.md:2558-2558)
+- **Edge policy:** a plan that only calls a later plan's seam declares a port and tests it with EasyMock; `Depends on:` names only plans whose real behaviour is needed. (history.md:2559-2559)
+- **Wait policy:** a wait on a sibling epic's plan holds an emit only where the plan's own code must call the operation or compile against it. No such wait holds an emit now. (history.md:2560-2560)
+- No plan is parked; the unit text of `git.land-unit` stays owed to plan-marshall-mcp. The predecessor's plans are all closed. (history.md:2561-2561)
 
 ## Decisions
 
+- 2026-12-27 — **Four landings analyzed: PLAN-CL-13, -80, -111 and -112.** No blocker. All of PLAN-CL-112 and all "Done when" of PLAN-CL-13 are met; PLAN-CL-80 and PLAN-CL-111 are met in part. Fifteen majors, most of PLAN-CL-13's and both of PLAN-CL-112's older than the plans. PLAN-CL-108, -110 and -113 are full, and the rests are more than five deliverables, so they went into two plans with separate files (R22): PLAN-CL-114 (WS-12, the chat and the masking) and PLAN-CL-115 (WS-03, the ends, the time and the forges). One finding went to `pm-mcp-core-kit`. Decided on the way (each over the threshold of 70 and stated in its spec): a revision's window is judged by a lasting fact (~88 %); the plan's commit comes before the queue (~90 %); a decision waits since its delivery (~85 %); a missing count of GitLab is a cut list (~88 %); a row refused because its project is being released is not held (~82 %).
+- 2026-12-27 — **Cleanup: the three older staged plans re-read at `eb6aad3ed`.** Their claims hold. Corrected: a schema that changes under its version now needs an ADR with its new digest (#1289); PLAN-CL-108 no longer says that missing resource tools get a reason of their own, which its deliverable 1 had contradicted since #1267; PLAN-CL-110 names the ADR and the Javadoc its deliverable 5 makes false; PLAN-CL-113 names the refusal `lifecycle_closed` and takes the unstable `GitMetadataJobTest` (D7 (g)). The finding `pm-mcp-core-kit-004` (two test methods that name a builder type) is PLAN-CL-114 D2 (g).
+- 2026-12-27 — **What starts next (recommendation, no emit; ~80 %):** all four slots are free and no staged plan waits for another. PLAN-CL-114 and PLAN-CL-115 first, because they correct wrong behaviour; they share guides alone. Then PLAN-CL-113 and PLAN-CL-108, which share the epic's guide, one class (`NarrativeLines`, with PLAN-CL-114) and the pin test. PLAN-CL-110 last: it shares `WorkerActivityPump` with PLAN-CL-114 and `AddedLinesStepTest` with PLAN-CL-113.
 - 2026-12-26 — **PLAN-CL-85 analyzed, both parts** (operator: "analyze, cleanup, condense, land and emit"; `landings/PLAN-CL-85.md`). No blocker; five of eight deliverables are met and three partly; four majors, each re-read by the orchestrator. All four concern the figures on fixes: a size measured from the wrong merge base, a `0` where nothing is known, and two cases in which a finding on a fix's line is filed as if no fix had touched it. No production code calls them yet.
   - **PLAN-CL-113 takes them as D8 and is full with eight deliverables.** Decided there: only the lanes `adopt` and `land` answer `unknown` when the base holds the head (~78 %); a finding is compared with every fix row, which takes back a point ADR `core-store/162` accepted (~88 %); a located finding without a head is reported (~85 %).
   - **`ArchiveFetcherTest.bodyTimedOutLeavesNothingBehind` shows a defect of the fetcher and not of the test alone** (~85 %, not proven): the timer of the JDK's client can end a transfer before the fetcher's own, which is answered `UNREACHABLE`. PLAN-CL-113 D7.
@@ -215,36 +218,38 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Open Defects
 
-Grouped by who carries the rest; minors stay in the landing records. The entries were re-read at `8fe36a314` on 2026-12-26.
+Grouped by who carries the rest; minors stay in the landing records. The entries were re-read at `eb6aad3ed` on 2026-12-27.
 
-- **Carried by PLAN-CL-13:** the mark uniqueness, the restore act and the eleven duplicate ADR numbers (D8), the leftovers of PLAN-CL-59 (D6), the end of an entry's chat at a release (D3), the end of the project's grants at a release (D1, from PLAN-CL-106). (history.md:2499-2500)
-  [keep: open_item — closes when PLAN-CL-13 lands]
-- **Carried by PLAN-CL-80:** the token budget, the idle end and the lost turn of a chat's worker (D8), the stored reply's secrets (D5, D6), the reason, the held task and the epic's record (D7). The chat's worker must not be wired in plan-marshall-mcp before it has landed. (history.md:2501-2502)
-  [keep: open_item — closes when PLAN-CL-80 lands]
-- **Carried by PLAN-CL-108** (full): the chat on a harness without resource tools (D1), the tests of the transcript's place (D2), the chat record that moved (D3), the refused row start (D4), the lost envelope task (D5), the registers with `PM-WATCH-DISP-39`, `-54` and the JGit override (D6), the acceptance of unenforced egress (D7), the four row statuses nobody writes (D8). In plan-marshall-mcp the routing's read-only contract gets one more question with D1. (history.md:2504-2505)
+- **Settled on 2026-12-27:** what PLAN-CL-13, -80, -111 and -112 closed (`landings/`); their rests are below. (history.md:2753-2754)
+  > ↪ Archived to history.md § "Open Defects" — landed and read
+- **Carried by PLAN-CL-114** (four deliverables): a revision accepted for a plan that was handed back (D1), the held task that cannot be withdrawn in the plan's transaction (D2), the pause the history loses (D3), the masking that swallows whole lines, the uncut text of a reply and a quoted `Bearer` credential (D4). In plan-marshall-mcp the feed of a chat's reply waits for D4 and the adapter that withdraws a held task for D2. (history.md:2755-2756)
+  [keep: open_item — closes when PLAN-CL-114 lands]
+- **Carried by PLAN-CL-108** (full): the chat on a harness without resource tools (D1), the tests of the transcript's place (D2), the chat record that moved (D3), the refused row start (D4), the lost envelope task (D5), the registers with `PM-WATCH-DISP-39`, `-54` and the JGit override (D6), the acceptance of unenforced egress (D7), the four row statuses nobody writes (D8). In plan-marshall-mcp the routing's read-only contract gets one more question with D1. (history.md:2757-2758)
   [keep: open_item — closes when PLAN-CL-108 lands]
-- **Carried by PLAN-CL-110** (eight deliverables, full; after PLAN-CL-80): the value a guard needs (D1), the order that keeps a replaced secret from passing (D2), the open end of the remediation commit and the package's end (D3), the follow-up its own source keeps from starting (D4), a misspelled machine setting (D5), false statements and one unstable test (D6), a git layout that stops every worker (D7), the task of a refused start that nobody ends (D8). In plan-marshall-mcp the git input of the sanity run must hand the commits in oldest first, the remediation commit must not be wired before D3 has landed, and the epic's reaction on an ended plan needs D4 at a scope of 1; the caller of a screener's or a judge's start needs D8. (history.md:2506-2507)
+- **Carried by PLAN-CL-110** (eight deliverables, full; after PLAN-CL-80): the value a guard needs (D1), the order that keeps a replaced secret from passing (D2), the open end of the remediation commit and the package's end (D3), the follow-up its own source keeps from starting (D4), a misspelled machine setting (D5), false statements and one unstable test (D6), a git layout that stops every worker (D7), the task of a refused start that nobody ends (D8). In plan-marshall-mcp the git input of the sanity run must hand the commits in oldest first, the remediation commit must not be wired before D3 has landed, and the epic's reaction on an ended plan needs D4 at a scope of 1; the caller of a screener's or a judge's start needs D8. (history.md:2759-2760)
   [keep: open_item — closes when PLAN-CL-110 lands]
-- **Carried by PLAN-CL-111:** where the time of a plan and of an epic went, live and in the report (PM-WF-14). (history.md:2508-2509)
-  [keep: open_item — closes when PLAN-CL-111 lands]
-- **Owed outside and registered** in `owed-outside.adoc`: the callers of PLAN-CL-93, -15, -52, -57, -73 and -74, and the calibration of PLAN-CL-38. (history.md:2510-2511)
+- **Carried by PLAN-CL-115** (four deliverables): the worker of a plan without a worktree that outlives its plan, and the lost report of an abort (D1); a released epic that is missing from the ended work, and the letters two epics can share (D2); since when a decision waits, the pause the end cuts off and the builds nobody records (D3); a list GitLab cut that reads as complete, and the start on a self-hosted forge (D4). Until D1 a cancel or a release in refine or outline can report a plan ended while its worker runs on. (history.md:2761-2762)
+  [keep: open_item — closes when PLAN-CL-115 lands]
+- **Sent to `pm-mcp-core-kit`:** the schemas of an upstream server's tools are checked for their length alone, while Job Runtime 03 promises stages 1 to 3 (`landings/PLAN-CL-112.md` M2). (history.md:2763-2764)
+  [keep: owed_outside — `pm-mcp-core-kit`, message of 2026-12-27]
+- **Owed outside and registered** in `owed-outside.adoc`: the callers of PLAN-CL-93, -15, -52, -57, -73 and -74, and the calibration of PLAN-CL-38. (history.md:2765-2766)
   [keep: owed_outside — plan-marshall-mcp and pm-mcp-clients, `owed-outside.adoc`]
-- **Owed to the operator and the launcher** (registered): the run of a real `whisper-cli` with its models, and the option of `pm-exec` that refuses the listed secret files; until then a worker can read them. (history.md:2512-2513)
+- **Owed to the operator and the launcher** (registered): the run of a real `whisper-cli` with its models, and the option of `pm-exec` that refuses the listed secret files; until then a worker can read them. (history.md:2767-2768)
   [keep: owed_outside — the operator and pm-mcp-clients, `owed-outside.adoc`]
-- **Settled:** the landings listed at history.md:1755-1756, what PLAN-CL-85 closed (history.md:2503-2503), what PLAN-CL-88, -106, -107 and -109 closed (history.md:2248-2249, history.md:2250-2251) and the minors in `closing-register.md`. (history.md:2514-2515)
+- **Settled:** the landings listed at history.md:1755-1756, what PLAN-CL-85 closed (history.md:2503-2503), what PLAN-CL-88, -106, -107 and -109 closed (history.md:2248-2249, history.md:2250-2251) and the minors in `closing-register.md`. (history.md:2769-2770)
   > ↪ Archived to history.md § "Open Defects" — settled on a positive account
 
-- **Carried by PLAN-CL-113** (eight deliverables, full): the review proposals and `accept_remaining` (D1), the one source `review` (D2), the lane signals and three sentences (D3), the end of a refused short landing (D4), the reading and the writing of a catalogue level (D5, D6), the last tests of `finalize-pipeline-and-merge` and three tests that fail by chance (D7), the figures on fixes (D8). In plan-marshall-mcp the filing route and the envelope of the fix balance wait for D8. In plan-marshall-mcp the catalogue routes wait for D5 and D6. (history.md:2517-2518)
+- **Carried by PLAN-CL-113** (eight deliverables, full): the review proposals and `accept_remaining` (D1), the one source `review` (D2), the lane signals and three sentences (D3), the end of a refused short landing (D4), the reading and the writing of a catalogue level (D5, D6), the last tests of `finalize-pipeline-and-merge` and three tests that fail by chance (D7), the figures on fixes (D8). In plan-marshall-mcp the filing route and the envelope of the fix balance wait for D8. In plan-marshall-mcp the catalogue routes wait for D5 and D6. (history.md:2772-2773)
   [keep: open_item — closes when PLAN-CL-113 lands]
 
 ## Watches
 
-- **Answers owed to the clients' epic `ui-improvements-2`** (in pm-mcp-clients; the operator passes them on): the glyph set (message `-006`), after PLAN-CL-13 has landed. The secret parameter, the call id and P-1 are answered. The shipped profiles in pm-mcp-clients still need the pointer `call_id`. The time of a plan (message `-009`): the eight answers are given (## Decisions, 2026-12-26) and the operator pasted them into the clients' session on 2026-12-26; the wire form is decided (T-1, plan-marshall-documentation #294) and the code is PLAN-CL-111. (history.md:2522-2523)
-  [keep: open_item — closes when `-006` is answered, after PLAN-CL-13]
-- **Documentation owed in plan-marshall-documentation** (the operator's word, 2026-12-25): the pull requests that close the open question on unenforced egress and answer P-1; after PLAN-CL-110 the open question `config-reachability` and issue #71. The description of `paired_by` in `web-devices.schema.json` follows with PLAN-CL-108 D6. The refusal reason `action_not_offered` is missing in the closed table of `mcp-tools/04-errors-and-testing.adoc` (PLAN-CL-85, minor 10). (history.md:2524-2525)
+- **Clients' epic `ui-improvements-2`** (in pm-mcp-clients): every answer is given; the operator passed the glyph set (message `-006`) on, on 2026-12-27. The shipped profiles there still need the pointer `call_id`. (history.md:2777-2778)
+  [keep: owed_outside — pm-mcp-clients, the pointer `call_id`]
+- **Documentation owed in plan-marshall-documentation** (the operator's word, 2026-12-25): the pull requests that close the open question on unenforced egress and answer P-1; after PLAN-CL-110 the open question `config-reachability` and issue #71. The description of `paired_by` in `web-devices.schema.json` follows with PLAN-CL-108 D6. The refusal reason `action_not_offered` is missing in the closed table of `mcp-tools/04-errors-and-testing.adoc` (PLAN-CL-85, minor 10). The wire form of the time has no place for four things (a wait without a group, the nodes of an unmeasured wait, the kind of a subject, a wait the state of a plan does not tell; `landings/PLAN-CL-111.md`, minor 1), and the concept and user documentation of the chat narrative is not written. (history.md:2779-2780)
   [keep: owed_outside — plan-marshall-documentation]
-- **Operator decisions owed:** none. (history.md:2526-2526)
-- **Settled or carried by a plan** (## Decisions, 2026-12-25): the decoys (landed with PLAN-CL-109), the points of the predecessor and of the first closure wave, the JGit override (PLAN-CL-108 D6), the knowledge search and the questions of PLAN-V2-52. (history.md:2527-2528)
+- **Operator decisions owed:** none. (history.md:2781-2781)
+- **Settled or carried by a plan** (## Decisions, 2026-12-25): the decoys (landed with PLAN-CL-109), the points of the predecessor and of the first closure wave, the JGit override (PLAN-CL-108 D6), the knowledge search and the questions of PLAN-V2-52. (history.md:2782-2783)
   > ↪ Archived to history.md § "Watches" — decided or landed
 
 <!-- condensed: history.md -->

@@ -31,7 +31,7 @@ This workstream closes the engine side of how work enters the system and of what
 | PLAN-CL-103-knowledge-search | shipped | Added 2026-12-23 (operator): the search over lessons, ADRs and decision logs in the new package `workflow.knowledge`; no dependency; 5 deliverables |
 | PLAN-CL-105-landing-answer-and-grant-leftovers | shipped | Added 2026-12-23, the shared leftover plan: a short landing that can be repeated after any stop, a removal with a missing document, the answer kept until the next task has received it, the grant to an ended plan; depends on PLAN-CL-48, PLAN-CL-66 and PLAN-CL-69; 4 deliverables |
 | PLAN-CL-106-leftovers-of-five-landings | shipped | Added 2026-12-24, the shared leftover plan: infeasible tasks of a dropped deliverable and their successors, a left git lock, the end of a project's grant, linked folders in the change map, the completion report and the landing record; the knowledge search and the epic's reactions; depends on PLAN-CL-104, -105, -50, -103 and -12 (landed); 8 deliverables, the cap |
-| PLAN-CL-112-leftovers-of-the-source-intake-landing | staged | Added 2026-12-26: what is judged is what enters a plan and what is accepted, renames and links in a foreign pull request, the hold once the plan exists, the end of a lesson and of a document move, the slow rule of the cleaning; no dependency; 5 deliverables |
+| PLAN-CL-112-leftovers-of-the-source-intake-landing | shipped | Added 2026-12-26: what is judged is what enters a plan and what is accepted, renames and links in a foreign pull request, the hold once the plan exists, the end of a lesson and of a document move, the slow rule of the cleaning; no dependency; 5 deliverables |
 
 ## Sequencing and Surface Notes
 
