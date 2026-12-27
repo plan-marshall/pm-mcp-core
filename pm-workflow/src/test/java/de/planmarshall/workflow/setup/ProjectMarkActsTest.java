@@ -172,9 +172,10 @@ class ProjectMarkActsTest {
         expectLastCall().andThrow(failure);
         control.replay();
         var machine = act.machine(project, other);
+        var operation = act.act();
 
         var thrown = assertThrows(IllegalStateException.class,
-                () -> act.act().run(project, requested, machine, write, events), "The failure should propagate");
+                () -> operation.run(project, requested, machine, write, events), "The failure should propagate");
 
         assertEquals(failure, thrown, "The write's own failure should be thrown");
         control.verify();

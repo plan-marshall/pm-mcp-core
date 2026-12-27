@@ -76,7 +76,7 @@ class AdrNumberUniquenessTest {
                 if (!directory.equals(root) && (name.startsWith(".") || Set.of("target", "src").contains(name))) {
                     return FileVisitResult.SKIP_SUBTREE;
                 }
-                if (root.relativize(directory).toString().matches("(.*/)?doc/adr(/.*)?")) {
+                if (("/" + root.relativize(directory) + "/").contains("/doc/adr/")) {
                     directories.add(directory);
                 }
                 return FileVisitResult.CONTINUE;
