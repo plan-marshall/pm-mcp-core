@@ -7,7 +7,8 @@ Accepted
 
 == Date
 
-2026-12-23, amended 2026-12-25 (PLAN-CL-106: the epic is told after the commit)
+2026-12-23, amended 2026-12-25 (PLAN-CL-106: the epic is told after the commit) and 2026-12-27 (PLAN-CL-114: a held
+task is withdrawn after the commit)
 
 == Context
 
@@ -37,10 +38,23 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
 * A decision's chat takes the same two functions; its member names the subject kind `decision`. The wait of a plan
   that is not paused and runs no task is itself the boundary: the caller calls `boundary` there.
 * When the plan waits on a decision whose asking task holds its envelope for the answer (`awaiting_answer`),
-  `DecisionWaitPort` withdraws that task in the apply's transaction, whether the revision removes the task or keeps it:
-  its attempt is not counted and its question is kept. The decision is closed `withdrawn` with the reason
-  `removed_by_revision` only where the revision removed the task that asked it. Where the task is kept, the decision
-  stays open, and the question's continuation is offered again once it closes.
+  `DecisionWaitPort` withdraws that task, whether the revision removes the task or keeps it: its attempt is not
+  counted and its question is kept. The task queue is another store than the plan's scope, so the withdrawal is no
+  part of the apply's transaction: the plan's commit comes first and the withdrawal follows it
+  (`ScopeTransaction.afterCommit`), and a commit that fails withdraws nothing. The act is
+  `TaskProtocol.withdrawForRevision`: a task in `awaiting_answer` closes `asked` with the fallback reason
+  `plan_revised` (link:../../../../pm-core/doc/adr/core-queue/016-a-held-task-withdrawn-by-a-revision-falls-back-with-plan-revised.adoc[ADR core-queue/016]),
+  its lease released and its attempt ended `closed`. The decision is closed `withdrawn` with the reason
+  `removed_by_revision` only where the revision removed the task that asked it, and that close stays in the
+  transaction, because the question log belongs to the plan's scope. Where the task is kept, the decision stays open,
+  and the question's continuation is offered again once it closes.
+* A stop between the commit and the withdrawal is made good by the recovery, from the plan's own record:
+  `PlanChatApply.lastRevision` answers the instant of the last re-planning record the operator decided, and
+  `TaskProtocol.withdrawRevised` withdraws every task of the plan's scope that holds its envelope for an answer and
+  whose current attempt was offered before that instant. A task offered behind the revision holds an envelope of the
+  revised plan and stays. A withdrawn task is closed, so a second recovery finds none and writes no record; each
+  withdrawal of the recovery is logged (`PM_WORKFLOW-5`). The open decision is not read for it: where the revision
+  removed the asking task, its decision is closed already.
 * `accept` and `boundary` read the window of a revision from the plan's status (`RevisionWindow`, ADR
   workflow-engine/042). An accept outside it is refused `lapsed`, before every other check, because nothing would apply
   the revision; at a boundary outside it the revision lapses and no guard is asked, so `lapsed` wins over `refused`.
@@ -54,7 +68,15 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
   and a stopped task loses its work.
 * *Check at the boundary only.* Rejected: the operator would learn of a refusal after the chat moved on.
 * *Close the decision in `pm-workflow` directly.* Rejected: the decision record and the held task are written by
-  their owners; a port keeps the apply's transaction and leaves the write with them.
+  their owners; a port leaves the write with them.
+* *Withdraw the held task inside the apply's transaction.* This was the decision until PLAN-CL-114, and it could not
+  be kept: a transaction of the plan's scope does not cover the task queue, so the withdrawal either was written
+  before a commit that could still fail, or was not atomic with it at all.
+* *Withdraw first, then commit.* Rejected: the plan's scope is the authority, and a withdrawal whose revision was
+  never committed would close a task the plan still waits for
+  (link:../../../../doc/specification/store-schemas/01-format-and-session-log.adoc[Store Schemas Specification, Writes outside the scope]).
+* *A marker of the owed withdrawal in the status.* Rejected: the re-planning record and the offer time of the held
+  attempt already tell it, and a marker would be one more member to clear.
 * *Tell the epic inside the apply's transaction.* This was the decision until PLAN-CL-106. Rejected since: the epic
   would be told of a revision whose commit can still fail, and the specification now has every act of a plan told after
   its commit (link:../../../../doc/specification/model-work/08-epic-coordination.adoc[Model Work Specification, Epic
@@ -68,7 +90,8 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
 * The epic is told only of a revision that was committed. A boundary that is retried after its commit finds no queued
   revision, answers `revision_not_queued` and tells nothing, so the epic hears of one revision once.
 * A process that ends between the commit and the call, and a call that fails on I/O (which the commit logs), leaves the
-  revision applied and the epic untold. Nothing makes the record of a revision up.
+  revision applied and the epic untold. Nothing makes the record of a revision up. The withdrawal of a held task is
+  made up by the recovery, as the decision above says; the caller of the recovery is a row of `owed-outside.adoc`.
 * `queued_revision` names the chat and the turn, not the content of the revision. The caller of `boundary` hands in
   the revision of that turn again; nothing here holds a different revision under the same turn apart, as the
   re-planning record holds no digest of a submit either (ADR workflow-engine/036).

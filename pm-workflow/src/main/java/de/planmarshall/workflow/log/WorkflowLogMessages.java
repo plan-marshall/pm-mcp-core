@@ -83,6 +83,19 @@ public final class WorkflowLogMessages {
                 .identifier(4)
                 .template("%s remediation tasks in %s allocated for plan '%s'")
                 .build();
+
+        /**
+         * Logged when the recovery withdraws a task that still held its envelope for an answer although a revision of
+         * its plan from a chat was applied: the plan's commit was made and the daemon stopped before the withdrawal
+         * (ADR {@code workflow-chat/005}); names the queue task, the plan and the instant of the revision.
+         * <p>
+         * The component is {@code TaskProtocol}.
+         */
+        public static final LogRecord HELD_TASK_WITHDRAWN_FOR_REVISION = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(5)
+                .template("Held task '%s' of plan '%s' withdrawn for the revision recorded at %s")
+                .build();
     }
 
     /** WARN level messages. */

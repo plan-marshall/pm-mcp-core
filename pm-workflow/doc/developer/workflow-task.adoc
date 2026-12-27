@@ -244,6 +244,14 @@ transitions.
   offer that kept its `resume` continuation and answer, and a refused or unknown fact closes the task `asked` with its
   `fallback_reason`; a known good suspension still resumes. That offer carries the answer, and its `ack` is the
   answer's acknowledgement (`acknowledgeAnswer` accepts the `offered` task).
+* `withdrawForRevision(queueTaskId, at)` ends a task that holds its envelope for an answer (`awaiting_answer`)
+  because a revision of its plan from a chat was applied: it closes `asked` with the fallback reason `plan_revised`,
+  keeps its question, releases its lease and ends its attempt `closed`, uncounted. Any other task is left as it is,
+  and no record is written. The caller calls it after the commit of the plan's transaction
+  (link:../adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR workflow-chat/005]).
+  `withdrawRevised(scope, revisedAt, at)` is the recovery's form: every held task of the scope whose current attempt
+  was offered before the revision is withdrawn the same way and logged (`PM_WORKFLOW-5`); a second call finds none.
+  Tests: `TaskProtocolRevisionTest`.
 * `fallback(call, reason, at)` — and `fallback(queueTaskId, reason, at)` for a suspended task the server holds no lease
   of — closes the task `asked` with its question id, records the reason on the continuation and drops the stored
   session. The delivered answer is not moved: its `DeliveredAnswerRecord` stays with the closed task and is the

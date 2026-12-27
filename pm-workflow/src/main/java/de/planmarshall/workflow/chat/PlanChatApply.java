@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.chat;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import de.planmarshall.core.store.IntentAcceptance;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.ReplanApply;
@@ -36,9 +38,12 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * The apply path of a revision a chat proposed for a plan, the plan's part of {@code chat.apply} (PM-WF-24,
  * PM-WF-17; State Catalogue § Apply paths, {@code chat.apply}; Phase Workflows § Revision from a Chat).
  * <p>
- * Both functions stage every write of the plan in the caller's open transaction of the plan scope. The one effect
- * outside it is the epic's record of an applied revision, which {@link #boundary} hands to the commit: it is appended
- * after the commit, in the epic's own store, and a commit that fails appends none.
+ * Both functions stage every write of the plan in the caller's open transaction of the plan scope. Two effects lie
+ * outside it, in stores of their own, and {@link #boundary} hands both to the commit, so a commit that fails makes
+ * neither: the epic's record of an applied revision, appended in the epic's store, and the withdrawal of a task that
+ * holds its envelope for an answer, written in the task queue. A stop between the commit and the withdrawal is made
+ * good by the recovery, which reads the revision from the plan's own record ({@link #lastRevision}) and withdraws
+ * what the queue still holds from before it ({@code TaskProtocol.withdrawRevised}); a second recovery finds nothing.
  * <ul>
  * <li>{@link #accept} takes the operator's accept: a plan outside the {@linkplain RevisionWindow window of a revision}
  * refuses it {@code lapsed}, and while a revision of the plan is queued it is refused {@code conflict}; otherwise the
@@ -48,10 +53,11 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * {@code queued_revision}. A refused one writes nothing and names the failed check.</li>
  * <li>{@link #boundary} is what the plan's next task boundary does with a queued revision: it checks the revision
  * again against the plan as it is then and applies it as {@code replan.apply} applies one
- * ({@link ReplanApply#apply}), with the operator as the decider. In the same transaction the task that holds its
- * envelope for the decision the plan waits on is withdrawn, whether the revision keeps or removes it, and a decision
- * whose asking task the revision removed is closed {@code withdrawn}. After the commit the epic of the plan is told through
- * {@link PlanFollow#onRevision}, which appends nothing for a plan no live epic started. A revision refused at its
+ * ({@link ReplanApply#apply}), with the operator as the decider. In the same transaction a decision whose asking
+ * task the revision removed is closed {@code withdrawn}, because the question log belongs to the plan's scope. After
+ * the commit the task that holds its envelope for the decision the plan waits on is withdrawn, whether the revision
+ * keeps or removes it, and the epic of the plan is told through {@link PlanFollow#onRevision}, which appends nothing
+ * for a plan no live epic started. A revision refused at its
  * boundary, and one of a plan that left the window of a revision, leaves the queue and changes nothing else.</li>
  * </ul>
  * The subject of the chat is the plan itself or a decision of the plan; a decision's chat never applies a revision
@@ -379,19 +385,23 @@ public class PlanChatApply {
     }
 
     /**
-     * What a revision does to the decision a plan waits on, inside the apply's transaction.
+     * What a revision does to the decision a plan waits on. The close of the decision is a write of the plan's scope
+     * and takes the apply's transaction; the withdrawal of the held task is a write of the task queue, another store,
+     * and is called after the commit of that transaction.
      */
     public interface DecisionWaitPort {
 
         /**
-         * Withdraws the task that holds its envelope for the answer, as a recycle does: its attempt ends uncounted
-         * and its question is kept. Where the revision keeps the task, its decision stays open, and the port's owner
-         * offers the question's continuation again once the decision closes.
+         * Withdraws the task that holds its envelope for the answer: it ends {@code asked}, its attempt ends
+         * uncounted and its question is kept ({@code TaskProtocol.withdrawForRevision}, with the fallback reason
+         * {@code plan_revised}). Called after the commit of the apply's transaction, never inside it, and not at all
+         * where the commit fails; an I/O failure of the call is logged by the commit and made good by the recovery.
+         * Where the revision keeps the task, its decision stays open, and the port's owner offers the question's
+         * continuation again once the decision closes.
          *
-         * @param transaction the apply's transaction
-         * @param taskId      the held plan task
+         * @param taskId the held plan task
          */
-        void withdrawHeldTask(ScopeTransaction transaction, String taskId);
+        void withdrawHeldTask(String taskId);
 
         /**
          * Closes the decision {@code withdrawn}.
@@ -450,8 +460,25 @@ public class PlanChatApply {
     }
 
     /**
+     * The instant of the plan's last applied revision from a chat, read from the plan's own record: the last
+     * re-planning record the operator decided. The recovery hands it to the task queue, which withdraws every task
+     * that still holds an envelope offered before it; a plan no chat revised owes no withdrawal.
+     *
+     * @param status the status of the plan
+     * @return the instant the revision was recorded; empty where no chat revised the plan
+     * @throws NullPointerException if the status is {@code null}
+     */
+    public static Optional<Instant> lastRevision(WorkflowStatus status) {
+        Objects.requireNonNull(status, "status");
+        return status.replans().reversed().stream()
+                .filter(replan -> replan.decidedBy() == ReplanRecord.DecidedBy.OPERATOR)
+                .map(ReplanRecord::recordedAt).findFirst();
+    }
+
+    /**
      * Settles the decision wait an applied revision met: a held task is withdrawn whether it is kept or removed, so no
      * task waits in an envelope the revision made stale, and the decision is closed only where its task is removed.
+     * The close is staged in the transaction; the withdrawal is registered for the time after its commit.
      *
      * @return the closed decision; empty where it stays open or the plan waited on none
      */
@@ -462,7 +489,7 @@ public class PlanChatApply {
         }
         var askingTaskId = waiting.askingTaskId();
         if (waiting.held()) {
-            decisions.withdrawHeldTask(transaction, askingTaskId);
+            transaction.afterCommit(() -> decisions.withdrawHeldTask(askingTaskId));
         }
         if (!removedTaskIds.contains(askingTaskId)) {
             return Optional.empty();

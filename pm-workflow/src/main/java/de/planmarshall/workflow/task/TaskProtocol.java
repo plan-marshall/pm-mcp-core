@@ -1209,6 +1209,67 @@ public final class TaskProtocol implements EntryTaskEndPort {
         return Optional.ofNullable(closed.get());
     }
 
+    /**
+     * Withdraws a task that holds its envelope for an answer ({@code awaiting_answer}) because a revision of its plan
+     * was applied: the envelope was made before the revision. The task closes {@code asked} with the fallback reason
+     * {@code plan_revised}, its question is kept, its lease is released and its attempt ends {@code closed}, which
+     * spends no re-offer. The queue is another store than the plan's scope, so the caller calls this after the commit
+     * of the plan's transaction, never inside it.
+     *
+     * @param queueTaskId the held task
+     * @param at          the instant of the withdrawal
+     * @return the closed task; empty when the task does not hold, is closed already or its delivered-answer record
+     *         is unreadable
+     */
+    public Optional<QueueTaskRecord> withdrawForRevision(String queueTaskId, Instant at) {
+        Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID);
+        Objects.requireNonNull(at, "at");
+        return withdrawHeld(task -> task.queueTaskId().equals(queueTaskId), at).stream().findFirst();
+    }
+
+    /**
+     * Makes good the withdrawals an applied revision of a plan still owes, for the recovery: every task of the scope
+     * that holds its envelope for an answer and whose current attempt was offered before the revision is withdrawn as
+     * {@link #withdrawForRevision(String, Instant)} withdraws one. The revision's instant is the plan's own record of
+     * it. A task offered after the revision holds an envelope of the revised plan and stays, and a task that was
+     * withdrawn is closed, so a second call changes nothing and writes no record.
+     *
+     * @param scope     the plan's scope
+     * @param revisedAt the instant the plan's last applied revision was recorded
+     * @param at        the instant of the recovery
+     * @return the tasks withdrawn by this call, in id order; empty when none was owed
+     */
+    public List<QueueTaskRecord> withdrawRevised(QueueTaskRecord.Scope scope, Instant revisedAt, Instant at) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(revisedAt, "revisedAt");
+        Objects.requireNonNull(at, "at");
+        var withdrawn = withdrawHeld(task -> task.scope().equals(scope) && task.currentAttempt()
+                .filter(attempt -> attempt.offeredAt().isBefore(revisedAt)).isPresent(), at);
+        withdrawn.forEach(task -> LOGGER.info(WorkflowLogMessages.INFO.HELD_TASK_WITHDRAWN_FOR_REVISION,
+                task.queueTaskId(), scope.id(), revisedAt));
+        return withdrawn;
+    }
+
+    /** Closes every task the filter names that holds its envelope for an answer, and writes no other record. */
+    private List<QueueTaskRecord> withdrawHeld(Predicate<QueueTaskRecord> named, Instant at) {
+        var withdrawn = new ArrayList<QueueTaskRecord>();
+        queue.updateAll(records -> {
+            withdrawn.clear();
+            var after = new ArrayList<QueueTaskRecord>(records.size());
+            for (var task : records) {
+                if (task.status() == Status.AWAITING_ANSWER && named.test(task) && mayFallBack(task)) {
+                    var settled = applyFallback(task, FallbackReason.PLAN_REVISED, at);
+                    withdrawn.add(settled);
+                    after.add(settled);
+                } else {
+                    after.add(task);
+                }
+            }
+            return after;
+        });
+        return List.copyOf(withdrawn);
+    }
+
     private static boolean canFallBack(QueueTaskRecord task) {
         return task.continuation() != null
                 && (task.status() == Status.AWAITING_ANSWER || task.status() == Status.SUSPENDED);
