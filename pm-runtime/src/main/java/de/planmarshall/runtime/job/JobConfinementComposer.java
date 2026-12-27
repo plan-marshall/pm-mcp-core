@@ -52,7 +52,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * <p>
  * The read set is the filesystem enumerated at job start, less the runtime base directory, the session bus socket and,
  * without the
- * container-engine opt-in, the container engine's sockets. A worker's read set is not that enumeration but the listed one
+ * container-engine opt-in, the container engine's sockets. A local upstream MCP server reads a listed set too
+ * ({@link #forUpstreamServer}). A worker's read set is not that enumeration but the listed one
  * ({@link WorkerReadSet}): the launcher builds no rule on {@code /} and denies nothing, and the job-private directory of
  * the worker is the one read path that lies inside the base directory. The job-private directory of a probe is named the
  * same way, because it lies inside the denied base directory.
@@ -215,17 +216,51 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
 
     /**
      * Composes the confinement of a local upstream MCP server of the project (Job Runtime § Local Upstream MCP
-     * Servers): the confinement of a job of its project, with the write set of the project root, its {@code write_paths},
-     * the system temporary directory and the device nodes, the enumerated read set less the runtime base directory, the
-     * session bus socket and the container-engine sockets without the opt-in, no extra read or read-only path and no
-     * socket. The process is no job, so no job-private directory is created or granted.
+     * Servers), with the home of the running user.
      *
-     * @param enrolment the verified enrolment of the project
+     * @param enrolment     the verified enrolment of the project
+     * @param scope         the instance, its program and its owner's worktree
+     * @param withheldFiles the ignored secret files of the project, which the server may not open
      * @return the confinement
-     * @throws IllegalArgumentException if the project root or a write path overlaps a protected runtime tree
+     * @throws IllegalArgumentException if the project root or a write path overlaps a protected runtime tree, or the
+     *                                  project root is the home or holds a credential location
      */
-    public JobConfinement forUpstreamServer(ProjectEnrolment enrolment) {
+    public JobConfinement forUpstreamServer(ProjectEnrolment enrolment, UpstreamServerScope scope,
+            List<Path> withheldFiles) {
+        return forUpstreamServer(enrolment, scope, withheldFiles, Path.of(System.getProperty(USER_HOME)));
+    }
+
+    /**
+     * Composes the confinement of a local upstream MCP server of the project (Job Runtime § Local Upstream MCP
+     * Servers). The server runs a third party's program with a route to its {@code egress_hosts}, so it reads a listed
+     * set like a worker and never the enumerated filesystem:
+     * <ul>
+     *   <li>the write set is the project root, the {@code write_paths} entries that hold no credential location, the
+     *       system temporary directory and the device nodes;</li>
+     *   <li>the read set is the system locations of the platform, the program of the template with its installation
+     *       prefix, the project root and the worktree the instance serves;</li>
+     *   <li>the enrolment's {@code build_credential_files} are never part of it, and neither is a home credential
+     *       location: an entry that is the home or equals, contains or lies inside one is left out of both sets and
+     *       named in the refusal record (PM_RUNTIME-158), under the instance id;</li>
+     *   <li>the ignored secret files of the project are its withheld list, composed and logged as a worker's.</li>
+     * </ul>
+     * The {@code --deny-read} list is empty, because nothing is enumerated that a denial could subtract; there is no
+     * read-only path and no socket. The process is no job, so no job-private directory is created or granted.
+     *
+     * @param enrolment     the verified enrolment of the project
+     * @param scope         the instance, its program and its owner's worktree
+     * @param withheldFiles the ignored secret files of the project, which the server may not open
+     * @param home          the home the credential locations are resolved against
+     * @return the confinement
+     * @throws IllegalArgumentException if the project root or a write path overlaps a protected runtime tree, or the
+     *                                  project root is the home or holds a credential location
+     */
+    public JobConfinement forUpstreamServer(ProjectEnrolment enrolment, UpstreamServerScope scope,
+            List<Path> withheldFiles, Path home) {
         Objects.requireNonNull(enrolment, "enrolment");
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(withheldFiles, "withheldFiles");
+        Objects.requireNonNull(home, "home");
         var planMarshall = Path.of(System.getProperty(USER_HOME), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
@@ -233,17 +268,67 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             throw new IllegalArgumentException(
                     "A project_root entry overlaps the protected runtime base directory '" + base + "': " + projectRoot);
         }
+        if (CredentialLocations.refuses(projectRoot, home)) {
+            // the root is the server's working set: without it there is nothing to confine the server to, and with it
+            // the write set would reach a credential location
+            throw new IllegalArgumentException(
+                    "A project_root that is the home or holds a credential location confines no upstream server: "
+                            + projectRoot);
+        }
+        var refused = new ArrayList<Path>();
         var write = new ArrayList<Path>();
         write.add(projectRoot);
         for (var path : enrolment.writePaths()) {
             var candidate = Path.of(path).toAbsolutePath().normalize();
             requireOutside(candidate, base, WRITE_PATHS);
             requireOutside(candidate, planMarshall, WRITE_PATHS);
-            write.add(candidate);
+            if (CredentialLocations.refuses(candidate, home)) {
+                refused.add(candidate);
+            } else {
+                write.add(candidate);
+            }
         }
         write.add(systemTemp);
         write.add(deviceRoot);
-        return new JobConfinement(write, List.of(), List.of(), denied(enrolment));
+        var read = new ArrayList<Path>();
+        read.add(projectRoot);
+        var composition = WorkerReadSet.builder().home(home).executables(upstreamProgram(scope)).build().compose();
+        refused.addAll(composition.refused());
+        var granted = new ArrayList<Path>(composition.readPaths());
+        var served = scope.worktree();
+        if (served != null) {
+            var worktree = served.toAbsolutePath().normalize();
+            if (CredentialLocations.refuses(worktree, home) || contains(worktree, planMarshall)
+                    || contains(planMarshall, worktree)) {
+                refused.add(worktree);
+            } else {
+                granted.add(worktree);
+            }
+        }
+        for (var path : granted) {
+            if (contains(path, base) || contains(base, path)) {
+                refused.add(path);
+            } else {
+                read.add(path);
+            }
+        }
+        if (!refused.isEmpty()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, scope.instanceId(), refused);
+        }
+        var withheld = List.copyOf(withheldFiles);
+        if (!withheld.isEmpty()) {
+            LOGGER.info(RuntimeLogMessages.INFO.UPSTREAM_FILES_WITHHELD, scope.instanceId(), withheld);
+        }
+        return new JobConfinement(write, read, List.of(), List.of(), true, List.of(), withheld);
+    }
+
+    /** @return the program of the template as a granted executable, when it is an absolute path */
+    private static List<Path> upstreamProgram(UpstreamServerScope scope) {
+        var program = scope.program();
+        if (program == null) {
+            return List.of();
+        }
+        return optionalAbsolute(program).map(List::of).orElseGet(List::of);
     }
 
     /**

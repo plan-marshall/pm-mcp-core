@@ -46,6 +46,7 @@ import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -487,6 +488,16 @@ final class UpstreamFixture {
                 WorkerEgressProxy.TunnelConnector connector) {
             return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
                     audit, project -> catalogue, resolver, connector);
+        }
+
+        /**
+         * @param catalogue     the effective catalogue to answer
+         * @param withheldFiles the listing of the ignored secret files
+         * @return a launcher over this pool's collaborators with that listing
+         */
+        UpstreamServerLauncher launcher(Catalogue catalogue, WithheldFilesPort withheldFiles) {
+            return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
+                    audit, project -> catalogue, new UpstreamServerLauncher.Seams(null, null, withheldFiles));
         }
 
         /**

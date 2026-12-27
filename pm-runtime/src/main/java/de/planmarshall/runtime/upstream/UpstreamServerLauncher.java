@@ -13,6 +13,7 @@ import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -25,13 +26,16 @@ import de.planmarshall.core.catalogue.ServerTemplateCatalogue;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.core.catalogue.TemplateVerdict;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.runtime.job.JobConfinementComposer;
 import de.planmarshall.runtime.job.JobEnvironmentComposer;
 import de.planmarshall.runtime.job.PmExecLauncher;
 import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.job.UpstreamServerScope;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.worker.WorkerTimers;
 
 /**
@@ -41,9 +45,11 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * or one whose effective record is not the referenced version and recorded pin before any process is spawned.
  * <p>
  * The process is started through {@link PmExecLauncher} with the record's argument vector and its own process group,
- * an environment built from the record's {@code env} allowlist only, the confinement of a job of the project
- * ({@link JobConfinementComposer#forUpstreamServer}), and its network through a {@link WorkerEgressProxy} that admits
- * exactly the record's {@code egress_hosts} as a build job's proxy does. It is no job: the launcher writes no job
+ * an environment built from the record's {@code env} allowlist only, the listed confinement of an upstream server of
+ * the project ({@link JobConfinementComposer#forUpstreamServer}), and its network through a {@link WorkerEgressProxy}
+ * that admits exactly the record's {@code egress_hosts} as a build job's proxy does. The proxy is advisory: the
+ * allowlist is the only route by which the server learns of it, so a record with {@code egress_hosts} and no proxy
+ * variable in its allowlist is refused, and keeping the server from every other route is {@code pm-exec}'s. It is no job: the launcher writes no job
  * record, takes no build or model slot and allocates no {@code job_id}; the instance it returns carries its own id.
  * <p>
  * A {@code shared} template reuses a live instance of the same owner and reference; concurrent starts of one reference
@@ -71,6 +77,19 @@ public final class UpstreamServerLauncher {
         Catalogue load(ProjectEnrolment project);
     }
 
+    /**
+     * The optional seams of the launcher.
+     *
+     * @param resolver      the egress proxy's resolver seam; {@code null} with {@code connector} for the platform
+     * @param connector     the egress proxy's connector seam; {@code null} with {@code resolver} for the platform
+     * @param withheldFiles lists the ignored secret files a server may not open; {@code null} for none, which every
+     *                      start then reports
+     * @since 0.1
+     */
+    public record Seams(WorkerEgressProxy.@Nullable Resolver resolver,
+    WorkerEgressProxy.@Nullable TunnelConnector connector, @Nullable WithheldFilesPort withheldFiles) {
+    }
+
     private final PmExecLauncher launcher;
     private final JobConfinementComposer confinement;
     private final JobEnvironmentComposer environment;
@@ -82,6 +101,7 @@ public final class UpstreamServerLauncher {
     private final CatalogueSource catalogueSource;
     private final WorkerEgressProxy.@Nullable Resolver resolver;
     private final WorkerEgressProxy.@Nullable TunnelConnector connector;
+    private final @Nullable WithheldFilesPort withheldFiles;
 
     /**
      * @param launcher        the {@code pm-exec} launcher
@@ -127,6 +147,35 @@ public final class UpstreamServerLauncher {
             JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
             InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource,
             WorkerEgressProxy.@Nullable Resolver resolver, WorkerEgressProxy.@Nullable TunnelConnector connector) {
+        this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource,
+                new Seams(resolver, connector, null));
+    }
+
+    /**
+     * @param launcher        the {@code pm-exec} launcher
+     * @param confinement     the composer of the project's job confinement
+     * @param environment     the composer of the job environment
+     * @param registry        the registry of live instances
+     * @param termination     the termination protocol of an instance's process group
+     * @param clock           the clock of the idle timeout
+     * @param timers          the timers of the idle timeout
+     * @param audit           the sink of the egress-refused audit records
+     * @param catalogueSource the source of the effective server-template catalogue
+     * @param seams           the optional seams: the egress proxy's resolver and connector, and the listing of the
+     *                        ignored secret files
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if only one of resolver and connector is given
+     */
+    // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams; the seams stay
+    // explicit collaborators as in HoldActs.
+    @SuppressWarnings("java:S107")
+    public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
+            JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
+            InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource, Seams seams) {
+        Objects.requireNonNull(seams, "seams");
+        var resolver = seams.resolver();
+        var connector = seams.connector();
+        this.withheldFiles = seams.withheldFiles();
         this.launcher = Objects.requireNonNull(launcher, "launcher");
         this.confinement = Objects.requireNonNull(confinement, "confinement");
         this.environment = Objects.requireNonNull(environment, "environment");
@@ -152,8 +201,10 @@ public final class UpstreamServerLauncher {
      * @param project      the project whose catalogue and confinement apply
      * @param owner        the single owner of the instance
      * @return the started or reused instance
-     * @throws UpstreamRefusal  before any spawn when the template is unknown, outdated or its catalogue unreadable
-     * @throws IOException      if the process cannot be started
+     * @throws UpstreamRefusal  before any spawn when the template is unknown, outdated, its catalogue unreadable, or
+     *                          it names {@code egress_hosts} without a proxy variable in its {@code env} allowlist
+     * @throws IOException      if the process cannot be started or the ignored secret files cannot be listed
+     * @throws IllegalStateException if the owner is a worker that ended before the start, or ended while it began
      * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if the owner kind does not match the template state
      */
@@ -181,6 +232,11 @@ public final class UpstreamServerLauncher {
             template = ServerTemplateCatalogue.find(catalogue, reference.templateId())
                     .orElseThrow(() -> new IllegalStateException(
                             "The current template record cannot be projected: " + reference.text()));
+            if (!template.egressHosts().isEmpty() && !namesProxy(template.env())) {
+                // the allowlist is the only route by which the server learns of its egress proxy: without a proxy
+                // variable it would start with egress_hosts that nothing applies to it
+                throw UpstreamRefusal.proxyNotAllowlisted(reference);
+            }
             var expectedOwner = template.state() == ServerTemplate.State.PER_WORKER ? UpstreamServerOwner.Type.WORKER
                     : UpstreamServerOwner.Type.WORKTREE;
             if (owner.type() != expectedOwner) {
@@ -208,13 +264,18 @@ public final class UpstreamServerLauncher {
         var registered = false;
         Throwable failure = null;
         try {
+            // the listing reads the project's git state, so it runs before the registry monitor is taken
+            var scope = new UpstreamServerScope(instanceId,
+                    template.argv().isEmpty() ? null : template.argv().getFirst(),
+                    owner.type() == UpstreamServerOwner.Type.WORKTREE ? Path.of(owner.id()) : null);
+            var withheld = withheldFiles(project, scope);
             var startedProxy = startEgress(instanceId, template.egressHosts());
             proxy = startedProxy;
             spawned = registry.launch(reservation, instanceId, termination, () -> {
                 var launched = launcher.launchPiped(new PmExecLauncher.Piped(workingDirectory(owner, project),
                         template.argv(),
                         environment.forUpstreamServer(project, template.env(), startedProxy.proxyUrl()),
-                        confinement.forUpstreamServer(project)));
+                        confinement.forUpstreamServer(project, scope, withheld)));
                 return launched.process();
             });
             var idleTimeout = template.state() == ServerTemplate.State.SHARED ? UpstreamIdleTimer.IDLE_TIMEOUT : null;
@@ -240,6 +301,35 @@ public final class UpstreamServerLauncher {
                 }
             }
         }
+    }
+
+    /** @return whether an {@code env} allowlist names a variable that carries the egress proxy */
+    private static boolean namesProxy(List<String> allowlist) {
+        return allowlist.contains(JobEnvironmentComposer.HTTPS_PROXY)
+                || allowlist.contains(JobEnvironmentComposer.HTTP_PROXY);
+    }
+
+    /**
+     * Lists the ignored secret files of the server's project and of a worktree it serves outside the project root. The
+     * listing is read at each start and kept nowhere, because a file written since the last start is as secret as an
+     * older one.
+     *
+     * @throws IOException if they cannot be listed; the server is then not started, because it would read files nobody
+     *                     named
+     */
+    private List<Path> withheldFiles(ProjectEnrolment project, UpstreamServerScope scope) throws IOException {
+        if (withheldFiles == null) {
+            LOGGER.warn(WARN.UPSTREAM_WITHHELD_FILES_NOT_LISTED, scope.instanceId());
+            return List.of();
+        }
+        var root = Path.of(project.projectRoot()).toAbsolutePath().normalize();
+        var roots = new ArrayList<Path>();
+        roots.add(root);
+        var worktree = scope.worktree();
+        if (worktree != null && !worktree.toAbsolutePath().normalize().startsWith(root)) {
+            roots.add(worktree.toAbsolutePath().normalize());
+        }
+        return withheldFiles.withheldFiles(roots);
     }
 
     private static UpstreamServerInstance await(CompletableFuture<UpstreamServerInstance> started) throws IOException {

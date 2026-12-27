@@ -1,0 +1,67 @@
+= ADR runtime-worker/046: The end path tells an end listener once, as an effect of its own
+:nofooter:
+
+== Status
+
+Accepted. Supersedes the rejected alternative "Change `WorkerEnding`" of
+link:../runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001].
+
+== Date
+
+2026-12-27
+
+== Context
+
+An instance of a `per_worker` template of the local upstream MCP server pool ends with the worker it serves
+(link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]). `WorkerEnding.exited(WorkerGeneration)` is the one end path of every generation, and until this decision it
+told nobody: ADR `runtime-upstream/001` left the call of `UpstreamServerRegistry.workerEnded` to the assembly, which
+has no place of its own in the end path and so no place where "after the terminal state, before the successor" holds.
+The end path is retried: every effect of it is recorded per generation, so a second call does only what the first one
+left undone.
+
+== Decision
+
+`WorkerEnding` has a second constructor that takes a `WorkerEndListener`; the existing constructor is unchanged and
+tells nobody. The listener is the effect `NOTIFY` of the end path, between the terminal state (`LOG`) and the
+successor:
+
+* *The generation id.* The listener is passed the id of the generation that ended, which is the job id of its worker
+  job (operator decision of 2026-12-21), never the stable worker name: a restarted worker is a new generation, and what
+  belonged to the previous one ends with it.
+* *After the terminal state.* The listener runs after the fence, the revocation, the release and the write of the
+  terminal state, so what it ends was owned by a generation whose state is already settled.
+* *Before the successor.* The successor starts only after the listener returned, so the heir of a queued task never
+  shares a moment with what the ended generation owned.
+* *Once.* The effect is recorded before the listener is called. A second `exited` call for the same generation, and a
+  retry after a later effect failed, do not call it again. "Once" holds until `completed(generationId)` drops the
+  generation's request; an `exited` call after that is a new end and tells the listener again, which the listener must
+  bear (the registry's owner end is idempotent).
+* *A fault stays inside.* A runtime exception of the listener is logged as `PM_RUNTIME-182`
+  (`WARN.WORKER_END_LISTENER_FAILED`) and never leaves the end path: the terminal state stands and the successor
+  starts. Because the effect was recorded first, a failed listener is not called again.
+
+== Alternatives Considered
+
+Keep the call in the assembly (ADR `runtime-upstream/001`):: Superseded. The assembly cannot call between the terminal
+state and the successor, and every caller of `exited` (the supervision pass, the drain, the recovery, the grading
+harness) would need the call of its own; one missed caller leaves a server running without an owner.
+
+Record the effect after the listener returned:: Not taken. A listener that throws every time would be called at every
+retry of the end path, and a listener that ended half of its instances before it threw would be asked to end them
+again while the successor waits.
+
+Pass the stable worker name:: Not taken; the operator decided for the generation id. A name outlives a restart, so an
+instance of the previous generation would be reused by the next one.
+
+== Consequences
+
+The assembly builds its `WorkerEnding` with `registry::workerEnded`; that wiring is owed outside
+(`doc/plans/owed-outside.adoc`). A listener must be idempotent and quick: it runs on the thread that ends the
+generation and before the successor. A listener fault is visible only in the log, so the upstream registry also ends
+every instance on the drain and stop.
+
+== Source
+
+* PLAN-KIT-14 deliverable 1
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `WorkerEnding.java`, `WorkerEndListener.java`, `WorkerEndingTest.java`, `UpstreamOwnershipTest.java`

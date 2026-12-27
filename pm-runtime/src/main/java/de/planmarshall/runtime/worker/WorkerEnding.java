@@ -43,8 +43,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  *   <li>after the exit, the generation is fenced through {@link WorkerProtocol}, its job token revoked through
  *       {@link de.planmarshall.runtime.launch.JobTokenStore} and its model slot released, each once per generation,
  *       and the terminal {@link WorkerState} the settlement wrote with the job's fate is read from the record;</li>
- *   <li>the end is logged once per generation, also across a retry of a failed end, and a successor is started at most
- *       once when work remains — both under the same per-effect guard as the fence, the revoke and the release;</li>
+ *   <li>the end is logged once per generation, also across a retry of a failed end, the end listener is told once
+ *       ({@link WorkerEndListener}), and a successor is started at most once when work remains — all three under the
+ *       same per-effect guard as the fence, the revoke and the release;</li>
  *   <li>the request is removed only once the caller registered the terminal generation ({@link #completed(String)}),
  *       so an end or a forced end that arrives between the exit and the registration installs nothing.</li>
  * </ol>
@@ -66,6 +67,7 @@ public final class WorkerEnding {
     private final SupervisorEnvironment environment;
     private final BooleanSupplier workQueued;
     private final Runnable successor;
+    private final @Nullable WorkerEndListener endListener;
 
     /** The requested ends. They change under this instance's monitor alone; {@link #endRequested} reads them without it. */
     private final Map<String, Request> requests = new ConcurrentHashMap<>();
@@ -81,6 +83,23 @@ public final class WorkerEnding {
         this.environment = Objects.requireNonNull(environment, "environment");
         this.workQueued = Objects.requireNonNull(workQueued, "workQueued");
         this.successor = Objects.requireNonNull(successor, "successor");
+        this.endListener = null;
+    }
+
+    /**
+     * @param environment the collaborators of the project
+     * @param workQueued  whether a task of the role is queued, so a successor is started after the end
+     * @param successor   starts the successor generation
+     * @param endListener told once per generation, with the generation id, after the exit settled the terminal state
+     *                    and before the successor starts
+     * @throws NullPointerException if a collaborator is {@code null}
+     */
+    public WorkerEnding(SupervisorEnvironment environment, BooleanSupplier workQueued, Runnable successor,
+            WorkerEndListener endListener) {
+        this.environment = Objects.requireNonNull(environment, "environment");
+        this.workQueued = Objects.requireNonNull(workQueued, "workQueued");
+        this.successor = Objects.requireNonNull(successor, "successor");
+        this.endListener = Objects.requireNonNull(endListener, "endListener");
     }
 
     /**
@@ -174,8 +193,11 @@ public final class WorkerEnding {
      * settled record — the store refuses that write, and the refusal stays; a settled record whose block cannot be
      * decoded finishes the end without a terminal state. A retry after a failed end resumes at the first effect that did
      * not complete, because the generation's own request carries both the claim and the progress of its effects, and the
-     * request stays available, so the retry re-reads the cause instead of re-deriving it as a loss. The log line and the
-     * successor start are effects of the same guard: a retry logs nothing a second time. The successor effect completes
+     * request stays available, so the retry re-reads the cause instead of re-deriving it as a loss. The log line, the
+     * call of the end listener and the successor start are effects of the same guard: a retry logs nothing a second
+     * time and tells the listener nothing a second time. The listener effect is recorded before the listener runs and
+     * its fault is logged and kept inside this method, so a listener that threw is not called again and the end
+     * completes; it holds until {@link #completed(String)} removes the request. The successor effect completes
      * only once the queue lookup answered, so a lookup that threw is asked again by the retry; it is recorded before the
      * start runs, so a start that failed is not repeated by the end path.
      * <p>
@@ -236,6 +258,12 @@ public final class WorkerEnding {
             done(generationId, Effect.LOG);
         }
         var terminal = terminal(generation, cause, recorded);
+        if (missing.contains(Effect.NOTIFY)) {
+            // Recorded before the listener runs: a listener that fails is not called again by a retry of this end, and
+            // what the generation owned ends before a successor starts.
+            done(generationId, Effect.NOTIFY);
+            notifyEnded(generationId);
+        }
         if (missing.contains(Effect.SUCCESSOR)) {
             // The queue lookup runs first: a lookup that throws completed nothing, so a retry of this end asks again.
             // The effect is recorded once the lookup answered and before the start runs: a successor start that fails
@@ -284,8 +312,29 @@ public final class WorkerEnding {
             case REVOKE -> environment.jobTokens().revoke(generation.generationId());
             case RELEASE -> environment.slots().release(generation.slot());
             default -> {
-                // The log line and the successor start run in exited, after the terminal state was read.
+                // The log line, the listener call and the successor start run in exited, after the terminal state
+                // was read.
             }
+        }
+    }
+
+    /**
+     * Tells the end listener that a generation ended. The listener is the assembly's and may fail any runtime way; the
+     * fault is logged and never leaves the end path, which has settled the terminal state already.
+     *
+     * @param generationId the generation that ended
+     */
+    // the listener is the assembly's; a failing one must not undo an end whose terminal state is settled
+    @SuppressWarnings("java:S1181")
+    private void notifyEnded(String generationId) {
+        if (endListener == null) {
+            return;
+        }
+        try {
+            endListener.workerEnded(generationId);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.WORKER_END_LISTENER_FAILED, generationId, failure.getMessage());
         }
     }
 
@@ -405,7 +454,7 @@ public final class WorkerEnding {
 
     /**
      * The effects a completed end runs, in their order: the fence of the generation, the revoke of its job token, the
-     * release of its model slot, the log line of the end and the start of a successor.
+     * release of its model slot, the log line of the end, the call of the end listener and the start of a successor.
      */
     private enum Effect {
 
@@ -413,6 +462,7 @@ public final class WorkerEnding {
         REVOKE,
         RELEASE,
         LOG,
+        NOTIFY,
         SUCCESSOR
     }
 

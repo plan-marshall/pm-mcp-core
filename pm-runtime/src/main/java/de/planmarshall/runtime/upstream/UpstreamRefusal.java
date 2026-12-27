@@ -17,8 +17,9 @@ import de.planmarshall.core.catalogue.TemplateRef;
 /**
  * The typed refusal of a local upstream MCP server launch (Job Runtime § Local Upstream MCP Servers): the effective
  * catalogue does not hold the template ({@code template_unknown}), the effective record carries another version or pin
- * ({@code update_available}), or the catalogue could not be read ({@code catalogue_unreadable}). Every refusal names the
- * template reference and happens before any process is started.
+ * ({@code update_available}), the catalogue could not be read ({@code catalogue_unreadable}), or the record names
+ * {@code egress_hosts} while its {@code env} allowlist names no proxy variable ({@code proxy_not_allowlisted}). Every
+ * refusal names the template reference and happens before any process is started.
  *
  * @since 0.1
  */
@@ -41,7 +42,13 @@ public final class UpstreamRefusal extends RuntimeException {
         UPDATE_AVAILABLE("update_available"),
 
         /** The catalogue loader refused an entry that could be the template's own, so its absence cannot be claimed. */
-        CATALOGUE_UNREADABLE("catalogue_unreadable");
+        CATALOGUE_UNREADABLE("catalogue_unreadable"),
+
+        /**
+         * The record names {@code egress_hosts} and its {@code env} allowlist names no proxy variable, so the server
+         * could not be told of the egress proxy that admits those hosts.
+         */
+        PROXY_NOT_ALLOWLISTED("proxy_not_allowlisted");
 
         private final String code;
 
@@ -112,6 +119,15 @@ public final class UpstreamRefusal extends RuntimeException {
     public static UpstreamRefusal catalogueUnreadable(TemplateRef template) {
         return new UpstreamRefusal(Reason.CATALOGUE_UNREADABLE, template,
                 "the effective catalogue could not be read; the absence of the template is not trusted");
+    }
+
+    /**
+     * @param template the item's reference
+     * @return the refusal of a record with {@code egress_hosts} whose {@code env} allowlist names no proxy variable
+     */
+    public static UpstreamRefusal proxyNotAllowlisted(TemplateRef template) {
+        return new UpstreamRefusal(Reason.PROXY_NOT_ALLOWLISTED, template,
+                "the record names egress_hosts and its env allowlist names neither HTTPS_PROXY nor HTTP_PROXY");
     }
 
     /** @return why the launch was refused */

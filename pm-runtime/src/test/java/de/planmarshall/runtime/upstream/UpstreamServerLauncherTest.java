@@ -50,13 +50,17 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.runtime.job.UpstreamServerScope;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
@@ -229,7 +233,7 @@ class UpstreamServerLauncherTest {
     }
 
     @Test
-    @DisplayName("the launch passes argv, the allowlisted environment, the job confinement and its own group")
+    @DisplayName("the launch passes argv, the allowlisted environment, the listed confinement and its own group")
     void launchPassesArgvEnvironmentConfinementAndOwnGroup() throws Exception {
         var allowedEnv = List.of("HOME", "TMPDIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY");
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, allowedEnv,
@@ -244,9 +248,10 @@ class UpstreamServerLauncherTest {
         var initialize = UpstreamFixture.request(instance, "initialize");
         var arguments = UpstreamFixture.resultText(UpstreamFixture.request(instance, "fixture/argv"), "argv");
         var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
-        var jobConfinement = pool.confinement.forJob(pool.enrolment, JobId.random(JobId.Kind.CI), List.of(), null,
-                null, false);
-        var expectedLaunch = new ArrayList<>(jobConfinement.launcherArguments());
+        // Contract: /bin/sh is the program of the fixture template, the first element of its argument vector
+        var confinement = pool.confinement.forUpstreamServer(pool.enrolment,
+                new UpstreamServerScope(instance.id(), "/bin/sh", null), List.of());
+        var expectedLaunch = new ArrayList<>(confinement.launcherArguments());
         expectedLaunch.add("--");
         expectedLaunch.addAll(spec.argv());
 
@@ -271,6 +276,9 @@ class UpstreamServerLauncherTest {
                 () -> assertEquals("localhost,127.0.0.1", environment.get("NO_PROXY"),
                         "the allowlisted NO_PROXY keeps loopback"),
                 () -> assertEquals(1, UpstreamFixture.launches(pool.argsLog).size(), "one launch was recorded"),
+                () -> assertEquals("--listed-read", expectedLaunch.getFirst(),
+                        "the server's read set is the listed one"),
+                () -> assertFalse(expectedLaunch.contains("--deny-read"), "a listed read set denies nothing"),
                 () -> assertEquals(expectedLaunch, UpstreamFixture.launches(pool.argsLog).getFirst(),
                         "the launcher receives confinement and record argv"),
                 () -> assertEquals(instance.pid(), UpstreamFixture.processGroup(instance.pid()),
@@ -279,6 +287,136 @@ class UpstreamServerLauncherTest {
                         "the child opens no listening TCP socket"));
         pool.registry.workerEnded(owner.id());
         UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("a shared instance's confinement grants its worktree and lists the withheld files it is given")
+    void sharedLaunchGrantsItsWorktreeAndListsTheWithheldFiles() throws Exception {
+        var worktree = Files.createDirectories(pool.projectRoot.resolve(Generators.letterStrings(4, 12).next()));
+        // Contract: .env is a name on the compiled list of ignored secret files
+        var secret = worktree.resolve(".env");
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.SHARED, List.of(),
+                List.of(), "--stdio");
+        var owner = UpstreamServerOwner.worktree(worktree);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        WithheldFilesPort port = createMock(WithheldFilesPort.class);
+        expect(port.withheldFiles(List.of(pool.projectRoot.toAbsolutePath().normalize())))
+                .andReturn(List.of(secret)).once();
+        replay(port);
+
+        var instance = pool.launcher(catalogue, port).start(spec.reference(), UpstreamFixture.pin(catalogue),
+                pool.enrolment, owner);
+        pool.started.add(instance);
+        UpstreamFixture.request(instance, "fixture/ping");
+
+        var expected = pool.confinement.forUpstreamServer(pool.enrolment,
+                new UpstreamServerScope(instance.id(), "/bin/sh", worktree), List.of(secret));
+        var expectedLaunch = new ArrayList<>(expected.launcherArguments());
+        expectedLaunch.add("--");
+        expectedLaunch.addAll(spec.argv());
+        assertAll("The shared launch",
+                () -> assertEquals(expectedLaunch, UpstreamFixture.launches(pool.argsLog).getFirst(),
+                        "the launcher receives the listed confinement"),
+                () -> assertEquals(List.of(secret), expected.withheldPaths(), "the listed files are withheld"));
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.INFO,
+                RuntimeLogMessages.INFO.UPSTREAM_FILES_WITHHELD.resolveIdentifierString());
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.INFO, secret.toString());
+        LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.UPSTREAM_WITHHELD_FILES_NOT_LISTED.resolveIdentifierString());
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a launcher without a listing of ignored secret files reports that at the start")
+    void aLauncherWithoutAListingReportsIt() throws Exception {
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),
+                List.of(), "--stdio");
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+
+        var instance = pool.start(catalogue, spec, UpstreamServerOwner.worker(UpstreamFixture.workerId()));
+
+        assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the server starts without a listing");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.UPSTREAM_WITHHELD_FILES_NOT_LISTED.resolveIdentifierString());
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, instance.id());
+    }
+
+    @Test
+    @DisplayName("a listing that cannot be read starts no server and leaves no pending start")
+    void anUnreadableListingStartsNoServer() throws Exception {
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),
+                List.of(), "--stdio");
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var failure = Generators.letterStrings(8, 24).next();
+        WithheldFilesPort port = createMock(WithheldFilesPort.class);
+        expect(port.withheldFiles(anyObject())).andThrow(new IOException(failure)).once();
+        replay(port);
+        var launcher = pool.launcher(catalogue, port);
+
+        var thrown = assertThrows(IOException.class, () -> launcher.start(spec.reference(),
+                UpstreamFixture.pin(catalogue), pool.enrolment, owner), "an unreadable listing fails the start");
+        var retried = pool.start(catalogue, spec, owner);
+        UpstreamFixture.request(retried, "fixture/ping");
+
+        assertAll("The failed listing",
+                () -> assertEquals(failure, thrown.getMessage(), "the listing's fault reaches the caller"),
+                () -> assertEquals(1, UpstreamFixture.launches(pool.argsLog).size(),
+                        "only the retried start spawned a process"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, retried.state(),
+                        "the reservation was released for a retry"));
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a template with egress_hosts and no proxy variable in its allowlist is refused before any spawn")
+    void egressHostsWithoutAProxyVariableAreRefused() {
+        var host = RuntimeGenerators.shortWords().next() + ".test:" + Generators.integers(1, 65535).next();
+        // Contract: HOME and NO_PROXY are allowlist names that carry no route to the egress proxy
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER,
+                List.of("HOME", "NO_PROXY"), List.of(host), "--stdio");
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+
+        var refusal = assertThrows(UpstreamRefusal.class, () -> pool.start(catalogue, spec, owner),
+                "egress hosts without a proxy variable are refused");
+
+        assertAll("The proxy refusal",
+                () -> assertEquals(UpstreamRefusal.Reason.PROXY_NOT_ALLOWLISTED, refusal.reason(),
+                        "the reason is proxy_not_allowlisted"),
+                () -> assertEquals(spec.reference(), refusal.template(), "the refusal names the template"),
+                () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(), "no process is spawned"),
+                () -> assertTrue(pool.registry.awaitQuiet(pool.clock.instant()), "no start stays pending"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"HTTPS_PROXY", "HTTP_PROXY"})
+    @DisplayName("a template with egress_hosts and a proxy variable in its allowlist starts (matched control)")
+    void egressHostsWithAProxyVariableStart(String variable) throws Exception {
+        var host = RuntimeGenerators.shortWords().next() + ".test:" + Generators.integers(1, 65535).next();
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER,
+                List.of(variable), List.of(host), "--stdio");
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+
+        var instance = pool.start(catalogue, spec, UpstreamServerOwner.worker(UpstreamFixture.workerId()));
+        var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
+
+        assertAll("The allowlisted proxy variable",
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the server starts with the variable"),
+                () -> assertTrue(environment.get(variable).startsWith("http://127.0.0.1:"),
+                        "the variable carries the egress proxy"));
+    }
+
+    @Test
+    @DisplayName("a template without egress_hosts needs no proxy variable (matched control)")
+    void noEgressHostsNeedNoProxyVariable() throws Exception {
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER,
+                List.of("HOME"), List.of(), "--stdio");
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+
+        var instance = pool.start(catalogue, spec, UpstreamServerOwner.worker(UpstreamFixture.workerId()));
+
+        assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "a server without hosts starts");
     }
 
     @Test
