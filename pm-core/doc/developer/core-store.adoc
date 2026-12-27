@@ -2238,8 +2238,10 @@ whole-tree run and every other kind); the freshness gate accepts a module-scoped
 covers, while a whole-tree row covers every footprint. A `baseline_red` row's `gate_kind` must equal its
 `baseline.gate_kind`, and the record refuses a mismatch; the freshness gate compares both before accepting the row.
 `FixCommits`, `PlanFixBalance`:: The two readers of a plan's remediation fixes. `FixCommits` lists the fix commits of the
-change ledger as `RemediationFixes`, the latest row per class and round. `PlanFixBalance` reads a plan's directory, live
-or archived, and answers its `FixBalance` (link:core-findings.adoc#_the_fixes_of_a_plan[`core.findings` § The Fixes of a
+change ledger as `RemediationFixes`, the latest row per class and round, and beside them every row of a round.
+`PlanFixBalance` reads a plan's directory, live
+or archived, and answers its `FixBalance`; its port `CommitOwnership` answers whether the plan took over commits of
+another's, which the stores read here do not say (link:core-findings.adoc#_the_fixes_of_a_plan[`core.findings` § The Fixes of a
 Plan]). A store it cannot read makes the figures of that store unknown and no others.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
 member `qualification` at the root of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
@@ -2759,6 +2761,13 @@ Ledger]) with its partition into `live`, `terminal.shipped` and `terminal.closed
 derived fact the specification states beside the vocabulary, that `running`, `pausing` and `paused` count toward
 `parallelization_scope`. What a row waits for is derived on read and never stored, so the record carries no wait state.
 
+The vocabulary holds twelve statuses, and each is set by an act: `parked`, `superseded`, `split` and `resolved` had no
+transition, submit or operator verb and left `Status` and the schema file. A row file that carries one of them is
+refused by the schema and by `EpicQueueRowCodec` like any unknown status, without a migration, and a status comes back
+only together with the act that sets it
+(link:../adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc[ADR core-store/176]). The
+operator's hold of a row is its `held` member, not a status. The follow-up kind `split` is another vocabulary and stays.
+
 `position` is the store's member, never the staging caller's: the store's `create` assigns it one past the greatest
 `position` of the epic's readable rows under the epic lock. Its uniqueness within the epic is a read-side invariant — `list()`
 reports two rows that share a position and refuses neither — so no write refuses a duplicate position. Its range is the
@@ -3204,6 +3213,13 @@ link:../../../pm-runtime/doc/developer/runtime-lock.adoc[`runtime.lock`].
 |`AtomicStoreFile`, `StoreSnapshot`, `StoreIntegrity`
 |The write of a store replaced by rename, and the lock-free read with what it can say about the content
 (<<_atomic_write_and_lock_free_read>>).
+
+|`StagedPair`
+|A store file and its integrity sidecar replaced as one pair under the lock of both: the file is staged, then its
+companion (the new sidecar, or a marker for "no sidecar"; an empty companion is torn), then both are applied; `settle` rolls a completely
+staged pair forward and discards an incomplete one. The pair has the bound of the file's reader: a write refuses
+content above it, and `settle` reads no file above it and discards such staging unread. The catalogue level files are written through it
+(link:core-catalogue.adoc#the-operators-act[The Operator's Act on a Level File]).
 
 |`StoreRefusal`, `StrictJson`
 |The refusal of a store document or record, and the strict reading every JSON store codec shares (<<_format_versions>>).
@@ -4600,7 +4616,8 @@ parent directory, whereas `verify` reaches every store through `JournalScope.res
 below the path base. A caller that acts on an entry therefore verifies it under the lock first, and the periodic sweep
 does (link:../adr/core-store/084-the-move-carries-the-manifests-files-and-no-other.adoc[ADR 084]).
 
-The move copies the source files and the manifest into the new scope's `sources/`, the transcript into its `chat/`,
+The move copies the source files and the manifest into the new scope's `sources/`, the transcript into its `chat/`
+(a chat record among its files under the name `entry-<record name>`, ADR core-store/177),
 copies the decision store and deletes the entry's, moves the question log through `QuestionLog.moveEntryQuestions`, and
 composes `request.md` from the description texts and a reference to every other source; it creates the directories of
 the new scope first, because a transaction writes stores and not directories, and it refuses an entry that does not
@@ -4933,8 +4950,12 @@ taken for it. `closeChat(chat, state)` closes the chat a caller has read and com
 a chat opened after it is left open. The force
 is the package-private seam `DirectoryForce`, which a test replaces to make it fail. `write` writes a synced temporary file, renames
 it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
-subject or scope, with one exception: a closed record of the scope `entry` that moved into a plan or an epic with its
-entry is history there and is answered as no chat of the new scope; in an entry or the workspace it is refused. `openOfEntry(entryId)` lists the open records of
+subject or scope. A record that moves into a plan or an epic with its pending entry never lies at a chat's own name: the
+creation lays it aside as `entry-<record name>` (`nameInCreatedScope`), because the new scope's digest covers the copy
+and a chat opened later replaces its record outside a transaction, and `movedWithEntry(scope)` reads the records laid
+aside, the entry's history
+(link:../adr/core-store/177-the-chat-record-of-an-entry-is-laid-aside-in-the-scope-it-created.adoc[ADR core-store/177]).
+A repeated `closeChat` answers what the first close wrote, the retry of an unforced close included. `openOfEntry(entryId)` lists the open records of
 `pending/<entry_id>/chat`, the chat about the entry's start and the chats of its decisions, for the step that ends
 them before the entry moves or is deleted. It opens regular files only and refuses an entry's directory, its chat directory
 or a record that is a link or of another kind, and a record whose subject and scope name another file than the one it was read from.
@@ -5053,11 +5074,16 @@ I/O failure.
 The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
 workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
 unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
-return the draft unchanged; `acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided
-items only as one act that lists exactly them with the proposals shown to the operator, refusing a proposal that changed
-since it was shown (a keep proposal becomes a keep disposition, a drop proposal a drop with its rationale as reason,
-while promote and move_to_watches need their drafted row or trigger). Leaving and resuming the review keeps
-the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
+return the draft unchanged; `acceptRemaining(confirmed, reviewed, at)` accepts the planning proposals of the remaining
+undecided items only as one act that lists exactly the undecided items that have a proposal, with the proposals shown
+to the operator, and a proposal that changed since it was shown refuses the whole act. A keep proposal becomes a keep
+disposition and a drop proposal a drop with its rationale as reason. An item proposed as promote or move_to_watches
+needs its drafted row or trigger: it stays undecided, and the answer (`ReviewDraft.Remaining`) names it in `leftOpen`
+beside the changed draft (State Catalogue § Review, `review.item`). Where every listed item stays open, the answer
+holds the draft as it was and names them all, so nothing is written. The proposals themselves enter the draft through
+`ReviewProposals` of `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_proposals[Epic Package Developer Guide § The
+Review Proposals]). Leaving and resuming the review keeps the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
 decisions are in
 link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR
 core-store/121].

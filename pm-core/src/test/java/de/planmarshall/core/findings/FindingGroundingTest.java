@@ -266,6 +266,29 @@ class FindingGroundingTest {
     }
 
     @Test
+    @DisplayName("a located finding without a raised_at_head is filed with introduced_by null and reported unread")
+    void locatedFindingWithoutAHeadIsFiledUnattributed() {
+        var submitted = CoreGenerators.findings().next().toBuilder().source(FindingSourceKind.ANALYSIS)
+                .findingType(null).provider("sonar").security(null).submittedSeverity(null).filePath("src/App.java")
+                .line(2).raisedAtHead(null).build();
+        CommitFileReader reader = createMock(CommitFileReader.class);
+        var fix = RemediationFixes.FixCommit.builder().remediation(new RemediationRound(RemediationClass.ANALYSIS, 1))
+                .commitSha("3".repeat(40)).recordedAt(submitted.createdAt())
+                .state(RemediationFixes.CommitState.RESOLVED).build();
+        FixDiffReader git = createMock(FixDiffReader.class);
+        replay(reader, git);
+
+        var accepted = assertInstanceOf(Accepted.class, FindingGrounding.check(submitted, reader,
+                new RemediationFixes(List.of(fix), List.of()), git), "the finding is filed all the same");
+
+        assertAll(
+                () -> assertNull(accepted.finding().introducedBy(), "the record names no introducing fix"),
+                () -> assertInstanceOf(FixAttribution.Unread.class, accepted.attribution(),
+                        "the missing head is reported as unread"),
+                () -> verify(reader, git));
+    }
+
+    @Test
     @DisplayName("line counting follows the LF line endings and a missing final newline")
     void lineCountRule() {
         assertAll(

@@ -26,6 +26,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -252,9 +254,47 @@ class ProfileWorkerEligibilityTest {
     void acceptedUnenforcedEgressIsEligible() {
         var profile = machine(recordFor("").faults(10).stage("paths", "passed").egressUnenforced());
 
-        var verdict = ProfileWorkerEligibility.of(profile, THIS_PLATFORM, true).verdict();
+        var verdict = ProfileWorkerEligibility.of(profile, THIS_PLATFORM, () -> true).verdict();
 
         assertTrue(verdict.isEligible(), "the machine accepted unenforced egress");
+    }
+
+    @Test
+    @DisplayName("the acceptance is asked at every verdict, so a withdrawal refuses the next start")
+    void theAcceptanceIsAskedAtEveryVerdict() {
+        var profile = machine(recordFor("").faults(10).stage("paths", "passed").egressUnenforced());
+        var accepted = new AtomicBoolean();
+        var gate = ProfileWorkerEligibility.of(profile, THIS_PLATFORM, accepted::get);
+
+        var without = gate.verdict();
+        accepted.set(true);
+        var with = gate.admits("writer", "acme-cli");
+        accepted.set(false);
+        var after = gate.verdict();
+
+        assertAll(
+                () -> assertEquals(EligibilityRefusal.Reason.EGRESS_UNENFORCED,
+                        assertInstanceOf(EligibilityVerdict.Refused.class, without,
+                                "no acceptance refuses the worker").refusal().reason(),
+                        "the refusal is egress_unenforced"),
+                () -> assertTrue(with, "the same gate admits once it is accepted"),
+                () -> assertEquals(EligibilityRefusal.Reason.EGRESS_UNENFORCED,
+                        assertInstanceOf(EligibilityVerdict.Refused.class, after,
+                                "the withdrawal refuses the next start").refusal().reason(),
+                        "the next refusal is egress_unenforced"));
+    }
+
+    @Test
+    @DisplayName("control: a record with enforced egress never asks for the acceptance")
+    void enforcedEgressNeverAsksForTheAcceptance() {
+        var profile = machine(recordFor("").conforming());
+        var asked = new AtomicInteger();
+
+        var verdict = ProfileWorkerEligibility.of(profile, THIS_PLATFORM, () -> asked.incrementAndGet() < 0).verdict();
+
+        assertAll(
+                () -> assertTrue(verdict.isEligible(), "enforced egress needs no acceptance"),
+                () -> assertEquals(0, asked.get(), "the acceptance was never read"));
     }
 
     @Test

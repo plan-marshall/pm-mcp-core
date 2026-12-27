@@ -38,11 +38,13 @@ import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.LandingFailureCause;
 import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.workflow.land.LandingOutcome.Observed;
+import de.planmarshall.workflow.land.ShortLandingWait.Exit;
 import de.planmarshall.workflow.land.ShortLandingWait.Failed;
 import de.planmarshall.workflow.land.ShortLandingWait.GiveUpRefused;
 import de.planmarshall.workflow.land.ShortLandingWait.GivenUp;
 import de.planmarshall.workflow.land.ShortLandingWait.Landed;
 import de.planmarshall.workflow.land.ShortLandingWait.Pending;
+import de.planmarshall.workflow.land.ShortLandingWait.Refused;
 import de.planmarshall.workflow.land.ShortLandingWait.RetryAllowed;
 import de.planmarshall.workflow.land.ShortLandingWait.RetryBlocked;
 import de.planmarshall.workflow.land.ShortLandingWait.WaitInput;
@@ -113,6 +115,106 @@ class ShortLandingWaitTest {
                     .mergeRefused(true).build());
 
             assertEquals(LandingFailureCause.CLOSED, causeOf(result), "the observed cause is the hold's cause");
+        }
+    }
+
+    @Nested
+    @DisplayName("a merge refused for another head")
+    class RefusedForAnotherHead {
+
+        private static WaitInput.WaitInputBuilder mismatch(ShortLandingKind kind, Observed observed, String sha) {
+            return input(kind, observed, sha).mergeRefused(true).mergeRefusedForOtherHead(true);
+        }
+
+        @ParameterizedTest
+        @EnumSource(ShortLandingKind.class)
+        // the cause name is the contract of State Catalogue, Short Landings (await-merge to refused)
+        @DisplayName("ends the landing as refused with pull_request_head_mismatch, without a hold or an act")
+        void endsRefusedWithoutAHold(ShortLandingKind kind) {
+            var result = ShortLandingWait.settle(mismatch(kind, Observed.OPEN, null).build());
+
+            assertAll("the refused landing",
+                    () -> assertEquals(new Refused("pull_request_head_mismatch", HEAD), result,
+                            "the landing is refused with its cause"),
+                    () -> assertFalse(result instanceof Failed, "a refused landing shows no hold"),
+                    () -> assertEquals(Optional.of(Exit.REFUSED), ShortLandingWait.exitOf(result),
+                            "the landing leaves the view as refused"));
+        }
+
+        @Test
+        @DisplayName("the observation still decides first: merged is landed, an observed failure holds")
+        void observationDecidesFirst() {
+            var merged = ShortLandingWait.settle(mismatch(ShortLandingKind.SETUP, Observed.MERGED, MERGE).build());
+            var closed = ShortLandingWait.settle(mismatch(ShortLandingKind.SETUP, Observed.CLOSED, null).build());
+
+            assertAll(
+                    () -> assertEquals(new Landed(MERGE), merged, "an observed merge is landed all the same"),
+                    () -> assertEquals(LandingFailureCause.CLOSED, causeOf(closed),
+                            "an observed closing keeps its own cause"));
+        }
+
+        @Test
+        @DisplayName("control: every other refused merge and every refused push hold as before")
+        void otherRefusalsHold() {
+            var otherMerge = ShortLandingWait.settle(input(ShortLandingKind.SETUP, Observed.OPEN, null)
+                    .mergeRefused(true).build());
+            var pushBeside = ShortLandingWait.settle(mismatch(ShortLandingKind.SETUP, Observed.OPEN, null)
+                    .pushRefused(true).build());
+
+            assertAll(
+                    () -> assertEquals(LandingFailureCause.REFUSED_MERGE, causeOf(otherMerge),
+                            "another refused merge is the hold"),
+                    () -> assertEquals(Optional.of(Exit.FAILED), ShortLandingWait.exitOf(otherMerge),
+                            "a held landing leaves the view as failed"),
+                    () -> assertEquals(LandingFailureCause.REFUSED_PUSH, causeOf(pushBeside),
+                            "a refused push holds beside a mismatch"));
+        }
+
+        @Test
+        @DisplayName("a merge named refused for another head without being refused is no input of the wait")
+        void mismatchWithoutARefusedMergeIsRefused() {
+            var builder = input(ShortLandingKind.UNIT, Observed.OPEN, null).mergeRefusedForOtherHead(true);
+
+            assertThrows(IllegalArgumentException.class, builder::build,
+                    "a mismatch needs the refused merge beside it");
+        }
+    }
+
+    @Nested
+    @DisplayName("the exit a result records")
+    class Exits {
+
+        @Test
+        @DisplayName("each end has its own exit, and a pending wait and a refused give_up have none")
+        void everyResultHasItsExit() {
+            assertAll(
+                    () -> assertEquals(Optional.of(Exit.LANDED), ShortLandingWait.exitOf(new Landed(MERGE)),
+                            "a landed landing ends as landed"),
+                    () -> assertEquals(Optional.of(Exit.LEFT), ShortLandingWait.exitOf(new ShortLandingWait.Left()),
+                            "a left change ends as left"),
+                    () -> assertEquals(Optional.of(Exit.GIVEN_UP), ShortLandingWait.exitOf(new GivenUp()),
+                            "a given-up landing ends as given up"),
+                    () -> assertEquals(Optional.empty(), ShortLandingWait.exitOf(new Pending()),
+                            "a pending wait has no end yet"),
+                    () -> assertEquals(Optional.empty(),
+                            ShortLandingWait.exitOf(new GiveUpRefused(ShortLandingWait.GIVE_UP_REFUSED)),
+                            "a refused give_up keeps the hold"));
+        }
+
+        @Test
+        // the cause names are the contract of State Catalogue, Short Landings: lifecycle_closed since PLAN-CL-13
+        @DisplayName("a refusal of the prepare ends as refused, and only a refused push as failed")
+        void refusalOfThePrepareEndsRefused() {
+            assertAll(
+                    () -> assertEquals(Exit.REFUSED,
+                            ShortLandingWait.exitOf(new ShortLanding.Refused("lifecycle_closed", null)),
+                            "a closed lifecycle ends as refused"),
+                    () -> assertEquals(Exit.REFUSED,
+                            ShortLandingWait.exitOf(new ShortLanding.Refused("pull_request_head_mismatch", HEAD)),
+                            "a head mismatch ends as refused"),
+                    () -> assertEquals(Exit.FAILED,
+                            ShortLandingWait.exitOf(new ShortLanding.Refused("refused_push", HEAD)),
+                            "a refused push ends as failed, the hold"));
         }
     }
 

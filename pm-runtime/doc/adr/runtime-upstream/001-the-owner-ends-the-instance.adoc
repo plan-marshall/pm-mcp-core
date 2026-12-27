@@ -3,7 +3,12 @@
 
 == Status
 
-Accepted.
+Accepted. The rejected alternative "Change `WorkerEnding` and add a worktree removal event in `runtime.workspace`" is
+superseded by link:../runtime-worker/046-the-end-path-tells-an-end-listener-once.adoc[ADR runtime-worker/046] and
+link:../runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR runtime-workspace/002]: both
+packages now report the end themselves, and the two registry methods are the listeners they tell. The owner
+bookkeeping is extended by link:003-an-ended-worker-generation-is-remembered-within-a-bound.adoc[ADR
+runtime-upstream/003].
 
 == Date
 
@@ -56,7 +61,8 @@ launch and stayed tracked until cleanup.
 
 == Alternatives Considered
 
-Change `WorkerEnding` and add a worktree removal event in `runtime.workspace`:: Rejected. No worktree removal path
+Change `WorkerEnding` and add a worktree removal event in `runtime.workspace`:: Rejected at the time; taken since
+(ADR `runtime-worker/046`, ADR `runtime-workspace/002`). The reasons then: no worktree removal path
 exists in `runtime.workspace` to carry an event, and `runtime.worker`'s end path is shared by the supervisor, the
 recovery and the tests; the specification calls the owner events read, not changed. The two registry methods are the
 narrowest seam the assembly can bind without moving either package's contract.

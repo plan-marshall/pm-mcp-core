@@ -204,7 +204,9 @@ credential.
 
 |`digest_mismatch` |The downloaded bytes' SHA-256 differs from the expected one.
 |`too_large` |The body is larger than `maxBytes`.
-|`timed_out` |The transfer did not finish inside `timeBound`.
+|`timed_out` |The transfer did not finish inside `timeBound`: the fetcher's own deadline ended it, or the HTTP
+client did, whose request carries the same bound. A failure of the body stream whose cause chain holds an
+`HttpTimeoutException` is this refusal; any other one stays `unreachable`.
 |`redirect_refused` |A redirect pointed to a non-HTTPS URL or exceeded the hop bound.
 |`unreachable` |The source could not be reached, answered with an unsuccessful status, or gave no valid HTTPS URL; the
 credential store failed for the source's origin; or the archive's name in the destination directory is taken.

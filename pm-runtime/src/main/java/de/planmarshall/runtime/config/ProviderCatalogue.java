@@ -140,6 +140,7 @@ public final class ProviderCatalogue {
     public static Catalogue shipped() {
         var release = parseRelease(shippedResource());
         var records = new ArrayList<EffectiveRecord>();
+        var switchedOff = new ArrayList<EffectiveRecord>();
         for (var node : release.records()) {
             if (!node.isObject()) {
                 continue;
@@ -148,12 +149,12 @@ public final class ProviderCatalogue {
             var members = new LinkedHashMap<String, JsonNode>(node.members());
             var levels = new LinkedHashMap<String, CatalogueLevel>();
             members.keySet().forEach(name -> levels.put(name, CatalogueLevel.RELEASE));
-            var enabled = node.member("enabled").flatMap(JsonNode::booleanValue).orElse(true);
-            records.add(EffectiveRecord.builder().key(id).enabled(enabled).members(members).memberLevels(levels)
-                    .changedLevels(Set.of(CatalogueLevel.RELEASE)).build());
+            boolean enabled = node.member("enabled").flatMap(JsonNode::booleanValue).orElse(true);
+            (enabled ? records : switchedOff).add(EffectiveRecord.builder().key(id).enabled(enabled)
+                    .members(members).memberLevels(levels).changedLevels(Set.of(CatalogueLevel.RELEASE)).build());
         }
         return Catalogue.builder().name(CATALOGUE).digest(CatalogueLoader.digest(records)).records(records)
-                .refused(List.of()).build();
+                .switchedOff(switchedOff).refused(List.of()).build();
     }
 
     /**

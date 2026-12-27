@@ -1,0 +1,61 @@
+= ADR core-store/176: A Row Status Comes Back Together With the Act That Sets It
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-27.
+
+== Context
+
+The closed status vocabulary of an epic's queue row held sixteen values (Model Work § Git-Distributed Epic Ledger,
+`EpicQueueRow.Status`, `queue-row.schema.json`). For four of them no transition, submit or operator verb exists that
+writes them: `parked`, `superseded`, `split` and `resolved`. The watch item `PM-WATCH-STORE-53` recorded the point as
+undecided, with the recommendation to drop the members without a writer.
+
+A vocabulary member without a writer is dead: every reader must still handle it (the narrative of the epic, the
+prerequisite holds, the resume anchor), the specification states rules for it that nothing can reach ("a `parked` row is
+never launchable"), and a reader that waits for it waits for a state that never comes. The operator's hold of a row
+exists already as the row's `held` member with its reason, which has a writer and a lift.
+
+`retired` and `transferred` stay. `retired` has its writer: the commit of a re-cut retires a row the new cut no longer
+holds (`DecompositionCommit`). `transferred` has its act in the specification, the cross-epic transfer (Model Work §
+Cross-Epic Transfer), with the disposition kind `transferred` beside it; the writer of that act is not built in this
+repository yet, and the status stays with the act that is specified for it.
+
+== Decision
+
+* `parked`, `superseded`, `split` and `resolved` leave `EpicQueueRow.Status` and the `status` enumeration of
+  `queue-row.schema.json`. The enumeration and the schema name the same twelve values: `staged`, `running`, `pausing`,
+  `paused`, `handed_back` (live); `merged`, `completed` (`terminal.shipped`); `returned`, `cancelled`, `abandoned`,
+  `retired`, `transferred` (`terminal.closed_unshipped`).
+* A row file that carries one of the four is refused by the schema and by `EpicQueueRowCodec` like any unknown status.
+  There is no migration: no act ever wrote one of them, so no ledger written by the product holds one.
+* The schema changes in place under `format_version: 1` (R13). Its digest is
+  `807c8404d87f5775ef7bfea947bfbe511f317b3e6c1ffe6447b1b2f5bc03f375`, which `ConfigFileKindPinTest` pins with this ADR; no line of `schema-first-digests.txt` changes. ADR
+  core-store/158, which the pin named before, keeps its decision on the bound of `ordinal`.
+* The rule for the future: a status comes back together with the act that sets it. A plan that needs an operator's
+  park verb, a successor row or a split of a row adds the status, its writer, its lift where it has one and the
+  specification's sentences in one change.
+* The follow-up kind `split` (`EpicQueueRow.FollowUp.Kind`, `FollowUpRecord.Kind`) and the lesson verdict `superseded`
+  are other vocabularies with their own writers and are untouched.
+* `PM-WATCH-STORE-53` is deleted with its link in Store Schemas § Queue Row.
+
+== Alternatives Considered
+
+1. *Add the writers* (a park verb, `split` from `replan.apply`, coordinate submits for `superseded` and `resolved`).
+   _Not taken_ — no requirement of the epic slice asks for one of them, and each is a design of its own.
+2. *Keep the values and mark them reserved.* _Not taken_ — a reserved value is still a case every reader handles and
+   every specification sentence about it stays unreachable.
+3. *Read the four and map them to a kept status.* _Not taken_ — nothing wrote them, so a file that holds one was not
+   written by the product, and a silent mapping would hide that.
+
+== Consequences
+
+* `PrerequisiteHolds` counts a row as not started when it is `staged` alone, and `NarrativeLines` no longer lists the
+  four among the statuses that tell nothing more.
+* The mirror of `plan-marshall`'s `CLOSED_UNSHIPPED_PLAN_STATUSES` is no longer complete: `superseded` and `resolved`
+  are members there and not here. An import of a ledger written by that tool, if one is ever built, decides their
+  mapping.

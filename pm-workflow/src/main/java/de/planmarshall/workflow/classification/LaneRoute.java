@@ -21,10 +21,10 @@ import de.planmarshall.core.service.AuditEvent;
  * <p>
  * The record is the content of the {@code lane_route} record in {@code audit.jsonl} ({@link #auditEvent()}), written
  * through the {@code AuditSink} port by the caller in {@code init.classify}. The {@code pm-workflow} classification
- * package holds the router and reads no store: the request texts, the source kinds, the recipe key, the effective
- * compatibility and the minimum lane arrive as values.
+ * package holds the router and reads no store: the request texts, the source kinds, the effective compatibility and
+ * the minimum lane arrive as values.
  *
- * @param signals       the three signals {@code S1}, {@code S4} and {@code S5}, in that order
+ * @param signals       the two signals {@code S4} and {@code S5}, in that order
  * @param minimumLane   the team's minimum lane
  * @param lane          the lane the router decided
  * @since 0.1
@@ -69,14 +69,11 @@ public record LaneRoute(List<Signal> signals, Lane minimumLane, Lane lane) {
     }
 
     /**
-     * The three signals of the initial router (Phase Workflows § Initial Planning-Lane Router).
+     * The two signals of the initial router (Phase Workflows § Initial Planning-Lane Router).
      *
      * @since 0.1
      */
     public enum SignalName {
-
-        /** The source signal: no source is pre-specified and the request is not concrete. */
-        S1_SOURCE("S1"),
 
         /** The compatibility signal: the effective compatibility is {@code breaking}. */
         S4_COMPATIBILITY("S4"),
@@ -144,7 +141,7 @@ public record LaneRoute(List<Signal> signals, Lane minimumLane, Lane lane) {
         }
         for (var index = 0; index < signals.size(); index++) {
             if (signals.get(index).name() != SignalName.values()[index]) {
-                throw new IllegalArgumentException("'signals' keeps the specification order S1, S4, S5");
+                throw new IllegalArgumentException("'signals' keeps the specification order S4, S5");
             }
         }
         Objects.requireNonNull(minimumLane, "minimumLane");

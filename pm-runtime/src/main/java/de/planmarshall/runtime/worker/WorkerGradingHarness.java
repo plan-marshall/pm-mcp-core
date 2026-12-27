@@ -36,6 +36,7 @@ import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.launch.LinkParameter;
 import de.planmarshall.runtime.launch.LinkSchema;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.workspace.WorktreeRemovals;
 
 /**
  * The grading adapter: it offers a corpus item to the configuration under test as a task of the task protocol, runs it in
@@ -77,6 +78,7 @@ public final class WorkerGradingHarness implements GradingHarness {
     private final ItemTaskOffers offers;
     private final ItemWorktrees worktrees;
     private final Path projectCheckout;
+    private final WorktreeRemovals removals;
     private final List<ImportedItem> warmServed = new ArrayList<>();
     private final Set<String> ended = new HashSet<>();
     private final Set<Path> released = new HashSet<>();
@@ -93,12 +95,28 @@ public final class WorkerGradingHarness implements GradingHarness {
      */
     public WorkerGradingHarness(EffectiveRole role, GradingWorkers workers, WorkerEnding ending,
             ItemTaskOffers offers, ItemWorktrees worktrees, Path projectCheckout) {
+        this(role, workers, ending, offers, worktrees, projectCheckout, WorktreeRemovals.none());
+    }
+
+    /**
+     * @param role            the graded configuration
+     * @param workers         the narrow generation view that starts its workers
+     * @param ending          the one end path a rotated warm worker leaves through
+     * @param offers          the port that offers an item's task to the task protocol
+     * @param worktrees       the port that materialises an item's origin commit
+     * @param projectCheckout the enrolled project checkout
+     * @param removals        the seam a released item worktree is reported to
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public WorkerGradingHarness(EffectiveRole role, GradingWorkers workers, WorkerEnding ending,
+            ItemTaskOffers offers, ItemWorktrees worktrees, Path projectCheckout, WorktreeRemovals removals) {
         this.role = Objects.requireNonNull(role, "role");
         this.workers = Objects.requireNonNull(workers, "workers");
         this.ending = Objects.requireNonNull(ending, "ending");
         this.offers = Objects.requireNonNull(offers, "offers");
         this.worktrees = Objects.requireNonNull(worktrees, "worktrees");
         this.projectCheckout = Objects.requireNonNull(projectCheckout, "projectCheckout");
+        this.removals = Objects.requireNonNull(removals, "removals");
     }
 
     @Override
@@ -283,7 +301,8 @@ public final class WorkerGradingHarness implements GradingHarness {
      * worker's when it is rotated or the run closes, and a warm worker that serves several items releases its one
      * directory once. A path a later checkout answered again is released again, so a second fresh checkout of the same
      * path is not skipped. A release that fails is reported and never replaces the answer the item already gave: the run
-     * measured the item either way. The catch is the last resort for the release port, whose implementation the assembly
+     * measured the item either way. A release that succeeded is reported to the removal seam
+     * ({@link WorktreeRemovals}), a failed one is not, because its checkout stays. The catch is the last resort for the release port, whose implementation the assembly
      * supplies and which may fail any runtime way (Model Work § Grading; ADR {@code runtime-worker/027}).
      *
      * @param worktree the worktree this run took; {@code null} when the item ran in the project checkout
@@ -295,6 +314,7 @@ public final class WorkerGradingHarness implements GradingHarness {
         }
         try {
             worktrees.release(worktree);
+            removals.removed(worktree);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException failure) {
             LOGGER.warn(failure, WARN.WORKTREE_RELEASE_FAILED, worktree, failure.getMessage());

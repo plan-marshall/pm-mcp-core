@@ -111,7 +111,31 @@ public class DecisionScopes {
          * The routed role qualifies, but the platform confines no job and the routed harness takes the chat's
          * read-only tool set as advice only.
          */
-        TOOL_SET_ADVISORY
+        TOOL_SET_ADVISORY;
+
+        /**
+         * The role state of a routed chat: what {@link ChatRouting#route} answered for the decision's subject, so a
+         * decision's chat is disabled for the reason the routing found, a harness without resource tools included.
+         *
+         * @param route the result of routing the decision's chat
+         * @return the role state the chat offer is built from
+         * @throws NullPointerException     if the route is {@code null}
+         * @throws IllegalArgumentException if the route is disabled for a subject without a planning role, which
+         *                                  {@link Scope#chat} decides from the scope and not from a role state
+         */
+        public static RoleState of(ChatRouting.Route route) {
+            Objects.requireNonNull(route, "route");
+            return switch (route) {
+                case ChatRouting.Route.Enabled _ -> QUALIFIES;
+                case ChatRouting.Route.Disabled disabled -> switch (disabled.reason()) {
+                    case ROLE_UNQUALIFIED -> UNQUALIFIED;
+                    case ROLE_UNDEFINED -> UNDEFINED;
+                    case TOOL_SET_ADVISORY -> TOOL_SET_ADVISORY;
+                    case NO_PLANNING_ROLE -> throw new IllegalArgumentException(
+                            "A subject without a planning role has no role state");
+                };
+            };
+        }
     }
 
     /**
@@ -165,8 +189,9 @@ public class DecisionScopes {
      *
      * @param offered        whether the chat is offered
      * @param role           the routed planning role when offered; {@code null} when disabled
-     * @param disabledReason one of {@link #NO_PLANNING_ROLE}, {@link #ROLE_UNDEFINED} or {@link #ROLE_UNQUALIFIED}
-     *                       when disabled; {@code null} when offered
+     * @param disabledReason one of {@link #NO_PLANNING_ROLE}, {@link #ROLE_UNDEFINED}, {@link #ROLE_UNQUALIFIED}
+     *                       (no qualification record, no {@code read_only} class or no resource tools on the routed
+     *                       harness) or {@link #TOOL_SET_ADVISORY} when disabled; {@code null} when offered
      * @since 0.1
      */
     public record ChatOffer(boolean offered, @Nullable String role, @Nullable String disabledReason) {

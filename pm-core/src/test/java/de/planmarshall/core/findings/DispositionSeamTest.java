@@ -759,7 +759,8 @@ class DispositionSeamTest {
     @DisplayName("generated_code refuses a finding without a raised head without calling the port")
     void generatedCodeRequiresRaisedHead() {
         var finding = fresh().toBuilder()
-                .source(FindingSourceKind.GITHUB_PR)
+                .source(FindingSourceKind.REVIEW)
+                .provider("p" + CoreGenerators.lowerCaseWords(3, 10).next())
                 .phase(null)
                 .raisedAtHead(null)
                 .build();

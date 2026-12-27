@@ -18,9 +18,13 @@ import java.util.Optional;
  * The single owner of a local upstream MCP server instance (Job Runtime § Local Upstream MCP Servers): a worker for a
  * {@code per_worker} template and a worktree for a {@code shared} template. The owner ends the instance when it ends:
  * a worker when it ends, a worktree when it is removed.
+ * <p>
+ * A worker owner is one generation of a worker, named by its generation id, which equals the generation's job id, and
+ * never by the stable worker name: a restarted worker is a new generation and a new owner, so the instance of the
+ * generation before it ends with that generation and the new one starts its own.
  *
  * @param type the kind of owner
- * @param id   the worker id, or the normalized absolute path of the worktree
+ * @param id   the generation id of the worker, or the normalized absolute path of the worktree
  * @since 0.1
  */
 public record UpstreamServerOwner(Type type, String id) {
@@ -79,7 +83,7 @@ public record UpstreamServerOwner(Type type, String id) {
     }
 
     /**
-     * @param workerId the worker id
+     * @param workerId the generation id of the worker
      * @return its owner
      */
     public static UpstreamServerOwner worker(String workerId) {

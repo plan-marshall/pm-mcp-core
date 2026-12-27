@@ -44,8 +44,7 @@ class PrerequisiteHolds {
 
     private static final Set<EpicQueueRow.Status> ENDED_WITHOUT_LANDING = Set.of(EpicQueueRow.Status.CANCELLED,
             EpicQueueRow.Status.ABANDONED, EpicQueueRow.Status.HANDED_BACK);
-    private static final Set<EpicQueueRow.Status> NOT_STARTED = Set.of(EpicQueueRow.Status.STAGED,
-            EpicQueueRow.Status.PARKED);
+    private static final Set<EpicQueueRow.Status> NOT_STARTED = Set.of(EpicQueueRow.Status.STAGED);
 
     /**
      * @param row a row

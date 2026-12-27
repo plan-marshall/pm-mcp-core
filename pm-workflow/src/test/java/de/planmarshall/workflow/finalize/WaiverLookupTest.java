@@ -121,7 +121,7 @@ class WaiverLookupTest {
             return Stream.of(
                     Arguments.of("review_evidence", List.of(bot)),
                     Arguments.of("review_evidence:" + bot, List.of(bot)),
-                    Arguments.of("findings:github_pr", List.of(finding)),
+                    Arguments.of("findings:review", List.of(finding)),
                     Arguments.of("findings:" + provider, List.of(finding)),
                     Arguments.of("ci_check:" + check, List.of(check)),
                     Arguments.of("analysis_gate:" + provider, List.of(provider)));
@@ -216,7 +216,7 @@ class WaiverLookupTest {
         @DisplayName("a revoked waiver no longer admits the gate")
         void revokedWaiverIsNotAdmitted() {
             var id = waiverId();
-            var gate = "findings:github_pr";
+            var gate = "findings:review";
             var lookup = lookup(List.of(met(id, gate), revoked(id)), instant());
 
             var result = lookup.lookup(gate, List.of(findingId()), head());
@@ -231,7 +231,7 @@ class WaiverLookupTest {
         @Test
         @DisplayName("a raise waiver never admits a gate failure")
         void raiseWaiverNeverAdmits() {
-            var gate = "findings:github_pr";
+            var gate = "findings:review";
             var lookup = lookup(List.of(raised(waiverId(), gate)), instant());
 
             var result = lookup.lookup(gate, List.of(findingId()), head());
@@ -245,7 +245,7 @@ class WaiverLookupTest {
         @Test
         @DisplayName("a provider refusal is not waivable")
         void providerRefusalNeverWaived() {
-            var lookup = lookup(List.of(met(waiverId(), "findings:github_pr")), instant());
+            var lookup = lookup(List.of(met(waiverId(), "findings:review")), instant());
 
             var refusal = lookup.lookup("provider_refusal", List.of("conflict"), head());
             var security = lookup.lookup("findings:security_audit", List.of(findingId()), head());
@@ -265,7 +265,7 @@ class WaiverLookupTest {
             var freeTextWaiver = met(waiverId(), "waived by operator");
             var lookup = lookup(List.of(freeTextWaiver), instant());
 
-            var result = lookup.lookup("findings:github_pr", List.of("waived by operator"), head());
+            var result = lookup.lookup("findings:review", List.of("waived by operator"), head());
 
             assertAll("Free text",
                     () -> assertFalse(result.admitted(), "free text should never admit a failure"),
@@ -299,7 +299,7 @@ class WaiverLookupTest {
             var at = instant();
             var head = head();
             var finding = findingId();
-            var gate = "findings:github_pr";
+            var gate = "findings:review";
             var lookup = lookup(List.of(met(id, gate)), at);
 
             var result = lookup.lookup(gate, List.of(finding), head);
@@ -322,7 +322,7 @@ class WaiverLookupTest {
             var at = instant();
             var head = head();
             var finding = findingId();
-            var gate = "findings:github_pr";
+            var gate = "findings:review";
             var lookup = lookup(List.of(met(id, gate)), at);
 
             var first = lookup.lookup(gate, List.of(finding), head);
@@ -343,7 +343,7 @@ class WaiverLookupTest {
             var head = head();
             var first = findingId();
             var later = otherFindingId(first);
-            var gate = "findings:github_pr";
+            var gate = "findings:review";
             var lookup = lookup(List.of(met(id, gate)), at);
 
             var before = lookup.lookup(gate, List.of(first), head);
@@ -367,8 +367,8 @@ class WaiverLookupTest {
             var lookup = lookup(List.of(met(id, "review_evidence:" + bot)), instant());
 
             var review = lookup.lookup("review_evidence:" + bot, List.of(bot), head);
-            var findings = lookup(List.of(met(id, "findings:github_pr")), instant())
-                    .lookup("findings:github_pr", List.of(findingId()), head);
+            var findings = lookup(List.of(met(id, "findings:review")), instant())
+                    .lookup("findings:review", List.of(findingId()), head);
 
             ReviewState state = review.reviewState();
             assertAll("Review waiver state",

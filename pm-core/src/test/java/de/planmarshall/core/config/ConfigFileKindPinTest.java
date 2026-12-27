@@ -89,7 +89,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * adds {@code security.reproduced_test}, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
  * {@code pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc}, for
- * PLAN-CL-96 deliverables 2 and 6(a).</li>
+ * PLAN-CL-96 deliverables 2 and 6(a); and replaces the two forge-named review sources by the one source
+ * {@code review}, which carries its provider — decided by ADR
+ * {@code pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc}, which names the digest,
+ * for PLAN-CL-113 deliverable 2.</li>
  * <li>{@code de/planmarshall/core/domain/domain-descriptor-v1.schema.json}: aligns the {@code kit.skills} key grammar
  * and the skill short-name grammar on {@code [a-z0-9][a-z0-9-]{0,63}} in place under {@code format_version: 1} per R13
  * — decided by ADR
@@ -205,7 +208,9 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/config-workflow.schema.json",
                 Pin.of("520a533714ae3262e6a55a1c748bb4c3717535bbf596e8860498c3510b47f9fc"));
         pins.put("de/planmarshall/core/config/consents.schema.json",
-                Pin.of("44de7f7f2f1f0275a02d105b01851b6208ab746da48ff8ae97eab9989ed43222"));
+                Pin.changed(
+                        "pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc",
+                        "65037e470995dbfe389649b2769a24a81161917742d4f64fc7e4373bbf24c71b"));
         pins.put("de/planmarshall/core/config/local-config.schema.json",
                 Pin.changed("pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc",
                         "1ebc9309af6921c31d9c2251c1556ceeb444e28c1a3fe3cc60a6f9f9b7904ff6"));
@@ -217,8 +222,8 @@ class ConfigFileKindPinTest {
                 Pin.changed("pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc",
                         "7fe9f1da2db55bd55f5902a5de47db72e0b27f5d0cf997676df8b9db51b118db"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
-                Pin.changed("pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc",
-                        "f33975b626eee209ce4729d6f36d740f9a3c5d740c964d3b979dbf7be4b6e2aa"));
+                Pin.changed("pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc",
+                        "6dc75751aedcd358eca21a39f9db5b63456ff5592e32b439604713fa592ab3f3"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
                 Pin.unversioned("the registry is a shipped reference list, a type plus codec without format_version",
                         "c47ade5bd7d1ce4e18846ed4e722d4e39cc87a0a67af3e68005eab8d85be8643"));
@@ -362,8 +367,9 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
                 Pin.of("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc",
-                        "4757f23b54f5a987048851e0b12faa02ade5f5af0357c9c154542417d75c7b39"));
+                Pin.changed(
+                        "pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc",
+                        "807c8404d87f5775ef7bfea947bfbe511f317b3e6c1ffe6447b1b2f5bc03f375"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
                         "5c2fe307caf8a12e7ab8ca4f13048e0bff79e06ebd5e97fc34b06fd3f62ade69"));

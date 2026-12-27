@@ -540,6 +540,19 @@ A job record that states `confined`, `seatbelt` or `egress: enforced` claims wha
 
 `ConfinementSelfCheck.run(runDirectory, confinement, environment)` starts the launcher's `--self-check` mode under the composed confinement, with the fixture sets the caller's confinement names below `<run>/self-check/`, which it creates and removes again. Its fixed budget is drawn under the probe key `probe:self-check` (`ProbeBudget.selfCheck()`). The launcher answers one JSON line, read by `SelfCheckResult.parse`: one outcome per check (`filesystem`, `egress`, `resolver`, `seccomp`, `signal`), each `enforced`, `not_refusing`, `control_failed` or `not_applicable`. A launcher that writes no line, exits non-zero or outlives the probe budget fails the run, and the caller treats every mechanism as absent.
 
+`SelfCheckResult.refusal(needs, unenforcedEgressAccepted)` and
+`SelfCheckResult.buildEgressRefusal(kind, openNetwork, unenforcedEgressAccepted)` are the refusal on a machine whose
+operator may have accepted unenforced egress (Job Runtime § Worker Egress and § Build Egress). The first is a worker's:
+a needed egress the check did not establish is `egress_unenforced` unless the acceptance holds. The second is that of a
+`build` or `project_script` job before its spawn: refused `egress_unenforced` when the check did not establish egress,
+the enrolment does not open the network and the acceptance does not hold; every other kind is never refused there. Both
+ask the acceptance only for a start they would refuse otherwise, so a machine with enforced egress never reads the
+consent, and an admitted job records `unenforced` through `egress(stated)`. The acceptance is the consent
+`accept_unenforced_egress`, read at each start by `UnenforcedEgressAcceptance` of `pm-core`
+(link:../../../pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc[ADR
+core-config/019]); link:{test}/../config/UnenforcedEgressConsentTest.java[`UnenforcedEgressConsentTest`] runs the
+three starts against a real consent store. Calling the two methods at the start paths is the assembly's.
+
 The result never raises a claim of its own: `confinement(applied)` answers `unavailable` when the filesystem check refused nothing, `egress(stated)` answers `unenforced` when the egress or the resolver check refused nothing, and `seccomp(stated)` answers `unavailable` when the filter check refused nothing. A profile that needs a mechanism the check could not establish is refused through `refusal(needs)` with the reason `confinement_unavailable`, `egress_unenforced` or `seccomp_unavailable`; a failed positive control refuses every worker with `self_check_positive_control_failed`, because the confinement would break the harness. The mode itself is owed in `pm-exec` (`exec-hardening` of `pm-mcp-clients`), and the on-host run is owed with it.
 
 [[git-metadata]]
@@ -757,10 +770,15 @@ environment and egress types through narrow seams rather than a second implement
 
 * `PmExecLauncher.launchPiped(Piped)` starts a pool process with piped `stdin` and `stdout`, discarded `stderr` and no
   job log; the launch report is not read because a pool process is no job.
-* `JobConfinementComposer.forUpstreamServer(ProjectEnrolment)` composes the confinement of a job of the project for a
-  process that has no job id: the project root, its `write_paths`, the system temporary directory and the device nodes
-  writable, the enumerated read set less the runtime base, the session bus and the engine sockets without the opt-in,
-  and no job-private directory or socket.
+* `JobConfinementComposer.forUpstreamServer(ProjectEnrolment, UpstreamServerScope, List<Path>)` composes the
+  confinement of a process that has no job id and is no job of the project
+  (link:../adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR 041]): a listed read
+  set of the project root, the grants of `WorkerReadSet` for the home, the template's absolute program and the owner's
+  worktree, without any entry of `build_credential_files` and without a credential location of the home; the project
+  root, the system temporary directory (left out when it holds the home, the runtime base or `~/.plan-marshall`), the
+  device nodes and the `write_paths` that hold no credential location writable; the ignored secret files it is given as `withheldPaths`; and no job-private directory or socket. A project
+  root that cannot be confined this way is refused. `UpstreamServerScope` names the instance id (for the log), the
+  program and the worktree.
 * `JobEnvironmentComposer.forUpstreamServer(ProjectEnrolment, List<String>, String)` builds the base job environment
   and the egress proxy rows from scratch and filters them to the template record's `env` allowlist only; a variable
   outside the allowlist is absent in the child.
@@ -773,8 +791,9 @@ environment and egress types through narrow seams rather than a second implement
   in tests and confirms on a self-exit that no helper member of the group survived.
 
 These seams change no existing job behaviour and add no configuration key. See
-link:../adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001] and
-link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002].
+link:../adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001],
+link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002] and
+link:../adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR runtime-job/041].
 
 == Pitfalls
 

@@ -20,7 +20,7 @@
     "finding_id": { "type": "string", "pattern": "^F-[0-9]+$" },
     "source": {
       "type": "string",
-      "enum": ["analysis", "github_pr", "gitlab_mr", "ci", "self_review", "arch_gate", "compiler", "qgate", "security_audit", "code_review", "mutation"],
+      "enum": ["analysis", "review", "ci", "self_review", "arch_gate", "compiler", "qgate", "security_audit", "code_review", "mutation"],
       "description": "ci is a failed CI check filed by ci-verify (Phase Workflows Specification, step 22); it carries ci_failure. mutation is the opt-in mutation step; it carries finding_type."
     },
     "finding_type": {
@@ -31,7 +31,7 @@
     "provider": {
       "type": ["string", "null"],
       "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$",
-      "description": "Required (non-null) iff source == analysis: the id of the code analysis provider that reported the finding (for example sonar), the same id as in its analysis result record; null otherwise. No source value names a single analysis provider."
+      "description": "Required (non-null) iff source is analysis or review: for analysis the id of the code analysis provider that reported the finding (for example sonar), the same id as in its analysis result record; for review the id of the provider whose pull request or merge request the comment is on (for example github, gitlab, forgejo); null otherwise. No source value names a single provider."
     },
     "ci_failure": {
       "type": ["object", "null"],
@@ -182,7 +182,7 @@
   },
   "allOf": [
     {
-      "if": { "properties": { "source": { "const": "analysis" } }, "required": ["source"] },
+      "if": { "properties": { "source": { "enum": ["analysis", "review"] } }, "required": ["source"] },
       "then": { "required": ["provider"], "properties": { "provider": { "type": "string" } } },
       "else": { "properties": { "provider": { "type": "null" } } }
     },

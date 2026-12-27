@@ -1917,6 +1917,20 @@ link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Gui
 link:../pm-workflow/doc/adr/workflow-finalize/015-the-barrier-decides-over-ports.adoc[ADR workflow-finalize/015],
 link:../pm-core/doc/adr/core-findings/011-the-review-participation-record.adoc[ADR core-findings/011]
 
+Implementation (the one source `review` of a review comment, with the provider id of its forge, judged by the barrier
+for every forge alike and waived by `findings:review`):
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingSourceKind.java[FindingSourceKind],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingSourceKey.java[FindingSourceKey],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/Finding.java[Finding],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BarrierPredicates.java[BarrierPredicates]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSourceKeyTest.java[FindingSourceKeyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingCodecTest.java[FindingCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[ProviderNeutralityArchTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierPredicatesTest.java[BarrierPredicatesTest]
+
+Documentation (the one review source): link:../pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc[ADR core-findings/014]
+
 Implementation (the cross-plan merge mutex and its FIFO admission queue
 over the machine store `state/merge-queue.json`; the `git.branch-sync-state` probe and the `merge.sync-base`
 decision with the explicit push lease; the refusal routing, the dispatch choice and the server-rule retry budgets;
@@ -2074,7 +2088,7 @@ link:../pm-workflow/doc/adr/workflow-envelope/003-the-budget-is-resolved-from-pl
 link:implementation-watch/model-work.adoc#PM-WATCH-DISP-90[Implementation Watch § PM-WATCH-DISP-90]
 
 Implementation (the plan-task record, the envelope entity unit, the early ends and the closed `yield_reason`, the
-return evaluation and the next-envelope allocation, as pure library functions; the plan-task record
+return evaluation, in which every lost task takes the exit `hand_back`, and the next-envelope allocation, as pure library functions; the plan-task record
 lives beside `task-record.schema.json` in `pm-core` `core.store`, the state machine, return evaluation and allocator in
 `pm-workflow` `workflow.envelope`):
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
@@ -2226,6 +2240,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowCodecTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueStoreTest.java[EpicQueueStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParityTest.java[EpicQueueRowSchemaParityTest]
 
+Documentation (the closed status vocabulary of the row, twelve statuses each set by an act): link:../pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc[ADR core-store/176]
+
 Implementation (of the settings, launchability, admission, next work, epic-told and epic-row source read of PM-WF-15, the first half of PM-WATCH-DISP-37; the routes, unit text and the rest of the start transaction are owed outside): link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicSettingsSource.java[EpicSettingsSource], link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicToldPort.java[EpicToldPort], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettings.java[EpicSettings], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicLaunchability.java[EpicLaunchability], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRowSourceRead.java[EpicRowSourceRead]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRowSourceReadTest.java[EpicRowSourceReadTest]
@@ -2247,6 +2263,7 @@ the landing states, the units `epic.next-work`, `epic.analyze-landing` and `coor
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicReconciliation.java[EpicReconciliation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/PrerequisiteHolds.java[PrerequisiteHolds],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RefusedStartHolds.java[RefusedStartHolds] (a refused start holds its row with the gate's reason, a pass that is given a start check asks again, `retry` lifts it; `lifecycle_closed` holds nothing; the caller that reports a refusal, passes the check and registers `retry` is the assembly's and owed, link:plans/owed-outside.adoc[Owed Outside]),
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/FollowUpEdges.java[FollowUpEdges],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission],
@@ -2257,6 +2274,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/PullRequestO
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicReconciliationTest.java[EpicReconciliationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest] (`reconciled`, two overlapping rows in one pass, the failed start, the restart),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RefusedStartHoldsTest.java[RefusedStartHoldsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RecutEvaluationTest.java[RecutEvaluationTest] (an applied proposal evaluated again, the hold lifted with its edge)
 
@@ -2264,7 +2282,8 @@ Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reconci
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reaction_on_an_ended_plan[§ The Reaction on an Ended Plan],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told],
 link:../pm-workflow/doc/adr/workflow-epic/017-a-handed-back-row-is-settled-from-one-observation.adoc[ADR workflow-epic/017],
-link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018]
+link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018],
+link:../pm-workflow/doc/adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc[ADR workflow-epic/020]
 
 Implementation (of the epic decomposition's intent source claims, draft record and store, staged specification, checks,
 agreement, later runs, re-cut evaluation and operator-work guards):
@@ -2314,6 +2333,14 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftStore.java[R
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java[ReviewDraftStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftSchemaParityTest.java[ReviewDraftSchemaParityTest]
+
+Implementation (of the proposals that open a review of PM-WF-15: the guard of `review.open` and the submit of the
+planning role, which writes proposals into the draft and never a disposition; the job, its unit text and its prompt
+are owed outside): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewProposals.java[ReviewProposals]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewProposalsTest.java[ReviewProposalsTest]
+
+Documentation (the review proposals): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_proposals[Epic Package Developer Guide § The Review Proposals]
 
 Documentation (the review draft): link:../pm-core/doc/developer/core-store.adoc#_the_review_draft[Scope Stores Developer Guide § The Review Draft],
 link:../pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR core-store/121],
@@ -6466,13 +6493,19 @@ Verified by (the job token): link:../pm-runtime/src/test/java/de/planmarshall/ru
 
 Documentation: link:../pm-runtime/doc/developer/runtime-security.adoc[Authentication Seams Developer Guide]
 
-Implementation (the local upstream MCP server pool in `pm-runtime` package `runtime.upstream` — `UpstreamServerLauncher` resolves the template reference and the kit item's recorded pin through `TemplateVerdict` and refuses `template_unknown`, `update_available` or `catalogue_unreadable` before any spawn, records an owner start mark before loading the catalogue and claims the start atomically in the registry by owner, reference and effective pin (reusing a live instance of the same pin, joining a non-ended pending start, rechecking admission and owner lifetime after waits and refusing a start whose owner ended during the catalogue load), runs the record's `argv` and environment allowlist through `PmExecLauncher.launchPiped`, the job confinement of its project (`JobConfinementComposer.forUpstreamServer`), the environment built from the allowlist only (`JobEnvironmentComposer.forUpstreamServer`) and the `egress_hosts` proxy (`WorkerEgressProxy.startForBuild`), hands the caller the two streams and instance id with no job record, slot or `job_id`, ends with its single owner `worker` or `worktree` through `UpstreamServerRegistry`'s `workerEnded`/`worktreeRemoved` listener seam (neither `runtime.worker` nor `runtime.workspace` publishes an event), idempotently with `SIGTERM` then `SIGKILL` after the grace period through `TerminationProtocol`, leaves the instance active on a refused signal with its idle timer rearmed while a claim for the same key waits for the termination to settle, ends a `shared` instance after the fixed `900` second `UpstreamIdleTimer`, or when the server exits after its `stdin` closes (the runtime closes its end of the pipe; while the runtime lives its watcher probes and terminates a surviving helper group on a self-exit, and after an actual runtime crash the watcher is gone: stopping a server that ignores EOF and cleaning its orphan process group is owed to `pm-exec` in `pm-mcp-clients`), and ends every instance on drain and stop with `awaitQuiet` including pending starts, `endIdle` requesting termination off the drain thread and `terminateRemaining` reporting what did not end; the worker end and worktree removal call sites, the assembly's daemon wiring, the verification that the real `pm-exec` enforces confinement and network exclusion for the shipped templates after the `pm-exec` network-enforcement work owed to `pm-mcp-clients` lands, and the native-image build are owed to `plan-marshall-mcp`):
+Implementation (the local upstream MCP server pool in `pm-runtime` package `runtime.upstream` — `UpstreamServerLauncher` resolves the template reference and the kit item's recorded pin through `TemplateVerdict` and refuses `template_unknown`, `update_available`, `catalogue_unreadable` or, for `egress_hosts` without a proxy variable in the `env` allowlist, `proxy_not_allowlisted` before any spawn, refuses a start for a worker generation that already ended (the registry remembers the last `8192`), records an owner start mark before loading the catalogue and claims the start atomically in the registry by owner, reference and effective pin (reusing a live instance of the same pin, joining a non-ended pending start, rechecking admission and owner lifetime after waits and refusing a start whose owner ended during the catalogue load), runs the record's `argv` and environment allowlist through `PmExecLauncher.launchPiped`, a confinement of its own (`JobConfinementComposer.forUpstreamServer` with `UpstreamServerScope`: a listed read set of the project root, the template's program and the owner's worktree that holds no `build_credential_files` entry and no home credential location, the `write_paths` without a credential location, and the ignored secret files of an optional `WithheldFilesPort` listed and logged), the environment built from the allowlist only (`JobEnvironmentComposer.forUpstreamServer`) and the `egress_hosts` proxy (`WorkerEgressProxy.startForBuild`), hands the caller the two streams and instance id with no job record, slot or `job_id`, ends with its single owner `worker` or `worktree` through `UpstreamServerRegistry`'s `workerEnded`/`worktreeRemoved` listener seam, which `WorkerEnding` tells through its `WorkerEndListener` once per end of a generation after the terminal state and before the successor (two exits handled at the same moment, or one handled after `completed` dropped the request, can both reach the listener, which is idempotent) and `WorktreeRemovals` of `runtime.workspace` tells for a removed worktree (`WorkerGradingHarness.release` reports its own removal), idempotently with `SIGTERM` then `SIGKILL` after the grace period through `TerminationProtocol`, leaves the instance active on a refused signal with its idle timer rearmed while a claim for the same key waits for the termination to settle, ends a `shared` instance after the fixed `900` second `UpstreamIdleTimer`, or when the server exits after its `stdin` closes (the runtime closes its end of the pipe; while the runtime lives its watcher probes and terminates a surviving helper group on a self-exit, and after an actual runtime crash the watcher is gone: stopping a server that ignores EOF and cleaning its orphan process group is owed to `pm-exec` in `pm-mcp-clients`), and ends every instance on drain and stop with `awaitQuiet` including pending starts, `endIdle` requesting termination off the drain thread and `terminateRemaining` reporting what did not end; the registration of the two registry methods as those listeners, the report of the removals of the modules that cannot see `pm-runtime`, the wiring of the `WithheldFilesPort`, the assembly's daemon wiring, the verification that the real `pm-exec` enforces confinement and network exclusion for the shipped templates after the `pm-exec` network-enforcement work owed to `pm-mcp-clients` lands, and the native-image build are owed to `plan-marshall-mcp`):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerLauncher.java[UpstreamServerLauncher],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerInstance.java[UpstreamServerInstance],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerRegistry.java[UpstreamServerRegistry],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerOwner.java[UpstreamServerOwner],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamIdleTimer.java[UpstreamIdleTimer],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamRefusal.java[UpstreamRefusal],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerEnding.java[WorkerEnding],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerEndListener.java[WorkerEndListener],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerGradingHarness.java[WorkerGradingHarness],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/workspace/WorktreeRemovals.java[WorktreeRemovals],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/workspace/WorktreeRemovalListener.java[WorktreeRemovalListener],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/UpstreamServerScope.java[UpstreamServerScope],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/PmExecLauncher.java[PmExecLauncher],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java[JobConfinementComposer],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java[JobEnvironmentComposer],
@@ -6486,9 +6519,14 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServer
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamIdleTimerTest.java[UpstreamIdleTimerTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServerOwnerTest.java[UpstreamServerOwnerTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamRefusalTest.java[UpstreamRefusalTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamOwnershipTest.java[UpstreamOwnershipTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/UpstreamServerConfinementTest.java[UpstreamServerConfinementTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerEndingTest.java[WorkerEndingTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerGradingHarnessTest.java[WorkerGradingHarnessTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/workspace/WorktreeRemovalsTest.java[WorktreeRemovalsTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServerIT.java[UpstreamServerIT]
 
-Documentation: link:../pm-runtime/doc/developer/runtime-upstream.adoc[Local Upstream MCP Server Pool Developer Guide], link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide], link:../pm-runtime/doc/adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001], link:../pm-runtime/doc/adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002]
+Documentation: link:../pm-runtime/doc/developer/runtime-upstream.adoc[Local Upstream MCP Server Pool Developer Guide], link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide], link:../pm-runtime/doc/adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001], link:../pm-runtime/doc/adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002], link:../pm-runtime/doc/adr/runtime-upstream/003-an-ended-worker-generation-is-remembered-within-a-bound.adoc[ADR runtime-upstream/003], link:../pm-runtime/doc/adr/runtime-upstream/004-egress-hosts-need-a-proxy-variable-in-the-allowlist.adoc[ADR runtime-upstream/004], link:../pm-runtime/doc/adr/runtime-worker/046-the-end-path-tells-an-end-listener-once.adoc[ADR runtime-worker/046], link:../pm-runtime/doc/adr/runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR runtime-workspace/002], link:../pm-runtime/doc/adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR runtime-job/041], link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide], link:../pm-runtime/doc/developer/runtime-workspace.adoc[Workspace Confinement Developer Guide]
 
 [#PM-SEC-5]
 === PM-SEC-5: Subprocess Environment Sanitization & Linux Filesystem Confinement
@@ -6608,7 +6646,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java
 
 Documentation (the confinement and the environment): link:../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Developer Guide § Confinement and Job Environment (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-write-set[Developer Guide § The Write Set of a Worker (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Developer Guide § The Read Set and the Socket List of a Worker (`runtime.job`)], link:../pm-core/doc/developer/core-profile.adoc#credential-locations[Harness Profiles Developer Guide § Readable Paths and the Credential-Location Rule (`core.profile`)], link:../pm-runtime/doc/adr/runtime-job/014-confinement-and-environment-composed-outside-the-launcher.adoc[ADR runtime-job/014], link:../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020], link:../pm-runtime/doc/adr/runtime-job/021-the-worker-reads-only-its-listed-set.adoc[ADR runtime-job/021], link:../pm-runtime/doc/adr/runtime-job/022-the-socket-list-bounds-connect.adoc[ADR runtime-job/022], link:../pm-runtime/doc/adr/runtime-job/039-the-withheld-files-are-listed-and-logged-until-the-launcher-parses-them.adoc[ADR runtime-job/039], link:../pm-providers/pm-provider-git/doc/adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR provider-git/025], link:../pm-runtime/doc/adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR runtime-job/031], link:../pm-runtime/doc/adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR runtime-job/032], link:../pm-core/doc/adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021], link:../pm-runtime/doc/developer/runtime-job.adoc#build-egress[Developer Guide § Build Egress and the Build Read Set]
 
-Implementation (the record of the worker egress: the job record's `egress` for a worker (`enforced` or `unenforced`) and for a `build` or `project_script` job (`enforced`, `open` or `unenforced`), `egress_hosts` for a build job, the worker block's `endpoints`, `profile_source` and `profile_digest`, and the `egress` activity entry of a refused destination produced by `WorkerEgressActivity` and masked like a link target; the worker's proxy in production with its stop when the generation ends; the enforcement itself and the launch-report member remain `pm-exec`'s and outside this repository): link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java[JobRecord],
+Implementation (the record of the worker egress: the job record's `egress` for a worker (`enforced` or `unenforced`) and for a `build` or `project_script` job (`enforced`, `open` or `unenforced`), `egress_hosts` for a build job, the worker block's `endpoints`, `profile_source` and `profile_digest`, and the `egress` activity entry of a refused destination produced by `WorkerEgressActivity` and masked like a link target; the worker's proxy in production with its stop when the generation ends; the operator's acceptance of unenforced egress as the consent `accept_unenforced_egress`, read from the consent store at each call by `UnenforcedEgressAcceptance`, which counts an unreadable store as not accepted and which `ProfileWorkerEligibility` and the refusal methods of `SelfCheckResult` ask, as a supplier their caller passes, before a worker, a `build` or a `project_script` job is refused `egress_unenforced`; the wiring of the reader into the start paths is the assembly's and owed (link:plans/owed-outside.adoc[Owed Outside]); the enforcement itself and the launch-report member remain `pm-exec`'s and outside this repository): link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java[JobRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/config/UnenforcedEgressAcceptance.java[UnenforcedEgressAcceptance],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentKind.java[ConsentKind],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SelfCheckResult.java[SelfCheckResult],
 link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecordCodec.java[JobRecordCodec],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[SubprocessJobRunner],
 link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityEntry.java[ActivityEntry],
@@ -7486,8 +7527,8 @@ carries them and not yet wired into the runtime `pm-mcpd`: the pure predicate th
 start, which honours a shipped profile and honours a machine or project profile's `worker.eligible: true`, non-null
 `zero_tool` or an `enforced` tool set only when the record's stages passed on the runtime's platform — the `paths` stage
 beside `faults` and `egress`, at least ten `faults` trials, a platform with a confinement, `isolation` for an enforced
-tool set, and an `egress` recorded `unenforced` only while the machine's acceptance holds (an input value that defaults
-to not accepted) — and refuses a record written on another platform or verified for another document, with the reason and
+tool set, and an `egress` recorded `unenforced` only while the machine's acceptance holds (the consent
+`accept_unenforced_egress`, asked at every verdict and not accepted by default) — and refuses a record written on another platform or verified for another document, with the reason and
 the stage (or the member) that decided it; and the probe workspace, the decoy servers and the verifying-binary check the
 record's stages attest): link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java[ProfileWorkerEligibility],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/EligibilityVerdict.java[EligibilityVerdict],
@@ -8974,12 +9015,16 @@ Implementation (the one catalogue mechanism of `core.catalogue` — levels, key,
 member provenance, owner classes, sealed HMAC sidecar, findings and canonical digest — the catalogue digests in
 `config_hash` and `catalogues[]` of the published view, the lock `locks/catalogues.lock`, the review-bot records and
 their reader, the provider records and their reader, and the profile index of `ShippedProfiles`;
-the served `catalogues[]`, the operator acts and the native-binary test are owed
+the operator's act on a level file `CatalogueChange` with its staged pair of file and sidecar;
+the served `catalogues[]`, the routes of the operator acts and the native-binary test are owed
 outside; the domain, build-system and language-server records are the next paragraph):
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueDescriptor.java[CatalogueDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/Catalogue.java[Catalogue],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/EffectiveRecord.java[EffectiveRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLevelFile.java[CatalogueLevelFile],
+link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueChange.java[CatalogueChange],
+link:../pm-core/src/main/java/de/planmarshall/core/store/StagedPair.java[StagedPair],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueFinding.java[CatalogueFinding],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigHash.java[ConfigHash],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfiguration.java[EffectiveConfiguration],
@@ -9025,6 +9070,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryReac
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueLoaderTest.java[CatalogueLoaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueChangeTest.java[CatalogueChangeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/StagedPairTest.java[StagedPairTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/catalogue/CatalogueNativeImageTest.java[pm-runtime CatalogueNativeImageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest],
@@ -9034,6 +9081,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/RemovedSchemaMembersTes
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ProviderCatalogueTest.java[ProviderCatalogueTest]
 
 Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide],
+link:../pm-core/doc/adr/core-catalogue/007-a-level-file-is-written-by-one-act-as-a-staged-pair.adoc[ADR core-catalogue/007],
 link:../pm-core/doc/adr/core-catalogue/001-the-catalogue-mechanism-is-one-package.adoc[ADR core-catalogue/001],
 link:../pm-core/doc/adr/core-catalogue/002-the-sealed-catalogue-file-reuses-the-enrolment-sidecar.adoc[ADR core-catalogue/002],
 link:../pm-core/doc/adr/core-catalogue/003-the-effective-catalogue-digest-enters-config-hash.adoc[ADR core-catalogue/003],

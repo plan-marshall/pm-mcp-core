@@ -616,6 +616,9 @@ class GitMetadataJobTest {
                 "the first worktree job runs over an unchanged pre-check");
         runner.awaitSettled(first.jobId(), SETTLE_TIMEOUT).orElseThrow();
         var second = runner.start(gitJob(List.of("worktree", "add", worktree.toString())));
+        // the script of the second job writes gitdir and commondir again: the baseline is compared when it has ended
+        runner.awaitSettled(assertInstanceOf(JobRunner.StartResult.Started.class, second,
+                "the second worktree job is admitted").jobId(), SETTLE_TIMEOUT).orElseThrow();
 
         assertAll("The worktree the job created is the new baseline",
                 () -> assertInstanceOf(JobRunner.StartResult.Started.class, second,

@@ -175,7 +175,8 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @param requests the starts one caller asks for, all of one role
      * @return one outcome per request the role's bounds and the guard admitted, in request order; the requests beyond
      *         the role's count, and the requests left after the guard began to hold mid-batch, are not attempted and
-     *         have no outcome. A call that begins after the drain, and a call with no request, return an empty list.
+     *         have no outcome; a request the gate no longer admits mid-batch is declined {@code harness_ineligible}.
+     *         A call that begins after the drain, and a call with no request, return an empty list.
      * @throws NullPointerException     if the list or an element is {@code null}
      * @throws IllegalArgumentException if the requests name different roles
      * @throws RuntimeException         whatever a start raises — the eligibility gate, the verification, the
@@ -253,7 +254,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                     }
                 }
                 for (var request : startable(role, requests, endedGenerationIds)) {
-                    outcomes.add(startOne(request));
+                    // the gate is asked at each start: an acceptance withdrawn mid-batch declines the later requests
+                    outcomes.add(startOne(request, !outcomes.isEmpty()));
                     if (environment.startGuard().holds(roleName, harness)) {
                         // the guard filled mid-batch: the remaining requests are not attempted and count nothing
                         break;
@@ -432,6 +434,25 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
+     * What declines a request before it claims a slot, verifies, composes or counts. The caller holds this supervisor's
+     * monitor.
+     *
+     * @param role    the role of the request
+     * @param askGate whether the eligibility gate is asked again
+     * @return {@code STOPPED_ADMITTING} when the drain began before this request of the batch, else
+     *         {@code HARNESS_INELIGIBLE} when the gate is asked and no longer admits the harness, else empty
+     */
+    private Optional<WorkerStartRefusal> refusalBeforeClaim(EffectiveRole role, boolean askGate) {
+        if (!admitting) {
+            return Optional.of(WorkerStartRefusal.STOPPED_ADMITTING);
+        }
+        if (askGate && !environment.eligibilityGate().admits(role.artifact().name(), role.harness())) {
+            return Optional.of(WorkerStartRefusal.HARNESS_INELIGIBLE);
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Starts one request of an admitted batch: claims the model slot, verifies and composes outside the registry
      * monitor, waits for the harness's turn, then spawns and registers.
      * <p>
@@ -449,9 +470,11 @@ public final class WorkerSupervisor implements GradingWorkers {
      * the lease accounted for.
      *
      * @param request one admitted start request
+     * @param askGate whether the eligibility gate is asked again, as for every request after the first of a batch; it
+     *                is asked behind the drain check, so a drain keeps its own refusal
      * @return the started generation, or the refusal that declined it
      */
-    private StartOutcome startOne(WorkerStartRequest request) {
+    private StartOutcome startOne(WorkerStartRequest request, boolean askGate) {
         var role = request.role();
         var harness = role.harness();
         var generationId = JobId.random(JobId.Kind.LLM).value();
@@ -459,9 +482,9 @@ public final class WorkerSupervisor implements GradingWorkers {
         ModelSlots.Lease lease;
         WorkerLaunch launch;
         synchronized (this) {
-            if (!admitting) {
-                // the drain began before this request of the batch: it claims no slot, verifies, composes and counts
-                return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
+            var refusal = refusalBeforeClaim(role, askGate);
+            if (refusal.isPresent()) {
+                return new StartOutcome.Declined(refusal.get(), null);
             }
             var slots = request.chat() == null ? environment.slots() : chatSlots;
             var slot = slots.claim(generationId, role.artifact().name());
@@ -663,7 +686,7 @@ public final class WorkerSupervisor implements GradingWorkers {
 
     /**
      * Registers the started generation and logs it. In a working environment the method must not throw (see
-     * {@link #startOne(WorkerStartRequest)}): it reads the clock for the start instant and puts the generation built
+     * {@link #startOne(WorkerStartRequest, boolean)}): it reads the clock for the start instant and puts the generation built
      * from the launch, the request and the job id the start already holds into the registry.
      *
      * @param role    the role the generation belongs to

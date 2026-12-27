@@ -29,7 +29,8 @@ that ended without its submits is re-offered to the re-offer budget, closes `los
   finished chain tail, including the final deliverable's, is selected before `all_complete`, so its commit and build
   still run.
 * A task that ended without its submits answers `RE_OFFER` while the counted attempts stay within the re-offer budget
-  and `LOST` once the budget is spent; `handBack` is true when no runnable or resumable plan task remains.
+  and `LOST` once the budget is spent; `handBack` is true for every `LOST`, also while a runnable or resumable plan task
+  remains (amendment below).
 
 == Alternatives Considered
 
@@ -42,6 +43,14 @@ that ended without its submits is re-offered to the re-offer budget, closes `los
 
 The decision is deterministic and unit-tested for each outcome alone, for the pairs that can hold together and for the
 re-offer boundary; `execute.replan` consumes the trigger value without re-deriving it.
+
+== Amendment (PLAN-CL-108, 2026-12-27)
+
+`handBack` followed a `LOST` only when no runnable or resumable plan task remained. Phase Workflows § Task Envelope
+Execution, item 1, names no such condition: once the re-offers are spent the task closes `lost`, "and the state takes the
+Phase 5 fallback (the exit `hand_back`)". Both places that answer `LOST` set `handBack` now, and the sentence of the
+context above that ends "when no task can run" describes the rule before this amendment. A re-offer within the budget
+takes no fallback, as before.
 
 == Source
 

@@ -11,7 +11,6 @@ package de.planmarshall.workflow.chat;
 
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 
 import lombok.experimental.UtilityClass;
@@ -21,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * The chat about ended work (state-catalogue.adoc § Chatting with the Planning Role, Apply paths, <i>Ended work</i>;
  * PM-WF-24): read-only over the archived record, which it reads by its URI and never changes.
  * <p>
- * Its one proposal is a follow-up plan ({@link #PROPOSALS}): a description drafted in the chat that, once read back
+ * Its one proposal is a follow-up plan ({@link #FOLLOW_UP}): a description drafted in the chat that, once read back
  * and accepted, opens the start of a new plan in the project with that description stored. The description names the
  * ended plan, or for an ended epic the epic and the plan of it the chat was about where there was one;
  * {@link #proposal} appends that line to the draft before the read-back, so the operator accepts the text that is
@@ -38,9 +37,6 @@ public class EndedWorkChat {
 
     /** The one proposal of a chat about ended work: a follow-up plan. */
     public static final String FOLLOW_UP = "follow_up";
-
-    /** The closed set of proposals a chat about ended work makes; a lesson is not among them. */
-    public static final Set<String> PROPOSALS = Set.of(FOLLOW_UP);
 
     /** The finding of a follow-up whose subject is no ended plan and no ended epic. */
     public static final String NOT_ENDED_WORK = "not_ended_work";

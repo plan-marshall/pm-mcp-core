@@ -51,8 +51,7 @@ class EpicQueueRowTest {
 
     /** The closed plan vocabulary of the specification (Model Work § Git-Distributed Epic Ledger). */
     private static final Set<String> STATUSES = Set.of("staged", "running", "pausing", "paused", "handed_back",
-            "parked", "merged", "completed", "returned", "cancelled", "abandoned", "superseded", "split", "retired",
-            "transferred", "resolved");
+            "merged", "completed", "returned", "cancelled", "abandoned", "retired", "transferred");
 
     private static String planId() {
         return "plan-" + Generators.integers(1_000, 999_999).next();
@@ -129,7 +128,7 @@ class EpicQueueRowTest {
         var wireNames = Arrays.stream(Status.values()).map(Status::wireName)
                 .collect(Collectors.toUnmodifiableSet());
 
-        assertEquals(STATUSES, wireNames, "the statuses are the specification's sixteen");
+        assertEquals(STATUSES, wireNames, "the statuses are the specification's twelve");
     }
 
     @Test
@@ -140,11 +139,11 @@ class EpicQueueRowTest {
         var closed = statuses(Partition.TERMINAL_CLOSED_UNSHIPPED);
 
         assertAll("the status partition",
-                () -> assertEquals(Set.of("staged", "running", "pausing", "paused", "handed_back", "parked"), live,
+                () -> assertEquals(Set.of("staged", "running", "pausing", "paused", "handed_back"), live,
                         "the live partition is the specification's"),
                 () -> assertEquals(Set.of("merged", "completed"), shipped, "the shipped partition is the two"),
-                () -> assertEquals(Set.of("returned", "cancelled", "abandoned", "superseded", "split", "retired",
-                        "transferred", "resolved"), closed, "the closed-unshipped partition is the eight"),
+                () -> assertEquals(Set.of("returned", "cancelled", "abandoned", "retired", "transferred"), closed,
+                        "the closed-unshipped partition is the five"),
                 () -> assertEquals("terminal.closed_unshipped",
                         Partition.TERMINAL_CLOSED_UNSHIPPED.wireName(), "the partition's wire name is the schema's"));
     }

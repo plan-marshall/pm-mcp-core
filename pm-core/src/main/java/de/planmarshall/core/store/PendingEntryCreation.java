@@ -54,7 +54,9 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
  * The sources are copied, never moved file by file: every file is verified against the size and SHA-256 of the
  * manifest before it is written, a file that differs is refused, and the entry's directory goes whole in
  * {@link #finish}. The transcript is copied file by file, and a link or a special file in it refuses the move where the
- * sources refuse one; the question log is moved by {@link QuestionLog#moveEntryQuestions} and the grants given for the
+ * sources refuse one; a chat record among its files is laid aside as history under the name
+ * {@link ChatRecordStore#nameInCreatedScope} gives it, because the new scope's digest covers the copy and a chat the
+ * scope opens later for the same subject is written outside a transaction; the question log is moved by {@link QuestionLog#moveEntryQuestions} and the grants given for the
  * start by {@link GrantLog#moveEntryGrants}, as the record of the start that grants the new scope nothing; the decision
  * store is copied
  * and deleted with the entry, and the facts snapshots its decisions reference are copied from the workspace's
@@ -465,9 +467,19 @@ public final class PendingEntryCreation {
             throw new UncheckedIOException("The transcript of %s cannot be read".formatted(entryId), e);
         }
         for (var file : files) {
-            put(target, CHAT_DIRECTORY + "/" + slashPath(directory, file), read(file));
+            put(target, CHAT_DIRECTORY + "/" + nameInTarget(directory, file), read(file));
         }
         return files.size();
+    }
+
+    /**
+     * A chat record of the entry is laid aside under the name {@link ChatRecordStore#nameInCreatedScope} gives it,
+     * so a chat the new scope opens for the same subject never replaces a file the scope's digest covers; every
+     * other file keeps its path.
+     */
+    private static String nameInTarget(Path directory, Path file) {
+        var relative = slashPath(directory, file);
+        return file.getParent().equals(directory) ? ChatRecordStore.nameInCreatedScope(relative) : relative;
     }
 
     /** @return the path of a file relative to a base directory, its names joined with {@code /}; empty for the base */
