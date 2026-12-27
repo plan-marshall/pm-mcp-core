@@ -13,7 +13,7 @@ Accepted.
 
 The profile verification's stage table names the tasks its process stages run — the base task, the tool-call task, the
 multi-turn task and the decoy tasks — in one line of prose each
-(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles §
+(link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles §
 Profile Verification]). No specification states their text, their prompt or their output format, and a harness's answer
 is untrusted input: nothing of it may enter a record unread.
 
@@ -97,5 +97,5 @@ did not name; the landing reports them as surface drift (R19).
 PLAN-V2-148 Deliverable 3; the operator's answer of 2026-12-05 on the ask-at-refine; PLAN-V2-147's stage model
 (`VerificationStages`, `StageEvaluation`, the evaluation records); `StandardStages`, `ProbeReport`, `SettingsReport`,
 `Versions`, `IdentityEvaluation`, `EventsEvaluation`, `UsageEvaluation`;
-link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles §
+link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles §
 Profile Verification].

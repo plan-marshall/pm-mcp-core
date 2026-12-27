@@ -39,4 +39,4 @@ The `/api/v1/projects/{project_id}/entries` and `/api/v1/entries/{entry_id}` rou
 == Source
 
 * plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 3
-* link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#event-streams[Runtime Model § Events per Scope]
+* link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#event-streams[Runtime Model § Events per Scope]

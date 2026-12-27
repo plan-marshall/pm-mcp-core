@@ -108,7 +108,7 @@ digit         = "0" | nonzero_digit ;
 nonzero_digit = ? ASCII "1".."9" ? ;
 ----
 
-`param_name` is bounded as registered in the link:../identifiers/01-general-rules-and-registry.adoc#id-param-name[Identifier Registry]. `param_type` mirrors the DSL `type_spec` (link:../workflow-dsl.adoc[Workflow DSL Specification]): lists use the single syntax `list<…>` (for example `paths:list<text>?`), enum values may contain upper case (`enum[FIX|SUPPRESS|ACCEPT]`), and there is no free-form object type: the only object-valued type is the named schema reference `schema[<schema_name>]` (<<named-parameter-schemas>>), also as a list element (`list<schema[<schema_name>]>`).
+`param_name` is bounded as registered in the link:../identifiers/01-general-rules-and-registry.adoc#id-param-name[Identifier Registry]. `param_type` mirrors the DSL `type_spec` (link:../workflow-dsl.adoc[Workflow DSL Specification]): lists use the single syntax `list<…>` (for example `paths:list<text>?`), enum values may contain upper case (`enum[RETRY|WAIVE|ESCALATE]`), and there is no free-form object type: the only object-valued type is the named schema reference `schema[<schema_name>]` (<<named-parameter-schemas>>), also as a list element (`list<schema[<schema_name>]>`).
 
 [#secret-parameters]
 ==== Secret Parameters
@@ -148,7 +148,7 @@ A client that does not know the type `secret` refuses the link instead of render
 |The same credential form and terminal command; the act names the entry, and the secret travels in the body of the form's request.
 
 |`kit_add` of a server with a credential
-|link:../state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[`kit-intake`]
+|link:../state-catalogue/21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[`kit-intake`]
 |The entry of the server's credential names no place of its own: it is stored with the credential form's endpoint under the server's credential key when the connection and the fetch of the tool list succeed (link:../credentials-and-enrolment/01-provider-credentials.adoc[Credentials & Enrolment Specification]). No link of `kit-intake` carries it.
 |===
 

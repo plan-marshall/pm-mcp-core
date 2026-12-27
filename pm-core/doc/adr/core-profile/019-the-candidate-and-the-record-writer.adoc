@@ -19,7 +19,7 @@ non-null with its base task and `isolation`'s extension isolation, with the meas
 `tool_result_limit_chars` is the largest passing size when a larger one failed. "A value whose stage did not run keeps the
 draft's value with `status: declared` where the schema requires one, and the three claims above fall back to their closed
 side"
-(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]).
+(link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles § Profile Verification]).
 
 At the head there is no writer: `VerificationRecord` reads the record and no class produces one, and the record's own
 rule that it "holds no path, no host name, no user name, no environment value, and no model output" had no enforcing

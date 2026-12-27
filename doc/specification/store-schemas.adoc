@@ -81,11 +81,11 @@ _See Requirements:_
 
 Implemented in (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]):
 
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[`pm-core`]: the stores of the scopes, format versioning, digests and lock ordering
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-runtime[`pm-runtime`]: part 12: the machine's stores
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-workflow[`pm-workflow`]: part 14: the plan instance and its composition log
-* the CI contract of the provider module `pm-provider-ci` (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-ci[Module Structure § `pm-provider-ci`]): part 09: the provider derivations
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-forgejo[`pm-provider-forgejo`]: part 09: the host detection of a Forgejo forge
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-core[`pm-core`]: the stores of the scopes, format versioning, digests and lock ordering
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-runtime[`pm-runtime`]: part 12: the machine's stores
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-workflow[`pm-workflow`]: part 14: the plan instance and its composition log
+* the CI contract of the provider module `pm-provider-ci` (link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-ci[Module Structure § `pm-provider-ci`]): part 09: the provider derivations
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-forgejo[`pm-provider-forgejo`]: part 09: the host detection of a Forgejo forge
 
 == Parts
 

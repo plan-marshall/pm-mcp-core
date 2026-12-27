@@ -138,7 +138,7 @@ and maps failed responses to the operation outcomes.
 
 _Requirements:_ link:{req}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1], link:{req}/requirements/09-technology.adoc#PM-TECH-2[PM-TECH-2]
 
-* Specification: link:{docs}/specification/module-structure.adoc#module-pm-provider-http[Module Structure § `pm-provider-http`],
+* Specification: link:{docs}/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-http[Module Structure § `pm-provider-http`],
   link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials & Enrolment § Agent Credentials of the Native Variant],
   link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc[Credentials & Enrolment § Outbound HTTPS]
 * Decisions: link:../adr/provider-http/001-neutral-class-names.adoc[ADR 001], link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017]

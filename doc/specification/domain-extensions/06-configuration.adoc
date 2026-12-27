@@ -98,14 +98,14 @@ The daemon maintains learned operational metrics and job journals in Tier 3 serv
 4. *Crash Replay & Atomic Fate Recording*: Every spawned job is recorded in the daemon's write-ahead job journal, one job record `<PM_MCP_BASE>/projects/<project_id>/jobs/<job_id>.json` per job (link:../store-schemas/10-job-and-lesson-records.adoc#job-record[Store Schemas Specification, Job Record]), prior to `ProcessBuilder.start()`. Request status (`running`) is never treated as terminal fate; terminal fate (`succeeded`, `failed`, `failed_unparsed`, `timed_out`, `cancelled`, `killed`, `indeterminate`), derived by link:../job-runtime/01-pipeline-and-subprocesses.adoc#outcome-derivation[Job Runtime Specification, Outcome Derivation], is written atomically at process termination; `refused` is written atomically when the job is refused before spawn, so no journal entry of a refused job ever reaches `ProcessBuilder.start()`. If the daemon restarts while a job record is still `running`, journal replay settles the orphaned job `killed` ("do not retry blindly") by the recovery rules of link:../job-runtime.adoc[Job Runtime Specification] and attaches no synthetic error findings.
 
 [#config-upgrades]
-== Configuration Validation & Upgrades Before 1.0 (`PM-EXT-7`)
+== Configuration Validation & Format Enforcement (`PM-EXT-7`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-7[PM-EXT-7: Configuration Versioning, Validation & Zero-CoT Upgrades]_
 
 `PM-MCP` has no configuration migration machinery and puts no migration instruction into a model's context. Team files are sparse and hold no defaults, so there is nothing to seed, sync, sort, normalize, or offer through a ledger; there is no `system` block, no seed fingerprint, no migration chain, and no startup migration. It never reads, converts, or upgrades a `plan-marshall` `.plan/marshal.json` (`PM-MIG-2`).
 
 === 1. One Version Rule for Every File Kind
 
-Every team configuration file, the operator's `local-config.json`, every enrolment and credential file, every server store, and every workflow unit declares its format version (`format_version`, or the `format` of a unit header). Before 1.0 a binary accepts exactly the current version of each kind and refuses any other with `format_outdated` or `format_newer` naming the file (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Store Schemas Specification, Format Versioning]); a reader never rewrites a file. A shape changes only with a new version; a build test holds each kind to that (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Format Versioning], item 1).
+Every team configuration file, the operator's `local-config.json`, every enrolment and credential file, every server store, and every workflow unit declares its format version (`format_version`, or the `format` of a unit header). Each binary accepts only the exact current version of each kind and refuses any other with `format_outdated` or `format_newer` naming the file (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Store Schemas Specification, Format Versioning]); a reader never rewrites a file. A shape changes only with a new version; a build test holds each kind to that (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Format Versioning], item 1).
 
 [#config-file-kinds]
 === 1a. Configuration File Kinds
@@ -279,14 +279,14 @@ Every plan executes its own *plan instance*, the immutable versions of its plan 
 
 === 6. Build-Time Verification
 
-JUnit 5 build tests enforce, in `pm-core` (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[Module Structure Specification]):
+JUnit 5 build tests enforce, in `pm-core` (link:../../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-core[Module Structure Specification]):
 
 ** Every configuration schema is closed at every level and valid JSON Schema (draft 2020-12); the compiled default table satisfies it.
 ** Every kind of <<config-file-kinds>> keeps its shape within its version: the pin of each kind's version and schema digest (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Store Schemas Specification, Format Versioning], item 1).
 ** Every shipped role artifact is valid against its schema and the harness profile of its harness.
 ** Every shipped catalogue record of the module is valid, every `implementation` it names resolves, and every registered implementation is named by a shipped record (xref:07-catalogues.adoc#catalogue-validation[Catalogues as Data, Validation]); each catalogue validator is pinned to its schema file by a parity test.
 
-and in `pm-workflow` (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-workflow[Module Structure Specification]), which holds the default units and composes the plan instances:
+and in `pm-workflow` (link:../../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-workflow[Module Structure Specification]), which holds the default units and composes the plan instances:
 
 ** Every default workflow unit passes the static verification rules and the compiled invariants (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL Specification]), and the invariant checker refuses a fixture set of weakened units (a mandatory step removed, the push barrier bypassed, the Q-Gate removed from a phase that requires it); the check of the units against the assembled primitive catalogue runs in `pm-mcp-server`.
 ** Every role the default units name is defined by the shipped default role set.
