@@ -27,9 +27,10 @@ import lombok.Builder;
  * @param headBranch the branch the pull request merges from
  * @param headSha    the head commit
  * @param headWritable whether the credential can push to the head branch
- * @param changedPaths the changed paths
+ * @param changedPaths the changed paths; a renamed file counts with its new and its old path, as the realized footprint
+ *                     of a plan counts it, because a file that is renamed away is changed too
  * @param changedPathsComplete whether the list names every changed path; {@code false} where the forge or the read cut
- *                     it, so that a rule over the paths never takes a cut list for the whole one
+ *                     it or a renamed file comes without its old path, so that a rule over the paths never takes a cut list for the whole one
  * @since 0.1
  */
 @Builder

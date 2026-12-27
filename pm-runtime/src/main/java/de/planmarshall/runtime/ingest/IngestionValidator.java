@@ -111,7 +111,8 @@ public class IngestionValidator {
      *               {@code link_rejected}, {@code link_placeholder}, {@code link_ip_address},
      *               {@code link_outside_allowlist} or {@code reference_definition}; in cleaning mode {@code html_block}, {@code html_inline},
      *               {@code html_comment}, {@code details_block}, {@code image}, {@code link_neutralized},
-     *               {@code reference_definition}, {@code footer}, {@code hidden_character} or {@code markup_withheld}
+     *               {@code link_title}, {@code reference_definition}, {@code footer}, {@code hidden_character} or
+     *               {@code markup_withheld}
      * @param detail what was found, for the operator
      */
     public record Finding(String kind, String detail) {
