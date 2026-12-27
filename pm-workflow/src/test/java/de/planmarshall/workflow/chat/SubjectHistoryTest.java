@@ -113,8 +113,8 @@ class SubjectHistoryTest {
         expect(workers.end(anyObject())).andStubReturn(new WorkerEndPort.EndResult.Ended(0));
         replay(workers);
         acts = new PlanActivityActs(runtime, ReplanFixtures.PROJECT, locks, _ -> {
-            // the audit of an act is not what the narrative reads
-        }, Clock.fixed(opened, ZoneOffset.UTC),
+                    // the audit of an act is not what the narrative reads
+                }, Clock.fixed(opened, ZoneOffset.UTC),
                 TaskProtocol.builder(QueueStore.ofProject(runtime, ReplanFixtures.PROJECT, locks), locks).build(),
                 workers);
         kept = new ArrayList<>();

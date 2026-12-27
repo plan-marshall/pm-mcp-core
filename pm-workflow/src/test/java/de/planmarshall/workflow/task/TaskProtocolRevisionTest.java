@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -90,7 +91,7 @@ class TaskProtocolRevisionTest {
         var executing = ((CallResult.Accepted) protocol.acknowledge(TaskFixtures.call(offered),
                 TaskFixtures.AT.plusSeconds(1))).task();
         return ((CallResult.Accepted) protocol.hold(TaskFixtures.call(executing), new Continuation(QUESTION,
-                ContinuationForm.HOLD, TaskFixtures.AT.plusSeconds(600), null, null, null, null, null, null),
+                        ContinuationForm.HOLD, TaskFixtures.AT.plusSeconds(600), null, null, null, null, null, null),
                 TaskFixtures.AT.plusSeconds(2))).task();
     }
 

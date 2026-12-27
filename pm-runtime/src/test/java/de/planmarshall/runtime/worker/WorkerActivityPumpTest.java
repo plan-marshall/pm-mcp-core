@@ -412,7 +412,7 @@ class WorkerActivityPumpTest {
         assertAll("a stream with an open quote behind a credential label",
                 () -> assertEquals(4, appended, "every event of the stream is appended"),
                 () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_CALL, ActivityEntry.Kind.TEXT,
-                        ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TEXT),
+                                ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TEXT),
                         entries.stream().map(ActivityEntry::kind).toList(), "each event keeps its own kind"),
                 () -> assertEquals(List.of(second, third, "it is done' and more"),
                         entries.stream().skip(1).map(ActivityEntry::text).toList(),

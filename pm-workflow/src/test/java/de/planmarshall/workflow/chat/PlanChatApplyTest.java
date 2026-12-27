@@ -913,7 +913,7 @@ class PlanChatApplyTest {
                 // no audit record is owed by the apply
             }, Clock.fixed(ReplanFixtures.AT, ZoneOffset.UTC), hook);
             assertInstanceOf(Applied.class, PlanChatApply.boundary(plan.scope(), failing, input,
-                    ReplanFixtures.nicePorts(), new BoundaryPorts(anyFollow(), untouched)),
+                            ReplanFixtures.nicePorts(), new BoundaryPorts(anyFollow(), untouched)),
                     "the boundary staged the revision");
             assertThrows(IllegalStateException.class, failing::commit, "the commit of the boundary fails");
             verify(untouched);
