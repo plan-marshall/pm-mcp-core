@@ -401,15 +401,15 @@ class PlanTimeTest {
         }
 
         @Test
-        @DisplayName("a wait of less than a millisecond is no wait without a record, because the engine drops it")
+        @DisplayName("a wait too short for its row has no record either and is unmeasured")
         void waitTooShortForItsRow() {
             var start = T0.plusNanos(900_000L);
             var next = T0.plusNanos(1_200_000L);
-            var history = List.of(PlanHistoryLine.of(1, Event.ENTERED, ASK, List.of(), EXECUTE, null, 1, start),
+            var history = List.of(PlanHistoryLine.of(1, Event.ENTERED, TASK, List.of(), EXECUTE, null, 1, start),
                     PlanHistoryLine.of(2, Event.ENTERED, STEP, List.of(), EXECUTE, null, 1, next));
 
-            assertEquals(Duration.ZERO, unmeasured(inputs(running(STEP), history, List.of(), 1)),
-                    "the engine writes no row for this wait");
+            assertEquals(Duration.ofMillis(1), unmeasured(inputs(running(STEP), history, List.of(), 1)),
+                    "no row says that the runtime worked");
         }
 
         private Duration unmeasured(Inputs inputs) {

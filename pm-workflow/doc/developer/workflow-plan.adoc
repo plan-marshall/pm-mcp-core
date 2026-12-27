@@ -639,8 +639,7 @@ is a pure function over handed-in values and is stored nowhere:
 `TimePieces` cuts the span at the ends of every wait and gives each piece to the first group that covers it, so the
 groups and the unmeasured part add up to the span to the millisecond, the unit of the wait rows. A piece no wait covers is
 the runtime's own time only where the plan did not rest: a rest in a waiting state without a record is `unmeasured`,
-however short it is. The one exception is a wait of less than a millisecond for a reason the engine writes: `WaitSlices`
-drops it, so it needs no record.
+however short it is. That includes a wait of less than a millisecond, for which `WaitSlices` writes no row.
 
 `PlanTimeReading` finds the waits:
 
