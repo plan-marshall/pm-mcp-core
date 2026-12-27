@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -31,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.domain.DomainDescriptorRefusal.Outcome;
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * {@link DomainDescriptorValidator} is hand-written over the streaming reader {@link DescriptorReader}, like
@@ -42,6 +42,11 @@ import de.planmarshall.core.profile.JsonNode;
  * <p>
  * The fixture documents are golden files written for the test, and the member names, the enumeration values and the
  * skill URI grammar are the wire format; the mutations below are the contract of the refusal cases.
+ * <p>
+ * Every literal of this class is the contract: the descriptor documents and their mutations, the domain ids and the
+ * file names that carry them (a descriptor file is named {@code <domain_id>.json}), the keys, pointers and reasons of
+ * a refusal. Generated are the values without meaning: the name of a file that is refused before its domain id is
+ * read or for not being {@code java.json}, and the domain ids and display names of the descriptors built in memory.
  */
 @EnableGeneratorController
 @DisplayName("Domain descriptor validation")
@@ -79,6 +84,14 @@ class DomainDescriptorValidatorTest {
         var text = fixture(resource).replace("\r\n", "\n");
         assertTrue(text.contains(from), "The fixture carries the mutated text");
         return text.replace(from, to);
+    }
+
+    private static String word() {
+        return CoreGenerators.lowerCaseWords(3, 8).next();
+    }
+
+    private static String anyFileName() {
+        return "f" + word() + ".json";
     }
 
     private static DomainDescriptorRefusal refused(String document, String fileName) {
@@ -260,18 +273,21 @@ class DomainDescriptorValidatorTest {
         @Test
         @DisplayName("an unparsable document is refused as unreadable")
         void unparsableRefused() {
-            var refusal = refused("{\"format_version\": 1", "java.json");
+            var fileName = anyFileName();
+            var refusal = refused("{\"format_version\": 1", fileName);
 
             assertAll(
                     () -> assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refusal.outcome(),
                             "The document is not readable as JSON"),
-                    () -> assertTrue(refusal.getMessage().contains("java.json"), "The refusal names the file"));
+                    () -> assertTrue(refusal.getMessage().contains(fileName), "The refusal names the file"));
         }
 
         @Test
         @DisplayName("a domain id that is not the file's name is refused")
         void domainIdMismatchRefused() {
-            assertRefused(refused(fixture(JAVA), "kotlin.json"), "kotlin.json", "domain_id",
+            var otherFileName = anyFileName();
+
+            assertRefused(refused(fixture(JAVA), otherFileName), otherFileName, "domain_id",
                     Outcome.DESCRIPTOR_UNRESOLVED);
         }
 
@@ -391,14 +407,14 @@ class DomainDescriptorValidatorTest {
         void oversizedDocumentUnreadable() {
             var document = "{\"display_name\": \"" + "x".repeat(70_000) + "\"}";
 
-            assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refused(document, "big.json").outcome(),
+            assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refused(document, anyFileName()).outcome(),
                     "The size bound is a reader failure");
         }
 
         @Test
         @DisplayName("an empty document is unreadable")
         void emptyDocumentUnreadable() {
-            assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refused("", "empty.json").outcome(),
+            assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refused("", anyFileName()).outcome(),
                     "An empty document is not JSON");
         }
 
@@ -407,7 +423,7 @@ class DomainDescriptorValidatorTest {
         void nestedDepthBoundCarriesItsPointer() {
             var depth = 17;
             var document = "{\"a\":".repeat(depth) + "1" + "}".repeat(depth);
-            var refusal = refused(document, "deep.json");
+            var refusal = refused(document, anyFileName());
 
             assertAll(
                     () -> assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refusal.outcome(),
@@ -884,8 +900,8 @@ class DomainDescriptorValidatorTest {
     private static DomainDescriptor.DomainDescriptorBuilder minimalBuilder() {
         return DomainDescriptor.builder()
                 .formatVersion(1)
-                .domainId("minimal")
-                .displayName("Minimal")
+                .domainId("m" + word())
+                .displayName(word())
                 .alwaysOn(false)
                 .providesFileGlobs(List.of())
                 .skillsByProfile(Map.of())
@@ -939,24 +955,26 @@ class DomainDescriptorValidatorTest {
     @DisplayName("two enabled descriptors of one id are refused as a duplicate, though one is the child of a disabled"
             + " parent and would be omitted")
     void duplicateIdWithDisabledParentIsRefused() {
-        var disabledParent = minimalBuilder().domainId("parent").displayName("Parent").enabled(false).build();
-        var child = minimalBuilder().domainId("child").displayName("Child").additiveTo("parent").build();
-        var standalone = minimalBuilder().domainId("child").displayName("Other child").build();
+        var parentId = "p" + word();
+        var childId = "c" + word();
+        var disabledParent = minimalBuilder().domainId(parentId).enabled(false).build();
+        var child = minimalBuilder().domainId(childId).additiveTo(parentId).build();
+        var standalone = minimalBuilder().domainId(childId).build();
         var descriptors = List.of(disabledParent, child, standalone);
 
         var refusal = assertThrows(IllegalArgumentException.class,
                 () -> DomainCatalog.of(descriptors),
                 "The duplicate enabled id is refused before omission");
 
-        assertTrue(refusal.getMessage().contains("child"), "The refusal names the duplicate id");
+        assertTrue(refusal.getMessage().contains(childId), "The refusal names the duplicate id");
     }
 
     @Test
     @DisplayName("an enabled child of a disabled additive parent is switched off with it")
     void childOfDisabledParentIsSwitchedOff() {
-        var displayName = Generators.letterStrings(3, 10).next();
-        var disabledParent = minimalBuilder().domainId("parent").displayName(displayName).enabled(false).build();
-        var child = minimalBuilder().domainId("child").displayName(displayName).additiveTo("parent").build();
+        var parentId = "p" + word();
+        var disabledParent = minimalBuilder().domainId(parentId).enabled(false).build();
+        var child = minimalBuilder().domainId("c" + word()).additiveTo(parentId).build();
 
         var catalogue = DomainCatalog.of(List.of(disabledParent, child));
 

@@ -37,6 +37,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * {@link AsciidocFormatter} applies the closed list of house rules of {@code asciidoc.format} (Domain Extensions §
@@ -48,6 +49,10 @@ import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
  * <p>
  * The fixture documents below {@code src/test/resources/asciidoc/format} are written for the test: their names and the
  * lines they place each defect on are the fixture contract, and the test says so where it uses one literally.
+ * <p>
+ * Every literal of this class is the contract: the document bodies handed to the formatter, the texts and line numbers
+ * expected of them, the rule ids and the recorded cases of {@code asciidoctor-block-cases.tsv}. The one arbitrary value
+ * is the name a document is formatted under, which the formatter only echoes into its findings; it is generated.
  */
 @EnableGeneratorController
 @DisplayName("AsciiDoc house-rule formatter")
@@ -64,6 +69,10 @@ class AsciidocFormatterTest {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static String documentName() {
+        return CoreGenerators.lowerCaseWords(3, 12).next() + ".adoc";
     }
 
     private static List<DocumentFinding> findingsWithRule(List<DocumentFinding> findings, String rule) {
@@ -177,7 +186,8 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("removes trailing whitespace and reports each changed line")
         void noTrailingWhitespace() {
-            var result = AsciidocFormatter.format(fixture("trailing.adoc"), "trailing.adoc");
+            var name = documentName();
+            var result = AsciidocFormatter.format(fixture("trailing.adoc"), name);
             var findings = findingsWithRule(result.findings(), "format.trailing-whitespace");
 
             assertAll("The trailing whitespace rule",
@@ -185,7 +195,7 @@ class AsciidocFormatterTest {
                     () -> assertEquals(3, findings.get(0).line(), "The first changed line is line 3"),
                     () -> assertEquals(4, findings.get(1).line(), "The second changed line is line 4"),
                     () -> assertEquals(Severity.WARNING, findings.get(0).severity(), "A format finding is a warning"),
-                    () -> assertEquals("trailing.adoc", findings.get(0).file(), "The finding names the file"),
+                    () -> assertEquals(name, findings.get(0).file(), "The finding names the file"),
                     () -> assertTrue(result.text().lines()
                                     .noneMatch(line -> line.endsWith(" ") || line.endsWith("\t")),
                             "No line keeps trailing whitespace"));
@@ -194,14 +204,14 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("ensures exactly one newline at the end of the file")
         void singleFinalNewline() {
-            var result = AsciidocFormatter.format(fixture("final-newline.adoc"), "final-newline.adoc");
+            var name = documentName();
+            var result = AsciidocFormatter.format(fixture("final-newline.adoc"), name);
             var findings = findingsWithRule(result.findings(), "format.final-newline");
 
             assertAll("The final newline rule",
                     () -> assertEquals(1, findings.size(), "The missing final newline is reported"),
                     () -> assertEquals(3, findings.getFirst().line(), "The finding names the last line"),
-                    () -> assertEquals("final-newline.adoc", findings.getFirst().file(),
-                            "The finding names the file"),
+                    () -> assertEquals(name, findings.getFirst().file(), "The finding names the file"),
                     () -> assertTrue(result.text().endsWith("\n"), "The formatted text ends with a newline"),
                     () -> assertFalse(result.text().endsWith("\n\n"), "It ends with exactly one newline"));
         }
@@ -209,9 +219,9 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("normalizes CRLF line endings and newline-only files")
         void crlfAndNewlineOnlyInputs() {
-            var crlf = AsciidocFormatter.format("a  \r\n", "crlf.adoc");
-            var newlineOnly = AsciidocFormatter.format("\n\n", "newline-only.adoc");
-            var whitespaceOnly = AsciidocFormatter.format(" \n", "whitespace-only.adoc");
+            var crlf = AsciidocFormatter.format("a  \r\n", documentName());
+            var newlineOnly = AsciidocFormatter.format("\n\n", documentName());
+            var whitespaceOnly = AsciidocFormatter.format(" \n", documentName());
 
             assertAll("The line-ending cases",
                     () -> assertEquals("a\n", crlf.text(), "The CRLF input yields an LF file"),
@@ -231,10 +241,11 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("reports CRLF and lone CR line endings and agrees with the check form")
         void crlfAndLoneCrAreReported() {
-            var crlf = AsciidocFormatter.format("a\r\nb\r\n", "crlf.adoc");
-            var loneCr = AsciidocFormatter.format("a\nb\rc\n", "cr.adoc");
+            var crlfName = documentName();
+            var crlf = AsciidocFormatter.format("a\r\nb\r\n", crlfName);
+            var loneCr = AsciidocFormatter.format("a\nb\rc\n", documentName());
             var crlfCheck = assertInstanceOf(Findings.class,
-                    AsciidocFormatter.check("a\r\nb\r\n", "crlf.adoc"), "The check form returns findings");
+                    AsciidocFormatter.check("a\r\nb\r\n", crlfName), "The check form returns findings");
             var crlfFindings = findingsWithRule(crlf.findings(), "format.line-ending");
             var loneCrFindings = findingsWithRule(loneCr.findings(), "format.line-ending");
 
@@ -251,7 +262,7 @@ class AsciidocFormatterTest {
         @DisplayName("strips trailing whitespace inside comment blocks and keeps passthrough content verbatim")
         void trailingWhitespaceInCommentBlocksIsStrippedAndPassthroughIsVerbatim() {
             var source = "////\ncomment  \n////\n++++\npass  \n++++\n";
-            var result = AsciidocFormatter.format(source, "comments.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var trailing = findingsWithRule(result.findings(), "format.trailing-whitespace");
 
             assertAll("The comment and passthrough content",
@@ -267,7 +278,7 @@ class AsciidocFormatterTest {
         @DisplayName("does not insert a blank before an indented literal-paragraph delimiter")
         void indentedLiteralParagraphDelimiterNeedsNoBlankLine(String marker) {
             var source = "A paragraph line.\n    " + marker.repeat(4) + "\ncontinuation\n";
-            var result = AsciidocFormatter.format(source, "indented.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The indented delimiter",
                     () -> assertEquals(source, result.text(), "The indented delimiter gets no blank line"),
@@ -280,7 +291,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps a list continuation attached before a delimited block")
         void listContinuationBeforeDelimitedBlockNeedsNoBlankLine(String block) {
             var source = "* item\n+\n" + block;
-            var result = AsciidocFormatter.format(source, "continuation.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The list continuation",
                     () -> assertEquals(source, result.text(), "The continuation stays attached to its block"),
@@ -293,7 +304,7 @@ class AsciidocFormatterTest {
         @DisplayName("still inserts a blank line after a paragraph before the same block")
         void paragraphBeforeDelimitedBlockStillGainsBlankLine(String block) {
             var source = "A real paragraph.\n" + block;
-            var result = AsciidocFormatter.format(source, "paragraph-control.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The matched paragraph control",
                     () -> assertEquals(1, findingsWithRule(result.findings(), "format.blank-line").size(),
@@ -306,7 +317,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps a multi-line table cell before the closing table delimiter")
         void multiLineTableCellBeforeClosingTableNeedsNoBlankLine() {
             var source = "|===\n|foo\ncontinued text\n|===\n";
-            var result = AsciidocFormatter.format(source, "table-cell-closing.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The multi-line table cell",
                     () -> assertEquals(source, result.text(), "The closing table delimiter stays attached"),
@@ -318,7 +329,7 @@ class AsciidocFormatterTest {
         @DisplayName("still inserts a blank line before an opening table outside a table")
         void paragraphBeforeOpeningTableGainsBlankLine() {
             var source = "A paragraph before a table.\n|===\n|Cell\n|===\n";
-            var result = AsciidocFormatter.format(source, "opening-table.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The opening table control",
                     () -> assertEquals(1, findingsWithRule(result.findings(), "format.blank-line").size(),
@@ -334,8 +345,8 @@ class AsciidocFormatterTest {
             // the document bodies are the contract: an AsciiDoc cell holds the paragraph line, and a closer follows
             var beforeTheNestedCloser = "|===\na|\n!===\na!foo\ncontinued text\n!===\n|===\n";
             var beforeTheOuterCloser = "|===\na|\n!===\n!foo\n!===\ntext after the nested table\n|===\n";
-            var nested = AsciidocFormatter.format(beforeTheNestedCloser, "nested-closing.adoc");
-            var outer = AsciidocFormatter.format(beforeTheOuterCloser, "outer-closing.adoc");
+            var nested = AsciidocFormatter.format(beforeTheNestedCloser, documentName());
+            var outer = AsciidocFormatter.format(beforeTheOuterCloser, documentName());
 
             assertAll("The nested table control",
                     () -> assertEquals(beforeTheNestedCloser, nested.text(), "The nested closer stays attached"),
@@ -351,7 +362,7 @@ class AsciidocFormatterTest {
         @DisplayName("reads a quoted multi-character or non-ASCII table separator")
         void quotedTableSeparatorIsReadCorrectly(String separator) {
             var source = "[separator=\"" + separator + "\"]\n|===\n" + separator + "Cell\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "quoted-separator.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The quoted table separator",
                     () -> assertEquals(source, result.text(), "The table with the quoted separator is unchanged"),
@@ -363,7 +374,7 @@ class AsciidocFormatterTest {
         @DisplayName("does not leak a table separator attribute to a later table")
         void separatorAttributeNotFollowedByTableDoesNotLeak() {
             var source = "A paragraph.\n\n[separator=;]\nNot a table.\n\n|===\na|b\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "separator-leak.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The separator attribute scope",
                     () -> assertEquals(source, result.text(), "The later table keeps its default separator"),
@@ -375,7 +386,7 @@ class AsciidocFormatterTest {
         @DisplayName("clears CSV handling when an explicit format overrides it")
         void explicitFormatOverridesCsv() {
             var source = "[format=csv]\n[format=psv]\n|===\na|Cell\nparagraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "csv-overridden.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The overridden CSV format",
@@ -388,7 +399,7 @@ class AsciidocFormatterTest {
         @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#attachedParagraphForms")
         @DisplayName("keeps the list context across a continuation line for an attached paragraph")
         void attachedParagraphAfterContinuationNeedsNoBlankLine(String source) {
-            var result = AsciidocFormatter.format(source, "attached-paragraph.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The attached paragraph form",
                     () -> assertEquals(source, result.text(), "The next item keeps its list context"),
@@ -400,7 +411,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps the list context across a continuation before an attached block")
         void attachedBlockAfterContinuationKeepsListContext() {
             var source = "* item\n+\n----\ncode\n----\n* next\n";
-            var result = AsciidocFormatter.format(source, "attached-block.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The attached block form",
                     () -> assertEquals(source, result.text(), "The block stays attached to the list"),
@@ -412,7 +423,7 @@ class AsciidocFormatterTest {
         @DisplayName("still inserts a blank line after an unattached paragraph before a list")
         void unattachedParagraphBeforeListStillGainsBlankLine() {
             var source = "attached paragraph\n* next\n";
-            var result = AsciidocFormatter.format(source, "unattached.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The matched unattached control",
@@ -426,7 +437,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps the pending separator across a blank line without a blank before * item")
         void pendingSeparatorSurvivesBlankLine() {
             var source = "[separator=;]\n\n|===\na;b\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "separator-blank.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The separator across a blank line",
                     () -> assertEquals(source, result.text(), "The table keeps its declared separator"),
@@ -438,7 +449,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps the pending separator across an attribute entry without a blank before * item")
         void pendingSeparatorSurvivesAttributeEntry() {
             var source = "[separator=;]\n:foo: bar\n|===\na;b\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "separator-entry.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The separator across an attribute entry",
                     () -> assertEquals(source, result.text(), "The table keeps its declared separator"),
@@ -450,7 +461,7 @@ class AsciidocFormatterTest {
         @DisplayName("clears the pending separator when a real paragraph consumes it")
         void pendingSeparatorClearedByParagraph() {
             var source = "[separator=;]\nA real paragraph.\n\n|===\na|Cell\ncell paragraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "separator-paragraph.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The consumed separator",
@@ -463,7 +474,7 @@ class AsciidocFormatterTest {
         @DisplayName("takes the last value of a repeated format attribute key")
         void repeatedFormatAttributeKeyTakesLastValue() {
             var source = "[format=csv,format=psv]\n|===\na|Cell\nparagraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "repeated-format.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The repeated format attribute",
@@ -477,7 +488,7 @@ class AsciidocFormatterTest {
         @DisplayName("does not read a comma- or colon-delimited table's rows as paragraphs")
         void commaAndColonDelimitedTablesAreCsvOrDsv(String source) {
             var delimiter = source.startsWith(",") ? "," : ":";
-            var result = AsciidocFormatter.format(source, "delimiter-table.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The " + delimiter + " table",
                     () -> assertEquals(source, result.text(), "The table rows stay unchanged"),
@@ -489,7 +500,7 @@ class AsciidocFormatterTest {
         @DisplayName("does not insert a blank line inside a default table cell")
         void defaultTableCellGetsNoBlankLine() {
             var source = "|===\n|Cell start\ncell paragraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "default-cell.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The default table cell",
                     () -> assertEquals(source, result.text(), "The default cell stays one table paragraph"),
@@ -501,7 +512,7 @@ class AsciidocFormatterTest {
         @DisplayName("inserts a blank line in a column-styled AsciiDoc table cell")
         void columnStyledAsciiDocCellNeedsBlankLine() {
             var source = "[cols=\"a\"]\n|===\n|Cell\nparagraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "cols-cell.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The column-styled AsciiDoc cell",
@@ -514,7 +525,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps the last active cell style on a multi-cell row")
         void lastActiveCellStyleGovernsContinuation() {
             var source = "[cols=\"1,1\"]\n|===\n|Default a|AsciiDoc\nparagraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "multi-cell-row.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The last active cell on the row",
@@ -527,7 +538,7 @@ class AsciidocFormatterTest {
         @DisplayName("expands a column style multiplier on a multi-cell row")
         void columnStyleMultiplierExpandsColumns() {
             var source = "[cols=\"2*a,1\"]\n|===\n|first |second\nparagraph\n* item\n|third\n|===\n";
-            var result = AsciidocFormatter.format(source, "cols-multiplier.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The repeated column style",
@@ -540,7 +551,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps the active cell style across an escaped separator")
         void escapedSeparatorDoesNotChangeCellStyle() {
             var source = "|===\na|Intro\nread \\| write\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "escaped-separator.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The escaped separator",
@@ -554,7 +565,7 @@ class AsciidocFormatterTest {
         @DisplayName("advances the column position by the cell span")
         void cellSpanAdvancesColumnPosition(String firstRow) {
             var source = "[cols=\"a,a,1\"]\n|===\n" + firstRow + "\n|next\nparagraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "cell-span.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The cell span",
@@ -567,7 +578,7 @@ class AsciidocFormatterTest {
         @DisplayName("skips columns occupied by an earlier rowspan")
         void rowspanSkipsOccupiedColumn() {
             var source = "[cols=\"1,a\"]\n|===\n.2+|x |y\n|Cell\nparagraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "rowspan.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The rowspan",
@@ -583,7 +594,7 @@ class AsciidocFormatterTest {
             var source = "[cols=\"" + columns + "\"]\n|===\n" + "|x\n".repeat(50_000) + "|===\n";
 
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, "many-columns.adoc"),
+                    () -> AsciidocFormatter.format(source, documentName()),
                     "The many-column table finishes within the bound");
 
             assertTrue(result.text().contains("|x\n"), "The table rows are kept in the formatted text");
@@ -593,7 +604,7 @@ class AsciidocFormatterTest {
         @DisplayName("models a repeated cell as one column per copy")
         void cellRepeatConsumesColumnsOnePerCopy() {
             var source = "[cols=\"d,a\"]\n|===\n|one 2*|two\n|next\nparagraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "cell-repeat.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The repeated cell",
@@ -610,7 +621,7 @@ class AsciidocFormatterTest {
             var source = "[cols=\"1*d\"]\n|===\n.1000000+|x\n|y\n|===\n";
 
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, "occupied-rowspan.adoc"),
+                    () -> AsciidocFormatter.format(source, documentName()),
                     "The fully occupied rowspan finishes within the bound");
 
             assertTrue(result.text().contains(".1000000+|x\n"), "The first spanned cell is kept");
@@ -623,7 +634,7 @@ class AsciidocFormatterTest {
                     + "|y\n".repeat(49_999) + "|===\n";
 
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, "many-rowspans.adoc"),
+                    () -> AsciidocFormatter.format(source, documentName()),
                     "The many active rowspans finish within the bound");
 
             assertTrue(result.text().contains("|y\n"), "The free-column rows are kept");
@@ -634,8 +645,8 @@ class AsciidocFormatterTest {
         void mixedStyleRepeatedCellIsReported() {
             var defaultFirst = "[cols=\"d,a\"]\n|===\n2*|start\nparagraph\n* item\n|===\n";
             var asciiDocFirst = "[cols=\"a,d\"]\n|===\n2*|start\nparagraph\n* item\n|===\n";
-            var defaultFirstResult = AsciidocFormatter.format(defaultFirst, "mixed-d-a.adoc");
-            var asciiDocFirstResult = AsciidocFormatter.format(asciiDocFirst, "mixed-a-d.adoc");
+            var defaultFirstResult = AsciidocFormatter.format(defaultFirst, documentName());
+            var asciiDocFirstResult = AsciidocFormatter.format(asciiDocFirst, documentName());
             var defaultFirstFindings = findingsWithRule(defaultFirstResult.findings(), "format.blank-line");
             var asciiDocFirstFindings = findingsWithRule(asciiDocFirstResult.findings(), "format.blank-line");
 
@@ -654,7 +665,7 @@ class AsciidocFormatterTest {
             var source = "[cols=\"d,d,d,a\"]\n|===\n" + "|x\n".repeat(49_996)
                     + ".2+|span\n|x\n|x\n2*|start\nparagraph\n* item\n|===\n";
 
-            var result = AsciidocFormatter.format(source, "degraded-style.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The degraded layout",
                     () -> assertEquals(source, result.text(), "The partial AsciiDoc result is discarded"),
@@ -672,7 +683,7 @@ class AsciidocFormatterTest {
             source.append("|y\n".repeat(19_999)).append("|===\n");
 
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source.toString(), "mixed-expiry.adoc"),
+                    () -> AsciidocFormatter.format(source.toString(), documentName()),
                     "The mixed-expiry rowspans finish within the bound");
 
             assertTrue(result.text().contains("|y\n"), "The free-column rows are kept");
@@ -684,7 +695,7 @@ class AsciidocFormatterTest {
             var source = "[cols=\"1000000*d\"]\n|===\n" + "1000000*|x\n".repeat(50_000) + "|===\n";
 
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, "repeat-budget.adoc"),
+                    () -> AsciidocFormatter.format(source, documentName()),
                     "The repeated cells finish within the bound");
 
             assertTrue(result.text().contains("1000000*|x\n"), "The repeated cell lines are kept");
@@ -696,7 +707,7 @@ class AsciidocFormatterTest {
             var source = "[cols=\"1000000*d\"]\n|===\n" + "1000000+|x\n".repeat(50_000) + "|===\n";
 
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, "huge-span.adoc"),
+                    () -> AsciidocFormatter.format(source, documentName()),
                     "The repeated huge spans finish within the bound");
 
             assertTrue(result.text().contains("1000000+|x\n"), "The spanned rows are kept in the formatted text");
@@ -711,7 +722,7 @@ class AsciidocFormatterTest {
                     + "Sentinel paragraph.\n* sentinel item\n";
 
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, "hostile-separator.adoc"),
+                    () -> AsciidocFormatter.format(source, documentName()),
                     "The hostile separator scan finishes within the bound");
 
             assertAll("The hostile table separator",
@@ -724,7 +735,7 @@ class AsciidocFormatterTest {
         @DisplayName("splits cells accurately when KMP separator matching needs failure-link backoff")
         void kmpTableSeparatorBackoffMatchesAccurately(String name, String source, int expectedBlanks) {
             // Catches a broken KMP failure table or missed multi-match advance on overlapping prefix 'aa'.
-            var result = AsciidocFormatter.format(source, name + ".adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The KMP positive-match case " + name,
@@ -746,13 +757,13 @@ class AsciidocFormatterTest {
 
             var controlStart = System.nanoTime();
             var control = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(singleTable + sentinel, "single-table-control.adoc"),
+                    () -> AsciidocFormatter.format(singleTable + sentinel, documentName()),
                     "The single-table control finishes within the bound");
             var controlMillis = (System.nanoTime() - controlStart) / 1_000_000L;
 
             var manyStart = System.nanoTime();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(manyTables + sentinel, "many-small-tables.adoc"),
+                    () -> AsciidocFormatter.format(manyTables + sentinel, documentName()),
                     "The many-tables document finishes within the bound");
             var manyMillis = (System.nanoTime() - manyStart) / 1_000_000L;
 
@@ -809,10 +820,10 @@ class AsciidocFormatterTest {
             var controlSource = "[separator=\"\\\"]\n|===\n" + controlText + sentinel;
 
             var control = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(controlSource, "backslash-control.adoc"),
+                    () -> AsciidocFormatter.format(controlSource, documentName()),
                     "The backslash-separator control finishes in time");
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, "hostile-backslash-separator.adoc"),
+                    () -> AsciidocFormatter.format(source, documentName()),
                     "The hostile backslash separator finishes in time");
 
             assertAll("The hostile backslash separator",
@@ -828,8 +839,8 @@ class AsciidocFormatterTest {
             var escapedPair = "[cols=\"d,a\"]\n[separator=\"\\\"]\n|===\n\\x\\\\y\nparagraph\n* item\n|===\n";
             var resetOnNonBackslash = "[cols=\"d,a\"]\n[separator=\"\\\"]\n|===\n\\x\\y\nparagraph\n* item\n|===\n";
 
-            var pairResult = AsciidocFormatter.format(escapedPair, "backslash-parity.adoc");
-            var resetResult = AsciidocFormatter.format(resetOnNonBackslash, "backslash-reset.adoc");
+            var pairResult = AsciidocFormatter.format(escapedPair, documentName());
+            var resetResult = AsciidocFormatter.format(resetOnNonBackslash, documentName());
 
             assertAll("The backslash separator run parity",
                     () -> assertEquals(1, findingsWithRule(pairResult.findings(), "format.blank-line").size(),
@@ -846,7 +857,7 @@ class AsciidocFormatterTest {
         @DisplayName("does not leak a separator attribute line from inside a table")
         void separatorAttributeInsideTableDoesNotLeak() {
             var source = "|===\n|foo\n[separator=\"##\"]\n|===\n|===\na|b\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "separator-inside-table.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The separator attribute inside a table",
                     () -> assertEquals(source, result.text(), "The next table keeps its default separator"),
@@ -858,7 +869,7 @@ class AsciidocFormatterTest {
         @DisplayName("ignores a separator attribute name inside another attribute value")
         void separatorInsideAttributeValueIsIgnored() {
             var source = "[caption=\"a separator=; b\"]\n|===\na|b\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "separator-in-value.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The separator text inside an attribute value",
                     () -> assertEquals(source, result.text(), "The table keeps its default separator"),
@@ -872,7 +883,7 @@ class AsciidocFormatterTest {
         void csvAndDsvTableLinesAreNotParagraphs(String format) {
             var separator = "csv".equals(format) ? "," : ":";
             var source = "[format=" + format + "]\n|===\na" + separator + "b\nx" + separator + "y\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, format + "-table.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The " + format + " table",
                     () -> assertEquals(source, result.text(), "The table row lines stay unchanged"),
@@ -890,7 +901,7 @@ class AsciidocFormatterTest {
                 default -> throw new IllegalArgumentException("unknown recorded class: " + asciidoctorClass);
             };
             var source = line + "\n----\ncode\n----\n";
-            var result = AsciidocFormatter.format(source, "asciidoctor-block.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The recorded Asciidoctor case",
@@ -912,7 +923,7 @@ class AsciidocFormatterTest {
         @DisplayName("does not treat four-backtick lines as a listing fence in the formatter")
         void formatterFourBackticksDoNotOpenFence() {
             var source = "````\nA paragraph.\n----\ncode\n----\n````\n";
-            var result = AsciidocFormatter.format(source, "four-backticks.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The four-backtick lines in the formatter",
                     () -> assertEquals(1, findingsWithRule(result.findings(), "format.blank-line").size(),
@@ -925,7 +936,7 @@ class AsciidocFormatterTest {
         @DisplayName("still inserts a blank before a list after a paragraph containing a pipe")
         void paragraphWithPipeBeforeListNeedsBlankLine() {
             var source = "read|write\n* item\n";
-            var result = AsciidocFormatter.format(source, "pipe.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The pipe-containing paragraph",
@@ -939,7 +950,7 @@ class AsciidocFormatterTest {
         @DisplayName("uses the active table separator when classifying nested table cells")
         void nestedTableWithAlternateSeparatorNeedsNoBlankLine() {
             var source = "|===\na|\n!===\n!A\n!===\n|===\n";
-            var result = AsciidocFormatter.format(source, "nested-table.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The nested table with the alternate separator",
                     () -> assertEquals(source, result.text(), "The nested table gets no blank line"),
@@ -951,7 +962,7 @@ class AsciidocFormatterTest {
         @DisplayName("still inserts a blank before a list after a paragraph containing a bang")
         void paragraphWithBangBeforeListNeedsBlankLine() {
             var source = "read!write\n* item\n";
-            var result = AsciidocFormatter.format(source, "bang.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The bang-containing paragraph",
@@ -965,7 +976,7 @@ class AsciidocFormatterTest {
         @DisplayName("inserts a blank before a list after a macro-like line without an opening bracket")
         void macroWithoutOpeningBracketBeforeListNeedsBlankLine() {
             var source = "namespace::method]\n* item\n";
-            var result = AsciidocFormatter.format(source, "macro-like.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The macro-like line",
@@ -979,7 +990,7 @@ class AsciidocFormatterTest {
         @DisplayName("uses the declared cell separator of a table")
         void tableWithDeclaredSeparatorNeedsNoBlankLine() {
             var source = "[separator=;]\n|===\n;Cell\n|===\n";
-            var result = AsciidocFormatter.format(source, "declared-separator.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The table with the declared separator",
                     () -> assertEquals(source, result.text(), "The table gets no blank line"),
@@ -991,7 +1002,7 @@ class AsciidocFormatterTest {
         @DisplayName("does not let a default cell's delimiter-like text hide the table closer")
         void defaultCellDelimiterTextDoesNotHideOuterTableCloser() {
             var source = "|===\n|Value\n!===\n|===\n\na|b\n* item\n";
-            var result = AsciidocFormatter.format(source, "table-text.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The default cell text and the following paragraph",
@@ -1005,7 +1016,7 @@ class AsciidocFormatterTest {
         @DisplayName("still inserts a blank before a list inside an AsciiDoc table-cell paragraph")
         void paragraphInsideTableCellNeedsBlankLine() {
             var source = "|===\na|Cell start\ncell paragraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "table-cell.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The table-cell paragraph",
@@ -1020,8 +1031,9 @@ class AsciidocFormatterTest {
         @DisplayName("does not treat table cell, description term, macro and conditional lines as paragraphs")
         void nonParagraphLinesNeedNoBlankLine(String line, String follower) {
             var source = line + "\n" + follower;
-            var result = AsciidocFormatter.format(source, "clean-lines.adoc");
-            var check = assertInstanceOf(Findings.class, AsciidocFormatter.check(source, "clean-lines.adoc"),
+            var name = documentName();
+            var result = AsciidocFormatter.format(source, name);
+            var check = assertInstanceOf(Findings.class, AsciidocFormatter.check(source, name),
                     "The check form returns findings");
 
             assertAll("The non-paragraph line",
@@ -1036,7 +1048,7 @@ class AsciidocFormatterTest {
         @DisplayName("does not insert a blank before a nested compound closer")
         void nestedCompoundClosersAreProtected() {
             var source = "====\n****\ntext\n****\n====\n";
-            var result = AsciidocFormatter.format(source, "nested.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
 
             assertAll("The nested compound block",
                     () -> assertTrue(result.findings().isEmpty(), "The nested close needs no blank line"),
@@ -1047,7 +1059,7 @@ class AsciidocFormatterTest {
         @DisplayName("inserts a blank line before a backtick listing fence after a paragraph")
         void blankLineBeforeBacktickFence() {
             var source = "paragraph\n```\ncode\n```\n";
-            var result = AsciidocFormatter.format(source, "fence-blank.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The fence blank line",
@@ -1061,7 +1073,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps listing content out of the outer list context")
         void listingContentDoesNotLeakListContext() {
             var source = "```\n* x\n```\ntext\n* next\n";
-            var result = AsciidocFormatter.format(source, "fence.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The listing content and outer list context",
@@ -1077,7 +1089,7 @@ class AsciidocFormatterTest {
         @DisplayName("ignores compound delimiters inside a literal block")
         void literalBlockContentDoesNotToggleCompoundState() {
             var source = "----\n====\n----\nparagraph\n====\ntext\n====\n";
-            var result = AsciidocFormatter.format(source, "compound.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The literal content and compound state",
@@ -1093,7 +1105,7 @@ class AsciidocFormatterTest {
         @DisplayName("keeps trailing whitespace inside literal and listing blocks and strips the control")
         void trailingWhitespaceInsideBlocksIsKept() {
             var source = "----\ncontext line  \n----\n....\nlisting line  \n....\nplain line  \n";
-            var result = AsciidocFormatter.format(source, "literal.adoc");
+            var result = AsciidocFormatter.format(source, documentName());
             var trailing = findingsWithRule(result.findings(), "format.trailing-whitespace");
 
             assertAll("The verbatim trailing whitespace",
@@ -1106,8 +1118,8 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("replaces every indentation tab and recognizes repeated list markers")
         void leadingTabsAndRepeatedListMarkers() {
-            var tabs = AsciidocFormatter.format(" \ttext\n\t \tmore\n", "tabs.adoc");
-            var list = AsciidocFormatter.format("paragraph\n** item\n", "list.adoc");
+            var tabs = AsciidocFormatter.format(" \ttext\n\t \tmore\n", documentName());
+            var list = AsciidocFormatter.format("paragraph\n** item\n", documentName());
 
             assertAll("The indentation and list-marker cases",
                     () -> assertEquals("     text\n         more\n", tabs.text(),
@@ -1121,7 +1133,7 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("removes trailing blank lines and reports the final newline rule")
         void trailingBlankLineIsReported() {
-            var result = AsciidocFormatter.format(fixture("trailing-blank-line.adoc"), "trailing-blank-line.adoc");
+            var result = AsciidocFormatter.format(fixture("trailing-blank-line.adoc"), documentName());
             var findings = findingsWithRule(result.findings(), "format.final-newline");
 
             assertAll("The trailing blank lines",
@@ -1134,7 +1146,7 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("inserts a blank line before a list, table or delimited block after a paragraph")
         void blankLineBeforeBlock() {
-            var result = AsciidocFormatter.format(fixture("blank-line.adoc"), "blank-line.adoc");
+            var result = AsciidocFormatter.format(fixture("blank-line.adoc"), documentName());
             var findings = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The blank line rule",
@@ -1152,7 +1164,7 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("replaces tab indentation outside literal blocks and keeps tabs inside them")
         void noTabIndentationOutsideLiteralBlocks() {
-            var result = AsciidocFormatter.format(fixture("tab-indent.adoc"), "tab-indent.adoc");
+            var result = AsciidocFormatter.format(fixture("tab-indent.adoc"), documentName());
             var findings = findingsWithRule(result.findings(), "format.tab-indent");
 
             assertAll("The tab indentation rule",
@@ -1174,8 +1186,9 @@ class AsciidocFormatterTest {
         @DisplayName("leaves the formatted text of a clean file unchanged")
         void cleanFileIsUnchanged() {
             var source = fixture("clean.adoc");
-            var result = AsciidocFormatter.format(source, "clean.adoc");
-            var check = assertInstanceOf(Findings.class, AsciidocFormatter.check(source, "clean.adoc"),
+            var name = documentName();
+            var result = AsciidocFormatter.format(source, name);
+            var check = assertInstanceOf(Findings.class, AsciidocFormatter.check(source, name),
                     "The check form returns findings");
 
             assertAll("The clean fixture",
@@ -1187,8 +1200,9 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("returns findings and writes no formatted text in check form")
         void checkFormReturnsFindingsOnly() {
-            var outcome = AsciidocFormatter.check(fixture("trailing.adoc"), "trailing.adoc");
-            var result = AsciidocFormatter.format(fixture("trailing.adoc"), "trailing.adoc");
+            var name = documentName();
+            var outcome = AsciidocFormatter.check(fixture("trailing.adoc"), name);
+            var result = AsciidocFormatter.format(fixture("trailing.adoc"), name);
             var outcomeFindings = assertInstanceOf(Findings.class, outcome, "The check form ends in findings");
 
             assertAll("The check form",

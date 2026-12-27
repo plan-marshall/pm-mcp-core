@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -31,18 +34,46 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 import de.planmarshall.core.domain.DiscoveryJobOutput.ExternalDependency;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The parse of the Gradle discovery job output (Domain Extensions § Server-Owned Module Discovery). The fixture is the
  * recorded output of the two-project fixture named in {@code discovery-jobs/PROVENANCE.txt}; its project paths, source
- * sets and coordinates are the contract.
+ * sets and coordinates are the contract. The lines of a log written here are the contract as well: the wording Gradle
+ * prints, the names of the configurations, plugins and source sets, and the project names that probe the parse of a
+ * heading. The project and the coordinate such a log names without meaning are drawn.
  */
+@EnableGeneratorController
 @DisplayName("Gradle discovery output parser")
 class GradleDiscoveryOutputParserTest {
 
     private static final String FIXTURE = "/discovery-jobs/gradle-build-output.txt";
 
     private static final String DESCRIBED_ROOT_FIXTURE = "/discovery-jobs/gradle-described-root-output.txt";
+
+    private String projectPath;
+
+    private String coordinate;
+
+    @BeforeEach
+    void drawTheProjectAndTheCoordinate() {
+        projectPath = ":" + CoreGenerators.lowerCaseWords(3, 8).next();
+        coordinate = coordinate();
+    }
+
+    private static String coordinate() {
+        return "org.%s:%s:%d.%d.%d".formatted(CoreGenerators.lowerCaseWords(3, 8).next(),
+                CoreGenerators.lowerCaseWords(3, 8).next(), Generators.integers(0, 9).next(),
+                Generators.integers(0, 9).next(), Generators.integers(0, 9).next());
+    }
+
+    private String task(String name) {
+        return "> Task " + projectPath + ":" + name;
+    }
+
+    private String projectHeading() {
+        return "Project '" + projectPath + "'";
+    }
 
     private static String fixture() {
         return fixture(FIXTURE);
@@ -188,22 +219,22 @@ class GradleDiscoveryOutputParserTest {
         @DisplayName("reads a plugin and a source-set list of another rendering")
         void readsAPluginAndSourceSetList() {
             var lines = List.of(
-                    "> Task :app:properties",
+                    task("properties"),
                     "",
                     "------------------------------------------------------------",
-                    "Project ':app'",
+                    projectHeading(),
                     "------------------------------------------------------------",
                     "",
                     "plugins: [org.gradle.api.plugins.JavaPlugin@1a2b, org.gradle.api.plugins.java.JavaLibraryPlugin@3c4d]",
                     "sourceSets: [source set main, source set test, source set integrationTest]",
                     "",
-                    "> Task :app:dependencies",
+                    task("dependencies"),
                     "",
                     "No configurations",
                     "",
                     "BUILD SUCCESSFUL in 1s");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
             assertAll(
                     () -> assertEquals(List.of("java", "java-library"), output.plugins(),
@@ -216,21 +247,21 @@ class GradleDiscoveryOutputParserTest {
         @DisplayName("keeps the namespace of an explicit plugin id")
         void keepsTheNamespaceOfAnExplicitPluginId() {
             var lines = List.of(
-                    "> Task :app:properties",
+                    task("properties"),
                     "",
                     "------------------------------------------------------------",
-                    "Project ':app'",
+                    projectHeading(),
                     "------------------------------------------------------------",
                     "",
                     "plugins: [com.diffplug.spotless, com.example.myPlugin, org.gradle.api.plugins.JavaPlugin@1a2b]",
                     "",
-                    "> Task :app:dependencies",
+                    task("dependencies"),
                     "",
                     "No configurations",
                     "",
                     "BUILD SUCCESSFUL in 1s");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
             assertEquals(List.of("com.diffplug.spotless", "com.example.myPlugin", "java"), output.plugins(),
                     "An explicit id keeps its namespace and its spelling");
@@ -300,21 +331,21 @@ class GradleDiscoveryOutputParserTest {
         @DisplayName("records no constraint as a dependency")
         void recordsNoConstraintAsADependency() {
             var lines = List.of(
-                    "> Task :app:dependencies",
+                    task("dependencies"),
                     "",
                     "------------------------------------------------------------",
-                    "Project ':app'",
+                    projectHeading(),
                     "------------------------------------------------------------",
                     "",
                     "compileClasspath - Compile classpath for source set 'main'.",
-                    "+--- org.example:library:1.0",
-                    "\\--- org.example:bom:2.0 (c)",
+                    "+--- " + coordinate,
+                    "\\--- " + coordinate() + " (c)",
                     "",
                     "BUILD SUCCESSFUL in 1s");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
-            assertEquals(List.of(new ExternalDependency("org.example:library:1.0", "compileClasspath")),
+            assertEquals(List.of(new ExternalDependency(coordinate, "compileClasspath")),
                     output.externalDependencies(), "The constraint of the tree is no dependency");
         }
 
@@ -322,22 +353,22 @@ class GradleDiscoveryOutputParserTest {
         @DisplayName("reports a project the output states no dependency report of")
         void reportsAProjectWithoutADependencyReport() {
             var lines = List.of(
-                    "> Task :app:properties",
+                    task("properties"),
                     "",
                     "------------------------------------------------------------",
-                    "Project ':app'",
+                    projectHeading(),
                     "------------------------------------------------------------",
                     "",
                     "sourceSets: SourceSet container",
                     "",
                     "BUILD SUCCESSFUL in 1s");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
             assertAll(
                     () -> assertTrue(output.externalDependencies().isEmpty(), "The report states no dependency"),
                     () -> assertTrue(output.diagnostics().contains(
-                                    "the output states no dependency report of :app"),
+                                    "the output states no dependency report of " + projectPath),
                             "The missing report is the diagnostic"));
         }
 
@@ -345,18 +376,18 @@ class GradleDiscoveryOutputParserTest {
         @DisplayName("records no project constraint as a dependency either")
         void recordsNoProjectConstraintAsADependency() {
             var lines = List.of(
-                    "> Task :app:dependencies",
+                    task("dependencies"),
                     "",
                     "------------------------------------------------------------",
-                    "Project ':app'",
+                    projectHeading(),
                     "------------------------------------------------------------",
                     "",
                     "api - API dependencies for the 'main' feature. (n)",
-                    "+--- project :lib (c)",
+                    "+--- project :" + CoreGenerators.lowerCaseWords(3, 8).next() + " (c)",
                     "",
                     "BUILD SUCCESSFUL in 1s");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
             assertTrue(output.moduleDependencies().isEmpty(), "A project constraint is no module dependency");
         }
@@ -368,7 +399,7 @@ class GradleDiscoveryOutputParserTest {
                     "> Task :dependencies",
                     "",
                     "------------------------------------------------------------",
-                    "Root project 'demo'",
+                    "Root project '" + CoreGenerators.lowerCaseWords(3, 8).next() + "'",
                     "------------------------------------------------------------",
                     "",
                     "No configurations",
@@ -386,23 +417,23 @@ class GradleDiscoveryOutputParserTest {
         @DisplayName("reports a dependency line outside a configuration as a diagnostic")
         void reportsADependencyLineWithoutAConfiguration() {
             var lines = List.of(
-                    "> Task :app:dependencies",
+                    task("dependencies"),
                     "",
                     "------------------------------------------------------------",
-                    "Project ':app'",
+                    projectHeading(),
                     "------------------------------------------------------------",
                     "",
-                    "+--- org.example:shared:1.2.3",
+                    "+--- " + coordinate,
                     "",
                     "BUILD SUCCESSFUL in 1s");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
             assertAll(
                     () -> assertTrue(output.externalDependencies().isEmpty(), "The line is no dependency without a "
                             + "configuration"),
                     () -> assertTrue(output.diagnostics().contains(
-                                    "a dependency line names no configuration: +--- org.example:shared:1.2.3"),
+                                    "a dependency line names no configuration: +--- " + coordinate),
                             "The missing configuration is the diagnostic"));
         }
 
@@ -419,32 +450,42 @@ class GradleDiscoveryOutputParserTest {
 
         private static final String RULE = "------------------------------------------------------------";
 
-        private static List<String> report(String... body) {
-            var lines = new ArrayList<>(List.of("> Task :app:dependencies", "", RULE, "Project ':app'", RULE, "",
+        private static final String PROJECT_SLOT = "%1$s";
+
+        private static final String COORDINATE_SLOT = "%2$s";
+
+        private static List<String> report(String project, String... body) {
+            var lines = new ArrayList<>(List.of("> Task " + project + ":dependencies", "", RULE,
+                    "Project '" + project + "'", RULE, "",
                     "implementation - Implementation dependencies for the 'main' feature. (n)"));
             lines.addAll(List.of(body));
             return lines;
         }
 
-        // Contract: the lines of a Gradle log, a line per element.
+        // Contract: the lines of a Gradle log, a line per element. The two slots take the project path and the
+        // coordinate, which the test draws.
         static Stream<Arguments> unreadReports() {
             return Stream.of(
-                    Arguments.of("a missing report", List.of("> Task :app:properties", "", RULE, "Project ':app'", RULE,
-                            "", "BUILD SUCCESSFUL in 1s")),
-                    Arguments.of("a report cut off by the end of the output", report("+--- org.example:shared:1.2.3")),
+                    Arguments.of("a missing report", List.of("> Task " + PROJECT_SLOT + ":properties", "", RULE,
+                            "Project '" + PROJECT_SLOT + "'", RULE, "", "BUILD SUCCESSFUL in 1s")),
+                    Arguments.of("a report cut off by the end of the output",
+                            report(PROJECT_SLOT, "+--- " + COORDINATE_SLOT)),
                     Arguments.of("a direct branch without a coordinate",
-                            report("+--- garbled", "", "BUILD SUCCESSFUL in 1s")),
-                    Arguments.of("a transitive branch without a coordinate", report("+--- org.example:shared:1.2.3",
-                            "|    \\--- garbled", "", "BUILD SUCCESSFUL in 1s")),
+                            report(PROJECT_SLOT, "+--- garbled", "", "BUILD SUCCESSFUL in 1s")),
+                    Arguments.of("a transitive branch without a coordinate",
+                            report(PROJECT_SLOT, "+--- " + COORDINATE_SLOT, "|    \\--- garbled", "",
+                                    "BUILD SUCCESSFUL in 1s")),
                     Arguments.of("a branch in no known form",
-                            report("+-- org.example:shared:1.2.3", "", "BUILD SUCCESSFUL in 1s")));
+                            report(PROJECT_SLOT, "+-- " + COORDINATE_SLOT, "", "BUILD SUCCESSFUL in 1s")));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("unreadReports")
         @DisplayName("leaves the project unreported, with the reason and no fact")
         void unreadReportLeavesTheProjectUnreported(String name, List<String> lines) {
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var log = String.join("\n", lines).formatted(projectPath, coordinate);
+
+            var output = project(GradleDiscoveryOutputParser.parse(log), projectPath);
 
             assertAll(name,
                     () -> assertTrue(output.ran(), "the job ran, so the outcome stays ran"),
@@ -459,10 +500,10 @@ class GradleDiscoveryOutputParserTest {
                 "my-tools - Own tools. (n), my-tools"})
         @DisplayName("does not follow from a configuration whose name holds an underscore or a hyphen")
         void configurationOfAnyNameIsRead(String heading, String configuration) {
-            var lines = List.of("> Task :app:dependencies", "", "-".repeat(60), "Project ':app'", "-".repeat(60), "",
-                    heading, "\\--- org.slf4j:slf4j-api:2.0.16", "", "BUILD SUCCESSFUL in 1s");
+            var lines = List.of(task("dependencies"), "", "-".repeat(60), projectHeading(), "-".repeat(60), "",
+                    heading, "\\--- " + coordinate, "", "BUILD SUCCESSFUL in 1s");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
             assertAll("a configuration with another name",
                     () -> assertTrue(output.reported(), "every line of the report was read"),
@@ -475,14 +516,14 @@ class GradleDiscoveryOutputParserTest {
         @Test
         @DisplayName("does not follow from a dependency on files, which Gradle prints without a coordinate")
         void fileDependencyKeepsTheProjectReported() {
-            var lines = report("+--- unspecified (n)", "\\--- org.slf4j:slf4j-api:2.0.16 (n)", "",
+            var lines = report(projectPath, "+--- unspecified (n)", "\\--- " + coordinate + " (n)", "",
                     "BUILD SUCCESSFUL in 1s");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
             assertAll("a dependency on files",
                     () -> assertTrue(output.reported(), "every line of the report was read"),
-                    () -> assertEquals(List.of(new ExternalDependency("org.slf4j:slf4j-api:2.0.16", "implementation")),
+                    () -> assertEquals(List.of(new ExternalDependency(coordinate, "implementation")),
                             output.externalDependencies(), "the dependency with a coordinate is kept"),
                     () -> assertEquals(1, output.diagnostics().size(), "the one without a coordinate is noted"));
         }
@@ -490,9 +531,9 @@ class GradleDiscoveryOutputParserTest {
         @Test
         @DisplayName("does not follow from an output that is cut off after the report")
         void outputCutOffAfterTheReportKeepsTheProjectReported() {
-            var lines = report("+--- org.example:shared:1.2.3", "", "> Task :app:tasks", "");
+            var lines = report(projectPath, "+--- " + coordinate, "", task("tasks"), "");
 
-            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), ":app");
+            var output = project(GradleDiscoveryOutputParser.parse(String.join("\n", lines)), projectPath);
 
             assertAll("an output cut off in the tasks report",
                     () -> assertTrue(output.reported(), "the dependency report was complete"),
