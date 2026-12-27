@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.RepeatedTest;
@@ -57,6 +58,7 @@ import de.planmarshall.workflow.plan.PlanTime.Inputs;
 import de.planmarshall.workflow.plan.PlanTime.OpenWait;
 import de.planmarshall.workflow.plan.PlanTime.Split;
 import de.planmarshall.workflow.plan.PlanTime.Subject;
+import de.planmarshall.workflow.plan.PlanTime.Unmeasured;
 import de.planmarshall.workflow.plan.StateWaits.StateWait;
 
 /**
@@ -378,19 +380,40 @@ class PlanTimeTest {
         }
 
         @Test
-        @DisplayName("the millisecond a row loses to truncation is no wait without a record")
-        void truncatedRowLeavesNothingUnmeasured() {
+        @DisplayName("a gap of one millisecond nobody recorded is unmeasured, however short it is")
+        void shortGapStaysUnmeasured() {
+            var began = T0.plusMillis(1);
+            var history = List.of(entered(1, FINALIZE, CI_STATE, 0), left(2, FINALIZE, CI_STATE, 60),
+                    entered(3, FINALIZE, STEP, 60));
+            var late = new WaitRow(Phase.PHASE_6_FINALIZE, WaitReason.CI, false,
+                    Duration.between(began, at(60)).toMillis(), began);
+            var brief = List.of(PlanHistoryLine.of(1, Event.ENTERED, CI_STATE, List.of(), FINALIZE, null, 1, T0),
+                    PlanHistoryLine.of(2, Event.ENTERED, STEP, List.of(), FINALIZE, null, 1, began));
+            var noHistory = inputs(running(STEP), List.of(), List.of(), 0).toBuilder().asOf(began).build();
+
+            assertAll("one millisecond without a record",
+                    () -> assertEquals(Duration.ofMillis(1), unmeasured(inputs(running(STEP), history, List.of(late), 60)),
+                            "a row that began late leaves its gap"),
+                    () -> assertEquals(Duration.ofMillis(1), unmeasured(inputs(running(STEP), brief, List.of(), 1)),
+                            "a short wait no engine records is unmeasured"),
+                    () -> assertEquals(Duration.ofMillis(1), unmeasured(noHistory),
+                            "a plan without a history is unmeasured"));
+        }
+
+        @Test
+        @DisplayName("a wait of less than a millisecond is no wait without a record, because the engine drops it")
+        void waitTooShortForItsRow() {
             var start = T0.plusNanos(900_000L);
-            var end = T0.plusNanos(5_100_000L);
+            var next = T0.plusNanos(1_200_000L);
             var history = List.of(PlanHistoryLine.of(1, Event.ENTERED, ASK, List.of(), EXECUTE, null, 1, start),
-                    PlanHistoryLine.of(2, Event.LEFT, ASK, List.of(), EXECUTE, "done", 1, end),
-                    PlanHistoryLine.of(3, Event.ENTERED, STEP, List.of(), EXECUTE, null, 1, end));
-            var row = new WaitRow(Phase.PHASE_5_EXECUTE, WaitReason.OPERATOR_WAIT, true,
-                    Duration.between(start, end).toMillis(), start);
+                    PlanHistoryLine.of(2, Event.ENTERED, STEP, List.of(), EXECUTE, null, 1, next));
 
-            var time = PlanTime.of(inputs(running(STEP), history, List.of(row), 1));
+            assertEquals(Duration.ZERO, unmeasured(inputs(running(STEP), history, List.of(), 1)),
+                    "the engine writes no row for this wait");
+        }
 
-            assertEquals(Optional.empty(), time.split().unmeasuredPart(), "a rounded row leaves nothing unmeasured");
+        private Duration unmeasured(Inputs inputs) {
+            return PlanTime.of(inputs).split().unmeasuredPart().map(Unmeasured::time).orElse(Duration.ZERO);
         }
 
         @Test
@@ -663,7 +686,7 @@ class PlanTimeTest {
             assertEquals(new Subject("waiver_request", "WR-0002"), wait.subject(), "the open request is the subject");
         }
 
-        private WaiverRequest waiver(String id, WaiverRequestOutcome outcome) {
+        private WaiverRequest waiver(String id, @Nullable WaiverRequestOutcome outcome) {
             return WaiverRequest.builder().requestId(id).gate("gate").rationale("rationale")
                     .requestedAt(at(5)).outcome(outcome).build();
         }

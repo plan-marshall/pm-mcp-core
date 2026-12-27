@@ -309,7 +309,7 @@ final class PlanTimeReading {
         var found = new ArrayList<Unrecorded>();
         for (var rest : rests) {
             var left = rest.left();
-            if (rest.awaits().waits() && left != null && !isRecorded(rest)) {
+            if (rest.awaits().waits() && left != null && !isRecorded(rest) && !isDropped(rest, left)) {
                 found.add(new Unrecorded(Interval.of(rest.entered().at(), left), rest.awaits().reason(), rest.nodeId()));
             }
         }
@@ -335,6 +335,13 @@ final class PlanTimeReading {
         return inputs.waitRows().stream()
                 .filter(row -> ENGINE_REASONS.contains(row.waitReason()))
                 .anyMatch(row -> beginnings.contains(row.startedAt().toEpochMilli()));
+    }
+
+    /** @return whether the engine saw the wait and wrote no row, because it lasted less than a millisecond */
+    private static boolean isDropped(Rest rest, Instant left) {
+        var reason = rest.awaits().reason();
+        return reason != null && ENGINE_REASONS.contains(reason)
+                && Duration.between(rest.entered().at(), left).toMillis() == 0L;
     }
 
     /** @return the time the machine slept in the span, from the rows and from the spans the runtime still keeps */

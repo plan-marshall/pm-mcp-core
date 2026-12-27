@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -68,11 +69,11 @@ class NeedsOperatorTest {
         return List.of(Kind.values());
     }
 
-    private static Entry entry(Kind kind, long count, String address) {
+    private static Entry entry(Kind kind, long count, @Nullable String address) {
         return entry(kind, count, address, null);
     }
 
-    private static Entry entry(Kind kind, long count, String address, Instant since) {
+    private static Entry entry(Kind kind, long count, @Nullable String address, @Nullable Instant since) {
         return new Entry(kind, count, address == null ? "/api/v1/plans/p/items/" + kind.wireName() : address, since);
     }
 

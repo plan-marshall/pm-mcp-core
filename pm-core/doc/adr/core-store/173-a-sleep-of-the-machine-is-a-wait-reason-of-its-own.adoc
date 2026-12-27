@@ -43,6 +43,8 @@ row carries nothing else that names its origin.
 
 * The figure `work.waits` has a label value more, `kind=asleep`, and its `paused` value counts operator pauses only.
 * The pause of the completion report is the operator's pause: a sleep span inside a CI wait no longer counts towards it.
+* Both figures are exact for the rows written since this change only: a sleep a row recorded before it still counts as
+  `paused`, because no stored row is rewritten.
 * A reader that lists the reasons takes them from `WaitReason.values()`; `WaitReasonSchemaParityTest` holds the enum to
   the schema.
 

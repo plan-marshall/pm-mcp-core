@@ -37,9 +37,6 @@ import de.planmarshall.workflow.plan.PlanTime.Unmeasured;
  */
 final class TimePieces {
 
-    /** The longest wait that can have no row although its writer saw it, because a row counts whole milliseconds. */
-    private static final long ROUNDING_MS = 1L;
-
     private final List<Piece> pieces;
     private final @Nullable List<Interval> queued;
 
@@ -123,7 +120,7 @@ final class TimePieces {
             append(pieces, piece(new Interval(from, to), covered, unrecorded));
             from = to;
         }
-        return new TimePieces(pieces.stream().map(TimePieces::withoutRounding).toList(), queued);
+        return new TimePieces(List.copyOf(pieces), queued);
     }
 
     private static void addBounds(TreeSet<Long> bounds, Interval interval) {
@@ -152,12 +149,6 @@ final class TimePieces {
         } else {
             pieces.add(next);
         }
-    }
-
-    /** A wait of up to a millisecond can have no row, because its writer drops it; it is no wait nobody recorded. */
-    private static Piece withoutRounding(Piece piece) {
-        return piece.group() == null && piece.interval().length() <= ROUNDING_MS
-                ? new Piece(piece.interval(), TimeGroup.RUNTIME, List.of()) : piece;
     }
 
     /**

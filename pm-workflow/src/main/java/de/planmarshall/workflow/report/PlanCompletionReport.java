@@ -132,16 +132,17 @@ public sealed interface PlanCompletionReport
         return Built.builder()
                 .planId(planId)
                 .outcome(outcome(ended, history))
-                .deliverables(section(sections.readDeliverables(planDirectory)))
-                .pullRequest(section(sections.readPullRequest(planDirectory)))
-                .replanning(section(sections.readReplanning(planDirectory)))
-                .decisions(section(sections.readDecisions(planDirectory)))
-                .ownCalls(section(sections.readOwnCalls(planDirectory)))
-                .changeMap(section(sections.readChangeMap(planDirectory)))
+                .deliverables(section(sections.readDeliverables(planDirectory).orElse(null)))
+                .pullRequest(section(sections.readPullRequest(planDirectory).orElse(null)))
+                .replanning(section(sections.readReplanning(planDirectory).orElse(null)))
+                .decisions(section(sections.readDecisions(planDirectory).orElse(null)))
+                .ownCalls(section(sections.readOwnCalls(planDirectory).orElse(null)))
+                .changeMap(section(sections.readChangeMap(planDirectory).orElse(null)))
                 .duration(wallTime)
-                .time(section(measured, NO_WAIT_ROW))
-                .pause(section(measured.map(answer -> answer.split().time(TimeGroup.PAUSED)), NO_WAIT_ROW))
-                .fixBalance(section(sections.readFixBalance(planDirectory)))
+                .time(section(measured.orElse(null), NO_WAIT_ROW))
+                .pause(section(measured.map(answer -> answer.split().time(TimeGroup.PAUSED)).orElse(null),
+                        NO_WAIT_ROW))
+                .fixBalance(section(sections.readFixBalance(planDirectory).orElse(null)))
                 .tokens(CompletionTokens.of(planId, metrics.taskRows(), wallTime))
                 .build();
     }
@@ -229,21 +230,20 @@ public sealed interface PlanCompletionReport
     }
 
     /**
-     * @param content the content of a section, empty when no reader stands behind its port
+     * @param content the content of a section; {@code null} when no reader stands behind its port
      * @return the section
      */
-    private static <T> CompletionSection<T> section(Optional<T> content) {
+    private static <T> CompletionSection<T> section(@Nullable T content) {
         return section(content, NOT_WIRED);
     }
 
     /**
-     * @param content the content of a section, empty when nothing stands behind it
-     * @param missing why an empty section is not built
+     * @param content the content of a section; {@code null} when nothing stands behind it
+     * @param missing why a section without content is not built
      * @return the section
      */
-    private static <T> CompletionSection<T> section(Optional<T> content, String missing) {
-        return content.isPresent() ? new CompletionSection.Built<>(content.get())
-                : new CompletionSection.NotBuilt<>(missing);
+    private static <T> CompletionSection<T> section(@Nullable T content, String missing) {
+        return content == null ? new CompletionSection.NotBuilt<>(missing) : new CompletionSection.Built<>(content);
     }
 
     /** @return the document's UTF-8 bytes, as the codecs read them */

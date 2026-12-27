@@ -28,6 +28,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -80,7 +81,7 @@ class CatalogueWaitsTest {
                 _ -> Optional.empty());
     }
 
-    private static StateWait composite(String stateId, AwaitedEvent event) {
+    private static StateWait composite(String stateId, @Nullable AwaitedEvent event) {
         return CatalogueWaits.of(stateId, new StateBehavior.JobStep(COMPOSITE, true, List.of()),
                 _ -> Optional.ofNullable(event));
     }
