@@ -610,6 +610,7 @@ Documentation: link:../pm-core/doc/developer/core-service.adoc[Service Interface
 link:../pm-workflow/doc/developer/workflow-plan.adoc[Plan Instance Developer Guide],
 link:../pm-runtime/doc/developer/runtime-web.adoc[Runtime Web Developer Guide],
 link:../pm-core/doc/adr/core-service/002-the-needs-operator-summary-is-composed-from-store-owner-sources.adoc[ADR core-service/002],
+link:../pm-core/doc/adr/core-service/003-a-summary-says-since-when-its-oldest-item-waits.adoc[ADR core-service/003],
 link:../pm-workflow/doc/adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR workflow-plan/038],
 link:../pm-workflow/doc/adr/workflow-plan/039-ended-work-leaves-out-deleted-plans-and-epics.adoc[ADR workflow-plan/039],
 link:../pm-workflow/doc/adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR workflow-plan/040],
@@ -2112,6 +2113,26 @@ link:../pm-workflow/doc/developer/workflow-plan.adoc[Plan Composition Developer 
 link:../pm-core/doc/adr/core-store/048-token-split-derived-on-read-and-the-coverage-aggregate.adoc[ADR core-store/048],
 link:../pm-workflow/doc/adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR workflow-plan/018]
 
+Implementation (where the time of a plan and of an epic went: the groups of the wait reasons, the split of the span with
+its unmeasured part, the open waits of a running plan, and the epic's union of the operator's time; the wire form, the
+event `plan.wait_changed` and the writers of six reasons are owed to the assembly):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TimeGroup.java[TimeGroup],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTime.java[PlanTime],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/StateWaits.java[StateWaits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicTime.java[EpicTime],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/TimeSources.java[TimeSources]
+
+Verified by (where the time went): link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimeTest.java[PlanTimeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/CatalogueWaitsTest.java[CatalogueWaitsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TimeGroupSpecificationTest.java[TimeGroupSpecificationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicTimeTest.java[EpicTimeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest]
+
+Documentation (where the time went): link:../pm-workflow/doc/developer/workflow-plan.adoc#_where_the_time_of_a_plan_went_plantime[Plan
+Instance Developer Guide § Where the Time of a Plan Went],
+link:../pm-workflow/doc/adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR workflow-plan/047],
+link:../pm-core/doc/adr/core-store/173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own.adoc[ADR core-store/173]
+
 Verified by (no spend limit): link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudgetTest.java[LoopBackBudgetTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest],
@@ -3313,7 +3334,7 @@ named and all shown through the journal's one act, the opening of a detail that 
 `report.sent` and `report.read` events, the representation of a report with the addresses of its project, epic and plan
 and its `detail` link, and a report whose subject the cleanup deleted resolving to its tombstone's date; and the
 completion report of an ended plan — the eight outcomes with the reason the history states, the six port-read sections,
-the duration, the pause the metrics `wait` rows sum to, the same report for an archived plan, the
+the duration, where the time went with the pause as one of its groups, the same report for an archived plan, the
 refusal of an unended plan and the tombstone of a deleted one; the routes, the stream and the representation types stay
 owed to the assembly): link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportService.java[ReportService],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportList.java[ReportList],
@@ -3325,8 +3346,8 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/R
 (the unread list with its grouping, order and count, the deleted plan and epic subjects, the detail link, the two
 event payloads, each marking and the opening of a detail with one call of the marking act, the pages by cursor),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest]
-(one fixture per outcome, the ports built and not built, the fix balance of a live and an archived plan, the pause from the wait rows and
-a sleep span inside a wait that is none, the archived plan, the unended, absent, faulty and unreadable plan, the tombstone)
+(one fixture per outcome, the ports built and not built, the fix balance of a live and an archived plan, where the time went and
+its pause, a sleep span inside two overlapping waits, the archived plan, the unended, absent, faulty and unreadable plan, the tombstone)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
 Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001],

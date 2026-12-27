@@ -177,7 +177,7 @@ Two waiting primitives serve the only calls a model holds open: a worker's `pm_w
 ** `prerequisite`: the time a plan holds in `replan.await-prerequisite` for a named prerequisite to land;
 ** `integrity_hold`: the time the plan's scope holds under an integrity hold (link:../store-schemas/13-leases-integrity-testing.adoc#store-digest-verification[Store Schemas Specification, Store Digest Verification]), `deliberate: false`.
 +
-`record-metrics` sums wait time per reason and reports deliberate waits separately from poll misses, never as one "waste" figure.
+`record-metrics` sums wait time per reason and reports deliberate waits separately from poll misses, never as one "waste" figure. How the reasons form the groups in which the operator sees where the time of a plan went is stated in link:../store-schemas/05-metrics-and-quality-report.adoc#time-went[Store Schemas Specification, Where the Time Went].
 
 [#engine-deadlines]
 === Engine Deadline: Prerequisite Wait

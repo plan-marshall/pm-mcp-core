@@ -876,6 +876,26 @@ and one security audit record, and loads the file with its valid sidecar. Open i
 under the sidecar of its earlier content is refused the same way.
 Source:: design review.
 
+== Metrics Store: Where the Time Went
+
+[#PM-WATCH-STORE-70]
+=== PM-WATCH-STORE-70: Every group of a plan's time has a writer in the assembly
+
+Anchor:: link:../specification/store-schemas/05-metrics-and-quality-report.adoc#time-went[Store Schemas § Where the Time Went]
+Hazard:: A wait of a plan is recorded only where the assembly hands the engine its writer. A reason nobody writes shows as
+`unmeasured` for every plan, so the operator reads that a plan spent hours in a wait nobody measured, or, where the state
+of the wait is not known as a waiting one either, that the runtime worked.
+Guard:: A plan driven through the assembly in every waiting state of the state catalogue answers with an unmeasured part
+of `0`: each reason of the table of the groups has at least one row. Matched control: with the writer of one reason taken
+away, the answer names that reason under `unmeasured`.
+Source:: PLAN-CL-111, deliverables 2 and 5.
+Remaining:: `PlanTime` and `TimeGroup` of `de.planmarshall.workflow.plan` are pinned by `PlanTimeTest` (the unrecorded CI
+wait is named and is no runtime), `CatalogueWaitsTest` (the named states are states of the catalogue) and
+`TimeGroupSpecificationTest` (the table and the code). Open is the assembly's half: the writers of `ci`, `merge_queue`,
+`merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, and the awaited event of the primitive of
+`replan.await-prerequisite`, which the engine records as `server_retry` when it is declared as `TIME`
+(`doc/plans/owed-outside.adoc`).
+
 == Knowledge Search Index (in memory, per project)
 
 [#PM-WATCH-STORE-69]
