@@ -34,6 +34,10 @@ import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.ast.OutcomeTransition;
+import de.planmarshall.workflow.ast.SourceLocation;
+import de.planmarshall.workflow.ast.StepCompletion;
+import de.planmarshall.workflow.ast.StepCompletionStatus;
 
 /**
  * The window of a revision read from a plan's status (Phase Workflows § Revision from a Chat). The phases, the states
@@ -76,6 +80,38 @@ class RevisionWindowTest {
                         Firing.Outcome.FAILED)), "a failed landing is inside"),
                 () -> assertTrue(RevisionWindow.contains(stepped("default:create-pr", StepRecord.Outcome.DONE,
                         Firing.Outcome.DONE)), "another step lands nothing"));
+    }
+
+    // The states are the post-run band and Phase 5 of the State Catalogue.
+    @ParameterizedTest(name = "{0} at {1}")
+    @CsvSource({"phase-6-finalize, finalize.next-step", "phase-6-finalize, finalize.record-metrics",
+            "phase-6-finalize, finalize.archive-plan", "phase-5-execute, execute.replan-check"})
+    @DisplayName("stays closed for a plan that was handed back or returned, in every state it passes afterwards")
+    void postRunOnly(String phase, String state) {
+        var left = planStatus(phase, state).toBuilder().postRunOnly(true).build();
+
+        assertAll(
+                () -> assertFalse(RevisionWindow.contains(left), "the plan that left its run stays outside"),
+                () -> assertTrue(RevisionWindow.contains(planStatus(phase, state)),
+                        "control: the same state of a running plan is inside"));
+    }
+
+    // The steps, the states and the exits are the contract of State Catalogue § finalize.land-files and § Merge Path.
+    @ParameterizedTest(name = "{0} into {1} says {2}")
+    @CsvSource(value = {"default:land-files, finalize.next-step, true", "default:land-files, finalize.hand-back, false",
+            "default:branch-cleanup, finalize.next-step, NULL"}, nullValues = "NULL")
+    @DisplayName("the record of a landing step says whether the hand-over wrote the plan's files")
+    void landingSaysWhetherItWrote(String step, String target, Boolean wrote) {
+        var nowhere = new SourceLocation("", 0, 0);
+        var transition = new OutcomeTransition("done", target, null,
+                List.of(new StepCompletion(step, StepCompletionStatus.DONE, nowhere)), nowhere);
+
+        var landed = RevisionWindow.passed(planStatus("phase-6-finalize", "finalize.land-files"), transition, AT)
+                .steps().get(step);
+
+        assertAll(
+                () -> assertEquals(StepRecord.Outcome.DONE, landed.outcome(), "the landing step is recorded done"),
+                () -> assertEquals(wrote, landed.workPerformed(), "the record says whether it wrote"));
     }
 
     @Test

@@ -5604,6 +5604,13 @@ and never stored.
 the member only where those do not say it already, after `outline_review_revisions`, so a document of a plan that
 never went back keeps its bytes; an absent member reads `false` and the constructor derives the rest.
 
+`post_run_only`:: `true` once the plan left its run for the post-run band without landing, and from then on
+(link:../adr/core-store/175-the-status-says-that-the-plan-left-its-run-without-landing.adoc[ADR 175]). The record does
+not derive it: the engine of `pm-workflow` sets it where the plan enters `finalize.hand-back` or a post-run-only
+instance version takes force, and every later status is built from that one. The codec writes the member only where
+it is `true`, after `follow_ups`, so a document of a plan in its run keeps its bytes; off the plan scope the value is
+always `false`. Tests: `QueuedRevisionTest` (`PostRunOnly`).
+
 `WorkflowStatus.infeasibleAnswers()` is derived, not stored: an `InfeasibleAnswers` with the task ids of the evidence
 keys of the re-plannings of the trigger `infeasible` that took a revision, `revised` for the exits `done` and
 `reentered`, `reauthored` for the exit `reauthor`. `answered(tasks)` adds to the revised ones the re-authored ones a task

@@ -1209,6 +1209,128 @@ public final class TaskProtocol implements EntryTaskEndPort {
         return Optional.ofNullable(closed.get());
     }
 
+    /**
+     * Withdraws a task that holds its envelope for an answer ({@code awaiting_answer}) because a revision of its plan
+     * was applied: the envelope was made before the revision. The task closes {@code asked} with the fallback reason
+     * {@code plan_revised}, its question is kept, its lease is released and its attempt ends {@code closed}, which
+     * spends no re-offer. The queue is another store than the plan's scope, so the caller calls this after the commit
+     * of the plan's transaction, never inside it.
+     *
+     * @param queueTaskId the held task
+     * @param at          the instant of the withdrawal
+     * @return the closed task; empty when the task does not hold, is closed already or its delivered-answer record
+     *         is unreadable
+     */
+    public Optional<QueueTaskRecord> withdrawForRevision(String queueTaskId, Instant at) {
+        Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID);
+        Objects.requireNonNull(at, "at");
+        return withdrawHeld(task -> task.queueTaskId().equals(queueTaskId), new ArrayList<>(), at).stream()
+                .findFirst();
+    }
+
+    /**
+     * What a recovery of the withdrawals of a revision did.
+     *
+     * @param withdrawn  the tasks this call withdrew, in id order
+     * @param unreadable the ids of the tasks the revision made stale whose delivered-answer record cannot be read: they
+     *                   are not withdrawn, and the caller delivers them no answer and takes no acknowledgement of
+     *                   them until the record is repaired and a recovery withdrew them
+     * @since 0.1
+     */
+    public record RevisionRecovery(List<QueueTaskRecord> withdrawn, List<String> unreadable) {
+
+        /** Copies both lists. */
+        public RevisionRecovery {
+            withdrawn = List.copyOf(Objects.requireNonNull(withdrawn, "withdrawn"));
+            unreadable = List.copyOf(Objects.requireNonNull(unreadable, "unreadable"));
+        }
+
+        /**
+         * @return whether every task the revision made stale is withdrawn
+         */
+        public boolean complete() {
+            return unreadable.isEmpty();
+        }
+    }
+
+    /**
+     * Makes good the withdrawals an applied revision of a plan still owes, for the recovery: every task of the scope
+     * that holds its envelope for an answer and whose current attempt was offered before the revision is withdrawn as
+     * {@link #withdrawForRevision(String, Instant)} withdraws one. The revision's instant is the plan's own record of
+     * it. A task offered after the revision holds an envelope of the revised plan and stays, and a task that was
+     * withdrawn is closed, so a second call changes nothing and writes no record. The test is the offer of the
+     * envelope and not the instant of the question: an envelope made before the revision is stale whenever its task
+     * asked, so a task of the plan that was offered before the revision and asked behind it is withdrawn as well.
+     * <p>
+     * The recovery runs before {@link #restartSweep} and before a wait of the plan's tasks is served. The sweep ends
+     * the attempt of a dead generation as {@code restart} and returns the task to {@code queued} with its question,
+     * and behind it the record no longer says whether the task held its envelope or had taken its answer and gone back
+     * to its work, which keeps the continuation as well: the recovery cannot withdraw the one without closing the
+     * other, so it withdraws neither. A task whose delivered-answer record cannot be read is not withdrawn, since its
+     * answer could not be handed on; the result names it, and the sweep waits until a recovery is
+     * {@linkplain RevisionRecovery#complete() complete}: swept, the task would stay queued also behind the repair of
+     * its record.
+     *
+     * @param scope     the plan's scope
+     * @param revisedAt the instant the plan's last applied revision was recorded
+     * @param at        the instant of the recovery
+     * @return the tasks withdrawn by this call and those that could not be withdrawn
+     */
+    public RevisionRecovery withdrawRevised(QueueTaskRecord.Scope scope, Instant revisedAt, Instant at) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(revisedAt, "revisedAt");
+        Objects.requireNonNull(at, "at");
+        var unreadable = new ArrayList<String>();
+        var withdrawn = withdrawHeld(task -> task.scope().equals(scope) && task.currentAttempt()
+                .filter(attempt -> attempt.offeredAt().isBefore(revisedAt)).isPresent(), unreadable, at);
+        withdrawn.forEach(task -> LOGGER.info(WorkflowLogMessages.INFO.HELD_TASK_WITHDRAWN_FOR_REVISION,
+                task.queueTaskId(), scope.id(), revisedAt));
+        return new RevisionRecovery(withdrawn, unreadable);
+    }
+
+    /**
+     * Closes every task the filter names that holds its envelope for an answer, and writes no other record.
+     *
+     * @param named      names the tasks to withdraw
+     * @param unreadable takes the ids of the named holders whose delivered-answer record cannot be read
+     * @param at         the instant of the withdrawal
+     * @return the tasks withdrawn, in the order of the queue
+     */
+    private List<QueueTaskRecord> withdrawHeld(Predicate<QueueTaskRecord> named, List<String> unreadable, Instant at) {
+        var withdrawn = new ArrayList<QueueTaskRecord>();
+        queue.updateAll(records -> {
+            withdrawn.clear();
+            unreadable.clear();
+            var after = new ArrayList<QueueTaskRecord>(records.size());
+            for (var task : records) {
+                after.add(withdrawnOrKept(task, holds(task) && named.test(task), unreadable, withdrawn, at));
+            }
+            return after;
+        });
+        return List.copyOf(withdrawn);
+    }
+
+    private QueueTaskRecord withdrawnOrKept(QueueTaskRecord task, boolean stale, List<String> unreadable,
+            List<QueueTaskRecord> withdrawn, Instant at) {
+        if (!stale) {
+            return task;
+        }
+        if (answerUnreadable(task.queueTaskId())) {
+            unreadable.add(task.queueTaskId());
+            return task;
+        }
+        var settled = applyFallback(task, FallbackReason.PLAN_REVISED, at);
+        withdrawn.add(settled);
+        return settled;
+    }
+
+    /** Whether a task holds its envelope for an answer with a continuation that has not fallen back. */
+    private static boolean holds(QueueTaskRecord task) {
+        var continuation = task.continuation();
+        return task.status() == Status.AWAITING_ANSWER && continuation != null
+                && continuation.fallbackReason() == null;
+    }
+
     private static boolean canFallBack(QueueTaskRecord task) {
         return task.continuation() != null
                 && (task.status() == Status.AWAITING_ANSWER || task.status() == Status.SUSPENDED);

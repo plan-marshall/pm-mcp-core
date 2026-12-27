@@ -36,6 +36,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -200,6 +202,19 @@ class ProposalStatesTest {
             assertEquals(List.of(outcome(1, ProposalOutcome.State.ACCEPTED, null),
                             outcome(1, ProposalOutcome.State.LAPSED, lapsed())),
                     reconciled(status("phase-6-finalize", "finalize.hand-back")), "the lapse is told after the start");
+        }
+
+        // The states are those of the post-run band in the State Catalogue.
+        @ParameterizedTest(name = "at {0}")
+        @ValueSource(strings = {"finalize.next-step", "finalize.record-metrics"})
+        @DisplayName("a revision that lapsed at the hand-back is told as lapsed after a restart, never as refused")
+        void lapsedBehindTheHandBack(String state) {
+            queuedAndStopped();
+
+            assertEquals(List.of(outcome(1, ProposalOutcome.State.ACCEPTED, null),
+                            outcome(1, ProposalOutcome.State.LAPSED, lapsed())),
+                    reconciled(status("phase-6-finalize", state).toBuilder().postRunOnly(true).build()),
+                    "the lapse is told in the post-run band");
         }
 
         @Test

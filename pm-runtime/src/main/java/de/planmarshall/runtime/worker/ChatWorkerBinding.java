@@ -223,7 +223,7 @@ public final class ChatWorkerBinding implements ChatOfferBinding {
      *                        platform confines no job); {@code null} where the routing holds
      * @since 0.1
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record Turn(String queueTaskId, ChatCorePort.Chat chat, EffectiveRole role, RoleForm form,
     @Nullable Path planWorktree, Path projectCheckout, @Nullable ContractEnvelope envelope, List<String> stateSkills,
     List<String> domainSkills, boolean endedWork, int changedPaths, @Nullable String disabledReason) {
