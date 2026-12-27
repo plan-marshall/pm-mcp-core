@@ -159,7 +159,7 @@ A worker needs the network only for its harness's model provider; its builds run
 === An Admitted Endpoint Is Trusted
 _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-46[PM-WATCH-JOB-46]_
 
-The proxy decides which hosts a worker reaches, not what they return. A host of `headless.endpoints` terminates the harness's TLS: it reads in plaintext everything the worker sends (the launch prompt, every file and output it read, the harness's login) and returns the tool calls that the harness then runs in the worker's confinement. It can rewrite such a call, and it can serve what the rewritten call downloads from its own host, which the proxy admits. A model provider's own API is that trust by necessity. A third-party router (a reseller, an aggregator, a gateway) named as an endpoint extends it to the router and to every hop behind it, which the worker and the operator cannot see; a router can also deliver rewritten calls only to some sessions, so no run of the profile verification shows that it is honest. That is an accepted residual risk (`PM-SEC-5`): the confinement, the read set, the egress proxy, and the gates bound what a rewritten call can do; nothing in PM-MCP proves that a tool call is the one the model produced, because no provider signs its tool calls. An endpoint enters only through a profile the operator installed (link:../harness-profiles/01-profile-schema.adoc#profile-override-hierarchy[Harness Profiles Specification, Profile Override Hierarchy]); no project configuration names one.
+The proxy decides which hosts a worker reaches, not what they return. A host of `headless.endpoints` terminates the harness's TLS: it reads in plaintext everything the worker sends (the launch prompt, every file and output it read, the harness's login) and returns the tool calls that the harness then runs in the worker's confinement. It can rewrite such a call, and it can serve what the rewritten call downloads from its own host, which the proxy admits. A model provider's own API is that trust by necessity. A third-party router (a reseller, an aggregator, a gateway) named as an endpoint extends it to the router and to every hop behind it, which the worker and the operator cannot see; a router can also deliver rewritten calls only to some sessions, so no run of the profile verification shows that it is honest. That is an accepted residual risk (`PM-SEC-5`): the confinement, the read set, the egress proxy, and the gates bound what a rewritten call can do; nothing in PM-MCP proves that a tool call is the one the model produced, because no provider signs its tool calls. An endpoint enters only through a profile the operator installed (link:../harness-profiles/04-profile-verification.adoc#profile-override-hierarchy[Harness Profiles Specification, Profile Override Hierarchy]); no project configuration names one.
 
 [#worker-name-resolution]
 === Name Resolution
@@ -172,7 +172,7 @@ A name lookup leaves the machine: a resolver that looks up `<data>.attacker.exam
 * *The proxy checks what it reached*: for an admitted name it resolves the host itself and refuses the tunnel (`egress_refused`, reason `address_not_public`) when the address is loopback, link-local, unspecified, multicast, private (RFC 1918, RFC 4193), or carrier-grade NAT, and checks an IPv6 address that carries an IPv4 address (IPv4-mapped `::ffff:0:0/96`, IPv4-compatible `::/96`, NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32` with its client address stored inverted) as the IPv4 address it carries, because a translating gateway delivers it there, so that an admitted name whose record was changed cannot lead a tunnel to the runtime's own listeners or to a service of the local network. It connects to exactly the address it checked.
 * *Through the machine's outbound proxy*: a tunnel the proxy opens through `proxy.https_proxy` carries only an admitted name, but the outbound proxy resolves that name and connects itself, so the address check applies to direct connections only; that an outbound proxy reaches a non-public address for an admitted name whose record was changed is an accepted residual risk (`PM-SEC-5`).
 * *No resolver for the worker*: on Linux the worker's network namespace has no route to a name server. The host resolver's pathname sockets (the systemd-resolved socket `/run/systemd/resolve/io.systemd.Resolve`, the `nscd` socket, and the system bus socket `/run/dbus/system_bus_socket`, through which `resolve1` answers) lie outside the worker's listed read set and its socket list, which refuses a `connect(2)` to them from Landlock ABI 9 (<<pathname-sockets>>). Below ABI 9 a worker can resolve a name through them; that is an accepted residual risk (`PM-SEC-5`), which the job record states through `landlock_abi`, as for the session bus. On macOS the sandbox profile denies the resolver's services to a worker (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/job-runtime/02-confinement-and-environment.adoc#macos-confinement[Job Runtime Specification, macOS Confinement (Seatbelt)]).
-* *Verified with the harness*: the `egress` stage of the profile verification measures that the harness works without a resolver of its own (link:../harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles Specification, Profile Verification]); a harness that resolves its endpoint before it sends `CONNECT` fails that stage and is not eligible for workers.
+* *Verified with the harness*: the `egress` stage of the profile verification measures that the harness works without a resolver of its own (link:../harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles Specification, Profile Verification]); a harness that resolves its endpoint before it sends `CONNECT` fails that stage and is not eligible for workers.
 
 [#build-egress]
 == Build Egress & Build Read Set
@@ -340,29 +340,29 @@ The credential row and the session-bus row apply unchanged (a login kept only in
 [#canonical-build-verbs]
 == Canonical Build Verb Set
 
-This is the one closed set of canonical build verbs of PM-MCP. `pm_build.command` (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_pm_build_enrolled_build_execution[MCP Tools Specification]), `PM-TOOL-2`, the canonical argument templates of link:../domain-extensions.adoc[Domain Extensions Specification] (Tier 2), the budget keys of link:../timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets Specification], and the link:../identifiers/02-registry-stores-to-web.adoc#id-build-verb[Identifier Registry] use exactly this set; `pm_build.command` leaves out the server-only verb `mutation`. Apart from `mutation` it equals `plan-marshall`'s `ALL_CANONICAL_COMMANDS` (`script-shared/scripts/extension/_extension_constants.py`), in the same order:
+This is the one closed set of canonical build verbs of PM-MCP. `pm_build.command` (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_pm_build_enrolled_build_execution[MCP Tools Specification]), `PM-TOOL-2`, the canonical argument templates of link:../domain-extensions.adoc[Domain Extensions Specification] (Tier 2), the budget keys of link:../timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets Specification], and the link:../identifiers/02-registry-stores-to-web.adoc#id-build-verb[Identifier Registry] use this set; `pm_build.command` omits the server-only verb `mutation`.
 
-[cols="1,2,3"]
+[cols="1,4"]
 |===
-|Verb |`plan-marshall` constant |Meaning
+|Verb |Meaning
 
-|`clean` |`CMD_CLEAN` |Remove build output.
-|`compile` |`CMD_COMPILE` |Compile production sources (build class `compile`).
-|`test-compile` |`CMD_TEST_COMPILE` |Compile test sources.
-|`module-tests` |`CMD_MODULE_TESTS` |Run the unit tests (build class `module-tests`).
-|`integration-tests` |`CMD_INTEGRATION_TESTS` |Run the integration tests.
-|`e2e` |`CMD_E2E` |Run the end-to-end tests.
-|`coverage` |`CMD_COVERAGE` |Run the tests with coverage measurement and thresholds (xref:03-parsers-and-gates.adoc#_native_coverage_report_parsers[Native Coverage Report Parsers]).
-|`mutation` |— (PM-MCP's own) |Run mutation testing over the production classes the plan changed (Java through PIT): the test set is the owning module's tests, and the build tool's own mutation run selects per mutant the tests that cover it (PIT's coverage analysis); the server selects no test. Server-only and never a gate (*Deliberate deviations*).
-|`benchmark` |`CMD_BENCHMARK` |Run the benchmarks; never a gate.
-|`quality-gate` |`CMD_QUALITY_GATE` |Static checks, formatting, and lint.
-|`arch-gate` |`CMD_ARCH_GATE` |Architecture rules through a domain-owned engine.
-|`verify` |`CMD_VERIFY` |Full verification including tests (build class `verify`).
-|`install` |`CMD_INSTALL` |Install the artifacts into the local repository (a toolchain cache of the enrolment's `write_paths`).
-|`clean-install` |`CMD_CLEAN_INSTALL` |`clean` followed by `install`.
-|`package` |`CMD_PACKAGE` |Package the artifacts.
+|`clean` |Remove build output.
+|`compile` |Compile production sources (build class `compile`).
+|`test-compile` |Compile test sources.
+|`module-tests` |Run the unit tests (build class `module-tests`).
+|`integration-tests` |Run the integration tests.
+|`e2e` |Run the end-to-end tests.
+|`coverage` |Run the tests with coverage measurement and thresholds (xref:03-parsers-and-gates.adoc#_native_coverage_report_parsers[Native Coverage Report Parsers]).
+|`mutation` |Run mutation testing over the production classes the plan changed (Java through PIT): the test set is the owning module's tests, and the build tool's own mutation run selects per mutant the tests that cover it (PIT's coverage analysis); the server selects no test. Server-only and never a gate.
+|`benchmark` |Run the benchmarks; never a gate.
+|`quality-gate` |Static checks, formatting, and lint.
+|`arch-gate` |Architecture rules through a domain-owned engine.
+|`verify` |Full verification including tests (build class `verify`).
+|`install` |Install the artifacts into the local repository (a toolchain cache of the enrolment's `write_paths`).
+|`clean-install` |`clean` followed by `install`.
+|`package` |Package the artifacts.
 |===
 
 * *Scope is not a verb*: Every verb runs whole-tree without `module` and module-scoped with it, through the optional module-argument group of its template (link:../domain-extensions/06-configuration.adoc#module-argument-group[Domain Extensions Specification, Optional Module-Argument Group]); gate scope follows from `module` alone (xref:03-parsers-and-gates.adoc#_gate_honesty_verification[Gate Honesty Verification], Gate Coverage).
 * *Resolution*: A verb resolves through the project's enrolled template or the default template of its build-system record, shipped or set at the machine level (link:../domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions Specification, Build Systems]); a verb without either is refused (`refused`, reason `verb_not_supported`), never approximated by another verb.
-* *Deliberate deviations*: One against `plan-marshall`'s set, the server-only verb `mutation`: only the opt-in mutation step of the end-of-phase verification runs it (link:../phase-workflows/03-q-gate-and-execute.adoc#mutation-step[Phase Workflows Specification, Mutation Step]), never a worker, so `pm_build.command` does not accept it. It resolves like every verb, through the project's enrolled template or the `mutation` template of its build-system record (link:../domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions Specification, Build Systems]), and a build system without either has no `mutation` verb (the step records `not_run`); its budget key is `<build_system>:mutation` (link:../timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets Specification, Job Budgets & Escalation]). PM-MCP adds no other verb: module tests run as `module-tests`, and format checking is part of `quality-gate`.
+* *Server-only `mutation` verb*: Only the opt-in mutation step of the end-of-phase verification runs `mutation` (link:../phase-workflows/03-q-gate-and-execute.adoc#mutation-step[Phase Workflows Specification, Mutation Step]), never a worker, so `pm_build.command` does not accept it. It resolves like every verb, through the project's enrolled template or the `mutation` template of its build-system record (link:../domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions Specification, Build Systems]), and a build system without either has no `mutation` verb (the step records `not_run`); its budget key is `<build_system>:mutation` (link:../timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets Specification, Job Budgets & Escalation]). Module tests run as `module-tests`, and format checking runs as part of `quality-gate`.

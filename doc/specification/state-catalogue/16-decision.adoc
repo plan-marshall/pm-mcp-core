@@ -34,7 +34,7 @@ The decision is the question set of one creation: its id is the id of its first 
 |`decision.open` (`deliver`); `decision.answer` (`later`).
 |Announces the decision on its scope's event stream and the runtime-wide stream (`needs_operator` kind `decision`), with its subject (the plan, the epic, the project's setup, or the entry) and what it blocks (derived when announced); every open client shows that it waits without taking the operator's focus, and an answer made before a client showed it is refused by its revision.
 |`announced` -> `decision.answer`.
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#needs-operator[Runtime & Interaction Model Specification, What Needs the Operator]
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#needs-operator[Runtime & Interaction Model Specification, What Needs the Operator]
 
 |[[state-decision.answer]]`decision.answer`
 |the caller's phase value

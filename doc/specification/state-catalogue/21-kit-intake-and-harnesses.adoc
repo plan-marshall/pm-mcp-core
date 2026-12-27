@@ -1,0 +1,239 @@
+= State Catalogue: Machine Onboarding Aspects — Kit Intake & Harnesses
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../../Specification.adoc[Specification] » link:../state-catalogue.adoc[State Catalogue] » Kit Intake & Harnesses
+
+== Machine Onboarding Aspects: Kit Intake & Harnesses
+[#state-catalogue-kit-intake]
+=== Kit Intake: `kit-intake`
+_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-28[PM-WATCH-TOOL-28], link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]_
+
+Called with an item's source and pin by the machine's settings (`kit_add`, `kit_update`; xref:14-machine-onboarding.adoc#state-settings.kit-intake[state-settings.kit-intake]), by the project's onboarding for a skill of the checkout (xref:15-project-onboarding.adoc#state-project.kit-intake[`project.kit-intake`]), by a later run of the setup for a skill new in the checkout (xref:06-setup-epic-other.adoc#state-setup.checkout-skill-intake[`setup.checkout-skill-intake`]), and by an epic's start (xref:09-bootstrap-and-lessons.adoc#state-start-epic.kit-intake[`start-epic.kit-intake`]); it runs in the scope of its caller, its states have the caller's phase value, and it writes only the machine's registry. It ends in one of three terminals, each of which every call site routes: `recorded`, the item written by the confirmation; `refused`, a failed fetch or connection or a refusal of level 1, nothing written; `rejected`, the operator's rejection at the screening or at the confirmation, nothing written (link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]).
+
+[cols="2,1,1,2,3,2,2"]
+|===
+|State id |Phase value |Kind |Entered from |Offered links / outcomes |Exits to |Defined in
+
+|[[state-kit-intake.fetch]]`kit-intake.fetch`
+|the caller's phase value
+|`auto`
+|The call (entry state).
+|Fetches the source at its pin into `kit/intake/<intake_id>/` (a git repository by a bounded operation of kind `git`, an archive by a bounded download checked against its SHA-256, a local directory and a checkout path read in place; link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment Specification, The Kit's Fetches]) and computes every file's digest; for a server it connects with the credential and fetches `tools/list`.
+|`fetched` -> `kit-intake.validate`; `failed` -> `kit-intake.refused` (`source_unreachable`, nothing written).
+|link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]
+
+|[[state-kit-intake.validate]]`kit-intake.validate`
+|the caller's phase value
+|`auto`
+|`kit-intake.fetch`.
+|Level 1 with the checks of an extension skill, or the bounds of a tool for every tool of a server.
+|`valid` -> `kit-intake.screen`; `refused` -> `kit-intake.refused` (the files, the rules, and the refused lines per file; nothing written).
+|link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#skill-extensions[MCP Tools Specification, Skill Extensions]
+
+|[[state-kit-intake.screen]]`kit-intake.screen`
+|the caller's phase value
+|`job`
+|`kit-intake.validate`.
+|`job llm screen role screener`, one task with the prompt `kit-item`: the verdict per file or tool (link:../model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]).
+|`clean` -> `kit-intake.label`, unless the server's flag holds a span (`absolute_url`, link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]), which routes it to `kit-intake.suspicious`; `suspicious` -> `kit-intake.suspicious`; `lost` (the screener's task closed without a verdict, its role unqualified, undefined, or unavailable included) -> `kit-intake.suspicious`, fail closed: every file or tool counts as `suspicious`, the task's reason shown.
+|link:../model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]
+
+|[[state-kit-intake.suspicious]]`kit-intake.suspicious`
+|the caller's phase value
+|`operator_wait`
+|`kit-intake.screen` (`suspicious`, `lost`, `clean` with a span of the server's flag).
+|The flagged spans, the screener's and the server's. `reject`; `accept` with a reason (the item stays marked untrusted).
+|`accept` -> `kit-intake.label`; `reject` -> `kit-intake.rejected` (nothing written).
+|link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
+
+|[[state-kit-intake.label]]`kit-intake.label`
+|the caller's phase value
+|`job`
+|`kit-intake.screen` (`clean`); `kit-intake.suspicious` (`accept`).
+|`job llm label role kit-labeller`: the proposal of labels, `provides`, `refines`, `use`, a missing technology, and the overlaps (link:../model-work/07-untrusted-text-screening.adoc#kit-labeller[Model Work Specification, Labeller]).
+|`proposed`, `infeasible`, `lost` (an empty proposal; the labeller passes no *Qualify* step) -> `kit-intake.confirm`.
+|link:../model-work/07-untrusted-text-screening.adoc#kit-labeller[Model Work Specification, Labeller]
+
+|[[state-kit-intake.confirm]]`kit-intake.confirm`
+|the caller's phase value
+|`operator_wait`
+|`kit-intake.label`.
+|The proposal beside the author's own labels and, for an update, the diff against the recorded digests. `confirm` with the labels and `provides` as edited, the overlap resolved (keep one, or `replaces`), a proposed technology accepted or not; `reject`. A placement outside the machine's ecosystems is refused `ecosystem_not_on_machine`; a name a registered item holds is refused `name_taken`; a `provides` another available item holds is refused `provides_conflict`.
+|`confirm` -> `kit-intake.record`; `reject` -> `kit-intake.rejected` (nothing written).
+|link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
+
+|[[state-kit-intake.record]]`kit-intake.record`
+|the caller's phase value
+|`auto`
+|`kit-intake.confirm` (`confirm`).
+|Writes the item into `kit/registry.json` with status `active`, its files into `skills/<name>/`, a server's credential into the credential store, and deletes the intake area.
+|`recorded` -> `kit-intake.recorded`.
+|link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]
+
+|[[state-kit-intake.recorded]][[state-kit-intake.refused]][[state-kit-intake.rejected]]`kit-intake.recorded`, `kit-intake.refused`, `kit-intake.rejected`
+|the caller's phase value
+|`terminal`
+|`kit-intake.record` (`recorded`); `kit-intake.fetch` (`failed`), `kit-intake.validate` (`refused`); `kit-intake.suspicious` (`reject`), `kit-intake.confirm` (`reject`).
+|`links: []`. Declared `terminal recorded success`, `terminal refused failure` (with the reason and the refused lines), `terminal rejected failure`; the last two wrote nothing and delete the intake area.
+|The call site's routes of the three outcomes.
+|link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
+|===
+
+[#state-catalogue-harness]
+=== Harnesses: `harness`
+
+The scan, the probes, and a verification run the found programs as jobs, through the job launcher with the confinement of a job, never in the runtime's own process (link:../harness-profiles/01-profile-schema.adoc#harness-scan[Harness Profiles Specification, Harness Scan]). The step cannot finish without one usable harness; a later run scans again, offers a harness found and not enrolled, shows an enrolled one no longer found as missing and offers its removal, and refuses to remove the default before another is chosen or a harness roles use before they are reassigned.
+
+[cols="2,1,1,2,3,2,2"]
+|===
+|State id |Phase value |Kind |Entered from |Offered links / outcomes |Exits to |Defined in
+
+|[[state-harness.consent]]`harness.consent`
+|`machine`
+|`operator_wait`
+|`onboard.harnesses` (entry state).
+|Consent kind `scan_harnesses`: look for the executables of the harnesses the profiles know and run their version probe.
+|`yes`, `yes_remember` -> `harness.scan`; `no` stays.
+|link:../store-schemas/12-machine-stores.adoc#consent[Store Schemas Specification, Consent Before Acting]
+
+|[[state-harness.scan]]`harness.scan`
+|`machine`
+|`composite_job`
+|`harness.consent`; `harness.none` (`recheck`).
+|One scan: the `headless.executable` of every profile of the effective profile set, in the directories of the operator's login `PATH` (as the client sent it) and in the profile's `headless.install_locations`; only the version probe runs on what it finds.
+|`found` (the profile of a found harness declares its icon in the `source` form) -> `harness.icons-consent`; `found_no_icons` (no profile of a found harness declares one) -> `harness.choose`; `none_found` -> `harness.none`.
+|link:../harness-profiles/01-profile-schema.adoc#harness-scan[Harness Profiles Specification, Harness Scan]
+
+|[[state-harness.none]]`harness.none`
+|`machine`
+|`operator_wait`
+|`harness.scan` (`none_found`); `harness.probe` (`all_failed`).
+|No usable harness: names how to install a known one (each profile's install hint) and offers to add another. `recheck`, `add`; the onboarding rests here until the operator acts.
+|`recheck` -> `harness.scan`; `add` -> `harness.add`.
+|link:../harness-profiles/04-profile-verification.adoc#unknown-harness[Harness Profiles Specification, Unknown Harness]
+
+|[[state-harness.icons-consent]]`harness.icons-consent`
+|`machine`
+|`operator_wait`
+|`harness.scan` (`found`).
+|Consent kind `fetch_icons`: fetch the makers' icons of the found harnesses once, through the runtime. Optional: `no` goes on with monograms.
+|`yes`, `yes_remember` -> `harness.fetch-icons`; `no` -> `harness.choose`.
+|link:../harness-profiles/01-profile-schema.adoc#harness-icons[Harness Profiles Specification, Harness Icons]
+
+|[[state-harness.fetch-icons]]`harness.fetch-icons`
+|`machine`
+|`composite_job`
+|`harness.icons-consent` (`yes`, `yes_remember`).
+|Each icon of the `source` form fetched once through the outbound proxy and stored in `<PM_MCP_BASE>/icons/`; a failed fetch leaves the monogram.
+|`fetched` -> `harness.choose`.
+|link:../harness-profiles/01-profile-schema.adoc#harness-icons[Harness Profiles Specification, Harness Icons]
+
+|[[state-harness.choose]]`harness.choose`
+|`machine`
+|`operator_wait`
+|`harness.scan` (`found_no_icons`); `harness.icons-consent` (`no`), `harness.fetch-icons`; `harness.blocked` (`choose_again`); `harness.confirm` (`back`); `harness.install-profile`; `harness.add` (`known`).
+|Every found harness with its version, supported or not, worker-eligible or not (a profile with `headless: null` or `worker.eligible: false` shown and never offered as a worker or the default), and what it reports of its token usage (`complete`, `partial` naming what is missing, `not_reported`); the harnesses listed in the order of their `harness_id`; every supported worker-eligible one preselected, the first of them in that order the default. `choose` (the chosen ones, one the default); `add`.
+|`choose` -> `harness.probe-consent`; `add` -> `harness.add`.
+|link:../harness-profiles/01-profile-schema.adoc#harness-scan[Harness Profiles Specification, Harness Scan]; link:../harness-profiles/01-profile-schema.adoc#token-usage[Tokens, Not Money]
+
+|[[state-harness.probe-consent]]`harness.probe-consent`
+|`machine`
+|`operator_wait`
+|`harness.choose` (`choose`).
+|Consent kind `probe_harness_login`: run each chosen harness's login probe, its `headless.auth_probe` command, or one minimal headless call with its token cost.
+|`yes`, `yes_remember` -> `harness.probe`; `no` stays.
+|link:../harness-profiles/01-profile-schema.adoc#login-probe[Harness Profiles Specification, Login Probe]
+
+|[[state-harness.probe]]`harness.probe`
+|`machine`
+|`composite_job`
+|`harness.probe-consent`; `harness.blocked` (`recheck`).
+|Per chosen harness: its version in the supported range, logged in; each check a line ending in ✓ or ✗ with its cause.
+|`all_passed` -> `harness.confirm`; `one_failed` -> `harness.blocked`; `all_failed` -> `harness.none`.
+|link:../harness-profiles/01-profile-schema.adoc#login-probe[Harness Profiles Specification, Login Probe]
+
+|[[state-harness.blocked]]`harness.blocked`
+|`machine`
+|`operator_wait`
+|`harness.probe` (`one_failed`).
+|Names the harness, the cause, and the fix (`logged_out`: the harness's login command). `recheck`; `leave_out` (not the last chosen harness); `choose_again`.
+|`recheck` -> `harness.probe`; `leave_out` -> `harness.confirm`; `choose_again` -> `harness.choose`.
+|link:../harness-profiles/01-profile-schema.adoc#login-probe[Harness Profiles Specification, Login Probe]
+
+|[[state-harness.confirm]]`harness.confirm`
+|`machine`
+|`operator_wait`
+|`harness.probe` (`all_passed`), `harness.blocked` (`leave_out`).
+|Per harness the path, version, and digest to be recorded, the default marked. `confirm`, `back`.
+|`confirm` -> `harness.enrol`; `back` -> `harness.choose`.
+|link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/02-operator-channel.adoc#operator-enrol-harness[CLI, Coordination & Security Specification, Harness Enrolment]
+
+|[[state-harness.enrol]]`harness.enrol`
+|`machine`
+|`auto`
+|`harness.confirm` (`confirm`).
+|Writes the harness enrolments (absolute path and digest, as `enrol-harness` does) and the default `harnesses.default` of `machine-config.json`.
+|`enrolled` -> `harness.bundle`.
+|link:../store-schemas/11-enrolment-store.adoc#harness-enrolment-store[Store Schemas Specification, Harness Enrolment Store]
+
+|[[state-harness.bundle]]`harness.bundle`
+|`machine`
+|`operator_wait`
+|`harness.enrol` (`enrolled`); `harness.apply-bundle` (`one_failed`).
+|Per enrolled harness its bundle (its shim skill and permission rules) at the user scope, preselected, with its change plan: the files, keys, and rules it writes, changes, or removes, a removed or weakened `enforcement` rule marked and applied only on the operator's confirmation of each listed rule; in a later run each installed bundle offered to update or to remove; after a failed apply, the harness, the cause, and the fix. The project scope is installed by `harness install --scope project`, never here. `confirm` (the chosen bundles, each with its plan's digest); `none`.
+|`confirm` -> `harness.apply-bundle`; `none` -> `harness.done` (no bundle changed).
+|link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/01-cli-and-installer.adoc#harness-installer[CLI, Coordination & Security Specification, Harness Bundle Installer]; link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/01-cli-and-installer.adoc#harness-operator-gate[Operator Gate for Security-Weakening Changes]
+
+|[[state-harness.apply-bundle]]`harness.apply-bundle`
+|`machine`
+|`auto`
+|`harness.bundle` (`confirm`).
+|Applies each confirmed change plan, recomputed under `locks/install-records.lock` and refused where its target files changed since, and records it in `install-records.json`; one line per harness ending in ✓ or ✗ with its cause. The apply carries the digest of the change plan the operator confirmed: a recomputed plan whose digest differs is not applied and returns to `harness.bundle` with the new plan, and a removal or weakening of an `enforcement` rule is applied only when the confirmation lists that rule.
+|`applied` -> `harness.done`; `one_failed` -> `harness.bundle` (with the cause, or with the new plan of a plan that changed since its confirmation).
+|link:../store-schemas/12-machine-stores.adoc#machine-state-records[Store Schemas Specification, Machine State Records]
+
+|[[state-harness.add]]`harness.add`
+|`machine`
+|`operator_wait`
+|`harness.none`, `harness.choose` (`add`); `harness.verify-profile` (`stage_failed`); `harness.add-confirm` (`back`).
+|The draft profile as a form: the executable, a harness id and name, and the interface statements profile verification needs (headless arguments, environment, MCP configuration, output and usage format, version probe), prefilled from the profile of the known harness the operator picks as the closest. The draft can be an endpoint profile (link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-1[PM-CLIENT-1]; link:../harness-profiles/03-endpoint-harness.adoc#endpoint-harness[Harness Profiles Specification, Endpoint Harness]): a model a program of the machine serves on the loopback interface, with its base URL and request timeout in place of the headless arguments, for the `zero_tool` roles only; no endpoint profile is shipped, so it is never prefilled from one. After a failed stage, the stage, its finding, and the draft field to fix. A known harness not found where it is looked for is pointed at by its path, and its shipped profile is used. `submit`, `known`.
+|`submit` -> `harness.add-consent`; `known` -> `harness.choose`.
+|link:../harness-profiles/04-profile-verification.adoc#unknown-harness[Harness Profiles Specification, Unknown Harness]
+
+|[[state-harness.add-consent]]`harness.add-consent`
+|`machine`
+|`operator_wait`
+|`harness.add` (`submit`).
+|Consent kind `verify_harness_profile`, never remembered: run the harness to verify its draft, with the stages and their token cost. `yes`, `no`.
+|`yes` -> `harness.verify-profile`; `no` stays.
+|link:../harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles Specification, Profile Verification]
+
+|[[state-harness.verify-profile]]`harness.verify-profile`
+|`machine`
+|`composite_job`
+|`harness.add-consent` (`yes`).
+|Profile verification, one line per stage (the stages `events` and `usage` included), each ending in ✓ or ✗ with its finding.
+|`all_passed` -> `harness.add-confirm`; `stage_failed` -> `harness.add`.
+|link:../harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles Specification, Profile Verification]
+
+|[[state-harness.add-confirm]]`harness.add-confirm`
+|`machine`
+|`operator_wait`
+|`harness.verify-profile` (`all_passed`).
+|The verified profile to be installed, worker-eligible only if the verification shows it. `install`, `back`.
+|`install` -> `harness.install-profile`; `back` -> `harness.add`.
+|link:../harness-profiles/01-profile-schema.adoc#profile-sets[Harness Profiles Specification, Profile Sets]
+
+|[[state-harness.install-profile]]`harness.install-profile`
+|`machine`
+|`auto`
+|`harness.add-confirm` (`install`).
+|Installs the profile into the machine profile set, with its verification's `usage_report`.
+|`installed` -> `harness.choose` (the added harness among the found ones).
+|link:../harness-profiles/01-profile-schema.adoc#profile-sets[Harness Profiles Specification, Profile Sets]
+|===
