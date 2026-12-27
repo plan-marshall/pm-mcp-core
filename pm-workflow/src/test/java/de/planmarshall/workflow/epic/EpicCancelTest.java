@@ -578,6 +578,30 @@ class EpicCancelTest {
         }
 
         @Test
+        @DisplayName("an abort without an active ledger is repeated beside an archive that cannot be searched")
+        void aRepeatedAbortBesideAnIndeterminateArchive() throws Exception {
+            // the status of an abort; the active ledger is gone and the archive tells nothing
+            writeStatus(status().toBuilder().phase("aborted").state("epic.aborted").terminalReason("cancelled")
+                    .build());
+            Files.delete(active.resolve("epic.json"));
+            Files.delete(active);
+            resolver = createMock(EpicLedgerResolverPort.class);
+            expect(resolver.ledgerDirectory(epicId)).andReturn(active).anyTimes();
+            expect(resolver.existingArchivedDirectory(epicId))
+                    .andThrow(new IllegalStateException("An archived ledger header is unreadable")).anyTimes();
+            replay(resolver);
+            expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(0));
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null);
+            replay(workers, reports);
+
+            var result = cancel(idlePlanEnds(), null).integrityAbort("breach");
+
+            assertInstanceOf(EpicCancel.IntegrityEnded.class, result, "the abort is made good all the same");
+            verify(workers, reports);
+        }
+
+        @Test
         @DisplayName("an abort is repeated beside an archived header of another epic that cannot be read")
         void aRepeatedAbortReadsNoArchive() {
             // the status of an abort whose ledger still stands in its active place

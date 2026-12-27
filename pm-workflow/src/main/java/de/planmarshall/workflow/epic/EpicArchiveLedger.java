@@ -127,7 +127,8 @@ public final class EpicArchiveLedger {
      * damaged one of them does not fail the answer.
      *
      * @return whether the ledger of the epic stands in the archive and no longer in its active place
-     * @throws IllegalStateException if the active ledger is gone and an archived header could not be read
+     * @throws IllegalStateException if the active ledger is gone and an archived header could not be read, so the
+     *                               answer is indeterminate
      */
     public boolean isArchived() {
         return !Files.isDirectory(resolver.ledgerDirectory(epicId))

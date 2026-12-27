@@ -235,7 +235,7 @@ public final class EpicCancel {
             // An ordinary cancel writes the same status, but only behind the move of the ledger into the archive
             var repeated = TERMINAL_REASON.equals(current.terminalReason())
                     && EpicTerminal.ABORTED_STATE.equals(current.state())
-                    && !archiveLedger.isArchived();
+                    && !movedByACancel();
             if (current.terminalReason() != null && !repeated) {
                 return new Refused(ALREADY_ENDED);
             }
@@ -261,6 +261,20 @@ public final class EpicCancel {
             EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
         }
         return new IntegrityEnded(ended, event, withdrawn, workersEnded.get());
+    }
+
+    /**
+     * Whether the ledger of the ended epic is known to stand in the archive, which only a cancel moves it into. An
+     * archive that cannot be searched, because the header of another epic in it is damaged, says nothing: the abort
+     * is then made good, since ending the tasks and workers of an ended epic again harms nothing and the report is
+     * written only when the journal has none, while a refusal would leave the workers of an aborted epic running.
+     */
+    private boolean movedByACancel() {
+        try {
+            return archiveLedger.isArchived();
+        } catch (IllegalStateException _) {
+            return false;
+        }
     }
 
     private AuditEvent auditEvent(String operation, String reason, ScopeEnd.Channel channel,
