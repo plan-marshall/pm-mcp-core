@@ -453,7 +453,8 @@ class SecretRedactorTest {
             "token = \"a b\" secret: 'it''s\nlong' end ",
             "password=\"a https://u:p\"w@h \nb c\" d ", "password=\"a authorization: https://u:p\"w@h \nb c\" d ",
             "password=\"-----BEGIN PRIVATE KEY-----\nab\"c\n-----END PRIVATE KEY----- \nb c\" d ",
-            "password=\"my words token='it''s\"x' more\" z ", "password=\"my words token='x\"y' more\" z "})
+            "password=\"my words token='it''s\"x' more\" z ", "password=\"my words token='x\"y' more\" z ",
+            "password=\"**'Bearer token='Bearer **\"a' more "})
     @DisplayName("what a growing text answered stays the start of every later answer (specified shapes)")
     void growingTextIsStable(String text) {
         assertEquals(redactValue(text), lastStableAnswer(text), "the last answer is the whole masked text");
