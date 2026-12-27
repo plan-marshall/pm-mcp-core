@@ -308,8 +308,9 @@ two markers. A pytest summary that reports a passed count is one. The line of a 
 (`Found N errors`, in the form of mypy, of ruff or of neither), where ruff warns
 `warning: No Python files found under the given path(s)` (ruff then checked nothing and prints its passing line all the
 same), or where a line states a failure outside every count, as `PythonFailureEvidence` knows them
-(`/usr/bin/python: No module named mypy`, `ruff failed`, `Fatal Python error:`): a tool that never started beside the
-clean line of the other one is no success. The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
+(`/usr/bin/python: No module named mypy`, `ruff failed`, `Fatal Python error:`), or where a count line of pytest states a
+failed test or an error (`===== 1 error in 0.01s =====`, which a run without short-summary rows leaves as its only
+trace): a tool that never started, or a failing test run, beside the clean line of another tool is no success. The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
 claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) only where pytest's passing summary is
 in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by which the install line is a marker
 for an install verb alone; `noTestsRan` reads pytest's marker alone, as before. ADR

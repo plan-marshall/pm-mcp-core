@@ -149,7 +149,7 @@ class PythonFailureEvidence {
     /**
      * Whether a line states a failure that none of the counts of mypy, ruff and pytest includes: an error of a tool
      * itself, a tool or an interpreter that ended before it counted, a run that an option stopped. Such a line takes
-     * the evidence from a log, and the meaning from the line of a clean check beside it.
+     * the evidence from a log.
      *
      * @param line one line of the log
      * @return whether the line states such a failure
@@ -201,6 +201,19 @@ class PythonFailureEvidence {
             }
         }
         return !open;
+    }
+
+    /**
+     * Whether a line takes the meaning from the line of a clean check beside it: it states a failure outside every
+     * count ({@link #statesAFailureOutsideTheCounts(String)}), or it is a count line of pytest with a failed test or
+     * an error, which a run without short-summary rows leaves as its only trace.
+     *
+     * @param line one line of the log
+     * @return whether the log of this line holds a failure, filed or not
+     */
+    static boolean statesAFailure(String line) {
+        return statesAFailureOutsideTheCounts(line)
+                || isPytestCountLine(line) && PYTEST_FAILING.matcher(line).find();
     }
 
     private static boolean isPytestCountLine(String line) {

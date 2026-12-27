@@ -563,6 +563,10 @@ class BuildOutputParserTest {
                         "Fatal Python error: Segmentation fault\nSuccess: no issues found in 1 source file\n"),
                 Arguments.of("an error of ruff itself beside the passing line of mypy",
                         "ruff failed\nSuccess: no issues found in 2 source files\n"),
+                Arguments.of("a count line of pytest with an error and no row of it",
+                        "===== 1 error in 0.01s =====\nAll checks passed!\n"),
+                Arguments.of("a quiet count line of pytest with a failed test",
+                        "1 failed, 2 deselected in 0.10s\nSuccess: no issues found in 1 source file\n"),
                 Arguments.of("a passing line that goes on", "All checks passed! (cached)\n"),
                 Arguments.of("no passing line", "ruff 0.17.8\n"));
     }
