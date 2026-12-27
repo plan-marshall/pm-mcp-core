@@ -592,6 +592,19 @@ public final class RuntimeLogMessages {
                 .identifier(46)
                 .template("Project '%s' released at %s")
                 .build();
+
+        /**
+         * Logged at the start of a local upstream MCP server whose project holds ignored secret files: they are the
+         * withheld list of its confinement, which the launcher does not take yet; names the instance and the paths,
+         * never a content.
+         * <p>
+         * The component is {@code JobConfinementComposer}.
+         */
+        public static final LogRecord UPSTREAM_FILES_WITHHELD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(47)
+                .template("Ignored secret files listed for upstream server '%s', not yet withheld by the launcher: %s")
+                .build();
     }
 
     /** WARN level messages. */
@@ -1673,6 +1686,54 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(181)
                 .template("Enrolment of '%s' refused, its identity mark is in use: %s")
+                .build();
+
+        /**
+         * Logged when the end listener of a worker generation fails: the end of the generation completes all the same,
+         * and the listener is not called a second time for it; names the generation and the fault.
+         * <p>
+         * The component is {@code WorkerEnding} of the worker package.
+         */
+        public static final LogRecord WORKER_END_LISTENER_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(182)
+                .template("The end listener of worker generation '%s' failed: %s")
+                .build();
+
+        /**
+         * Logged when a listener of a worktree removal fails: the removal stands and the other listeners are still
+         * called; names the worktree and the fault.
+         * <p>
+         * The component is {@code WorktreeRemovals} of the workspace package.
+         */
+        public static final LogRecord WORKTREE_REMOVAL_LISTENER_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(183)
+                .template("A listener of the removal of worktree '%s' failed: %s")
+                .build();
+
+        /**
+         * Logged at every start of a local upstream MCP server by a launcher that was built without a
+         * {@code WithheldFilesPort}: the ignored secret files of the project are not listed, so the server's
+         * confinement holds none; names the instance.
+         * <p>
+         * The component is {@code UpstreamServerLauncher} of the upstream package.
+         */
+        public static final LogRecord UPSTREAM_WITHHELD_FILES_NOT_LISTED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(184)
+                .template("No listing of ignored secret files is wired, upstream server '%s' has none listed")
+                .build();
+
+        /**
+         * A local upstream MCP server whose termination signal was refused when its owner ended: it keeps running
+         * without an owner until a later end or the drain. Logged by {@code UpstreamServerRegistry} with the instance
+         * id and the owner's type and id.
+         */
+        public static final LogRecord UPSTREAM_SERVER_OUTLIVES_OWNER = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(185)
+                .template("Upstream server '%s' did not end with its owner %s '%s': the signal was refused")
                 .build();
     }
 

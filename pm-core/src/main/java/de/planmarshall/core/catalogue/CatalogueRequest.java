@@ -34,7 +34,7 @@ import de.planmarshall.core.service.LockManager;
  * @param audit          the sink of a tampered-file security record
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record CatalogueRequest(Path base, @Nullable String projectId, CatalogueDescriptor descriptor,
 List<JsonNode> releaseRecords, Set<String> retired, @Nullable SecretKey integrityKey,
 @Nullable LockManager locks, CatalogueAudit audit) {

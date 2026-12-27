@@ -15,13 +15,14 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The key a finding source and a finding responder are registered under (PM-IMPL-1): the kind of producer of the
- * findings store's {@code source} vocabulary, and for {@link FindingSourceKind#ANALYSIS} the id of the code analysis
- * provider. It mirrors the invariant of the findings store, so a finding is fetched and answered under the key it is
- * stored under.
+ * findings store's {@code source} vocabulary, and for a kind that carries one
+ * ({@link FindingSourceKind#carriesProvider()}) the id of its provider: the code analysis provider of
+ * {@link FindingSourceKind#ANALYSIS}, the forge of {@link FindingSourceKind#REVIEW}. It mirrors the invariant of the
+ * findings store, so a finding is fetched and answered under the key it is stored under.
  *
  * @param kind     the kind of producer
- * @param provider the id of the code analysis provider if {@code kind} is {@link FindingSourceKind#ANALYSIS};
- *                 {@code null} for every other kind
+ * @param provider the id of the provider if {@code kind} is {@link FindingSourceKind#ANALYSIS} or
+ *                 {@link FindingSourceKind#REVIEW}; {@code null} for every other kind
  * @since 0.1
  */
 public record FindingSourceKey(FindingSourceKind kind, @Nullable String provider) {
@@ -30,27 +31,28 @@ public record FindingSourceKey(FindingSourceKind kind, @Nullable String provider
 
     /**
      * @throws NullPointerException     if the kind is {@code null}
-     * @throws IllegalArgumentException if the provider is missing for {@code analysis}, present for another kind,
-     *                                  or does not match the provider id pattern
+     * @throws IllegalArgumentException if the provider is missing for {@code analysis} or {@code review}, present
+     *                                  for another kind, or does not match the provider id pattern
      */
     public FindingSourceKey {
         Objects.requireNonNull(kind, "kind");
-        if (kind == FindingSourceKind.ANALYSIS) {
+        if (kind.carriesProvider()) {
             if (provider == null) {
-                throw new IllegalArgumentException("provider is required iff kind is analysis");
+                throw new IllegalArgumentException("provider is required iff kind is analysis or review");
             }
             if (!isProviderId(provider)) {
                 throw new IllegalArgumentException("provider must match " + PROVIDER_ID.pattern());
             }
         } else if (provider != null) {
-            throw new IllegalArgumentException("provider is set only for kind analysis, not for " + kind.wireName());
+            throw new IllegalArgumentException(
+                    "provider is set only for kind analysis or review, not for " + kind.wireName());
         }
     }
 
     /**
-     * @param kind a kind of producer other than {@link FindingSourceKind#ANALYSIS}
+     * @param kind a kind of producer that carries no provider
      * @return the key of that kind
-     * @throws IllegalArgumentException if the kind is {@code analysis}, which needs a provider id
+     * @throws IllegalArgumentException if the kind is {@code analysis} or {@code review}, which needs a provider id
      */
     public static FindingSourceKey of(FindingSourceKind kind) {
         return new FindingSourceKey(kind, null);
@@ -66,9 +68,18 @@ public record FindingSourceKey(FindingSourceKind kind, @Nullable String provider
     }
 
     /**
+     * @param provider the id of the provider whose pull request or merge request the review comments are on
+     * @return the key of that provider's review findings
+     * @throws IllegalArgumentException if the id does not match the provider id pattern
+     */
+    public static FindingSourceKey review(String provider) {
+        return new FindingSourceKey(FindingSourceKind.REVIEW, provider);
+    }
+
+    /**
      * Tells whether a value is a valid provider id: lower-case letters, digits and hyphens, 3 to 64 characters,
      * neither starting nor ending with a hyphen. The same id names a code analysis provider in a finding, in its
-     * analysis result record and in its registry.
+     * analysis result record and in its registry, and the forge of a review finding.
      *
      * @param value the value to check; may be {@code null}
      * @return whether the value is a valid provider id

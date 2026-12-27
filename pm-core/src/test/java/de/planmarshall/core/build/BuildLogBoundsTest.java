@@ -349,6 +349,9 @@ class BuildLogBoundsTest {
     @DisplayName("the unparsed evidence of a 16 MiB log allocates about five times the log (79 MiB, 0.44 s measured)")
     void boundsTheUnparsedEvidenceCopyOfALogAtTheCap() {
         var log = colouredLogOf(BuildLogText.MAX_BYTES);
+        assertAll("The generated log",
+                () -> assertEquals(BuildLogText.MAX_BYTES, log.length(), "the log reaches the cap exactly"),
+                () -> assertTrue(log.endsWith("\u001B[0m\n"), "the log ends at a complete line"));
         var allocation = assertInstanceOf(ThreadMXBean.class, ManagementFactory.getThreadMXBean(),
                 "the JVM must account the thread's allocation");
         assertTrue(allocation.isThreadAllocatedMemoryEnabled(), "thread allocation accounting must be enabled");
@@ -376,13 +379,28 @@ class BuildLogBoundsTest {
      * reduction) copy the whole log. Contract literals: the SGR escapes {@code ESC[31m} and {@code ESC[0m}.
      */
     private static String colouredLogOf(int length) {
-        var log = new StringBuilder(length + 512);
-        while (log.length() < length) {
-            log.append(Generators.letterStrings(4, 16).next()).append('\r')
-                    .append("\u001B[31m").append(Generators.letterStrings(20, 120).next()).append("\u001B[0m\n");
+        var log = new StringBuilder(length);
+        // a generated line is at most LONGEST_LINE long; the last one is sized so that the log ends with its line
+        // feed at exactly the length. A cut at a fixed length could fall behind a carriage return and leave an empty
+        // last line.
+        while (length - log.length() > 2 * LONGEST_LINE) {
+            appendColouredLine(log, Generators.letterStrings(20, 120).next());
         }
-        log.setLength(length);
+        var frame = Generators.letterStrings(4, 16).next();
+        var body = length - log.length() - frame.length() - LINE_OVERHEAD;
+        log.append(frame).append('\r').append("\u001B[31m").append(Generators.letterStrings(body, body).next())
+                .append("\u001B[0m\n");
         return log.toString();
+    }
+
+    /** The carriage return, the two SGR escapes and the line feed of a coloured line. */
+    private static final int LINE_OVERHEAD = 1 + 5 + 4 + 1;
+
+    private static final int LONGEST_LINE = 16 + 120 + LINE_OVERHEAD;
+
+    private static void appendColouredLine(StringBuilder log, String body) {
+        log.append(Generators.letterStrings(4, 16).next()).append('\r')
+                .append("\u001B[31m").append(body).append("\u001B[0m\n");
     }
 
     @Test

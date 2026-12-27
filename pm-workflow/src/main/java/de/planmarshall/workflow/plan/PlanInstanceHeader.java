@@ -121,6 +121,14 @@ List<PrunedElement> pruned, List<PolicyCall> policyCalls, List<WaivedGate> waive
         }
 
         /**
+         * @return whether a plan of this lane takes over commits it did not make ({@code land} and {@code adopt}),
+         *         so that its change ledger does not name every commit of its head
+         */
+        public boolean holdsForeignCommits() {
+            return this == LAND || this == ADOPT;
+        }
+
+        /**
          * @return the value of {@code lane} in the instance header
          */
         public String wireName() {

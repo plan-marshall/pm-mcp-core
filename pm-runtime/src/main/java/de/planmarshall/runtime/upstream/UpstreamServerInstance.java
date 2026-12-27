@@ -246,6 +246,11 @@ public final class UpstreamServerInstance {
         }
     }
 
+    /** @return whether an end of this instance has begun and has neither finished nor been refused yet */
+    boolean endInProgress() {
+        return ending.get() && !settled();
+    }
+
     /**
      * Ends the instance, once: an ended instance answers a second end with {@code false} and sends no signal again.
      *

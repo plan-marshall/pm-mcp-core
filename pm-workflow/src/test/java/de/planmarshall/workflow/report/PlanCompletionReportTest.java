@@ -631,11 +631,12 @@ class PlanCompletionReportTest {
         expect(git.mergeBase(FIX, FIX)).andReturn(new Read<>(FIX)).anyTimes();
         expect(git.mergeBase(FIX, HEAD)).andReturn(new Read<>(FIX)).anyTimes();
         expect(git.mergeBase(BASE, HEAD)).andReturn(new Read<>(BASE)).anyTimes();
+        expect(git.mergeBase(BASE, FIX + "^")).andReturn(new Read<>(BASE)).anyTimes();
         expect(git.diff(FIX + "^", FIX, List.of())).andReturn(changed(12, 3)).anyTimes();
         expect(git.diff(BASE, FIX + "^", List.of())).andReturn(changed(30, 2)).anyTimes();
         expect(git.diff(BASE, HEAD, List.of())).andReturn(changed(40, 5)).anyTimes();
         replay(git);
-        return CompletionSections.builder().fixBalance(new PlanFixBalance(store, git)::read).build();
+        return CompletionSections.builder().fixBalance(new PlanFixBalance(store, git, _ -> false)::read).build();
     }
 
     private static FixDiffReader.Answer<List<ChangedFile>> changed(int added, int removed) {

@@ -37,16 +37,24 @@ implementation member and the closed compiled set of implementation ids, and the
 file, merges level by level, refuses an invalid record while the lower record stays in force, and returns the
 effective catalogue with its digest.
 
-|link:{src}/Catalogue.java[`Catalogue`], link:{src}/EffectiveRecord.java[`EffectiveRecord`]
+|link:{src}/Catalogue.java[`Catalogue`], link:{src}/EffectiveRecord.java[`EffectiveRecord`],
+link:{src}/CatalogueLevelFile.java[`CatalogueLevelFile`]
 |The effective catalogue and its published view: per catalogue its digest, per record its key, its switch, its
-members, the level of every member and the levels that changed it, and the refused entries with their findings.
+members, the level of every member, the value below a member that a level set above another, and the levels that
+changed it; the records a level switched off, apart from those in force; what the load found of each level's file;
+and the refused entries with their findings.
 
 |link:{src}/CatalogueFinding.java[`CatalogueFinding`]
 |One finding with its code (`catalogue_record_invalid`, `unknown_catalogue_record`, `retired_catalogue_record`,
 `unknown_implementation`, `catalogue_tampered`), the catalogue, the level, the file and the JSON pointer.
 
 |link:{src}/CatalogueRequest.java[`CatalogueRequest`], link:{src}/CatalogueAudit.java[`CatalogueAudit`]
-|The inputs of one load and the sink of the `security` audit record of a tampered file.
+|The inputs of one load, and the port of the two audit records: `security` for a tampered file and `operator` for a
+change of a level file.
+
+|link:{src}/CatalogueChange.java[`CatalogueChange`]
+|The operator's act on a level file: it sets and unsets members of one record at the machine or the project level
+(<<the-operators-act>>).
 
 |link:{src}/ServerTemplate.java[`ServerTemplate`], link:{src}/ServerTemplateCatalogue.java[`ServerTemplateCatalogue`]
 |The local MCP server template record, its descriptor (release and machine levels only, every member sealed), its
@@ -66,9 +74,25 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
 * *Adding*: an entry whose key no lower level holds adds a complete record; an incomplete entry of an unknown key is
   refused `unknown_catalogue_record`. An entry of a retired key is ignored with `retired_catalogue_record`.
 * *Switch-off*: the reserved member `enabled` (default `true`) switches a record off at its level and above until a
-  higher level sets it `true` again. A switched-off record is absent from the effective catalogue.
+  higher level sets it `true` again. A switched-off record is absent from the records in force
+  (`Catalogue.records`, `record`, `keys`), which is all a reader that acts on a catalogue asks for
+  (`ReviewBotCatalogue`, `ServerTemplateCatalogue`, `ProviderCatalogue`). It is handed out apart, in
+  `Catalogue.switchedOff`, with its members and their levels, for the operator's client alone, which shows what was
+  switched off and where. The record refuses the mix-up itself: a disabled record among the records in force and an
+  enabled one among the switched-off ones are an `IllegalArgumentException`.
 * *Provenance*: every effective member carries its level (`release`, `machine`, `project`) and every record the levels
   that changed it.
+* *The value below*: a member a level set above another level carries the value of the level below it
+  (`EffectiveRecord.overridden`, `overrides(member)`): the project's value carries the machine's, the machine's the
+  release's. A member set at one level alone has none. In a `replace` catalogue a level's record takes the place of the
+  whole record below, so `overridden` holds every member of the replaced record: one that is also among `members` was
+  set again, one that is not was dropped by the replacement.
+* *The revision of a level file*: `Catalogue.levelFiles` says for the machine's level and, where the load names a
+  project, for the project's what the load found of the file (`CatalogueLevelFile`): `read` with the file's `revision`,
+  `absent`, or `refused` for a file refused whole (a wrong level, an unreadable or oversized file, a sidecar that does
+  not verify, a shape that is not a level file), whose finding is among the refused entries. Only a file that was read
+  gives a number; a load without a project names no project file. A client that changes a level names the revision it
+  read here.
 * *Degrade*: an invalid record of a level is refused with its finding (`catalogue_record_invalid`,
   `unknown_implementation`) and the record of the level below stays in force; a refusal is never total and never
   silent.
@@ -77,9 +101,68 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
   reported to the audit sink; the level below stays in force.
 * *Digest*: `CatalogueLoader.digest` is the SHA-256 over the canonical JSON of the effective records keyed by their
   key. `ConfigHash.compute` takes the digests by catalogue name, so a changed record changes `config_hash`; the
-  worker-launch catalogues (profiles, role sets and the model catalogue) stay outside it.
+  worker-launch catalogues (profiles, role sets and the model catalogue) stay outside it. The digest covers the
+  records in force and nothing else: the revisions, the switched-off records and the values below do not enter it, so
+  what the operator's view gained changes no `config_hash` (`CatalogueLoaderTest`, the golden digest).
 * *Published view*: `EffectiveConfiguration` carries `catalogues`, one entry per effective catalogue with its digest,
-  records, provenance and refused entries.
+  records, provenance and refused entries. The body of the local API's catalogue read
+  (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc[Runtime
+  Model § The Bodies of the Configuration Check and the Catalogue Acts]) is composed from the values above: `revision`
+  from the level file, `enabled`, and per member `level` and `overrides`.
+
+[#the-operators-act]
+== The Operator's Act on a Level File
+
+`CatalogueChange.apply` is the one writer of a catalogue level file. A change names the catalogue as the loader reads
+it (`CatalogueRequest`, with the lock manager, the integrity key and the audit port), the level, the key of one record,
+the members to set with their values, the members to unset, the revision it is based on and the host-deciding members
+the operator confirmed. Switching a record on or off is the member `enabled`. The act answers `Applied` or `Refused`;
+it throws only for a caller's error (no lock manager, the project level without a project, a file that needs a sidecar
+without the integrity key).
+
+It runs under `locks/catalogues.lock` and writes nothing unless all of this holds:
+
+* *The revision*: the change names the revision of the file it is based on, and none for a file that does not exist.
+  An older revision, a file that appeared and a file that went away are refused `conflict`. The first write of a file
+  has revision 1, every later one the revision before plus one.
+* *By name*: a level the catalogue does not have (the release level included), a retired key, the key member, a
+  member a team file sets, a member that is set and unset at once, and a member to unset that the level does not set
+  are refused `invalid_arguments`; the refusal names the member.
+* *The confirmation*: every member the change sets or unsets that is one of the descriptor's `sealedMembers` is named
+  in `confirmed`, and `confirmed` names nothing else. An unset counts, because it puts the value of the level below
+  back in force. A list that names every host-deciding member "to be safe" is
+  refused as well, so a confirmation always stands for a value the operator was shown.
+* *The loader's own rules*: the file the change would write is handed to `CatalogueLoader` in the place of the file,
+  and the change is refused with the loader's findings when the loader refuses anything it did not refuse before, at
+  this level or at the one above. So nothing is stored that the next read would refuse. Two findings are the same
+  one when their code, level, key and reason agree; the pointer is left out, because removing an entry moves the
+  entries behind it.
+* *A refused file*: a level file the loader refuses as a whole (one that reads as tampered, or one that is no level
+  file) is written again only by a change that names it (`rewritesRefusedFile`) and names no revision. That change is
+  the re-baseline: the records of the refused file are not trusted and not kept, the new file holds the record of the
+  change alone, and its revision follows the one the refused file still shows, so that it does not go back. Without
+  the naming the change is refused `FILE_REFUSED` with the loader's finding, and the file is left as found.
+
+The file is written in canonical JSON. One that holds a host-deciding member is written with its HMAC sidecar; one
+that holds none is written without, and a sidecar in place is removed.
+
+*One staged pair*: file and sidecar are replaced through
+link:../../src/main/java/de/planmarshall/core/store/StagedPair.java[`StagedPair`] of `core.store`. The new file is
+staged as `<file>.tmp.<transaction id>`, then its companion as `<file>.hmac.tmp.<transaction id>`: the new sidecar, or
+a marker where the new state has none (an empty companion is a torn one and is discarded). Only then is the file renamed into place and the companion applied. The
+companion is staged last, so a staged pair with its companion is complete and is rolled forward wherever the write
+stopped, and a staged file without one never replaced anything and is discarded. `CatalogueLoader.load` settles the
+stopped writes under the lock before it reads, and so does the next act; a caller that holds the lock itself calls
+`CatalogueLoader.settle` first. The pair carries the bound of the level file's reader (`JsonDocument.MAX_BYTES`): a
+staged file, a companion or a file in place above it is never read, and its staging is discarded. A read therefore finds the state before the write or the one after it, and never a
+file beside the sidecar of another write, which would read as tampered.
+
+*The audit record*: `CatalogueAudit.operator` receives the `Applied` record before the first byte is staged: the
+catalogue, the level, the file, the key, the names of the members set, unset and confirmed, both revisions and whether
+a refused file was written again, and no value of any member. A port that throws stops the change with nothing
+written. A stop after the hand-over can leave a record of a change the file does not hold; the revision of the file
+says which. The channel and the device of the record are the request's, so the assembly adds them
+(link:../../../doc/plans/owed-outside.adoc[owed outside]).
 
 == The Catalogues of this Repository
 
@@ -149,3 +232,4 @@ in the assembly through the accessor, registers it and removes its exemption in 
 * link:../adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004]
 * link:../adr/core-catalogue/005-a-schema-only-named-in-src-main-is-exempt-from-registration-with-a-reason.adoc[ADR core-catalogue/005]
 * link:../adr/core-catalogue/006-an-unreadable-catalogue-is-one-whose-refused-entry-could-be-the-template.adoc[ADR core-catalogue/006]
+* link:../adr/core-catalogue/007-a-level-file-is-written-by-one-act-as-a-staged-pair.adoc[ADR core-catalogue/007]

@@ -17,19 +17,17 @@ import java.util.Optional;
  * PM-IMPL-1), and with the provider id the key a finding source is registered under ({@link FindingSourceKey}).
  * <p>
  * The constants are the closed wire vocabulary of the findings store and name no provider identity: no value names
- * a single code analysis provider, whose id is carried apart in {@code provider}. The two constants of the
- * pull-request and merge-request review sources are the single exemption of the provider-neutrality guard of
- * {@code pm-core}, because their names are fixed by that vocabulary.
+ * a single code analysis provider or a single forge. A review comment has the one source {@link #REVIEW}, whatever
+ * forge it came from, and a finding of {@link #ANALYSIS} or {@link #REVIEW} carries the id of its provider apart in
+ * {@code provider} ({@link #carriesProvider()}).
  *
  * @since 0.1
  */
 public enum FindingSourceKind {
     /** A code analysis provider, named by its provider id. */
     ANALYSIS("analysis"),
-    /** A review comment of a pull request. */
-    GITHUB_PR("github_pr"),
-    /** A review comment of a merge request. */
-    GITLAB_MR("gitlab_mr"),
+    /** A review comment of a pull request or merge request, named by the provider id of its forge. */
+    REVIEW("review"),
     /** A failed CI check; the finding carries its CI failure. */
     CI("ci"),
     /** The self-review of a change. */
@@ -56,6 +54,14 @@ public enum FindingSourceKind {
     /** @return the name of the value in the findings store */
     public String wireName() {
         return wireName;
+    }
+
+    /**
+     * @return whether a finding of this source names its provider in {@code provider}: the code analysis provider of
+     *         {@link #ANALYSIS}, the forge of {@link #REVIEW}; every other source carries none
+     */
+    public boolean carriesProvider() {
+        return this == ANALYSIS || this == REVIEW;
     }
 
     /**

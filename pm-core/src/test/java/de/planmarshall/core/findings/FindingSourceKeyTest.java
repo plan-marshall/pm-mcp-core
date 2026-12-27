@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -58,8 +59,32 @@ class FindingSourceKeyTest {
                             "provider id matches the pattern"));
         }
 
+        @Test
+        @DisplayName("a review key carries the provider id of its forge")
+        void reviewKey() {
+            var key = FindingSourceKey.review(PROVIDER);
+
+            assertAll(
+                    () -> assertEquals(FindingSourceKind.REVIEW, key.kind(), "review key carries the review kind"),
+                    () -> assertEquals(PROVIDER, key.provider(), "review key keeps its provider id"),
+                    () -> assertNotEquals(key, FindingSourceKey.review(OTHER_PROVIDER),
+                            "review keys of two forges differ"),
+                    () -> assertNotEquals(key, FindingSourceKey.analysis(PROVIDER),
+                            "a review key is no analysis key"));
+        }
+
+        @Test
+        @DisplayName("the kinds that carry a provider are analysis and review alone")
+        void kindsThatCarryAProvider() {
+            var carrying = Arrays.stream(FindingSourceKind.values()).filter(FindingSourceKind::carriesProvider)
+                    .toList();
+
+            assertEquals(List.of(FindingSourceKind.ANALYSIS, FindingSourceKind.REVIEW), carrying,
+                    "only analysis and review carry a provider");
+        }
+
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = FindingSourceKind.class, mode = EnumSource.Mode.EXCLUDE, names = "ANALYSIS")
+        @EnumSource(value = FindingSourceKind.class, mode = EnumSource.Mode.EXCLUDE, names = {"ANALYSIS", "REVIEW"})
         @DisplayName("a key of every other kind has no provider")
         void otherKind(FindingSourceKind kind) {
             assertEquals(new FindingSourceKey(kind, null), FindingSourceKey.of(kind),
@@ -100,8 +125,33 @@ class FindingSourceKeyTest {
                             "analysis key with a null provider is refused"));
         }
 
+        @Test
+        @DisplayName("a review key without a provider is refused")
+        void reviewWithoutProvider() {
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> FindingSourceKey.of(FindingSourceKind.REVIEW),
+                            "review key without a provider is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> FindingSourceKey.review(null),
+                            "review key with a null provider is refused"));
+        }
+
+        @ParameterizedTest(name = "\"{0}\"")
+        // the wire names of the two forge-specific review sources that the one source review replaced
+        @ValueSource(strings = {"github_pr", "gitlab_mr", "GITHUB_PR", "GITLAB_MR"})
+        @DisplayName("the old names of the review sources are no source kind")
+        void oldReviewSourceNamesAreGone(String name) {
+            assertAll(
+                    () -> assertTrue(FindingSourceKind.fromWireName(name).isEmpty(),
+                            "the old name is no wire name any more"),
+                    () -> assertTrue(Arrays.stream(FindingSourceKind.values())
+                                    .noneMatch(kind -> kind.name().equals(name)),
+                            "the old name is no constant any more"));
+        }
+
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = FindingSourceKind.class, mode = EnumSource.Mode.EXCLUDE, names = "ANALYSIS")
+        @EnumSource(value = FindingSourceKind.class, mode = EnumSource.Mode.EXCLUDE, names = {"ANALYSIS", "REVIEW"})
         @DisplayName("a key of another kind with a provider is refused")
         void otherKindWithProvider(FindingSourceKind kind) {
             assertThrows(IllegalArgumentException.class, () -> new FindingSourceKey(kind, PROVIDER),
@@ -147,9 +197,9 @@ class FindingSourceKeyTest {
     class SourceKinds {
 
         @Test
-        @DisplayName("the source vocabulary is the eleven wire names of the store, each found by its name")
+        @DisplayName("the source vocabulary is the ten wire names of the store, each found by its name")
         void wireNames() {
-            var expected = new String[]{"analysis", "github_pr", "gitlab_mr", "ci", "self_review", "arch_gate",
+            var expected = new String[]{"analysis", "review", "ci", "self_review", "arch_gate",
                     "compiler", "qgate", "security_audit", "code_review", "mutation"};
 
             var actual = Arrays.stream(FindingSourceKind.values()).map(FindingSourceKind::wireName)
@@ -157,7 +207,7 @@ class FindingSourceKeyTest {
 
             assertAll(
                     () -> assertEquals(Arrays.asList(expected), Arrays.asList(actual),
-                            "wire names are the eleven source kinds"),
+                            "wire names are the ten source kinds"),
                     () -> assertTrue(Arrays.stream(FindingSourceKind.values()).allMatch(
                                     kind -> FindingSourceKind.fromWireName(kind.wireName()).equals(Optional.of(kind))),
                             "every source kind round-trips its wire name"),

@@ -2238,8 +2238,10 @@ whole-tree run and every other kind); the freshness gate accepts a module-scoped
 covers, while a whole-tree row covers every footprint. A `baseline_red` row's `gate_kind` must equal its
 `baseline.gate_kind`, and the record refuses a mismatch; the freshness gate compares both before accepting the row.
 `FixCommits`, `PlanFixBalance`:: The two readers of a plan's remediation fixes. `FixCommits` lists the fix commits of the
-change ledger as `RemediationFixes`, the latest row per class and round. `PlanFixBalance` reads a plan's directory, live
-or archived, and answers its `FixBalance` (link:core-findings.adoc#_the_fixes_of_a_plan[`core.findings` § The Fixes of a
+change ledger as `RemediationFixes`, the latest row per class and round, and beside them every row of a round.
+`PlanFixBalance` reads a plan's directory, live
+or archived, and answers its `FixBalance`; its port `CommitOwnership` answers whether the plan took over commits of
+another's, which the stores read here do not say (link:core-findings.adoc#_the_fixes_of_a_plan[`core.findings` § The Fixes of a
 Plan]). A store it cannot read makes the figures of that store unknown and no others.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
 member `qualification` at the root of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
@@ -3204,6 +3206,13 @@ link:../../../pm-runtime/doc/developer/runtime-lock.adoc[`runtime.lock`].
 |`AtomicStoreFile`, `StoreSnapshot`, `StoreIntegrity`
 |The write of a store replaced by rename, and the lock-free read with what it can say about the content
 (<<_atomic_write_and_lock_free_read>>).
+
+|`StagedPair`
+|A store file and its integrity sidecar replaced as one pair under the lock of both: the file is staged, then its
+companion (the new sidecar, or a marker for "no sidecar"; an empty companion is torn), then both are applied; `settle` rolls a completely
+staged pair forward and discards an incomplete one. The pair has the bound of the file's reader: a write refuses
+content above it, and `settle` reads no file above it and discards such staging unread. The catalogue level files are written through it
+(link:core-catalogue.adoc#the-operators-act[The Operator's Act on a Level File]).
 
 |`StoreRefusal`, `StrictJson`
 |The refusal of a store document or record, and the strict reading every JSON store codec shares (<<_format_versions>>).
@@ -5053,11 +5062,16 @@ I/O failure.
 The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
 workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
 unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
-return the draft unchanged; `acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided
-items only as one act that lists exactly them with the proposals shown to the operator, refusing a proposal that changed
-since it was shown (a keep proposal becomes a keep disposition, a drop proposal a drop with its rationale as reason,
-while promote and move_to_watches need their drafted row or trigger). Leaving and resuming the review keeps
-the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
+return the draft unchanged; `acceptRemaining(confirmed, reviewed, at)` accepts the planning proposals of the remaining
+undecided items only as one act that lists exactly the undecided items that have a proposal, with the proposals shown
+to the operator, and a proposal that changed since it was shown refuses the whole act. A keep proposal becomes a keep
+disposition and a drop proposal a drop with its rationale as reason. An item proposed as promote or move_to_watches
+needs its drafted row or trigger: it stays undecided, and the answer (`ReviewDraft.Remaining`) names it in `leftOpen`
+beside the changed draft (State Catalogue § Review, `review.item`). Where every listed item stays open, the answer
+holds the draft as it was and names them all, so nothing is written. The proposals themselves enter the draft through
+`ReviewProposals` of `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_proposals[Epic Package Developer Guide § The
+Review Proposals]). Leaving and resuming the review keeps the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
 decisions are in
 link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR
 core-store/121].

@@ -1,0 +1,76 @@
+= ADR core-findings 014: A Review Comment Has the One Source `review`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-27
+
+== Context
+
+The findings store named the producer of a review comment after its forge: `source` was `github_pr` for a comment of a
+pull request and `gitlab_mr` for one of a merge request. A third forge had no value, so its review comments could not
+be filed, and the pre-merge barrier judged the review findings of the forges by a set that listed two of them. The two
+constants were also the single exemption of the provider-neutrality guard of `pm-core`
+(link:002-provider-neutrality-guard-with-one-exemption.adoc[ADR 002]): the one place in the foundation that named a
+provider.
+
+The operator's review of the whole corpus decided on 2026-12-26 (pull request #1267) that a review comment is a finding
+of the source `review` with its provider, as a finding of a code analysis is one of the source `analysis` with its
+provider. Store Schemas § Findings Ledger Record and Phase Workflows § Two Fail-Closed Barrier Predicates say so since
+then; the code did not follow yet.
+
+== Decision
+
+1. *One source.* `FindingSourceKind` loses `GITHUB_PR` (`github_pr`) and `GITLAB_MR` (`gitlab_mr`) and gains `REVIEW`
+   (`review`) in their place. The vocabulary has ten values.
+2. *The provider is carried apart.* `provider` is required for `review` as it is for `analysis` and is `null` for
+   every other source: for `review` it is the provider id of the forge whose pull request or merge request the comment
+   is on. `FindingSourceKind.carriesProvider()` is the one statement of which sources carry it; `Finding` and
+   `FindingSourceKey` read it, and `FindingSourceKey.review(provider)` builds the key. `provider_ref.issue_key` stays a
+   member of an analysis finding alone.
+3. *The schema changes in place.* `finding-record.schema.json` lists `review` in the enumeration of `source` and
+   requires `provider` for `analysis` and `review`. `format_version` stays 1 under standing rule R13. The digest of the
+   schema is `6dc75751aedcd358eca21a39f9db5b63456ff5592e32b439604713fa592ab3f3`; the pin of `ConfigFileKindPinTest`
+   names this ADR, which takes the place of
+   link:010-the-reproduced-test-binding-and-the-held-seam-rules.adoc[ADR 010] there.
+4. *The old names are not read.* A record of the source `github_pr` or `gitlab_mr` is refused by the schema and by
+   `FindingCodec` as an undeclared value, with or without a provider. Nothing is released (pre-1.0), so there is no
+   reader for the old names and no migration.
+5. *One barrier, one waiver key.* `BarrierPredicates.BARRIER_SOURCES` is `review` and `analysis`, so the review
+   findings of every forge fall under Predicate 1 alike. The waiver of the class is `findings:review`. A
+   `findings:<provider>` waiver stays the key of an analysis provider: a review finding is not waived by the name of
+   its forge.
+6. *The neutrality guard has no exemption.* `ProviderNeutralityArchTest` checks every member of `pm-core`, the
+   constants of `FindingSourceKind` included, and a control fixture with a constant named after a provider proves that
+   the rule fails on one. This supersedes the third point of the decision of ADR 002.
+
+== Alternatives Considered
+
+1. *Add a third constant for the third forge.* _Rejected_: every further forge would change the store vocabulary, the
+   schema, the barrier set and the exemption of the guard, and the foundation would name one more provider.
+2. *Keep reading the old names beside the new one.* _Rejected_: the repository is pre-1.0 and keeps no
+   backward-compatibility shim; no record with an old name exists outside a developer's machine, and no fixture shared
+   with `plan-marshall-mcp` or `pm-mcp-clients` holds one (searched at `origin/main` of both on 2026-12-27).
+3. *Waive a review finding by `findings:<provider>` as well.* _Rejected_: the specification names `findings:review`
+   as the key, and a key by the forge would waive the comments of every reviewer of that forge under a name that
+   reads as one provider's analysis.
+
+== Consequences
+
+* A provider module that files review comments builds its findings with `source: review` and its own provider id, and
+  registers its source and responder under `FindingSourceKey.review(providerId)`. Two forges are two keys.
+* A findings ledger written before this change with a review finding is refused line by line for those findings;
+  `FindingLedger.current` keeps the readable lines.
+* `FindingSourceKeyTest`, `FindingTest`, `FindingCodecTest` and `FindingSchemaParityTest` hold the record, the codec
+  and the schema together; `BarrierPredicatesTest` proves the barrier and the waiver for each forge.
+
+== Source
+
+* The plan `PLAN-CL-113` (`cl-113-the-code-follows-the-corpus-review`), deliverable 2
+* Pull request #1267, _Code that follows_ (operator, 2026-12-26)
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc[Phase Workflows § Two Fail-Closed Barrier Predicates]
