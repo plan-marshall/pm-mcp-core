@@ -1,0 +1,77 @@
+= ADR 164: A Release in Progress Closes the Lifecycle Before It Ends Anything, and Its Record Resumes It
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-26
+
+== Context
+
+The release of a project waits up to ten minutes for a running short landing, records itself in the enrolment, and then
+ends every plan, epic, entry and run. The lifecycle gate knew `released_at` only. Between the operator's confirmation and
+the record a new start or a new landing would have been admitted, and a stop of the runtime after the record would have
+left plans running in a released project, with nothing that says what is still owed or why the operator released it.
+
+== Decision
+
+* *A releasing state in the gate, in memory only.* `LifecycleGate.startReleasing(projectId)` counts the releases of a
+  project that run and answers a handle whose close ends the count. While it is held, `decide` and `decideLanding`
+  answer `lifecycle_closed`. The act takes it before its first look at the landings, so none can start behind that look.
+  It is never persisted: a process that ends before the record leaves an ordinary project. It closes the handle when the
+  release is recorded and before the first end: from then on `released_at` closes the lifecycle, and a new enrolment opens
+  it although an end still waits. The gate judges the enrolment it is handed, so a caller reads it right before it asks.
+* *A landing asks a question of its own.* `decideLanding` is closed by a release alone, not by the closed gate of the
+  product, because a short landing creates no plan: a project that is no pilot lands its setup and its units.
+* *One mapping of the gate's decision.* `StartGate.lifecycleOf` maps it to the fact `LifecycleState`, which the opening
+  of an entry and the re-check of `start.create-scope` both read. `CreateScopeSequence` calls no gate of its own.
+* *`release.json` holds what the ends need.* The enrolment has no member for the operator's reason, channel and device,
+  and every end carries them. The record is written before `released_at`, in the same act, and removed last, after the
+  report. It is in force only when its instant equals `released_at`; any other is discarded, once what it owes to
+  ended scopes is made up.
+* *The record names each item before its end begins* (`ending`: plans, epics, entries). An ended scope is live work no
+  more, so a stop between the commit of its end and what follows it would leave its queued tasks, its lessons and its
+  report to nobody. The resume asks for the named items again, and the engine repeats what follows for a scope that ended
+  `released`. An item that cannot be ended keeps the release open and unreported. One whose end is complete is dropped
+  from the record: its report is written, and a release that stays open for another item would otherwise report it a second
+  time after the cleanup of the read reports.
+* *The listing decides what is ended, and it is read until it names nothing new.* The entries are read before the plans and
+  epics, because a creation commits its plan before its entry goes.
+* *A new enrolment ends the release.* It is looked for before each item and once more behind the last, which decides
+  whether the release is complete; one written after that look follows a complete release, which is reported.
+  The enrolment does not wait for the release: one that can never finish would keep the project out.
+* *A new enrolment ends the right to end work, not what an end owes.* A plan or epic in `ending` that lives no more had
+  ended before the enrolment, and its queued tasks, its lessons and its report are owed whoever holds the project. The
+  resume and the next release ask for such a scope again, and for nothing that lives. What fails stays in the record; the
+  next release writes it into its own, in the write that replaces the record.
+* *The release ends the project's grants* through `ProjectStore.startEnrolment` with the release instant
+  (link:159-a-project-grant-counts-under-the-enrolment-in-force.adoc[ADR 159]).
+* *The audit record names the act, not its result.* `project_released` is written with the record, before anything ended,
+  so it carries the reason, the channel and the device and no list of plans and epics. Each end has its own audit record.
+
+== Alternatives Considered
+
+* *The releasing state in the enrolment file.* Rejected: a stop during the wait would leave a project closed that
+  nobody released, and the start would have to decide whether to go on with an act that had ended nothing.
+* *The reason as a member of the enrolment file.* Rejected: the file is what the operator reviews and signs, and the
+  reason is needed only until the ends are complete.
+* *Recording after the ends.* Rejected: a stop halfway would leave ended plans in a project that still offers the
+  lifecycle.
+* *A fixed list of the plans and epics to end, written with the record.* Rejected: a plan whose creation was under way at
+  the record would be missing from it. `ending` grows with each listing and says only what has to be asked for again.
+
+== Consequences
+
+* The gate that the starts, the landings and the release use must be one instance per process. The assembly owes that.
+* The assembly calls `ProjectRelease.resume()` at the start, after the recovery of the project and before it drives a plan.
+* A second release keeps the first instant and reason.
+
+== Source
+
+* plan `PLAN-CL-13-project-release` (pm-mcp-core-closure), deliverables 1 to 3
+* link:../../developer/core-store.adoc[Scope Stores Developer Guide],
+  link:../../../../pm-runtime/doc/developer/runtime-release.adoc[The Release of a Project Developer Guide]
+* `LifecycleGateTest`, `ReleaseRecordTest`, `EnrolmentsTest`, `ProjectReleaseTest`

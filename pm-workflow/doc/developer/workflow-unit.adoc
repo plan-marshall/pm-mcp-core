@@ -339,8 +339,8 @@ accepted unchanged control, the machine removal that breaks a project, and the u
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-22[PM-WF-22], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
 
 A project unit is a file of the repository, so an accepted project-level placing or removal is landed, not written:
-`ProjectUnitLanding.land(Request, ShortLandingGitPort, EpicLandingPort)` hands one decision to one short landing of the
-kind `unit` (`git.land-unit`,
+`ProjectUnitLanding.land(Request, ShortLandingGitPort, EpicLandingPort, Supplier<LifecycleGate.Decision>)` hands one
+decision and the current answer of `LifecycleGate.decideLanding` to one short landing of the kind `unit` (`git.land-unit`,
 link:../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-short-landings[State Catalogue § Short Landings];
 link:workflow-land.adoc#_short_landings[the landing guide § Short Landings];
 link:../adr/workflow-unit/021-a-project-level-decision-starts-one-unit-landing-and-writes-no-file.adoc[ADR 021]). The request carries the

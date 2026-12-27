@@ -9,12 +9,17 @@
  */
 package de.planmarshall.workflow.task;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
@@ -35,13 +40,16 @@ import de.planmarshall.core.store.PlanArchive;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionJournal;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.epic.PlanFollow;
 
@@ -54,7 +62,7 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * <p>
  * The transaction is engine-owned and scope-wide: from every state of every phase, a paused plan included, it enters
  * {@code plan.aborted} in the next transaction. It writes the typed outcome and never {@code terminal_reason} (that
- * member is the epic's alone), closes the pending waiver requests {@code cancelled}, clears the bindings of the aborted
+ * member is the epic's alone), closes the pending waiver requests and the open decisions {@code cancelled}, clears the bindings of the aborted
  * position, then moves the plan into the archive by {@link PlanArchive} under the same plan lock, so a crash between the
  * status write and the rename is finished by {@link de.planmarshall.core.store.PlanArchiveRecovery PlanArchiveRecovery}.
  * After the commit it withdraws the plan's open queue tasks, ends its workers and cancels its jobs through
@@ -253,6 +261,7 @@ public final class PlanEndActs implements ScopeEnd {
             confirmation = confirmation(planId, status, explicit, reason, pullRequest);
             var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
             store.write(transaction, endedStatus(status, confirmation.outcome(), at));
+            new QuestionLog(scope).cancelOpen(transaction, at);
             transaction.owe(AuditEvent.planEnded(planId, confirmation.outcome().wireName(), reason,
                     channel.wireName(), deviceId, pullRequest.wireName(), transaction.recordId().value()));
             transaction.commit();
@@ -261,21 +270,33 @@ public final class PlanEndActs implements ScopeEnd {
                         at));
             }
             afterCommit.afterCommit();
-            archive = switch (PlanArchive.archive(lock, new ProjectStore(base, projectId), planId)) {
-                case PlanArchive.Archived(Path directory) -> directory;
-                case PlanArchive.Refused(PlanArchive.Refusal refusal) -> throw new IllegalStateException(
-                        "The ended plan %s could not be archived: %s".formatted(planId, refusal.wireName()));
-            };
+            archive = archive(lock, planId);
         }
-        // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
-        protocol.endPlan(planId, at);
-        workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
-        var lessons = releaseLessons(planId, confirmation.outcome());
+        var lessons = endWork(planId, confirmation.outcome(), at);
+        report(planId, confirmation.outcome(), reason);
+        return new Ended.Done(confirmation, archive, lessons.released(), lessons.left());
+    }
+
+    private Path archive(LockTransaction lock, String planId) {
+        return switch (PlanArchive.archive(lock, new ProjectStore(base, projectId), planId)) {
+            case PlanArchive.Archived(Path directory) -> directory;
+            case PlanArchive.Refused(PlanArchive.Refusal refusal) -> throw new IllegalStateException(
+                    "The ended plan %s could not be archived: %s".formatted(planId, refusal.wireName()));
+        };
+    }
+
+    /** Below the plan lock: each step takes the lock of its own store, which the plan's lock precedes, never follows. */
+    private LessonRelease endWork(String planId, PlanOutcome outcome, Instant at) {
+        var kind = outcome == PlanOutcome.RELEASED ? WorkerEndPort.RELEASED : WorkerEndPort.PLAN_ENDED;
+        protocol.endPlan(planId, at, () -> workers.end(new WorkerEndPort.EndRequest(planId, kind, at)));
+        return releaseLessons(planId, outcome);
+    }
+
+    private void report(String planId, PlanOutcome outcome, String reason) {
         reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
                 Map.of(REPORT_PLAN_ARGUMENT, planId),
-                Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT, reason),
+                Map.of(REPORT_OUTCOME_ARGUMENT, outcome.wireName(), REPORT_REASON_ARGUMENT, reason),
                 ReportKind.PLAN_ENDED.detailPath(planId));
-        return new Ended.Done(confirmation, archive, lessons.released(), lessons.left());
     }
 
     /** The epic of a committed end, told when the act is left: by its return or by a step that failed. */
@@ -312,8 +333,67 @@ public final class PlanEndActs implements ScopeEnd {
                 null);
         return switch (ended) {
             case Ended.Done _ -> Result.ended();
+            case Ended.Refused(ScopeEnd.Cause cause) when outcome == PlanOutcome.RELEASED
+                    && (cause == ScopeEnd.Cause.ALREADY_ENDED || cause == ScopeEnd.Cause.UNKNOWN_SCOPE)
+                    && completeRelease(request.planId(), request.reason()) -> Result.ended();
             case Ended.Refused(ScopeEnd.Cause cause) -> Result.refused(cause);
         };
+    }
+
+    /**
+     * Makes up what follows the end of a plan that ended {@code released} and whose caller asks again, because a stop
+     * can have cut it off behind the commit: the withdrawal of the plan's tasks, the end of its workers, the release of
+     * its lessons, the move into the archive, and the report, unless the journal has it. Each may be made twice. The
+     * archive comes behind the ends, so one that refuses keeps no worker of the plan.
+     *
+     * @return whether the plan ended {@code released}; any other plan is left as it is
+     */
+    private boolean completeRelease(String planId, String reason) {
+        var scope = JournalScope.plan(base, projectId, planId);
+        final boolean live;
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            live = isReleased(new WorkflowStatusStore(scope).read());
+        }
+        if (!live && !isReleased(archivedStatus(planId))) {
+            return false;
+        }
+        endWork(planId, PlanOutcome.RELEASED, clock.instant());
+        if (live) {
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(scope.lockKey());
+                archive(lock, planId);
+            }
+        }
+        if (!reported(planId)) {
+            report(planId, PlanOutcome.RELEASED, reason);
+        }
+        return true;
+    }
+
+    private boolean reported(String planId) {
+        var journal = new ReportJournal(base, clock);
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(journal.lockKey());
+            return !journal.recorded(lock, audit, ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId)).isEmpty();
+        }
+    }
+
+    private static boolean isReleased(Optional<WorkflowStatus> status) {
+        return status.map(WorkflowStatus::outcome).filter(PlanOutcome.RELEASED::equals).isPresent();
+    }
+
+    private Optional<WorkflowStatus> archivedStatus(String planId) {
+        var file = new ProjectStore(base, projectId).directory(ProjectStore.Directory.ARCHIVE).resolve(planId)
+                .resolve(JournalScope.plan(base, projectId, planId).pathBase()
+                        .relativize(new WorkflowStatusStore(JournalScope.plan(base, projectId, planId)).store()));
+        try {
+            return Optional.of(WorkflowStatusCodec.read(file, Files.readAllBytes(file)));
+        } catch (NoSuchFileException _) {
+            return Optional.empty();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The archived status cannot be read: " + file, e);
+        }
     }
 
     /**
@@ -377,7 +457,8 @@ public final class PlanEndActs implements ScopeEnd {
     /**
      * The status of the ended plan: {@code plan.aborted} with its typed outcome, the aborted phase, no bindings of the
      * state it left, every pending waiver request closed {@code cancelled}, and no queued revision, which lapses with
-     * the plan's end. {@code terminal_reason} stays {@code null}: it is the epic's alone.
+     * the plan's end. The open decisions are lines of the question log and are cancelled there in the same transaction.
+     * {@code terminal_reason} stays {@code null}: it is the epic's alone.
      */
     private static WorkflowStatus endedStatus(WorkflowStatus status, PlanOutcome outcome, Instant at) {
         var waivers = status.waiverRequests().stream()

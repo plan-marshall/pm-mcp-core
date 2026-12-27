@@ -41,8 +41,8 @@ caller-held `ScopeTransaction` of the workspace or lesson scope; the gate itself
 * The assembly wraps these functions as primitives and registers them; the `.pmwf` units stay `plan-marshall-mcp`'s.
 * The ports have no production adapter in this repository except as the assembly wires them; a port without an
   adapter fails closed (`GrantCheckPort.none()` refuses every grant).
-* The lifecycle gate is passed into `StartGate` as a fact, so the assignment that owns the lifecycle wiring
-  (`PLAN-CL-13`) connects it without a second call site.
+* The lifecycle gate is passed into `StartGate` as a fact, which `StartGate.lifecycleOf` maps from the gate's decision for
+  the opening and the re-check, so the sequence of the creation has no call site of its own.
 
 == Source
 

@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 
 import lombok.Builder;
@@ -34,8 +35,7 @@ import de.planmarshall.core.spi.WorkerEndPort.EndResult;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.store.JournalScope;
-import de.planmarshall.core.store.ReportFrom;
-import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -227,32 +227,21 @@ public final class EpicCancel {
             if (current.terminalReason() != null) {
                 return new Refused(ALREADY_ENDED);
             }
-            updated = current.toBuilder()
-                    .phase("aborted")
-                    .state("epic.aborted")
-                    .callStack(List.of())
-                    .terminalReason(TERMINAL_REASON)
-                    .activeJob(null)
-                    .activeJobs(Map.of())
-                    .activeTasks(Map.of())
-                    .pendingCondition(null)
-                    .pause(null)
-                    .phaseEnteredAt(at)
-                    .updatedAt(at)
-                    .build();
+            updated = EpicTerminal.status(current, EpicTerminal.ABORTED_PHASE, EpicTerminal.ABORTED_STATE,
+                    TERMINAL_REASON, at);
             event = auditEvent("integrity_abort", reason, ScopeEnd.Channel.CLI, null, null, at, List.of());
 
             var transaction = ScopeTransaction.open(lock, scope, audit, clock);
             store.write(transaction, updated);
+            new QuestionLog(scope).cancelOpen(transaction, at);
             transaction.owe(event);
             transaction.commit();
         }
-        var withdrawn = protocol.endEpic(epicId, at);
-        var workersEnded = WorkersEnded.of(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at)));
-        reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
-                Map.of("epic_id", epicId), Map.of("terminal_reason", TERMINAL_REASON),
-                ReportKind.EPIC_ENDED.detailPath("/api/v1/epics/" + epicId));
-        return new IntegrityEnded(updated, event, withdrawn, workersEnded);
+        var workersEnded = new AtomicReference<WorkersEnded>();
+        var withdrawn = protocol.endEpic(epicId, at, () -> workersEnded.set(WorkersEnded.of(workers.end(
+                EndRequest.epic(epicId, WorkerEndPort.CANCEL, at)))));
+        EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
+        return new IntegrityEnded(updated, event, withdrawn, workersEnded.get());
     }
 
     private AuditEvent auditEvent(String operation, String reason, ScopeEnd.Channel channel,

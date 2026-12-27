@@ -41,6 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.spi.ScopeEnd.Channel;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -54,6 +55,7 @@ import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.enrolment.EnrolmentCheck;
 import de.planmarshall.runtime.enrolment.EnrolmentFileCheck;
 import de.planmarshall.runtime.enrolment.EnrolmentKey;
+import de.planmarshall.runtime.enrolment.Enrolments.ReleaseAct;
 import de.planmarshall.runtime.job.JobRefusal.Reason;
 import de.planmarshall.runtime.job.JobRequest.Fields;
 import de.planmarshall.runtime.job.JobRequest.Items;
@@ -376,6 +378,52 @@ class VerifyNotResolvePipelineTest {
                             "a host tool call carries no script arguments"),
                     () -> assertEquals(List.of(fixture.tools.get(HostToolName.GIT).toString(), "status"),
                             job.argv(), "the argv is git and the status argument"));
+        }
+    }
+
+    /**
+     * The jobs of a released project (PM-MIG-5): the release closes the plan lifecycle and nothing else, so a build, a
+     * project script and a host tool are verified as before it.
+     */
+    @Nested
+    @DisplayName("a released project keeps its services")
+    class ReleasedProject {
+
+        @BeforeEach
+        void release() {
+            var act = new ReleaseAct(CoreGenerators.punctuatedTexts(3, 40).next(), Channel.CLI, null);
+            assertTrue(fixture.enrolments.release(fixture.check, fixture.project, act).recorded(),
+                    "the project should be released");
+        }
+
+        private JobVerification verification(JobRequest.Target target) {
+            return fixture.verify(fixture.pipeline(ProjectScriptArguments.DEFAULTS),
+                    fixture.request(fixture.root.toString(), target));
+        }
+
+        @Test
+        @DisplayName("a build of the wrapper is admitted")
+        void build() {
+            assertInstanceOf(JobVerification.Verified.class,
+                    verification(new WrapperBuild(WrapperName.MVNW, "verify", null)),
+                    "a build should be admitted after the release");
+        }
+
+        @Test
+        @DisplayName("a project script is admitted")
+        void projectScript() {
+            var target = new ProjectScriptCall(fixture.scriptId, SCRIPT_BINDING, Fields.of(Map.of()));
+
+            assertInstanceOf(JobVerification.Verified.class, verification(target),
+                    "a script should be admitted after the release");
+        }
+
+        @Test
+        @DisplayName("a host tool is admitted")
+        void hostTool() {
+            assertInstanceOf(JobVerification.Verified.class,
+                    fixture.verify(fixture.gitStatus(fixture.root.toString())),
+                    "a host tool should be admitted after the release");
         }
     }
 

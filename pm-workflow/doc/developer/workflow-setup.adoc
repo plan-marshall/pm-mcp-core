@@ -128,8 +128,8 @@ launchability fact of an epic-row start (`row_not_launchable`, mapped to `held` 
 the epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the stored and screened sources, the unclaimed
 lesson (the `LessonStore.claim` refusal mapped without a new state), the pull request head, the local-changes capture
 and the landing (`landing_not_committing` for `landing.files`). A dirty configuration refuses a plan from a
-description and is admitted for a plan from local changes. The gate is pure and writes nothing; the `LifecycleGate`
-call is wired by `PLAN-CL-13` through the `lifecycle` fact. See
+description and is admitted for a plan from local changes. The gate is pure and writes nothing; the caller maps
+the decision of `LifecycleGate` to the `lifecycle` fact with `StartGate.lifecycleOf`. See
 link:workflow-primitive.adoc[`workflow-primitive`] and
 link:../adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001].
 

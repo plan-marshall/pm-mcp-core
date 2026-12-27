@@ -297,7 +297,7 @@ a|* *Rate window*: `reset_at` is the bot-stated reset ETA when one is published 
 |fixed (compiled constant)
 |—
 |the release of a project (link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-release[Credentials & Enrolment, Releasing Ends Work as the Operator Ends It])
-|The release is refused (`release_landing_pending`) and ends nothing; the landing runs on.
+|The release is refused (`release_landing_pending`) and ends nothing; the landing runs on. The constant is `LANDING_WAIT` of link:../../../pm-runtime/doc/developer/runtime-release.adoc[`ProjectRelease`].
 |link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-release[Credentials & Enrolment, Releasing Ends Work as the Operator Ends It]
 
 |[[harness-cancellation]]Harness cancellation of a wait
