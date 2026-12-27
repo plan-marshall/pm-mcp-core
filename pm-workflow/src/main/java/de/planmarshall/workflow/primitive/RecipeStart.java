@@ -444,8 +444,9 @@ public class RecipeStart {
             return new CreationRefused(RECIPE_CHANGED, input.recipeKey());
         }
         var planId = planId(input.recipeKey(), input.at());
-        if (!input.planLocation().isFree(planId)) {
-            return new CreationRefused(PLAN_ID_TAKEN, planId);
+        var location = input.planLocation().locate(planId);
+        if (location != PlanLocationPort.Location.FREE) {
+            return new CreationRefused(PLAN_ID_TAKEN, StartGate.takenDetail(planId, location));
         }
         var gateRefusal = gateRefusal(input.gate());
         if (gateRefusal != null) {

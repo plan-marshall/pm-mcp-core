@@ -39,6 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AnnouncedMark;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
@@ -89,10 +90,15 @@ class EpicSettingsActsTest {
     }
 
     private EpicHeader header(int scope, boolean autoStart, int overlapMaxFiles, Lifecycle lifecycle) {
+        return header(epicId, "Epic " + epicId, scope, autoStart, overlapMaxFiles, lifecycle);
+    }
+
+    private static EpicHeader header(String id, String title, int scope, boolean autoStart, int overlapMaxFiles,
+            Lifecycle lifecycle) {
         return EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION)
-                .epicId(epicId)
-                .title("Epic " + epicId)
+                .epicId(id)
+                .title(title)
                 .createdAt(AT)
                 .sources(List.of())
                 .workstreams(List.of())
@@ -233,13 +239,14 @@ class EpicSettingsActsTest {
             identity.write(new EpicIdentity(previous));
             var requested = new EpicMark("I2", EpicColour.INDIGO);
             IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-            events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, "IM", "I2");
+            events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId,
+                    new AnnouncedMark("IM", "tone:1", null), new AnnouncedMark("I2", "indigo", null));
             expectLastCall();
             replay(events);
 
             var applied = assertInstanceOf(EpicIdentityActs.Applied.class,
                     new EpicSettingsActs(store, null).setIdentityMark(identity, requested,
-                            List.of(new EpicIdentityActs.ActiveEpic(epicId, header.title(), previous)), events),
+                            List.of(new EpicIdentityActs.ProjectEpic(header, null, previous)), events),
                     "The active epic's mark should be applied");
 
             assertAll("the applied identity mark",
@@ -260,9 +267,9 @@ class EpicSettingsActsTest {
             identity.write(new EpicIdentity(previous));
             IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
             replay(events);
-            var active = List.of(new EpicIdentityActs.ActiveEpic(epicId, header.title(), previous),
-                    new EpicIdentityActs.ActiveEpic("epic-other", "Epic other",
-                            new EpicMark("EO", EpicColour.TONE_2)));
+            var other = header("epic-other", "Epic other", 2, false, 3, Lifecycle.ACTIVE);
+            var active = List.of(new EpicIdentityActs.ProjectEpic(header, null, previous),
+                    new EpicIdentityActs.ProjectEpic(other, null, new EpicMark("EO", EpicColour.TONE_2)));
 
             var refused = assertInstanceOf(EpicIdentityActs.Refused.class,
                     new EpicSettingsActs(store, null).setIdentityMark(identity,
@@ -292,7 +299,7 @@ class EpicSettingsActsTest {
             var refused = assertInstanceOf(EpicIdentityActs.ActRefused.class,
                     new EpicSettingsActs(store, null).setIdentityMark(identity,
                             new EpicMark("I2", EpicColour.INDIGO),
-                            List.of(new EpicIdentityActs.ActiveEpic(epicId, terminal.title(), stored)), events),
+                            List.of(new EpicIdentityActs.ProjectEpic(terminal, null, stored)), events),
                     "An ended epic should refuse the mark act");
 
             assertAll("the ended epic keeps its stored pair",
@@ -317,7 +324,7 @@ class EpicSettingsActsTest {
             var refused = assertInstanceOf(EpicIdentityActs.ActRefused.class,
                     new EpicSettingsActs(store, "released").setIdentityMark(identity,
                             new EpicMark("I2", EpicColour.INDIGO),
-                            List.of(new EpicIdentityActs.ActiveEpic(epicId, active.title(), stored)), events),
+                            List.of(new EpicIdentityActs.ProjectEpic(active, "released", stored)), events),
                     "A released epic should refuse the mark act");
 
             assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),

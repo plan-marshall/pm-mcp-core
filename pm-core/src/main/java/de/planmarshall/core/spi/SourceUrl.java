@@ -11,7 +11,6 @@ package de.planmarshall.core.spi;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -85,11 +84,17 @@ boolean pluralPull) {
         NONE,
         /** The host is not known to the caller's table. */
         UNKNOWN_FORGE,
-        /** The reference is not an https URL without user information. */
+        /** The reference is no URL, names no scheme or no host, or is opaque. */
         MALFORMED_URL,
+        /** The URL has another scheme than https. */
+        NOT_HTTPS,
+        /** The authority of the URL carries user information; no detail repeats it. */
+        USER_INFO,
         /** The path is not a plain URL path. */
         PATH,
-        /** The path has an empty, dotted, over-long or too numerous segment. */
+        /** The path has a segment {@code .} or {@code ..}, written plainly or percent-encoded. */
+        DOTTED_SEGMENT,
+        /** The path has no segment, or an empty, over-long or too numerous one. */
         SEGMENTS,
         /** The path is not the issue or pull-request grammar of the forge. */
         GRAMMAR,
@@ -235,19 +240,23 @@ boolean pluralPull) {
             return Resolution.invalid(Failure.MALFORMED_URL,
                     "not a URL: " + (e.getReason() == null ? "malformed" : e.getReason()));
         }
-        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.isOpaque() || uri.getHost() == null
-                || uri.getUserInfo() != null) {
-            return Resolution.invalid(Failure.MALFORMED_URL, "not an https URL without user information");
+        var refusal = originRefusal(uri);
+        if (refusal.isPresent()) {
+            return refusal.get();
         }
         var path = uri.getPath();
         if (path == null || !path.startsWith("/") || path.contains("\\") || path.length() > MAX_PATH_LENGTH) {
             return Resolution.invalid(Failure.PATH, "the path is not a plain URL path");
         }
-        var parsed = segments(path.substring(1));
-        if (parsed.isEmpty()) {
-            return Resolution.invalid(Failure.SEGMENTS, "the path has an empty, dotted or over-long segment");
+        var segments = List.of(path.substring(1).split("/", -1));
+        if (segments.stream().anyMatch(SourceUrl::isDotted)) {
+            return Resolution.invalid(Failure.DOTTED_SEGMENT, "the path has a segment '.' or '..'");
         }
-        var segments = parsed.get();
+        segments = withoutTrailingSlash(segments);
+        if (!areUsable(segments)) {
+            return Resolution.invalid(Failure.SEGMENTS, "the path has no segment, or an empty, over-long or "
+                    + "too numerous one");
+        }
         var host = uri.getHost().toLowerCase(Locale.ROOT);
         var forge = forgeForHost.apply(host);
         if (forge.isEmpty()) {
@@ -258,28 +267,48 @@ boolean pluralPull) {
                 : resolvePathStyle(forge.get(), origin, segments);
     }
 
+    /**
+     * @param uri the parsed reference
+     * @return why its scheme and authority name no forge; empty when they do. The authority is judged as it is written,
+     *         because a host the URL grammar does not accept leaves the user information unparsed
+     */
+    private static Optional<Resolution> originRefusal(URI uri) {
+        if (uri.isOpaque() || uri.getScheme() == null) {
+            return Optional.of(Resolution.invalid(Failure.MALFORMED_URL, "not a URL with a scheme and a host"));
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+            return Optional.of(Resolution.invalid(Failure.NOT_HTTPS, "the URL is not an https URL"));
+        }
+        var authority = uri.getRawAuthority();
+        if (authority != null && authority.indexOf('@') >= 0) {
+            return Optional.of(Resolution.invalid(Failure.USER_INFO, "the URL carries user information"));
+        }
+        if (uri.getHost() == null) {
+            return Optional.of(Resolution.invalid(Failure.MALFORMED_URL, "the URL names no host"));
+        }
+        return Optional.empty();
+    }
+
     private static String origin(URI uri, String host) {
         var port = uri.getPort();
         return port == -1 || port == 443 ? HTTPS + host : HTTPS + host + ":" + port;
     }
 
-    /** @return the segments without a trailing empty one; empty when one is unusable */
-    private static Optional<List<String>> segments(String path) {
-        var segments = new ArrayList<>(List.of(path.split("/", -1)));
-        if (!segments.isEmpty() && segments.getLast().isEmpty()) {
-            segments.removeLast();
-        }
-        if (segments.isEmpty() || (segments.size() > MAX_SEGMENTS && !tabOfAny(segments))
+    private static boolean isDotted(String segment) {
+        return ".".equals(segment) || "..".equals(segment);
+    }
+
+    private static List<String> withoutTrailingSlash(List<String> segments) {
+        return segments.getLast().isEmpty() ? segments.subList(0, segments.size() - 1) : segments;
+    }
+
+    /** @return whether there are segments, no more than the longest forge path has, each of a usable length */
+    private static boolean areUsable(List<String> segments) {
+        if (segments.isEmpty() || segments.size() > MAX_SEGMENTS && !tabOfAny(segments)
                 || segments.size() > MAX_SEGMENTS + 1) {
-            return Optional.empty();
+            return false;
         }
-        for (var segment : segments) {
-            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)
-                    || segment.length() > MAX_SEGMENT_LENGTH) {
-                return Optional.empty();
-            }
-        }
-        return Optional.of(segments);
+        return segments.stream().noneMatch(segment -> segment.isEmpty() || segment.length() > MAX_SEGMENT_LENGTH);
     }
 
     private static Resolution resolvePathStyle(String forge, String origin, List<String> segments) {
@@ -383,8 +412,7 @@ boolean pluralPull) {
     }
 
     private static boolean isPlainSegment(String segment) {
-        if (segment.isEmpty() || segment.length() > MAX_SEGMENT_LENGTH || ".".equals(segment)
-                || "..".equals(segment)) {
+        if (segment.isEmpty() || segment.length() > MAX_SEGMENT_LENGTH || isDotted(segment)) {
             return false;
         }
         return segment.codePoints().allMatch(character -> Character.isLetterOrDigit(character)

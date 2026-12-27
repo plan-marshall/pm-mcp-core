@@ -133,7 +133,8 @@ called chat's proposal carried to its caller through `chat.carried`) show it.
 
 == Ports in `core.spi`
 
-`PlanLocationPort` reads a plan's location (free only when absent); `EpicQueueRowPort` reads the non-terminal queue
+`PlanLocationPort` reads a plan's location and answers it: `FREE`, or `LIVE`, `ARCHIVED`, `DELETED` (a tombstone) or
+`UNREADABLE`, each refused `plan_id_taken` with the id and the location in the detail; `EpicQueueRowPort` reads the non-terminal queue
 row ids of the project's epics; `GrantCheckPort` asks whether a cross-repository read is granted (its request carries
 the target, the access and either a plan id or, for a start's source, an entry id); `ProviderReadPort` returns the
 issue view, the pull-request view and the credential identity as data. The assembly wires the adapters; the ports
@@ -187,6 +188,17 @@ key, parameters, derived id and title.
 |Returns `StoreOutcome.Failed(stage, cause, detail)` naming the state (`source-issue.failed`, `source-pr.failed`,
 `source-local-changes.failed`) and the closed cause (`grant_missing`, `head_not_writable`, `pr_not_open`,
 `no_local_changes`, or the provider cause); nothing is stored.
+
+|A reference that names no forge the start may read
+|Refused before the grant is asked and before anything is fetched, each with its own cause: `malformed_url`, `not_https`
+(another scheme), `url_user_info` (a user or a password in the URL) and `dotted_segment` (a `.` or `..` in the path). The
+host of a forge this repository does not know stands for the forge itself, so a self-hosted one is asked for its grant and
+is not refused here; `unknown_forge` is the answer of a resolver with a closed list of hosts.
+
+|A forge that answers another reference
+|The URL of the returned view must name the reference that was granted. Another one, as after a transfer or a redirect, is
+refused `not_readable` and not stored, because its repository was not asked about. That also holds for the project's own
+repository after a rename on the forge, until the remote is updated, and for a number of the other kind.
 
 |A missing or unstorable provider view
 |The provider port returns `ProviderReadResult.Failed`; the source fails with its cause and no source is added.

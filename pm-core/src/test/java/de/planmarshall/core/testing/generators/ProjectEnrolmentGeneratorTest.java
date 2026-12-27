@@ -16,10 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ProjectMark;
 
 @DisplayName("Project enrolment generator")
 @EnableGeneratorController
@@ -41,8 +45,36 @@ class ProjectEnrolmentGeneratorTest {
     }
 
     @Test
+    @DisplayName("Should yield marks that the enrolment file keeps")
+    void shouldYieldMarksTheEnrolmentFileKeeps() {
+        var enrolments = Stream.generate(generator::next).limit(64).toList();
+
+        assertAll("generated marks",
+                () -> assertTrue(enrolments.stream().anyMatch(enrolment -> enrolment.mark() != null),
+                        "Some enrolments should carry a mark"),
+                () -> assertTrue(enrolments.stream().anyMatch(enrolment -> enrolment.mark() == null),
+                        "Some enrolments should carry no mark"),
+                () -> assertEquals(enrolments, enrolments.stream()
+                                .map(enrolment -> EnrolmentCodec.read(Path.of("enrolment.json"),
+                                        EnrolmentCodec.write(enrolment))).toList(),
+                        "Every enrolment should survive a round trip"));
+    }
+
+    @Test
     @DisplayName("Should report the generated type")
     void shouldReportTheGeneratedType() {
         assertEquals(ProjectEnrolment.class, generator.getType(), "The generator names the enrolment type");
+    }
+
+    @Test
+    @DisplayName("The generator of its marks should yield another pair on request and report its type")
+    void shouldYieldAnotherPair() {
+        var marks = CoreGenerators.projectMarks();
+        var taken = marks.next();
+
+        assertAll("the generator of the marks",
+                () -> assertTrue(Stream.generate(() -> marks.otherThan(taken)).limit(200)
+                        .noneMatch(mark -> mark.letters().equals(taken.letters())), "The pair should be another one"),
+                () -> assertEquals(ProjectMark.class, marks.getType(), "The generator names the mark type"));
     }
 }

@@ -21,8 +21,8 @@ import de.planmarshall.core.store.ProjectEnrolment;
 /**
  * Generates a minimal but valid {@link ProjectEnrolment}: the empty wrappers, host tools, provider overrides, scripts,
  * language servers, budgets, write paths and build environment, and the compiled build defaults. The project id, the
- * project root, the enrolment instant and the pilot flag vary; every other component is empty, because the enrolment
- * schema admits an empty value there.
+ * project root, the enrolment instant and the pilot flag vary, and about half of the enrolments carry an identity mark;
+ * every other component is empty, because the enrolment schema admits an empty value there.
  *
  * @since 0.1
  */
@@ -34,7 +34,7 @@ public final class ProjectEnrolmentGenerator implements TypedGenerator<ProjectEn
         return new ProjectEnrolment("project-" + suffix, "/tmp/generated-project-" + suffix, instant(),
                 Generators.booleans().next(), null, null, List.of(), List.of(), ProjectEnrolment.Build.defaults(),
                 Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), List.of(), List.of(), null, List.of(),
-                new TreeMap<>(), null, null);
+                new TreeMap<>(), null, Generators.booleans().next() ? new ProjectMarkGenerator().next() : null);
     }
 
     @Override

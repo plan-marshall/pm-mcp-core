@@ -70,12 +70,12 @@ class ProjectMarkTest {
     @DisplayName("refuses a missing colour and accepts a mark with or without a glyph")
     void colourAndGlyph() {
         var plain = new ProjectMark("CR", IdentityColour.PLUM, null);
-        var withGlyph = new ProjectMark("CR", IdentityColour.PLUM, IdentityGlyph.STAR);
+        var withGlyph = new ProjectMark("CR", IdentityColour.PLUM, IdentityGlyph.ANCHOR);
 
         assertAll("the colour and the optional glyph",
                 () -> assertEquals(IdentityColour.PLUM, plain.colour(), "The colour should be kept"),
                 () -> assertNull(plain.glyph(), "An absent glyph should read as null"),
-                () -> assertEquals(IdentityGlyph.STAR, withGlyph.glyph(), "The glyph should be kept"),
+                () -> assertEquals(IdentityGlyph.ANCHOR, withGlyph.glyph(), "The glyph should be kept"),
                 () -> assertThrows(NullPointerException.class, () -> new ProjectMark("CR", null, null),
                         "A missing colour should be refused"));
     }
@@ -98,13 +98,18 @@ class ProjectMarkTest {
     @DisplayName("the 24 glyph names are the closed wire list and nothing else")
     void closedGlyphList() throws Exception {
         var actual = Arrays.stream(IdentityGlyph.values()).map(IdentityGlyph::wireName).toList();
-        var expected = specNames("`glyph` is optional and one of the 24 glyph names ", ".");
+        // The glyphs the clients draw: pm-mcp-clients, doc/design/web-app/components-identity.adoc § The Glyph Set.
+        var drawn = List.of("anchor", "bolt", "bridge", "cloud", "compass", "cup", "drop", "feather", "fish", "flame",
+                "gem", "key", "kite", "lantern", "leaf", "moon", "mountain", "planet", "rocket", "shell", "spark",
+                "sprout", "tree", "wave");
+        var specified = specNames("`glyph` is optional and one of the 24 glyph names ", ".");
 
         assertAll("the closed glyph set",
-                () -> assertEquals(expected, actual, "The glyphs should equal the contract list"),
+                () -> assertEquals(drawn, actual, "The glyphs should be the ones the clients draw"),
+                () -> assertEquals(drawn, specified, "The specification should name the drawn glyphs"),
                 () -> assertTrue(IdentityGlyph.fromWireName("comet").isEmpty(),
                         "An undeclared glyph should not be found"),
-                () -> assertEquals(IdentityGlyph.HEXAGON, IdentityGlyph.fromWireName("hexagon").orElseThrow(),
+                () -> assertEquals(IdentityGlyph.ROCKET, IdentityGlyph.fromWireName("rocket").orElseThrow(),
                         "A declared glyph should be found by its wire name"));
     }
 

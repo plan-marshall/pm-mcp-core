@@ -128,6 +128,11 @@ or a `PullRequestRef` on another origin is `REJECTED` before anything is sent. `
 (link:../../../../doc/adr/013-the-null-contract-of-the-null-marked-packages.adoc[repository ADR 013]) forbids `Optional`
 in a parameter, so the spec's `Optional<RepositoryRef>` is realised as the nullable parameter.
 
+The default port is no part of an origin: `https://host:443/…` and `https://host/…` resolve to the same `RepositoryRef`, so
+a URL that states `:443` names the project's own repository and needs no grant. Any other port is another origin.
+`SourceUrl` of `pm-core`, which reads the reference of a start's source, compares in the same way. Both rules are tested
+(`ForgeUrlTest`, `SourceUrlTest`).
+
 == How the Adapters Implement the Contract
 
 `GitHubCiProvider` (`pm-provider-github`) and `GitLabCiProvider` (`pm-provider-gitlab`) implement `CiProvider` on their

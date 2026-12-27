@@ -45,13 +45,16 @@ class IdentityMarkRulesTest {
     }
 
     @Test
-    @DisplayName("a free pair is accepted and only the letters are unique")
+    @DisplayName("a pair no active identity holds is accepted beside pairs that share a letter and unmarked identities")
     void freePairAccepted() {
-        var free = IdentityMarkRules.pairInUse("pm-mcp-clients", "CL",
-                List.of(new ActiveIdentity("pm-mcp-core", "CR")));
+        var active = List.of(new ActiveIdentity("pm-mcp-core", "CR"), new ActiveIdentity("pm-mcp-lib", "LC"),
+                new ActiveIdentity("pm-mcp-docs", null));
 
         assertAll("a free pair is accepted",
-                () -> assertEquals(Optional.empty(), free, "A free pair has no refusal"),
+                () -> assertEquals(Optional.empty(), IdentityMarkRules.pairInUse("pm-mcp-clients", "CL", active),
+                        "A free pair has no refusal"),
+                () -> assertEquals("pm-mcp-lib", IdentityMarkRules.pairInUse("pm-mcp-clients", "LC", active)
+                        .orElseThrow().owner(), "The same identities refuse a pair they hold"),
                 () -> assertEquals("identity_mark_in_use", IdentityMarkRefusal.REASON,
                         "The refusal reason should be the contract code"));
     }

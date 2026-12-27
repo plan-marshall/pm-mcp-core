@@ -9,293 +9,276 @@
  */
 package de.planmarshall.workflow.setup;
 
-import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createStrictControl;
 import static org.easymock.EasyMock.expectLastCall;
-import static org.easymock.EasyMock.replay;
-import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 
+import org.easymock.IMocksControl;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AnnouncedMark;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.IdentityGlyph;
 import de.planmarshall.core.store.IdentityMarkRefusal;
+import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectMark;
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.workflow.setup.ProjectMarkActs.ActiveProject;
 import de.planmarshall.workflow.setup.ProjectMarkActs.Applied;
 import de.planmarshall.workflow.setup.ProjectMarkActs.Refused;
+import de.planmarshall.workflow.setup.ProjectMarkActs.Result;
 
 /**
- * The project's identity mark acts (Provenance items 4 to 7): the proposal read, the act that sets the mark at
- * {@code project.identity}, in the project's settings and on the restore of an archived project, and the one event
- * each accepted change announces.
+ * The project's identity mark acts (Provenance items 4 to 7): the proposal read, the acts at the onboarding, in the
+ * settings, the one refusal of a pair another active project holds, and the announcement, which
+ * follows the owning write. The write and the announcer share one strict control, so their order is asserted. The
+ * project ids and pairs written as literals are the contract examples of the specification.
  */
 @EnableGeneratorController
 @DisplayName("Project mark acts")
 class ProjectMarkActsTest {
 
-    private static final String FIRST_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final String SECOND_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    private static final Instant RELEASED = Instant.parse("2026-12-20T10:00:00Z");
 
-    private static ProjectMark mark(String letters, IdentityColour colour, @Nullable IdentityGlyph glyph) {
-        return new ProjectMark(letters, colour, glyph);
+    private final String project = CoreGenerators.projectEnrolments().next().projectId();
+    private final ProjectMark requested = CoreGenerators.projectMarks().next();
+    private final ProjectMark other = CoreGenerators.projectMarks().otherThan(requested);
+
+    private IMocksControl control;
+    private Consumer<ProjectMark> write;
+    private IdentityMarkAnnouncer events;
+
+    @BeforeEach
+    void createDoubles() {
+        control = createStrictControl();
+        write = control.mock(Consumer.class);
+        events = control.mock(IdentityMarkAnnouncer.class);
     }
 
-    private static String projectId() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
+    /** One act as the matrix of acts calls it. */
+    @FunctionalInterface
+    interface MarkAct {
+        Result run(String projectId, ProjectMark mark, List<ProjectEnrolment> enrolments, Consumer<ProjectMark> write,
+                IdentityMarkAnnouncer events);
     }
 
-    private static String otherProjectId(String taken) {
-        var other = projectId();
-        while (other.equals(taken)) {
-            other = projectId();
+    /** The project's own enrolment an act finds. */
+    enum Own {
+        NONE, ACTIVE, RELEASED
+    }
+
+    /** An act and the project's own enrolment it finds. */
+    record ActCase(String name, MarkAct act, Own own) {
+
+        boolean enrolled() {
+            return own != Own.NONE;
         }
-        return other;
-    }
 
-    private static String letters() {
-        return Generators.strings(FIRST_LETTERS, 1, 1).next() + Generators.strings(SECOND_LETTERS, 1, 1).next();
-    }
-
-    private static String otherLetters(String taken) {
-        var other = letters();
-        while (other.equals(taken)) {
-            other = letters();
+        List<ProjectEnrolment> machine(String projectId, ProjectMark mark, ProjectEnrolment... others) {
+            var enrolments = Stream.of(others);
+            if (!enrolled()) {
+                return enrolments.toList();
+            }
+            return Stream.concat(enrolments, Stream.of(enrolment(projectId, mark, own == Own.RELEASED))).toList();
         }
-        return other;
+
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 
-    private static IdentityColour colour() {
-        return Generators.enumValues(IdentityColour.class).next();
+    static Stream<ActCase> acts() {
+        return Stream.of(new ActCase("project.identity", ProjectMarkActs::setAtIdentity, Own.NONE),
+                new ActCase("project.identity of a released project", ProjectMarkActs::setAtIdentity, Own.RELEASED),
+                new ActCase("settings", ProjectMarkActs::changeInSettings, Own.ACTIVE));
     }
 
-    private static IdentityGlyph glyph() {
-        return Generators.enumValues(IdentityGlyph.class).next();
+    private static ProjectEnrolment enrolment(String projectId, @Nullable ProjectMark mark, boolean released) {
+        return CoreGenerators.projectEnrolments().next().toBuilder().projectId(projectId).mark(mark)
+                .releasedAt(released ? RELEASED : null).build();
+    }
+
+    private static ProjectEnrolment active(String projectId, @Nullable ProjectMark mark) {
+        return enrolment(projectId, mark, false);
+    }
+
+    private static ProjectEnrolment another(@Nullable ProjectMark mark, boolean released) {
+        return enrolment(CoreGenerators.projectEnrolments().next().projectId(), mark, released);
+    }
+
+    private void expectWriteThenAnnouncement(@Nullable ProjectMark previous) {
+        write.accept(requested);
+        expectLastCall();
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project,
+                previous == null ? null : AnnouncedMark.of(previous), AnnouncedMark.of(requested));
+        expectLastCall();
+        control.replay();
     }
 
     @Test
-    @DisplayName("the proposal is a read and returns the letters and least-used colour")
+    @DisplayName("the proposal is a read over the active projects: the letters and the least-used colour")
     void proposalIsARead() {
-        var active = List.of(new ActiveProject("pm-mcp-clients", mark("CL", IdentityColour.OCEAN, null)));
+        var clients = active("pm-mcp-clients", new ProjectMark("CL", IdentityColour.INDIGO, null));
+        var own = active("pm-mcp-core", new ProjectMark("CR", IdentityColour.OCEAN, null));
+        var archived = enrolment("pm-mcp-old", new ProjectMark("CR", IdentityColour.OCEAN, null), true);
 
-        var proposed = ProjectMarkActs.propose("pm-mcp-core", active);
+        var proposed = ProjectMarkActs.propose("pm-mcp-core", List.of(clients, own, archived));
 
         assertAll("the proposal read",
-                () -> assertEquals("CR", proposed.letters(), "The shared prefix drops to CR"),
-                () -> assertEquals(IdentityColour.INDIGO, proposed.colour(), "The least-used colour is indigo"),
+                () -> assertEquals("CR", proposed.letters(), "Neither its own nor an archived pair counts"),
+                () -> assertEquals(IdentityColour.OCEAN, proposed.colour(), "The least-used colour is ocean"),
                 () -> assertNull(proposed.glyph(), "The proposal names no glyph"));
     }
 
-    @Test
-    @DisplayName("setting the mark at project.identity announces project.mark_changed once")
-    void setAtIdentityAnnouncesTheChange() {
-        var requested = mark("AB", IdentityColour.PLUM, IdentityGlyph.BELL);
-        var active = List.of(new ActiveProject("other-project", mark("ZZ", IdentityColour.OCEAN, null)));
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, "pm-mcp-core", null, "AB");
-        expectLastCall();
-        replay(events);
+    @ParameterizedTest
+    @MethodSource("acts")
+    @DisplayName("an accepted mark is written first and announced once with the whole old and new mark")
+    void writesThenAnnounces(ActCase act) {
+        var previous = act.enrolled() ? other : null;
+        expectWriteThenAnnouncement(previous);
 
-        var result = ProjectMarkActs.setAtIdentity("pm-mcp-core", requested, active, events);
+        var result = act.act().run(project, requested, act.machine(project, other), write, events);
 
-        var applied = assertInstanceOf(Applied.class, result, "The free mark is applied");
-        assertAll("the applied mark at identity",
-                () -> assertEquals(requested, applied.mark(), "The requested mark is applied"),
-                () -> assertNull(applied.previous(), "No previous mark exists at identity"),
-                () -> assertEquals("set_identity_mark", ProjectMarkActs.ACT_NAME, "The act keeps its wire name"));
-        verify(events);
+        assertEquals(new Applied(requested, previous), result, "The free mark should be applied");
+        control.verify();
     }
 
-    @Test
-    @DisplayName("changing the mark in the settings announces the old and new pair once")
-    void changeInSettingsAnnouncesOldAndNewPair() {
-        var project = projectId();
-        var previousLetters = letters();
-        var requestedLetters = otherLetters(previousLetters);
-        var previous = mark(previousLetters, colour(), null);
-        var requested = mark(requestedLetters, colour(), glyph());
-        var active = List.of(new ActiveProject(project, previous),
-                new ActiveProject(otherProjectId(project),
-                        mark(otherLetters(requestedLetters), colour(), null)));
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, previousLetters, requestedLetters);
-        expectLastCall();
-        replay(events);
+    @ParameterizedTest
+    @MethodSource("acts")
+    @DisplayName("a failing write ends the act and announces nothing")
+    void failingWriteAnnouncesNothing(ActCase act) {
+        var failure = new IllegalStateException("disk full");
+        write.accept(requested);
+        expectLastCall().andThrow(failure);
+        control.replay();
+        var machine = act.machine(project, other);
+        var operation = act.act();
 
-        var applied = assertInstanceOf(Applied.class,
-                ProjectMarkActs.changeInSettings(project, requested, active, events),
-                "The free mark should be applied in the settings");
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> operation.run(project, requested, machine, write, events), "The failure should propagate");
 
-        assertAll("the settings change",
-                () -> assertEquals(requested, applied.mark(), "The requested mark is applied"),
-                () -> assertEquals(previous, applied.previous(), "The previous mark is carried"));
-        verify(events);
+        assertEquals(failure, thrown, "The write's own failure should be thrown");
+        control.verify();
     }
 
-    @Test
-    @DisplayName("a used pair is refused with the free alternatives and announces no event")
-    void usedPairRefusedWithFreeAlternatives() {
-        var active = List.of(new ActiveProject("pm-mcp-core", mark("CR", IdentityColour.INDIGO, null)));
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        replay(events);
+    @ParameterizedTest
+    @MethodSource("acts")
+    @DisplayName("a pair another active project holds is refused alike by every act, unwritten and unannounced")
+    void usedPairRefused(ActCase act) {
+        var holder = another(requested, false);
+        control.replay();
 
         var refused = assertInstanceOf(Refused.class,
-                ProjectMarkActs.setAtIdentity("pm-mcp-clients", mark("CR", IdentityColour.OCEAN, null), active,
-                        events),
+                act.act().run(project, requested, act.machine(project, other, holder), write, events),
                 "The pair in use should be refused");
 
         var refusal = refused.refusal();
-        assertAll("the refusal carries the free alternatives",
-                () -> assertEquals(IdentityMarkRefusal.REASON, refusal.code(), "The refusal reason is the code"),
-                () -> assertEquals("pm-mcp-core", refusal.owner(), "The holder should be named"),
-                () -> assertEquals("CR", refusal.letters(), "The used pair should be named"),
-                () -> assertFalse(refusal.freePairs().isEmpty(), "Free alternatives should be carried"),
-                () -> assertFalse(refusal.freePairs().contains("CR"), "The used pair is no alternative"),
-                () -> assertEquals("pm-mcp-core uses CR. Free pairs: CL, CN, CT.", refusal.message(),
-                        "The refusal sentence follows the example"));
-        verify(events);
+        assertAll("the refusal of the pair in use",
+                () -> assertEquals(holder.projectId(), refusal.owner(), "The holder should be named"),
+                () -> assertEquals(requested.letters(), refusal.letters(), "The used pair should be named"),
+                () -> assertEquals(3, refusal.freePairs().size(), "Three free pairs should be offered"),
+                () -> assertFalse(refusal.freePairs().contains(requested.letters()), "The used pair is not free"));
+        control.verify();
+    }
+
+    @ParameterizedTest
+    @MethodSource("acts")
+    @DisplayName("the pair of an archived project is free although its enrolment is handed in")
+    void archivedPairIsFreeAgain(ActCase act) {
+        expectWriteThenAnnouncement(act.enrolled() ? other : null);
+
+        var result = act.act().run(project, requested, act.machine(project, other, another(requested, true)), write,
+                events);
+
+        assertInstanceOf(Applied.class, result, "An archived project's pair should be free");
+        control.verify();
     }
 
     @Test
-    @DisplayName("a refused settings change keeps the old mark and announces nothing")
-    void refusedSettingsChangeLeavesOldMark() {
-        var project = projectId();
-        var holder = otherProjectId(project);
-        var used = letters();
-        var previous = mark(otherLetters(used), colour(), null);
-        var active = List.of(new ActiveProject(project, previous),
-                new ActiveProject(holder, mark(used, colour(), null)));
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        replay(events);
+    @DisplayName("the refusal reads as the specification's example")
+    void refusalReadsAsTheExample() {
+        control.replay();
 
         var refused = assertInstanceOf(Refused.class,
-                ProjectMarkActs.changeInSettings(project, mark(used, colour(), null), active, events),
-                "Another project's pair should be refused in the settings");
+                ProjectMarkActs.setAtIdentity("pm-mcp-clients", new ProjectMark("CR", IdentityColour.OCEAN, null),
+                        List.of(active("pm-mcp-core", new ProjectMark("CR", IdentityColour.INDIGO, null))), write,
+                        events), "The pair in use should be refused");
 
-        assertAll("the refused settings change",
-                () -> assertEquals(holder, refused.refusal().owner(), "The holder should be named"),
-                () -> assertEquals(used, refused.refusal().letters(), "The used pair should be named"));
-        verify(events);
+        assertAll("the example of the specification",
+                () -> assertEquals(IdentityMarkRefusal.REASON, refused.refusal().code(), "The code is the reason"),
+                () -> assertEquals("pm-mcp-core uses CR. Free pairs: CL, CN, CT.", refused.refusal().message(),
+                        "The refusal sentence follows the example"));
+        control.verify();
     }
 
     @Test
-    @DisplayName("the restore of an archived project is refused with the same refusal")
-    void restoreUsesTheSameRefusal() {
-        var used = letters();
-        var target = projectId();
-        var active = List.of(new ActiveProject(projectId(), mark(used, colour(), null)));
-        var requested = mark(used, colour(), null);
-        IdentityMarkAnnouncer identityEvents = createMock(IdentityMarkAnnouncer.class);
-        replay(identityEvents);
-        IdentityMarkAnnouncer restoreEvents = createMock(IdentityMarkAnnouncer.class);
-        replay(restoreEvents);
-
-        var atIdentity = assertInstanceOf(Refused.class,
-                ProjectMarkActs.setAtIdentity(target, requested, active, identityEvents),
-                "The identity act should refuse the used pair");
-        var restored = assertInstanceOf(Refused.class,
-                ProjectMarkActs.restoreArchived(target, requested, active, restoreEvents),
-                "The restore act should refuse the used pair");
-
-        assertEquals(atIdentity.refusal(), restored.refusal(), "The restore uses the same refusal");
-        verify(identityEvents);
-        verify(restoreEvents);
-    }
-
-    @Test
-    @DisplayName("the pair of an archived project is free again and its restore is accepted")
-    void archivedPairIsFreeAgain() {
-        var project = projectId();
-        var requestedLetters = letters();
-        var requested = mark(requestedLetters, colour(), null);
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, null, requestedLetters);
-        expectLastCall();
-        replay(events);
-
-        var applied = assertInstanceOf(Applied.class,
-                ProjectMarkActs.restoreArchived(project, requested, List.of(), events),
-                "An archived project's pair should be free");
-
-        assertEquals(requested, applied.mark(), "The restored mark should be accepted");
-        verify(events);
-    }
-
-    @Test
-    @DisplayName("two projects with the same colour and glyph but different letters are accepted")
+    @DisplayName("the colour and the glyph need not be unique")
     void sameColourAndGlyphDifferentLettersAccepted() {
-        var active = List.of(new ActiveProject("pm-mcp-core",
-                mark("CR", IdentityColour.INDIGO, IdentityGlyph.STAR)));
-        var requested = mark("CL", IdentityColour.INDIGO, IdentityGlyph.STAR);
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, "pm-mcp-clients", null, "CL");
-        expectLastCall();
-        replay(events);
+        expectWriteThenAnnouncement(null);
+        var sameLook = new ProjectMark(other.letters(), requested.colour(), requested.glyph());
 
-        var applied = assertInstanceOf(Applied.class,
-                ProjectMarkActs.setAtIdentity("pm-mcp-clients", requested, active, events),
-                "Only the letters must be unique");
+        var result = ProjectMarkActs.setAtIdentity(project, requested, List.of(another(sameLook, false)), write,
+                events);
 
-        assertSame(IdentityColour.INDIGO, applied.mark().colour(), "The shared colour is accepted");
-        assertEquals(IdentityGlyph.STAR, applied.mark().glyph(), "The shared glyph is accepted");
-        verify(events);
+        assertInstanceOf(Applied.class, result, "Only the letters must be unique");
+        control.verify();
     }
 
     @Test
-    @DisplayName("a settings change without the active project is refused")
-    void changeInSettingsNeedsTheProject() {
-        var project = projectId();
-        var active = List.of(new ActiveProject(otherProjectId(project), mark(letters(), colour(), null)));
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        replay(events);
+    @DisplayName("a change of the colour or the glyph alone keeps the pair and announces both marks")
+    void changeOfTheLookAlone() {
+        var before = new ProjectMark("CR", IdentityColour.INDIGO, IdentityGlyph.ANCHOR);
+        var after = new ProjectMark("CR", IdentityColour.INDIGO, IdentityGlyph.WAVE);
+        write.accept(after);
+        expectLastCall();
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, new AnnouncedMark("CR", "indigo", "anchor"),
+                new AnnouncedMark("CR", "indigo", "wave"));
+        expectLastCall();
+        control.replay();
 
-        var requested = mark(letters(), colour(), null);
-        var thrown = assertThrows(IllegalArgumentException.class,
-                () -> ProjectMarkActs.changeInSettings(project, requested, active, events),
-                "A missing active project should be refused");
+        var result = ProjectMarkActs.changeInSettings(project, after, List.of(active(project, before)), write, events);
 
-        assertTrue(thrown.getMessage().contains("not among the active projects"),
-                "The refusal should name the missing active project");
-        verify(events);
+        assertEquals(new Applied(after, before), result, "The own pair should be no conflict");
+        control.verify();
     }
 
     @Test
-    @DisplayName("a restore with a stored previous mark announces the old and new pair")
-    void restoreWithPreviousAnnouncesOldAndNewPair() {
-        var project = projectId();
-        var previousLetters = letters();
-        var requestedLetters = otherLetters(previousLetters);
-        var previous = mark(previousLetters, colour(), null);
-        var requested = mark(requestedLetters, colour(), null);
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, previousLetters, requestedLetters);
-        expectLastCall();
-        replay(events);
+    @DisplayName("a settings change is for an active project")
+    void settingsNeedAnActiveProject() {
+        control.replay();
+        var archived = List.of(enrolment(project, other, true));
 
-        var applied = assertInstanceOf(Applied.class,
-                ProjectMarkActs.restoreArchived(project, requested, previous, List.of(), events),
-                "The stored previous mark should be carried on restore");
+        var settings = assertThrows(IllegalArgumentException.class,
+                () -> ProjectMarkActs.changeInSettings(project, requested, archived, write, events),
+                "A released project has no settings change");
 
-        assertAll("the restored mark carries its previous pair",
-                () -> assertEquals(requested, applied.mark(), "The requested mark should be applied"),
-                () -> assertEquals(previous, applied.previous(), "The stored previous mark should be kept"));
-        verify(events);
+        assertTrue(settings.getMessage().contains(project), "The refusal should name the project");
+        control.verify();
+    }
+
+    @Test
+    @DisplayName("the act keeps its wire name")
+    void actName() {
+        assertEquals("set_identity_mark", ProjectMarkActs.ACT_NAME, "The wire name is the contract");
     }
 }
