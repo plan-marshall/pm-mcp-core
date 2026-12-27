@@ -149,7 +149,7 @@ class CatalogueNativeImageTest {
         var unshipped = unshippedLiterals(planted.resolve("java"), planted.resolve("resources"));
 
         assertEquals(List.of("Planted.java: de/planmarshall/core/other/shipped-v1.schema.json",
-                "Planted.java: de/planmarshall/core/planted/shiped-v1.schema.json"), unshipped,
+                        "Planted.java: de/planmarshall/core/planted/shiped-v1.schema.json"), unshipped,
                 "The two literals without a file are reported");
     }
 
