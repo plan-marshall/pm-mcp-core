@@ -1613,6 +1613,32 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
                             "nothing is pushed to the remote"));
         }
+
+        @Test
+        @DisplayName("a leftover somebody locked whose index is locked too is refused, not walked around")
+        void aPersonsLockWithALockedIndexIsRefused() throws Exception {
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+            var leftover = leftoverOf(request);
+            var reason = Generators.letterStrings(4, 20).next();
+            var lock = adminOf(leftover).resolve(LOCK_FILE);
+            Files.writeString(lock, reason, StandardCharsets.UTF_8);
+            var indexLock = adminOf(leftover).resolve(INDEX_LOCK);
+            Files.createFile(indexLock);
+
+            var result = primitive.prepare(request);
+
+            assertAll("the leftover somebody locked, its index locked",
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(GitOutcome.WORKTREE_LOCKED.name(), result.detail(),
+                            "the detail names the person's lock"),
+                    () -> assertEquals(reason, Files.readString(lock, StandardCharsets.UTF_8),
+                            "the lock keeps its reason text"),
+                    () -> assertTrue(Files.exists(indexLock), "the lock of the index is not removed"),
+                    () -> assertTrue(Files.isDirectory(leftover), "the locked worktree stays"),
+                    () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
+                            "nothing is pushed to the remote"));
+        }
     }
 
     @Nested
