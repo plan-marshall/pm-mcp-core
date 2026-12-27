@@ -21,7 +21,9 @@ import org.jspecify.annotations.Nullable;
  * Resources, {@code pm://architecture/files}): a value of the tracked and ignored repository-relative paths and the
  * exclusions the producer measured, supplied by the assembly (the working-tree listing is the git contract operation
  * of {@code pm-provider-git}, owed to {@code plan-marshall-mcp}). No class of {@code core.discovery} reads the working
- * tree's git state itself.
+ * tree's git state itself. The paths have the base the module paths have: where the project root lies below the
+ * repository's root, the producer hands them over relative to the project root, because the queries hold no
+ * repository root to rebase them from.
  * <p>
  * {@code complete} states whether the listing examined the whole working tree; an incomplete listing makes every zero
  * category count {@code indeterminate} instead of an honest zero. The binary, size-capped and unreadable exclusion

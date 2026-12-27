@@ -94,8 +94,9 @@ public record DeclarativeDomainAxisA(DomainDescriptor descriptor) implements Ski
     }
 
     /**
-     * @return the module-relative names the {@code file_exists} predicates of the descriptor's rules ask for; empty
-     *         where no rule asks for a file
+     * @return the module-relative names the {@code file_exists} predicates of this descriptor's own rules ask for,
+     *         without those of an additive parent ({@link DomainCatalog#askedFiles()} names them all); empty where no
+     *         rule asks for a file
      */
     public Set<String> askedFiles() {
         return descriptor.applicabilityRules().stream().map(rule -> rule.when().fileExists())

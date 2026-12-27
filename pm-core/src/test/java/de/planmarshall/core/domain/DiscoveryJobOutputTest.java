@@ -17,8 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,14 @@ class DiscoveryJobOutputTest {
     }
 
     /** The seven members a job that did not run must not state, each as the only one stated. */
+    /** The members this fixture can state alone; {@code none} states no member. */
+    private static final Set<String> STATED_ALONE = Set.of("none", "reported", "activeProfiles", "optionalProfiles",
+            "plugins", "sourceSets", "moduleDependencies", "externalDependencies", "diagnostics");
+
     private static DiscoveryJobOutput withOnly(DiscoveryJobOutput.Outcome outcome, String member) {
+        if (!STATED_ALONE.contains(member)) {
+            throw new IllegalStateException("the fixture cannot state the member alone: " + member);
+        }
         var value = List.of(coordinate());
         return new DiscoveryJobOutput(outcome, "reported".equals(member),
                 "activeProfiles".equals(member) ? value : null,
@@ -58,8 +67,9 @@ class DiscoveryJobOutputTest {
     static Stream<Arguments> membersOfAJobThatDidNotRun() {
         return Arrays.stream(DiscoveryJobOutput.Outcome.values())
                 .filter(outcome -> outcome != DiscoveryJobOutput.Outcome.RAN)
-                .flatMap(outcome -> Stream.of("reported", "activeProfiles", "optionalProfiles", "plugins",
-                        "sourceSets", "moduleDependencies", "externalDependencies")
+                .flatMap(outcome -> Arrays.stream(DiscoveryJobOutput.class.getRecordComponents())
+                        .map(RecordComponent::getName)
+                        .filter(member -> !"outcome".equals(member) && !"diagnostics".equals(member))
                         .map(member -> Arguments.of(outcome, member)));
     }
 

@@ -81,7 +81,11 @@ The answer needs no place in the record. It is looked up when the rule is evalua
 * With two callers the lookup refuses one name more: a name that holds a step to a parent directory, also one that
   leaves the module and comes back (`../service/x` asked of the module `service`). Before, such a name passed as the
   shortest form of itself and found the module's own file by a second path. The ignored paths the queries hand over
-  are those of the file listing, relative to the project root as the module paths are.
+  are those of the file listing, relative to the project root as the module paths are: the caller that builds the
+  queries hands them over in that form, since the queries hold no repository root to rebase from.
+* The file is looked up when the query runs, the ignored paths are as old as the listing the caller handed over. A
+  path that became ignored in between still counts, as it does for a crawl, which reads the ignored paths once. A
+  caller that needs both of one moment builds the queries with a fresh listing.
 * `ArchitectureQueries.overview` and `module` are the one place of this repository that evaluates the rules of the
   domains. They ask `DomainCatalog.askedFiles` for the names the `file_exists` predicates of the held domains name, the
   parents of an additive domain included, look those names alone up in each module's directory, and evaluate the rules
