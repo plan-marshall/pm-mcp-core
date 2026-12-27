@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-27: created and split into eight staged plans; nothing runs. NEXT: next slug=pm-mcp-core-shared-engine once PLAN-CL-110 (for SE-01 and SE-04), PLAN-CL-108 (for SE-01) or PLAN-CL-116 (for SE-02) of pm-mcp-core-closure has landed; the ledger is landed before the first emit. SE-02 and SE-04 need no new dependency. SE-03, SE-05 and SE-06 wait for cuioss/cui-workflow#70. OPERATOR DECISIONS: the dependency de.cuioss:workflow-core with its test JAR for pm-workflow, before SE-01.
+**Resume anchor**: 2026-12-28: eight plans staged, nothing runs, nothing emitted. The operator approved the dependency de.cuioss:workflow-core with its test JAR, set up to 3 parallel plans, and has the plans run with /land-spec. NEXT: next slug=pm-mcp-core-shared-engine at each landing of pm-mcp-core-closure: PLAN-CL-116 frees SE-02, PLAN-CL-110 frees SE-04, PLAN-CL-110 and PLAN-CL-108 (#1303) free SE-01. The ledger is landed before the first emit, because SE-01 carries the approval. SE-03, SE-05 and SE-06 wait for cuioss/cui-workflow#70.
 **Phase**: orchestrating
 **Archived**: 0 rows in queue/archive/, 0 files in plans/archive/ and 0 charters in workstreams/archive/
 **Queue** (staged, in order):
