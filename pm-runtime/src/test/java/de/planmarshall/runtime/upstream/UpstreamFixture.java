@@ -460,7 +460,8 @@ final class UpstreamFixture {
             argsLog = temp.resolve("launches.log");
             var home = installLauncher(temp.resolve("home"), argsLog);
             enrolment = enrolment(projectRoot);
-            confinement = JobConfinementComposer.standard(base, null);
+            // the pool's own temporary directory: /tmp holds the base of a test and would be left out of the write set
+            confinement = new JobConfinementComposer(base, systemTemp, Path.of("/dev"), null);
             environment = new JobEnvironmentComposer(base, systemTemp, Path.of("/dev"));
             clock = new VirtualClock(Instant.ofEpochSecond(
                     Generators.longs(0, 4_000_000_000L).next()));
