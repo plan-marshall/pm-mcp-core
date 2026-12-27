@@ -1,0 +1,97 @@
+# PLAN-SE-05: pm's rules run as a rule set of the core's verifier
+
+epic: pm-mcp-core-shared-engine
+workstream: WS-03-the-verifier
+lane: runbook
+runner: land-spec
+
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` completely (from the root of the `pm-mcp-core` checkout). This epic has no rules file of its own. The rules named here bind this plan as if they were written below; say in your first progress note that you read them, with the revision the file names, and repeat both in your landing message.
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R15, R18, R19, R20, R24.
+
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `915b681` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `915b681` and changes a point, report it before you build on it.
+
+Plan parameters:
+
+- R06 developer documentation: `workflow-verify.adoc`, `workflow-dialect.adoc`; ADRs in `pm-workflow/doc/adr/workflow-verify/`. R12: none.
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+
+## Objective
+
+The general rules come from the core, and pm's rules and compiled invariants run as its rule set in the same pass. Every fixture gets the verdict it gets today. pm's own general checks stay beside it until PLAN-SE-06 switches the callers. The plan shows point P2 of cui-workflow.
+
+## Deliverables
+
+One pull request unless a deliverable or the file limit says otherwise, one commit per deliverable. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
+
+1. **The plan parts and the compiled invariants are checks of the dialect (tests first).** The classes of PLAN-SE-04 that know a plan, Rules 4, 8, 10, 13 and 14, and the compiled invariants (`InvariantId`) are given to the dialect as a rule set. Each reads the unit through the projection of PLAN-SE-01, so no check is written twice. Baseline, configuration keys, fact kinds, schemas and entity kinds enter as today.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The known differences are decided one by one.** An outcome settled by a prune record goes through what the core offers for it (PLAN-SE-03, _Waits outside_), and pm's rule keeps refusing an unrouted outcome that no record settles. An undeclared `lost` is left out of the outcomes by the step kind, which sees its own routes, and pm's rule refuses it where no default route exists. The six rows of cui-workflow's `open-points.adoc` § _Where the verifier and pm's validator differ_: the depth of calls, a call without entries, a `submit` act without parameters, a unit with very many cycles and a cycle through a call that rests get a rule of pm that restores the verdict. Where the core refuses more than pm (a bounding action whose state has no route out of the cycle; some migrations), no rule can take it back: the plan shows whether a unit of pm is hit, and if one is, it asks `cui-workflow` and does not change the unit.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **One verdict for every fixture (the measure of P2).** Over all units of the golden files of PLAN-SE-04 the new pass refuses exactly those the old one refuses, with pm's rule id and the same place. A difference of the wording or of the number of findings is allowed and listed. The conformance kit runs over the 18 default units in pm's own build. The landing states the result for P2.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: module-tester
+
+**Done when:** (1) every value of `InvariantId` and `VerificationRule` is reported by a check of the dialect or by the core, which a test derives from the enums; (2) each row has a test for its verdict, or a unit-free proof that no unit of pm is hit; (3) the comparison is green for every unit of the golden files and fails when one check is taken out of the rule set.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **What must not change (WFP-1, -3, -4, -5):** every unit reads, verifies, prints and runs the same; `status.json` and the golden files are byte-identical; `pm-core`, `pm-runtime` and the providers do not see the core.
+- **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
+- **Settled (Orchestrator, 2026-12-27):** the checks read the projection and move to the core's model in PLAN-SE-06 with every other reader, because a second copy of about 5,000 lines of rules would have to be kept equal in between (~85 %). `callDepth` stays 5 with a rule of pm, and is not set to 4, because the runtime of pm admits five open calls (~80 %).
+- **Operator decisions owed (R07):** none.
+- Out of scope: switching a caller of `WorkflowValidator`; the deletion of pm's general checks.
+- Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
+- ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
+- **The 100-file limit of `land-spec` (Setup 1):** where the estimate passes it, the run plans the split before the first commit, along the deliverables, and each part is green on its own.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin beyond what a deliverable names. No `catch` of `Exception` or `RuntimeException` beyond the sites ADR 035 records.
+- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included.
+- **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator before the merge.
+
+## Claim Labels
+
+- OBSERVED: A client's rule can add a finding and take none away.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 open-points.adoc § verdicts
+- OBSERVED: The verifier of the core takes further checks with their own rule ids and reports them in the same pass.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 design.adoc § Verification, One pass
+- HYPOTHESIS: no unit of pm is refused by the stricter rule on cycles; confirm with the list of PLAN-SE-01 deliverable 5.
+
+## Expected Surface
+
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/VerificationRule.java`
+- OBSERVED: `pm-workflow/doc/developer/workflow-verify.adoc`
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/dialect/`
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/`
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/dialect/`
+- HYPOTHESIS: `pm-workflow/doc/developer/workflow-dialect.adoc`
+- `doc/Traceability.adoc` [append]
+- `doc/plans/owed-outside.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-SE-01, PLAN-SE-04
+- Waits outside this epic: none.
+- Overlaps: the package `dialect` with PLAN-SE-03; the two run one after the other.
+
+## Hand-Off Command
+
+```text
+/land-spec .plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-05-the-plan-rules-run-in-the-core.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests, and the pull request in another repository that a deliverable names. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

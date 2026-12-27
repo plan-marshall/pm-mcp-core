@@ -1,0 +1,120 @@
+# PLAN-SE-03: The engine can run on the core's interpreter
+
+epic: pm-mcp-core-shared-engine
+workstream: WS-02-the-engine
+lane: runbook
+runner: land-spec
+
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` completely (from the root of the `pm-mcp-core` checkout). This epic has no rules file of its own. The rules named here bind this plan as if they were written below; say in your first progress note that you read them, with the revision the file names, and repeat both in your landing message.
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R14, R15, R18, R19, R20, R24.
+
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `915b681` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `915b681` and changes a point, report it before you build on it.
+
+Plan parameters:
+
+- R06 developer documentation: `workflow-engine.adoc`, `workflow-dialect.adoc`; ADRs in `pm-workflow/doc/adr/workflow-dialect/`. R12 log message holder: `WorkflowLogMessages`, if the adapter reports a fault of the core.
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+
+## Objective
+
+The seam of PLAN-SE-02 gets a second implementation that walks with the runtime of `workflow-core`. The whole test suite of the engine runs on both, and `status.json` is byte-identical. The old interpreter stays in force in the product. The plan shows points P1, P3 and P4 of cui-workflow and tells that repository the result.
+
+## Deliverables
+
+One pull request unless a deliverable or the file limit says otherwise, one commit per deliverable. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
+
+1. **The status is the core's instance and back (tests first, P3).** An adapter reads `WorkflowStatus` as `Instance` with its frames, and writes it back with what the core does not hold: `commandId`, `correlationId`, `pushedAt` and `argSources`, kept beside the frames by depth. For every status the tests of the engine produce, the way there and back gives the same bytes. If the data beside the frames becomes awkward, the plan does not work around it: `Frame` gets one opaque value in the core, which is asked for there.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **Primitives, atoms and the binding of inputs do their work (tests first).** A primitive runs through its action and settles its command as today; one that raises a condition answers `Held`; an exception is not turned into an outcome. The atoms read the facts of the subject and give their reason keys; `result.<f>` reads what the primitives of the called unit returned in this advance. The input resolver binds slot, configuration key and default with the same source marks, and never a value that pm refuses.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The step kinds enter and take their events (tests first, P1).** `job` parks its job or routes `refused` at once, `job llm` parks its tasks, `question` waits; the events job settled, tasks settled, question resolved and time elapsed give the outcomes of today, the implicit route of `lost` included.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **The adapter goes one state at a time and does pm's work in between (tests first).** The hold of the dialect answers yes at every state, so each call of the core ends at the next state, and the adapter calls `resume` until the plan rests, ends or is stopped. Between two calls it runs the type of PLAN-SE-02: history, phase, revision window (`RevisionWindow.left` included), a version composed at the entry with a new runtime for its units, and it hands the next call a fresh subject. It counts the chain itself. The core cannot see three things, so the adapter checks them before it calls, each with a test: the pending condition before `resume` and before `advance`; the pause before `resume` and before `advance`, there after the check that the state accepts the event; the call that pm refuses, before `resume` at a state that calls and again at each attempt. After a stop that answers an event the event was not taken and is sent again; the instance and the effects of `Step.Held` are both stored. A test also shows `step_out`, the fallback of a spent condition budget, and a plan that is held and goes on after a restart.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+5. **One suite, two interpreters, and an answer to cui-workflow.** The fixtures that build an engine take the interpreter as a parameter; every test of `engine` and `scenario` runs on both, and the golden files of PLAN-SE-02 are met by both. The guide says how the two differ inside. The landing states for P1, P3 and P4 what was shown: whether the step-kind contract has to grow, whether the result guard fits the guarded route, whether the data beside the frames holds, whether going one state at a time and the three checks are enough. The orchestrator carries it to `cui-workflow`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: module-tester
+
+**Done when:** (1) the round trip is byte-identical for every status of the suite; (2) to (4) the new cases fail without the adapter, and each of the three checks has a test that fails when the check is taken out; (5) every test of `engine` and `scenario` is green on both interpreters, the golden files are byte-identical, and no `status.json` differs in one byte; no class of `pm-core`, `pm-runtime` or a provider is changed.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **What must not change (WFP-1, -3, -4, -5):** every unit reads, verifies, prints and runs the same; `status.json` and the golden files are byte-identical; `pm-core`, `pm-runtime` and the providers do not see the core.
+- **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
+- **Settled (Orchestrator, 2026-12-27):** **the adapter goes one state at a time** (~80 %). `pm-design.adoc` uses the hold for a pause only; that is not enough, because pm writes a history line with an outcome for each state of a chain, can compose a version in the middle of it and reads a status its primitives have just changed, while the core gives no trace of a chain, runs on fixed units and shows the hold the subject as it was when the step began. `resume` never asks the hold for the state it goes on from, so this uses the contract as it stands and asks nothing new of the core. **A route that no text has is not added to a composed unit to get it through the verifier**: the unit that runs would not be the unit that is stored (~85 %). If the first test of deliverable 4 refutes the way of one state at a time, the plan stops there and the question goes to the operator, before more is built. No effect type is needed (`Void`), because pm's primitives act themselves.
+- **Operator decisions owed (R07):** none.
+- Out of scope: switching the product to the new interpreter; `offer`, `normalise` and guard reasons as new behaviour (WFP-11: pm need not use them); a change of the core itself, which is a pull request in `cui-workflow`.
+- Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
+- ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
+- **The 100-file limit of `land-spec` (Setup 1):** where the estimate passes it, the run plans the split before the first commit, along the deliverables, and each part is green on its own.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin beyond what a deliverable names. No `catch` of `Exception` or `RuntimeException` beyond the sites ADR 035 records.
+- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included.
+- **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator before the merge.
+
+## Claim Labels
+
+- OBSERVED: A composed version may leave an outcome without a route: the prune record settles it, and `WorkflowValidator.verify(definition, settledByPrune)` admits it.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: InstancePruner.settledOutcomes; PlanInstanceComposer:963; WorkflowValidator.coverOutcomes
+- OBSERVED: The core refuses each outcome of an action that a state does not route, and an action does not know the routes of its state.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 OutcomesCheck.java, Action.java
+- OBSERVED: `StateHold.holdsAt` gets the subject as it was when the step began, and is asked at every state a step enters except the one `resume` goes on from.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 StateHold.java, Runtime.java resume
+- OBSERVED: A step of the core returns the instance and the effects, and no list of the states it passed.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 Step.java
+- OBSERVED: `Runtime.of` takes a fixed set of verified units.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 Runtime.java
+- OBSERVED: pm writes ENTERED, LEFT, CALLED and RETURNED lines within one advance, LEFT with the outcome and the reason.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: WorkflowEngine.java record, leave, call, returnFromFrame at 8e6ef3ce8
+- HYPOTHESIS: the units of pm pass the generic rules of the core, so that a `Runtime` can be made of them; PLAN-SE-01 deliverable 5 lists the findings. A refusal that a rule of pm cannot take back is asked of the core.
+
+## Expected Surface
+
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineFixtures.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/CommandDispatchFixtures.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReasonFixtures.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/DefaultPlanRunTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/SubWorkflowExecutionTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/InputBindingTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/SlotFillTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/OperatorWaitTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/SecretParameterEngineTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/scenario/ScenarioFixtures.java`
+- OBSERVED: `pm-workflow/doc/developer/workflow-engine.adoc`
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/dialect/`
+- HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/dialect/`
+- HYPOTHESIS: `pm-workflow/doc/developer/workflow-dialect.adoc`
+- `doc/Traceability.adoc` [append]
+- `doc/plans/owed-outside.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-SE-01, PLAN-SE-02
+- Waits outside this epic: **the answer of `cui-workflow` to the pruned outcome.** The core has to admit an outcome that its client declares settled (for example as an argument of the verifier, or by a part of the dialect that sees the state), because only verified units run and a rule of a client cannot take a finding back. Without it no composed version with a pruned target runs on the core. The orchestrator checks at the emit that the version in use has the answer.
+- Overlaps: none known; every plan that changes `WorkflowEngine` after PLAN-SE-02.
+
+## Hand-Off Command
+
+```text
+/land-spec .plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-03-the-engine-runs-on-the-core.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests, and the pull request in another repository that a deliverable names. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
