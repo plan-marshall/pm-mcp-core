@@ -112,7 +112,7 @@ class ResumeAnchorTest {
     @DisplayName("the anchor renders every partition and status of the rows")
     void rendersEveryPartition() {
         stage("plan-live", Status.RUNNING);
-        stage("plan-parked", Status.PARKED);
+        stage("plan-paused", Status.PAUSED);
         stage("plan-merged", Status.MERGED);
         stage("plan-cancelled", Status.CANCELLED);
 
@@ -133,7 +133,7 @@ class ResumeAnchorTest {
     @Test
     @DisplayName("the held rows are rendered with their reason")
     void rendersHeldRows() {
-        var row = stage("plan-held", Status.PARKED);
+        var row = stage("plan-held", Status.STAGED);
         new EpicQueueStore(ledgerDirectory, epicLock, locks)
                 .replace(row.withHeld(new Held("operator_parked", LATER), LATER));
 

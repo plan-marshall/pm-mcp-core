@@ -1,0 +1,69 @@
+= ADR core-store/177: The Chat Record of an Entry Is Laid Aside in the Scope It Created
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-27
+
+== Context
+
+`PendingEntryCreation` copies the files of `pending/<entry_id>/chat/` into `chat/` of the plan or epic the entry creates,
+through that scope's transaction, so the scope's digest sidecar covers every copied file. A decision keeps its id when it
+moves, so the chat record of a decision of the start, `chat-decision-<id>.json`, arrived at the very name the chat record
+of the same decision has in the new scope. `ChatRecordStore.current` answered the moved, closed record as "no chat of this
+scope", and `open` then replaced the file by a synced temporary file and a rename, outside any transaction.
+`PendingEntryCreationTest.chatOverAMovedRecordKeepsThePlanConsistent` made the real move and such an open:
+`ScopeIntegrity.verifyAll` answered `Mismatch` for `chat/chat-decision-<id>.json`, which the next start of the daemon reports
+as an edit outside the runtime.
+
+The case is reachable. The creation moves the entry's question log with its open questions
+(`QuestionLog.moveEntryQuestions` adds the complete lines unchanged), and neither `PendingEntryCreation` nor
+`CreateScopeSequence` refuses an entry with an open decision. What holds a start back is the unit: a decision that blocks
+`entry` stands on the entry's call stack until it is answered. A decision that blocks nothing is still open after the
+creation, with the plan's scope as its own, and offers its chat there.
+
+== Decision
+
+A chat record of the entry is copied under the name `entry-<record name>` (`ChatRecordStore.nameInCreatedScope`,
+`ENTRY_HISTORY_PREFIX`): `entry-chat-decision-<id>.json`, `entry-chat-start_plan-<entry_id>.json`. No chat is opened at
+such a name, because a record is named `chat-<kind>-<id>.json`, so the covered file never changes again. Every other file
+keeps its name; a transcript is named by its chat id, which no later chat has. `ChatRecordStore.movedWithEntry(scope)` reads
+the records laid aside in a plan's or an epic's chat directory: the chat of the entry stays readable, with its transcript
+beside it.
+
+`current` loses its exception for a closed record of the scope `entry` found in a plan or an epic: such a record under a
+chat's own name is refused like any record of another scope. No reader for the old placement is kept, since no release
+wrote one.
+
+== Alternatives Considered
+
+* Keeping chat records out of what the digest covers, by copying them beside the transaction: the copy would lose the
+  crash guarantee of the creation, and the scope would hold a file of the entry that no digest vouches for.
+* Opening the new chat through a transaction of the scope: every open, close and turn of a chat would take the scope's
+  lock and write its journal, although the chat store is display data outside the journal by design.
+* Deleting the moved record: the chat of the entry would lose its identity and state, and its transcript the record that
+  names it.
+
+== Consequences
+
+* The chat directory of a created scope can hold files with the prefix `entry-`; `movedWithEntry` is their one reader.
+* A chat about a decision that outlived its start is a new chat of the plan or epic, with a new id; the entry's chat about
+  the same decision is history.
+* The directory listing of an entry (`openOfEntry`) is unchanged: records are laid aside only in the created scope.
+* `movedWithEntry` is fail-closed over the whole history: one laid-aside file that cannot be read, or that is no
+  regular file, refuses the list (`StoreRefusal`) and not only its own entry.
+* A laid-aside record is history whatever its state. The creation ends an open chat of the entry before it moves the
+  record, so an open one among them is a creation that stopped half way; `movedWithEntry` returns it as it stands and
+  `current()` no longer sees it, so it blocks no chat of the created scope.
+
+== Source
+
+PLAN-CL-108 deliverable 3 (the landing of PLAN-CL-76, minor 1);
+link:112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112];
+link:../../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc[State Catalogue § Bootstrap];
+link:../../../../doc/specification/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records].

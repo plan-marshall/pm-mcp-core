@@ -102,9 +102,13 @@ Guard:: The start path consults the eligibility gate (`ProfileWorkerEligibility`
 hazard with a closed reason) before every start (`SupervisorEnvironment.EligibilityGate`, wired by the assembly
 `pm-mcp-server`): a scenario test starts no worker of a profile the gate refuses and records the refusal with its
 reason; matched control: a profile with a conforming record starts its worker. The acceptance of unenforced egress
-reaches the gate as an input value that defaults to not accepted (ADR runtime-worker/015) while the act that accepts it
-is open
-(link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#unenforced-egress-acceptance[Open Questions, The Act That Accepts Unenforced Egress]).
+is the consent `accept_unenforced_egress`
+(link:../../pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc[ADR core-config/019]):
+the gate asks it at every verdict that meets an `egress` stage recorded `unenforced` (ADR runtime-worker/015, amended),
+so `ProfileWorkerEligibilityTest` refuses without it, admits with it and refuses again after its withdrawal on one gate;
+matched control: a record with enforced egress never reads it. `UnenforcedEgressConsentTest` runs the same three steps
+for a worker, a `build` and a `project_script` job against a real consent store, and refuses all three for a store that
+cannot be read.
 Source:: an issues pass of the owner register (the record's stage and platform gate had no owner).
 
 [#PM-WATCH-CLIENT-17]

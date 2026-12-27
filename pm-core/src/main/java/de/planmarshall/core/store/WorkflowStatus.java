@@ -58,8 +58,8 @@ import de.planmarshall.core.id.RoleName;
  * @param scopeType          the type of the scope: plan, epic, workspace or machine
  * @param scopeId            the plan or epic id; {@code null} for the workspace and the machine scope
  * @param title              the plan's title — one line of at most 200 code points, refused when blank; {@code null} for
- *                           every other scope, as the schema's description declares. The record types the shape only:
- *                           which scope writes a title is the writer's rule
+ *                           every other scope, as the schema's description declares, and refused there: an epic's
+ *                           title is its header's
  * @param phase              the phase of the state
  * @param state              the fully qualified identifier of the current state
  * @param callStack          the active sub-workflow call frames, bottom to top, at most {@value #MAX_CALL_DEPTH}
@@ -265,7 +265,7 @@ boolean postRunOnly) {
      * @throws NullPointerException     if a required component is {@code null}
      * @throws IllegalArgumentException if a value lies outside the schema: the lesson store as scope type, a scope id
      *                                  missing for a plan or epic or present for a scope that has none, a blank or too
-     *                                  long title, a phase outside
+     *                                  long title or one on a scope that is not a plan, a phase outside
      *                                  the schema, a blank state, more than {@value #MAX_CALL_DEPTH} frames, an instance
      *                                  version below 1 or outside a plan scope, a negative counter, loop-back accounting
      *                                  or waiver requests outside a plan scope, an unknown policy class, the same waiver
@@ -277,9 +277,7 @@ boolean postRunOnly) {
     public WorkflowStatus {
         Objects.requireNonNull(scopeType, "scopeType");
         requireScope(scopeType, scopeId);
-        if (title != null) {
-            requireTitle(title);
-        }
+        requireTitle(scopeType, title);
         requireOneOf(PHASES, phase, "phase");
         requireNonBlank(state, "state");
         callStack = List.copyOf(Objects.requireNonNull(callStack, "callStack"));
@@ -1135,6 +1133,23 @@ boolean postRunOnly) {
         if (!outcome.phase().equals(phase)) {
             throw new IllegalArgumentException("'outcome' '%s' names the phase '%s', not '%s'"
                     .formatted(outcome.wireName(), outcome.phase(), phase));
+        }
+    }
+
+    /**
+     * A title is the plan's: within its bounds, and never on another scope.
+     *
+     * @param scopeType the scope type
+     * @param title     the title, {@code null} for a scope without one
+     * @throws IllegalArgumentException if the title is outside its bounds or the scope is not a plan
+     */
+    private static void requireTitle(JournalScopeType scopeType, @Nullable String title) {
+        if (title == null) {
+            return;
+        }
+        requireTitle(title);
+        if (scopeType != JournalScopeType.PLAN) {
+            throw new IllegalArgumentException("'title' is kept for the plan scope only: " + scopeType.wireName());
         }
     }
 

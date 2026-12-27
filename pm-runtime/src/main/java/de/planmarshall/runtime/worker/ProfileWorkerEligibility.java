@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -49,9 +50,10 @@ import de.planmarshall.core.role.RoleClass;
  * leaving the profile usable for detection and rendering but its harness ineligible for workers. A profile that makes
  * no claim ({@code eligible: false}, {@code zero_tool: null}, every tool set {@code advisory}) passes untouched.
  * <p>
- * The specification's egress-acceptance half is an input value of the gate: whether the operator accepted unenforced
- * egress is a machine-level decision the egress owner holds, so the gate reads it as a plain boolean whose default is
- * "not accepted" (ADR runtime-worker/015). The gate builds neither the acceptance nor the record of it. A record states
+ * The specification's egress-acceptance half is asked by the gate at every verdict: whether the operator accepted
+ * unenforced egress is the machine's consent {@code accept_unenforced_egress}, so the gate takes a supplier of it, the
+ * consent store's reader in the daemon, whose default is "not accepted" (ADR runtime-worker/015). A withdrawal therefore
+ * refuses the next start. The gate builds neither the acceptance nor the record of it. A record states
  * unenforced egress in the {@code egress} stage's {@code results} as {@code enforcement: unenforced}; the
  * specification's closed-data sentence names the results of the stages {@code events} and {@code usage} only, and the
  * spelling of the {@code egress} carrier is this gate's contract until the verification runner's plan writes it into
@@ -117,13 +119,15 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     private static final Set<String> OPTIONAL_STAGES = Set.of(EVENTS_STAGE, SETTINGS_STAGE, PATHS_STAGE,
             RESUMABILITY_STAGE);
 
+    private static final BooleanSupplier NOT_ACCEPTED = () -> false;
+
     private final LoadedProfile profile;
     private final RuntimePlatform platform;
     private final HarnessProfile facts;
-    private final boolean unenforcedEgressAccepted;
+    private final BooleanSupplier unenforcedEgressAccepted;
 
     private ProfileWorkerEligibility(LoadedProfile profile, RuntimePlatform platform,
-            boolean unenforcedEgressAccepted) {
+            BooleanSupplier unenforcedEgressAccepted) {
         this.profile = profile;
         this.platform = platform;
         this.facts = HarnessProfile.of(profile);
@@ -137,20 +141,24 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform) {
-        return of(profile, platform, false);
+        return of(profile, platform, NOT_ACCEPTED);
     }
 
     /**
      * @param profile                  the effective profile of the harness the supervisor would start a worker on
      * @param platform                 the platform the runtime runs on
-     * @param unenforcedEgressAccepted whether the operator's acceptance of unenforced egress holds for the machine
+     * @param unenforcedEgressAccepted whether the operator's acceptance of unenforced egress holds for the machine, asked
+     *                                 by every verdict that meets an {@code egress} stage recorded {@code unenforced} and
+     *                                 by no other
+     *                                 ({@link de.planmarshall.core.config.UnenforcedEgressAcceptance})
      * @return the gate over the profile, the platform and the machine's acceptance
      * @throws NullPointerException if a value is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
-            boolean unenforcedEgressAccepted) {
+            BooleanSupplier unenforcedEgressAccepted) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
+        Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
         return new ProfileWorkerEligibility(profile, platform, unenforcedEgressAccepted);
     }
 
@@ -161,7 +169,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if the profile is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile) {
-        return of(profile, RuntimePlatform.current(), false);
+        return of(profile, RuntimePlatform.current(), NOT_ACCEPTED);
     }
 
     /**
@@ -205,11 +213,13 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts) {
-        return evaluate(profile, platform, facts, false);
+        return evaluate(profile, platform, facts, NOT_ACCEPTED);
     }
 
     /**
-     * The pure predicate, with the machine's acceptance of unenforced egress as an input value.
+     * The predicate, with the machine's acceptance of unenforced egress as its one input that is asked and not handed
+     * in: it is read when the {@code egress} stage is recorded {@code unenforced}, and not at all for a record with
+     * enforced egress.
      *
      * @param profile                  the profile whose claims are examined
      * @param platform                 the platform the runtime runs on
@@ -219,10 +229,11 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts,
-            boolean unenforcedEgressAccepted) {
+            BooleanSupplier unenforcedEgressAccepted) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(facts, "facts");
+        Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
         if (profile.kind() == ProfileSetKind.SHIPPED) {
             return EligibilityVerdict.eligible();
         }
@@ -296,7 +307,8 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     }
 
     private static Optional<EligibilityRefusal> refusalOf(VerificationRecord.Stage stage, String name,
-            LoadedProfile profile, boolean unenforcedEgressAccepted, boolean incidental, boolean pathsExpected) {
+            LoadedProfile profile, BooleanSupplier unenforcedEgressAccepted, boolean incidental,
+            boolean pathsExpected) {
         return switch (stage.status()) {
             case PASSED -> stageFactRefusal(stage, name, profile, unenforcedEgressAccepted);
             case FAILED -> Optional.of(
@@ -385,12 +397,12 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @return the refusal when the stage does not establish its fact; empty otherwise
      */
     private static Optional<EligibilityRefusal> stageFactRefusal(VerificationRecord.Stage stage, String name,
-            LoadedProfile profile, boolean unenforcedEgressAccepted) {
+            LoadedProfile profile, BooleanSupplier unenforcedEgressAccepted) {
         if (FAULTS_STAGE.equals(name) && (stage.trials() == null || stage.trials() < MINIMUM_FAULTS_TRIALS)) {
             return Optional.of(new EligibilityRefusal(EligibilityRefusal.Reason.FAULTS_TRIALS_INSUFFICIENT, name,
                     profile.harnessId()));
         }
-        if (EGRESS_STAGE.equals(name) && !unenforcedEgressAccepted && unenforced(stage)) {
+        if (EGRESS_STAGE.equals(name) && unenforced(stage) && !unenforcedEgressAccepted.getAsBoolean()) {
             return Optional.of(new EligibilityRefusal(EligibilityRefusal.Reason.EGRESS_UNENFORCED, name,
                     profile.harnessId()));
         }

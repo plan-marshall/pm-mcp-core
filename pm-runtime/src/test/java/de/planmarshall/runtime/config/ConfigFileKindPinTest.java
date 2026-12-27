@@ -83,7 +83,8 @@ class ConfigFileKindPinTest {
                 Pin.unversioned("a language-server record is a type plus codec, not a versioned file kind",
                         "65ea5affe105223a7b2a5a4e386e27d286274eb833402a6dc5d2b1cd5db9d419"));
         pins.put("de/planmarshall/runtime/security/web-devices.schema.json",
-                Pin.of("8e948e54a42b0679eb33f272986390141a7318ad0d492b168b0d5a90bbc1d63e"));
+                Pin.changed("pm-runtime/doc/adr/runtime-security/001-the-terminal-clients-entry-pairs-as-open-on-the-desktop-and-as-pair-over-ssh.adoc",
+                        "e39b16884c77a89368173dd38fd5a87508c50d27e4b8f24560d51e3d92cc7238"));
         pins.put("de/planmarshall/runtime/start/login-environment.schema.json",
                 Pin.of("7b98279fe49eb82db0b11c017fb148397f7cba371edfe784a76a56823540a117"));
         pins.put("de/planmarshall/runtime/start/runtime.schema.json",
