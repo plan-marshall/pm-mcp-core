@@ -332,9 +332,9 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |`start-source-intake`
 |Milestone 9
 
-|`finalize-pipeline-and-merge`
+|link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
 |The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path with the gate entry and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` figure, the Pre-Merge Review Barrier with its waivable gates, the composite wait, the compiled-in review-bot records, and the phase `sanity-check`; the unit text, the adapters and the routes are owed outside to `plan-marshall-mcp`. Open: the missing tests of the sanity items' keys
-|`done`
+|`open`
 |`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes)
 |Milestone 10
 

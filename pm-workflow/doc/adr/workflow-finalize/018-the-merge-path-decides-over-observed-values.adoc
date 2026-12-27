@@ -46,7 +46,7 @@ through the one shared `PhaseExitCompleteness.shared()`.
 
 == Source
 
-* Work package: `doc/plans/README.adoc` (package `finalize-pipeline-and-merge`), task 3.
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3.
 * Specification: link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path],
   link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[§ Cross-Plan Merge Mutex & FIFO Admission Queue],
   link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ci-wait[Timeouts § CI Wait], link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#merge-queue-wait[§ Merge-Queue Landing Wait].

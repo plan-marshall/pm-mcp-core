@@ -39,7 +39,7 @@ provider evidence for a landed absent branch enters as a value.
 
 == Source
 
-* Work package: `doc/plans/README.adoc` (package `finalize-pipeline-and-merge`), task 3, deliverable 2.
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3, deliverable 2.
 * Specification: link:../../../../../doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract],
   link:../../../../../doc/specification/state-catalogue/05-git-commit-and-push.adoc#state-git.check-branch-parity[State Catalogue § `git.check-branch-parity`].
 * Developer guide: link:../../developer/provider-git-primitive.adoc[Primitive Developer Guide].

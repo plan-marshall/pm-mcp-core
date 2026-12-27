@@ -47,6 +47,6 @@ slot, while a valid message fills `landing_message` verbatim.
 
 == Source
 
-* Work package: `doc/plans/README.adoc` (package `finalize-pipeline-and-merge`), tasks 7 and 9.
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, tasks 7 and 9.
 * Specification: link:../../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-finalize.land-message[State Catalogue § `finalize.land-message`], link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#landing-variants[Phase Workflows § Landing Variants].
 * Developer guide: link:../../developer/workflow-finalize.adoc#_the_landing_message[Finalize Pipeline Developer Guide § The Landing Message].
