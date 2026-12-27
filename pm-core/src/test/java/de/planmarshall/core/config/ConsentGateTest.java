@@ -142,13 +142,19 @@ class ConsentGateTest {
                         "a plain yes is refused without the consent"));
     }
 
-    // The provider's transcription consent is bound to its provider and is no machine entry, so it has no case here.
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = ConsentKind.class, names = {"TRANSCRIBE_BROWSER", "ACCEPT_UNENFORCED_EGRESS"})
+    @EnumSource(value = ConsentKind.class,
+            names = {"TRANSCRIBE_BROWSER", "TRANSCRIBE_PROVIDER", "ACCEPT_UNENFORCED_EGRESS"})
     @DisplayName("a remembered standing kind still has no plain yes")
     void rememberedStandingKindHasNoPlainYes(ConsentKind kind) {
         var request = ConsentGate.Request.machine(kind);
-        var gate = remembered(kind, "", List.of());
+        // the provider's transcription consent is the entry bound to its provider, the others are machine entries
+        var gate = kind == ConsentKind.TRANSCRIBE_PROVIDER
+                ? gate(Consent.transcribeProvider(new Consent.ProviderBinding(
+                        CoreGenerators.lowerCaseWords(4, 10).next(),
+                        "https://" + CoreGenerators.lowerCaseWords(4, 10).next() + ".example"),
+                        NOW, Consent.Channel.CLI, null))
+                : remembered(kind, "", List.of());
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
