@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-115",
+  "slug": "what-an-end-leaves-behind",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-115-what-an-end-leaves-behind",
+  "pr": "#1302",
+  "landing": "landings/PLAN-CL-115.md",
+  "seq": 115
+}
