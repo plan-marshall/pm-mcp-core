@@ -422,6 +422,27 @@ class WorkerSupervisorStartTest {
     }
 
     @Test
+    @DisplayName("a drain that begins mid-batch keeps its refusal when the gate closes with it")
+    void aDrainMidBatchWinsOverAClosedGate() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
+        var admitted = new AtomicBoolean(true);
+        var supervisor = supervisor(OPEN_GUARD, (gateRole, harness) -> admitted.get());
+        fixture.startHook = started -> {
+            admitted.set(false);
+            supervisor.stopAdmitting();
+        };
+        var requests = List.of(fixture.freshRequest(role), fixture.freshRequest(role),
+                fixture.freshRequest(role));
+
+        var outcomes = supervisor.start(requests);
+
+        assertAll(
+                () -> assertEquals(1, started(outcomes), "the request in flight starts its worker"),
+                () -> assertEquals(2, stopped(outcomes), "the later requests are declined for the drain"),
+                () -> assertEquals(1, fixture.claimed.size(), "no later request claims a model slot"));
+    }
+
+    @Test
     @DisplayName("a refusing verification-record gate starts no worker")
     void gateRefusedStartsNothing() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);

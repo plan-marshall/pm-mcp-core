@@ -21,12 +21,14 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -71,6 +73,10 @@ class ConsentGateTest {
 
     private static ConsentGate gate(Consent... consents) {
         return new ConsentGate(new ConsentStore.Snapshot(List.of(consents), 0L), CLOCK);
+    }
+
+    static Stream<ConsentKind> standingKinds() {
+        return Arrays.stream(ConsentKind.values()).filter(ConsentKind::standing);
     }
 
     private static ConsentGate empty() {
@@ -128,23 +134,19 @@ class ConsentGateTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = ConsentKind.class,
-            names = {"TRANSCRIBE_BROWSER", "TRANSCRIBE_PROVIDER", "ACCEPT_UNENFORCED_EGRESS"})
+    @MethodSource("standingKinds")
     @DisplayName("a standing kind has no plain yes")
     void standingKindHasNoPlainYes(ConsentKind kind) {
         var request = ConsentGate.Request.machine(kind);
         var gate = empty();
 
-        assertAll(
-                () -> assertTrue(kind.standing(), "the kind should be a standing one"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
-                        "a plain yes is refused without the consent"));
+        assertThrows(IllegalArgumentException.class,
+                () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
+                "a plain yes is refused without the consent");
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = ConsentKind.class,
-            names = {"TRANSCRIBE_BROWSER", "TRANSCRIBE_PROVIDER", "ACCEPT_UNENFORCED_EGRESS"})
+    @MethodSource("standingKinds")
     @DisplayName("a remembered standing kind still has no plain yes")
     void rememberedStandingKindHasNoPlainYes(ConsentKind kind) {
         var request = ConsentGate.Request.machine(kind);

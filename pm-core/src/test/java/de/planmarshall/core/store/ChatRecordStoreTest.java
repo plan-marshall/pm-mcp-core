@@ -468,6 +468,7 @@ class ChatRecordStoreTest {
     void chatDirectoryThatIsNoDirectoryIsRefused() throws Exception {
         var planScope = new Scope(ScopeType.PLAN, planId);
         var directory = store.chatDirectory(new Subject(SubjectKind.PLAN, planId), planScope);
+        Files.delete(directory.getParent());
         var withoutScope = store.movedWithEntry(planScope);
         Files.createDirectories(directory.getParent());
         var missing = store.movedWithEntry(planScope);
