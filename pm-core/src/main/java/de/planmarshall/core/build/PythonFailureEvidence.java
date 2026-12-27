@@ -138,7 +138,7 @@ class PythonFailureEvidence {
      * @return whether each tool filed as many failures as it states, with at least one in all
      */
     static boolean isComplete(List<String> lines, Filed filed) {
-        if (filed.isEmpty() || lines.stream().anyMatch(PythonFailureEvidence::statesAFailureOutsideTheCounts)) {
+        if (filed.isEmpty() || lines.stream().anyMatch(PythonFailureEvidence::isUncounted)) {
             return false;
         }
         return StatedCount.agrees(stated(lines, MYPY_COUNT), filed.mypy().size())
@@ -146,15 +146,7 @@ class PythonFailureEvidence {
                 && isPytestComplete(lines, filed);
     }
 
-    /**
-     * Whether a line states a failure that none of the counts of mypy, ruff and pytest includes: an error of a tool
-     * itself, a tool or an interpreter that ended before it counted, a run that an option stopped. Such a line takes
-     * the evidence from a log.
-     *
-     * @param line one line of the log
-     * @return whether the line states such a failure
-     */
-    static boolean statesAFailureOutsideTheCounts(String line) {
+    private static boolean isUncounted(String line) {
         return UNCOUNTED.stream().anyMatch(pattern -> pattern.matcher(line).find())
                 || STOPPED.matcher(line).find() && !STOPPED_AT_A_FAILURE.matcher(line).find()
                 || ERROR_COUNT.matcher(line).find() && !MYPY_COUNT.matcher(line).matches()
@@ -201,19 +193,6 @@ class PythonFailureEvidence {
             }
         }
         return !open;
-    }
-
-    /**
-     * Whether a line takes the meaning from the line of a clean check beside it: it states a failure outside every
-     * count ({@link #statesAFailureOutsideTheCounts(String)}), or it is a count line of pytest with a failed test or
-     * an error, which a run without short-summary rows leaves as its only trace.
-     *
-     * @param line one line of the log
-     * @return whether the log of this line holds a failure, filed or not
-     */
-    static boolean statesAFailure(String line) {
-        return statesAFailureOutsideTheCounts(line)
-                || isPytestCountLine(line) && PYTEST_FAILING.matcher(line).find();
     }
 
     private static boolean isPytestCountLine(String line) {

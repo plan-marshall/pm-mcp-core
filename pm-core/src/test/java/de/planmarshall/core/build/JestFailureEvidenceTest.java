@@ -210,6 +210,10 @@ class JestFailureEvidenceTest {
                 Arguments.of("a failing run without a block, then a passing run and the block of another script",
                         FAILING + ONE_FAILED + "PASS src/b.test.ts\n"
                                 + summary("1 passed, 1 total", "2 passed, 2 total") + SCRIPT_FAILED),
+                // Contract: the banner npm prints before it runs a script, "> <package>@<version> <script>".
+                Arguments.of("a failing run without a block, then another script that failed without a Jest summary",
+                        FAILING + ONE_FAILED + "\n> e2e@1.0.0 test\n> playwright test\n\n  1 failed\n"
+                                + SCRIPT_FAILED),
                 Arguments.of("a line of the block printed twice",
                         FAILING + ONE_FAILED + SCRIPT_FAILED + "npm error code 1\n"),
                 Arguments.of("a failed script beside the summary of an install",

@@ -530,9 +530,12 @@ class BuildOutputParserTest {
                         "another exit is no success whatever the line"));
     }
 
-    // Contract: the verbs that claim tests, as the budget key names them.
+    static Stream<String> testVerbs() {
+        return BuildLogParsers.TEST_VERBS.stream();
+    }
+
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"test", "module-tests", "verify", "coverage", "integration-tests"})
+    @MethodSource("testVerbs")
     @DisplayName("a clean ruff or mypy log is no marker of a Python gate that claims tests")
     void cleanPythonLogUnderATestVerb(String verb) {
         var lint = uncut(job(JobId.Kind.BUILD, "pyproject:" + verb),
@@ -567,6 +570,25 @@ class BuildOutputParserTest {
                         "===== 1 error in 0.01s =====\nAll checks passed!\n"),
                 Arguments.of("a quiet count line of pytest with a failed test",
                         "1 failed, 2 deselected in 0.10s\nSuccess: no issues found in 1 source file\n"),
+                Arguments.of("a session of pytest that never printed its count line",
+                        "===== test session starts =====\ncollected 1 item\nAll checks passed!\n"),
+                Arguments.of("the traceback of a tool that crashed",
+                        "Traceback (most recent call last):\nAll checks passed!\n"),
+                Arguments.of("a tool the shell did not find", "sh: 1: mypy: not found\nAll checks passed!\n"),
+                Arguments.of("a tool another shell did not find",
+                        "bash: mypy: command not found\nAll checks passed!\n"),
+                Arguments.of("a tool the system killed", "Killed\nAll checks passed!\n"),
+                Arguments.of("a tool the shell of a wrapper did not find",
+                        "/bin/sh: 1: mypy: not found\nAll checks passed!\n"),
+                Arguments.of("a tool make saw killed",
+                        "make: *** [Makefile:4: typecheck] Killed\nAll checks passed!\n"),
+                Arguments.of("a module of another tool the interpreter did not find",
+                        "/usr/bin/python: No module named pylint\nAll checks passed!\n"),
+                Arguments.of("a step a wrapper ignored",
+                        "make: [Makefile:4: typecheck] Error 127 (ignored)\nAll checks passed!\n"),
+                Arguments.of("a warning of ruff beside its passing line",
+                        "warning: The top-level linter settings are deprecated\nAll checks passed!\n"),
+                Arguments.of("any other line beside the passing line", "ruff 0.17.8\nAll checks passed!\n"),
                 Arguments.of("a passing line that goes on", "All checks passed! (cached)\n"),
                 Arguments.of("no passing line", "ruff 0.17.8\n"));
     }

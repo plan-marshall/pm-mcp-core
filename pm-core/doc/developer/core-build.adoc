@@ -304,13 +304,19 @@ there is no line to read, and the exit code alone is what row 8 of the outcome t
 fresh row; only a red of it is settled, by its findings. The pyproject parser has
 two markers. A pytest summary that reports a passed count is one. The line of a clean check is the other:
 `All checks passed!` of ruff and `Success: no issues found in N source files` of mypy (recorded with ruff 0.17.8 and mypy
-2.5.0 on 2026-12-27). It is no marker where the log files an error, where a tool prints a count of findings
-(`Found N errors`, in the form of mypy, of ruff or of neither), where ruff warns
-`warning: No Python files found under the given path(s)` (ruff then checked nothing and prints its passing line all the
-same), or where a line states a failure outside every count, as `PythonFailureEvidence` knows them
-(`/usr/bin/python: No module named mypy`, `ruff failed`, `Fatal Python error:`), or where a count line of pytest states a
-failed test or an error (`===== 1 error in 0.01s =====`, which a run without short-summary rows leaves as its only
-trace): a tool that never started, or a failing test run, beside the clean line of another tool is no success. The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
+2.5.0 on 2026-12-27). It is a marker only in a log that holds such lines and nothing else:
+any further line that is not blank takes it away, whatever it says. That covers a finding and a count of findings
+(`Found N errors`), ruff's `warning: No Python files found under the given path(s)` (ruff then checked nothing and prints
+its passing line all the same), the output of a second tool, and every way in which a shell, a wrapper or the
+interpreter says that a tool failed, never started or was killed (`/usr/bin/python: No module named mypy`,
+`/bin/sh: 1: mypy: not found`, `make: *** [Makefile:4: typecheck] Killed`). These ways are an open set, which is why the
+rule names what a clean run prints and not what a broken one may print; a list of refused lines was tried first and
+grew with every review. Two things follow. The shipped `quality-gate` runs ruff alone and settles `succeeded` on its
+clean line. A command of the project's own that chains tools, or a ruff that prints a warning about its settings,
+leaves the run `indeterminate` at a zero exit, as every such run was before the marker existed; the one limit that
+remains is a tool that was killed without any line, beside the clean line of another. Pytest's passing summary is the
+marker it was and is held to none of this.
+The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
 claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) only where pytest's passing summary is
 in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by which the install line is a marker
 for an install verb alone; `noTestsRan` reads pytest's marker alone, as before. ADR
@@ -1207,8 +1213,9 @@ print `npm ERR! Lifecycle script `test` failed with error:`, `npm ERR! Error: co
 log keeps its evidence where every error line of npm belongs to such a block, a block being its first line and each
 further line at most once with no other line between them, and a failing Jest run (a `Tests:` or a `Test Suites:` line
 with a failed count) stands before each block and after the block before it. The `Test Suites:` line of a run without a
-failed suite ends what an earlier run stated, so a block behind a passing run has no failing run of its own, also where
-an earlier run of the log failed and printed no block. Any other error line of npm
+failed suite ends what an earlier run stated, and so does the banner with which npm starts the next script
+(`> e2e@1.0.0 test`), so a block behind a passing run, or behind another script that printed no summary of Jest, has no
+failing run of its own, also where an earlier run of the log failed and printed no block. Any other error line of npm
 (`npm error code ERESOLVE`), a block without a failing run of its own (two blocks after one failing run, a script that
 failed before Jest started) and the summary of an install leave the member `false` as before. The dispatch of a log to
 its parser does not change by this (`NpmTool.of`). The parsers of TypeScript and ESLint keep the strict rule, and lose

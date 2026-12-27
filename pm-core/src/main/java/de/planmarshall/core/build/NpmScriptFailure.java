@@ -43,7 +43,8 @@ import lombok.experimental.UtilityClass;
  * of an install are findings Jest's parser does not read.
  * <p>
  * A failing run stands for the block that follows it, not for a later one: the suites line of a run without a failed
- * suite ends what an earlier run stated, so a block behind a passing run has no failing run of its own.
+ * suite ends what an earlier run stated, and so does the banner with which npm starts the next script, so a block
+ * behind a passing run, or behind another script that printed no summary of Jest, has no failing run of its own.
  * <p>
  * One limit is accepted: the block names the script and not the tool. Where one script of a workspace runs Jest and then
  * a second tool whose failure has no form the parsers know, one block follows one failing Jest run and the log keeps its
@@ -79,6 +80,9 @@ class NpmScriptFailure {
     /** The start of the line with which Jest sums up the suites of one run. */
     private static final String SUITES_LINE = "Test Suites:";
 
+    /** The banner npm prints before it runs a script: {@code > <package>@<version> <script>}. */
+    private static final Pattern SCRIPT_BANNER = Pattern.compile("^> \\S+@\\S+ \\S");
+
     /** A summary line of Jest that states at least one failed test or suite. */
     private static final Pattern FAILING_RUN =
             Pattern.compile("^\\s*+(?:Tests|Test Suites):.*\\b0*+[1-9]\\d*+ failed\\b");
@@ -99,8 +103,7 @@ class NpmScriptFailure {
             var npm = NPM_LINE.matcher(line);
             if (!npm.matches()) {
                 seen = null;
-                failingRun = FAILING_RUN.matcher(line).find()
-                        || failingRun && !line.stripLeading().startsWith(SUITES_LINE);
+                failingRun = FAILING_RUN.matcher(line).find() || failingRun && !endsARun(line);
             } else if (FIRST_LINE.matcher(npm.group(1)).matches()) {
                 if (!failingRun) {
                     return false;
@@ -112,6 +115,11 @@ class NpmScriptFailure {
             }
         }
         return true;
+    }
+
+    /** Whether a line ends what an earlier run stated: the suites line of the next run, or the banner of a script. */
+    private static boolean endsARun(String line) {
+        return line.stripLeading().startsWith(SUITES_LINE) || SCRIPT_BANNER.matcher(line).find();
     }
 
     private static boolean isNewLineOfTheBlock(String content, Set<Pattern> seen) {
