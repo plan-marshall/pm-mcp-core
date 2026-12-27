@@ -498,7 +498,7 @@ class WorkerGradingHarnessTest {
         replay(worktrees);
         var removed = new ArrayList<Path>();
         supervisor = fixture.supervisor();
-        var harness = new WorkerGradingHarness(role, supervisor,
+        var harness = QualificationService.harness(role, supervisor,
                 new WorkerEnding(supervisor.environment(), () -> false, () -> {
                 }), offers, worktrees, fixture.workdir, new WorktreeRemovals(List.of(removed::add)));
 
