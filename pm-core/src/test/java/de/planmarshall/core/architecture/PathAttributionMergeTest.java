@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -209,6 +210,30 @@ class PathAttributionMergeTest {
                             "The first contender is told about the collision"),
                     () -> assertEquals(0, report(table, firstAttributor).claimCount(),
                             "A collided claim is not counted"));
+        }
+
+        @Test
+        @DisplayName("tells every contender of a collision, with the prefix and all contending modules")
+        void tellsEveryContender() throws Exception {
+            var prefix = word() + "/" + word();
+            var modules = Stream.of(word(), word(), word()).sorted().toList();
+            var attributors = List.of(word(), word(), word());
+            // the wording of the note is the contract of the merge
+            var note = "merge: suppressed claim on prefix '" + prefix + "' - contested by more than one module ("
+                    + String.join(", ", modules) + ")";
+
+            var table = merge.buildTable(Set.copyOf(modules), List.of(
+                    call(attributors.get(0), claimsOf(claim(prefix, modules.get(2)))),
+                    call(attributors.get(1), claimsOf(claim(prefix, modules.get(0)))),
+                    call(attributors.get(2), claimsOf(claim(prefix, modules.get(1))))));
+
+            assertAll("The notes of a collision of three",
+                    () -> assertEquals(List.of(note), report(table, attributors.get(0)).notes(),
+                            "The first contender is told the collision"),
+                    () -> assertEquals(List.of(note), report(table, attributors.get(1)).notes(),
+                            "The second contender is told the collision"),
+                    () -> assertEquals(List.of(note), report(table, attributors.get(2)).notes(),
+                            "The third contender is told the collision"));
         }
 
         @Test

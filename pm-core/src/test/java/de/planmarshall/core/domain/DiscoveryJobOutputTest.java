@@ -17,11 +17,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The parsed output of one discovery job for one module (Domain Extensions § Server-Owned Module Discovery): the facts of
@@ -32,35 +36,66 @@ import org.junit.jupiter.params.provider.EnumSource;
 @DisplayName("The discovery job output")
 class DiscoveryJobOutputTest {
 
-    /** A generated Maven coordinate: its shape is the contract, the names are arbitrary. */
-    private static final String COORDINATE =
-            Generators.letterStrings(3, 8).next() + ":" + Generators.letterStrings(3, 8).next();
+    /** @return a generated Maven coordinate: its shape is the contract, the names are arbitrary */
+    private static String coordinate() {
+        return Generators.letterStrings(3, 8).next() + ":" + Generators.letterStrings(3, 8).next();
+    }
+
+    /** The seven members a job that did not run must not state, each as the only one stated. */
+    private static DiscoveryJobOutput withOnly(DiscoveryJobOutput.Outcome outcome, String member) {
+        var value = List.of(coordinate());
+        return new DiscoveryJobOutput(outcome, "reported".equals(member),
+                "activeProfiles".equals(member) ? value : null,
+                "optionalProfiles".equals(member) ? value : null,
+                "plugins".equals(member) ? value : null,
+                "sourceSets".equals(member) ? value : null,
+                "moduleDependencies".equals(member) ? value : null,
+                "externalDependencies".equals(member)
+                        ? List.of(new DiscoveryJobOutput.ExternalDependency(coordinate(), "compile")) : null,
+                "diagnostics".equals(member) ? value : null);
+    }
+
+    static Stream<Arguments> membersOfAJobThatDidNotRun() {
+        return Arrays.stream(DiscoveryJobOutput.Outcome.values())
+                .filter(outcome -> outcome != DiscoveryJobOutput.Outcome.RAN)
+                .flatMap(outcome -> Stream.of("reported", "activeProfiles", "optionalProfiles", "plugins",
+                        "sourceSets", "moduleDependencies", "externalDependencies")
+                        .map(member -> Arguments.of(outcome, member)));
+    }
+
+    @ParameterizedTest(name = "{0}: {1}")
+    @MethodSource("membersOfAJobThatDidNotRun")
+    @DisplayName("refuses each fact list, and reported, on its own for a job that did not run")
+    void refusesEachFactOnItsOwn(DiscoveryJobOutput.Outcome outcome, String member) {
+        var exception = assertThrows(IllegalArgumentException.class, () -> withOnly(outcome, member),
+                "A job that did not run carries no fact at all");
+
+        assertFalse(exception.getMessage().isBlank(), "The refusal states why the fact is refused");
+    }
 
     @ParameterizedTest
     @EnumSource(value = DiscoveryJobOutput.Outcome.class, names = "RAN", mode = EnumSource.Mode.EXCLUDE)
-    @DisplayName("refuses facts on a job that did not run")
-    void refusesFactsOnAJobThatDidNotRun(DiscoveryJobOutput.Outcome outcome) {
-        var builder = DiscoveryJobOutput.builder()
-                .outcome(outcome)
-                .reported(false)
-                .moduleDependencies(List.of(COORDINATE));
+    @DisplayName("admits a job that did not run with no fact, and with a diagnostic alone")
+    void admitsAJobThatDidNotRunWithoutFacts(DiscoveryJobOutput.Outcome outcome) {
+        var bare = assertDoesNotThrow(() -> withOnly(outcome, "none"), "No stated member is admitted");
+        var diagnosed = assertDoesNotThrow(() -> withOnly(outcome, "diagnostics"), "A diagnostic is no fact");
 
-        var exception = assertThrows(IllegalArgumentException.class, builder::build,
-                "A job that did not run carries no facts at all");
-
-        assertFalse(exception.getMessage().isBlank(), "The refusal states why the facts are refused");
+        assertAll("a job that did not run",
+                () -> assertFalse(bare.ran(), "The output says that the job did not run"),
+                () -> assertEquals(1, diagnosed.diagnostics().size(), "The diagnostic is kept"));
     }
 
     @Test
     @DisplayName("keeps the facts of a job that ran")
     void keepsTheFactsOfAJobThatRan() {
+        var coordinate = coordinate();
         var output = assertDoesNotThrow(() -> DiscoveryJobOutput.builder()
                 .outcome(DiscoveryJobOutput.Outcome.RAN)
                 .reported(true)
-                .moduleDependencies(List.of(COORDINATE))
+                .moduleDependencies(List.of(coordinate))
                 .build(), "A job that ran states its facts");
 
-        assertEquals(List.of(COORDINATE), output.moduleDependencies(),
+        assertEquals(List.of(coordinate), output.moduleDependencies(),
                 "The ran job keeps its parsed dependency");
     }
 

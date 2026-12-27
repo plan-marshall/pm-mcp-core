@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -609,6 +610,41 @@ class DerivationMergeTest {
                     () -> assertTrue(note.length() < untruncated.length(),
                             "The truncated failure is shorter than the untruncated one"),
                     () -> assertEquals(1L, note.lines().count(), "The failure is one line, never a stack trace"));
+        }
+
+        @Test
+        @DisplayName("keeps a failure text of exactly 200 characters whole and cuts one of 201 to exactly 200")
+        void cutsAtTheBoundAndNotBefore() {
+            // the bound of 200 characters and the ellipsis of three dots are the contract
+            var prefix = "ResolverException: ";
+            var atTheBound = Generators.letterStrings(200 - prefix.length(), 200 - prefix.length()).next();
+            var oneMore = atTheBound + Generators.letterStrings(1, 1).next();
+
+            var whole = DerivationMerge.sanitize(new ResolverException(atTheBound));
+            var cut = DerivationMerge.sanitize(new ResolverException(oneMore));
+
+            assertAll("The bound of a failure text",
+                    () -> assertEquals(prefix + atTheBound, whole, "A text of 200 characters stays whole"),
+                    () -> assertEquals(200, cut.length(), "A text of 201 characters is cut to exactly 200"),
+                    () -> assertEquals((prefix + oneMore).substring(0, 197) + "...", cut,
+                            "The ellipsis is part of the 200 characters"));
+        }
+
+        @Test
+        @DisplayName("collapses a carriage return, and names an exception without a message by its class alone")
+        void carriageReturnAndMissingMessage() throws Exception {
+            var first = word();
+            var second = word();
+
+            var withReturn = DerivationMerge.sanitize(new ResolverException(first + "\r\n" + second + "\r"));
+            var withoutMessage = DerivationMerge.invoke(uncheckedFailingCall(word(), new IllegalStateException()),
+                    CONTEXT);
+
+            assertAll("The single-line failure text",
+                    () -> assertEquals("ResolverException: " + first + " " + second, withReturn,
+                            "A carriage return collapses to one space"),
+                    () -> assertEquals("merge: deriveEdges() failed: IllegalStateException",
+                            withoutMessage.notes().getFirst(), "A failure without a message names its class"));
         }
 
         @Test
