@@ -38,7 +38,9 @@ be shown is the answer of the classes that change it:
   never into a credential that is still open. Open are a quoted value of a credential label or flag without its closing
   quote, over any number of lines, an authorization header whose credential is still to come, and a private-key block
   without its `END`, from its `BEGIN` line on: a line that starts like one is held up to its next dash, however long,
-  because the name of the key can still come. The labels and flags are the redactor's own, so a label it masks is a label the reply waits for.
+  because the name of the key can still come. A label or a flag at the end of the text is open too, since only the next
+  word shows whether it names a credential; so "the token" is announced one word later, and a label is announced with
+  its masked value. The labels and flags are the redactor's own, so a label it masks is a label the reply waits for.
 
 What that yields is stored as the turn's text, and what it adds to the text before is announced as a delta. A delta is
 appended by the clients and takes nothing back. Should a longer text be masked differently from its start all the same,

@@ -145,7 +145,9 @@ before the value, `API key` is a label of two words, a camelCase label can stand
 (`githubAccessToken`), and `\=>` separates where the label or the value is quoted. A quote that a word character
 follows, or that opens
 another credential value, is no close: the rest of the first line is masked then. An escaped form masks the rest of the line from the
-escaped opening quote, so a JSON object embedded as a JSON string (`{\"password\":\"hunter2\"}`) is masked too
+escaped opening quote, so a JSON object embedded as a JSON string (`{\"password\":\"hunter2\"}`) is masked too. An unquoted value ends before the name of the next credential, a flag
+or a label whose own value stands in quotes or behind white space, so `Authorization: Token token="x"` and
+`password: --token x` lose the last word and not the inner name
 |a secret in a query parameter whose name is no listed label; and under an `Authorization:` header of another scheme
 (`Digest`, `Negotiate`) the scheme word is taken as the value and masked, while the credential after it stays readable.
 An unquoted value shorter than four characters stays readable: the minimum is deliberate and an accepted residue. An
@@ -197,7 +199,7 @@ the body as a key, and the window is not widened to reach the marker. Prose that
 
 A text that is still being written is masked by `redactGrowing`: it answers the masked start of the text as far as no
 continuation can change its masking, up to the last whitespace and never into the word in which a quoted value, an
-authorization header or a key block is still open. What it leaves out may be a part of a secret, so the caller neither
+authorization header or a key block is still open, nor behind a label or a flag whose value is still to come. What it leaves out may be a part of a secret, so the caller neither
 stores nor shows it; the reply of a chat is written with it.
 
 *The matcher is Unicode-aware where the labels and separators are.* The label, separator, URL and credential-flag

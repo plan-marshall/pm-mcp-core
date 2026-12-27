@@ -127,7 +127,7 @@ class ChatReplyMaskingTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"client_secret=", "github_token: ", "accesstoken=", "authtoken = ", "clientsecret:",
             "otp=", "password\u00A0=\u00A0", "--otp ", "--client-secret "})
-    @DisplayName("a quoted credential is held from its quote until it closes, whatever its label (specified labels)")
+    @DisplayName("a quoted credential is held with its label until it closes, whatever the label (specified labels)")
     void quotedCredentialIsHeldAtEveryLabel(String label) {
         var line = Generators.letterStrings(12, 20).next();
 
@@ -137,8 +137,7 @@ class ChatReplyMaskingTest {
         reply.text(line + "\" done ");
 
         assertAll("a quoted credential over three line ends",
-                () -> assertEquals(SecretRedactor.isWhiteSpace(label.charAt(label.length() - 1)) ? label : "",
-                        whileOpen, "nothing behind the open quote is announced"),
+                () -> assertEquals("", whileOpen, "neither the label nor the value is announced"),
                 () -> assertEquals(label + "\"" + SecretRedactor.REDACTED + "\" done ", streamed(),
                         "every line of the value is masked"),
                 () -> assertEquals(streamed(), stored().text(), "the stored turn holds what was announced"));

@@ -26,6 +26,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.BuildLogText;
@@ -451,26 +452,34 @@ class SecretRedactorTest {
             "--password \"abc\ntoken   = \"!hunter2secret\" done now ", "Authorization: Bearer abcdefghij and more ",
             "token = \"a b\" secret: 'it''s\nlong' end ",
             "password=\"a https://u:p\"w@h \nb c\" d ", "password=\"a authorization: https://u:p\"w@h \nb c\" d ",
-            "password=\"-----BEGIN PRIVATE KEY-----\nab\"c\n-----END PRIVATE KEY----- \nb c\" d "})
+            "password=\"-----BEGIN PRIVATE KEY-----\nab\"c\n-----END PRIVATE KEY----- \nb c\" d ",
+            "password=\"my words token='it''s\"x' more\" z ", "password=\"my words token='x\"y' more\" z ",
+            "password=\"**'Bearer token='Bearer **\"a' more ", "password=--token \n: abcdef and more ",
+            "Authorization: --password \n = abcdef and more "})
     @DisplayName("what a growing text answered stays the start of every later answer (specified shapes)")
     void growingTextIsStable(String text) {
-        assertGrowsStably(text);
+        assertEquals(redactValue(text), lastStableAnswer(text), "the last answer is the whole masked text");
     }
 
-    @Test
+    @ParameterizedTest(name = "a text that starts with {0}")
+    @ValueSource(strings = {"password=\"", "password=\"a token='", "--password \"a token='", "token='a --password \"",
+            "Authorization: Token token=\""})
     @DisplayName("a text put together from parts of credentials in any order grows stably (the parts: specified shapes)")
-    void growingTextOfAnyPartsIsStable() {
+    void growingTextOfAnyPartsIsStable(String start) {
         var parts = Generators.fixedValues("\"", "\"", "'", "\\\"", "a", "a", " ", " ", "\n", "\r\n", "https://u:p",
                 "@h ", ",", "**", "token=", "--password ", "-----BEGIN ", "PRIVATE KEY-----", "-----END PRIVATE KEY-----",
-                "Authorization: ", "Bearer ", "abcdefgh");
+                "Authorization: ", "Bearer ", "abcdefgh",
+                "password: ", "--token ");
 
         for (var run = 0; run < 20_000; run++) {
-            assertGrowsStably(IntStream.range(0, 12).mapToObj(_ -> parts.next())
-                    .collect(Collectors.joining("", "password=\"", " ")));
+            var text = IntStream.range(0, 12).mapToObj(_ -> parts.next()).collect(Collectors.joining("", start, " "));
+
+            assertTrue(redactValue(text).startsWith(lastStableAnswer(text)), "the whole text goes on from the answers");
         }
     }
 
-    private static void assertGrowsStably(String text) {
+    /** The answer for the whole text, after a check that each answer on the way there goes on from the one before. */
+    private static String lastStableAnswer(String text) {
         var answered = "";
         for (var end = 1; end <= text.length(); end++) {
             var next = SecretRedactor.redactGrowing(text.substring(0, end));
@@ -479,8 +488,84 @@ class SecretRedactorTest {
                     () -> assertTrue(next.startsWith(before), "a later answer goes on from the one before"));
             answered = next;
         }
+        return answered;
+    }
 
-        assertTrue(redactValue(text).startsWith(answered), "the whole text goes on from the answers");
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"password=\"my words token='it''s\"x' more\" z", "password=\"my words token='x\"y' more\" z",
+            "password=\"my words secret: 'x\"y' token='x\"y' more\" z", "password=\"my words password='x\"y' more\" z"})
+    @DisplayName("a value that holds a credential with its own quote in it is masked whole (specified shapes)")
+    void valueAroundACredentialThatHoldsItsQuote(String text) {
+        assertEquals("password=\"" + SecretRedactor.REDACTED, redactValue(text), "no word of the outer value is readable");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Authorization: Token token=\"hunter2secret\"", "authorization: Bearer password=\"my hunter2secret\" z",
+            "'Authorization': 'Token token=\"hunter2secret\"'", "Authorization: Token x-token='hunter2secret', nonce",
+            "bearer password=\"my hunter2secret\" z", "token=\"abc password=\" my hunter2secret\" z",
+            "password=\"abc token=\" my hunter2secret\" z", "token='abc --password ' my hunter2secret' z",
+            "--password \"abc --token \" my hunter2secret\" z", "--token \"abc password=\" my hunter2secret\" z",
+            "--password password: hunter2secret", "--token --password hunter2secret",
+            "Authorization: --password hunter2secret", "Authorization: Token token: hunter2secret",
+            "Authorization: Token token = \"my hunter2secret\"", "bearer password = hunter2secret",
+            "secret: token: hunter2secret", "secret: x-token= hunter2secret", "password = --token \"my hunter2secret\"",
+            "password: `--password hunter2secret`", "{\"Authorization\":\"Token token=\\\"hunter2secret\\\"\"}",
+            "Authorization: \"password: hunter2secret", "api key = auth= hunter2secret", "secret: {token: hunter2secret}"})
+    @DisplayName("a label, a flag or a quote that belongs to the next credential is not taken by the one before (forms)")
+    void nextCredentialKeepsWhatNamesIt(String text) {
+        assertFalse(redactValue(text).contains("hunter2secret"), "the credential is not readable");
+        assertTrue(redactValue(text + " ").startsWith(lastStableAnswer(text + " ")), "a growing text does not show it");
+    }
+
+    @ParameterizedTest(name = "{0} becomes {1}")
+    @CsvSource(delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, value = {
+            "Bearer hun/token= |Bearer # ", "password=a/token= |password=# ", "password=a/token = |password=# = ",
+            "Authorization: Bearer a/token= |Authorization: Bearer # ",
+            "Bearer hun/token= hunter2secret|Bearer #token= #", "password=a/token=\"x y\" z|password=#token=\"#\" z",
+            "Authorization: Token x-token='x y', z|Authorization: Token #token='#', z",
+            "password=hun --token x|password=hun --token #", "password=--token |password=# ", "--password --token |--password # ",
+            "Bearer --password |Bearer # ", "Authorization: Bearer --token |Authorization: Bearer # ",
+            "password=--token ~x|password=# ~x", "password=token= ;|password=# ;", "password=a/token= ,|password=# ,",
+            "Bearer password= ;|Bearer # ;", "password=token= abc|password=# abc", "password=token => f()|password=# => f()",
+            "password=token=> f()|password=# f()", "password=token= secret= ;|password=token= # ;"})
+    @DisplayName("a name splits a value only before a value of its own, and its start is masked (# is the mask, ~ a line end)")
+    void valueBeforeAName(String form, String masked) {
+        var text = form.replace('~', '\n');
+
+        assertEquals(masked.replace("#", SecretRedactor.REDACTED).replace('~', '\n'), redactValue(text),
+                "the start of the value is masked");
+        assertTrue(redactValue(text + " ").startsWith(lastStableAnswer(text + " ")), "a growing text agrees with it");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Authorization: Bearer ", "bearer ", "secret: ", "--token "})
+    @DisplayName("a value as long as a whole reply is masked in one pass (bound of the reply: contract)")
+    void valueAsLongAsAReply(String name) {
+        var value = Generators.letterStrings(32, 33).next().repeat(2048);
+
+        var masked = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> redactValue(name + value),
+                "the cost of a long value stays bounded");
+
+        assertEquals(name + SecretRedactor.REDACTED, masked, "the whole value is masked");
+    }
+
+    @Test
+    @DisplayName("an authorization header is masked as before where no label follows its scheme (the matched control)")
+    void headerWithoutALabel() {
+        var value = Generators.letterStrings(12, 20).next();
+
+        assertAll("a header with a bare credential",
+                () -> assertEquals("\"Authorization\": \"Basic " + SecretRedactor.REDACTED + "\"}",
+                        redactValue("\"Authorization\": \"Basic " + value + "=\"}"), "the padding is masked with it"),
+                () -> assertEquals("Authorization: Bearer " + SecretRedactor.REDACTED + " z",
+                        redactValue("Authorization: Bearer " + value + " z"), "the text behind it is kept"));
+    }
+
+    @Test
+    @DisplayName("credentials behind each other on a line are masked one by one (the matched control, specified shapes)")
+    void credentialsBehindEachOther() {
+        assertEquals("token='" + SecretRedactor.REDACTED + "' and password=\"" + SecretRedactor.REDACTED + "\", done",
+                redactValue("token='x y' and password=\"a token='b' c\", done"), "the text between them is kept");
     }
 
     @ParameterizedTest(name = "{0}")
