@@ -43,6 +43,12 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * class {@link QuestionRecord.QuestionClass#SETUP} is the kind {@code setup}; every other open question is the kind
  * {@code decision}. A waiver request without an {@code outcome} is the kind {@code waiver_request}.
  * <p>
+ * A decision waits for the operator since the {@code delivered} line of its revision in force
+ * ({@link QuestionLog#deliveredAt}), as the list of open decisions says it, and not since it was asked: until then it
+ * is adjudicated or revised and is not the operator's. A decision that is not delivered is therefore no item, so the
+ * summary and the list agree. The schema states a delivery for a decision alone (Store Schemas § Delivery), so a
+ * question of the classes {@code setup} and {@code ask} waits since it was asked.
+ * <p>
  * A paused plan contributes exactly as a running plan does: a pause adds no item of its own and shows by the plan's
  * activity (Runtime Lifecycle § Pausing and Starting a Plan). The plan's own setups are reported under the address of
  * its own first setup and the workspace setups once, under the workspace address, as separate {@code setup} entries,
@@ -209,18 +215,29 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         var current = currentQuestions(records);
         var asked = askedLines(records);
         for (var entry : current.entrySet()) {
-            if (entry.getValue().closes()) {
-                continue;
+            if (!entry.getValue().closes()) {
+                classifyOpen(records, path, entry.getKey(), asked.get(entry.getKey()), grouped);
             }
-            var line = asked.get(entry.getKey());
-            var since = line == null ? null : line.at();
-            switch (line == null ? null : line.questionClass()) {
-                case SETUP -> add(grouped, Kind.SETUP, new Item(path + "/setup/" + entry.getKey(), since));
-                case ASK -> add(grouped, Kind.OPERATOR_WAIT,
-                        new Item(path + "/operator-waits/" + entry.getKey(), since));
-                case null, default -> add(grouped, Kind.DECISION,
-                        new Item(path + "/decisions/" + entry.getKey(), since));
-            }
+        }
+    }
+
+    /**
+     * One open question of the plan. A decision is an item from its delivery on; one whose asked line the log does not
+     * hold cannot tell since when it waits and stays an item.
+     */
+    private static void classifyOpen(List<QuestionRecord> records, String path, String questionId,
+            @Nullable QuestionRecord asked, Map<Kind, List<Item>> grouped) {
+        var decision = path + "/decisions/" + questionId;
+        if (asked == null) {
+            add(grouped, Kind.DECISION, new Item(decision, null));
+            return;
+        }
+        switch (asked.questionClass()) {
+            case SETUP -> add(grouped, Kind.SETUP, new Item(path + "/setup/" + questionId, asked.at()));
+            case ASK -> add(grouped, Kind.OPERATOR_WAIT,
+                    new Item(path + "/operator-waits/" + questionId, asked.at()));
+            default -> QuestionLog.deliveredAt(records, questionId)
+                    .ifPresent(delivered -> add(grouped, Kind.DECISION, new Item(decision, delivered)));
         }
     }
 

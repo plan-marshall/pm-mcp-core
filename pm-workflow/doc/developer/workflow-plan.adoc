@@ -645,11 +645,17 @@ however short it is. That includes a wait of less than a millisecond, for which 
 
 * a wait that ended is its `WaitRow`. The row begins with the line that entered the state. The engine closes it when it
   leaves the state and stamps the lines of the history at the end of that advance, so the time between is the runtime's
-  work and no part of the wait. That holds for the reasons the engine writes. What the row of another writer does not
+  work and no part of the wait. That holds for the reasons the engine writes, and only for a row that names the reason
+  the state tells: a row of another reason records nothing of the state. What the row of another writer does not
   cover, because it began later than the state or ended earlier, stays unmeasured;
+* a state that runs several jobs (`StateWait.severalJobs`: the three composite build states of the catalogue, and a
+  composite job that waits for its jobs to settle) has no row of the engine. A row another writer adds for one of its
+  jobs covers that job alone, and the rest of the state stays unmeasured. While it is open it counts from the start of
+  the job that runs in it, the time before is unmeasured, and with no job running nothing of it is measured;
 * a wait that is open, and one the end of the plan cut off, has no row yet. It is taken from the last state of the history
   and counts to `asOf` or to the end, without the sleep spans inside it. A pause and an integrity hold are taken from the
-  status the same way;
+  status the same way while the plan lives; the end of a plan closes their rows (`PlanEndActs`), and a breach raised
+  after the end is no wait;
 * a waiting state the plan left without a row is a wait nobody recorded. Its reason is named, or its node where the state
   does not tell the reason;
 * open conditions and holds stand behind the waits of `now` and are no group: they name the group the time counts in
@@ -980,6 +986,10 @@ the plan's activity (Runtime Lifecycle § Pausing and Starting a Plan). The plan
 status document, each call of it is one read, and `contributions()` calls it once and takes everything it needs of the
 status from that one value (PLAN-CL-101 replaced `Records.waiverRequests()` by it, so that
 `PlanNeedsOperatorTest.contributionsReadStatusOncePerCall` counts the reads of the status and fails on a second one).
+A decision waits since the `delivered` line of its revision in force (`QuestionLog.deliveredAt`, the instant the list
+of open decisions names as `delivered_at`) and not since it was asked, and a decision that is not delivered is no item,
+so the summary and the list agree. A question of class `ASK` or `SETUP` waits since it was asked: the schema states a
+delivery for a decision alone. A question whose asked line the log does not hold stays an item without an instant.
 An absent status contributes no waiver requests and an unreadable status throws, so the composer marks the plan's kinds
 unavailable. The plan reports its own setups as one `setup` entry
 under the address of its own first setup and the workspace setups as a separate `setup` entry under the workspace

@@ -51,8 +51,16 @@ twice. Not every reason has a writer yet, so a plan can rest in a state whose wa
 * A new wait reason needs a group before the build passes.
 * A reason without a writer shows as `unmeasured` until the assembly writes it; watch item `PM-WATCH-STORE-70` holds that
   open.
-* A pause and an integrity hold that the end of the plan cut off leave no record: the end clears both from the status. That
-  time counts for what lies under it, which can be `runtime`.
+* A pause and an integrity hold that the end of the plan cut off left no record, because the end clears both from the
+  status, and their time counted for what lay under it. Amended 2026-12-27 (`PLAN-CL-115`, deliverable 3): the end of a
+  plan closes the row of each in its own transaction (`PlanEndActs`), as the start of a paused plan closes the row of
+  its pause, so the reading needs no trace of them in the ended status.
+* A row is the engine's by more than its reason (amended 2026-12-27, `PLAN-CL-115`, deliverable 3): it begins with the
+  state, names the reason the state tells, and the state is none that runs several jobs
+  (`StateWait.severalJobs`). The engine writes no row for such a composite state, so a row another writer adds for one
+  of its jobs no longer makes the rest of the state count as the runtime's work. An open composite counts from the start
+  of its job. The flag is part of what a state waits for and not a second table of ids, because the composite job of a
+  unit of the project is found by its behaviour as well.
 * The queue time inside `models` is known only while the queue task records exist.
 
 == Source

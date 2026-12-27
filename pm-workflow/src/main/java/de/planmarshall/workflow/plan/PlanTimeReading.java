@@ -53,6 +53,14 @@ import de.planmarshall.workflow.plan.TimePieces.Unrecorded;
  * when it leaves the state and stamps the lines of the history at the end of that advance, so what lies between the end
  * of such a row and the next line is the runtime's work. A row of another writer can end before its state was left, so
  * what it does not cover stays unmeasured.
+ * <p>
+ * The engine records a state's wait under the reason the state tells, so a row is the engine's only where it begins
+ * with the state and names that reason. A composite state that runs several jobs
+ * ({@link StateWaits.StateWait#severalJobs}) has no writer: a row another writer adds for one of its jobs covers that
+ * job, and the rest of the state stays unmeasured. While such a state is open it counts from the start of the job that
+ * runs in it, and the time before that job is unmeasured; so does a state that tells its reason by its running job.
+ * <p>
+ * A breach raised after the end of the plan lies behind its span and gives no wait.
  *
  * @since 0.1
  */
@@ -186,11 +194,12 @@ final class PlanTimeReading {
     /** @return the waits that have no row because they are open, or because the end of the plan cut them off */
     private List<Standing> standing() {
         var waits = new ArrayList<Standing>();
-        openRest().ifPresent(rest -> reasonOf(rest)
-                .ifPresent(reason -> waits.add(new Standing(reason, rest.entered().at(), subjectOf(reason, rest)))));
+        openRest().ifPresent(rest -> reasonOf(rest).ifPresent(reason -> sinceOf(rest)
+                .ifPresent(since -> waits.add(new Standing(reason, since, subjectOf(reason, rest))))));
         status.pauseRecord().map(PlanPauseRecord::reachedAt)
                 .ifPresent(reached -> waits.add(new Standing(WaitReason.PAUSED, reached, null)));
         status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
+                .filter(condition -> condition.raisedAt().isBefore(end))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.INTEGRITY_HOLD, condition.raisedAt(),
                         new Subject(CONDITION, condition.kind()))));
         return List.copyOf(waits);
@@ -199,6 +208,24 @@ final class PlanTimeReading {
     private Optional<Rest> openRest() {
         return rests.isEmpty() ? Optional.empty()
                 : Optional.of(rests.getLast()).filter(rest -> rest.left() == null && rest.awaits().waits());
+    }
+
+    /** @return whether the wait of the open state is that of the job that runs in it, not of the state as a whole */
+    private static boolean isToldByItsJob(Rest rest) {
+        return rest.awaits().severalJobs() || rest.awaits().reason() == null;
+    }
+
+    /**
+     * @return the instant an open wait counts from: the entry of its state, and for a state told by its job the start of
+     *         the job that runs in it, never before the entry; empty for such a state in which no job runs
+     */
+    private Optional<Instant> sinceOf(Rest rest) {
+        var entered = rest.entered().at();
+        if (!isToldByItsJob(rest)) {
+            return Optional.of(entered);
+        }
+        return runningJob().map(WorkflowStatus.JobEntry::startedAt)
+                .map(started -> started.isBefore(entered) ? entered : started);
     }
 
     /** @return the reason the state tells, else the kind of the job that runs in it now */
@@ -313,17 +340,21 @@ final class PlanTimeReading {
                 found.add(new Unrecorded(Interval.of(rest.entered().at(), left), rest.awaits().reason(), rest.nodeId()));
             }
         }
-        openRest().filter(rest -> reasonOf(rest).isEmpty())
-                .ifPresent(rest -> found.add(new Unrecorded(Interval.of(rest.entered().at(), end), null,
-                        rest.nodeId())));
+        openRest().filter(PlanTimeReading::isToldByItsJob)
+                .ifPresent(rest -> found.add(new Unrecorded(Interval.of(rest.entered().at(), end),
+                        rest.awaits().reason(), rest.nodeId())));
         return found;
     }
 
     /**
-     * @return whether the engine recorded the wait: its row begins with the state, or behind the sleep of the machine
-     *         that lay over the entry
+     * @return whether the engine recorded the wait: the state is one it writes a row for, and a row of the reason the
+     *         state tells begins with the state, or behind the sleep of the machine that lay over the entry
      */
     private boolean isRecorded(Rest rest) {
+        if (rest.awaits().severalJobs()) {
+            return false;
+        }
+        var told = rest.awaits().reason();
         var enteredAt = rest.entered().at().toEpochMilli();
         var beginnings = new HashSet<Long>();
         beginnings.add(enteredAt);
@@ -334,6 +365,7 @@ final class PlanTimeReading {
                 .forEach(sleep -> beginnings.add(sleep.to()));
         return inputs.waitRows().stream()
                 .filter(row -> ENGINE_REASONS.contains(row.waitReason()))
+                .filter(row -> told == null || row.waitReason() == told)
                 .anyMatch(row -> beginnings.contains(row.startedAt().toEpochMilli()));
     }
 

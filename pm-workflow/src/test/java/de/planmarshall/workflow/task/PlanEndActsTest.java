@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -49,6 +50,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
@@ -71,6 +73,8 @@ import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.MessageEvent;
+import de.planmarshall.core.store.MetricsCodec;
+import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -81,7 +85,10 @@ import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.SleepSpan;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.WaitReason;
+import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -90,6 +97,9 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.EpicPlanFollow;
 import de.planmarshall.workflow.epic.PlanFollow;
+import de.planmarshall.workflow.plan.PlanTime;
+import de.planmarshall.workflow.plan.StateWaits;
+import de.planmarshall.workflow.plan.TimeGroup;
 import de.planmarshall.workflow.task.PlanEndActs.Decision;
 import de.planmarshall.workflow.task.PlanEndActs.Ended;
 import de.planmarshall.workflow.task.PlanEndActs.Prepared;
@@ -234,6 +244,10 @@ class PlanEndActsTest {
     }
 
     private static WorkflowStatus.PendingCondition integrityHold() {
+        return integrityHold(AT);
+    }
+
+    private static WorkflowStatus.PendingCondition integrityHold(Instant raisedAt) {
         return WorkflowStatus.PendingCondition.builder()
                 .kind("integrity_breach")
                 .remedyAttempts(0)
@@ -245,7 +259,7 @@ class PlanEndActsTest {
                         .parts(List.of())
                         .build()))
                 .facts("{}")
-                .raisedAt(AT)
+                .raisedAt(raisedAt)
                 .build();
     }
 
@@ -255,6 +269,88 @@ class PlanEndActsTest {
 
     private Ended end() {
         return acts.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.CLOSE_WITH_COMMENT, AT);
+    }
+
+    /** The time of an ended plan as its archive tells it: the archived status and the wait rows, with no history. */
+    private static PlanTime timeOf(Ended.Done ended) {
+        var mcp = ended.archiveDirectory().resolve("mcp");
+        var status = WorkflowStatusCodec.read(mcp.resolve("status.json"), readBytes(mcp.resolve("status.json")));
+        var metrics = ended.archiveDirectory().resolve(MetricsStore.FILE_NAME);
+        var rows = Files.exists(metrics) ? MetricsCodec.read(metrics, readBytes(metrics)).waitRows()
+                : List.<WaitRow>of();
+        return PlanTime.of(PlanTime.Inputs.builder().status(status).history(List.of()).waitRows(rows)
+                .queueTasks(List.of()).sleepSpans(List.of()).holds(List.of())
+                .stateWaits(_ -> StateWaits.StateWait.NONE).asOf(AT).build());
+    }
+
+    private static Duration sum(PlanTime.Split split) {
+        return split.groups().values().stream().reduce(Duration.ZERO, Duration::plus)
+                .plus(split.unmeasuredPart().map(PlanTime.Unmeasured::time).orElse(Duration.ZERO));
+    }
+
+    @Test
+    @DisplayName("a plan cancelled in a pause of three days reports three days paused")
+    void endClosesTheRowOfAPause() {
+        var reached = AT.minus(Duration.ofDays(3));
+        var created = reached.minusSeconds(Generators.integers(60, 3600).next());
+        writeStatus(status(RUNNING_PHASE, new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, reached, reached,
+                PlanPauseRecord.CLI, null), null, null).toBuilder().createdAt(created).phaseEnteredAt(created)
+                .build());
+        expectReportOnce("abandoned", REASON);
+        replay(reports);
+
+        var time = timeOf(assertInstanceOf(Ended.Done.class, end(), "the paused plan ends"));
+
+        assertAll("the pause the end closed",
+                () -> assertEquals(Duration.ofDays(3), time.split().time(TimeGroup.PAUSED),
+                        "the pause counts as paused"),
+                () -> assertEquals(Duration.between(created, AT), sum(time.split()),
+                        "the groups add up to the span"));
+    }
+
+    @Test
+    @DisplayName("a plan cancelled in an integrity hold reports the hold as the operator's time")
+    void endClosesTheRowOfAnIntegrityHold() {
+        var held = Duration.ofSeconds(Generators.integers(60, 86_400).next());
+        var created = AT.minus(held).minusSeconds(Generators.integers(60, 3600).next());
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(AT.minus(held)), null)
+                .toBuilder().createdAt(created).phaseEnteredAt(created).build());
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var time = timeOf(assertInstanceOf(Ended.Done.class, end(), "the held plan is ended"));
+
+        assertAll("the hold the end closed",
+                () -> assertEquals(held, time.split().time(TimeGroup.OPERATOR), "the hold is the operator's time"),
+                () -> assertEquals(List.of(WaitReason.INTEGRITY_HOLD),
+                        time.reasons().stream().map(PlanTime.ReasonTime::reason).toList(),
+                        "the hold is the one recorded reason"),
+                () -> assertEquals(Duration.between(created, AT), sum(time.split()),
+                        "the groups add up to the span"));
+    }
+
+    @Test
+    @DisplayName("the sleep of the machine is cut out of the row of a pause the end closes")
+    void endCutsTheSleepOutOfThePause() {
+        var reached = AT.minus(Duration.ofHours(10));
+        var slept = new SleepSpan(AT.minus(Duration.ofHours(8)), Duration.ofHours(6), AT.minus(Duration.ofHours(2)));
+        writeStatus(status(RUNNING_PHASE, new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, reached, reached,
+                PlanPauseRecord.CLI, null), null, null).toBuilder().createdAt(reached).phaseEnteredAt(reached)
+                .build());
+        expectReportOnce("abandoned", REASON);
+        replay(reports);
+
+        var measuring = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports, null,
+                () -> List.of(slept));
+        var ended = measuring.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
+                PullRequestDisposition.CLOSE_WITH_COMMENT, AT);
+        var time = timeOf(assertInstanceOf(Ended.Done.class, ended, "the paused plan ends"));
+
+        assertAll("the pause around a sleep",
+                () -> assertEquals(Duration.ofHours(4), time.split().time(TimeGroup.PAUSED),
+                        "the time awake counts as paused"),
+                () -> assertEquals(Duration.ofHours(6), time.split().time(TimeGroup.ASLEEP),
+                        "the sleep counts as asleep"));
     }
 
     @Test

@@ -80,6 +80,8 @@ class PlanTimeTest {
     private static final String BUILD_STATE = "execute.build";
     private static final String UNKNOWN = "finalize.open-pr";
     private static final String PREREQUISITE_STATE = "replan.await-prerequisite";
+    /** The id is the contract: a composite state of the catalogue that runs several builds. */
+    private static final String SWEEP = "execute.verify-sweep";
     private static final String DIGEST = "0123456789abcdef".repeat(4);
     private static final String GENERATION = "l-0000000000000001";
     private static final String QUEUE_TASK = "qt-0000000000000001";
@@ -90,6 +92,7 @@ class PlanTimeTest {
             TASK, StateWait.forReason(WaitReason.MODEL_JOB),
             PREREQUISITE_STATE, StateWait.forReason(WaitReason.PREREQUISITE),
             BUILD_STATE, StateWait.forReason(WaitReason.BUILD),
+            SWEEP, StateWait.ofSeveralJobs(WaitReason.BUILD),
             STEP, StateWait.NONE);
 
     private static Instant at(long seconds) {
@@ -349,6 +352,52 @@ class PlanTimeTest {
             assertAll("the rest of the wait",
                     () -> assertEquals(seconds(40), unmeasured.time(), "the time behind the row is not measured"),
                     () -> assertEquals(Set.of(WaitReason.CI), unmeasured.reasons(), "the reason of the state is named"));
+        }
+
+        @Test
+        @DisplayName("a row of one job of a composite state leaves the rest of the state unmeasured")
+        void rowOfOneJobOfAComposite() {
+            var history = List.of(entered(1, EXECUTE, SWEEP, 10), left(2, EXECUTE, SWEEP, 60),
+                    entered(3, EXECUTE, STEP, 60));
+
+            var split = PlanTime.of(inputs(running(STEP), history, List.of(row(WaitReason.BUILD, 10, 20)), 100))
+                    .split();
+            var unmeasured = split.unmeasuredPart().orElseThrow();
+
+            assertAll("the composite state",
+                    () -> assertEquals(seconds(10), split.time(TimeGroup.BUILD), "the job's row counts as build"),
+                    () -> assertEquals(seconds(40), unmeasured.time(), "the rest of the state is not measured"),
+                    () -> assertEquals(Set.of(WaitReason.BUILD), unmeasured.reasons(),
+                            "the reason of the state is named"));
+        }
+
+        @Test
+        @DisplayName("control: a build state the engine writes for is recorded by its row")
+        void rowOfABuildStateRecordsIt() {
+            var history = List.of(entered(1, EXECUTE, BUILD_STATE, 10), left(2, EXECUTE, BUILD_STATE, 60),
+                    entered(3, EXECUTE, STEP, 60));
+
+            var split = PlanTime.of(inputs(running(STEP), history, List.of(row(WaitReason.BUILD, 10, 55)), 100))
+                    .split();
+
+            assertAll("the build state",
+                    () -> assertEquals(seconds(45), split.time(TimeGroup.BUILD), "the engine's row counts as build"),
+                    () -> assertEquals(Optional.empty(), split.unmeasuredPart(), "the wait has its record"));
+        }
+
+        @Test
+        @DisplayName("a row of another reason does not record the wait of a state")
+        void rowOfAnotherReasonRecordsNothing() {
+            var history = List.of(entered(1, EXECUTE, ASK, 10), left(2, EXECUTE, ASK, 60),
+                    entered(3, EXECUTE, STEP, 60));
+
+            var unmeasured = PlanTime.of(inputs(running(STEP), history, List.of(row(WaitReason.BUILD, 10, 20)), 100))
+                    .split().unmeasuredPart().orElseThrow();
+
+            assertAll("the wait behind a foreign row",
+                    () -> assertEquals(seconds(40), unmeasured.time(), "the rest of the wait is not measured"),
+                    () -> assertEquals(Set.of(WaitReason.OPERATOR_WAIT), unmeasured.reasons(),
+                            "the reason of the state is named"));
         }
 
         @Test
@@ -734,6 +783,50 @@ class PlanTimeTest {
             assertAll("the working plan",
                     () -> assertEquals(Optional.empty(), now.firstWait(), "no wait is open for the plan"),
                     () -> assertEquals(Optional.of(at(5)), now.entered(), "the state still says since when"));
+        }
+
+        @Test
+        @DisplayName("an open composite state counts from the start of its job, and the time before is unmeasured")
+        void openCompositeCountsFromItsJob() {
+            var job = WorkflowStatus.JobEntry.builder().jobId("b-0000000000000001").kind("build").status("running")
+                    .startedAt(at(30)).build();
+            var status = running(SWEEP).toBuilder().activeJobs(Map.of("compile", job)).build();
+            var inputs = inputs(status, List.of(entered(1, EXECUTE, SWEEP, 10)), List.of(), 80);
+
+            var split = PlanTime.of(inputs).split();
+
+            assertAll("the open composite",
+                    () -> assertEquals(at(30), only(inputs).since(), "the wait counts from the job's start"),
+                    () -> assertEquals(seconds(50), split.time(TimeGroup.BUILD), "the job's time is build"),
+                    () -> assertEquals(seconds(20), split.unmeasuredPart().orElseThrow().time(),
+                            "the time before the job is not measured"));
+        }
+
+        @Test
+        @DisplayName("an open composite state in which no job runs waits for nothing that is measured")
+        void openCompositeWithoutAJob() {
+            var inputs = inputs(running(SWEEP), List.of(entered(1, EXECUTE, SWEEP, 10)), List.of(), 80);
+
+            var time = PlanTime.of(inputs);
+
+            assertAll("the composite between its jobs",
+                    () -> assertEquals(Duration.ZERO, time.split().time(TimeGroup.BUILD), "no build time is counted"),
+                    () -> assertEquals(seconds(70), time.split().unmeasuredPart().orElseThrow().time(),
+                            "the whole stay is not measured"));
+        }
+
+        @Test
+        @DisplayName("a breach raised after the end of the plan gives no wait")
+        void breachAfterTheEndIsNoWait() {
+            var status = ended(100).toBuilder().pendingCondition(condition("integrity_breach", 120)).build();
+
+            var time = PlanTime.of(inputs(status, List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 200));
+
+            assertAll("the breach behind the span",
+                    () -> assertEquals(0, countOf(time, WaitReason.INTEGRITY_HOLD), "no integrity hold is counted"),
+                    () -> assertEquals(Duration.ZERO, time.split().time(TimeGroup.OPERATOR),
+                            "no time is the operator's"),
+                    () -> assertEquals(seconds(100), sum(time.split()), "the groups add up to the span"));
         }
 
         private WorkflowStatus.PendingCondition condition(String kind, long raised) {

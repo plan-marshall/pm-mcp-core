@@ -895,9 +895,12 @@ Source:: PLAN-CL-111, deliverables 2 and 5.
 Remaining:: `PlanTime` and `TimeGroup` of `de.planmarshall.workflow.plan` are pinned by `PlanTimeTest` (the unrecorded CI
 wait is named and is no runtime), `CatalogueWaitsTest` (the named states are states of the catalogue) and
 `TimeGroupSpecificationTest` (the table and the code). Open is the assembly's half: the writers of `ci`, `merge_queue`,
-`merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, and the awaited event of the primitive of
-`replan.await-prerequisite`, which the engine records as `server_retry` when it is declared as `TIME`
-(`doc/plans/owed-outside.adoc`).
+`merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, and beside these six reasons the writers
+of the builds of the composite states `execute.verify-sweep`, `land.verify-sweep` and
+`finalize.pre-push-quality-gate` and of the gathering of a remediation, for which the engine records no row
+(`doc/plans/owed-outside.adoc`). Until they exist, the time of such a state is `unmeasured` but for the job that runs
+in it now (`PlanTimeTest`: a row of one job leaves the rest of the state unmeasured; an open composite counts from the
+start of its job).
 
 == Knowledge Search Index (in memory, per project)
 

@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.IOException;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.store.PlanHistoryLine;
@@ -113,6 +115,21 @@ class CatalogueWaitsTest {
         assertEquals(StateWait.forReason(reason), job(SOME_STATE, primitiveId), "the primitive's group is the reason");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"execute.verify-sweep", "land.verify-sweep", "finalize.pre-push-quality-gate"})
+    @DisplayName("a composite state of the catalogue that runs several builds says so; the ids are the contract")
+    void theCompositeBuildStatesRunSeveralJobs(String stateId) {
+        assertEquals(StateWait.ofSeveralJobs(WaitReason.BUILD), composite(stateId, AwaitedEvent.JOB_SETTLED),
+                "the state runs several builds and has no writer");
+    }
+
+    @Test
+    @DisplayName("a state that does not wait runs no jobs to wait for")
+    void aStateThatDoesNotWaitRunsNoJobs() {
+        assertThrows(IllegalArgumentException.class, () -> new StateWait(false, null, true),
+                "a passing state with jobs is refused");
+    }
+
     @Test
     @DisplayName("a job nothing names waits for an unknown reason, never for none")
     void anUnnamedJobIsUnknown() {
@@ -132,7 +149,8 @@ class CatalogueWaitsTest {
             case TIME -> StateWait.forReason(WaitReason.SERVER_RETRY);
             case OPERATOR_WAIVER, OPERATOR_ACT, QUESTION_ANSWER -> StateWait.forReason(WaitReason.OPERATOR_WAIT);
             case TASK_SETTLED, MODEL_SUBMIT -> StateWait.forReason(WaitReason.MODEL_JOB);
-            case JOB_SETTLED, EXTERNAL_STATE -> StateWait.UNKNOWN;
+            case JOB_SETTLED -> StateWait.ofSeveralJobs(null);
+            case EXTERNAL_STATE -> StateWait.UNKNOWN;
         };
 
         assertEquals(expected, composite(SOME_STATE, event), "the awaited event tells the reason");

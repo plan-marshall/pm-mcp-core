@@ -66,12 +66,13 @@ The server computes where the time of a plan went on every read, for a running a
 |===
 
 * *The Unmeasured Part*: time in a state that waits for something no writer recorded is `unmeasured`. It is no group, it is named with its reasons, and it is never counted as `runtime`. The groups and the unmeasured part add up to the span to the millisecond.
-* *Open Waits*: a wait that is open, and one the end of the plan cut off, has no row. It is taken from the state it stands in and counts up to the instant of the answer or the end. An overdue wait keeps its group.
+* *Open Waits*: a wait that is open, and one the end of the plan cut off, has no row. It is taken from the state it stands in and counts up to the instant of the answer or the end. An overdue wait keeps its group. A pause and an integrity hold are no waits of a state: the end of a plan closes the row of each in its own transaction, from the instant the pause was reached or the breach was raised to the end, because the ended status keeps neither. A breach raised after the end of a plan lies behind its span and is no wait.
+* *Composite States*: a state that runs several jobs, one after the other (`execute.verify-sweep`, `land.verify-sweep`, `finalize.pre-push-quality-gate`, and a composite job that waits for its jobs to settle), has no row of the engine. A row another writer adds for one of its jobs covers that job, and the rest of the state stays `unmeasured`. While the state is open it counts from the start of the job that runs in it, and the time before that job is `unmeasured`.
 * *Seconds per Reason*: beside the groups stand the seconds and the count per reason. Waits overlap, so these are never added up. `record-metrics` publishes the same sum per reason under its own name, over the same rows.
 * *The Queue Inside `models`*: the time a model task stood in the queue without an attempt is a figure inside `models`, taken from the attempts of its queue task record. Without those records it is `unmeasured`.
 * *Per Phase*: every phase carries how often it ran, its seconds and its own split.
 * *An Epic*: an epic carries its own span, from its creation to its archiving or, where it ended without one, to its terminal status, the time in which at least one of its plans waited for the operator, and the split of each plan. Its plans run at the same time, so their times are never added up. A deleted plan leaves no intervals; the operator's time is then a floor (`at least`).
-* *Known Limits*: a build that a worker runs inside a model state has no row of its own and counts as `models`. A pause or an integrity hold that the end of the plan cut off leaves no record and counts for what lies under it.
+* *Known Limits*: a build that a worker runs inside a model state has no row of its own and counts as `models`.
 
 [#quality-report]
 == Quality Report Record (`quality-report.json`)

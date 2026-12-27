@@ -31,11 +31,14 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.ScopeEnd;
+import de.planmarshall.core.spi.SleepSpans;
 import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LessonClaimEnd;
 import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PlanArchive;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -47,10 +50,12 @@ import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionJournal;
+import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.engine.WaitSlices;
 import de.planmarshall.workflow.epic.PlanFollow;
 
 /**
@@ -94,6 +99,7 @@ public final class PlanEndActs implements ScopeEnd {
     private final ReportSink reports;
     @Nullable
     private final PlanFollow follow;
+    private final SleepSpans sleepSpans;
 
     /** The name of the plan argument, shared by the act's entry points and its non-null checks. */
     private static final String PLAN_ID_ARGUMENT = "planId";
@@ -147,6 +153,27 @@ public final class PlanEndActs implements ScopeEnd {
     @SuppressWarnings("java:S107") // the nine collaborators are the act's seams plus the epic-follow seam
     public PlanEndActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
             TaskProtocol protocol, WorkerEndPort workers, ReportSink reports, @Nullable PlanFollow follow) {
+        this(base, projectId, locks, audit, clock, protocol, workers, reports, follow, SleepSpans.NONE);
+    }
+
+    /**
+     * @param base       the base directory of the runtime, below which the plan stores lie
+     * @param projectId  the project whose plan the acts address
+     * @param locks      the lock manager of the runtime
+     * @param audit      where the end's audit record is handed over
+     * @param clock      the clock of the transaction ids
+     * @param protocol   the task protocol that withdraws the plan's open tasks at its end
+     * @param workers    the runtime's worker end path
+     * @param reports    where the report {@code plan.ended} is handed over after the commit
+     * @param follow     the epic-follow seam; {@code null} when the plan is not followed
+     * @param sleepSpans the sleep spans the runtime observed, which are cut out of the rows of a pause and of an
+     *                   integrity hold the end closes; without them such a row covers the whole wait
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    @SuppressWarnings("java:S107") // the nine collaborators above plus the sleep spans of the wait rows
+    public PlanEndActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
+            TaskProtocol protocol, WorkerEndPort workers, ReportSink reports, @Nullable PlanFollow follow,
+            SleepSpans sleepSpans) {
         this.base = Objects.requireNonNull(base, "base");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.locks = Objects.requireNonNull(locks, "locks");
@@ -156,6 +183,7 @@ public final class PlanEndActs implements ScopeEnd {
         this.workers = Objects.requireNonNull(workers, "workers");
         this.reports = Objects.requireNonNull(reports, "reports");
         this.follow = follow;
+        this.sleepSpans = Objects.requireNonNull(sleepSpans, "sleepSpans");
     }
 
     /**
@@ -318,6 +346,7 @@ public final class PlanEndActs implements ScopeEnd {
             }
             confirmation = confirmation(planId, status, explicit, reason, pullRequest);
             var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
+            closeWaits(transaction, scope, status, at);
             store.write(transaction, endedStatus(status, confirmation.outcome(), at));
             new QuestionLog(scope).cancelOpen(transaction, at);
             transaction.owe(AuditEvent.planEnded(planId, confirmation.outcome().wireName(), reason,
@@ -477,6 +506,25 @@ public final class PlanEndActs implements ScopeEnd {
     public Result endEpic(EpicEnd request) {
         Objects.requireNonNull(request, REQUEST_ARGUMENT);
         return Result.refused(Cause.NOT_OFFERED);
+    }
+
+    /**
+     * Closes the rows of the waits the ended status no longer holds: the pause the plan had reached and its integrity
+     * hold, each from its own beginning to the end, in the transaction of the end. {@link #endedStatus} drops the pause
+     * record and the condition, so without the rows the reading of the time has nothing left to tell the wait by, and
+     * it would count as the runtime's or a build's. A phase the metrics do not know gets no row.
+     */
+    private void closeWaits(ScopeTransaction transaction, JournalScope scope, WorkflowStatus status, Instant at) {
+        var phase = MetricsRow.Phase.fromWireName(status.phase()).orElse(null);
+        if (phase == null) {
+            return;
+        }
+        var waits = new WaitSlices(new MetricsStore(scope), sleepSpans);
+        status.pauseRecord().map(PlanPauseRecord::reachedAt)
+                .ifPresent(reached -> waits.close(transaction, WaitReason.PAUSED, phase, reached, at));
+        status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
+                .ifPresent(condition -> waits.close(transaction, WaitReason.INTEGRITY_HOLD, phase,
+                        condition.raisedAt(), at));
     }
 
     /**
