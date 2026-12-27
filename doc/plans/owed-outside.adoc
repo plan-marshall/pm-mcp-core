@@ -341,7 +341,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The commit-unit remainder
 |routing D11
-|The footprint checks (2) pinned build files changed and (3) the main-checkout baseline (`CommitSite` methods the assembly implements), and Rule 3 on `depends_on_config` (waits for documentation issue #71).
+|The footprint checks (2) pinned build files changed and (3) the main-checkout baseline (`CommitSite` methods the assembly implements).
 |`plan-marshall-mcp` (the assembly), `plan-marshall-documentation`, the operator
 |`commit-boundary`
 
@@ -1966,11 +1966,11 @@ The requirements, use cases, roadmap, concept and user documentation.
 |`plan-marshall-documentation`
 |`domain-extensions-and-architecture`
 
-|The documentation issue on `depends_on_config`
-|`owner-register.md` E14 (Wa16)
-|Issue #71 of the documentation repository (how a `depends_on_config` value activates a guard) is open; rule 3 stays a named seam until it is answered.
-|`plan-marshall-documentation` (the operator answers)
-|`commit-boundary`
+|The closing of the documentation issue on `depends_on_config`
+|PLAN-CL-110 deliverable 1 (`owner-register.md` E14, Wa16)
+|The operator answered issue #71 of the documentation repository: a clause entry names the value beside the key, and Rule 3 is checked here (ADR `workflow-verify/056`). Owed there: the issue is closed and the entry `config-reachability` of `doc/discussions/open-questions.adoc` is removed.
+|`plan-marshall-documentation` (the operator)
+|none
 
 |The concept `Job Confinement`
 |PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)

@@ -10,10 +10,12 @@
 package de.planmarshall.workflow.verify;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -64,5 +66,28 @@ class ConfigKeyRegistryTest {
                         "the value is found by its key"),
                 () -> assertThrows(IllegalArgumentException.class, () -> ConfigKeyRegistry.of(duplicates),
                         "a key registered twice is refused"));
+    }
+
+    @Test
+    @DisplayName("derives the values a guard may name from an enumeration and from a boolean, and from nothing else")
+    void derivesTheGuardValues() {
+        var key = key();
+        var values = List.of("a", "b");
+        var builtValues = new ArrayList<>(values);
+        var built = ConfigKeyRegistry.ConfigKey.builder().key(key).compiledDefault(true).guardValues(builtValues)
+                .build();
+        builtValues.clear();
+
+        assertAll(
+                () -> assertEquals(values, new ConfigKeyRegistry.ConfigKey(key, new InputType.Enumeration(values),
+                        true).guardValues(), "an enumeration offers its values to a guard"),
+                () -> assertEquals(List.of(), new ConfigKeyRegistry.ConfigKey(key, new InputType.IntRange(0, 5),
+                        true).guardValues(), "a range offers no value to a guard"),
+                () -> assertEquals(List.of(), new ConfigKeyRegistry.ConfigKey(key, null, false).guardValues(),
+                        "a key without a domain offers no value"),
+                () -> assertEquals(List.of("true", "false"),
+                        ConfigKeyRegistry.ConfigKey.ofBoolean(key, false).guardValues(),
+                        "a boolean offers true and false"),
+                () -> assertEquals(values, built.guardValues(), "the built key copies its guard values"));
     }
 }

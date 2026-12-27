@@ -57,22 +57,6 @@ Guard:: A static check of every `retry` link, wherever it leads, that its primit
 the cycle); a scenario test asserts that a retry with no satisfying event is refused.
 Source:: plan-marshall review-apparatus PLAN-PR-043 and PLAN-PR-045.
 
-[#PM-WATCH-DSL-5]
-=== PM-WATCH-DSL-5: Reachability holds under every configuration
-
-Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules],
-link:../specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-3[PM-TEST-3]
-Hazard:: An escalation class was unreachable at the default configuration.
-Guard:: Static reachability is evaluated under the default configuration and every enumerated configuration variant;
-a class unreachable in all of them is made reachable or deleted. The verifier checks graph
-reachability; configuration reachability over the values of the `depends_on_config` keys waits for a rule by which a
-value activates a guard
-(link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_3_the_state_graph[Workflow Verification Developer Guide § Rule 3: The State Graph]).
-The item waits on the open question of that rule
-(link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#config-reachability[Open Questions, Configuration Reachability]).
-Source:: plan-marshall review-apparatus PLAN-PR-069 D7.
-
 [#PM-WATCH-DSL-8]
 === PM-WATCH-DSL-8: Every gated artifact has a producer on every path
 

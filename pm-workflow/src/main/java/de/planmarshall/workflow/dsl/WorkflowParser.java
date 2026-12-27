@@ -30,6 +30,7 @@ import de.planmarshall.core.config.EffectiveConfigKey;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.ast.ConfigCondition;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.GuardExpr;
 import de.planmarshall.workflow.ast.GuardSpec;
@@ -105,6 +106,7 @@ public final class WorkflowParser {
     private static final String ARROW = "->";
     private static final String COMMA = ",";
     private static final String DOT = ".";
+    private static final String EQUALS = "=";
     private static final String COLON = ":";
     private static final String OPEN_BRACKET = "[";
     private static final String CLOSE_BRACKET = "]";
@@ -364,7 +366,7 @@ public final class WorkflowParser {
                 if (declarations.containsKey(name.text())) {
                     throw refuse(RefusalRule.DUPLICATE_ID, name, PARAMETER_DECLARED_TWICE, name.text());
                 }
-                line.expect("=");
+                line.expect(EQUALS);
                 declarations.put(name.text(), new ValueDeclaration(callValue(line), location(keyword)));
             } else {
                 var kind = line.next("a decision kind");
@@ -563,7 +565,7 @@ public final class WorkflowParser {
                 if (bindings.containsKey(name.text())) {
                     throw refuse(RefusalRule.DUPLICATE_ID, name, "the parameter '%s' is bound twice", name.text());
                 }
-                line.expect("=");
+                line.expect(EQUALS);
                 bindings.put(name.text(), callValue(line));
             } while (line.consumeIf(COMMA));
             line.expect(CLOSE_PAREN);
@@ -651,18 +653,48 @@ public final class WorkflowParser {
         line.next("the keyword 'guard'");
         var expr = guardExpr(line, 0);
         line.expectEnd();
-        var keys = new ArrayList<String>();
+        var conditions = new ArrayList<ConfigCondition>();
         if (nextStatementIs(KEYWORD_DEPENDS_ON_CONFIG)) {
             var config = nextLine();
             config.next("the keyword 'depends_on_config'");
             config.expect(OPEN_BRACKET);
             do {
-                keys.add(configKey(config));
+                conditions.add(configCondition(config, conditions));
             } while (config.consumeIf(COMMA));
             config.expect(CLOSE_BRACKET);
             config.expectEnd();
         }
-        return new GuardSpec(expr, keys);
+        return new GuardSpec(expr, conditions);
+    }
+
+    /**
+     * Reads one {@code key=value} entry of a {@code depends_on_config} clause. The parser owns the two refusals of the
+     * form: a key that names no value, and a key the clause already names; whether the key exists and the value lies in
+     * its domain is the verifier's (Rule 3).
+     */
+    private ConfigCondition configCondition(LineCursor line, List<ConfigCondition> seen) {
+        var first = line.next(CONFIGURATION_KEY);
+        var key = configKey(first, line);
+        if (!line.hasNext() || !line.peek().is(EQUALS)) {
+            throw refuse(RefusalRule.STRUCTURE, first,
+                    "the configuration key '%s' names no value; an entry of depends_on_config is key=value", key);
+        }
+        line.expect(EQUALS);
+        var value = configValue(line);
+        if (seen.stream().anyMatch(condition -> condition.key().equals(key))) {
+            throw refuse(RefusalRule.STRUCTURE, first,
+                    "the configuration key '%s' is named twice in one depends_on_config clause", key);
+        }
+        return new ConfigCondition(key, value);
+    }
+
+    /** Reads the value of a configuration key: an enum value, or several joined by dots. */
+    private String configValue(LineCursor line) {
+        var value = new StringBuilder(enumValue(line).text());
+        while (line.consumeIf(DOT)) {
+            value.append('.').append(enumValue(line).text());
+        }
+        return value.toString();
     }
 
     private GuardExpr guardExpr(LineCursor line, int depth) {
@@ -919,8 +951,8 @@ public final class WorkflowParser {
         return domain + DOT + checkedIdentifier(line, "the name of a primitive");
     }
 
-    private String configKey(LineCursor line) {
-        var first = requireIdentifier(line.next(CONFIGURATION_KEY), CONFIGURATION_KEY);
+    private String configKey(Token start, LineCursor line) {
+        var first = requireIdentifier(start, CONFIGURATION_KEY);
         if (!CONFIG_KEY_STEMS.contains(first.text())) {
             rejectReserved(first, CONFIGURATION_KEY);
         }

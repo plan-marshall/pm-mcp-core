@@ -12,11 +12,13 @@ package de.planmarshall.workflow.verify;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.ast.InputType;
@@ -62,19 +64,50 @@ public record ConfigKeyRegistry(Map<String, ConfigKey> keys) {
      * @param domain          the value domain of the key, {@code null} when the schema's domain is none of the three
      *                        closed input types, so the key can never be the source of an input fallback
      * @param compiledDefault whether the configuration compiles a default for the key, so it is never absent
+     * @param guardValues     the values a {@code depends_on_config} clause may name for the key and Rule 3 enumerates:
+     *                        every value of an enumeration, {@code true} and {@code false} of a boolean; empty for a
+     *                        key of any other domain, which no clause may name
      */
-    public record ConfigKey(String key, @Nullable InputType domain, boolean compiledDefault) {
+    @Builder
+    public record ConfigKey(String key, @Nullable InputType domain, boolean compiledDefault, List<String> guardValues) {
+
+        /** The two values of a boolean key, in the order Rule 3 enumerates them. */
+        public static final List<String> BOOLEAN_VALUES = List.of("true", "false");
 
         /**
-         * Refuses a missing key.
+         * Refuses a missing key and copies the values.
+         *
+         * @param key             the effective-key form
+         * @param domain          the value domain, or {@code null} when no input type expresses it
+         * @param compiledDefault whether the key has a compiled default
+         * @param guardValues     the values a guard may name for the key
+         * @throws NullPointerException if the key, the values or one of them is {@code null}
+         */
+        public ConfigKey {
+            Objects.requireNonNull(key, "key");
+            guardValues = List.copyOf(guardValues);
+        }
+
+        /**
+         * A key whose guard values are the values of its domain when that is an enumeration, and none otherwise.
          *
          * @param key             the effective-key form
          * @param domain          the value domain, or {@code null} when no input type expresses it
          * @param compiledDefault whether the key has a compiled default
          * @throws NullPointerException if the key is {@code null}
          */
-        public ConfigKey {
-            Objects.requireNonNull(key, "key");
+        public ConfigKey(String key, @Nullable InputType domain, boolean compiledDefault) {
+            this(key, domain, compiledDefault,
+                    domain instanceof InputType.Enumeration(var values) ? values : List.of());
+        }
+
+        /**
+         * @param key             the effective-key form of a boolean key
+         * @param compiledDefault whether the key has a compiled default
+         * @return the key with no input type and the guard values {@code true} and {@code false}
+         */
+        public static ConfigKey ofBoolean(String key, boolean compiledDefault) {
+            return new ConfigKey(key, null, compiledDefault, BOOLEAN_VALUES);
         }
     }
 
