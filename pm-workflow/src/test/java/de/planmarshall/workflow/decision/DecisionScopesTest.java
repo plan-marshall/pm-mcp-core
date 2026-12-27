@@ -27,6 +27,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionBlocks.ScopeKind;
 import de.planmarshall.core.store.EntryId;
@@ -37,6 +38,8 @@ import de.planmarshall.core.store.QuestionRecord.Origin;
 import de.planmarshall.core.store.QuestionRecord.QuestionClass;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.chat.ChatRouting;
+import de.planmarshall.workflow.chat.ChatRouting.DisabledReason;
 import de.planmarshall.workflow.decision.DecisionScopes.EntryKind;
 import de.planmarshall.workflow.decision.DecisionScopes.RoleState;
 import de.planmarshall.workflow.decision.DecisionScopes.SubjectKind;
@@ -203,6 +206,31 @@ class DecisionScopesTest {
                 // The literal is the State Catalogue's closed value.
                 () -> assertEquals("tool_set_advisory", DecisionScopes.TOOL_SET_ADVISORY,
                         "the reason should be the catalogue's"));
+    }
+
+    @Test
+    @DisplayName("each result of the chat's routing gives a decision's chat its role state")
+    void routeGivesTheRoleState() {
+        var detail = Generators.nonBlankStrings().next();
+
+        var role = CoreGenerators.effectiveRoles(DecisionScopes.PLAN_PLANNING_ROLE).next();
+
+        assertAll("Every disabled reason of the routing has its role state",
+                () -> assertEquals(RoleState.QUALIFIES,
+                        RoleState.of(new ChatRouting.Route.Enabled(DecisionScopes.PLAN_PLANNING_ROLE, role, RoleForm.WARM)),
+                        "an enabled route qualifies"),
+                () -> assertEquals(RoleState.UNQUALIFIED,
+                        RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.ROLE_UNQUALIFIED, detail)),
+                        "an unqualified route is unqualified"),
+                () -> assertEquals(RoleState.UNDEFINED,
+                        RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.ROLE_UNDEFINED, detail)),
+                        "an undefined route is undefined"),
+                () -> assertEquals(RoleState.TOOL_SET_ADVISORY,
+                        RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.TOOL_SET_ADVISORY, detail)),
+                        "an advisory route is advisory"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.NO_PLANNING_ROLE, detail)),
+                        "a subject without a role has no role state"));
     }
 
     @Test

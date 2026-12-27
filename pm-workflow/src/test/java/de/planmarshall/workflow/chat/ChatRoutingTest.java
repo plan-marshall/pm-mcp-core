@@ -46,6 +46,7 @@ import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.decision.DecisionScopes;
 import de.planmarshall.workflow.model.QualificationLookup;
 
 /**
@@ -154,6 +155,83 @@ class ChatRoutingTest {
                         "an advisory set qualifies under confinement"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("subjectsOfEveryKind")
+    @DisplayName("a harness that declares no resource tools is offered no chat: role_unqualified naming the harness")
+    void harnessWithoutResourceToolsIsOfferedNoChat(String description, ChatSubject subject, String role) {
+        var effective = ChatFixtures.effectiveRole(role);
+        RoleResolver resolver = createMock(RoleResolver.class);
+        expect(resolver.resolve(role)).andReturn(new RoleResolution.Defined(effective)).anyTimes();
+        replay(resolver);
+
+        var without = new ChatRouting(resolver, qualification(RoleForm.FRESH),
+                contract(true, ToolSet.ENFORCED, false)).route(subject);
+        var with = new ChatRouting(resolver, qualification(RoleForm.FRESH),
+                contract(true, ToolSet.ENFORCED, true)).route(subject);
+
+        var disabled = assertInstanceOf(ChatRouting.Route.Disabled.class, without,
+                "no resource tools should disable the chat");
+        assertAll("the worker cannot read what it is given by URI",
+                // The literal is the State Catalogue's closed value.
+                () -> assertEquals("role_unqualified", disabled.reason().wireName(),
+                        "the reason should be role_unqualified"),
+                () -> assertTrue(disabled.detail().contains("'" + effective.harness() + "'"),
+                        "the detail should name the harness"),
+                () -> assertTrue(disabled.detail().contains("resource tools"),
+                        "the detail should name the resource tools"),
+                () -> assertEquals(DecisionScopes.RoleState.UNQUALIFIED, DecisionScopes.RoleState.of(without),
+                        "a decision's chat should be unqualified"),
+                () -> assertInstanceOf(ChatRouting.Route.Enabled.class, with,
+                        "a harness with resource tools is offered"));
+    }
+
+    @Test
+    @DisplayName("the resource tools are asked last: an earlier reason keeps its own reason and detail")
+    void resourceToolsAreCheckedLast() {
+        var subject = new ChatSubject.Plan("plan-" + CoreGenerators.lowerCaseWords(2, 8).next());
+        var roles = Set.of(REPLAN);
+
+        var noClass = new ChatRouting(resolver(roles), qualification(RoleForm.WARM), contract(true, null, false))
+                .route(subject);
+        var advisory = new ChatRouting(resolver(roles), qualification(RoleForm.WARM),
+                contract(false, ToolSet.ADVISORY, false)).route(subject);
+        var unqualified = new ChatRouting(resolver(roles), qualification(null),
+                contract(true, ToolSet.ENFORCED, false)).route(subject);
+
+        var withoutClass = assertInstanceOf(ChatRouting.Route.Disabled.class, noClass,
+                "no read_only class should disable the chat");
+        assertAll("an earlier reason is not hidden",
+                () -> assertEquals(ChatRouting.DisabledReason.ROLE_UNQUALIFIED, withoutClass.reason(),
+                        "no read_only class keeps role_unqualified"),
+                () -> assertTrue(withoutClass.detail().contains("read_only class"),
+                        "the detail should name the missing class"),
+                () -> assertEquals(ChatRouting.DisabledReason.TOOL_SET_ADVISORY,
+                        assertInstanceOf(ChatRouting.Route.Disabled.class, advisory,
+                                "an advisory set should disable the chat").reason(),
+                        "the advisory tool set keeps its own reason"),
+                () -> assertTrue(assertInstanceOf(ChatRouting.Route.Disabled.class, unqualified,
+                        "no record should disable the chat").detail().contains("qualification record"),
+                        "the missing record keeps its own detail"));
+    }
+
+    static Stream<Arguments> subjectsOfEveryKind() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        var plan = new ChatSubject.Plan(planId);
+        return Stream.of(
+                Arguments.of("plan", plan, REPLAN),
+                Arguments.of("epic", new ChatSubject.Epic(epicId), DECOMPOSE),
+                Arguments.of("plan start", new ChatSubject.StartPlan(entryId), REFINE),
+                Arguments.of("epic start", new ChatSubject.StartEpic(entryId), DECOMPOSE),
+                Arguments.of("ended plan", new ChatSubject.EndedPlan(planId), REPLAN),
+                Arguments.of("ended epic", new ChatSubject.EndedEpic(epicId), DECOMPOSE),
+                Arguments.of("server-raised decision",
+                        new ChatSubject.Decision(decisionId(), plan, ChatSubject.Raiser.SERVER_RULE, null), REPLAN),
+                Arguments.of("worker-asked decision",
+                        new ChatSubject.Decision(decisionId(), plan, ChatSubject.Raiser.TASK, ASKING), ASKING));
+    }
+
     @Test
     @DisplayName("an open chat is asked in the warm form and a chat about ended work in the fresh form")
     void chatFormAskedOfTheQualification() {
@@ -223,9 +301,15 @@ class ChatRoutingTest {
     }
 
     private static ChatRouting.ReadOnlyContract contract(boolean confines, @Nullable ToolSet readOnly) {
+        return contract(confines, readOnly, true);
+    }
+
+    private static ChatRouting.ReadOnlyContract contract(boolean confines, @Nullable ToolSet readOnly,
+            boolean resourceTools) {
         ChatRouting.ReadOnlyContract contract = createMock(ChatRouting.ReadOnlyContract.class);
         expect(contract.confines()).andReturn(confines).anyTimes();
         expect(contract.readOnlyToolSet(anyObject(String.class))).andReturn(Optional.ofNullable(readOnly)).anyTimes();
+        expect(contract.declaresResourceTools(anyObject(String.class))).andReturn(resourceTools).anyTimes();
         replay(contract);
         return contract;
     }
